@@ -57,6 +57,7 @@ import { SetupGate } from "./setup-gate";
 import { ViewSync } from "./view-store";
 import { RichText } from "./rich-text";
 import { ToastHost, useQuestionOpener } from "./toasts";
+import { useShownCards } from "./shown-cards";
 
 export { overviewKey, workspaceKey };
 
@@ -508,6 +509,11 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
   const workspaceCard = <WorkspaceCard workspace={w} theme={theme} compact={compact} openAgent={openAgent} browserReady={browser.data ? browser.data.ready : null} openOverview={openOverview} editSpec={() => setSpecOpen(true)} />;
   // Home is a screen, with no client state (useAgent throws there): agent titles read the short id.
   const extras = place === "home" ? <AgentTitleSource.Provider value={noClientState}>{workspaceCard}</AgentTitleSource.Provider> : workspaceCard;
+  // What the agents show (client/shown-cards.tsx): a card a question points at right under Needs you, the rest after
+  // Your questions in one column and in the movable pool in more.
+  const shown = useShownCards(w, { theme, compact, now, openQuestion: setQuestion });
+  const pointedCards = shown.pointed;
+  const shownCards = shown.others.length ? <>{shown.others.map(x => <View key={x.id}>{x.node}</View>)}</> : null;
   // Priority order. The left column (the wide one in two) is the agent's, or Needs you's while anything waits on the
   // developer: it reads first, as in one column, and the agent card moves to the next column. In two columns the
   // decisions and PRs stay right and the record joins the shorter column; in three every other card goes to the
@@ -516,12 +522,15 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
   const right = lay.columns === 2 ? 1 : undefined;
   const agentCol = waiting ? 1 : 0;
   const cards: PanelCard[] = [
-    { key: "shipped", node: shipped, column: 0 }, ...(waiting ? [{ key: "needs", node: needs, column: 0 }] : []),
+    { key: "shipped", node: shipped, column: 0 }, ...(waiting ? [{ key: "needs", node: needs, column: 0 }, { key: "pointed", node: pointedCards, column: 0 }] : []),
     { key: "agent", node: agentCard, column: agentCol }, { key: "messages", node: messages, column: agentCol }, { key: "history", node: history, column: agentCol },
-    ...(waiting ? [] : [{ key: "needs", node: needs, column: right }]), { key: "questions", node: questions, column: right }, { key: "stacks", node: stacks, column: right },
-    { key: "tasks", node: tasks, column: right }, { key: "log", node: log }, { key: "extras", node: extras },
+    ...(waiting ? [] : [{ key: "needs", node: needs, column: right }, { key: "pointed", node: pointedCards, column: right }]), { key: "questions", node: questions, column: right }, { key: "stacks", node: stacks, column: right },
+    { key: "tasks", node: tasks, column: right },
+    // Each card its own slot in the pool (the shorter column); in one column they read together after Your questions.
+    ...(multi ? shown.others.map(x => ({ key: `card:${x.id}`, node: x.node })) : [{ key: "shown", node: shownCards }]),
+    { key: "log", node: log }, { key: "extras", node: extras },
   ].filter(x => !!x.node);
-  const one = <>{shipped}{needs}{agentCard}{messages}{questions}{history}{stacks}{tasks}{log}{extras}</>;
+  const one = <>{shipped}{needs}{pointedCards}{agentCard}{messages}{questions}{shownCards}{history}{stacks}{tasks}{log}{extras}</>;
   return <View testID={`follow-up-view-${place}`} onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
     {/* Agent rows peek at their agent's turn on hover (client/turn-view.tsx), where Recent steps start folded. */}
     <PeekHost where={place === "panel" ? "panel" : "main"} theme={theme} compact={compact} openAgent={openAgent} names={agentName} enabled={place === "panel"}>
