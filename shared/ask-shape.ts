@@ -11,14 +11,14 @@ const record = (v: unknown): v is Record<string, unknown> => typeof v === "objec
 
 /** Whether a tool call's input asks the developer a question with choices (shared/turn-checks.mjs, the hook's too). */
 export { isAskInput } from "./turn-checks.mjs";
-import { isAskInput } from "./turn-checks.mjs";
+import { isAskInput, turnCalls } from "./turn-checks.mjs";
 
 /** Follow-up's own tool, under any spelling (native, bridge, legacy server). Its asks are its own cards already. */
 export const FOLLOW_UP_TOOL = /(^|[._/])follow_[a-z_]+$|^wait_|^(?:mcp__)?follow-up(?:__|[.:/])/;
 
 /** Whether this turn's timeline has a finished call to another tool that asked the developer (the turn-end check). */
 export function askedElsewhere(items: readonly unknown[] | null): boolean {
-  return (items ?? []).some(i => {
+  return turnCalls(items).some((i: unknown) => {
     if (!record(i) || i.type !== "tool_call" || typeof i.name !== "string" || FOLLOW_UP_TOOL.test(i.name)) return false;
     if (i.status !== "completed" || !record(i.detail)) return false;
     const output = i.detail.output;

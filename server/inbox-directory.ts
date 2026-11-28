@@ -46,7 +46,7 @@ export function daemonDirectory(shared: DaemonDirectory = new DaemonDirectory(),
         const agent = shared.cached(id) ?? (await client.fetchAgent(id))?.agent;
         if (!isLoaded(agent)) return [];
         // The turn since its start's read, from the agent's cursor (a-turn-s-timeline-is-read-once, turn-timeline.ts).
-        return timeline.ended(client, id);
+        return timeline.ended(client, id, turnId);
       });
       turnReads.set(key, read);
       const forget = () => setTimeout(() => turnReads.delete(key), TURN_READ_SHARE_MS).unref?.();

@@ -12,7 +12,7 @@ import type { Daemon } from "./daemon";
  * longer applies (new epoch, reset, gap), a reader falls back to reading back from the tail to the turn's prompt.
  */
 type Cursor = { epoch: string; seq: number };
-type Entry = { item: unknown; seqStart: number };
+type Entry = { item: unknown; seqStart: number; turnId?: string };
 export type TimelineRead = { entries: Entry[]; complete: boolean; end: Cursor | null; incremental: boolean };
 
 /** Backward page size when there's no cursor: a page at a time back to the item that started the turn. */
@@ -30,6 +30,25 @@ export const startsTurn = (item: unknown): boolean => {
   const i = item as { type?: string; name?: string; callId?: string; agentMessage?: unknown } | null;
   return !!i && (i.type === "user_message" || i.type === "tool_call" && (i.name === "agent_message" || !!i.agentMessage || !!i.callId?.startsWith("paseo-agent-message:") || i.name === "heartbeat" && !!i.callId?.startsWith("paseo-system:")));
 };
+/**
+ * One copy per entry, the newest read's (a-turn-end-check-reads-only-its-turn). Paseo hands back an entry whole, under
+ * its first row's seq, whenever any row it collapses is newer than the cursor: a tool call read `in_progress` at the
+ * turn start comes back `completed` at the turn end. Appending both kept a stale copy in the turn, and the turn-end
+ * check counted that unfinished copy of another plugin's ask as a change (2026-11-28 walk, items 7-8).
+ */
+export const mergeReads = (earlier: Entry[], later: Entry[]): Entry[] => {
+  const bySeq = new Map<number, Entry>();
+  for (const e of earlier) bySeq.set(e.seqStart, e);
+  for (const e of later) bySeq.set(e.seqStart, e);
+  return [...bySeq.values()].sort((a, b) => a.seqStart - b.seqStart);
+};
+/**
+ * Only this turn's entries: Paseo tags each entry with its turn, so one tagged with another turn is not this turn's,
+ * whatever the read swept in. The prompt that started the turn is kept whatever it carries (the loop guard and the
+ * nudge read it), and an entry without a tag, or a turn end without an id, keeps the read as it is.
+ */
+export const ownTurn = (entries: Entry[], turnId: string | null | undefined): Entry[] =>
+  !turnId ? entries : entries.filter(e => !e.turnId || e.turnId === turnId || startsTurn(e.item));
 /** The entries from the last item that started a turn, at most TURN_READ_CAP. */
 const fromTurnStart = (entries: Entry[]): Entry[] => {
   let i = entries.length - 1;
@@ -38,7 +57,7 @@ const fromTurnStart = (entries: Entry[]): Entry[] => {
 };
 
 type AgentState = { end: Cursor | null; prompt: Entry[]; chain: Promise<unknown> };
-type Kept = { from: Cursor; end: Cursor; entries: Entry[]; at: number };
+type Kept = { from: Cursor; end: Cursor; entries: Entry[]; at: number; turnId: string | null };
 
 export class TurnTimeline {
   private agents = new Map<string, AgentState>();
@@ -53,23 +72,28 @@ export class TurnTimeline {
     return this.serial(id, async state => {
       this.kept.delete(id);
       const read = await this.next(client, id, state);
-      state.prompt = fromTurnStart([...state.prompt, ...read]);
+      state.prompt = fromTurnStart(mergeReads(state.prompt, read));
       return state.prompt.map(e => e.item);
     });
   }
 
-  /** Turn end: the ended turn, its prompt first. Kept for discovery until the next turn starts. */
-  ended(client: Daemon, id: string): Promise<unknown[]> {
+  /**
+   * Turn end: the ended turn, its prompt first, one copy per entry and only this turn's entries
+   * (a-turn-end-check-reads-only-its-turn). Kept for discovery until the next turn starts.
+   */
+  ended(client: Daemon, id: string, turnId: string | null = null): Promise<unknown[]> {
     return this.serial(id, async state => {
       const read = await this.next(client, id, state);
-      // Nothing since the last turn end (a late second reader of the same turn): that turn, as read then.
-      const again = !read.length && !state.prompt.length ? this.fresh(id) : null;
-      if (again) return again.entries.map(e => e.item);
-      const turn = fromTurnStart([...state.prompt, ...read]);
+      // Nothing since the last turn end (a late second reader of the same turn): that turn, as read then, and never
+      // another turn's read.
+      const kept = !read.length && !state.prompt.length ? this.fresh(id) : null;
+      const again = kept && (!turnId || !kept.turnId || kept.turnId === turnId) ? kept : null;
+      if (again) return ownTurn(again.entries, turnId).map(e => e.item);
+      const turn = fromTurnStart(mergeReads(state.prompt, read));
       state.prompt = [];
       const first = turn[0]; const end = state.end;
-      if (first && end) this.kept.set(id, { from: { epoch: end.epoch, seq: first.seqStart - 1 }, end, entries: turn, at: this.now() });
-      return turn.map(e => e.item);
+      if (first && end) this.kept.set(id, { from: { epoch: end.epoch, seq: first.seqStart - 1 }, end, entries: turn, at: this.now(), turnId });
+      return ownTurn(turn, turnId).map(e => e.item);
     });
   }
 

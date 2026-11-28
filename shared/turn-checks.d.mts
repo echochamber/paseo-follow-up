@@ -2,6 +2,8 @@
 export type DueLine = { id: string; key: string; revision: number; dueAt: string; line: string };
 export type NudgeReceipt = Record<string, { key: string; revision: number; count: number; at: string }>;
 export function isAskInput(input: unknown): boolean;
+/** The turn's tool calls, one per callId: the finished copy decides (a-turn-end-check-reads-only-its-turn). */
+export function turnCalls(items: readonly unknown[] | null | undefined): unknown[];
 export function pickNudges<E extends DueLine>(entries: readonly E[], receipt: NudgeReceipt, now: number): { lines: string[]; receipt: NudgeReceipt };
 export type TurnEndFacts = {
   /** Who decides: the Stop hook (in the turn) or Paseo's turn-end event (a queued message). */
