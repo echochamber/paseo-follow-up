@@ -3,7 +3,8 @@ import { Pressable, Text } from "./text";
 import { OUTSIDE_RUNS_GUIDE, runsSettingsCopy } from "../shared/outside-run";
 import { outsideRunsKey, useOutsideRuns } from "./updates";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
+import { useRpc } from "@getpaseo/plugin/client";
+import { openLink } from "./open-link";
 import { SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { agentSettingsRpc, setAgentSettingRpc, setOutsideRunsRpc, setWaitRpc } from "../shared/contracts";
@@ -102,7 +103,7 @@ export function OutsideRunsSettings({ theme }: Pick<PluginSurfaceProps, "theme">
   return <SettingsSection title="Other plugins">
     <SettingsCard>
       <SettingsSwitch label={copy.label} hint={copy.hint} value={status.enabled && !status.unknownFormat} disabled={change.isPending || !!status.unknownFormat} onValueChange={value => change.mutate(value)} />
-      <Pressable accessibilityRole="link" accessibilityLabel={`${copy.guide} (opens the guide)`} hitSlop={6} onPress={() => void openExternalUrl(OUTSIDE_RUNS_GUIDE).catch(() => toast.error("Couldn't open the link here"))}
+      <Pressable accessibilityRole="link" accessibilityLabel={`${copy.guide} (opens the guide)`} hitSlop={6} onPress={() => void openLink(OUTSIDE_RUNS_GUIDE).catch(() => toast.error("Couldn't open the link here"))}
         style={{ alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingHorizontal: 16, paddingBottom: 4 }}>
         <Text style={[t.small, { color: c.accent }]}>{copy.guide}</Text>
       </Pressable>

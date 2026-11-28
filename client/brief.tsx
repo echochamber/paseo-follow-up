@@ -1,9 +1,10 @@
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { LinkWorkspaceProvider, openLinkQuietly } from "./open-link";
 import { browserKey, liveBriefKey, LIVE_BRIEF_POLL_MS, workspaceKey } from "./keys";
 import { Platform, View, useWindowDimensions } from "react-native";
 import { Pressable, Text } from "./text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { openExternalUrl, useRpc, type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
+import { useRpc, type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { deliveryStatus } from "../shared/queue";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { BRIEF_KIND, briefCardAsk, BRIEF_VERSION, askedDecisions, cardPicks, decisionQuestion, notedCount, pickedCount, briefSchema, collapsedLine, outcomeLabel, extrasFit, hasOriginal, nothingNeededLine, isTight, pastRows, pastTone, selectsFirst, sendBar, shownBrief, pastAsk, liveBrief, newAnswerId, answeredOutcome, type Brief, type BriefDecision, type BriefMove } from "../shared/brief";
@@ -263,7 +264,7 @@ export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks,
         <Icon name={f.icon} size={12} color={col} />
         <Text style={{ color: f.tone === "muted" || isLight(c) ? c.foreground : col, fontSize: 12, lineHeight: 16, fontWeight: "500" }}>{f.label}</Text>
       </View>; })}
-      {b.links.map((l, i) => <Pressable key={`l${i}`} accessibilityRole={l.url ? "link" : "text"} disabled={!l.url} onPress={() => l.url && void openExternalUrl(l.url).catch(() => undefined)} hitSlop={compact ? 10 : 4}
+      {b.links.map((l, i) => <Pressable key={`l${i}`} accessibilityRole={l.url ? "link" : "text"} disabled={!l.url} onPress={() => l.url && openLinkQuietly(l.url, { workspaceId: b.workspaceId })} hitSlop={compact ? 10 : 4}
         style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, minHeight: 24, borderRadius: 6, backgroundColor: c.surface2 }}>
         <Icon name={l.url ? "ExternalLink" : l.pr ? "GitPullRequest" : "File"} size={12} color={c.foregroundMuted} />
         <Text selectable={!l.url} numberOfLines={1} style={{ color: c.foreground, fontSize: 12, lineHeight: 16, fontWeight: "500", maxWidth: 260 }}>{l.label}</Text>
@@ -286,11 +287,14 @@ function SendBar({ b, picks, noted = 0, busy, error, onSend, c, compact }: { b: 
   </View>;
 }
 
-/** Where the card's facts come from: the desktop footer, or on phones the line the header's ⓘ reveals under itself. */
-function SourceLine({ b, c }: { b: Pick<Brief, "sourceLine">; c: Colors }) {
+/**
+ * What the card can't say itself (where to act, or why Follow-up couldn't): the desktop footer, or on phones the line
+ * right after the header row, always shown. A card without a line has neither (`a-source-line-says-something`).
+ */
+function SourceLine({ b, c }: { b: { sourceLine: string }; c: Colors }) {
   return <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
     <View style={{ paddingTop: 2 }}><Icon name="Info" size={12} color={c.foregroundMuted} /></View>
-    <Text accessibilityLiveRegion="polite" style={{ flex: 1, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{b.sourceLine}</Text>
+    <Text style={{ flex: 1, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{b.sourceLine}</Text>
   </View>;
 }
 
@@ -389,7 +393,7 @@ type BriefCardProps = PluginTimelineItemProps<Brief> & { deps: BriefDeps; embedd
 export function BriefCard(props: BriefCardProps) {
   const workspace = props.item.data.workspaceId ? props.deps.workspace(props.item.data.workspaceId) : undefined;
   const prs = useMemo(() => workspace ? prLinksByNumber(workspace.prs) : undefined, [workspace?.prs]);
-  return <PrLinksProvider prs={prs}><BriefCardBody {...props} /></PrLinksProvider>;
+  return <LinkWorkspaceProvider workspaceId={props.item.data.workspaceId}><PrLinksProvider prs={prs}><BriefCardBody {...props} /></PrLinksProvider></LinkWorkspaceProvider>;
 }
 
 function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, snoozed = false, bare = false, onDismissed }: BriefCardProps) {
@@ -429,7 +433,6 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   const busy = sending ?? (shown.actionable ? null : "checking");
   const [error, setError] = useState<string | null>(null);
   const toast = useToast();
-  const [why, setWhy] = useState(false);
   // Done collapses the card the moment it's pressed; the server's answered brief replaces this when the send lands.
   const [marked, setMarked] = useState<string | null>(null);
   // The send landed: green at once, before the server's answered brief replaces the card.
@@ -517,7 +520,7 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
     const one = oneClick(m);
     if (one) one.run();
     else if ((m.kind === "merge" || m.kind === "add_reviewers") && m.prKey) { if (workspace?.prs.some(p => p.key === m.prKey)) setSheet({ key: m.prKey, intent: m.kind === "merge" ? "merge" : "reviewers" }); else if (b.workspaceId) deps.openPanel(b.workspaceId); }
-    else if (m.kind === "open_pr" && m.url) void openExternalUrl(m.url).catch(() => undefined);
+    else if (m.kind === "open_pr" && m.url) openLinkQuietly(m.url, { workspaceId: b.workspaceId });
     else if (m.kind === "sign_off_next") { deps.signOff(agentId); deps.openNext(agentId); }
     else if (m.kind === "retry") void run("retry", answerId => act({ agentId, briefId: b.id, move: "retry", answerId }), "Retry didn't start");
     else if (m.kind === "done") markDone();
@@ -540,7 +543,7 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   if (b.slim) {
     // Permission: Paseo's own prompt below is the control (F9). Fallback: the paragraph is right above.
     // The label and age share the top line so the ask always gets the full width; at a narrow panel the move wraps under it.
-    return <RevealScope accessibilityRole="summary" accessibilityLabel={`${acts ? "Needs you: " : ""}${askText}. ${b.sourceLine}`}
+    return <RevealScope accessibilityRole="summary" accessibilityLabel={`${acts ? "Needs you: " : ""}${askText}.${b.sourceLine ? ` ${b.sourceLine}` : ""}`}
       style={[{ marginVertical: embedded ? 0 : 10, gap: 4, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: border }, bare && BARE]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
         <Icon name={ICON[b.kind]} size={14} color={tone} />
@@ -624,18 +627,13 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
           <View style={{ flex: 1 }} />
           {/* In Later the age would read as a second clock beside "Later until"; the pane header keeps it. */}
         {!snoozed && <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{ageText}</Text>}
-          {/* Phones: where the card's facts come from sits behind ⓘ instead of a footer under every card. */}
-          {compact && <Pressable accessibilityRole="button" accessibilityLabel={why ? "Hide where this comes from" : "Where this comes from"} aria-expanded={why} accessibilityState={{ expanded: why }}
-            onPress={() => setWhy(v => !v)} style={{ width: 44, height: 44, marginVertical: -15, marginRight: x ? -10 : -14, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="Info" size={14} color={why ? c.foreground : c.foregroundMuted} />
-          </Pressable>}
           {/* The x is always the card's last control, in its top-right corner, on every Needs-you item. */}
           {x}
         </View>
-        {/* A disclosure shows what it reveals next to itself (a-disclosure-reveals-beside-itself): on phones the ⓘ's
-            line is the element right after the header row, never the footer, which a tall card puts off screen. */}
-        {compact && why && <SourceLine b={b} c={c} />}
-        {/* The ask role on phones (react-native-web ignores hitSlop, so the ⓘ above is a real 44 box); desktop keeps 19/26. */}
+        {/* Phones: the card's source line, when it has one, is the element right after the header row, always shown: every
+            line says where to act, so hiding it would cost a tap for nothing, and a footer sits off screen on a tall card. */}
+        {compact && !!b.sourceLine && <SourceLine b={{ sourceLine: b.sourceLine }} c={c} />}
+        {/* The ask role on phones; desktop keeps 19/26. */}
         {/* Bare: a section of the Needs you block, so the same size as its question titles. */}
         <RichText accessibilityRole="header" style={compact || bare ? text(c, compact).ask : { color: c.foreground, fontSize: 19, lineHeight: 26, fontWeight: "600", letterSpacing: -0.2 }}>{askText}</RichText>
       </View>
@@ -662,8 +660,8 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
         {!tight && !!b.also.context && <RichText linkColor={c.foreground} numberOfLines={3} style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 19 }}>{b.also.context}</RichText>}
       </View>}
     </SubmitScope>
-    {/* Desktop: where the card's facts come from is its footer, always shown. */}
-    {!compact && <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingHorizontal: pad, paddingVertical: 8 }}><SourceLine b={b} c={c} /></View>}
+    {/* Desktop: the card's source line is its footer, always shown when the card has one. */}
+    {!compact && !!b.sourceLine && <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingHorizontal: pad, paddingVertical: 8 }}><SourceLine b={{ sourceLine: b.sourceLine }} c={c} /></View>}
     {detail.workspace && sheet && <PrSheet workspace={detail.workspace} prKey={sheet.key} intent={sheet.intent} theme={theme} compact={compact} browserReady={browser.data?.ready ?? false} onClose={() => setSheet(null)} />}
   </RevealScope>;
 }

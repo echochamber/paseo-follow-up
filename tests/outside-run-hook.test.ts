@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appendFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { named, nudgeReason, stopReason } from "../shared/agent-text.mjs";
 import { RUN_ABSENT, bookkeepingTurn, statusPaths, turnEndDecision } from "../shared/turn-checks.mjs";
@@ -118,4 +120,38 @@ test("a provider without the hook gets the same: a bookkeeping turn sends nothin
   await appendFile(join(f.repo, "app.txt"), "three\n");
   const asked = await turnEnd.turnEnded(agent, { kind: "completed" }, "t4", [{ type: "user_message", text: "Go on" }, shell]);
   assert.ok(asked?.includes(stopReason) && !asked.includes("needs_you"), asked ?? "");
+});
+
+/** A `git` on PATH that logs each call and, for `status`, waits `delayMs` first; everything else goes to the real git. */
+async function loggingGit(t: { after(fn: () => unknown): void }, delayMs = 0) {
+  const dir = await mkdtemp(join(tmpdir(), "outside-git-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const real = execFileSync("sh", ["-c", "command -v git"]).toString().trim();
+  const log = join(dir, "calls.log");
+  await writeFile(join(dir, "git"), `#!/bin/sh\necho "$*" >> '${log}'\nif [ "$1" = status ]; then sleep ${delayMs / 1000}; fi\nexec '${real}' "$@"\n`);
+  await chmod(join(dir, "git"), 0o755);
+  return { env: { PATH: `${dir}:${process.env.PATH}` }, calls: async () => (await readFile(log, "utf8").catch(() => "")).split("\n").filter(Boolean) };
+}
+
+test("no Progress, no cost: without a runFile in scopes.json the hook takes no tree print (no git) on any turn", async t => {
+  const git = await loggingGit(t);
+  const f = await fixture(t, "claude", git.env);
+  await f.scopes(null, null); // the worker names no runFile on a host without Progress's state folder
+  await f.fire({ hook_event_name: "SessionStart", source: "startup" });
+  await f.fire({ hook_event_name: "UserPromptSubmit", prompt: "carry on" });
+  await appendFile(join(f.repo, "app.txt"), "two\n");
+  await f.fire({ hook_event_name: "PostToolUse", tool_name: "Edit", tool_input: { file_path: join(f.repo, "app.txt") } });
+  assert.ok((await f.fire({ hook_event_name: "Stop", stop_hook_active: false })).includes(stopReason), "the usual reminder");
+  assert.deepEqual((await git.calls()).filter(c => c.startsWith("status")), [], "no git status");
+});
+
+test("a git that times out or fails is a fact unknown: a run-file-only turn gets the usual reminder, never bookkeeping", async t => {
+  const git = await loggingGit(t, 2000); // over TREE_GIT_TIMEOUT_MS
+  const f = await fixture(t, "claude", git.env);
+  await f.scopes(open());
+  await f.fire({ hook_event_name: "UserPromptSubmit", prompt: "carry on" });
+  await appendFile(f.file, line("ticket.update", { id: "T01", status: "done" }));
+  await f.fire({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "paseo-progress ticket done T01" } });
+  const stop = await f.fire({ hook_event_name: "Stop", stop_hook_active: false });
+  assert.ok(stop.includes(stopReason), stop);
+  assert.ok((await git.calls()).some(c => c.startsWith("status")), "it did try git");
 });
