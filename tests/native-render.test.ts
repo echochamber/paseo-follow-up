@@ -136,10 +136,10 @@ test("Your questions on a phone renders under the phone's rules: the card in eve
     const link = (label: string) => clamp.r!.root.findAll(n => typeof n.type === "string" && n.props.accessibilityLabel === label);
     const layouts = () => clamp.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.onLayout === "function");
     assert.equal(link("Read all of the answer").length, 0, "no link before it is measured");
-    const [shown, full] = layouts();
-    await act(async () => { shown.props.onLayout({ nativeEvent: { layout: { height: 69 } } }); full.props.onLayout({ nativeEvent: { layout: { height: 69 } } }); });
+    const [shown, full] = layouts().map(n => n.props.onLayout as (e: { nativeEvent: { layout: { height: number } } }) => void);
+    await act(async () => { shown({ nativeEvent: { layout: { height: 69 } } }); full({ nativeEvent: { layout: { height: 69 } } }); });
     assert.equal(link("Read all of the answer").length, 0, "a short answer that fits shows no link");
-    await act(async () => { full.props.onLayout({ nativeEvent: { layout: { height: 138 } } }); });
+    await act(async () => { full({ nativeEvent: { layout: { height: 138 } } }); });
     assert.equal(link("Read all of the answer").length, 1, "a clipped answer shows Read all");
     await act(async () => { (link("Read all of the answer")[0].props.onPress as () => void)(); });
     assert.equal(link("Show less of the answer").length, 1, "Read all opens it in place");
