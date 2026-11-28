@@ -35,6 +35,18 @@ export const briefLinkSchema = z.object({ label: z.string(), url: z.string().nul
 export const MOVES = ["merge", "open_pr", "sign_off_next", "retry", "copy_error", "open_subagent", "add_reviewers", "done"] as const;
 export const briefMoveSchema = z.object({ kind: z.enum(MOVES), label: z.string(), prKey: z.string().nullable().default(null), url: z.string().nullable().default(null), agentId: z.string().nullable().default(null) });
 
+/** Provenance-only lines earlier versions saved: they said nothing the card didn't, so they read back as none. */
+const SOURCE_ONLY = new Set(["Stated by the agent.", "Stated by the agent. PR, CI and review state from Follow-up.", "From the failed turn.",
+  "From Follow-up's PR state.", "No brief stated by the agent; nothing is guessed."]);
+/** A saved source line as the card shows it: provenance-only lines (and their leading "From …" sentence) dropped. */
+function sourceLineOf(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  if (!t || SOURCE_ONLY.has(t)) return null;
+  for (const lead of ["From Follow-up's PR state. ", "From the permission request. ", "From the subagent's permission request. "]) if (t.startsWith(lead)) return t.slice(lead.length);
+  return t.startsWith("From Session Guard. Its automatic switch") ? `Session Guard's automatic switch${t.slice("From Session Guard. Its automatic switch".length)}` : t;
+}
+
 /** Stored on the inbox entry (additive; the store's `version` stays 1) and appended as the timeline row's data. */
 export const briefSchema = z.object({
   /** Timeline row id, "brief:<turnId>". Re-appending the same id replaces the row in place. */
@@ -64,8 +76,12 @@ export const briefSchema = z.object({
   moves: z.array(briefMoveSchema).default([]),
   /** What the agent stated with needs_you when a blocking state took the headline (§5.2 rule 1). */
   also: z.object({ ask: z.string(), context: z.string().nullable().default(null) }).nullable().default(null),
-  /** Where the content came from, said on the card so the developer knows how much to trust it. */
-  sourceLine: z.string(),
+  /**
+   * What the card can't say itself: where to act, or why Follow-up couldn't act (`a-source-line-says-something`).
+   * Null when it would only name where the card came from; then there is no ⓘ and no footer. Lines saved before
+   * 2.6 that only named a source read back as null (`sourceLineOf`).
+   */
+  sourceLine: z.preprocess(v => sourceLineOf(v), z.string().nullable()),
   /** Collapsed states: "You picked A · Per-tenant buckets", "You replied", "Signed off", "The agent kept going". */
   outcome: z.string().nullable().default(null),
   outcomeAt: z.string().nullable().default(null),
@@ -177,7 +193,6 @@ const line = (text: string, max = 140) => { const t = text.replace(/\s+/g, " ").
 const letter = (i: number) => String.fromCharCode(65 + i);
 const move = (kind: BriefMove["kind"], label: string, extra: Partial<BriefMove> = {}): BriefMove => ({ kind, label, prKey: null, url: null, agentId: null, ...extra });
 export const FALLBACK_ASK = "No ask stated. Its last paragraph is right above; nothing is guessed.";
-const AGENT_LINE = "Stated by the agent.";
 
 function fromAgent(call: NeedsYouCall): Pick<BriefContent, "kind" | "ask" | "decisions" | "context" | "links"> {
   return {
@@ -214,20 +229,20 @@ export function pickBrief(s: BriefSources): BriefContent {
     const sub = s.permission.subagent;
     return { ...base, also, source: "permission", kind: "permission", slim: true,
       ask: line(sub ? `${sub.title ? `Subagent ${sub.title}` : "A subagent"} asks: ${s.permission.title}` : `Accept or deny: ${s.permission.title}`),
-      sourceLine: sub ? "From the subagent's permission request. Answer it in the subagent's view." : "From the permission request. Answer it in Paseo's prompt just below.",
+      sourceLine: sub ? "Answer it in the subagent's view." : "Answer it in Paseo's prompt just below.",
       moves: sub ? [move("open_subagent", "Open subagent", { agentId: sub.id })] : [] };
   }
   if (s.paused) {
     return { ...base, also, source: "paused", kind: "paused", slim: false, ask: "Hit the usage limit. Pick an account to continue on.",
       context: s.paused.note ? line(s.paused.note, 400) : null, facts: s.paused.resetsAt ? [{ icon: "Gauge", label: `At its limit until ${s.paused.resetsAt}`, tone: "warn" }] : [],
-      sourceLine: "From Session Guard. Its automatic switch found no account it was allowed to use." };
+      sourceLine: "Session Guard's automatic switch found no account it was allowed to use." };
   }
   if (s.error) {
     const message = s.error.message.trim() || "Turn failed";
     // No PR facts: a failed turn is about the turn. CI state beside an API error reads as its cause, even when the
     // agent has one PR in flight; the agent's own statement (`also`) still names what it was doing.
     return { ...base, also, source: "error", kind: "error", slim: false, ask: line(`The turn failed: ${message}`), mono: line(message, 400),
-      moves: [move("retry", "Retry the turn"), move("copy_error", "Copy error")], sourceLine: "From the failed turn." };
+      moves: [move("retry", "Retry the turn"), move("copy_error", "Copy error")], sourceLine: null };
   }
   if (s.agent) {
     const openPr = (pr: { key: string; url?: string | null } | null) => pr?.url ? [move("open_pr", "Open PR", { url: pr.url, prKey: pr.key })] : [];
@@ -242,7 +257,7 @@ export function pickBrief(s: BriefSources): BriefContent {
       // A decision or question about a PR still opens it in one click (a-row-that-names-a-pr-opens-it-in-one-click).
       : openPr(pr);
     return { ...base, ...a, source: "agent", slim: false, facts, factsPr: facts.length ? pr!.key : null, moves,
-      sourceLine: facts.length ? "Stated by the agent. PR, CI and review state from Follow-up." : AGENT_LINE };
+      sourceLine: null };
   }
   if (s.reviewers) {
     const r = s.reviewers;
@@ -252,15 +267,15 @@ export function pickBrief(s: BriefSources): BriefContent {
       ...(() => { const facts = (s.pr?.key === r.prKey ? s.pr.facts : []).slice(0, 3); return { facts, factsPr: facts.length ? r.prKey : null }; })(),
       // With nobody set, Add reviewers opens the picker; it never asks anyone without a click.
       moves: [move("add_reviewers", "Add reviewers", { prKey: r.prKey }), ...(r.url ? [move("open_pr", "Open PR", { url: r.url, prKey: r.prKey })] : [])],
-      sourceLine: named ? "From Follow-up's PR state. Open review threads go to the agent; reviewers are yours." : `No reviewers set for ${r.repo ?? "this repository"}; Add reviewers lets you pick.` };
+      sourceLine: named ? "Open review threads go to the agent; reviewers are yours." : `No reviewers set for ${r.repo ?? "this repository"}; Add reviewers lets you pick.` };
   }
   if (s.pr?.event) {
     const pr = s.pr;
     const facts = pr.facts.slice(0, 3);
     return { ...base, source: "followup", kind: "review", slim: false, ask: line(pr.event!), facts, factsPr: facts.length ? pr.key : null,
-      moves: pr.url ? [move("open_pr", "Open PR", { url: pr.url, prKey: pr.key })] : [], sourceLine: "From Follow-up's PR state." };
+      moves: pr.url ? [move("open_pr", "Open PR", { url: pr.url, prKey: pr.key })] : [], sourceLine: null };
   }
-  return { ...base, source: "none", kind: "unknown", slim: true, ask: FALLBACK_ASK, sourceLine: "No brief stated by the agent; nothing is guessed." };
+  return { ...base, source: "none", kind: "unknown", slim: true, ask: FALLBACK_ASK, sourceLine: null };
 }
 
 /** How each flagged brief's content was sourced, for the adoption share (R2). */
