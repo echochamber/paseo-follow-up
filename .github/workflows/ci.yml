@@ -5,7 +5,8 @@ on:
     # labeled/unlabeled: the release note check reads the no-release-note label.
     types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
-    branches: [main]
+    # release/vX.Y.Z: a stable hotfix's branch gets the same checks before its tag (docs/releasing.md "Stable hotfix").
+    branches: [main, "release/**"]
 
 # Read-only token: CI reads the repository and nothing else.
 permissions:

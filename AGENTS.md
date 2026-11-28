@@ -2010,11 +2010,25 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/strip-wraps.test.ts` (the real `StatusStrip` under the native stand-in) and `scripts/screenshots.mjs --only
    strip-wrap` (Home on a phone at 360 and 390, normal and large font, light and dark: every strip chip inside the
    viewport; writes `strip-wrap.json`).
+
+156. **A stable hotfix ships from the last stable tag** (`stable-hotfix-from-the-last-stable-tag`). A fix stable users
+   need before the next minor goes out as a patch cut from the latest stable tag, never from `main`, which carries the
+   beta line's features: a `release/vX.Y.Z` branch from that tag, the approved `main` commits cherry-picked with
+   `-x`, the curated notes and the bump in the release commit, CI green on the pushed branch (`ci.yml` runs on
+   `release/**`), and `vX.Y.Z` tagged on that branch. The publish workflow
+   (`.github/workflows/publish-npm.yml`) accepts a tag on `main`, or a stable `vX.Y.Z` on `origin/release/vX.Y.Z`
+   (the same version), and nothing else; prereleases stay main-only. A stable publishes to `latest` only, so `beta`
+   stays on the newer beta line. A push runs the workflow files of the pushed commit, so the branch carries both. A small PR on `main` then adds the hotfix's CHANGELOG section and removes its shipped fragment, so the
+   next stable counts from it. 2026-11-28: 2.5.0 was `latest` and `main` held 2.6.0's betas, and a release could only
+   be tagged on `main`. Guarded by `tests/stable-hotfix.test.ts` (the workflow's own check run against a real git
+   repository; the publish helper's dist-tags) ([docs/releasing.md](docs/releasing.md#stable-hotfix)).
+
 157. **Daemon addresses have one resolver** (`daemon-url`). The worker and standalone bridge both use
    `shared/daemon-url.mjs` (`daemonUrl`, inlined into the generated bridge). Match Paseo's main listener rule:
    split and trim TCP lists, preserve commas in socket and pipe paths, and let `PASEO_DAEMON_URL` win.
    No other production module reads `daemon.listen` directly. `tests/daemon-url.test.ts` checks both callers,
    address forms and the single-reader rule. Turning on Tailscale must never break Follow-up's connection.
+
 158. **A source names its own repository and holder** (`a-source-names-its-own-repo-and-holder`). A source that names
    its repository (a GitHub issue or PR, any github.com link: `parseSource` sets `repo`) goes only to a project whose
    checkout's `origin` is that repository: the project's repository is Paseo's remote key, else the checkout's own
@@ -2103,6 +2117,11 @@ See [docs/releasing.md](docs/releasing.md). In short:
   is pending publication, never permission to rewrite its tag or cut a replacement version. Release notes wait for
   verification. Guarded by `tests/npm-publication.test.ts` and `scripts/publish-npm.mjs`.
 - Don't bump the version in a feature PR.
+- **A stable hotfix ships from the last stable tag** (invariant 156, docs/releasing.md "Stable hotfix"): a
+  `release/vX.Y.Z` branch from that tag, `git cherry-pick -x` of the approved `main` commits (plus `main`'s
+  two workflow files while the tag predates them), curated patch notes and the bump in the release commit, `vX.Y.Z`
+  tagged on the branch after Tom's OK naming the version. `latest` moves; `beta` stays. Then a small PR on `main` adds
+  the hotfix's CHANGELOG section and removes the shipped fragment.
 
 ### Versioning
 
