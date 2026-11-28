@@ -184,8 +184,10 @@ export function workspaceHeadline(items: NeedItem[]): Headline | null {
   if (top.kind === "question") {
     const stopped = top.state === "stopped";
     if (questions.length > 1) return { key: "question", label: plural(questions.length, "question"), line: stopped ? `The main agent stopped until you answer ${top.questionId}` : top.title, source: "workspace" };
-    // An outside ask keeps "Progress Q1 · title" on a row with one ask too: its id says whose question it is.
-    return { key: "question", label: `Question ${top.questionId}`, line: isOutsideId(top.questionId) ? top.title : top.detail || top.title, source: "workspace" };
+    // An outside ask keeps "Progress Q1 · title" on a row with one ask too: its id says whose question it is. The line
+    // names it, so the label doesn't again (say-it-once: not "Question Progress Q1 / Progress Q1 · title").
+    if (isOutsideId(top.questionId)) return { key: "question", label: "Question", line: top.title, source: "workspace" };
+    return { key: "question", label: `Question ${top.questionId}`, line: top.detail || top.title, source: "workspace" };
   }
   switch (top.kind) {
     case "hold": return { key: "blocked", label: "On hold", line: top.detail || top.title, source: "workspace" };

@@ -43,7 +43,7 @@ yet (they need the workspace view's cards).
 - **Copy** and **Put in chat** give Progress's own text (`Q1 A`), so a pasted answer closes the question in Progress
   too. A note on a pick goes on the next line.
 - **An answer that never lands comes back** once: if the agent's next turn ends and Progress still shows the question
-  open, Needs you says "Your Progress Q1 answer was sent; Progress still shows it open", with Send again.
+  open, Needs you says "Your Progress Q1 answer was sent; Progress still shows it open", with Retry.
 - **Remove** hides a Progress question or stuck item in Follow-up only and sends nothing; the toast says Progress still
   shows it open. A new ask of the same question comes back.
 

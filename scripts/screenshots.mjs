@@ -761,6 +761,8 @@ async function progressShots({ shoot: shootAll, call, seeded, progress, cli }) {
     }
   };
   const refresh = async () => { await call("follow.refresh", {}); await new Promise(r => setTimeout(r, 1500)); };
+  // The daemon's clock crawls (setDaemonClock), so time-gated reads (the owner's plugin row, once a minute) step it.
+  const stepClock = async ms => { const c = JSON.parse(await fs.readFile(clockFile, "utf8")); await setDaemonClock(Math.round(c.fake + (Date.now() - c.real) * c.rate) + ms); };
   const home = async (page, phone) => { await openHome(page); if (phone) await page.setViewportSize(PHONE); };
   const selectRow = async (page, phone, title) => {
     await home(page, phone);
@@ -822,20 +824,21 @@ async function progressShots({ shoot: shootAll, call, seeded, progress, cli }) {
     await view(page, false, "pg-coupons", /Stuck · Ticket 04/);
     await vis(page, /Stuck · Ticket 04/).hover();
     await page.getByRole("button", { name: /^Remove Stuck · Ticket 04/ }).filter({ visible: true }).first().click();
-    await page.getByRole("button", { name: /^Remove$/ }).filter({ visible: true }).first().click();
+    await page.getByText("Remove", { exact: true }).filter({ visible: true }).last().click();
     await vis(page, /Progress still shows it open/).waitFor({ timeout: 20_000 });
   });
   await call("follow.dismiss", { workspaceId: wsOf("pg-coupons").workspaceId, key: "stuck:blocked:T04", undo: true }).catch(() => null);
   // An answer sent from Follow-up that Progress still shows open after the agent's next turn comes back once.
   await call("follow.answer-question", { workspaceId: wsOf("pg-returns").workspaceId, questionId: "Progress Q1", choice: "A", action: "send" });
   let back = null;
-  for (let i = 0; i < 60 && !back?.comeback; i++) { await refresh(); back = (await call("follow.get", { workspaceId: wsOf("pg-returns").workspaceId }))?.workspace?.outsideAnswers?.[0] ?? null; }
+  for (let i = 0; i < 30 && !back?.comeback; i++) { await stepClock(5_000); await refresh(); back = (await call("follow.get", { workspaceId: wsOf("pg-returns").workspaceId }))?.workspace?.outsideAnswers?.[0] ?? null; }
   if (back?.comeback) await each("comeback", async (page, phone) => { await view(page, phone, "pg-returns", /Progress still shows it open/); }, { tall: true });
   else console.log(`[shots] comeback not shot: no comeback after the send (${JSON.stringify(back?.answer?.delivery ?? null)})`);
   // Progress disabled: its own pill is gone from the chat, so Follow-up's pill lists Progress Q1 (read within a minute).
   await cli("plugin", "disable", "progress");
+  await stepClock(61_000);
   let ownerOn;
-  for (let i = 0; i < 60 && ownerOn !== false; i++) { await refresh(); ownerOn = (await call("follow.get", { workspaceId: wsOf("pg-coupons").workspaceId }))?.workspace?.outsideRun?.ownerOn; if (ownerOn !== false) await new Promise(r => setTimeout(r, 1500)); }
+  for (let i = 0; i < 20 && ownerOn !== false; i++) { await refresh(); ownerOn = (await call("follow.get", { workspaceId: wsOf("pg-coupons").workspaceId }))?.workspace?.outsideRun?.ownerOn; if (ownerOn !== false) await new Promise(r => setTimeout(r, 1500)); }
   if (ownerOn !== false) throw new Error(`Progress disabled, but the run still reads ownerOn=${ownerOn}; plugin ls: ${JSON.stringify((await cli("plugin", "ls")))}`);
   await each("chat-pill-owner-off", async (page, phone) => {
     await openChat(page, spec("pg-coupons").title, spec("pg-coupons").prompt);
@@ -845,7 +848,7 @@ async function progressShots({ shoot: shootAll, call, seeded, progress, cli }) {
     await vis(page, "Never stack").waitFor({ timeout: 30_000 });
   });
   await cli("plugin", "enable", "progress");
-  await new Promise(r => setTimeout(r, 65_000)); await refresh();
+  await stepClock(61_000); await refresh();
 
   // Answering a Progress question in Follow-up: Sending (the toast; the row leaves Needs you at once), then gone for
   // good once the agent records it in Progress. Each width sends its own question, so each shows the real Sending.
