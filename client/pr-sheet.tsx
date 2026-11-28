@@ -1,7 +1,7 @@
 import { checksState } from "../shared/pr-status";
+import { openLinkQuietly } from "./open-link";
 import { View } from "react-native";
 import { Text } from "./text";
-import { openExternalUrl } from "@getpaseo/plugin/client";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import type { Workspace } from "../shared/model";
 import { compactPrStatus, graphitePrUrl, staleHint } from "../shared/presentation";
@@ -23,7 +23,7 @@ export function PrSheet({ workspace: w, prKey, intent, theme, compact, browserRe
   const c = theme.colors; const t = text(c, compact);
   const pr = w.prs.find(p => p.key === prKey) ?? null;
   const s = pr?.snapshot;
-  const open = (url: string) => { void openExternalUrl(url).catch(() => undefined); };
+  const open = (url: string) => openLinkQuietly(url, { workspaceId: w.id });
   const status = pr ? compactPrStatus(pr) : null;
   const tone = pr ? prTone(pr) : "unknown";
   const stack = pr ? stackOrder(w.prs.filter(p => p.stack === pr.stack)) : [];

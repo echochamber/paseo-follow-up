@@ -1,9 +1,9 @@
 // A question's own context, the same on every surface that shows it (one-answer-flow-for-every-question): the agent's
+import { useOpenLink } from "./open-link";
 // note, its links, the PR and task it is about, and More context. QuestionBody draws it, and so does the brief card for
 // each decision that is a tracked question, so a question in the chat timeline never drops what the panel shows.
 import { View } from "react-native";
 import { Pressable, Text } from "./text";
-import { openExternalUrl } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import type { ListQuestion, ListWorkspace } from "../shared/list";
 import { prLinksByNumber } from "../shared/presentation";
@@ -27,6 +27,7 @@ export function hasQuestionContext(w: Pick<ListWorkspace, "prs" | "obligations">
 
 /** The note, links, PR line and task line. `dense` (the pill) keeps only a 3-line note: its Open button has the rest. */
 export function QuestionContext({ workspace: w, question: q, theme, dense = false, inline = false }: { workspace: Pick<ListWorkspace, "prs" | "obligations">; question: ListQuestion; theme: Theme; dense?: boolean; inline?: boolean }) {
+  const open = useOpenLink();
   if (!hasQuestionContext(w, q, inline)) return null;
   const c = theme.colors; const t = text(c);
   const pr = q.prKey ? w.prs.find(p => p.key === q.prKey) : null;
@@ -35,7 +36,7 @@ export function QuestionContext({ workspace: w, question: q, theme, dense = fals
     {!!q.background && <RichText selectable linkColor={c.foreground} numberOfLines={dense ? 3 : undefined} style={t.meta}>{q.background}</RichText>}
     {!dense && q.links?.map((link, i) => <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <Icon name={link.url ? "Globe" : "FileText"} size={13} color={c.foregroundMuted} />
-      {link.url ? <Pressable accessibilityRole="link" accessibilityLabel={`Open ${link.label || link.url}`} onPress={() => { void openExternalUrl(link.url!).catch(() => undefined); }} hitSlop={4}
+      {link.url ? <Pressable accessibilityRole="link" accessibilityLabel={`Open ${link.label || link.url}`} onPress={() => open(link.url!)} hitSlop={4}
         style={state => ({ flexShrink: 1, flexDirection: "row", alignItems: "baseline", gap: 8, opacity: state.pressed ? 0.7 : 1 })}>
         {/* The host is a sibling, not nested: on web an underline carries into nested text whatever its own style says. */}
         <Text numberOfLines={1} style={[t.meta, { flexShrink: 1, color: c.foreground, textDecorationLine: "underline" }]}>{link.label || link.url}</Text>

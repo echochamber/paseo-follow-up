@@ -46,7 +46,7 @@ test("§5.2 row 2: otherwise the agent's needs_you is the brief, with lettered o
   assert.equal(b.source, "agent"); assert.equal(b.kind, "decision"); assert.equal(b.slim, false); assert.equal(b.also, null);
   assert.deepEqual(b.decisions[0].options.map(o => o.letter), ["A", "B", "C"]);
   assert.equal(b.decisions[0].recommend, "A");
-  assert.match(b.sourceLine, /Stated by the agent/);
+  assert.equal(b.sourceLine, null, "the card already says the agent asks it (a-source-line-says-something)");
 });
 test("§5.2 row 3: PR facts merge into the winning brief; a merge-ready review gets Squash & merge; alone, a PR event headlines", () => {
   const review = pickBrief({ agent: { ask: "Review and merge #813", kind: "review" }, pr: prFacts });
@@ -55,7 +55,7 @@ test("§5.2 row 3: PR facts merge into the winning brief; a merge-ready review g
   assert.deepEqual(pickBrief({ agent: { ask: "Review #813", kind: "review" }, pr: { ...prFacts, mergeable: false } }).moves.map(m => m.kind), ["open_pr"], "no merge move when it can't merge");
   const error = pickBrief({ error: { message: "x" }, pr: prFacts });
   assert.deepEqual(error.facts, [], "a failed turn is about the turn: no CI state beside an API error");
-  assert.equal(error.sourceLine, "From the failed turn.");
+  assert.equal(error.sourceLine, null);
   const followup = pickBrief({ pr: { ...prFacts, event: "Checks failed on #812 lint, unit-api" } });
   assert.equal(followup.source, "followup"); assert.equal(followup.ask, "Checks failed on #812 lint, unit-api");
   assert.equal(pickBrief({ pr: prFacts }).source, "none", "PR facts without an event never invent an ask");
@@ -70,11 +70,11 @@ test("a brief shows PR facts only for a PR it references, never the lead PR by d
   const action = pickBrief({ agent: { ask: "Rotate the staging API key", kind: "action" }, pr: prFacts, prs: [prFacts, other] });
   assert.deepEqual(action.facts, [], "an Action brief about a key rotation shows no PR state");
   assert.equal(action.factsPr, null);
-  assert.equal(action.sourceLine, "Stated by the agent.", "the source line doesn't claim PR state it doesn't show");
+  assert.equal(action.sourceLine, null, "no source line");
   const decided = pickBrief({ agent: { ...decision, links: [{ label: "Retry budget", pr: other.key }] }, pr: prFacts, prs: [prFacts, other] });
   assert.deepEqual(decided.facts.map(f => f.label), ["Checks failed · lint"], "a linked PR shows its own facts, not the lead's");
   assert.equal(decided.factsPr, other.key);
-  assert.match(decided.sourceLine, /PR, CI and review state from Follow-up/);
+  assert.equal(decided.sourceLine, null);
   const review = pickBrief({ agent: { ask: "Review #900", kind: "review", links: [{ label: "#900", pr: other.key }] }, pr: prFacts, prs: [prFacts, other] });
   assert.equal(review.factsPr, other.key); assert.deepEqual(review.moves.map(m => m.prKey), [other.key], "the review's moves act on the PR it's about");
   const gone = pickBrief({ agent: { ask: "Review #901", kind: "review", links: [{ label: "#901", pr: "acme/app#901" }] }, pr: prFacts, prs: [prFacts] });
@@ -115,7 +115,7 @@ test("§5.2 rows 4–5: with no extraction (out of scope) and nothing stated, th
   const b = pickBrief({ extracted: null });
   assert.equal(b.source, "none"); assert.equal(b.kind, "unknown"); assert.equal(b.slim, true);
   assert.equal(b.ask, FALLBACK_ASK); assert.deepEqual(b.decisions, []); assert.deepEqual(b.moves, []);
-  assert.match(b.sourceLine, /nothing is guessed/);
+  assert.equal(b.sourceLine, null, "the ask already says nothing is guessed");
 });
 test("F7: a finish the agent states as done has no moves: nothing to sign off, one muted line", () => {
   const b = pickBrief({ agent: { ask: "Nothing needed. Daily plugin updates are scheduled for 09:30.", kind: "done" }, pr: prFacts });
@@ -386,7 +386,7 @@ test("an Action brief made while the agent's PR is in flight shows none of that 
   const s = await service([agent({ id: "main" })], { pr: prFacts, calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: { ask: "Rotate the staging API key", kind: "action" } } } });
   await s.inbox.turnEnded(main, { kind: "completed" }, "t1");
   const b = (await s.entry()).brief!;
-  assert.equal(b.kind, "action"); assert.deepEqual(b.facts, []); assert.equal(b.sourceLine, "Stated by the agent.");
+  assert.equal(b.kind, "action"); assert.deepEqual(b.facts, []); assert.equal(b.sourceLine, null);
   await s.done();
 });
 test("Done sends \"Done: <ask>\" as the developer, clears the flag's source, and is refused on any other card", async () => {

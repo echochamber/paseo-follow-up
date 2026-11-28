@@ -4697,7 +4697,7 @@ async function questionLinksShots({ shoot, call, seeded, home }) {
   await client.sendMessage(ws("ql-replaced").agentId, "Merge the two drafts into one.", { messageId: `shots-ql-replaced-2` });
   await until("ql-replaced second card", async () => (await call("follow.inbox-list", {})).rows.some(r => r.agentId === ws("ql-replaced").agentId && /merged empty-state/.test(r.brief?.ask ?? "")), { tries: 120, every: 500 });
   const TALL = { width: DESKTOP.width, height: 1100 };
-  const frames = [["desktop-light", "light", TALL], ["desktop-dark", "dark", TALL], ["phone-dark", "dark", PHONE]];
+  const frames = [["desktop-light", "light", TALL], ["desktop-dark", "dark", TALL], ["phone-dark", "dark", PHONE], ["phone-light", "light", PHONE]];
   const visible = (page, text) => page.getByText(text).filter({ visible: true });
   for (const [name, theme, frame] of frames) {
     await shoot(`ql-timeline-${name}`, frame, theme, async page => {
@@ -4710,30 +4710,16 @@ async function questionLinksShots({ shoot, call, seeded, home }) {
       await visible(page, "3. Should archived workspaces stay in the sidebar, folded at the bottom?").first().scrollIntoViewIfNeeded();
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("the card overflows");
     });
-    // Phones: the header's ⓘ shows where the card's facts come from right under the header, in the first screen.
-    if (frame === PHONE) for (const on of [false, true]) await shoot(`ql-info-${on ? "on" : "off"}-${name}`, frame, theme, async page => {
+    // a-source-line-says-something: the agent's own card has no source line, so no ⓘ on phones and no footer on desktop.
+    await shoot(`ql-noinfo-${name}`, frame, theme, async page => {
       await page.setViewportSize(TALL); await openChat(page, spec("ql-sidebar").title, spec("ql-sidebar").prompt);
-      await page.setViewportSize(PHONE);
-      const info = page.getByRole("button", { name: "Where this comes from", exact: true }).filter({ visible: true }).last();
-      await info.waitFor({ timeout: 60_000 });
-      // Scrolled up to the card's header, as the developer is when they tap ⓘ.
-      // A real scroll upward (the chat keeps itself pinned to the bottom otherwise) until the ⓘ sits in the upper screen.
-      await page.mouse.move(PHONE.width / 2, PHONE.height / 2);
-      for (let i = 0; i < 20; i++) {
-        const box = await info.boundingBox();
-        if (box && box.y > 140 && box.y < PHONE.height / 3) break;
-        await page.mouse.wheel(0, box && box.y > PHONE.height / 3 ? 120 : -120); await page.waitForTimeout(150);
-      }
-      await page.waitForTimeout(500);
-      const before = await info.boundingBox();
-      if (!before || before.y < 0 || before.y > PHONE.height) throw new Error(`the ⓘ isn't on screen (${JSON.stringify(before)})`);
-      if (on) {
-        await info.click(); await page.waitForTimeout(500);
-        const line = page.getByText("Stated by the agent.").filter({ visible: true }).last();
-        await line.waitFor();
-        const box = await line.boundingBox();
-        if (!box || box.y < 0 || box.y + box.height > PHONE.height) throw new Error(`the ⓘ's line is off screen (${JSON.stringify(box)})`);
-      }
+      if (frame === PHONE) await page.setViewportSize(PHONE);
+      await visible(page, QL_PAGE.label).first().waitFor({ timeout: 60_000 });
+      const info = await page.getByRole("button", { name: /card details/i }).filter({ visible: true }).count();
+      if (info) throw new Error(`the agent's card still draws ${info} ⓘ`);
+      for (const old of ["Stated by the agent.", "PR, CI and review state from Follow-up."])
+        if (await visible(page, old).count()) throw new Error(`the agent's card still says "${old}"`);
+      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("the card overflows");
     });
     await shoot(`ql-original-${name}`, frame, theme, async page => {
       await page.setViewportSize(TALL); await openChat(page, spec("ql-replaced").title, spec("ql-replaced").prompt);

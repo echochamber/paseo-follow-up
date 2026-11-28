@@ -1,5 +1,7 @@
 // @getpaseo/plugin/client under the strict native stand-in: hooks a rendered component may call, inert.
-export const openExternalUrl = async () => {};
+/** Every URL the client opened in the system browser, for tests (tests/link-open.test.ts). */
+export const opened = [];
+export const openExternalUrl = async url => { opened.push(url); };
 export const useAgent = () => null;
 export const usePaseo = () => ({});
 /** Every RPC a rendered component made, in order, with its input; `rpcReply` answers them (default: a sent answer). */

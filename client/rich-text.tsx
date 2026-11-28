@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
+import { useOpenLink } from "./open-link";
 import { Platform, type StyleProp, type TextStyle } from "react-native";
 import { Text } from "./text";
-import { openExternalUrl } from "@getpaseo/plugin/client";
 import { linkify, type NumberedPr } from "../shared/links";
 import { highlightRuns, type Range } from "../shared/search";
 import { withAlpha, type Colors } from "./theme";
@@ -27,7 +27,6 @@ export function PrLinksProvider({ prs, children }: { prs: ReadonlyMap<number, Nu
   return <PrLinks.Provider value={prs}>{children}</PrLinks.Provider>;
 }
 
-const open = (url: string) => { void openExternalUrl(url).catch(() => undefined); };
 // Web: a long URL has no spaces to wrap at, so let it break anywhere rather than push the sheet sideways.
 const wrap: TextStyle = Platform.OS === "web" ? { overflowWrap: "anywhere", wordBreak: "break-word" } as unknown as TextStyle : {};
 
@@ -45,6 +44,7 @@ export function RichText({ children, style, linkColor, numberOfLines, selectable
   marks?: { ranges: readonly Range[]; colors: Colors };
 }) {
   const prs = useContext(PrLinks);
+  const open = useOpenLink();
   const runs = linkify(children ?? "", prs);
   // Marks need each run's offset; a linkify that rewrote the text (it never does today) leaves them out.
   const exact = runs.map(r => r.text).join("") === (children ?? "");
