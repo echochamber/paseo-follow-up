@@ -1,3 +1,4 @@
+import { runOpen, runWork, type OutsideRun } from "./outside-run";
 import { sendButton } from "./send-words";
 import type { NeedItem } from "./attention";
 import { FINISH_ASK, FINISH_WORD } from "./status";
@@ -72,7 +73,7 @@ function headReason(needs: InboxRow["needs"]): ReasonEntry | null {
  * The flag's headline, for the pill, the row and the card. With an open brief, its kind replaces "finished"
  * (and agrees with permission, pause and error, which the brief mirrors).
  */
-export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, now: number, items: NeedItem[] = []): Headline | null {
+export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, now: number, items: NeedItem[] = [], run?: OutsideRun | null): Headline | null {
   if (!row.needs || row.snooze) return null;
   const top = headReason(row.needs);
   if (!top) return null;
@@ -88,6 +89,13 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
   if (key === "finished" && (!brief || brief.source === "none")) {
     const asked = workspaceHeadline(items.filter(i => i.kind === "question" || (i.kind === "answer" && i.waiting)));
     if (asked) return { ...asked, source: "flag" };
+    // A turn that asked through another plugin's run, or finished it, never reads "No ask stated": an ask answered in
+    // the owner's UI says where it went ("Q1 answered in Progress"); a finished run says so once, since the row's word
+    // is already Finished ("Finished · Progress run · 4 of 4 done").
+    const there = runOpen(run) ? run.asks.find(a => a.answeredThere) : undefined;
+    const word = since ? `${HEADLINE_WORD[key]} ${since}` : HEADLINE_WORD[key];
+    if (there) return { key, label: word, line: `${there.id} answered in ${run!.plugin}`, source: "flag" };
+    if (run?.finished) return { key, label: word, line: runWork(run, false), source: "flag" };
   }
   // A failed check or review thread headlines as the developer's action: tasks ready to send.
   const send = items.find((i): i is Extract<NeedItem, { kind: "send" }> => i.kind === "send" && !i.finish);
@@ -248,6 +256,8 @@ export function pillState(input: {
   row: Pick<InboxRow, "agentId" | "needs" | "snooze" | "brief"> | null;
   /** needsYou() for the workspace, only when this agent is its main agent. */
   items: NeedItem[];
+  /** The workspace's outside run, only when this agent is its main agent: a finish that asked through it or ended it. */
+  run?: OutsideRun | null;
   /** The store's last sign-off or Later ("later"); no kind is a sign-off. */
   recent: { agentIds: string[]; at: number; kind?: "sign_off" | "later" | "later_ws" } | null;
   /** This agent has a Done waiting on its Undo toast (client/done-windows.ts). */
@@ -259,7 +269,7 @@ export function pillState(input: {
   // Done waits on its toast, so the Action brief is still open on the daemon: the developer's move owns the pill for
   // as long as the toast does (the store clears it when the toast ends), not a fixed 6 s.
   if (row && input.done) return { mode: "undo", label: "Done" };
-  const flag = row ? flagHeadline(row, now, items) : null;
+  const flag = row ? flagHeadline(row, now, items, input.run) : null;
   if (flag) return { mode: "flag", headline: flag, todo: items.length };
   if (row && recent && recent.agentIds.includes(row.agentId) && now - recent.at < UNDO_MS) return { mode: "undo", label: recent.kind === "later" ? "Later" : "Signed off" };
   const work = workspaceHeadline(items);

@@ -334,6 +334,7 @@ export class PaseoGateway implements Gateway {
   async outsideRun(w: Workspace): Promise<OutsideRun | null | undefined> {
     const reader = this.outsideRuns;
     if (!reader?.enabled || reader.unknownFormat) return undefined;
+    await reader.refreshOwner();
     const run = await reader.read(w, this.workspaceCwds.get(w.id) ?? []);
     return reader.unknownFormat ? undefined : run;
   }

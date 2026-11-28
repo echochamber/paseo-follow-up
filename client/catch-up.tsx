@@ -1,3 +1,4 @@
+import { allQuestions } from "../shared/outside-run";
 import { floatingScopes } from "../shared/floating";
 import { FloatingSurface } from "./floating-surface";
 // Catch up: everything in Needs you, one card at a time (docs/design/catch-up.md, docs/needs-you.md#catch-up). It
@@ -61,7 +62,7 @@ type Nav = { openAgent(a: { agentId: string }): void; openWorkspace(a: { workspa
 /** One card's label in the queue rail and in a More context ask: "Q1 · Retry declined cards?", "Merge #255". */
 export function cardLabel(card: DeckCard, w: ListWorkspace | undefined): string {
   if (card.kind === "permission") return "Permission";
-  if (card.kind === "question") { const q = w?.questions.find(x => x.id === card.questionId); return q ? `${q.id} · ${q.title}` : card.questionId ?? "Question"; }
+  if (card.kind === "question") { const q = (w ? allQuestions(w) : []).find(x => x.id === card.questionId); return q ? `${q.id} · ${q.title}` : card.questionId ?? "Question"; }
   if (card.kind === "item" && card.item) return card.item.title;
   if (card.kind === "brief") return card.s.line || card.s.word || "Ask";
   if (card.kind === "answer") return card.ask || "Your question";
@@ -79,13 +80,13 @@ function cardWord(card: DeckCard): string {
   if (card.kind === "brief") return card.s.word ?? "Ask";
   switch (card.item?.kind) {
     case "merge": return "Merge"; case "reviewers": return "Add reviewers"; case "send": return "Send"; case "answer": return "Your answer";
-    case "hold": return "Paused"; case "retry": case "capped": case "message": return "Retry"; case "check": return "Check"; case "decision": return "Blocked";
+    case "hold": return "Paused"; case "retry": case "capped": case "message": return "Retry"; case "check": return "Check"; case "decision": return "Blocked"; case "stuck": return "Stuck";
     case "person": return card.item.review ? "Re-review" : "Someone else";
     default: return card.s.word ?? "Needs you";
   }
 }
 const cardIcon = (card: DeckCard) => card.kind === "permission" ? "ShieldQuestion" : card.kind === "question" ? "MessageCircleQuestion" : card.kind === "answer" ? "MessageSquareReply"
-  : card.item?.kind === "merge" ? "GitMerge" : card.item?.kind === "reviewers" ? "UserPlus" : card.item?.kind === "person" ? "UserRound" : card.item?.kind === "send" ? "Send" : card.kind === "finished" ? "Flag" : card.s.icon;
+  : card.item?.kind === "stuck" ? "OctagonAlert" : card.item?.kind === "merge" ? "GitMerge" : card.item?.kind === "reviewers" ? "UserPlus" : card.item?.kind === "person" ? "UserRound" : card.item?.kind === "send" ? "Send" : card.kind === "finished" ? "Flag" : card.s.icon;
 /**
  * The card Skip names what it skips, so it never reads as the workspace (Tom, beta.3: "at first I thought it skips the
  * workspace"): the card's kind where one word says it, else "card", the deck's own word ("N skipped" counts cards).
@@ -390,7 +391,7 @@ function CardView({ card, w, theme, compact, deps, navigation, gone, more, setMo
   const word = cardWord(card);
   const compassLine = s.compass ?? (s.priority?.source?.kind === "compass" ? s.priority.reason : null);
   const color = card.item?.kind === "merge" ? mergedColor(c) : card.kind === "finished" ? c.foregroundMuted : c.statusWarning;
-  const q = card.kind === "question" ? ws?.questions.find(x => x.id === card.questionId) ?? null : null;
+  const q = card.kind === "question" ? (ws ? allQuestions(ws) : []).find(x => x.id === card.questionId) ?? null : null;
   const nth = sameWorkspace.indexOf(card.key);
   const agentName = s.agent ?? "the agent";
   const noun = skipNoun(card);

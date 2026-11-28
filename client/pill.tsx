@@ -1,3 +1,4 @@
+import { allQuestions, ownerPillShows, withoutOwnerItems } from "../shared/outside-run";
 import { useState, useSyncExternalStore } from "react";
 import { browserKey } from "./keys";
 import { openRowCopy, useDetailGate, useWorkspace } from "./workspace-data";
@@ -38,7 +39,8 @@ export function targets(rows: InboxRow[], workspaces: ListWorkspace[], now: numb
   for (const w of workspaces) {
     if (!w.mainAgentId) continue;
     // A workspace Later hides its needs from the pill too, until its time or a new need.
-    const items = activeNeeds(w, now);
+    // the-pill-leaves-an-owners-asks-to-its-own-pill: while the owner's pill shows in this chat, not here too.
+    const items = withoutOwnerItems(activeNeeds(w, now), w);
     const known = out.get(w.mainAgentId);
     if (known && known.workspaceId === w.id) { known.workspace = w; known.items = items; }
     else if (!known && items.length) out.set(w.mainAgentId, { agentId: w.mainAgentId, workspaceId: w.id, row: null, workspace: w, items });
@@ -47,7 +49,7 @@ export function targets(rows: InboxRow[], workspaces: ListWorkspace[], now: numb
 }
 
 const stateFor = (t: Target | undefined, recent: { agentIds: string[]; at: number; kind?: "sign_off" | "later" | "later_ws" } | null, now: number, done = false): PillState =>
-  t ? pillState({ row: t.row, items: t.items, recent, done, now }) : null;
+  t ? pillState({ row: t.row, items: t.items, recent, done, now, run: t.workspace?.mainAgentId === t.agentId ? t.workspace.outsideRun : null }) : null;
 
 function useTarget(deps: Deps, agentId: string, workspaceId: string) {
   useReviewerSettings();
@@ -56,7 +58,7 @@ function useTarget(deps: Deps, agentId: string, workspaceId: string) {
   const now = Date.now();
   const row = deps.inbox.rows().find(r => r.agentId === agentId) ?? null;
   const w = deps.live.get(workspaceId) ?? null;
-  const items = w && w.mainAgentId === agentId ? needsYou(w, now) : [];
+  const items = w && w.mainAgentId === agentId ? withoutOwnerItems(needsYou(w, now), w) : [];
   const target: Target = { agentId, workspaceId, row, workspace: w, items };
   return { target, state: stateFor(target, deps.inbox.recent(), now, deps.inbox.doneWindow(agentId)), now };
 }
@@ -156,7 +158,10 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps }) {
   const [question, setQuestion] = useState<string | null>(null);
   // The popover paints from the list form at once; its PR sheet and question sheet wait for this read's full workspace.
   const full = main ? query.workspace : null;
-  const w: ListWorkspace | null = main ? openRowCopy<ListWorkspace>(target.workspace, full) ?? null : null;
+  // the-pill-leaves-an-owners-asks-to-its-own-pill: while the owner's own pill lists the run's asks and stuck items in
+  // this chat, the popover's copy of the workspace has no run, so its stepper, rows and count leave them to that pill.
+  const own = main ? openRowCopy<ListWorkspace>(target.workspace, full) ?? null : null;
+  const w: ListWorkspace | null = own && ownerPillShows(own) ? { ...own, outsideRun: null } : own;
   useDetailGate(query.failure, !!sheet, () => setSheet(null));
   useDetailGate(query.failure, !!question, () => setQuestion(null));
   const row = target.row;
@@ -164,7 +169,7 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps }) {
   const running = !!row && ["running", "initializing"].includes(row.status);
   // The flagged brief's own decision is its ask above; don't repeat it as Q1 in the stepper or the count.
   const asked = briefQuestionIds(row);
-  const asking = !!w?.questions.some(q => questionOpen(q) && !asked.has(q.id));
+  const asking = !!w && allQuestions(w).some(q => questionOpen(q) && !q.outside?.answeredThere && !asked.has(q.id));
   const items = w ? withoutBriefQuestions(needsYou(w, now), row) : [];
   const done = (work: () => void) => { props.close(); work(); };
   const headline = state && state.mode !== "undo" ? state.headline : null;

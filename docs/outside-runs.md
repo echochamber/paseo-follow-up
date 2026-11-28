@@ -5,7 +5,7 @@ Needs you, the brief card and agents' reads. Progress (1.17) is the first and, t
 reads: it never writes the other plugin's files, runs its scripts or calls its tools
 (`an-outside-run-is-read-only`).
 
-The developer-facing page for Progress lands with the UI (PR 3). This page is the server's contract.
+The developer-facing page is [progress.md](progress.md), "Using Follow-up with Progress". This page is the contract.
 
 ## The shape
 
@@ -60,6 +60,12 @@ says "Progress's file format changed, so Follow-up stopped reading it." It never
 | Agent line (`shared/now.ts`) | Source `run`, before `stated` while the run is open (`an-open-run-speaks-before-a-stated-milestone`): "Ticket 03: Coupon field · 2 of 6 done". A finished run reads "Progress run finished · 4 of 4 done" after `task`, only until the agent's next turn. States: "Waiting on your answer to Progress Q1", "Answered in Progress · Q1 goes at turn end / sent to the agent / held there", "Stuck · Ticket 04". |
 | Needs you (`shared/attention.ts`) | Each open ask as a question, id "Progress Q1", in the same answer flow as Follow-up's own; each stuck item as `stuck` ("Stuck · <ticket>", "From Progress · <text>"). An ask answered in Progress counts nowhere. |
 | Brief card, finish flag | They count open outside asks: never "No ask stated" beside one (`briefCardShown`, `flagHeadline`). |
+| Home row (`shared/headline.ts` `flagHeadline` with the run) | A finish beside an ask answered in the owner's UI reads "Q1 answered in Progress"; a finished run on a Finished row says it once: "Finished · Progress run · 4 of 4 done" (`runWork(run, false)`). |
+| Follow-up's pill (`client/pill.tsx`) | `the-pill-leaves-an-owners-asks-to-its-own-pill`: while the owner is installed and enabled (`OutsideRun.ownerOn`, from Paseo's plugin list at most once a minute, `OutsideRuns.refreshOwner`), the pill's items, count and stepper leave its asks and stuck items to the owner's own pill (`withoutOwnerItems`, `ownerPillShows`); with the owner disabled it lists them. An uninstalled owner's runs show nowhere. |
+| Copy, Put in chat | The owner's own text (`answerTextOf`): "Q1 A", never "Follow-up answer Q1 (…". |
+| Activity (`shared/activity.ts`) | The run's start and finish in the owner's name (`runActivity`). |
+| Remove's toast | "Removed Progress Q1. Progress still shows it open; …" (`follow.dismiss` returns `owner`, `removedMessage`). |
+| Settings → Agents, Home's notice | Words from the owner's name (`runsSettingsCopy`, `runNotice`); the notice shows once per host (Display `notices_seen`, which `set_display` merges). |
 | `workspace_status` | `outsideRun`: its line, `openAsks` (with `answeredThere` and the delivery state of an answer sent from Follow-up) and `stuck`. |
 | `inbox_list` | A row's `outsideRun`: `work`, `openAsks`, `stuck`. |
 | `workspace_now` | The agent line above. |

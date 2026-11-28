@@ -96,7 +96,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
 | PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo | `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts` | [prs](docs/prs.md) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
-| Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md) |
+| Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity | `server/mcp.mjs`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
 | Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision | `server/agent-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
@@ -2090,6 +2090,22 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    isn't store state). Found by the real-agent check `scripts/check-progress-proof.mjs`. The run line
    is said only when it changes, inside its budget (`tests/tool-budget.test.ts`). Guarded by
    `tests/outside-run-hook.test.ts`.
+164. **The pill leaves an owner's asks to its own pill** (`the-pill-leaves-an-owners-asks-to-its-own-pill`). While
+   another plugin that keeps a run is installed and enabled on the host (Paseo's plugin list, read at most once a minute
+   on the tick: `OutsideRuns.refreshOwner`, `OutsideRun.ownerOn`), its own pill lists the run's asks and stuck items in
+   each chat, so Follow-up's pill (its label, count, stepper and rows) leaves them out (`withoutOwnerItems`,
+   `ownerPillShows`, `shared/outside-run.ts`); with the owner disabled it lists them, since nothing else in the chat
+   would, and an uninstalled owner's runs show nowhere. Unknown owner state reads as on. Every other surface (Home,
+   Needs you, Catch up, the phone) lists them as "Progress Q1". Guarded by `tests/outside-run-ui.test.ts`.
+165. **An outside string never reads as a state** (`an-outside-string-never-reads-as-a-state`). Every word Follow-up
+   shows about another plugin's run comes from the run's plugin name, never a hard-coded "Progress", and none puts a
+   state word before "in <plugin>" ("Stuck in Progress" reads as "stuck while in progress"): a stuck item is
+   "Stuck · Ticket 04" with "From Progress · …" under it, Remove says "Progress still shows it open", and the
+   unknown-format notice says "Follow-up stopped showing Progress runs". "Answered in Progress" stays, since answered
+   can't be read as a state of being in progress. A finished run is said once on a Finished row ("Finished · Progress
+   run · 4 of 4 done"). Copy and Put in chat give the owner's own text (`answerTextOf`), and Home's one-time notice shows
+   once per host (Display `notices_seen`, merged by `set_display`). Guarded by `tests/outside-run-ui.test.ts` (every
+   string over a second plugin's name) and `tests/native-render.test.ts` (the notice and a stuck item on a phone).
 
 ## Bugs
 
