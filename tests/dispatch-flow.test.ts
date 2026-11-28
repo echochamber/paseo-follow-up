@@ -353,3 +353,53 @@ test("the list says where each issue would go and which already has a workspace"
   const out = await service.sources();
   assert.deepEqual(out.routes["ACME-142"], { project: "web", guess: false, existing: { workspaceId: "ws-9", title: "Retry charges", state: "tracked" } });
 });
+
+// a-source-names-its-own-repo-and-holder: the dry run of a GitHub issue no project has can't be confirmed as is, and one a
+// live workspace links reports it as `existing`.
+test("a GitHub issue no project has asks for a project, never the last one used, and a linked one reports its workspace", async t => {
+  const { service } = await setup(t, {
+    existing: async source => source.key === "example/app#77" ? { workspaceId: "ws-7", title: "Fix the export", state: "tracked", projectId: "app" } : null,
+  });
+  await service.dispatch({ source: "ACME-142", projectId: "web" });
+  await service.settle();
+  const plan = await service.preview({ source: "https://github.com/alice/tools/issues/5" });
+  assert.deepEqual([plan.where.how, plan.where.projectId, plan.where.guess], ["ambiguous", null, false]);
+  assert.ok(plan.blockers.some(b => /No Paseo project has alice\/tools as its origin/.test(b)), plan.blockers.join(" | "));
+  const linked = await service.preview({ source: "https://github.com/example/app/issues/77" });
+  assert.deepEqual(linked.existing, { workspaceId: "ws-7", title: "Fix the export", state: "tracked" });
+  assert.equal(linked.where.projectId, "app");
+});
+
+// a-source-names-its-own-repo-and-holder: Paseo keeps the key it derived when the project was added, so a project
+// added before its checkout had an origin has a path key; its repository is read from the checkout's origin.
+test("a project's repository is its remote key, else its checkout's origin", async t => {
+  const { execFileSync } = await import("node:child_process");
+  const { gitProjectRepo, checkoutRepo } = await import("../server/daemon");
+  const dir = await mkdtemp(join(tmpdir(), "dispatch-origin-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  execFileSync("git", ["init", "-q", dir]);
+  execFileSync("git", ["-C", dir, "remote", "add", "origin", "git@github.com:Example/App.git"]);
+  assert.equal(await gitProjectRepo({ kind: "git", key: "remote:github.com/acme/web", path: dir }), "acme/web", "the remote key first");
+  assert.equal(await gitProjectRepo({ kind: "git", key: dir, path: dir }), "example/app", "a path key reads the checkout's origin");
+  assert.equal(await gitProjectRepo({ kind: "non_git", key: dir, path: dir }), null);
+  assert.equal(await checkoutRepo(join(dir, "missing"), 0), null, "no checkout, no repository");
+});
+
+// a-source-names-its-own-repo-and-holder: one reader for a project's repository. 2026-11-28: discovery parsed the remote
+// key inline, a second copy with the same gap (a project added before its origin had no repository).
+test("only gitProjectRepo reads a project's repository: no other production module parses the remote key", async () => {
+  const { readdir, readFile } = await import("node:fs/promises");
+  const root = join(import.meta.dirname, "..");
+  const files = ["index.server.ts", "index.client.tsx", ...(await Promise.all(["server", "shared", "client"].map(async dir => (await readdir(join(root, dir))).map(f => `${dir}/${f}`)))).flat()]
+    .filter(f => /\.(?:ts|tsx|mjs)$/.test(f) && !f.endsWith("-source.ts"));
+  for (const file of files) {
+    const text = await readFile(join(root, file), "utf8");
+    if (file === "server/daemon.ts") {
+      assert.equal(text.match(/remote:github/g)?.length, 1, "server/daemon.ts parses the remote key once, in projectRepo");
+      assert.doesNotMatch(text, /export const projectRepo/, "projectRepo stays private: callers use gitProjectRepo");
+      assert.match(text, /const repo = project \? await gitProjectRepo\(/, "discovery's workspace repository");
+    } else assert.doesNotMatch(text, /remote:github/, `${file} parses a project key itself`);
+  }
+  const worker = await readFile(join(root, "index.server.ts"), "utf8");
+  assert.equal(worker.match(/await gitProjectRepo\(/g)?.length, 3, "Dispatch's projects, the PR workflow's paths and its repositories");
+});

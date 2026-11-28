@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rm, testStore } from "./support/store-temp-dir";
 import { DispatchService, DispatchStore } from "../server/dispatch";
-import { holderOf, issueWorkspaces, keysIn, type IssueWorkspaceInput } from "../shared/issue-workspace";
+import { githubIssueKeysIn, holderOf, issueWorkspaces, keysIn, sourceHolder, type IssueWorkspaceInput } from "../shared/issue-workspace";
 import { newRows } from "../shared/new-view";
 import { raisedNeeds } from "../shared/linear-queue";
 import type { DispatchSources } from "../shared/dispatch";
@@ -39,6 +39,30 @@ test("one predicate: a link or a tracked PR's branch or title names the key, the
   assert.deepEqual(holderOf(map, "ACME-13"), { workspaceId: "retry", title: "Retry failed charges", state: "tracked", via: "pr" }, "the PR's workspace over the planning one that only links it");
   assert.equal(holderOf(map, "ACME-14"), null, "an archived workspace has nothing");
   assert.equal(holderOf(map, "acme-13")?.workspaceId, "retry", "keys are case-insensitive");
+});
+
+// a-source-names-its-own-repo-and-holder. 2026-11-28, on 2.6.0-beta.7: a GitHub issue linked to a live workspace
+// (follow_link_item) dispatched with no `existing`: the map held only Linear links, and `existing` looked only at Linear keys.
+test("a linked GitHub issue or link, or a tracked PR on its issue branch, holds the source for every kind", () => {
+  const map = issueWorkspaces({
+    workspaces: [
+      { id: "fix", title: "Fix the export", archived: false, enable_tracking: true, prs: [] },
+      { id: "spec", title: "Spec", archived: false, prs: [] },
+      { id: "pr", title: "Retry", archived: false, enable_tracking: true, prs: [{ repo: "Example/App", snapshot: { headBranch: "issue-77-retry", title: "Retry" } }] },
+    ],
+    links: [["fix", ["example/app#335"]], ["spec", ["https://docs.example.com/spec"]]],
+  });
+  const issue = { kind: "issue", key: "Example/App#335" };
+  assert.equal(sourceHolder(issue, map)?.workspaceId, "fix");
+  assert.equal(sourceHolder({ kind: "link", key: "https://docs.example.com/spec" }, map)?.workspaceId, "spec");
+  assert.equal(sourceHolder({ kind: "issue", key: "example/app#77" }, map)?.workspaceId, "pr", "Dispatch's own issue-77 branch");
+  assert.equal(sourceHolder({ kind: "issue", key: "example/app#7" }, map), null, "issue-77 never names issue 7");
+  assert.equal(sourceHolder({ kind: "issue", key: "acme/web#77" }, map), null, "only in the PR's own repository");
+  assert.equal(sourceHolder({ kind: "text", key: null }, map), null);
+  const tracked = { workspaceId: "own", title: "Own", state: "tracked" as const, via: "pr" as const };
+  assert.equal(sourceHolder({ kind: "pr", key: "example/app#9" }, map, () => tracked)?.workspaceId, "own");
+  assert.deepEqual(githubIssueKeysIn("acme/web", "alice/issue-12-x"), ["ACME/WEB#12"]);
+  assert.deepEqual(githubIssueKeysIn(null, "issue-12"), []);
 });
 
 test("a key matches only as a whole token", () => {
@@ -99,7 +123,8 @@ test("all taken: the list says so in one line, never a blank pane", () => {
 
 test("every surface reads the one predicate: dispatch's existing, New's list, the queue's raised issues", async () => {
   const server = await readFile(join(import.meta.dirname, "..", "index.server.ts"), "utf8");
-  assert.match(server, /return holderOf\(await takenIssues\(\), source\.key\);/, "dispatch's existing (paste and preview)");
+  assert.match(server, /return sourceHolder\(source, await takenIssues\(\), \(\) => tracked\);/, "dispatch's existing (paste and preview), for every source kind");
+  assert.match(server, /links: linked\.map\(\(\[id, l\]\) => \[id, l\.items\.flatMap\(i => i\.key \? \[i\.key\] : \[\]\)\]/, "every linked item's key, not only Linear's");
   assert.match(server, /taken: takenIssues,/, "New's list");
   assert.match(server, /workspaces: issueHolders,/, "the queue: raised issues, the brief's Since block, the queue screen");
   assert.doesNotMatch(server, /i\.kind === "linear" && i\.key === /, "no surface matches a linked key its own way");

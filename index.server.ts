@@ -92,7 +92,7 @@ import { scopeWriter, workflowSummary } from "./server/scopes";
 import { maintainTasks, type NudgeReceipt } from "./shared/task-due";
 import { PrWorkflowStore } from "./server/pr-workflow";
 import { commandName, handsMergeBack, noReviewRepoList, noReviewRepos } from "./shared/pr-workflow";
-import { projectRepo } from "./server/daemon";
+import { gitProjectRepo } from "./server/daemon";
 import { batchArchive, pruneUnsent } from "./server/batch-archive";
 import { statusCheck } from "./server/status-check";
 import { NO_USAGE, usageKey } from "./shared/usage";
@@ -107,7 +107,7 @@ import { DispatchService, DispatchStore, type ActionChange, type DispatchPaseo, 
 import { LinearIssues } from "./server/linear-issues";
 import { LinearQueue, LinearQueueStore } from "./server/linear-queue";
 import { teamOf } from "./shared/linked";
-import { holderOf, issueWorkspaces } from "./shared/issue-workspace";
+import { issueWorkspaces, sourceHolder } from "./shared/issue-workspace";
 import { currentSummary } from "./shared/about";
 import { RpcTiming } from "./server/rpc-timing";
 import { hostAtLeast, hostFeature, ROW_BADGES_SINCE, type ServerInfo } from "./server/host-features";
@@ -247,7 +247,7 @@ export default function contribute(server: PluginServerContext) {
     const paths = new Map<string, string[]>();
     const add = (repo: string, path: string) => { const key = repoKey(repo); paths.set(key, [...(paths.get(key) ?? []), path]); };
     const state = await store.snapshot();
-    for (const p of await gateway.projects(state)) { const repo = projectRepo(p.key); if (repo && p.path) add(repo, p.path); }
+    for (const p of await gateway.projects(state)) { const repo = await gitProjectRepo(p); if (repo && p.path) add(repo, p.path); }
     // Fallback: where tracked workspaces' agents work on that repository's PRs.
     for (const w of state.workspaces) for (const repo of new Set([...w.prs.map(p => p.repo), ...(workspaceRepos.get(w.id) ? [workspaceRepos.get(w.id)!] : [])])) for (const cwd of gateway.workspaceCwds.get(w.id) ?? []) add(repo, cwd);
     return paths;
@@ -1132,7 +1132,7 @@ export default function contribute(server: PluginServerContext) {
   };
   const prWorkflowRepos = async () => {
     const repos = new Set((await reviewerSettings()).repos);
-    for (const p of await gateway.projects(await store.snapshot()).catch(() => [])) { const repo = projectRepo(p.key); if (repo) repos.add(repoKey(repo)); }
+    for (const p of await gateway.projects(await store.snapshot()).catch(() => [])) { const repo = await gitProjectRepo(p); if (repo) repos.add(repoKey(repo)); }
     for (const repo of Object.keys(prWorkflow.current().repos)) repos.add(repo);
     return repos;
   };
@@ -1513,7 +1513,8 @@ export default function contribute(server: PluginServerContext) {
   const baseCache = new Map<string, { at: number; value: Promise<string | null> }>();
   const dispatchProjects = async (): Promise<DispatchProject[]> => {
     const rows = await gateway.directory.projects(60_000);
-    return rows.map(p => ({ id: p.projectId, name: p.projectCustomName || p.projectDisplayName, repo: p.projectKind === "git" ? projectRepo(p.projectKey) : null, worktree: p.projectKind === "git", path: p.projectRootPath }));
+    // a-source-names-its-own-repo-and-holder: the repository is the project's remote key, else its checkout's origin.
+    return Promise.all(rows.map(async p => ({ id: p.projectId, name: p.projectCustomName || p.projectDisplayName, repo: await gitProjectRepo({ kind: p.projectKind, key: p.projectKey, path: p.projectRootPath }), worktree: p.projectKind === "git", path: p.projectRootPath })));
   };
   const linkedOf = async () => Object.entries((await linkedStore.read()).workspaces);
   // a-taken-issue-is-not-a-suggestion: the one "which live workspace has this issue" map (shared/issue-workspace.ts):
@@ -1523,7 +1524,8 @@ export default function contribute(server: PluginServerContext) {
     const latest = (w: (typeof state.workspaces)[number]) => [w.mainWorkAt ?? "", ...w.batches.map(b => b.activityAt ?? b.sentAt ?? b.createdAt)].reduce((a, b) => b > a ? b : a, "");
     return issueWorkspaces({
       workspaces: state.workspaces.map(w => ({ id: w.id, title: w.title, archived: w.archived, enable_tracking: w.enable_tracking, activityAt: latest(w), prs: w.prs })),
-      links: linked.map(([id, l]) => [id, l.items.flatMap(i => i.kind === "linear" && i.key ? [i.key] : [])] as const),
+      // Every linked item's key (a-source-names-its-own-repo-and-holder): a GitHub issue or a link is held like a Linear key.
+      links: linked.map(([id, l]) => [id, l.items.flatMap(i => i.key ? [i.key] : [])] as const),
     });
   };
   // New's view of it: each holder with the project it's in (Paseo's directory, cached), for resolveWhere.
@@ -1564,13 +1566,10 @@ export default function contribute(server: PluginServerContext) {
       const live = (id: string) => state.workspaces.find(w => w.id === id && !w.archived) ?? null;
       // The project it's in (Paseo's directory, cached): a source already being worked on goes there (resolveWhere).
       const projectOf = async (id: string) => (await gateway.directory.read().catch(() => null))?.workspaces.find(w => w.id === id)?.projectId ?? null;
-      if (source.kind === "pr" && source.repo && source.number) {
-        const owner = prOwner(state, source.repo, source.number);
-        const w = owner ? live(owner.workspaceId) : null;
-        return w ? { workspaceId: w.id, title: w.title, state: "tracked", projectId: await projectOf(w.id) } : null;
-      }
-      if (source.kind !== "linear" || !source.key) return null;
-      return holderOf(await takenIssues(), source.key);
+      const owner = source.kind === "pr" && source.repo && source.number ? prOwner(state, source.repo, source.number) : null;
+      const w = owner ? live(owner.workspaceId) : null;
+      const tracked = w ? { workspaceId: w.id, title: w.title, state: "tracked" as const, via: "pr" as const, projectId: await projectOf(w.id) } : null;
+      return sourceHolder(source, await takenIssues(), () => tracked);
     },
     taken: takenIssues,
     // The repository's default branch (origin/HEAD), read from the checkout once an hour.
