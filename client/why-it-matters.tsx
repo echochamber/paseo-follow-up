@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { openLinkQuietly } from "./open-link";
 import { View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
@@ -123,7 +124,7 @@ function NoteCard({ note: n, view: v, workspace, theme, compact, openAgent }: { 
     </Pressable>}
     <Text style={[t.meta, { fontVariant: ["tabular-nums"] }]}>{meta}</Text>
     {(n.link || v.overseer) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, marginLeft: compact ? -12 : -8 }}>
-      {n.link && action("Open message", "ExternalLink", () => { void import("@getpaseo/plugin/client").then(m => m.openExternalUrl(n.link!)).catch(() => undefined); })}
+      {n.link && action("Open message", "ExternalLink", () => openLinkQuietly(n.link!))}
       {v.overseer && action("Ask the Overseer", "MessageSquare", () => void ask())}
     </View>}
     {open === "menu" && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginLeft: compact ? -12 : -8 }}>

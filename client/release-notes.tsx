@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { openLinkQuietly } from "./open-link";
 import { PagedRows, usePagedList } from "./paged-list";
 import { Image, Platform, Modal as RNModal, View, useWindowDimensions, type ScrollView as NativeScrollView, type StyleProp, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
-import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
+import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { releaseNotesRpc, whatsNewSeenRpc } from "../shared/contracts";
@@ -165,7 +166,7 @@ function NotesScroll({ theme, style, contentContainerStyle, children }: { theme:
  */
 export const notesTitle = (name: string) => `What's new in ${name}`;
 /** The release pages, from the header's open-in-browser icon: the one URL the notes open (a screenshot never does). */
-const openReleases = (url: string) => { void openExternalUrl(url).catch(() => undefined); };
+const openReleases = (url: string) => openLinkQuietly(url);
 
 /** The host sheet's own inset on the phone, so our body lines up with its title. */
 const SHEET_INSET = 24;

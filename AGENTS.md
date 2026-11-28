@@ -104,7 +104,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts` | [resources](docs/resources.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints | `client/panel.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `shared/workspace-layout.ts`, `client/large.tsx` | [client](docs/client.md#the-workspace-view) |
-| UI | `index.client.tsx`, `client/`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/home-keys.ts` | [client](docs/client.md) |
+| UI | `index.client.tsx`, `client/`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts` | [client](docs/client.md) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
@@ -2067,6 +2067,19 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    2026-11-28 walk with a question-board plugin, an ACP agent: an ask-only turn got the sync reminder though the check
    over that turn's items returns null; the turn start had read the ask `in_progress`, the turn end read it again
    `completed`, and the unfinished copy counted as a change. Guarded by `tests/turn-end-own-items.test.ts`.
+160. **One link opener** (`one-link-opener`). Every link Follow-up opens goes through `client/open-link.ts`
+   (`openLink`, `openLinkQuietly`, `useOpenLink`), and nothing else calls `openExternalUrl`, `Linking.openURL`,
+   `window.open` or `openBrowser`. A loopback link (`localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`, `0.0.0.0`;
+   `isLoopbackUrl`, `shared/link-open.ts`) opens in Paseo's own browser, in the workspace the link belongs to, when the
+   host has one (Paseo 0.18's desktop app, `navigation.openBrowser`): only that browser reaches a page on the daemon
+   host's loopback, by tunnelling through the daemon. Everything else, and every link on the phone, on the web app or
+   without a workspace, opens in the system browser as before (`linkTarget`). Timeline items get no navigation, so
+   every navigable surface registers its browser (`LinkBrowser`, mounted with the report host in index.client.tsx), and
+   each surface that shows one workspace says which (`LinkWorkspaceProvider`: the brief card, the workspace view,
+   `QuestionBody`, Needs you, Catch up's card). The pinned SDK predates `openBrowser`, so it is feature-checked at run
+   time. 2026-11-28, the developer: a `http://localhost:8787` link in an Action's text opened the system browser, which
+   can't reach the VM's loopback. Guarded by `tests/link-open.test.ts` (the rule, the opener, and a sweep for any
+   other opener).
 
 ## Bugs
 

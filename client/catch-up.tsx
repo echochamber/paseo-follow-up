@@ -1,4 +1,5 @@
 import { floatingScopes } from "../shared/floating";
+import { LinkWorkspaceProvider } from "./open-link";
 import { FloatingSurface } from "./floating-surface";
 // Catch up: everything in Needs you, one card at a time (docs/design/catch-up.md, docs/needs-you.md#catch-up). It
 // renders the same components the panel and Home use (QuestionBody, NeedsYouList, BriefCard, the permission block), so
@@ -374,7 +375,10 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
 }
 
 /** One card: who and what, the ask through its own surface's component, then the deck's moves pinned to the bottom. */
-function CardView({ card, w, theme, compact, deps, navigation, gone, more, setMore, request, answer, waiting, onAsk, sameWorkspace, onDone, onSkip, onSkipWorkspace, wsLeft, onBack, onLater }: {
+function CardView(props: Parameters<typeof CardViewBody>[0]) {
+  return <LinkWorkspaceProvider workspaceId={props.card.s.workspaceId ?? props.w?.id}><CardViewBody {...props} /></LinkWorkspaceProvider>;
+}
+function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, setMore, request, answer, waiting, onAsk, sameWorkspace, onDone, onSkip, onSkipWorkspace, wsLeft, onBack, onLater }: {
   card: DeckCard; w: ListWorkspace | undefined; theme: Theme; compact: boolean; deps: CatchUpDeps; navigation: Nav; gone: boolean; more: boolean; setMore: (v: boolean | ((v: boolean) => boolean)) => void;
   request: ContextRequest | null; /** An `answer` card's question (Your questions). */ answer: ContextRequest | null; waiting: boolean; onAsk: (words: string, images?: ImageUpload[]) => Promise<void>;
   sameWorkspace: string[]; onDone: () => void; onSkip: () => void; onSkipWorkspace?: () => void; wsLeft: number; onBack?: () => void; onLater: () => void;
