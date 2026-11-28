@@ -39,6 +39,9 @@ export function parseBatchPrompt(text: string): BatchCard | null {
   return null;
 }
 
+/** The icon a Follow-up tool's row draws, where it isn't the PR one: Your questions' own for the developer's question. */
+export const FOLLOW_TOOL_ICON: Partial<Record<FollowTool, string>> = { ask_question: "MessageCircleQuestion", note_question: "MessageSquareReply" };
+
 export const toolRowSchema = z.object({
   tool: z.enum(FOLLOW_TOOLS),
   state: z.enum(["running", "done", "failed", "canceled"]),

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ContextRequests } from "../server/context-requests";
 import { askingLine, capturedChatAnswer, noteQuestionNext, questionSource, unreadAnswer } from "../shared/your-questions";
+import { stepOf } from "../shared/turn";
 import { TOOL_PRESENTATION, followTimelineItem, createMomentLedger, type TimelineToolCall } from "../shared/chat";
 import * as mcp from "../server/mcp.mjs";
 import { rm, trackPersistence } from "./support/store-temp-dir";
@@ -145,4 +146,12 @@ test("main agents and contributors list note_question; untracked and recovery ag
   // The harness (2026-11-28): with the rule only in the tool text, 3/3 mixed turns kept a status report as the answer.
   // The reply says it where the agent acts: just the answer, through context_reply, before the turn ends.
   assert.match(noteQuestionNext("ctx-1a2b3c4d"), /call context_reply \{requestId: "ctx-1a2b3c4d", text\} with just the answer/);
+});
+
+test("the panel's Recent steps read a Follow-up tool as its chat row does, never the raw tool name", () => {
+  const step = stepOf({ type: "tool_call", name: "mcp__paseo__follow_note_question", status: "completed", detail: { type: "unknown", input: { question: ASKED } } } as never);
+  assert.equal(step.verb, "Added to Your questions");
+  assert.equal(step.icon, "MessageSquareReply", "Your questions' own icon, not the agent's question to you");
+  assert.equal(stepOf({ type: "tool_call", name: "mcp__paseo__follow_note_question", status: "running" } as never).verb, "Adding to Your questions…");
+  assert.match(stepOf({ type: "tool_call", name: "paseo.follow_register_pr", status: "completed", detail: { type: "unknown", input: { repo: "example/app", number: 12 } } } as never).verb, /^Registered app #12/);
 });
