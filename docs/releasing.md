@@ -50,7 +50,8 @@ stop.
 3. In the same commit, bump the version in `package.json` and `package-lock.json` together, commit
    `chore: release paseo-follow-up vX.Y.Z`, and push an immutable `vX.Y.Z` tag. Never move a published tag.
 4. `.github/workflows/publish-npm.yml` runs on the tag. It checks:
-   - the tag is on `main` and matches `package.json`;
+   - the tag is on `main`, or a stable `vX.Y.Z` is on its own `release/vX.Y.Z` branch (a
+     [stable hotfix](#stable-hotfix); prereleases stay main-only), and it matches `package.json`;
    - trusted publishing (OIDC) authorization;
    - then runs `npm run verify` and `npm run test:install` with pinned Paseo 0.15.2 and the Claude and Codex CLIs,
      and `npm pack --dry-run`.
@@ -82,6 +83,49 @@ stop.
    than moving the tag. A retry whose preflight still returns 404 resumes verification when npm reports the version
    was already published (`EPUBLISHCONFLICT` or its duplicate-version message); an ordinary authorization E403
    still fails, and verification still rejects different contents.
+
+## Stable hotfix
+
+A fix stable users need now, without the beta line's features (invariant 156,
+`stable-hotfix-from-the-last-stable-tag`). It's a patch cut from the latest stable tag, never from `main`. It skips
+the beta, not Tom's OK. Say 2.5.0 is `latest` and `main` carries 2.6.0's betas:
+
+```bash
+git fetch origin --tags
+git worktree add ~/worktrees/fu-release-2.5.1 -b release/v2.5.1 v2.5.0   # base: the latest stable tag
+cd ~/worktrees/fu-release-2.5.1 && npm ci
+git cherry-pick -x <sha> …                       # the approved main commits, in main's order
+# Only while the base tag predates the release-branch check (v2.5.x): take the publish workflow from main.
+git checkout origin/main -- .github/workflows/publish-npm.yml && git commit -m "ci: accept a tag on its release branch"
+npm run release:version                          # must print 2.5.1 (a feat-* fragment refuses a patch)
+npm run release:notes 2.5.1                      # then curate the draft and delete the DRAFT line
+npm version 2.5.1 --no-git-tag-version
+npm run verify
+git commit -am "chore: release paseo-follow-up v2.5.1"   # body quotes Tom's OK naming 2.5.1
+git push -u origin release/v2.5.1
+git tag v2.5.1 && git push origin v2.5.1         # only after Tom's OK
+```
+
+- **Pick what goes in** with `git log --cherry-pick --right-only --no-merges --format='%h %s' v2.5.0...origin/main`:
+  fixes only, each with its `changes/fix-*.md` fragment. A pick that conflicts or needs a feature first isn't a
+  hotfix; ship it in the next minor.
+- **The tag pushes the workflow of the tagged commit**, so the branch must carry the release-branch check: a tag on a
+  branch whose workflow only accepts `main` fails its first step. The workflow accepts the tag only when it is on
+  `origin/release/vX.Y.Z` for the same version, so push the branch before the tag and keep it until the publish
+  is verified. A `workflow_dispatch` retry needs the branch too.
+- **`latest` moves, `beta` stays.** A stable publishes to `latest` only (`scripts/publish-npm.mjs`), so beta users stay
+  on the newer beta line. The GitHub release is marked Latest with the curated 2.5.1 section.
+- **Then reconcile `main`**: a small PR from `origin/main` that copies the tagged `## 2.5.1` section into
+  `CHANGELOG.md` verbatim (above 2.5.0, below any newer stable) and deletes the fragments it shipped, so the next
+  stable counts from 2.5.1 and doesn't list the fix again. Don't touch `package.json`; main's version is newer. Delete
+  the `release/v2.5.1` branch after that PR merges; the tag is the record.
+
+  ```bash
+  git worktree add ~/worktrees/fu-reconcile-2.5.1 -b chore/reconcile-v2.5.1 origin/main
+  git show v2.5.1:CHANGELOG.md   # copy its ## 2.5.1 section into CHANGELOG.md above ## 2.5.0
+  git rm changes/<each fragment v2.5.1 shipped>.md
+  npm run check:notes && git commit -am "chore: add 2.5.1's release notes to main"
+  ```
 
 ## Backfilling old release pages
 
