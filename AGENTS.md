@@ -2086,23 +2086,23 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    can't reach the VM's loopback. Guarded by `tests/link-open.test.ts` (the rule, the opener, and a sweep for any
    other opener).
 
-160. **An outside run is read-only** (`an-outside-run-is-read-only`). Follow-up reads another plugin's run (Progress
+161. **An outside run is read-only** (`an-outside-run-is-read-only`). Follow-up reads another plugin's run (Progress
    first, [docs/outside-runs.md](docs/outside-runs.md)) and never writes its files, runs its scripts, presses its install
    buttons or calls its tools. Only `server/outside-runs/` and the agent hook's re-read open those files, and only to
    read; an answer to one of its asks reaches the asking agent as the owner's own message through Follow-up's queue, and
    the agent records it there. Guarded by `tests/outside-run-reader.test.ts` (a real read leaves Progress's folder byte
    and mtime identical; no write call under `server/outside-runs/`; only the reader names the folder).
-161. **An outside run turns off when unknown** (`an-outside-run-turns-off-when-unknown`). A run file of a line version
+162. **An outside run turns off when unknown** (`an-outside-run-turns-off-when-unknown`). A run file of a line version
    or event type the reader doesn't know turns the reader off for the host until restart: no item, agent line or run
    line, and Settings → Agents says why. It never guesses. An `answers.json` of an unknown shape turns off only
    "Answered in Progress" and the pre-send re-check. Guarded by `tests/outside-run-reader.test.ts` and
    `tests/progress-run.test.ts`.
-162. **An open run speaks before a stated milestone** (`an-open-run-speaks-before-a-stated-milestone`). While an
+163. **An open run speaks before a stated milestone** (`an-open-run-speaks-before-a-stated-milestone`). While an
    outside run is open, the agent line's source is the run ("Ticket 03: Coupon field · 2 of 6 done"), ahead of the
    agent's own `milestone`, so a milestone left from before the run can't contradict it (`NOW_SOURCES`,
    `shared/now.ts`). A finished run gives way to what the agent stated. An idle agent with an open outside ask reads
    "Waiting on your answer to Progress Q1", never "Idle". Guarded by `tests/outside-run.test.ts`.
-163. **A bookkeeping turn asks nothing** (`a-bookkeeping-turn-asks-nothing`). A turn whose only change was an outside
+164. **A bookkeeping turn asks nothing** (`a-bookkeeping-turn-asks-nothing`). A turn whose only change was an outside
    run's own file gets no sync reminder and no `needs_you` nudge, on the hook and the turn-end event alike. Told by the run
    file moving while the working tree's fingerprint stayed the same and no Follow-up tool ran (`bookkeepingTurn`,
    `treeFingerprint`, `shared/turn-checks.mjs`), never by tool names; facts that couldn't be read are never bookkeeping,
