@@ -33,7 +33,7 @@ agents and anything without `PASEO_AGENT_ID`.
 | SessionStart | Adds Follow-up's instructions for tracked agents (worded for the agent's PR workflow, contributor or main; in a workspace whose repositories are all No review, `workflow.noReview` in `scopes.json`, the agent merges its own PR once CI is green, see `mergeLine`; one team repository keeps the team wording), the native tools' guidance (`nativeExtras`, since native tools carry no MCP instructions), and Wait's guidance (`waitExtras`: `waitInstruction` when `FOLLOW_UP_WAIT=1`, or on Paseo 0.16 `backgroundWorkInstruction` when `FOLLOW_UP_BACKGROUND_WORK=1`). Root agents, tracked or not, also get one line on waiting for CI without polling (`checksLine`). Untracked Claude sessions with Wait get only Wait's guidance. On Paseo 0.17 all of it goes in the system prompt instead and the hook leaves it out (see [Session text in the system prompt](#session-text-in-the-system-prompt-paseo-017)). |
 | UserPromptSubmit | Starts a turn marker. Repeats the context when it changed (Codex always repeats). Tells a demoted agent once that it lost the main role. For the Overseer, injects the digest. |
 | PostToolUse | Marks the turn dirty after shell or edit tools. Says once per session that native tools are detached after a reload. When a shell command polls GitHub for CI (`pollsGithub`), adds once per turn, never blocking, that the agent should call `wait_for_checks` and end its turn ([wait-for-checks.md](wait-for-checks.md)); tracked and untracked root agents. |
-| Stop | Blocks the stop once if a dirty turn didn't `sync_workspace` (read from `hook-state/sync-<agent>.json`, written by the RPC handler, so any tool spelling counts), or if a root agent (Claude Code or Codex) didn't call `needs_you` (`shouldNudge`, from the one decision below), unless the turn already asked the developer through another tool (PostToolUse records `askedAt` when a call's input is an ask, `isAskInput`; [one decision, one card](#another-plugins-ask)). Also blocks to name the agent's due tasks (`pickNudges` over `scopes.json`'s `due`: at most 3, each at most twice and once a day; nothing when none is due; [due by fact](workspaces.md)). Never blocks twice in one turn, or while background tasks run. |
+| Stop | Blocks the stop once if the turn didn't `sync_workspace` (every turn counts as changed here, [why](#a-turn-end-check-reads-only-its-turn)) (read from `hook-state/sync-<agent>.json`, written by the RPC handler, so any tool spelling counts), or if a root agent (Claude Code or Codex) didn't call `needs_you` (`shouldNudge`, from the one decision below), unless the turn already asked the developer through another tool (PostToolUse records `askedAt` when a call's input is an ask, `isAskInput`; [one decision, one card](#another-plugins-ask)). Also blocks to name the agent's due tasks (`pickNudges` over `scopes.json`'s `due`: at most 3, each at most twice and once a day; nothing when none is due; [due by fact](workspaces.md)). Never blocks twice in one turn, or while background tasks run. |
 
 ## Session text in the system prompt (Paseo 0.17)
 
@@ -88,7 +88,8 @@ provider id of its own.
   only a turn the developer started (their message or a card answer), never a repair, a recovery or another agent's
   message. Due tasks share the hook's receipt. A turn that only compacted is never checked (`compactionOnly`,
   invariant 130). A turn that asked the developer through another tool gets no `needs_you` nudge, and that call
-  counts as no change for the sync check (`askedElsewhere`).
+  counts as no change for the sync check (`askedElsewhere`). The check reads only the ended turn's own items, each
+  once ([below](#a-turn-end-check-reads-only-its-turn)).
 - **Wait** (`wait`): every provider with a shell tool. Outside Claude Code the prepared command detaches itself
   (`nohup … &`, its output in the job's `output.log`), so any shell tool can start it; see [wait.md](wait.md).
 - **Not there**: the per-turn context (the Overseer's digest, the demoted and detached notices, which the Overseer and
@@ -112,6 +113,29 @@ workspace), with the inbox and its nudge on and no permission prompt, that didn'
 another tool, is nudged; a tracked agent's due tasks are named. The Stop hook counts every turn as changed (the
 instructions ask for a sync every turn) and acts in the turn; the turn-end event sees the turn's timeline, so it counts
 only a turn that changed something, and nudges only a turn the developer started, since its message costs a turn.
+
+## A turn-end check reads only its turn
+
+Invariant `a-turn-end-check-reads-only-its-turn`: whatever decides a turn end reads that turn's own items, each once.
+
+- **The event path** reads the turn through `TurnTimeline` (`server/turn-timeline.ts`): the turn start's read plus
+  what's new since. Paseo's `after` read hands back an entry whole, under its first row's seq, whenever any row it
+  collapses is newer than the cursor, so a tool call the turn start read `in_progress` comes back `completed` at the
+  turn end. `mergeReads` keeps one copy per entry, the newest read's. `ownTurn` drops an entry tagged with another
+  turn's `turnId` (Paseo tags each entry; the prompt is always kept), and a second reader of a turn gets that turn's
+  read, never another turn's. The decision itself counts each call once (`turnCalls` in `shared/turn-checks.mjs`: one
+  per `callId`, the finished copy deciding), so `askedElsewhere` and the sync check's "changed" read the same calls.
+  2026-11-28 walk with a question-board plugin (an ACP agent): an ask-only turn held the ask twice, unfinished and
+  finished; the unfinished copy counted as a change (sync reminder) while the finished one kept the nudge quiet.
+  Guarded by `tests/turn-end-own-items.test.ts`.
+- **The Stop hook** (Claude Code, Codex) never reads a timeline: its facts are this turn's own by construction, from
+  the turn marker UserPromptSubmit writes (`startedAt`) and what PostToolUse records after it (`askedAt`, `dirtyAt`).
+- **Why the hook keeps `changed: true`.** "Changed" can't be decided from the turn's items there, because the hook
+  never has them: PostToolUse runs once per call that finished without an error, so a call that failed part way (a
+  script that wrote files, then exited non-zero) leaves no trace, and an unseen change is not "no change" (invariant
+  7). The hook's bookkeeping instructions also ask for a sync every turn, "including when no changes are needed", and
+  the reminder costs no extra turn: it is said in the turn being stopped. The event path sees the whole timeline,
+  failed calls included, and its message costs a whole turn, so it reminds only after a turn that changed something.
 
 ## Env flags
 

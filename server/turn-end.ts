@@ -1,6 +1,6 @@
 import { type DueEntry, type NudgeReceipt } from "../shared/task-due";
 import { dueHeader, nudgeReason, stopReason, turnEndPrefix } from "../shared/agent-text.mjs";
-import { turnEndDecision, turnEndMessage } from "../shared/turn-checks.mjs";
+import { turnCalls, turnEndDecision, turnEndMessage } from "../shared/turn-checks.mjs";
 import { providerCaps } from "../shared/provider-support";
 import { messageSender } from "../shared/message-sender";
 import { startsTurn } from "./turn-timeline";
@@ -48,11 +48,14 @@ export type TurnEndInput = {
   now: number;
 };
 
-/** A tool call that isn't Follow-up's own (a shell, an edit, a write…): the turn changed something worth syncing. */
+/**
+ * A tool call that isn't Follow-up's own (a shell, an edit, a write…): the turn changed something worth syncing. One
+ * copy per call (`turnCalls`), so an unfinished copy of a finished ask never counts (a-turn-end-check-reads-only-its-turn).
+ */
 function changedSomething(items: readonly unknown[] | null): boolean {
-  return (items ?? []).some(i => {
+  return turnCalls(items).some((i: unknown) => {
     const item = i as { type?: string; name?: unknown };
-    if (item?.type !== "tool_call" || typeof item.name !== "string") return false;
+    if (typeof item.name !== "string") return false;
     // An ask to the developer through another tool changes nothing in the work (other-ask-tool-counts-as-asked).
     return !FOLLOW_UP_TOOL.test(item.name) && !askedElsewhere([i]);
   });
