@@ -68,10 +68,63 @@ export function pickNudges(entries, receipt, now) {
  *   costs the agent a whole turn, so there it also needs a turn the developer started (`developerTurn`).
  * - due: the tracked agent's due tasks (pickNudges).
  */
+/**
+ * The paths `git status --porcelain=v2 --branch` names (changed, renamed, unmerged, untracked), so a fingerprint can
+ * add each one's size and mtime: the status alone doesn't change when an already-changed file changes again.
+ */
+export function statusPaths(text) {
+  const paths = [];
+  for (const line of String(text ?? "").split("\n")) {
+    const skip = line.startsWith("1 ") ? 8 : line.startsWith("2 ") ? 9 : line.startsWith("u ") ? 10 : line.startsWith("? ") ? 1 : -1;
+    if (skip < 0) continue;
+    const parts = line.split(" ");
+    paths.push(parts.slice(skip).join(" ").split("\t")[0]);
+  }
+  return paths.slice(0, 200);
+}
+/**
+ * The working tree's fingerprint for a bookkeeping turn: git status with the branch line (a commit or push changes it),
+ * plus each changed path's size and mtime. One implementation for the hook and the worker, which pass their own IO
+ * (`exists`, `git` running `git status --porcelain=v2 --branch` in a directory, `stat`, `hash`, `dirname`, `join`).
+ * Null without a checkout or git.
+ */
+export async function treeFingerprint(cwd, io) {
+  if (typeof cwd !== "string" || !cwd) return null;
+  let top = cwd;
+  for (;;) { if (await io.exists(io.join(top, ".git"))) break; const up = io.dirname(top); if (up === top) return null; top = up; }
+  const out = await io.git(top);
+  if (typeof out !== "string") return null;
+  const parts = [out];
+  for (const p of statusPaths(out)) { const s = await io.stat(io.join(top, p)); parts.push(`${p} ${s?.size ?? "-"} ${s?.mtimeMs ?? "-"}`); }
+  return io.hash(parts.join("\n"));
+}
+/**
+ * a-bookkeeping-turn-asks-nothing: a turn that moved only the outside run's file (its ticket moves, activity,
+ * deliverables, finish) changed nothing Follow-up follows. Told by the run file moving while the working tree's
+ * fingerprint (status, branch, each changed path's size and mtime) stayed the same and no Follow-up tool ran; never by
+ * tool names. A run file that didn't exist at the turn's start reads as RUN_ABSENT (runStat), so the turn that starts
+ * the run counts too; facts that couldn't be read (a stat error other than absence, git unavailable) never do.
+ */
+export const RUN_ABSENT = Object.freeze({ size: -1, mtimeMs: -1 });
+/**
+ * The tree print's git budget. A timeout or a git error is a fact unknown (tree null), so the turn is judged as it would
+ * be without a run (the usual reminder), never as bookkeeping. Run with GIT_OPTIONAL_LOCKS=0: it never takes the index lock
+ * in the developer's repo (git status's opportunistic index refresh), so it can't collide with the agent's own git.
+ */
+export const TREE_GIT_TIMEOUT_MS = 1000;
+/** The run file's size and mtime; RUN_ABSENT when it doesn't exist; null when it couldn't be read. */
+export async function runStat(file, stat) {
+  try { const s = await stat(file); return { size: s.size, mtimeMs: s.mtimeMs }; }
+  catch (error) { return error?.code === "ENOENT" ? RUN_ABSENT : null; }
+}
+export function bookkeepingTurn(before, after, followToolRan) {
+  if (followToolRan || !before?.run || !after?.run || !before.tree || before.tree !== after.tree) return false;
+  return before.run.size !== after.run.size || before.run.mtimeMs !== after.run.mtimeMs;
+}
 export function turnEndDecision(f) {
   const tracked = f.role === "main" || f.role === "contributor";
-  const sync = tracked && f.changed && !f.synced;
-  const nudge = f.role !== "contributor" && f.role !== "recovery" && f.root && f.nudgeOn && !f.needsYouCalled && !f.askedElsewhere
+  const sync = tracked && f.changed && !f.synced && !f.bookkeeping;
+  const nudge = f.role !== "contributor" && f.role !== "recovery" && f.root && f.nudgeOn && !f.needsYouCalled && !f.askedElsewhere && !f.bookkeeping
     && (f.trigger === "hook" || f.developerTurn === true);
   const picked = tracked && f.due?.length ? pickNudges(f.due, f.receipt ?? {}, f.now) : { lines: [], receipt: null };
   return { sync, nudge, due: picked.lines, receipt: picked.lines.length ? picked.receipt : null, any: sync || nudge || picked.lines.length > 0 };

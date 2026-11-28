@@ -121,6 +121,7 @@ const actionTools = [
   ["reviewer_suggestions", "Suggest reviewers for a repository (owner/name) from its recent history." + read, "follow.agent-act", { repo: string }, ["repo"]],
   ["save_reviewers", "Save the reviewers Add reviewers asks: repo owner/name, or null for the default; reviewers [{ login, name?, kind? }]." + ask, "follow.agent-act", { repo: { type: ["string", "null"] }, reviewers: { type: "array", items: { type: "object" } }, ...planned }, []],
   ["set_agent_setting", "Change which agent a special role uses (Settings → Agents): role about|overseer|recovery|ranker|dispatch (New work), entry { provider, model, ... } or null for the default. agent_settings shows the current ones." + ask, "follow.agent-act", { role: string, entry: { type: ["object", "null"] }, ...planned }, []],
+  ["set_outside_runs", "Turn Settings → Agents → Show Progress runs on or off (progress), like its switch. Off: Follow-up stops reading Progress's files and drops its items and the agent line; Progress is untouched. agent_settings shows it (outsideRuns)." + ask, "follow.agent-act", { progress: boolean, ...planned }, []],
   ["set_wait_for_jobs", "Turn Settings → Agents → Wait for background jobs on or off (enable_wait), like its switch. Applies to sessions opened afterwards. agent_settings shows it." + ask, "follow.agent-act", { enable_wait: boolean, ...planned }, []],
   ["onboarding_status", "Read the setup guide's state: whether it was finished or skipped, and the current step." + read, "follow.agent-act", {}, []],
   ["onboarding_checks", "Run the setup checks (GitHub login, providers, ...) and return each result with its fix. fresh=true re-runs them." + read, "follow.agent-act", { fresh: boolean }, []],
@@ -368,6 +369,12 @@ function validate(value, schema, path = "arguments") {
   if (type === "number" && (schema.minimum !== undefined && value < schema.minimum || schema.maximum !== undefined && value > schema.maximum)) throw new Error(`${path}: outside the allowed range.`);
   if (type === "string" && (schema.minLength !== undefined && value.length < schema.minLength || schema.maxLength !== undefined && value.length > schema.maxLength)) throw new Error(`${path}: outside the allowed length.`);
 }
+function outsideRunView(r, answers) {
+  return { plugin: r.plugin, title: r.title, now: r.now, done: r.done, total: r.total, finished: r.finished, agentId: r.agentId,
+    openAsks: r.finished ? [] : r.asks.map(a => ({ id: `${r.plugin} ${a.id}`, title: a.title, question: a.question, options: a.options, recommend: a.recommend, mode: a.mode, askedBy: a.askedBy, askedAt: a.askedAt, answeredThere: a.answeredThere?.state ?? null,
+      sent: (answers ?? []).find(x => x.questionId === `${r.plugin} ${a.id}` && x.askedAt === a.askedAt)?.answer.delivery.state ?? null })),
+    stuck: r.finished ? [] : r.stuck.map(s => ({ ticket: s.ticket, text: s.text, since: s.since })) };
+}
 function currentWork(w) {
   return { id: w.id, title: w.title, goal: w.goal, mainAgentId: w.mainAgentId, enable_tracking: w.enable_tracking, enable_auto_sends: w.enable_auto_sends, hold: w.hold, archived: w.archived, runtimeBusy: w.runtimeBusy, runtimeReason: w.runtimeReason, backgroundBusy: w.backgroundBusy, mainBusy: w.mainBusy ?? null, completion: w.completion,
     prs: w.prs.map(p => ({ ...(p.glance ? { glance: true } : {}), key: p.key, stack: p.stack, parent: p.parent, disposition: p.disposition, error: p.error, ...(p.snapshot ? { title: p.snapshot.title, state: p.snapshot.state, head: p.snapshot.head, draft: p.snapshot.draft, reviewDecision: p.snapshot.reviewDecision, conflict: p.snapshot.conflict, openThreads: p.snapshot.openThreadsCount ?? p.snapshot.threads?.length ?? 0, ...(p.glance ? { failedChecksCount: p.snapshot.failedChecksCount ?? 0 } : {}), failedChecks: p.snapshot.failedChecks, otherFailedChecks: p.snapshot.otherFailedChecks ?? [], deployment: p.snapshot.deployment } : {}) })),
@@ -382,6 +389,9 @@ function currentWork(w) {
     spec: w.spec?.url ? { url: w.spec.url, title: w.spec.title, source: w.spec.source } : null,
     recentAnswers: (w.questions ?? []).filter(q => q.answer).slice(-5).map(q => ({ id: q.id, title: q.title, choice: q.answer.choice, words: q.answer.words, delivery: q.answer.delivery.state })),
     batches: w.batches.filter(b => !["completed", "cancelled"].includes(b.state)).map(b => ({ ...(b.glance ? { glance: true } : {}), id: b.id, state: b.state, tasks: b.tasks, result: b.result, recipientAgentId: b.recipientAgentId, contextPath: b.contextPath })),
+    // Another plugin's run in this workspace (docs/outside-runs.md), read-only: its asks are answered through that
+    // plugin's own tools, never record_answer. answeredThere: answered in that plugin's own UI, on its way to the agent.
+    ...(w.outsideRun ? { outsideRun: outsideRunView(w.outsideRun, w.outsideAnswers) } : {}),
     nextMessage: w.nextMessageInfo ?? null, sending: w.sending ?? null, heldTasks: w.heldTasks ?? [],
     // GitHub budget low: Follow-up's PR reads wait until this time (null: they run); PR statuses are from the last read.
     githubWait: w.githubWait ?? null,

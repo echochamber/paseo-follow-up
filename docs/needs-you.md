@@ -575,3 +575,11 @@ the worker's memory, as the previous pre-session buffer did; this is not a durab
 The unchecked append and lossy pre-session flush existed before 2.6.0-beta.1. That beta's provider turn-end checks
 can enqueue a follow-up message, but the available evidence does not establish that they caused the observed
 unknown-agent failures. The fix covers the proven append lifecycle gap without changing turn-end checks.
+
+## Outside runs' asks and stuck items
+
+An open outside run's asks are Needs-you questions with the owner's id ("Progress Q1") and the same answer flow, and its
+stuck items are `stuck` items ("Stuck · Ticket 04", "From Progress · …"). An ask answered in the owner's own UI counts
+nowhere; it lives on the agent line. The brief card and the finish flag count open outside asks, so "No ask stated" never
+sits beside one. Send, the pre-send "Answered in Progress" check, the once-per-delivery comeback and Remove keyed by
+`askedAt`: [outside-runs.md](outside-runs.md#answers).

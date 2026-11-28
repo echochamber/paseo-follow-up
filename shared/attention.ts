@@ -18,6 +18,7 @@ import { downstackScan, githubApproved, graphiteReady, isGithubFlow, mergeBlocke
 import { configuredReviewers, noReviewers, reviewersAsk, suggestedReviewers } from "./reviewers";
 import { agentMerges } from "./pr-workflow";
 import { awaitingSend, isOpen as questionOpen, questionState, type QuestionState } from "./questions";
+import { isOutsideId, outsideQuestions, runOpen } from "./outside-run";
 
 /** One colour language for the stack bar, rail nodes and overview bars. */
 export type PrTone = "merged" | "approved" | "danger" | "warning" | "pending" | "draft" | "closed" | "unknown";
@@ -181,6 +182,11 @@ type NeedItemBase =
   | { kind: "send"; key: string; batchId: string; title: string; tasks: string[]; /** "2 repairs": what the message holds, in the developer's words (send-words). */ what: string; blocker: string | null; finish?: true }
   | { kind: "decision"; key: string; obligationId: string; title: string; detail: string }
   | { kind: "question"; key: string; questionId: string; title: string; detail: string; state: QuestionState; big: string | null }
+  /**
+   * An outside run's stuck item (shared/outside-run.ts): a ticket blocked on something that isn't another ticket, or one
+   * the agent set stuck; never overdue. Open chat, never a question. `plugin` names the owner ("From Progress · …").
+   */
+  | { kind: "stuck"; key: string; plugin: string; title: string; detail: string }
   | { kind: "answer"; key: string; questionId: string; title: string; detail: string; waiting?: "copied" | "in-chat" }
   | { kind: "check"; key: string; actionId: string; title: string; detail: string }
   /** A forward or report to an agent that didn't go out (Workspace.undelivered): Retry or Cancel its queue item. */
@@ -271,7 +277,9 @@ export function dismissPrint(i: NeedItem, w: Workspace): string {
     case "capped": case "person": { const h = (w.heldTasks ?? []).find(h => h.task.key === i.taskKey); return `${i.taskKey}|${h?.task.fingerprint ?? ""}|${i.detail}`; }
     case "send": { const b = w.batches.find(b => b.id === i.batchId); return `${i.batchId}|${(b?.tasks ?? []).map(t => `${t.key}:${t.fingerprint}`).sort().join(",")}`; }
     case "decision": { const o = w.obligations.find(o => o.id === i.obligationId); return `${i.obligationId}|${o?.revision ?? ""}|${i.detail}`; }
-    case "question": return i.questionId;
+    // An outside ask is keyed by when it was asked too: Remove hides that ask, and a re-ask (new askedAt) comes back.
+    case "question": { const q = isOutsideId(i.questionId) ? outsideQuestions(w).find(q => q.id === i.questionId) : undefined; return q ? `${i.questionId}|${q.askedAt}` : i.questionId; }
+    case "stuck": return `${i.key}|${i.detail}`;
     case "answer": { const a = (w.questions ?? []).find(q => q.id === i.questionId)?.answer; return `${i.questionId}|${a?.delivery.state ?? ""}|${a?.at ?? ""}|${a?.choice ?? ""}|${a?.words ?? ""}`; }
     case "check": return `${i.actionId}|${i.detail}`;
     case "message": { const m = (w.undelivered ?? []).find(m => m.id === i.itemId); return `${i.itemId}|${m?.state ?? ""}`; }
@@ -304,7 +312,10 @@ export const needsYou = (w: Workspace, now = Date.now()): NeedItem[] => [...need
 function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   if (!w.enable_tracking || w.archived) return [];
   const items: NeedItem[] = [];
-  const questions = w.questions ?? [];
+  // Follow-up's own questions, then an open outside run's asks ("Progress Q1"): one list, one answer flow. An ask
+  // answered in its owner's UI is on its way there and counts nowhere (outsideAskOpen).
+  const outside = outsideQuestions(w);
+  const questions = outside.length ? [...(w.questions ?? []), ...outside.filter(q => !q.outside.answeredThere)] : w.questions ?? [];
   // A capped task or an uncertain action about one tracked PR links it like the merge and reviewers rows do.
   const linkFor = (key: string) => { const pr = w.prs.find(p => p.key === key); return pr ? { pr: prLink(pr) } : {}; };
   // A question that stopped the agent outranks everything: nothing moves until it's answered.
@@ -356,7 +367,14 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
     items.push({ kind: "answer", key: `answer:${q.id}`, questionId: q.id, waiting: inChat ? "in-chat" : "copied", title: `Your ${q.id} answer isn't sent yet`,
       detail: inChat ? "It's in the agent's chat. Send it there, or from here." : "You copied it. Paste it into the agent's chat, or send it from here." });
   }
+  // An answer delivered to the agent that its owner's file still shows open after the agent's next turn: back once for
+  // that delivery, with Send again (server/outside-answers.ts comebacks).
+  for (const q of outside.filter(q => q.outside.comeback && q.answer?.delivery.state === "sent" && !q.outside.answeredThere))
+    items.push({ kind: "answer", key: `answer:${q.id}`, questionId: q.id, title: `Your ${q.id} answer was sent; ${q.outside.plugin} still shows it open`, detail: "Send it again, or check the agent's chat." });
   for (const q of open.filter(q => questionState(q) !== "stopped")) items.push({ kind: "question", key: `question:${q.id}`, questionId: q.id, title: `${q.id} · ${q.title}`, detail: q.question, state: questionState(q), big: q.big });
+  // The open run's stuck items (blocked, or set stuck by the agent; overdue stays off Needs you).
+  if (runOpen(w.outsideRun)) for (const st of w.outsideRun.stuck)
+    items.push({ kind: "stuck", key: `stuck:${st.id}`, plugin: w.outsideRun.plugin, title: st.ticket ? `Stuck · ${st.ticket}` : "Stuck", detail: `From ${w.outsideRun.plugin} · ${st.text}` });
   // A blocked task is a question once the server mirrors it, or the question that covers it (one-decision-one-card);
   // until then it still shows as a decision.
   for (const o of followUpObligations(w).filter(o => blockedOnDeveloper(o) && !o.coveredBy && !questions.some(q => q.taskId === o.id && q.taskRevision !== null)))

@@ -10,6 +10,7 @@ import { attachableTools, availableTools } from "../server/native-tools";
 import { withSystemPrompt, type PromptDeps } from "../server/session-prompt";
 import { WAIT_TOOLS } from "../server/wait";
 import { shipped } from "./support/shipped";
+import { fixture as outsideHook, open as openRun } from "./support/outside-hook";
 
 // Invariant 139, agent-tools-by-role: each kind of agent lists the tools its role uses (ROLE_TOOLS in server/mcp.mjs),
 // and every other action stays reachable through find_action/run_action. Before (2.6.0-beta.2) every root agent listed
@@ -212,3 +213,30 @@ for (const provider of ["claude", "codex"])
       }
     });
   }
+
+// The outside run's agent line (docs/outside-runs.md#what-agents-hear): said only when it changes. Measured 2026-11-28:
+// 69 tokens when the run opens (the same-id addition adds ~25, only while a Follow-up and a Progress question share an
+// id), 15 when it closes, 0 on every other prompt.
+for (const provider of ["claude", "codex"])
+  test(`the run line on ${provider}: at most 70 tokens when the run opens, 20 when it closes, zero on other prompts`, async t => {
+    const f = await outsideHook(t, provider);
+    await f.scopes(null);
+    const plain = await f.fire({ hook_event_name: "SessionStart", source: "startup" });
+    await f.scopes(openRun());
+    const started = await f.fire({ hook_event_name: "SessionStart", source: "startup" });
+    assert.ok(started.includes(bridge.named(bridge.runOpenLine, true)), "SessionStart carries the line");
+    assert.ok(textTokens(started) - textTokens(plain) <= 70, `open: ${textTokens(started) - textTokens(plain)} tokens`);
+    const quiet = await f.fire({ hook_event_name: "UserPromptSubmit", prompt: "one" });
+    assert.ok(!quiet.includes("Progress"), "said once: nothing on the next prompt");
+    await f.scopes(openRun({ open: false }));
+    const closed = await f.fire({ hook_event_name: "UserPromptSubmit", prompt: "two" });
+    assert.ok(closed.endsWith(bridge.named(bridge.runClosedLine, true)), closed);
+    assert.ok(textTokens(closed) - textTokens(quiet) <= 20, `close: ${textTokens(closed) - textTokens(quiet)} tokens`);
+    assert.ok(!(await f.fire({ hook_event_name: "UserPromptSubmit", prompt: "three" })).includes("Progress"), "and once");
+    // A run that opens mid-session is said on the first prompt after; the switch off (no run at all) says nothing.
+    await f.scopes(openRun());
+    assert.ok((await f.fire({ hook_event_name: "UserPromptSubmit", prompt: "four" })).includes("run is in Progress"));
+    await f.scopes(null);
+    assert.ok(!(await f.fire({ hook_event_name: "UserPromptSubmit", prompt: "five" })).includes("Progress"), "gone, not finished: nothing");
+  });
+

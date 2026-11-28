@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { State, Workspace } from "../shared/model";
 import type { AgentWorkflow, PrWorkflow } from "../shared/pr-workflow";
 import { dueByAgent, type DueEntry } from "../shared/task-due";
+import { askAgent, runOpen } from "../shared/outside-run";
 
 export type Role = "main" | "contributor" | "recovery";
 /**
@@ -17,12 +18,19 @@ export type Role = "main" | "contributor" | "recovery";
  * nudges the ones whose time has passed at the agent's turn end; a future re-check date waits in the list, so a date
  * passing needs no rewrite.
  */
-type Entry = { role: Role; workspaceId: string; workflow?: AgentWorkflow; demoted?: { to: string; at: string; reason: string | null; by: string }; due?: DueEntry[] };
+/**
+ * `run` (docs/outside-runs.md): the workspace's outside run, for the hook's agent line and turn end. `file` is the run
+ * file a turn stats (a bookkeeping turn moves it and nothing else); `open` while the run is open; `asks` the owner's
+ * ids of this agent's open asks (each counts as asked at every turn end); `sameIds` the ids open in both Follow-up and
+ * the run, which the line names.
+ */
+export type RunEntry = { plugin: string; open: boolean; asks: string[]; sameIds: string[] };
+type Entry = { role: Role; workspaceId: string; workflow?: AgentWorkflow; demoted?: { to: string; at: string; reason: string | null; by: string }; due?: DueEntry[]; run?: RunEntry; runFile?: string };
 /**
  * `workflow` (1.4.0-beta.14) is the workspace's PR workflow and review-fix command, so the hook and bridge give
  * GitHub-only workspaces GitHub instructions. Absent: Graphite with /fix-pr, as every earlier version said.
  */
-export function scopes(state: State, workflow?: (w: Workspace) => AgentWorkflow, now = Date.now()): Record<string, Entry> {
+export function scopes(state: State, workflow?: (w: Workspace) => AgentWorkflow, now = Date.now(), runFile?: (w: Workspace) => string | null): Record<string, Entry> {
   const agents: Record<string, Entry> = {};
   for (const w of state.workspaces) {
     if (!w.enable_tracking || w.archived) continue;
@@ -34,6 +42,20 @@ export function scopes(state: State, workflow?: (w: Workspace) => AgentWorkflow,
     for (const b of w.batches) if (b.recipientAgentId && !b.settledAt && ["sending", "sent", "blocked", "uncertain"].includes(b.state) && b.tasks.every(t => t.kind === "inventory")) agents[b.recipientAgentId] = { role: "recovery", workspaceId: w.id, ...flow };
     agents[w.mainAgentId] = { role: "main", workspaceId: w.id, ...flow };
     for (const [id, due] of Object.entries(dueByAgent(w, now))) { const e = agents[id]; if (e && e.workspaceId === w.id && e.role !== "recovery") e.due = due; }
+    // Where the workspace's run file is (or would be, before a run starts), so a turn that starts the run is
+    // bookkeeping too (a-bookkeeping-turn-asks-nothing); null while the switch is off or the format is unknown.
+    const file = runFile?.(w) ?? null;
+    const run = w.outsideRun;
+    if (!file && !run) continue;
+    const open = run ? runOpen(run) : false;
+    const followUp = run && open ? new Set((w.questions ?? []).filter(q => !q.answer && !q.closed).map(q => q.id)) : null;
+    const sameIds = run && followUp ? run.asks.map(a => a.id).filter(id => followUp.has(id)) : [];
+    for (const id of [w.mainAgentId, ...(w.contributorAgentIds ?? [])]) {
+      const e = agents[id];
+      if (!e || e.workspaceId !== w.id || e.role === "recovery") continue;
+      if (file) e.runFile = file;
+      if (run) e.run = { plugin: run.plugin, open, asks: open ? run.asks.filter(a => askAgent(a, w.mainAgentId) === id).map(a => a.id) : [], sameIds };
+    }
   }
   return agents;
 }
@@ -43,10 +65,10 @@ export function workflowSummary(modes: Iterable<PrWorkflow>): PrWorkflow | "mixe
   return set.size === 0 ? null : set.size === 1 ? [...set][0] : "mixed";
 }
 /** Writes scopes.json when it differs from the last write. */
-export function scopeWriter(directory: string, workflow?: { agent(w: Workspace): AgentWorkflow; summary(state: State): PrWorkflow | "mixed" | null }) {
+export function scopeWriter(directory: string, workflow?: { agent(w: Workspace): AgentWorkflow; summary(state: State): PrWorkflow | "mixed" | null; runFile?(w: Workspace): string | null }) {
   let last: string | null = null;
   return async (state: State): Promise<void> => {
-    const text = JSON.stringify(workflow ? { version: 1, agents: scopes(state, w => workflow.agent(w)), workflows: workflow.summary(state) } : { version: 1, agents: scopes(state) });
+    const text = JSON.stringify(workflow ? { version: 1, agents: scopes(state, w => workflow.agent(w), Date.now(), workflow.runFile ? w => workflow.runFile!(w) : undefined), workflows: workflow.summary(state) } : { version: 1, agents: scopes(state) });
     if (text === last) return;
     if (last === null && await readFile(join(directory, "scopes.json"), "utf8").catch(() => null) === text) { last = text; return; }
     const temporary = join(directory, `scopes.${randomUUID()}.tmp`);

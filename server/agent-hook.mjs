@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-import { readFile, writeFile, mkdir, rename } from "node:fs/promises";
+import { readFile, writeFile, mkdir, rename, stat } from "node:fs/promises";
+import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 // One place for Follow-up's words and the one turn-end decision (shared/agent-text.mjs, shared/turn-checks.mjs).
 // scripts/build.mjs inlines both into hook-source.ts, so the copy in the data directory still imports nothing else.
-import { named, detachedNotice, quietInstruction, stopReason, nudgeReason, syncBookkeeping, syncCall, checksLine, pollNudge, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction } from "../shared/agent-text.mjs";
-import { isAskInput, pickNudges, turnEndDecision, dueBlock } from "../shared/turn-checks.mjs";
+import { named, detachedNotice, quietInstruction, stopReason, nudgeReason, syncBookkeeping, syncCall, checksLine, pollNudge, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction, runLineChange } from "../shared/agent-text.mjs";
+import { isAskInput, pickNudges, turnEndDecision, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS } from "../shared/turn-checks.mjs";
+import { ProgressLog, progressLines, reduceProgressRun } from "../shared/progress-run.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
 const runtime = globalThis.followUpRuntime ?? {};
@@ -154,13 +156,14 @@ function waitExtras() {
  * changed here. A root agent is one launched with FOLLOW_UP_BRIEF (a tracked main, or a root agent outside any tracked
  * workspace); a turn whose start the hook never saw (no UserPromptSubmit) is not nudged.
  */
-export function stopDecision({ workspace, contributor, root, brief, agentId, turn, synced, called, due, receipt, now }) {
+export function stopDecision({ workspace, contributor, root, brief, agentId, turn, synced, called, due, receipt, now, askedRun = false, bookkeeping = false }) {
   const startedAt = turn?.startedAt ?? 0;
   return turnEndDecision({
     trigger: "hook", role: workspace ? (contributor ? "contributor" : "main") : null, root: root && !!startedAt && !turn?.stopped,
     nudgeOn: brief?.enable_inbox === true && brief?.enable_brief_nudge === true && !(Array.isArray(brief.pending) && brief.pending.includes(agentId)),
     changed: true, synced: !!(turn && workspace && synced?.workspaceId === workspace.id && synced.at >= Math.max(startedAt, turn.dirtyAt ?? 0)),
-    needsYouCalled: !!(called && called.at >= startedAt), askedElsewhere: !!(turn?.askedAt && turn.askedAt >= startedAt),
+    // An open outside ask from this agent counts as asked on every turn (one-decision-one-card), read from the file.
+    needsYouCalled: !!(called && called.at >= startedAt), askedElsewhere: !!(turn?.askedAt && turn.askedAt >= startedAt) || askedRun, bookkeeping,
     due, receipt, now,
   });
 }
@@ -176,6 +179,27 @@ export function shouldNudge({ brief, agentId, contributor, recovery, subagent, s
  */
 export function shouldRepeat(provider, turn, hash) { return provider !== "claude" || turn?.contextHash !== hash; }
 const digest = text => createHash("sha256").update(text).digest("hex").slice(0, 16);
+/** The outside run file's size and mtime (server/scopes.ts Entry.runFile); RUN_ABSENT before a run starts; null unread. */
+export const runPrint = file => runStat(file, stat);
+/**
+ * The working tree's fingerprint for a bookkeeping turn (shared/turn-checks.mjs bookkeepingTurn): git status with the
+ * branch line (a commit or push changes it), plus each changed path's size and mtime. Null without git.
+ */
+export function treePrint(cwd) {
+  return treeFingerprint(cwd, {
+    exists: path => stat(path).then(() => true, () => false), dirname, join, hash: text => createHash("sha256").update(text).digest("hex").slice(0, 24),
+    stat: path => stat(path).then(s => ({ size: s.size, mtimeMs: s.mtimeMs }), () => null),
+    git: top => new Promise(ok => execFile("git", ["status", "--porcelain=v2", "--branch"], { cwd: top, timeout: TREE_GIT_TIMEOUT_MS, maxBuffer: 4_000_000, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } }, (error, stdout) => ok(error ? null : String(stdout)))),
+  });
+}
+/** This agent's open asks in the run file as it is now (the worker may not have read it yet this turn). */
+export async function runAsks(file, workspaceId, agentId, main) {
+  const text = await readFile(file, "utf8").catch(() => "");
+  const log = new ProgressLog(); log.feed(progressLines(text).lines);
+  if (log.unknown) return [];
+  const run = reduceProgressRun(log.view(workspaceId));
+  return run && !run.finished ? run.asks.filter(a => (a.askedBy ?? (main ? agentId : null)) === agentId).map(a => a.id) : [];
+}
 async function main() {
   const agentId = process.env.PASEO_AGENT_ID;
   if (!agentId || !/^[\w-]+$/.test(agentId) || env("RECOVERY") === "1") return;
@@ -212,8 +236,8 @@ async function main() {
   }
   // scopes.json is a few KB; this hook runs on every tool call. Older workers don't write it: read state.json.
   const scopes = await json(join(directory, "scopes.json")).catch(() => null);
-  let workspace = null; let contributor = false; let workflow; let demoted = null; let due = [];
-  if (scopes?.agents) { const entry = scopes.agents[agentId]; if (entry && entry.role !== "recovery") { workspace = { id: entry.workspaceId }; contributor = entry.role === "contributor"; workflow = entry.workflow; demoted = contributor ? demotedNotice(entry.demoted) : null; due = Array.isArray(entry.due) ? entry.due : []; } }
+  let workspace = null; let contributor = false; let workflow; let demoted = null; let due = []; let run = null; let runFile = null;
+  if (scopes?.agents) { const entry = scopes.agents[agentId]; if (entry && entry.role !== "recovery") { workspace = { id: entry.workspaceId }; contributor = entry.role === "contributor"; workflow = entry.workflow; demoted = contributor ? demotedNotice(entry.demoted) : null; due = Array.isArray(entry.due) ? entry.due : []; run = entry.run && typeof entry.run === "object" ? entry.run : null; runFile = typeof entry.runFile === "string" && entry.runFile ? entry.runFile : null; } }
   else {
     const state = await json(join(directory, "state.json")).catch(() => ({ workspaces: [] }));
     workspace = state.workspaces.find(w => (w.mainAgentId === agentId || w.contributorAgentIds?.includes(agentId)) && w.enable_tracking && !w.archived) ?? null;
@@ -247,9 +271,20 @@ async function main() {
   const path = join(directory, "hook-state", `${agentId}-${session}.json`);
   const turn = await json(path).catch(() => null);
   const emit = text => process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: name, additionalContext: text } }) + "\n");
+  // The outside run's line, only when it changes (docs/outside-runs.md#what-agents-hear): every SessionStart (a fresh or
+  // compacted context), then the first prompt after the run opens or closes. Recorded per agent.
+  const runLinePath = join(directory, "hook-state", `run-line-${agentId}.json`);
+  const runSay = async fresh => {
+    const said = await json(runLinePath).catch(() => null);
+    const change = runLineChange(run, fresh ? null : said);
+    if ((change.record?.line ?? null) !== (said?.line ?? null)) await save(runLinePath, change.record ?? {}).catch(() => undefined);
+    return change.text ? say(change.text) : null;
+  };
   if (name === "SessionStart") {
     const text = await sessionText();
-    if (text) { emit(text); await save(path, { ...turn, contextHash: digest(text) }); await recordSaid(text); }
+    const line = await runSay(true);
+    if (text) { await save(path, { ...turn, contextHash: digest(text) }); await recordSaid(text); }
+    if (text || line) emit([text, line].filter(Boolean).join("\n\n"));
     return;
   }
   if (name === "UserPromptSubmit") {
@@ -257,8 +292,11 @@ async function main() {
     const text = await sessionText(); const hash = text ? digest(text) : null;
     // Lost the main role (make_main_agent, Make main agent, or a handover): said once, on the next turn.
     const tellDemoted = demoted && turn?.demotedNotice !== demoted.at;
-    await save(path, { startedAt: Date.now(), dirtyAt: null, lastToolAt: null, stopped: false, quietRevision, contextHash: hash, ...(turn?.detachedNotice ? { detachedNotice: turn.detachedNotice } : {}), ...(tellDemoted || turn?.demotedNotice ? { demotedNotice: tellDemoted ? demoted.at : turn.demotedNotice } : {}) });
-    const out = [text && shouldRepeat(env("PROVIDER"), turn, hash) ? text : null, tellDemoted ? demoted.text : null].filter(Boolean);
+    const line = await runSay(false);
+    // The turn's start, for a bookkeeping turn at Stop: the run file and the working tree as they were.
+    const print = runFile ? { run: await runPrint(runFile), tree: await treePrint(event.cwd) } : null;
+    await save(path, { startedAt: Date.now(), dirtyAt: null, lastToolAt: null, stopped: false, quietRevision, contextHash: hash, ...(print ? { print } : {}), ...(turn?.detachedNotice ? { detachedNotice: turn.detachedNotice } : {}), ...(tellDemoted || turn?.demotedNotice ? { demotedNotice: tellDemoted ? demoted.at : turn.demotedNotice } : {}) });
+    const out = [text && shouldRepeat(env("PROVIDER"), turn, hash) ? text : null, tellDemoted ? demoted.text : null, line].filter(Boolean);
     if (out.length) { emit(out.join("\n\n")); await recordSaid(out.join("\n\n")); }
     return;
   }
@@ -285,7 +323,7 @@ async function main() {
     // sync record the RPC handler wrote rather than tool names.
     const now = Date.now();
     const callStart = turn?.lastToolAt || turn?.startedAt || now;
-    await save(path, { ...turn, ...asked, startedAt: turn?.startedAt ?? (dirty ? callStart : 0), stopped: turn?.stopped ?? false, ...(dirty ? { dirtyAt: callStart } : {}), quietRevision, lastToolAt: now, ...(notice ? { detachedNotice: instance.instance } : {}), ...(polling ? { pollNudged: turnId } : {}) });
+    await save(path, { ...turn, ...asked, startedAt: turn?.startedAt ?? (dirty ? callStart : 0), stopped: turn?.stopped ?? false, ...(dirty ? { dirtyAt: callStart } : {}), ...(trackedTool ? { followAt: now } : {}), quietRevision, lastToolAt: now, ...(notice ? { detachedNotice: instance.instance } : {}), ...(polling ? { pollNudged: turnId } : {}) });
     const text = [upgrade ? quietInstruction : null, notice ? detachedNotice : null, polling ? say(pollNudge) : null].filter(Boolean).join("\n\n");
     if (text) emit(text);
     return;
@@ -295,7 +333,17 @@ async function main() {
   const called = await json(join(directory, "hook-state", `needs-you-${agentId}.json`)).catch(() => null);
   // due-by-fact: the receipt is the workspace's, so the main agent and the task's worker share the cap.
   const receiptPath = workspace && /^[\w-]+$/.test(workspace.id) ? join(directory, "hook-state", `task-nudges-${workspace.id}.json`) : null;
-  const decision = stopDecision({ workspace, contributor, root: !!provider, brief, agentId, turn, synced, called, due: receiptPath ? due : [], receipt: receiptPath && due.length ? await json(receiptPath).catch(() => ({})) : {}, now: Date.now() });
+  // The outside run: this agent's open ask counts as asked; a turn that moved only the run's file is bookkeeping.
+  let askedRun = !!(run?.open && Array.isArray(run.asks) && run.asks.length);
+  let bookkeeping = false;
+  if (runFile && turn?.print?.run) {
+    const after = await runPrint(runFile);
+    if (after && (after.size !== turn.print.run.size || after.mtimeMs !== turn.print.run.mtimeMs)) {
+      if (!askedRun && workspace) askedRun = (await runAsks(runFile, workspace.id, agentId, !contributor)).length > 0;
+      bookkeeping = bookkeepingTurn(turn.print, { run: after, tree: await treePrint(event.cwd) }, !!(turn.followAt && turn.followAt >= (turn.startedAt ?? 0)));
+    }
+  }
+  const decision = stopDecision({ workspace, contributor, root: !!provider, brief, agentId, turn, synced, called, due: receiptPath ? due : [], receipt: receiptPath && due.length ? await json(receiptPath).catch(() => ({})) : {}, now: Date.now(), askedRun, bookkeeping });
   if (!decision.any) return;
   if (decision.receipt) await save(receiptPath, decision.receipt).catch(() => undefined);
   await save(path, { ...turn, startedAt: turn?.startedAt ?? Date.now(), stopped: true, ...(decision.nudge ? { nudgedAt: Date.now() } : {}) });

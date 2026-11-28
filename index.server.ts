@@ -89,6 +89,7 @@ import { HistoryCache } from "./server/history-cache";
 import { Governor } from "./server/governor";
 import { ListCache } from "./server/list-cache";
 import { scopeWriter, workflowSummary } from "./server/scopes";
+import { turnPrint } from "./server/outside-runs/turn-print";
 import { maintainTasks, type NudgeReceipt } from "./shared/task-due";
 import { PrWorkflowStore } from "./server/pr-workflow";
 import { commandName, handsMergeBack, noReviewRepoList, noReviewRepos } from "./shared/pr-workflow";
@@ -134,6 +135,7 @@ import { AboutService, AboutStore, liveSources, rootHistory, type AboutContext }
 import { LinkedService, LinkedStore, liveLinkedSources, type LinkResult } from "./server/linked";
 import { workspaceRefs } from "./shared/linked-extract";
 import { readTranscript, transcriptTurn } from "./server/transcript";
+import { OutsideRuns } from "./server/outside-runs";
 import { AgentSettingsStore, ProviderCatalog, type CatalogSource } from "./server/agent-settings";
 import { labelsFor, providerName, resolveRole, roleSummary, type AgentSettingsView } from "./shared/agent-settings";
 import type { LoadSignals } from "./shared/agent-load";
@@ -221,7 +223,7 @@ export default function contribute(server: PluginServerContext) {
   /** Every repository a workspace touches: its open PRs' and its checkout's (the agent text's No review is all-or-nothing). */
   const touchedRepos = (w: Workspace): string[] => [...new Set([...w.prs.filter(p => p.snapshot?.state !== "MERGED" && p.snapshot?.state !== "CLOSED").map(p => repoKey(p.repo)), ...(workspaceRepo(w) ? [repoKey(workspaceRepo(w)!)] : [])])];
   const knownRepos = (state: { workspaces: Workspace[] }) => new Set([...state.workspaces.filter(w => w.enable_tracking && !w.archived).flatMap(w => w.prs.map(p => repoKey(p.repo))), ...[...workspaceRepos.values()].map(repoKey)]);
-  const writeScopes = scopeWriter(directory, { agent: w => prWorkflow.agentWorkflow(workspaceRepo(w), touchedRepos(w)), summary: state => workflowSummary([...knownRepos(state)].map(r => prWorkflow.cachedWorkflow(r))) });
+  const writeScopes = scopeWriter(directory, { agent: w => prWorkflow.agentWorkflow(workspaceRepo(w), touchedRepos(w)), summary: state => workflowSummary([...knownRepos(state)].map(r => prWorkflow.cachedWorkflow(r))), runFile: w => gateway.outsideRuns?.file(w.id) ?? null });
   // Every write: scopes for the hooks, then any open brief whose questions are now all settled resolves (every answer
   // path writes here, so one check covers them all; tests/stale-brief.test.ts).
   // Not awaited: onChanged runs inside the store's write queue, and resolving a brief can write the store again
@@ -236,6 +238,15 @@ export default function contribute(server: PluginServerContext) {
   const inboxDirectory = daemonDirectory(gateway.directory, undefined, turnTimeline);
   // Settings → Agents: which agent each special role uses, in agents.json (defaults when absent).
   const agentSettings = new AgentSettingsStore(directory);
+  // Outside runs (docs/outside-runs.md): another plugin's run per workspace, read on the engine's own tick, behind the
+  // one switch Settings → Agents → "Show Progress runs" (agents.json enable_outside_runs; absent means on).
+  const outsideRuns = new OutsideRuns();
+  gateway.outsideRuns = outsideRuns;
+  // A run file path that appears, moves or goes isn't store state: rewrite scopes.json for it (coalesced per tick), so
+  // the hook knows where a run would start before one exists (a-bookkeeping-turn-asks-nothing).
+  let scopesSoon: ReturnType<typeof setTimeout> | null = null;
+  outsideRuns.onFileChanged = () => { scopesSoon ??= setTimeout(() => { scopesSoon = null; void store.snapshot().then(writeScopes).catch(() => undefined); }, 50); };
+  void agentSettings.outsideRunsEnabled().then(v => { outsideRuns.enabled = v; }, () => undefined);
   gateway.recoveryRole = () => agentSettings.role("recovery");
   // The main agent's own background job holds its repairs only while Wait for background jobs is on (Q96 = A).
   gateway.waitForJobs = () => agentSettings.waitEnabled();
@@ -446,12 +457,27 @@ export default function contribute(server: PluginServerContext) {
   };
   onDaemonReconnect(() => queue.reconnected());
   // Turn-end checks for a provider without Follow-up's hook (server/turn-end.ts): the hook's checks, as one queued message.
+  /**
+   * The outside run's line for a provider without the hook (docs/outside-runs.md#what-agents-hear), when it changed
+   * since the agent last got it: in its next Follow-up tool result or its turn-end message, whichever comes first. The
+   * record is the hook's (hook-state/run-line-<agent>.json), so it is said once whichever path says it.
+   */
+  async function runLineFor(agentId: string, say: boolean): Promise<string | null> {
+    if (!/^[\w-]+$/.test(agentId)) return null;
+    const w = agentTrackedWorkspace(await store.snapshot(), agentId);
+    const entry = w ? scopes({ workspaces: [w] } as unknown as Parameters<typeof scopes>[0], undefined, Date.now(), x => outsideRuns.file(x.id))[agentId] : undefined;
+    const path = join(directory, "hook-state", `run-line-${agentId}.json`);
+    const said = await readFile(path, "utf8").then(t => JSON.parse(t) as { line?: string }, () => null);
+    const change = agentText.runLineChange(entry?.run, said);
+    if (say && (change.record?.line ?? null) !== (said?.line ?? null)) await writeFile(path, JSON.stringify(change.record ?? {}), { mode: 0o600 }).catch(() => undefined);
+    return change.text ? agentText.named(change.text, true) : null;
+  }
   const turnEnd = new TurnEnd({
     input: async (agentId, _provider, _items, _startedAt) => {
       const w = agentTrackedWorkspace(await store.snapshot(), agentId);
       if (!w) return null;
       // Only this workspace's scopes (a-nudge-costs-its-workspace), never the whole state's.
-      const entry = scopes({ workspaces: [w] } as unknown as Parameters<typeof scopes>[0])[agentId] ?? null;
+      const entry = scopes({ workspaces: [w] } as unknown as Parameters<typeof scopes>[0], undefined, Date.now(), x => outsideRuns.file(x.id))[agentId] ?? null;
       const json = (name: string) => readFile(join(directory, "hook-state", name), "utf8").then(t => JSON.parse(t) as Record<string, unknown>, () => null);
       const synced = await json(`sync-${agentId}.json`);
       const called = await json(`needs-you-${agentId}.json`) as NeedsYouRecord | null;
@@ -469,6 +495,13 @@ export default function contribute(server: PluginServerContext) {
       const messageId = randomUUID();
       queue.enqueue({ id: `turn-end:${agentId}:${turnId ?? messageId}`, kind: "message", key: workspaceId, ref: { agentId }, messageId, text, priority: "now", state: "queued" });
     },
+    print: async agentId => {
+      const w = agentTrackedWorkspace(await store.snapshot(), agentId);
+      // Also before a run starts (the file's would-be path), so the turn that starts it is told apart.
+      const file = w ? outsideRuns.file(w.id) : null;
+      return file ? turnPrint(file, gateway.workspaceCwds.get(w!.id)?.[0] ?? null) : null;
+    },
+    runLine: (agentId, say) => runLineFor(agentId, say),
   });
   /**
    * Stores a field's pasted images, runs the action with their refs, and removes any the action didn't queue (a
@@ -1383,7 +1416,7 @@ export default function contribute(server: PluginServerContext) {
     // Which providers are ACP comes from Paseo's config (a generic ACP agent has the developer's own id): Settings' line.
     const config = cat ? await paseoConfig() as Parameters<typeof isAcp>[1] : null;
     const shown = cat ? { ...cat, providers: cat.providers.map(p => ({ ...p, acp: isAcp(p.id, config) })) } : null;
-    return { roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r, labelsFor(r, cat)) })), invalid, catalog: shown, wait: await currentWait() };
+    return { roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r, labelsFor(r, cat)) })), invalid, catalog: shown, wait: await currentWait(), outsideRuns: await outsideRuns.status() };
   };
   // What's new and Settings → General. Follow-up's own install comes from Paseo's plugin list, read once per worker.
   const versions = new VersionsStore(directory);
@@ -1501,6 +1534,8 @@ export default function contribute(server: PluginServerContext) {
     if (timeZone !== clientTimeZone) { clientTimeZone = timeZone; await writeFile(timeZonePath, JSON.stringify({ timeZone }), { mode: 0o600 }).catch(() => undefined); }
     return { ok: true };
   });
+  // "Show Progress runs": off drops every Progress item at the next tick (the reader returns nothing), on reads again.
+  handle(rpc.setOutsideRunsRpc, async ({ progress }, { paseo }) => { await requireReady(); seen(paseo); await agentSettings.setOutsideRuns(progress); outsideRuns.enabled = progress; void engine.nudge(); return agentSettingsView(true); });
   handle(rpc.setWaitRpc, async ({ enable_wait }, { paseo }) => { await requireReady(); seen(paseo); await agentSettings.setWait(enable_wait); return agentSettingsView(true); });
   handle(rpc.overseerActRpc, async ({ agentId, tool, args }, { paseo }) => {
     await requireReady(); seen(paseo);
@@ -1962,7 +1997,7 @@ export default function contribute(server: PluginServerContext) {
     agents: async workspaceId => ((await gateway.directory.read().catch(() => null))?.agents ?? []).map(r => r.agent).filter(a => a.workspaceId === workspaceId && !a.background)
       .map(a => ({ id: a.id, title: a.title ?? null, provider: a.provider, status: a.status, archived: !!a.archivedAt, lastActivityAt: a.lastUserMessageAt ?? a.createdAt })),
   });
-  const agentActions = new AgentActions({ timeZone: () => clientTimeZone, autoSendsHeld: () => !governor.allowsBackground(), store, prActions: actions, engine, inbox, priorities: priorityStore, about, agentSettings, wait: { status: currentWait }, prWorkflows: () => prWorkflowView(), rpc: rpcBridge, display: displayBridge, report: { run: (caller, args) => reportKit.reporter.run(caller, args) }, agentTitle: async id => (await api?.agents.ref(id).refresh().catch(() => null))?.agent?.title ?? null,
+  const agentActions = new AgentActions({ timeZone: () => clientTimeZone, autoSendsHeld: () => !governor.allowsBackground(), store, prActions: actions, engine, inbox, priorities: priorityStore, about, agentSettings, wait: { status: currentWait }, outsideRuns, prWorkflows: () => prWorkflowView(), rpc: rpcBridge, display: displayBridge, report: { run: (caller, args) => reportKit.reporter.run(caller, args) }, agentTitle: async id => (await api?.agents.ref(id).refresh().catch(() => null))?.agent?.title ?? null,
     pins: {
       async read(workspaceId) {
         const w = await api?.workspaces.ref(workspaceId).refresh().catch(() => null) as { name?: string; title?: string | null; pinnedAt?: string | null } | null | undefined;
@@ -2284,7 +2319,8 @@ export default function contribute(server: PluginServerContext) {
       recorded: async id => /^[\w-]+$/.test(id) ? JSON.parse(await readFile(join(directory, promptRecordPath(id)), "utf8")) as PromptRecord : null,
       workspace: promptDeps.workspace!, record: promptDeps.record!,
     });
-    return text ? `${CHANGED_INSTRUCTIONS_HEADER}\n\n${text}` : null;
+    const run = await runLineFor(agentId, true).catch(() => null);
+    return [text ? `${CHANGED_INSTRUCTIONS_HEADER}\n\n${text}` : null, run].filter(Boolean).join("\n\n") || null;
   };
   const withWait = (handler: SessionOpen): SessionOpen => async (input, context) => {
     const background = await isBackground(input.request.agentId, context.paseo);
@@ -2297,7 +2333,7 @@ export default function contribute(server: PluginServerContext) {
     // The shared directory learns from events instead of polling Paseo (see DaemonDirectory). Registered first so the
     // handlers below read the patched rows.
     server.on("agent.turn_started", async event => gateway.directory.turnStarted(event.agent, event.turnId)),
-    server.on("agent.turn_started", async event => turnEnd.turnStarted(event.agent.id)),
+    server.on("agent.turn_started", async event => turnEnd.turnStarted(event.agent.id, event.agent.provider)),
     server.on("agent.turn_ended", async event => gateway.directory.turnEnded(event.agent, event.outcome)),
     server.on("agent.permission_requested", async event => gateway.directory.permissionRequested(event.agent.id, event.request as { id?: string })),
     server.on("agent.permission_resolved", async event => gateway.directory.permissionResolved(event.agent.id, event.requestId)),
@@ -2318,6 +2354,7 @@ export default function contribute(server: PluginServerContext) {
     // 111), and a dormant workspace becomes active again.
     server.on("agent.turn_started", async event => {
       if (event.turnId) startedTurns.set(event.agent.id, event.turnId);
+      engine.outsideTurnStarted(event.agent.id);
       await ready;
       if (stopped || loadError) return;
       const { lifted, owned, woken, reopened } = await turnStarted(store, event.agent, event.turnId ?? null);
@@ -2404,6 +2441,8 @@ export default function contribute(server: PluginServerContext) {
       const compaction = event.outcome.kind === "canceled" && await compactionJustDelivered(event.agent.id, Date.parse(interruption!.at)).catch(() => false);
       const nudged = await turnEnded(store, event.agent.id, event.outcome, event.turnId ?? null, items, { interruption, guarded, newerTurn, compaction });
       if (nudged) void engine.nudge(nudged);
+      // An outside run's ask the agent was answered on: re-read its run, and an answer it still shows open comes back once.
+      await engine.outsideTurnEnded(event.agent.id).catch(() => undefined);
       // A provider without the hook: the Stop hook's checks, from this same read (an-agent-on-any-provider-gets-follow-up).
       await turnEnd.turnEnded(event.agent, event.outcome, event.turnId ?? null, items).catch(() => undefined);
       // Your questions' turn-end capture, from this same read (any provider): an ask this turn answered without

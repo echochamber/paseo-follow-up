@@ -165,3 +165,15 @@ choices, `{question, options[]}` or `{questions: [{question, options[]}, …]}`,
 finished without an error. A bare `question` with no choices is a lookup (a docs or code search), not an ask.
 `isAskInput` in `shared/turn-checks.mjs` is the rule (the hook carries it inlined), `askedElsewhere` in `shared/ask-shape.ts` reads a timeline with it, and
 `tests/other-ask.test.ts` checks both agree. The sync check and due tasks are unchanged.
+
+## Outside runs
+
+While a workspace has another plugin's run (Progress first; [outside-runs.md](outside-runs.md#what-agents-hear)),
+`scopes.json`'s entry carries `run`, and the hook adds three things. The run line, said only when it changes
+(`runLineChange`, recorded in `hook-state/run-line-<agent>.json`): every SessionStart, then the first prompt after the run
+opens or closes. An open ask from this agent counts as `askedElsewhere` at every Stop, read from the file (it re-reduces
+the run with the inlined `shared/progress-run.mjs` when the file moved during the turn). A bookkeeping turn (the run file
+moved, the tree's fingerprint didn't, no Follow-up tool ran: `bookkeepingTurn`) gets no sync reminder and no nudge; the
+print is taken at UserPromptSubmit (`print` in the turn marker) and at Stop, and PostToolUse marks a Follow-up tool
+(`followAt`). Providers without the hook get the same decision from the turn-end event (`TurnEnd`'s `print` and `runLine`
+deps) and the run line in their next Follow-up tool result or turn-end message.

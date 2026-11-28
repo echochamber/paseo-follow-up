@@ -2,6 +2,7 @@ import { finishedTask } from "./finished";
 import { sendItems } from "./send-words";
 import { GITHUB_OFF } from "./github-setup";
 import { z } from "zod";
+import { OUTSIDE_ASKS_MAX, outsideAnswerSchema, outsideRunSchema } from "./outside-run";
 import { deliveryReceiptSchema } from "./queue";
 import { OBSERVATION_FRESH_MS } from "./poll";
 import { followUpObligations, deployState, recoveryBatch } from "./follow-up";
@@ -232,6 +233,13 @@ export const workspaceSchema = z.object({
   interruption: z.object({ turnId: z.string().nullable(), at: z.string(), kind: z.enum(["canceled", "failed"]), /** Why a canceled turn stopped (shared/status.ts cancelCause); only "stop" holds. */ cause: z.enum(CANCEL_CAUSES).optional(), guardPauseId: z.string().optional(), /** The agent whose turn stopped (since 1.4.0-beta.16). */ agentId: idSchema.optional() }).optional(),
   // Added with questions; older saved states parse with none.
   questions: z.array(questionSchema).default([]),
+  /**
+   * Another plugin's run in this workspace (shared/outside-run.ts), reduced by its reader on the tick: the latest run
+   * only, never the plugin's log. Absent or null: none, or "Show Progress runs" is off.
+   */
+  outsideRun: outsideRunSchema.nullable().optional(),
+  /** The developer's answers to the run's asks sent from Follow-up, until the owner's file stops showing the ask open. */
+  outsideAnswers: z.array(outsideAnswerSchema).max(OUTSIDE_ASKS_MAX).optional(),
   // Added with spec links; older saved states parse with none.
   spec: specSchema.nullable().default(null),
   artifacts: z.array(artifactSchema).default([]),

@@ -96,6 +96,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
 | PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo | `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts` | [prs](docs/prs.md) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
+| Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md) |
 | Agent tools and agent parity | `server/mcp.mjs`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
 | Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision | `server/agent-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
@@ -1081,6 +1082,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    is told by its input's shape (a question with choices, `isAskInput`, `shared/ask-shape.ts`), never by a list of tool
    names; a bare `question` with no choices is a lookup. 2026-11-27, harness with a question-board plugin: 10 turn-end
    checks over 26 prompts on turns whose only ask went through that plugin. Guarded by `tests/other-ask.test.ts`.
+   **An open outside ask counts as asked** at every turn end, not only the turn that asked (the hook reads the run file,
+   so an ask through another plugin's catch-all or shell command counts too), and it is never also a second card: Needs
+   you shows it once as "Progress Q1" ([docs/outside-runs.md](docs/outside-runs.md#what-agents-hear)). Guarded by
+   `tests/outside-run-hook.test.ts`.
 74. **PR statistics measure from the ask** (`stats-measure-from-the-ask`). Every review clock (time to first review,
    waiting now, review turnaround, time to merge) starts at the PR's ask (`k`: its first review request, counted
    from ready when made on a draft, else ready itself), never at its creation, so drafts and "opened early, asked
@@ -2080,6 +2085,32 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    time. 2026-11-28, the developer: a `http://localhost:8787` link in an Action's text opened the system browser, which
    can't reach the VM's loopback. Guarded by `tests/link-open.test.ts` (the rule, the opener, and a sweep for any
    other opener).
+
+161. **An outside run is read-only** (`an-outside-run-is-read-only`). Follow-up reads another plugin's run (Progress
+   first, [docs/outside-runs.md](docs/outside-runs.md)) and never writes its files, runs its scripts, presses its install
+   buttons or calls its tools. Only `server/outside-runs/` and the agent hook's re-read open those files, and only to
+   read; an answer to one of its asks reaches the asking agent as the owner's own message through Follow-up's queue, and
+   the agent records it there. Guarded by `tests/outside-run-reader.test.ts` (a real read leaves Progress's folder byte
+   and mtime identical; no write call under `server/outside-runs/`; only the reader names the folder).
+162. **An outside run turns off when unknown** (`an-outside-run-turns-off-when-unknown`). A run file of a line version
+   or event type the reader doesn't know turns the reader off for the host until restart: no item, agent line or run
+   line, and Settings → Agents says why. It never guesses. An `answers.json` of an unknown shape turns off only
+   "Answered in Progress" and the pre-send re-check. Guarded by `tests/outside-run-reader.test.ts` and
+   `tests/progress-run.test.ts`.
+163. **An open run speaks before a stated milestone** (`an-open-run-speaks-before-a-stated-milestone`). While an
+   outside run is open, the agent line's source is the run ("Ticket 03: Coupon field · 2 of 6 done"), ahead of the
+   agent's own `milestone`, so a milestone left from before the run can't contradict it (`NOW_SOURCES`,
+   `shared/now.ts`). A finished run gives way to what the agent stated. An idle agent with an open outside ask reads
+   "Waiting on your answer to Progress Q1", never "Idle". Guarded by `tests/outside-run.test.ts`.
+164. **A bookkeeping turn asks nothing** (`a-bookkeeping-turn-asks-nothing`). A turn whose only change was an outside
+   run's own file gets no sync reminder and no `needs_you` nudge, on the hook and the turn-end event alike. Told by the run
+   file moving while the working tree's fingerprint stayed the same and no Follow-up tool ran (`bookkeepingTurn`,
+   `treeFingerprint`, `shared/turn-checks.mjs`), never by tool names; facts that couldn't be read are never bookkeeping,
+   but a run file absent at the turn's start is a fact (`RUN_ABSENT`): the turn that starts the run counts. The hook
+   knows where the file would be before any run (`scopes.json` `runFile`; a path change rewrites scopes.json, since it
+   isn't store state). Found by the real-agent check `scripts/check-progress-proof.mjs`. The run line
+   is said only when it changes, inside its budget (`tests/tool-budget.test.ts`). Guarded by
+   `tests/outside-run-hook.test.ts`.
 
 ## Bugs
 

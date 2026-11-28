@@ -25,6 +25,9 @@ import { pruneUnsent } from "./batch-archive";
 import { holdSuperseded, liftHold } from "../shared/status";
 import { agentAnswered, DEFAULT_MAX_AUTO_SENDS, runningAutoTurns, changedNotGone, conditionId, holdsQueue, inProgressHolds, IN_PROGRESS_MAX_MS, isCapped, MAIN_WAIT, movedOnReason, personHeld, personPart, QUIET_WAIT, readSince, repairWait, sendDecision, settleUnacknowledged, stillApplies, stuckRepair, UNACKNOWLEDGED_MS, type MainWait } from "../shared/send-decision";
 import { isRepair } from "../shared/task-rows";
+import { outsideQuestions, parseOutsideId, type OutsideRun } from "../shared/outside-run";
+import { dismissItem, undoDismissItem } from "./dismiss";
+import { applyOutsideRun, comebacks, outsideItemId, projectOutside, recordOutsideAnswer, resolveOutside } from "./outside-answers";
 export { settleUnacknowledged, UNACKNOWLEDGED_MS, NO_PROGRESS_CAP, repairWait, QUIET_WAIT } from "../shared/send-decision";
 
 export interface Runtime {
@@ -71,6 +74,14 @@ export interface Gateway {
   tickStarted?(): void;
   /** Of these archived workspaces, the ids Paseo shows live again (shared/reopen.ts paseoShowsLive). */
   reopenable?(ws: readonly Workspace[]): Promise<string[]>;
+  /**
+   * The workspace's outside run (server/outside-runs/): null when it has none, undefined when the reader is off ("Show
+   * Progress runs" off, or a format it doesn't know). One stat per call and a read only on change; the same object
+   * while nothing changed, so the tick skips an unchanged run by identity.
+   */
+  outsideRun?(w: Workspace): Promise<OutsideRun | null | undefined>;
+  /** Drops what the outside-run readers hold for workspaces no longer active (called after a full pass). */
+  outsideKeep?(workspaceIds: ReadonlySet<string>): void;
 }
 
 /**
@@ -177,6 +188,12 @@ export class Engine {
   /** The discovery rows (JSON) the last tick applied, and the state that write left. */
   private lastDiscovery: { rows: string; state: State; at: number } | null = null;
   private observedPass = new Map<string, { w: Workspace; runtime: string; at: number; dueAt: number }>();
+  /** The outside run each workspace's tick last read (by identity: the reader returns the same object until it changes). */
+  private outsideSeen = new Map<string, OutsideRun | null | undefined>();
+  /** When each agent's current turn started, for the outside comeback rule (outside-answers.ts comebacks). */
+  private outsideStarts = new Map<string, number>();
+  /** Writes an outside run read made (tests count them: an unchanged run writes nothing). */
+  outsideWrites = 0;
   /** How many full per-workspace observation writes ran (tests). */
   observationWrites = 0;
   /**
@@ -410,10 +427,14 @@ export class Engine {
         await this.gateway.label(current, labelled);
         if (!labelled) await this.store.mutateWorkspace(current.id, w => { w.managedDoneLabel = false; });
       }
+      // The outside run rides the same pass, after the workspace's own work: one stat, a read only when the file moved,
+      // a write only when it changed (before the pass is recorded, so a run's write doesn't make the next pass a full one).
+      await this.applyOutside(findWorkspace(await this.store.snapshot(), original.id));
       const after = findWorkspace(await this.store.snapshot(), original.id);
       this.observedPass.set(original.id, { w: after, runtime: runtimeKey, at: untouched ? last!.at : this.now(), dueAt: nextDue(after, this.now()) });
       await this.statusCheck(after, this.now(), runtimeKey).catch(() => undefined);
     }
+    if (!o.affected) { this.gateway.outsideKeep?.(new Set(active.map(w => w.id))); for (const id of [...this.outsideSeen.keys()]) if (!active.some(w => w.id === id)) this.outsideSeen.delete(id); }
     await this.afterPass(o.affected);
     this.error = null;
   }
@@ -501,6 +522,7 @@ export class Engine {
   }
   /** Records the developer's answer, then queues it unless they chose to copy it or put it in chat. */
   async answer(workspaceId: string, questionId: string, choice: string, words: string | undefined, action: AnswerAction, actor: Actor = DEVELOPER, images: ImageRef[] = []): Promise<{ workspace: Workspace; question: Question }> {
+    if (parseOutsideId(questionId)) return this.answerOutside(workspaceId, questionId, choice, words, action, actor, images);
     await this.store.mutateWorkspace(workspaceId, w => {
       if (!w.enable_tracking || w.archived) throw new Error("Follow-up isn't following this workspace. Turn it back on in Follow-up settings, under Workspace exceptions.");
       developerAnswer(w, questionId, choice, words, action, this.now(), actor);
@@ -523,12 +545,71 @@ export class Engine {
    * queued or sent, so the agent spends no turn on it (dismissing-a-question-sends-the-agent-nothing).
    */
   async dismiss(workspaceId: string, questionId: string, undo: boolean, actor: Actor = DEVELOPER): Promise<{ workspace: Workspace; question: Question }> {
+    // An outside ask: Remove hides it in Follow-up only, keyed by when it was asked (server/dismiss.ts); nothing is sent.
+    if (parseOutsideId(questionId)) {
+      await this.store.mutateWorkspace(workspaceId, w => { if (undo) undoDismissItem(w, `question:${questionId}`, actor); else dismissItem(w, `question:${questionId}`, actor, this.now()); });
+      const workspace = findWorkspace(await this.store.snapshot(), workspaceId);
+      const question = outsideQuestions(workspace).find(q => q.id === questionId);
+      if (!question) throw new Error(`${questionId} is no longer open.`);
+      return { workspace, question };
+    }
     await this.store.mutateWorkspace(workspaceId, w => {
       if (undo) undoDismiss(w, questionId); else dismissQuestion(w, questionId, actor, this.now());
       w.updatedAt = new Date(this.now()).toISOString();
     });
     const workspace = findWorkspace(await this.store.snapshot(), workspaceId);
     return { workspace, question: workspace.questions.find(q => q.id === questionId)! };
+  }
+  /**
+   * An outside run's ask ("Progress Q1", server/outside-answers.ts): read the run fresh, record the answer, and queue
+   * the owner's own message to the agent that asked. The queue re-checks the owner's answers right before it goes.
+   */
+  private async answerOutside(workspaceId: string, questionId: string, choice: string, words: string | undefined, action: AnswerAction, actor: Actor, images: ImageRef[]): Promise<{ workspace: Workspace; question: Question }> {
+    const before = findWorkspace(await this.store.snapshot(), workspaceId);
+    if (!before.enable_tracking || before.archived) throw new Error("Follow-up isn't following this workspace. Turn it back on in Follow-up settings, under Workspace exceptions.");
+    const fresh = this.gateway.outsideRun ? await this.gateway.outsideRun(before).catch(() => before.outsideRun) : before.outsideRun;
+    const run = fresh === undefined ? before.outsideRun ?? null : fresh;
+    let item: NewQueueItem | null = null;
+    await this.store.mutateWorkspace(workspaceId, w => {
+      applyOutsideRun(w, run);
+      item = recordOutsideAnswer(w, run, questionId, choice, words, action, actor, this.now());
+    });
+    if (item && this.queue) this.queue.enqueue({ ...(item as NewQueueItem), ...(images.length ? { images } : {}) });
+    const workspace = findWorkspace(await this.store.snapshot(), workspaceId);
+    // Retry or Try now on a send still on the queue: the queue item keeps its own state and goes now.
+    const waiting = !item && action === "resend" ? workspace.outsideAnswers?.find(a => a.questionId === questionId)?.answer.delivery.messageId : null;
+    if (waiting && this.queue) await this.queue.retry(outsideItemId(workspaceId, questionId, waiting));
+    const question = outsideQuestions(workspace).find(q => q.id === questionId);
+    if (!question) throw new Error(`${questionId} is no longer open.`);
+    return { workspace, question };
+  }
+  /** Reads the workspace's outside run and writes it when it changed (by identity, then by value once after a start). */
+  private async applyOutside(w: Workspace): Promise<void> {
+    if (!this.gateway.outsideRun) return;
+    const run = await this.gateway.outsideRun(w).catch(() => w.outsideRun);
+    if (this.outsideSeen.has(w.id) && this.outsideSeen.get(w.id) === run) return;
+    this.outsideSeen.set(w.id, run);
+    const next = run === undefined ? null : run;
+    const current = findWorkspace(await this.store.snapshot(), w.id);
+    if (JSON.stringify(current.outsideRun ?? null) === JSON.stringify(next) && !(current.outsideAnswers?.length && !next)) return;
+    this.outsideWrites++;
+    await this.store.mutateWorkspace(w.id, x => applyOutsideRun(x, next));
+  }
+  /** An agent's turn started: kept for the comeback rule. */
+  outsideTurnStarted(agentId: string): void { this.outsideStarts.set(agentId, this.now()); }
+  /**
+   * An agent's turn ended: its workspace's run is read now (the agent may just have recorded an answer), and a
+   * delivered answer the file still shows open comes back once (outside-answers.ts comebacks).
+   */
+  async outsideTurnEnded(agentId: string): Promise<void> {
+    const startedAt = this.outsideStarts.get(agentId) ?? null;
+    this.outsideStarts.delete(agentId);
+    const w = (await this.store.snapshot()).workspaces.find(x => x.enable_tracking && !x.archived && (x.mainAgentId === agentId || x.contributorAgentIds?.includes(agentId)));
+    if (!w || (!w.outsideRun && !this.gateway.outsideRun)) return;
+    await this.applyOutside(w);
+    const after = findWorkspace(await this.store.snapshot(), w.id);
+    if (!after.outsideAnswers?.some(a => a.answer.delivery.state === "sent")) return;
+    await this.store.mutateWorkspace(w.id, x => { comebacks(x, agentId, startedAt); });
   }
   /** The queue that carries answers; the worker attaches it (tests may leave it off: answers are then only recorded). */
   private queue: MessageQueue | null = null;
@@ -564,6 +645,8 @@ export class Engine {
   }
   private async resolveAnswer(item: QueueItem): Promise<Resolution> {
     const w = (await this.store.snapshot()).workspaces.find(w => w.id === item.ref.workspaceId);
+    // An outside answer: the owner's file and answers are read again right now, so one answered there isn't sent.
+    if (item.ref.askedAt) return resolveOutside(w, item, w && this.gateway.outsideRun ? await this.gateway.outsideRun(w).catch(() => undefined) : undefined);
     if (!w) return { cancel: "The workspace is gone, so the answer wasn't sent." };
     if (w.archived) return { cancel: "The workspace was archived, so the answer wasn't sent." };
     if (!w.enable_tracking) return { cancel: "Follow-up stopped following this workspace, so the answer wasn't sent." };
@@ -574,6 +657,13 @@ export class Engine {
     return { target: { workspaceId: w.id, recipients: answerRecipients(w, q) } };
   }
   private async projectAnswer(item: QueueItem): Promise<void> {
+    if (item.ref.askedAt) {
+      const snap = (await this.store.snapshot()).workspaces.find(w => w.id === item.ref.workspaceId);
+      const a = snap?.outsideAnswers?.find(x => x.questionId === item.ref.questionId && x.askedAt === item.ref.askedAt);
+      if (!a || a.answer.delivery.messageId !== item.messageId) return;
+      await this.store.mutateWorkspace(item.ref.workspaceId!, w => { projectOutside(w, item, this.now()); });
+      return;
+    }
     const state = deliveryOf(item);
     const snapshot = (await this.store.snapshot()).workspaces.find(w => w.id === item.ref.workspaceId);
     const before = snapshot?.questions.find(q => q.id === item.ref.questionId)?.answer?.delivery;

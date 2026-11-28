@@ -15,7 +15,7 @@ import { DEFAULT_MAX_AUTO_SENDS, MAX_AUTO_SENDS_RANGE } from "../shared/send-dec
 import { Switch, bottomInset, errorText, space, text, type Theme } from "./kit";
 import { DisplaySections, PermissionsSection } from "./display";
 import { ReviewerSettings, reviewerSettingsKey } from "./reviewers";
-import { AgentSettings, WaitSettings, agentSettingsKey } from "./agents";
+import { AgentSettings, OutsideRunsSettings, WaitSettings, agentSettingsKey } from "./agents";
 import { ShippingSettings } from "./shipping";
 import { MorningBriefCategory, briefSettingsKey, briefSourcesKey } from "./morning-brief-settings";
 import type { SourcesView } from "../shared/brief-sources";
@@ -204,6 +204,7 @@ function AgentsCategory({ theme, compact }: { theme: Theme; compact: boolean }) 
   return <>
     <QuestionSettings theme={theme} />
     <WaitSettings theme={theme} />
+    <OutsideRunsSettings />
     <AgentSettings theme={theme} compact={compact} />
   </>;
 }

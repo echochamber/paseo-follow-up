@@ -1,6 +1,7 @@
 import { type DueEntry, type NudgeReceipt } from "../shared/task-due";
 import { dueHeader, nudgeReason, stopReason, turnEndPrefix } from "../shared/agent-text.mjs";
-import { turnCalls, turnEndDecision, turnEndMessage } from "../shared/turn-checks.mjs";
+import { bookkeepingTurn, turnCalls, turnEndDecision, turnEndMessage, type TurnPrint } from "../shared/turn-checks.mjs";
+import type { RunEntry } from "./scopes";
 import { providerCaps } from "../shared/provider-support";
 import { messageSender } from "../shared/message-sender";
 import { startsTurn } from "./turn-timeline";
@@ -29,7 +30,7 @@ export const DUE_HEADER = dueHeader;
 /** The first line of every turn-end message: how the agent, the inbox and the tests tell it apart. */
 export const TURN_END_PREFIX = turnEndPrefix;
 
-export type TurnEndEntry = { role: "main" | "contributor" | "recovery"; workspaceId: string; due?: DueEntry[] };
+export type TurnEndEntry = { role: "main" | "contributor" | "recovery"; workspaceId: string; due?: DueEntry[]; run?: RunEntry };
 export type TurnEndInput = {
   provider: string;
   /** scopes.json's entry for this agent, null when it isn't tracked. */
@@ -46,6 +47,10 @@ export type TurnEndInput = {
   nudge: boolean;
   receipt: NudgeReceipt;
   now: number;
+  /** Only the outside run's file moved this turn (shared/turn-checks.mjs bookkeepingTurn). */
+  bookkeeping?: boolean;
+  /** The outside run's line, when it changed since the agent last got it: it rides a message that goes anyway. */
+  runLine?: string | null;
 };
 
 /**
@@ -83,10 +88,11 @@ export function turnEndCheck(i: TurnEndInput): { text: string | null; receipt: N
   const d = turnEndDecision({
     trigger: "event", role: i.entry.role, root: i.entry.role === "main", nudgeOn: i.nudge, developerTurn: prompt === "developer",
     changed: changedSomething(i.items), synced: i.syncedAt !== null && i.syncedAt >= since,
-    needsYouCalled: i.needsYouAt !== null && i.needsYouAt >= since, askedElsewhere: askedElsewhere(i.items),
+    // An open outside ask from this agent counts as asked on every turn (one-decision-one-card).
+    needsYouCalled: i.needsYouAt !== null && i.needsYouAt >= since, askedElsewhere: askedElsewhere(i.items) || !!(i.entry.run?.open && i.entry.run.asks.length), bookkeeping: i.bookkeeping === true,
     due: i.entry.due ?? [], receipt: i.receipt, now: i.now,
   });
-  return d.any ? { text: turnEndMessage(d), receipt: d.receipt } : { text: null, receipt: null };
+  return d.any ? { text: [turnEndMessage(d), i.runLine].filter(Boolean).join("\n\n"), receipt: d.receipt } : { text: null, receipt: null };
 }
 
 export type TurnEndDeps = {
@@ -94,6 +100,10 @@ export type TurnEndDeps = {
   saveReceipt(workspaceId: string, receipt: NudgeReceipt): Promise<void>;
   /** Queues the message for this agent (message-queue.ts); returns once it is saved. */
   send(agentId: string, workspaceId: string, text: string, turnId: string | null): Promise<void>;
+  /** The turn's print (server/outside-runs/turn-print.ts), only for an agent whose workspace has (or could start) an outside run. */
+  print?(agentId: string): Promise<TurnPrint | null>;
+  /** The outside run's line if it changed since the agent last got it, recorded as said when `say`. */
+  runLine?(agentId: string, say: boolean): Promise<string | null>;
   now?: () => number;
 };
 
@@ -104,11 +114,17 @@ export class TurnEnd {
   private answering = new Set<string>();
   constructor(private d: TurnEndDeps) {}
 
-  turnStarted(agentId: string): void { this.started.set(agentId, (this.d.now ?? Date.now)()); }
+  private prints = new Map<string, Promise<TurnPrint | null>>();
+  turnStarted(agentId: string, provider?: string): void {
+    this.started.set(agentId, (this.d.now ?? Date.now)());
+    // Only a provider without the hook: the Stop hook takes its own print.
+    if (this.d.print && provider && providerCaps(provider).turnEnd === "event") this.prints.set(agentId, this.d.print(agentId).catch(() => null));
+  }
 
   async turnEnded(agent: { id: string; provider: string; parentAgentId: string | null }, outcome: { kind: string }, turnId: string | null, items: readonly unknown[] | null): Promise<string | null> {
     const startedAt = this.started.get(agent.id) ?? null;
     this.started.delete(agent.id);
+    const before = this.prints.get(agent.id); this.prints.delete(agent.id);
     if (providerCaps(agent.provider).turnEnd !== "event" || agent.parentAgentId) return null;
     // The reply to our own message: never checked, so a check can't start a loop.
     if (this.answering.delete(agent.id)) return null;
@@ -118,7 +134,12 @@ export class TurnEnd {
     const base = await this.d.input(agent.id, agent.provider, items, startedAt);
     if (!base?.entry) return null;
     const now = (this.d.now ?? Date.now)();
-    const { text, receipt } = turnEndCheck({ ...base, provider: agent.provider, items, startedAt, now });
+    // a-bookkeeping-turn-asks-nothing: the run file moved, the tree didn't, and no Follow-up tool ran.
+    const start = before ? await before : null;
+    const bookkeeping = !!start && !!this.d.print && bookkeepingTurn(start, await this.d.print(agent.id).catch(() => null), turnCalls(items).some((c: unknown) => FOLLOW_UP_TOOL.test(String((c as { name?: unknown }).name ?? ""))));
+    const runLine = base.entry.run ? await this.d.runLine?.(agent.id, false).catch(() => null) ?? null : null;
+    const { text, receipt } = turnEndCheck({ ...base, provider: agent.provider, items, startedAt, now, bookkeeping, runLine });
+    if (text && runLine) await this.d.runLine?.(agent.id, true).catch(() => null);
     if (!text) return null;
     if (receipt) await this.d.saveReceipt(base.entry.workspaceId, receipt).catch(() => undefined);
     this.answering.add(agent.id);
