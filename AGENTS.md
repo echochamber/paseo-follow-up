@@ -2027,6 +2027,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    live workspace linked. Guarded by `tests/dispatch-core.test.ts`, `tests/dispatch-flow.test.ts` and
    `tests/taken-issues.test.ts`.
 
+157. **Daemon addresses have one resolver** (`daemon-url`). The worker and standalone bridge both use
+   `shared/daemon-url.mjs` (`daemonUrl`, inlined into the generated bridge). Match Paseo's main listener rule:
+   split and trim TCP lists, preserve commas in socket and pipe paths, and let `PASEO_DAEMON_URL` win.
+   No other production module reads `daemon.listen` directly. `tests/daemon-url.test.ts` checks both callers,
+   address forms and the single-reader rule. Turning on Tailscale must never break Follow-up's connection.
+
 ## Bugs
 
 Every bug is fixed for its whole class:
