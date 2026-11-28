@@ -1,9 +1,12 @@
+import { daemonUrl } from "../shared/daemon-url.mjs";
 import { imageSupport, imagesLeftOff } from "./image-support";
 import { taskAgentStates } from "../shared/task-status";
 import { settleWithin, type Deadline } from "./teardown";
 import { isRecovery, RECOVERY_LABEL, RECOVERY_BATCH_LABEL, RECOVERY_TITLE, MCP_SERVER, MCP_SERVERS } from "../shared/legacy";
 import { isOverseerAgent } from "../shared/overseer";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { githubRepoOf } from "../shared/dispatch";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readSharedJson } from "./shared-file";
@@ -118,7 +121,7 @@ export async function daemonOptions(): Promise<Record<string, unknown>> {
   let url = process.env.PASEO_DAEMON_URL;
   if (!url) {
     const config = JSON.parse(await readFile(join(paseoHome, "config.json"), "utf8"));
-    url = `ws://${config.daemon?.listen ?? "127.0.0.1:6767"}/ws`;
+    url = daemonUrl(config);
   }
   return { url, clientId: "follow-up-worker", clientType: "cli", reconnect: { enabled: false }, connectTimeoutMs: 10_000, suppressSendErrors: true, ...(password ? { password } : {}) };
 }
@@ -298,8 +301,27 @@ async function readSince(client: Daemon, agentId: string, since: Cursor): Promis
   return null;
 }
 
-/** A Paseo project's GitHub repository (owner/name), from its remote key; null for local or non-GitHub projects. */
-export const projectRepo = (key: string) => /^remote:github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(key)?.[1] ?? null;
+/** A Paseo project's GitHub repository (owner/name), from its remote key; null for local or non-GitHub projects. Read it through `gitProjectRepo`. */
+const projectRepo = (key: string) => /^remote:github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(key)?.[1] ?? null;
+const originCache = new Map<string, { at: number; value: Promise<string | null> }>();
+/**
+ * A checkout's GitHub repository (lower-case owner/name) from its `origin` remote, read once an hour per path. Paseo
+ * derives a project's key from the remote only when the project is added and keeps it, so a project added before its
+ * checkout had an origin keeps a path key; the checkout itself still says which repository it is.
+ */
+export function checkoutRepo(path: string | null | undefined, ttlMs = 3_600_000): Promise<string | null> {
+  if (!path) return Promise.resolve(null);
+  const hit = originCache.get(path);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.value;
+  const value = new Promise<string | null>(resolve => execFile("git", ["-C", path, "remote", "get-url", "origin"], { timeout: 5_000 }, (error, stdout) => resolve(error ? null : githubRepoOf(String(stdout)))));
+  originCache.set(path, { at: Date.now(), value });
+  return value;
+}
+/** A git project's GitHub repository: its remote key, else its checkout's origin (`checkoutRepo`); null otherwise. */
+export async function gitProjectRepo(p: { kind?: string; key: string; path?: string | null }): Promise<string | null> {
+  if (p.kind && p.kind !== "git") return null;
+  return projectRepo(p.key)?.toLowerCase() ?? await checkoutRepo(p.path);
+}
 /** The agent whose session is opening, from the session_open request: Paseo doesn't list it until its first session is open. */
 export type OpeningAgent = { id: string; workspaceId: string; provider: string; cwd: string; title?: string | null; labels: Record<string, string> };
 const openingAgent = (a: OpeningAgent): Agent => ({ id: a.id, workspaceId: a.workspaceId, provider: a.provider, cwd: a.cwd, title: a.title ?? null, labels: a.labels, status: "initializing", activeTurn: null, archivedAt: null, lastUserMessageAt: null, pendingPermissions: [] } as unknown as Agent);
@@ -395,7 +417,8 @@ export class PaseoGateway implements Gateway {
       // Preserve the designated owner even when it is no longer indexed. Other root
       // sessions can still contribute their PRs without acquiring completion authority.
       const project = projects.find(p => p.projectId === workspace.projectId);
-      const repo = project?.projectKind === "git" ? /^remote:github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(project.projectKey)?.[1] ?? null : null;
+      // a-source-names-its-own-repo-and-holder: the one project-repository reader (remote key, else the checkout's origin).
+      const repo = project ? await gitProjectRepo({ kind: project.projectKind, key: project.projectKey, path: project.projectRootPath }) : null;
       row.repo = repo;
       if (repo) this.workspaceRepos.set(workspace.id, repo); else this.workspaceRepos.delete(workspace.id);
       this.workspaceCwds.set(workspace.id, [...new Set(roots.map(a => a.cwd).filter(Boolean))]);

@@ -1,0 +1,31 @@
+# Version updates wait out a cooldown, like .npmrc's min-release-age: a release has to be a week old before Dependabot
+# proposes it. Security updates (enabled in the repository settings) skip the cooldown.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      dev-dependencies:
+        patterns: ["*"]
+    ignore:
+      # Pinned to what the Paseo app ships; bumped by hand with Paseo releases.
+      - dependency-name: "@getpaseo/*"
+      - dependency-name: react
+      - dependency-name: react-native
+      - dependency-name: react-test-renderer
+      - dependency-name: "@types/react"

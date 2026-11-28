@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   BODY_MAX_BYTES, BUILTIN_ACTIONS, LEARN_MIN, actionsFor, branchFor, builtinAction, clipBytes, effectiveActions, firstSentence, freeBranch,
-  parseSource, renderAction, resolveWhere, titleFor, unknownPlaceholders, utf8Length, validateAction, type WhereInput, type WhereProject,
+  githubRepoOf, parseSource, renderAction, resolveWhere, titleFor, unknownPlaceholders, utf8Length, validateAction, type WhereInput, type WhereProject,
 } from "../shared/dispatch";
 import { parseIssue, parseIssuePage, salvageArray, toLinearIssue } from "../shared/linear-issues";
 
@@ -118,6 +118,36 @@ test("where it goes, in order, with its reason", () => {
   assert.equal(ask.how, "ambiguous");
   assert.deepEqual(ask.candidates.map(c => [c.id, c.lastUsed]), [["app", true], ["web", false]]);
   assert.equal(where({ projects: [P("web", "acme/web"), P("notes", null, false)] }).how, "only");
+});
+
+// a-source-names-its-own-repo-and-holder. 2026-11-28, on 2.6.0-beta.7: a GitHub issue whose repository no project's key
+// named went to "Guess: last used project", an unrelated repository; the same with no matching project at all.
+test("a source that names its repository goes only to a project with that origin, and asks when none has it", () => {
+  const issue = { kind: "issue" as const, team: null, repo: "alice/tools" };
+  const none = where({ source: issue, lastProjectId: "app" });
+  assert.deepEqual([none.how, none.projectId, none.guess], ["ambiguous", null, false], "never the last used project");
+  assert.match(none.reason, /No Paseo project has alice\/tools as its origin/);
+  assert.match(none.reason, /clone alice\/tools/);
+  assert.deepEqual(none.candidates.map(c => c.id), ["app", "web"], "the picker still offers every project");
+  assert.equal(where({ source: issue, projects: [P("web", "acme/web")] }).how, "ambiguous", "nor the only project");
+  assert.equal(where({ source: { kind: "pr", team: null, repo: "alice/tools" }, lastProjectId: "app" }).how, "ambiguous");
+  assert.equal(where({ source: { kind: "link", team: null, repo: "alice/tools" }, lastProjectId: "app" }).how, "ambiguous");
+  // The developer's pick and the source's own live workspace still win.
+  assert.equal(where({ source: issue, picked: "web" }).projectId, "web");
+  assert.equal(where({ source: issue, workspaceProjectId: "app" }).projectId, "app");
+  // A source naming no repository is unchanged: typed words still guess the last used project.
+  assert.equal(where({ source: { kind: "link", team: null, repo: null }, lastProjectId: "app" }).how, "last");
+});
+
+test("a link names its repository and keeps the key follow_link_item gives it", () => {
+  assert.equal(parseSource("https://github.com/example/app/issues/77").repo, "example/app");
+  const blob = parseSource("https://github.com/Example/App/blob/main/README.md#usage");
+  assert.deepEqual([blob.kind, blob.repo, blob.key], ["link", "example/app", "https://github.com/Example/App/blob/main/README.md"]);
+  assert.equal(parseSource("https://github.com/orgs/example/projects/3").repo, null);
+  assert.equal(parseSource("https://docs.example.com/spec#intro").key, "https://docs.example.com/spec", "the same key as a linked item");
+  assert.equal(parseSource("https://docs.example.com/spec").repo, null);
+  for (const remote of ["https://github.com/Example/App.git", "git@github.com:example/app.git", "ssh://git@github.com/example/app", "https://alice@github.com/example/app"]) assert.equal(githubRepoOf(remote), "example/app", remote);
+  for (const remote of ["https://gitlab.com/example/app.git", "git@bitbucket.org:example/app.git", "", "/home/alice/app"]) assert.equal(githubRepoOf(remote), null, remote);
 });
 
 test("a rule or pick naming a vanished project asks again and says why", () => {

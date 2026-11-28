@@ -49,9 +49,14 @@ link or sentence is written once and then reads "it". Branch names end on a word
 `resolveWhere` decides the project, in this order, and always says why:
 
 1. The developer's pick.
-2. The link's repository (a GitHub issue or PR).
+2. The link's repository (a GitHub issue or PR, or any github.com link): the project whose checkout's `origin` is that
+   repository. A project's repository is Paseo's remote key, else the checkout's own `origin` (`gitProjectRepo`), since
+   Paseo keeps the key it derived when the project was added.
 3. The project of the source's live workspace ("Where its workspace is"): an issue already being worked on is never
    ambiguous, so its preview offers Open it with starting another in the same project.
+   A source that names a repository no project has stops here and asks ("No Paseo project has owner/name as its
+   origin…"): pick a project or clone it first. It never falls to a rule, the last used or the only project
+   (`a-source-names-its-own-repo-and-holder`, invariant 158).
 4. The team's rule (Linear team key → project). A rule naming a project that is gone asks again and says so.
 5. Learned: at least `LEARN_MIN` (2) of the team's linked workspaces, `LEARN_SHARE` (70 %) of them in one project.
 6. For a source with no team (a link or words), the last used project, drawn as a guess, unless the no-team rule is
@@ -125,7 +130,9 @@ screen, never a hidden one; Report an issue and Rename title with AI use the sam
   nothing else says "Nothing new to start." above the fold. Pasting one's link still shows it first, with
   Open it as ↵. One predicate decides it, `issueWorkspaces` (`shared/issue-workspace.ts`): a live workspace that links
   the issue, or one tracking a PR whose branch or title names its key as a whole token (`acme-12-…`, "ACME-12 …";
-  ACME-12 never matches ACME-123). Several: the PR's workspace over one that only links it, then the most recently
+  ACME-12 never matches ACME-123). Every linked key counts, so a pasted GitHub issue (`owner/name#12`) or link is held
+  by the workspace that linked it, and a GitHub issue by one tracking a PR on Dispatch's `issue-12-…` branch in its
+  repository; `sourceHolder` reads it for every source kind, after a PR's own tracking workspace. Several: the PR's workspace over one that only links it, then the most recently
   active. The worker builds it once per read from state it holds (`issueHolders`, `takenIssues` in `index.server.ts`)
   for Dispatch's list (`taken` in `follow.dispatch-sources` and `dispatch_sources`, with each one's `routes[key].existing`),
   dispatch's `existing` (paste, preview and the `dispatch` dry run) and the Morning brief's queue.

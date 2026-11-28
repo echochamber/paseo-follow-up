@@ -20,9 +20,9 @@ export type IssueWorkspaceInput = {
     id: string; title: string; archived: boolean; enable_tracking?: boolean;
     /** When it last did something (newest wins a tie between holders of the same kind). */
     activityAt?: string | null;
-    prs: readonly { snapshot?: { title?: string; headBranch?: string } | null }[];
+    prs: readonly { repo?: string; snapshot?: { title?: string; headBranch?: string } | null }[];
   }[];
-  /** Workspace id → the Linear keys it links. */
+  /** Workspace id → the keys of every item it links (`follow_link_item`): Linear keys, `owner/name#12` GitHub issues, URLs. */
   links: Iterable<readonly [string, readonly string[]]>;
 };
 
@@ -53,7 +53,10 @@ export function issueWorkspaces(input: IssueWorkspaceInput): Map<string, IssueHo
     if (was && (was.holder.via === "pr" && via === "link" || was.holder.via === via && was.at >= at)) return;
     best.set(key, { holder: { workspaceId: w.id, title: w.title, state: w.enable_tracking ? "tracked" : "untracked", via }, at });
   };
-  for (const w of live.values()) for (const pr of w.prs) for (const key of new Set([...keysIn(pr.snapshot?.headBranch), ...keysIn(pr.snapshot?.title)])) offer(key, w, "pr");
+  for (const w of live.values()) for (const pr of w.prs) {
+    const keys = [...keysIn(pr.snapshot?.headBranch), ...keysIn(pr.snapshot?.title), ...githubIssueKeysIn(pr.repo, pr.snapshot?.headBranch)];
+    for (const key of new Set(keys)) offer(key, w, "pr");
+  }
   for (const [id, keys] of input.links) {
     const w = live.get(id);
     if (w) for (const key of keys) offer(issueKey(key), w, "link");
@@ -63,3 +66,22 @@ export function issueWorkspaces(input: IssueWorkspaceInput): Map<string, IssueHo
 
 /** The holder of one key, from a map `issueWorkspaces` built. */
 export const holderOf = <T>(map: ReadonlyMap<string, T>, key: string | null | undefined): T | null => key ? map.get(issueKey(key)) ?? null : null;
+
+/**
+ * The GitHub issue a tracked PR's branch names, as `owner/name#12`: Dispatch names a GitHub issue's branch
+ * `issue-12-…` (`branchFor`), so the PR it opens holds that issue. Only in the PR's own repository.
+ */
+export function githubIssueKeysIn(repo: string | null | undefined, branch: string | null | undefined): string[] {
+  const m = repo && branch ? /(?:^|\/)issue-(\d+)(?![0-9])/.exec(branch) : null;
+  return m ? [issueKey(`${repo}#${Number(m[1])}`)] : [];
+}
+
+/**
+ * One source's live workspace (a-source-names-its-own-repo-and-holder): the PR's tracking workspace for a pull request,
+ * else whoever holds the source's own key in the map `issueWorkspaces` built, for every kind with a key (a Linear
+ * issue, a GitHub issue, a link). The same keys `follow_link_item` and tracked PRs use; a typed sentence has none.
+ */
+export function sourceHolder<T>(source: { kind: string; key: string | null }, holders: ReadonlyMap<string, T>, prHolder?: () => T | null): T | null {
+  if (source.kind === "pr") { const own = prHolder?.() ?? null; if (own) return own; }
+  return source.kind === "text" ? null : holderOf(holders, source.key);
+}
