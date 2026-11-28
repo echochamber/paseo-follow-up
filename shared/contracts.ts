@@ -1,4 +1,5 @@
 import { queueViewSchema } from "./queue";
+import { QUESTION_REF } from "./outside-run";
 import type { Turn } from "./turn";
 import { briefPlanInputSchema, compassSetSchema, planChangeSchema, queueChangeSchema } from "./morning-brief";
 import { sourcesChangeSchema } from "./brief-sources";
@@ -188,7 +189,7 @@ export const askQuestionRpc = defineRpc({ name: "follow.ask-question", input: z.
 export const recordAnswerRpc = defineRpc({ name: "follow.record-answer", input: z.strictObject({ agentId: idSchema, id: z.string().regex(/^Q\d+$/), choice: z.string().trim().min(1).max(200), words: z.string().trim().max(2000).optional() }), output: z.object({ workspaceId: idSchema, question: questionSchema }) });
 export const withdrawQuestionRpc = defineRpc({ name: "follow.withdraw-question", input: z.strictObject({ agentId: idSchema, id: z.string().regex(/^Q\d+$/), reason: z.string().trim().min(1).max(500) }), output: z.object({ workspaceId: idSchema, question: questionSchema }) });
 /** Dismiss a question that no longer matters, or undo that (dismissing-a-question-sends-the-agent-nothing). Sends nothing. */
-export const dismissQuestionRpc = defineRpc({ name: "follow.dismiss-question", input: z.strictObject({ workspaceId: idSchema, questionId: z.string().regex(/^Q\d+$/), undo: z.boolean().optional() }), output: z.object({ workspace: workspaceSchema, question: questionSchema }) });
+export const dismissQuestionRpc = defineRpc({ name: "follow.dismiss-question", input: z.strictObject({ workspaceId: idSchema, questionId: z.string().regex(QUESTION_REF), undo: z.boolean().optional() }), output: z.object({ workspace: workspaceSchema, question: questionSchema }) });
 /**
  * Dismiss anything in Needs you, or undo that (dismissing-anything-in-needs-you-sends-the-agent-nothing): a workspace's
  * item by its key (NeedItem.key; "question:Qn" closes the question as dismissed), or an agent's turn-end brief by its
@@ -201,7 +202,8 @@ export const dismissRpc = defineRpc({ name: "follow.dismiss", input: z.strictObj
   compass: z.string().min(1).max(80).optional(), undo: z.boolean().optional() })
   .refine(i => [!!i.agentId, !!(i.workspaceId && i.key), !!i.issue, !!i.compass].filter(Boolean).length === 1, "Give workspaceId and key for a Needs-you item, agentId for an agent's brief, issue for a Nobody's-on-it row, or compass for a Compass suggestion."),
   output: z.object({ name: z.string() }) });
-export const answerQuestionRpc = defineRpc({ name: "follow.answer-question", input: z.object({ workspaceId: idSchema, questionId: z.string().regex(/^Q\d+$/), choice: z.string().trim().min(1).max(200), words: z.string().trim().max(2000).optional(), action: z.enum(["send", "copy", "chat", "resend"]),
+/** `questionId`: Follow-up's "Q1", or an outside run's ask, "Progress Q1" (server/outside-answers.ts). */
+export const answerQuestionRpc = defineRpc({ name: "follow.answer-question", input: z.object({ workspaceId: idSchema, questionId: z.string().regex(QUESTION_REF), choice: z.string().trim().min(1).max(200), words: z.string().trim().max(2000).optional(), action: z.enum(["send", "copy", "chat", "resend"]),
   /** Pasted images (shared/images.ts): they ride the answer's message, on Send only. */
   images: imageUploadsSchema.optional() }), output: z.object({ workspace: workspaceSchema, question: questionSchema }) });
 export const setSpecRpc = defineRpc({ name: "follow.set-spec", input: z.strictObject({ agentId: idSchema, url: z.string().trim().min(1).max(2000), title: z.string().trim().max(120).optional() }), output: z.object({ workspaceId: idSchema, spec: specSchema.nullable(), applied: z.boolean(), message: z.string() }) });
@@ -340,6 +342,8 @@ export const agentSettingsRpc = defineRpc({ name: "follow.agent-settings", input
 export const setAgentSettingRpc = defineRpc({ name: "follow.set-agent-setting", input: z.strictObject({ role: z.enum(AGENT_ROLES), entry: savedRoleSchema.nullable() }), output: agentSettingsViewSchema });
 /** Settings → Agents → Wait for background jobs (1.4.0-beta.24). Applies to sessions opened afterwards. */
 export const setWaitRpc = defineRpc({ name: "follow.set-wait", input: z.strictObject({ enable_wait: z.boolean() }), output: agentSettingsViewSchema });
+/** Settings → Agents → "Show Progress runs" (agents.json `enable_outside_runs`, docs/outside-runs.md). */
+export const setOutsideRunsRpc = defineRpc({ name: "follow.set-outside-runs", input: z.strictObject({ progress: z.boolean() }), output: agentSettingsViewSchema });
 
 // Getting started (1.4.0-beta.10): the setup flow's progress and its readiness checks. Choices write through the
 // Settings screen's own RPCs and settings documents; these only hold where the flow is.

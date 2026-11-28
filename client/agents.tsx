@@ -4,7 +4,7 @@ import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { agentSettingsRpc, setAgentSettingRpc, setWaitRpc } from "../shared/contracts";
+import { agentSettingsRpc, setAgentSettingRpc, setOutsideRunsRpc, setWaitRpc } from "../shared/contracts";
 import { WAIT_HOST_NOTE, WAIT_NOT_ATTACHED, waitNote, waitSwitchCopy } from "../shared/wait";
 import { hasSame, isJobRole, type AgentRole, type AgentSettingsView, type SavedRole } from "../shared/agent-settings";
 import { NO_PROMPT_MODE, SETTINGS_ORDER, isReset, resetEntry } from "../shared/job-rows";
@@ -75,6 +75,26 @@ export function WaitSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
       <SettingsSwitch label={copy.title} hint={copy.hint} value={wait.enable_wait} disabled={change.isPending} onValueChange={value => change.mutate(value)} />
       {note && wait.enable_wait && wait.reason !== "host" && <Text accessibilityRole="alert" style={[t.meta, { color: c.statusWarning, paddingHorizontal: 16, paddingBottom: 12 }]}>{`${WAIT_NOT_ATTACHED} ${note}`}</Text>}
     </SettingsCard>}
+  </SettingsSection>;
+}
+
+/**
+ * Settings → Agents → Show Progress runs (docs/outside-runs.md): one switch, on by default, shown only once a Progress
+ * file was seen on this host. Shares the Agents screen's query. An unknown format says Follow-up stopped reading it.
+ */
+export function OutsideRunsSettings() {
+  const read = useRpc(agentSettingsRpc); const write = useRpc(setOutsideRunsRpc); const cache = useQueryClient(); const toast = useToast();
+  const query = useQuery({ queryKey: key, queryFn: () => read({ catalog: true }), staleTime: 5 * 60_000 });
+  const change = useMutation({
+    mutationFn: (progress: boolean) => write({ progress }),
+    onSuccess: value => { cache.setQueryData(key, value); toast.show(`Show Progress runs: ${value.outsideRuns?.enabled ? "on" : "off"}`, { variant: "success" }); },
+    onError: error => toast.error(errorText(error)),
+  });
+  const status = query.data?.outsideRuns;
+  if (!status?.seen) return null;
+  const hint = status.unknownFormat ? "Progress's file format changed, so Follow-up stopped reading it." : "Progress's tickets, questions and stuck items on the agent line and in Needs you. Progress itself is never changed.";
+  return <SettingsSection title="Other plugins">
+    <SettingsCard><SettingsSwitch label="Show Progress runs" hint={hint} value={status.enabled} disabled={change.isPending} onValueChange={value => change.mutate(value)} /></SettingsCard>
   </SettingsSection>;
 }
 

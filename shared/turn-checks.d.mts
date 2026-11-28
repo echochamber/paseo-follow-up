@@ -20,6 +20,8 @@ export type TurnEndFacts = {
   synced: boolean;
   needsYouCalled: boolean;
   askedElsewhere: boolean;
+  /** Only the outside run's file moved this turn (bookkeepingTurn): no sync reminder and no nudge. */
+  bookkeeping?: boolean;
   /** The event trigger only: the developer started this turn. */
   developerTurn?: boolean | null;
   due?: readonly DueLine[];
@@ -30,3 +32,10 @@ export type TurnEndDecision = { sync: boolean; nudge: boolean; due: string[]; re
 export function turnEndDecision(f: TurnEndFacts): TurnEndDecision;
 export function dueBlock(lines: readonly string[], native: boolean): string;
 export function turnEndMessage(d: TurnEndDecision, native?: boolean): string;
+export function statusPaths(text: string | null | undefined): string[];
+export type TurnPrint = { run: { size: number; mtimeMs: number } | null; tree: string | null };
+export type TreeIo = { exists(path: string): Promise<boolean>; git(top: string): Promise<string | null>; stat(path: string): Promise<{ size: number; mtimeMs: number } | null>; hash(text: string): string; dirname(path: string): string; join(...parts: string[]): string };
+export function treeFingerprint(cwd: string | null | undefined, io: TreeIo): Promise<string | null>;
+export const RUN_ABSENT: { readonly size: -1; readonly mtimeMs: -1 };
+export function runStat(file: string, stat: (file: string) => Promise<{ size: number; mtimeMs: number }>): Promise<{ size: number; mtimeMs: number } | null>;
+export function bookkeepingTurn(before: TurnPrint | null | undefined, after: TurnPrint | null | undefined, followToolRan: boolean): boolean;

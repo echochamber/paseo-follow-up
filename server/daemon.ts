@@ -1,3 +1,5 @@
+import type { OutsideRuns } from "./outside-runs";
+import type { OutsideRun } from "../shared/outside-run";
 import { daemonUrl } from "../shared/daemon-url.mjs";
 import { imageSupport, imagesLeftOff } from "./image-support";
 import { taskAgentStates } from "../shared/task-status";
@@ -326,6 +328,16 @@ export async function gitProjectRepo(p: { kind?: string; key: string; path?: str
 export type OpeningAgent = { id: string; workspaceId: string; provider: string; cwd: string; title?: string | null; labels: Record<string, string> };
 const openingAgent = (a: OpeningAgent): Agent => ({ id: a.id, workspaceId: a.workspaceId, provider: a.provider, cwd: a.cwd, title: a.title ?? null, labels: a.labels, status: "initializing", activeTurn: null, archivedAt: null, lastUserMessageAt: null, pendingPermissions: [] } as unknown as Agent);
 export class PaseoGateway implements Gateway {
+  /** Outside runs (server/outside-runs/), set by the worker: another plugin's run per workspace, read on the tick. */
+  outsideRuns: OutsideRuns | null = null;
+  /** The workspace's outside run from its root agents' folders; undefined while the reader is off. */
+  async outsideRun(w: Workspace): Promise<OutsideRun | null | undefined> {
+    const reader = this.outsideRuns;
+    if (!reader?.enabled || reader.unknownFormat) return undefined;
+    const run = await reader.read(w, this.workspaceCwds.get(w.id) ?? []);
+    return reader.unknownFormat ? undefined : run;
+  }
+  outsideKeep(workspaceIds: ReadonlySet<string>): void { this.outsideRuns?.keep(workspaceIds); }
   /** Each discovered workspace's project repository, for its PR workflow before it has PRs. */
   readonly workspaceRepos = new Map<string, string>();
   /** Workspace → its root agents' working directories, from the agent list already in hand (no extra reads). */

@@ -1,0 +1,3 @@
+- Progress runs show in Follow-up: the agent line reads the Progress ticket and count, and Progress questions and stuck tickets appear in Needs you, answerable from there.
+- An agent that asked through Progress, or only updated its Progress run, no longer gets the turn-end reminder.
+- Settings → Agents → Show Progress runs turns it off.

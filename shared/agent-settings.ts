@@ -57,7 +57,8 @@ export const savedRoleSchema = z.object({
 });
 export type SavedRole = z.infer<typeof savedRoleSchema>;
 /** `enable_wait`: Wait for background jobs (shared/wait.ts); absent means on. */
-export type AgentSettingsFile = { version: 1; roles: Partial<Record<AgentRole, SavedRole>>; enable_wait?: boolean };
+/** `enable_outside_runs`: Show Progress runs (docs/outside-runs.md); absent means on. */
+export type AgentSettingsFile = { version: 1; roles: Partial<Record<AgentRole, SavedRole>>; enable_wait?: boolean; enable_outside_runs?: boolean };
 export const EMPTY_AGENT_SETTINGS: AgentSettingsFile = { version: 1, roles: {} };
 
 /** A role as used: every field filled in. `model: null` is the provider's default (for the Overseer: the newest Opus). */
@@ -116,7 +117,8 @@ export function parseAgentSettings(raw: unknown): { file: AgentSettingsFile; inv
     if (Object.keys(kept).length) roles[role] = kept;
   }
   const wait = raw && typeof raw === "object" ? (raw as { enable_wait?: unknown }).enable_wait : undefined;
-  return { file: { version: 1, roles, ...(typeof wait === "boolean" ? { enable_wait: wait } : {}) }, invalid };
+  const outside = raw && typeof raw === "object" ? (raw as { enable_outside_runs?: unknown }).enable_outside_runs : undefined;
+  return { file: { version: 1, roles, ...(typeof wait === "boolean" ? { enable_wait: wait } : {}), ...(typeof outside === "boolean" ? { enable_outside_runs: outside } : {}) }, invalid };
 }
 
 /** The role as used. A provider that changed without a model drops the old model, thinking and mode. */
@@ -194,6 +196,12 @@ export const agentSettingsViewSchema = z.object({
   catalog: catalogSchema.nullable(),
   /** Wait for background jobs; optional so an older worker's reply still parses. */
   wait: waitStatusSchema.optional(),
+  /**
+   * Show Progress runs (docs/outside-runs.md): the switch, whether a Progress file was seen on this host (the row shows
+   * only then), why the reader stopped (a format it doesn't know), whether only the answered-in-Progress check is off,
+   * and Progress's own question mode for the Questions line. Optional so an older worker's reply still parses.
+   */
+  outsideRuns: z.object({ enabled: z.boolean(), seen: z.boolean(), unknownFormat: z.string().nullable(), answersUnknown: z.boolean(), ownerQuestionMode: z.enum(["stop", "work-around", "keep-building"]) }).optional(),
 });
 export type AgentSettingsView = z.infer<typeof agentSettingsViewSchema>;
 

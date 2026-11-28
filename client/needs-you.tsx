@@ -41,6 +41,7 @@ function glyph(item: NeedItem, colors: Colors): { name: string; color: string } 
     case "person": return { name: "UserRound", color: colors.statusWarning };
     case "check": return { name: "CircleHelp", color: colors.statusWarning };
     case "message": return { name: "MessageSquareWarning", color: colors.statusWarning };
+    case "stuck": return { name: "CircleAlert", color: colors.statusWarning };
     case "decision": return { name: "MessageCircleQuestion", color: colors.statusWarning };
     case "question": return { name: item.state === "stopped" ? "CirclePause" : "MessageCircleQuestion", color: colors.statusWarning };
     case "answer": return item.waiting ? { name: item.waiting === "in-chat" ? "MessageSquareText" : "Copy", color: colors.statusWarning } : { name: "TriangleAlert", color: colors.statusWarning };
