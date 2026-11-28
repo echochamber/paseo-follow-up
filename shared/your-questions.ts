@@ -78,6 +78,13 @@ export function capturedChatAnswer(items: readonly unknown[] | null): string | n
 export const developerWrote = (items: readonly unknown[] | null) => !!items && (workItems(items) as { type?: unknown; text?: unknown }[]).some(developerSaid);
 
 /**
+ * What note_question's reply tells the agent (said where it acts, not in every session's tool list): hand in just the
+ * answer with context_reply before the turn ends. Turn-end capture keeps the last message, which in the harness was a
+ * status report around the answer (3/3 mixed turns) or a closer pointing back at it ("My recommendation is above").
+ */
+export const noteQuestionNext = (id: string) => `Answer in chat as usual, then before you end the turn call context_reply {requestId: "${id}", text} with just the answer to this question, in plain words.`;
+
+/**
  * A question still asking, one line: a chat question "Asking · in chat · just now" (never queued: it was typed there);
  * a sent one "Asking · sent 2m ago", plus "· the agent is mid-turn" while Paseo says the workspace is running.
  */

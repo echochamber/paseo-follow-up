@@ -4,7 +4,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ContextRequests } from "../server/context-requests";
-import { askingLine, capturedChatAnswer, questionSource, unreadAnswer } from "../shared/your-questions";
+import { askingLine, capturedChatAnswer, noteQuestionNext, questionSource, unreadAnswer } from "../shared/your-questions";
 import { TOOL_PRESENTATION, followTimelineItem, createMomentLedger, type TimelineToolCall } from "../shared/chat";
 import * as mcp from "../server/mcp.mjs";
 import { rm, trackPersistence } from "./support/store-temp-dir";
@@ -141,5 +141,8 @@ test("main agents and contributors list note_question; untracked and recovery ag
   assert.ok(!names(true, false, false, false, false).includes("note_question"), "recovery");
   for (const contributor of [false, true]) assert.match(text.workspaceText({ contributor, workflow: undefined, native: true, clientEntry: "x", bridge: "y" }), /call follow_note_question first with their words/);
   const tool = mcp.tools.find(t => t[0] === "note_question")!;
-  assert.match(tool[1], /context_reply with just the answer/, "a mixed final message: the agent sends the answer on its own");
+  assert.match(tool[1], /reply says how to hand in the answer/);
+  // The harness (2026-11-28): with the rule only in the tool text, 3/3 mixed turns kept a status report as the answer.
+  // The reply says it where the agent acts: just the answer, through context_reply, before the turn ends.
+  assert.match(noteQuestionNext("ctx-1a2b3c4d"), /call context_reply \{requestId: "ctx-1a2b3c4d", text\} with just the answer/);
 });

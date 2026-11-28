@@ -1680,10 +1680,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    provider, no hook and no read of its own), marked "from its chat"; without that read it is "answered in its chat"
    with Open chat; a turn that only compacted (`compactionOnly`, invariant 130) settles nothing; a send that fails for
    good fails it; Withdraw settles it. Kept 30 days, at most 200 per workspace. A chat question is the agent's to record:
-   its first call is `note_question` with the developer's words (tool text plus one workspace-text line, ≈195 tokens a
-   session, no classifier), one row per message and never a double of a delivered `/ask` (`ContextRequests.note`); its
-   capture anchors on the developer's message before that call (`capturedChatAnswer`), a final message covering more
-   than the question sends `context_reply` with just the answer, and its unread answer clears when the developer writes
+   before answering it calls `note_question` with the developer's words (tool text plus one workspace-text line, ≈194
+   tokens a session, no classifier), one row per message and never a double of a delivered `/ask` (`ContextRequests.note`); its
+   tool's reply asks for `context_reply` with just the answer before the turn ends (`noteQuestionNext`), capture
+   anchors on the developer's message before that call (`capturedChatAnswer`), and its unread answer clears when the developer writes
    in that chat again. 2026-11-28, the developer: questions asked in chat should "appear naturally" there (reverses
    Q172 B=a).
    2026-11-26, the developer (Q172): "I ask an agent something, and the answer gets lost in the chat"; More context
