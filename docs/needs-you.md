@@ -151,7 +151,8 @@
   Follow-up's PR state, extraction. It never invents an ask. States: open, answered, signed, superseded.
 - **A source line only when it says something** (`a-source-line-says-something`). `sourceLine` is null unless it
   says where to act (a permission's prompt, a subagent's view) or why Follow-up couldn't act (Session Guard found no
-  account, no reviewers set); the card then draws no ⓘ on phones and no footer on desktop.
+  account, no reviewers set). With one, phones show it right after the header row (no ⓘ) and desktop as the footer;
+  without one the card draws neither.
 - **PR facts only for a PR the brief references** (`brief-pr-facts-referenced`, `briefFactsViolations` in
   `shared/status-invariants.ts`). A brief that links PRs shows the first linked PR's own state (`BriefSources.prs`,
   from `prStates`); a review that links none shows the agent's newest open PR; nothing else shows any. `factsPr` names

@@ -654,8 +654,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    doesn't show the links, in the sidebar it does, so it looks weird"; the timeline card drew only each question's
    text and options, so "(page below)" had no page below. Guarded by `tests/question-reads-the-same.test.ts`.
    **A disclosure reveals beside itself** (`a-disclosure-reveals-beside-itself`): a control that shows something shows
-   it next to itself. On phones the brief card's ⓘ (Card details) reveals its source line (`SourceLine`) as the
-   element right after the header row, never as the footer; desktop keeps the footer, always shown. Details, Show more,
+   it next to itself. On phones the brief card's source line (`SourceLine`) is the element right after the header row,
+   never the footer, and since `a-source-line-says-something` it is always shown, with no ⓘ: only lines that say where
+   to act remain, so hiding one would cost a tap for nothing (2026-11-28). Desktop keeps the footer, always shown. Details, Show more,
    Show full question, an option's chevron and Add note already open in place. 2026-11-27, the developer on a phone:
    tapping the ⓘ "does nothing": the line was the card's footer, off screen below a three-question card, and only the
    icon's tint changed. Guarded by `tests/disclosure-beside-itself.test.ts` (the real `BriefCard` under the native
@@ -663,8 +664,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    **A source line says something** (`a-source-line-says-something`): a brief card has a source line only when it tells
    the developer what the card doesn't: where to act ("Answer it in Paseo's prompt just below.") or why Follow-up
    couldn't act ("No reviewers set for example/app; Add reviewers lets you pick."). A line that only names where the card
-   came from ("Stated by the agent.", "From the failed turn.") is null (`pickBrief`), and without one there is no ⓘ on
-   phones and no footer on desktop. Such lines saved by earlier versions read back as null (`sourceLineOf`). 2026-11-28,
+   came from ("Stated by the agent.", "From the failed turn.") is null (`pickBrief`), and without one there is no line on
+   phones and no footer on desktop; a kept line shows on phones right after the header row, without a tap. Such lines saved by earlier versions read back as null (`sourceLineOf`). 2026-11-28,
    the developer on a phone, tapping the ⓘ: "The 'stated by the agent' info thing is useless lol, why is it needed".
    Guarded by `tests/source-line-says-something.test.ts` (every `pickBrief` branch, and the real `BriefCard`).
 

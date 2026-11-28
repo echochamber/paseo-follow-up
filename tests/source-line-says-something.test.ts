@@ -2,7 +2,7 @@
 // 'stated by the agent' info thing is useless lol, why is it needed". Every card carried a source line, and most of
 // them ("Stated by the agent.", "From the failed turn.", "From Follow-up's PR state.") said only where the card came
 // from, which the card already shows. A card now has a line only when it says where to act or why Follow-up couldn't
-// act; without one there is no ⓘ on phones and no footer on desktop.
+// act; without one there is no line on phones and no footer on desktop. A kept line is shown on phones without a tap.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
@@ -74,14 +74,21 @@ async function card(sources: BriefSources, compact: boolean, sourceLine?: string
   finally { console.error = orig; }
   return r;
 }
-const infoButtons = (r: Rendered) => r.root.findAll(n => typeof n.props.onPress === "function" && /card details/i.test(n.props.accessibilityLabel ?? ""));
+const infoButtons = (r: Rendered) => r.root.findAll(n => typeof n.props.onPress === "function" && /card details|where this comes from/i.test(n.props.accessibilityLabel ?? ""));
+const textOf = (r: Rendered) => { const t = (n: any): string => typeof n === "string" ? n : n?.children ? n.children.map(t).join("") : ""; return t(r.root); };
 const infoIcons = (r: Rendered) => r.root.findAll(n => n.props.name === "Info");
 
-test("phones: a card without a line has no ⓘ; a card with one keeps it", async () => {
+test("phones: no ⓘ on any card; a card's line, when it has one, is shown without a tap", async () => {
   const none = await card({ agent: { ask: "Rotate the staging API key", kind: "action" } }, true);
-  try { assert.equal(infoButtons(none).length, 0, "no ⓘ"); } finally { none.unmount(); }
+  try {
+    assert.equal(infoButtons(none).length, 0, "no ⓘ");
+    assert.equal(infoIcons(none).length, 0, "no line");
+  } finally { none.unmount(); }
   const some = await card({ agent: { ask: "Rotate the staging API key", kind: "action" } }, true, KEPT);
-  try { assert.ok(infoButtons(some).length > 0, "the ⓘ stays"); } finally { some.unmount(); }
+  try {
+    assert.equal(infoButtons(some).length, 0, "no ⓘ to tap");
+    assert.ok(textOf(some).includes(KEPT), "the line is shown");
+  } finally { some.unmount(); }
 });
 
 test("desktop: a card without a line has no footer; a card with one keeps it", async () => {

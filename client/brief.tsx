@@ -287,13 +287,13 @@ function SendBar({ b, picks, noted = 0, busy, error, onSend, c, compact }: { b: 
 }
 
 /**
- * What the card can't say itself (where to act, or why Follow-up couldn't): the desktop footer, or on phones the line the
- * header's ⓘ reveals under itself. A card without a line has neither (`a-source-line-says-something`).
+ * What the card can't say itself (where to act, or why Follow-up couldn't): the desktop footer, or on phones the line
+ * right after the header row, always shown. A card without a line has neither (`a-source-line-says-something`).
  */
 function SourceLine({ b, c }: { b: { sourceLine: string }; c: Colors }) {
   return <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
     <View style={{ paddingTop: 2 }}><Icon name="Info" size={12} color={c.foregroundMuted} /></View>
-    <Text accessibilityLiveRegion="polite" style={{ flex: 1, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{b.sourceLine}</Text>
+    <Text style={{ flex: 1, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{b.sourceLine}</Text>
   </View>;
 }
 
@@ -432,7 +432,6 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   const busy = sending ?? (shown.actionable ? null : "checking");
   const [error, setError] = useState<string | null>(null);
   const toast = useToast();
-  const [why, setWhy] = useState(false);
   // Done collapses the card the moment it's pressed; the server's answered brief replaces this when the send lands.
   const [marked, setMarked] = useState<string | null>(null);
   // The send landed: green at once, before the server's answered brief replaces the card.
@@ -627,18 +626,13 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
           <View style={{ flex: 1 }} />
           {/* In Later the age would read as a second clock beside "Later until"; the pane header keeps it. */}
         {!snoozed && <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{ageText}</Text>}
-          {/* Phones: the card's source line sits behind ⓘ instead of a footer; no line, no ⓘ. */}
-          {compact && !!b.sourceLine && <Pressable accessibilityRole="button" accessibilityLabel={why ? "Hide card details" : "Card details"} aria-expanded={why} accessibilityState={{ expanded: why }}
-            onPress={() => setWhy(v => !v)} style={{ width: 44, height: 44, marginVertical: -15, marginRight: x ? -10 : -14, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="Info" size={14} color={why ? c.foreground : c.foregroundMuted} />
-          </Pressable>}
           {/* The x is always the card's last control, in its top-right corner, on every Needs-you item. */}
           {x}
         </View>
-        {/* A disclosure shows what it reveals next to itself (a-disclosure-reveals-beside-itself): on phones the ⓘ's
-            line is the element right after the header row, never the footer, which a tall card puts off screen. */}
-        {compact && why && !!b.sourceLine && <SourceLine b={{ sourceLine: b.sourceLine }} c={c} />}
-        {/* The ask role on phones (react-native-web ignores hitSlop, so the ⓘ above is a real 44 box); desktop keeps 19/26. */}
+        {/* Phones: the card's source line, when it has one, is the element right after the header row, always shown: every
+            line says where to act, so hiding it would cost a tap for nothing, and a footer sits off screen on a tall card. */}
+        {compact && !!b.sourceLine && <SourceLine b={{ sourceLine: b.sourceLine }} c={c} />}
+        {/* The ask role on phones; desktop keeps 19/26. */}
         {/* Bare: a section of the Needs you block, so the same size as its question titles. */}
         <RichText accessibilityRole="header" style={compact || bare ? text(c, compact).ask : { color: c.foreground, fontSize: 19, lineHeight: 26, fontWeight: "600", letterSpacing: -0.2 }}>{askText}</RichText>
       </View>
