@@ -295,9 +295,22 @@ export function parseSource(raw: string): DispatchSource {
     const m = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(c.key);
     return { ...base, kind: c.kind, key: c.key, title: c.key, url: c.url, repo: m?.[1].toLowerCase() ?? null, number: m ? Number(m[2]) : null };
   }
-  if (c) return { ...base, kind: "link", key: c.key, title: c.url ?? c.key, url: c.url };
-  if (/^https?:\/\/\S+$/i.test(text)) return { ...base, kind: "link", key: text, title: text, url: text };
+  // Any other link keeps the key `follow_link_item` gives it (so `existing` finds a workspace that linked it), and a
+  // github.com link names its repository like an issue does.
+  const link = c ?? (/^https?:\/\/\S+$/i.test(text) ? classifyLink(text, true) ?? { kind: "link" as const, key: text, url: text } : null);
+  if (link) return { ...base, kind: "link", key: link.key, title: link.url ?? link.key, url: link.url, repo: githubRepoOf(link.url ?? "") };
   return { ...base, kind: "text", key: null, title: firstSentence(text) || "New work", body: text, read: true };
+}
+/** GitHub paths under github.com that aren't a repository. */
+const NOT_A_REPO = new Set(["orgs", "settings", "notifications", "pulls", "issues", "marketplace", "explore", "topics", "search", "sponsors", "login", "new", "users", "apps", "features", "enterprise"]);
+/**
+ * The GitHub repository (lower-case owner/name) a URL or a git remote names: `https://github.com/acme/web/…`,
+ * `git@github.com:acme/web.git`, `ssh://git@github.com/acme/web.git`. Null for anything else.
+ */
+export function githubRepoOf(url: string): string | null {
+  const m = /^(?:(?:https?|ssh|git):\/\/(?:[^@/]+@)?(?:www\.)?github\.com(?::\d+)?\/|[^@/\s]+@github\.com:)([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:[/?#].*)?$/i.exec(url.trim());
+  if (!m || NOT_A_REPO.has(m[1].toLowerCase())) return null;
+  return `${m[1]}/${m[2]}`.toLowerCase();
 }
 /** A Linear issue read as a source. */
 export function linearSource(issue: LinearIssue): DispatchSource {
@@ -377,7 +390,7 @@ export type WhereInput = {
 
 /**
  * The project a source goes to, and why, in this order: the developer's pick; the repository a GitHub link names; the
- * project its live workspace is in; the team's rule; what the team's past workspaces learned (LEARN_MIN and LEARN_SHARE); for a source with no team, the
+ * project its live workspace is in; for a source that names a repository no project has, ambiguous; the team's rule; what the team's past workspaces learned (LEARN_MIN and LEARN_SHARE); for a source with no team, the
  * last used project as a guess; the only project; otherwise ambiguous, with the candidates. A rule or pick naming a
  * project that is gone makes it ambiguous and says so; nothing ever switches silently.
  */
@@ -402,6 +415,9 @@ export function resolveWhere(input: WhereInput): Where {
     const p = byId.get(input.workspaceProjectId);
     if (p) return at(p, "workspace", "Where its workspace is");
   }
+  // a-source-names-its-own-repo-and-holder: a source that names its repository goes only to a project whose checkout's
+  // origin is that repository. No such project asks (pick one, or clone it first); never the last used or the only one.
+  if (source.repo) return ambiguous(`No Paseo project has ${source.repo} as its origin. Pick a project, or clone ${source.repo} and add it to Paseo first.`);
   const team = source.team;
   if (team) {
     const rule = input.rules[team];
