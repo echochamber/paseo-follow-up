@@ -1,0 +1,1 @@
+- The brief card no longer shows an ⓘ or footer that only says where it came from, such as "Stated by the agent". It shows one only when it tells you where to act or why Follow-up couldn't.

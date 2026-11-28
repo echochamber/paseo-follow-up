@@ -660,6 +660,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    tapping the ⓘ "does nothing": the line was the card's footer, off screen below a three-question card, and only the
    icon's tint changed. Guarded by `tests/disclosure-beside-itself.test.ts` (the real `BriefCard` under the native
    stand-in).
+   **A source line says something** (`a-source-line-says-something`): a brief card has a source line only when it tells
+   the developer what the card doesn't: where to act ("Answer it in Paseo's prompt just below.") or why Follow-up
+   couldn't act ("No reviewers set for example/app; Add reviewers lets you pick."). A line that only names where the card
+   came from ("Stated by the agent.", "From the failed turn.") is null (`pickBrief`), and without one there is no ⓘ on
+   phones and no footer on desktop. Such lines saved by earlier versions read back as null (`sourceLineOf`). 2026-11-28,
+   the developer on a phone, tapping the ⓘ: "The 'stated by the agent' info thing is useless lol, why is it needed".
+   Guarded by `tests/source-line-says-something.test.ts` (every `pickBrief` branch, and the real `BriefCard`).
 
 42. **Home announces every newer stable in Tell me mode** (`update-notice-every-stable`). Major, minor and patch
    releases count, including a beta to its stable release. Prereleases stay in Settings → General. First installs,

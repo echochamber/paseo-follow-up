@@ -149,6 +149,9 @@
 - **What the brief is.** The brief (`shared/brief.ts`) is one card appended to an agent's timeline when it needs
   the developer. `pickBrief` chooses its content by precedence: permission, paused, error, the agent's `needs_you`,
   Follow-up's PR state, extraction. It never invents an ask. States: open, answered, signed, superseded.
+- **A source line only when it says something** (`a-source-line-says-something`). `sourceLine` is null unless it
+  says where to act (a permission's prompt, a subagent's view) or why Follow-up couldn't act (Session Guard found no
+  account, no reviewers set); the card then draws no ⓘ on phones and no footer on desktop.
 - **PR facts only for a PR the brief references** (`brief-pr-facts-referenced`, `briefFactsViolations` in
   `shared/status-invariants.ts`). A brief that links PRs shows the first linked PR's own state (`BriefSources.prs`,
   from `prStates`); a review that links none shows the agent's newest open PR; nothing else shows any. `factsPr` names

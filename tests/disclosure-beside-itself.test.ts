@@ -22,7 +22,7 @@ const colors = new Proxy({}, { get: () => "#888888" });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const at = new Date(clock).toISOString();
-const SOURCE = "Stated by the agent.";
+const SOURCE = "No reviewers set for acme/app; Add reviewers lets you pick.";
 const questions = ["Q1", "Q2", "Q3"].map(id => questionSchema.parse({ id, title: `Sidebar ${id}`, question: `Which sidebar option for ${id}?`, askedBy: "main-agent", askedAt: at, mode: "stop",
   background: "My review adds: a note.", links: [{ label: "Sidebar design page", url: "https://example.com/acme/sidebar" }], options: [{ letter: "A", label: "One" }, { letter: "B", label: "Two" }] }));
 const w = workspace({ questions });

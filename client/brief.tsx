@@ -286,8 +286,11 @@ function SendBar({ b, picks, noted = 0, busy, error, onSend, c, compact }: { b: 
   </View>;
 }
 
-/** Where the card's facts come from: the desktop footer, or on phones the line the header's ⓘ reveals under itself. */
-function SourceLine({ b, c }: { b: Pick<Brief, "sourceLine">; c: Colors }) {
+/**
+ * What the card can't say itself (where to act, or why Follow-up couldn't): the desktop footer, or on phones the line the
+ * header's ⓘ reveals under itself. A card without a line has neither (`a-source-line-says-something`).
+ */
+function SourceLine({ b, c }: { b: { sourceLine: string }; c: Colors }) {
   return <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
     <View style={{ paddingTop: 2 }}><Icon name="Info" size={12} color={c.foregroundMuted} /></View>
     <Text accessibilityLiveRegion="polite" style={{ flex: 1, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{b.sourceLine}</Text>
@@ -540,7 +543,7 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   if (b.slim) {
     // Permission: Paseo's own prompt below is the control (F9). Fallback: the paragraph is right above.
     // The label and age share the top line so the ask always gets the full width; at a narrow panel the move wraps under it.
-    return <RevealScope accessibilityRole="summary" accessibilityLabel={`${acts ? "Needs you: " : ""}${askText}. ${b.sourceLine}`}
+    return <RevealScope accessibilityRole="summary" accessibilityLabel={`${acts ? "Needs you: " : ""}${askText}.${b.sourceLine ? ` ${b.sourceLine}` : ""}`}
       style={[{ marginVertical: embedded ? 0 : 10, gap: 4, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: border }, bare && BARE]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
         <Icon name={ICON[b.kind]} size={14} color={tone} />
@@ -624,8 +627,8 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
           <View style={{ flex: 1 }} />
           {/* In Later the age would read as a second clock beside "Later until"; the pane header keeps it. */}
         {!snoozed && <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{ageText}</Text>}
-          {/* Phones: where the card's facts come from sits behind ⓘ instead of a footer under every card. */}
-          {compact && <Pressable accessibilityRole="button" accessibilityLabel={why ? "Hide where this comes from" : "Where this comes from"} aria-expanded={why} accessibilityState={{ expanded: why }}
+          {/* Phones: the card's source line sits behind ⓘ instead of a footer; no line, no ⓘ. */}
+          {compact && !!b.sourceLine && <Pressable accessibilityRole="button" accessibilityLabel={why ? "Hide where this comes from" : "Where this comes from"} aria-expanded={why} accessibilityState={{ expanded: why }}
             onPress={() => setWhy(v => !v)} style={{ width: 44, height: 44, marginVertical: -15, marginRight: x ? -10 : -14, alignItems: "center", justifyContent: "center" }}>
             <Icon name="Info" size={14} color={why ? c.foreground : c.foregroundMuted} />
           </Pressable>}
@@ -634,7 +637,7 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
         </View>
         {/* A disclosure shows what it reveals next to itself (a-disclosure-reveals-beside-itself): on phones the ⓘ's
             line is the element right after the header row, never the footer, which a tall card puts off screen. */}
-        {compact && why && <SourceLine b={b} c={c} />}
+        {compact && why && !!b.sourceLine && <SourceLine b={{ sourceLine: b.sourceLine }} c={c} />}
         {/* The ask role on phones (react-native-web ignores hitSlop, so the ⓘ above is a real 44 box); desktop keeps 19/26. */}
         {/* Bare: a section of the Needs you block, so the same size as its question titles. */}
         <RichText accessibilityRole="header" style={compact || bare ? text(c, compact).ask : { color: c.foreground, fontSize: 19, lineHeight: 26, fontWeight: "600", letterSpacing: -0.2 }}>{askText}</RichText>
@@ -662,8 +665,8 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
         {!tight && !!b.also.context && <RichText linkColor={c.foreground} numberOfLines={3} style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 19 }}>{b.also.context}</RichText>}
       </View>}
     </SubmitScope>
-    {/* Desktop: where the card's facts come from is its footer, always shown. */}
-    {!compact && <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingHorizontal: pad, paddingVertical: 8 }}><SourceLine b={b} c={c} /></View>}
+    {/* Desktop: the card's source line is its footer, always shown when the card has one. */}
+    {!compact && !!b.sourceLine && <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingHorizontal: pad, paddingVertical: 8 }}><SourceLine b={{ sourceLine: b.sourceLine }} c={c} /></View>}
     {detail.workspace && sheet && <PrSheet workspace={detail.workspace} prKey={sheet.key} intent={sheet.intent} theme={theme} compact={compact} browserReady={browser.data?.ready ?? false} onClose={() => setSheet(null)} />}
   </RevealScope>;
 }
