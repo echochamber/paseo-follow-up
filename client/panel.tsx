@@ -1,4 +1,6 @@
 import { finishedTask } from "../shared/finished";
+import { LinkWorkspaceProvider } from "./open-link";
+import { openLinkQuietly } from "./open-link";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { PagedRows } from "./paged-list";
 import type { SettingsCategory } from "../shared/settings-nav";
@@ -7,7 +9,7 @@ import { Platform, View, type ScrollView as NativeScrollView } from "react-nativ
 import { Text } from "./text";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { ScrollView } from "./keyboard";
-import { useAgent, useRpc, useTabState, openExternalUrl, type PluginHostProps, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
+import { useAgent, useRpc, useTabState, type PluginHostProps, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { z } from "zod";
 import type { InboxStore } from "./inbox-store";
 import { useInbox } from "./inbox";
@@ -229,7 +231,7 @@ function WorkspaceCard({ workspace: w, theme, compact, openAgent, browserReady, 
   const actions = recoveryActions(last, { archived: w.archived, starting: recovery.isPending });
   const recoveryState = last ? last.state === "sent" ? "Recovery is running" : last.state === "completed" ? "Last recovery finished" : last.state === "pending" ? "Recovery is ready to run" : last.state === "sending" ? "Starting recovery" : "Recovery needs a check" : null;
   const active = w.prs.some(p => !settledForDisplay(p));
-  const openUrl = (url: string) => { void openExternalUrl(url).catch(() => undefined); };
+  const openUrl = (url: string) => openLinkQuietly(url, { workspaceId: w.id });
   // Quiet and folded by default; open or closed is remembered per device, like every panel section.
   return <Card theme={theme} compact={compact} icon="SlidersHorizontal" title="Spec, agent and recovery" fold={{ id: "workspace", defaultOpen: false }}>
     <>
@@ -414,7 +416,10 @@ function AgentPermissions({ agentId, theme, compact }: { agentId: string; theme:
  * from 760, three from 1400; the head spans them and cards go to the shorter column. `place` adds only its own head
  * controls and decides the reply box (client/agent-card.tsx): the side panel sits beside the chat, so it has none.
  */
-export function WorkspaceView({ theme, layout, workspace: w, navigation, loadError, openSettings, openOverview, folds: { isOpen, toggle }, resize, top, ask, sources, paseo, inbox, place, head, moves, dock, onSent }: PluginHostProps & {
+export function WorkspaceView(props: Parameters<typeof WorkspaceViewBody>[0]) {
+  return <LinkWorkspaceProvider workspaceId={props.workspace.id}><WorkspaceViewBody {...props} /></LinkWorkspaceProvider>;
+}
+function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError, openSettings, openOverview, folds: { isOpen, toggle }, resize, top, ask, sources, paseo, inbox, place, head, moves, dock, onSent }: PluginHostProps & {
   /** The inbox rows' store, for each agent's line (client/now-lines.tsx). Absent: the lines read the record alone. */
   inbox?: InboxStore;
   navigation?: PluginWorkspacePanelProps["navigation"]; workspace: Workspace; loadError?: string | null; openSettings: (category?: SettingsCategory) => void; openOverview: () => void;

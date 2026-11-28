@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { useOpenLink } from "./open-link";
 import { View } from "react-native";
 import { Pressable, Text } from "./text";
-import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
+import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { workspaceSpecRpc } from "../shared/contracts";
@@ -13,7 +14,6 @@ import { overviewKey, workspaceKey } from "./keys";
 import { runAction } from "./toasts";
 import { Field } from "./field";
 
-const openUrl = (url: string) => { void openExternalUrl(url).catch(() => undefined); };
 
 export function specSource(w: Workspace): string {
   const s = w.spec;
@@ -26,6 +26,7 @@ export function specSource(w: Workspace): string {
 /** The header link to the workspace's spec. Calm: a quiet chip that opens the page in the browser. */
 export function SpecChip({ workspace: w, theme, compact }: { workspace: Pick<Workspace, "spec">; theme: Theme; compact: boolean }) {
   const c = theme.colors;
+  const openUrl = useOpenLink();
   const url = w.spec?.url;
   if (!url) return null;
   const label = specLabel(w.spec!);
@@ -41,6 +42,7 @@ export function SpecChip({ workspace: w, theme, compact }: { workspace: Pick<Wor
 /** The spec row in the workspace fold: what the link is, where it came from, and Edit. */
 export function SpecRow({ workspace: w, theme, compact, onEdit }: { workspace: Workspace; theme: Theme; compact: boolean; onEdit: () => void }) {
   const c = theme.colors; const t = text(c);
+  const openUrl = useOpenLink();
   const url = w.spec?.url;
   const others = w.artifacts.filter(a => a.url !== url).length;
   return <CardRow theme={theme} compact={compact}>
@@ -63,6 +65,7 @@ export function SpecRow({ workspace: w, theme, compact, onEdit }: { workspace: W
 /** Set, change or remove the spec link, or pick one of the workspace's other artifacts. */
 export function SpecSheet({ workspace: w, open, theme, compact, onClose }: { workspace: Workspace; open: boolean; theme: Theme; compact: boolean; onClose: () => void }) {
   const c = theme.colors; const t = text(c);
+  const openUrl = useOpenLink();
   const toast = useToast(); const cache = useQueryClient();
   const save = useRpc(workspaceSpecRpc);
   const [url, setUrl] = useState(w.spec?.url ?? "");
