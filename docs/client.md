@@ -473,6 +473,15 @@ agent. Catch up's question and More context fields are `QuestionBody` and `MoreP
 - `tests/every-agent-field-takes-images.test.ts` classifies every TextInput in `client/`: agent-bound fields must be
   inside `ImageField`, every other field is listed with why its words never reach an agent.
 
+## Opening links
+
+Every link opens through `client/open-link.ts` (invariant `one-link-opener`). `openLinkQuietly(url, { workspaceId })`
+is what a press does; components inside a workspace surface use `useOpenLink()`, which takes the workspace from the
+nearest `LinkWorkspaceProvider`. A loopback link (`isLoopbackUrl`, `shared/link-open.ts`) opens in Paseo's browser in
+that workspace when the desktop app gives the surface `navigation.openBrowser` (Paseo 0.18); `LinkBrowser` registers
+it from every navigable surface, so links in timeline cards, sheets and popovers use it too. Anything else opens in the
+system browser.
+
 ## Shared copy
 
 - `shared/presentation.ts` is the PR status label and tone (`prPresentation`) and the Graphite link.

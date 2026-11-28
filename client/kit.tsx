@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useOpenLink } from "./open-link";
 import { Platform, View, type StyleProp, type ViewStyle } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { openExternalUrl, type PluginSvgIcon } from "@getpaseo/plugin/client";
+import { type PluginSvgIcon } from "@getpaseo/plugin/client";
 import { PressScale, Spinner } from "./motion";
 import { raised, tint, withAlpha, type Colors, type Theme } from "./theme";
 import { FoldButton, PANEL_FOLDS, useFold, type PanelFold } from "./fold";
@@ -147,10 +148,11 @@ export function PrLinkButton({ link, theme, compact = false }: { link: { url: st
   const c = theme.colors;
   const size = compact ? 44 : 28;
   const tip = useRef<View | null>(null);
+  const open = useOpenLink();
   useEffect(() => { if (Platform.OS === "web") (tip.current as unknown as { setAttribute?: (k: string, v: string) => void } | null)?.setAttribute?.("title", `Open #${link.number}`); }, [link.number]);
   return <View ref={tip}><PressScale accessibilityRole="link" accessibilityLabel={link.label} accessibilityHint="Opens in your browser" hitSlop={compact ? 0 : 6}
     {...(Platform.OS === "web" ? { href: link.url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } } as object : {})}
-    onPress={(e: { preventDefault?: () => void }) => { e?.preventDefault?.(); void openExternalUrl(link.url).catch(() => undefined); }}
+    onPress={(e: { preventDefault?: () => void }) => { e?.preventDefault?.(); open(link.url); }}
     style={({ pressed, hovered }) => ({ width: size, height: size, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent" })}>
     <Icon name="ExternalLink" size={compact ? 18 : 15} color={c.foregroundMuted} />
   </PressScale></View>;

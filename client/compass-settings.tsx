@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { openLinkQuietly } from "./open-link";
 import { ActivityIndicator, View } from "react-native";
-import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
+import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, SettingsSection, SettingsSelect, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pressable, Text } from "./text";
@@ -212,7 +213,7 @@ function PlanLine({ source, plan, theme, compact }: { source: CompassSource; pla
   return <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
     <View style={{ paddingTop: compact ? 4 : 3 }}><Icon name={inUse ? "Check" : "Map"} size={12} color={inUse ? c.statusSuccess : c.foregroundMuted} /></View>
     <RichText plain style={[t.meta, { flexShrink: 1, minWidth: 0 }]}>{line}</RichText>
-    {inUse && <Pressable accessibilityRole="link" accessibilityLabel={`Open this week's plan from ${source.label}`} onPress={() => void openExternalUrl(mine!.url).catch(() => undefined)} hitSlop={compact ? 0 : 6}
+    {inUse && <Pressable accessibilityRole="link" accessibilityLabel={`Open this week's plan from ${source.label}`} onPress={() => openLinkQuietly(mine!.url)} hitSlop={compact ? 0 : 6}
       style={{ minHeight: compact ? 44 : 20, marginTop: compact ? -12 : 0, justifyContent: compact ? "center" : "flex-start" }}>
       <Text style={[t.meta, { color: c.accent, fontWeight: "600" }]}>Open</Text>
     </Pressable>}
