@@ -4,7 +4,7 @@
 // questions (Home's extras, kept current by the home feed; client/more-context.tsx), so nothing polls, and every act is
 // one request (`follow.question-action`, which the agent tool `question_action` also makes).
 import { PagedRows } from "./paged-list";
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Platform, View, type StyleProp, type TextStyle } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, Modal, copyText } from "@getpaseo/plugin/client/ui";
@@ -66,43 +66,49 @@ export function answerMeta(r: ContextRequest, now: number, mainAgentId?: string 
 }
 
 /** An answer's words: `code` spans in the mono face on a quiet tint (no literal backticks); the rest stays RichText (links). */
-function AnswerText({ children, style, theme, lines }: { children: string; style: StyleProp<TextStyle>; theme: Theme; /** Clamped to this many lines, as one block. */ lines?: number }) {
+function AnswerText({ children, style, theme, lines, selectable = true }: { children: string; style: StyleProp<TextStyle>; theme: Theme; /** Clamped to this many lines, as one block. */ lines?: number; selectable?: boolean }) {
   // Paragraphs a half line apart, not a whole blank line; a clamped answer is one block, its paragraphs a line apart.
   const paras = children.split(/\n\s*\n/).filter(p => p.trim());
   if (lines) children = paras.join("\n");
   else if (paras.length > 1) return <View style={{ gap: 8 }}>{paras.map((p, i) => <AnswerText key={i} style={style} theme={theme}>{p}</AnswerText>)}</View>;
   const parts = children.split(/`([^`\n]+)`/);
-  if (parts.length === 1) return <RichText selectable numberOfLines={lines} style={style}>{children}</RichText>;
+  if (parts.length === 1) return <RichText selectable={selectable} numberOfLines={lines} style={style}>{children}</RichText>;
   const c = theme.colors;
-  return <Text selectable numberOfLines={lines} style={style}>{parts.map((p, i) => i % 2
+  return <Text selectable={selectable} numberOfLines={lines} style={style}>{parts.map((p, i) => i % 2
     ? <Text key={i} style={{ fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 13, backgroundColor: c.surface2, borderRadius: 3, ...(Platform.OS === "web" && p.length <= 40 ? { whiteSpace: "nowrap" } as object : {}) }}>{p}</Text>
-    : <RichText key={i} selectable>{p}</RichText>)}</Text>;
+    : <RichText key={i} selectable={selectable}>{p}</RichText>)}</Text>;
 }
 
 /**
  * A chat question's kept answer: its first ANSWER_LINES lines, then "Read all" in place when there is more (its chat has
- * the whole reply). Whether it clips is measured, never guessed: an unclamped copy, hidden and out of the layout, gives
- * the full height, so a short answer shows no link.
+ * the whole reply). Whether it clips is measured, never guessed: an unclamped copy, hidden, out of the layout and out of
+ * selection, gives the full height, so a short answer shows no link. One toggle stays mounted under the text (focus
+ * stays on it, and it says whether the answer is open); its 44 pt target comes from hitSlop, so it sits right under the
+ * last line. Show less brings the answer's top back into view on web, so the card doesn't leave you below it.
  */
 function ClampedAnswer({ children, style, theme, compact }: { children: string; style: StyleProp<TextStyle>; theme: Theme; compact: boolean }) {
   const c = theme.colors; const t = text(c, compact);
   const [open, setOpen] = useState(false);
   const [full, setFull] = useState(0);
   const [shown, setShown] = useState(0);
+  const top = useRef<View>(null);
   const clips = full > shown + 1;
-  if (open) return <View style={{ gap: 6 }}>
-    <AnswerText theme={theme} style={style}>{children}</AnswerText>
-    <Pressable accessibilityRole="button" accessibilityLabel="Show less of the answer" onPress={() => setOpen(false)} hitSlop={8} style={{ alignSelf: "flex-start", minHeight: compact ? 44 : undefined, justifyContent: "center" }}>
-      <Text style={[t.meta, { color: c.foreground, fontWeight: "600" }]}>Show less</Text>
-    </Pressable>
-  </View>;
-  return <View style={{ gap: 6 }}>
-    <View onLayout={e => setShown(e.nativeEvent.layout.height)}><AnswerText theme={theme} lines={ANSWER_LINES} style={style}>{children}</AnswerText></View>
-    <View aria-hidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, opacity: 0 }} onLayout={e => setFull(e.nativeEvent.layout.height)}>
-      <AnswerText theme={theme} lines={10_000} style={style}>{children}</AnswerText>
-    </View>
-    {clips && <Pressable accessibilityRole="button" accessibilityLabel="Read all of the answer" onPress={() => setOpen(true)} hitSlop={8} style={{ alignSelf: "flex-start", minHeight: compact ? 44 : undefined, justifyContent: "center" }}>
-      <Text style={[t.meta, { color: c.foreground, fontWeight: "600" }]}>Read all</Text>
+  const toggle = () => {
+    setOpen(o => !o);
+    if (open && Platform.OS === "web") requestAnimationFrame(() => (top.current as unknown as { scrollIntoView?(o: object): void } | null)?.scrollIntoView?.({ block: "nearest" }));
+  };
+  return <View ref={top} style={{ gap: 4 }}>
+    {open ? <AnswerText theme={theme} style={style}>{children}</AnswerText> : <>
+      <View onLayout={e => setShown(e.nativeEvent.layout.height)}><AnswerText theme={theme} lines={ANSWER_LINES} style={style}>{children}</AnswerText></View>
+      <View aria-hidden importantForAccessibility="no-hide-descendants" pointerEvents="none" {...(Platform.OS === "web" ? { inert: true } as object : {})}
+        style={[{ position: "absolute", left: 0, right: 0, top: 0, opacity: 0 }, Platform.OS === "web" ? { userSelect: "none" } as object : null]} onLayout={e => setFull(e.nativeEvent.layout.height)}>
+        <AnswerText theme={theme} lines={10_000} selectable={false} style={style}>{children}</AnswerText>
+      </View>
+    </>}
+    {(open || clips) && <Pressable accessibilityRole="button" aria-expanded={open} accessibilityState={{ expanded: open }} accessibilityLabel={open ? "Show less of the answer" : "Read all of the answer"}
+      onPress={toggle} hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }} style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4 }}>
+      <Text style={[t.meta, { color: c.foreground, fontWeight: "600" }]}>{open ? "Show less" : "Read all"}</Text>
+      <Icon name={open ? "ChevronUp" : "ChevronDown"} size={12} color={c.foregroundMuted} />
     </Pressable>}
   </View>;
 }
