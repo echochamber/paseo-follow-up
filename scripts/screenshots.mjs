@@ -4672,7 +4672,7 @@ async function questionLinksShots({ shoot, call, seeded, home }) {
       await page.setViewportSize(TALL); await openChat(page, spec("ql-sidebar").title, spec("ql-sidebar").prompt);
       if (frame === PHONE) await page.setViewportSize(PHONE);
       await visible(page, QL_PAGE.label).first().waitFor({ timeout: 60_000 });
-      const info = await page.getByRole("button", { name: "Where this comes from", exact: true }).filter({ visible: true }).count();
+      const info = await page.getByRole("button", { name: /card details/i }).filter({ visible: true }).count();
       if (info) throw new Error(`the agent's card still draws ${info} ⓘ`);
       for (const old of ["Stated by the agent.", "PR, CI and review state from Follow-up."])
         if (await visible(page, old).count()) throw new Error(`the agent's card still says "${old}"`);

@@ -654,7 +654,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    doesn't show the links, in the sidebar it does, so it looks weird"; the timeline card drew only each question's
    text and options, so "(page below)" had no page below. Guarded by `tests/question-reads-the-same.test.ts`.
    **A disclosure reveals beside itself** (`a-disclosure-reveals-beside-itself`): a control that shows something shows
-   it next to itself. On phones the brief card's ⓘ reveals where the card's facts come from (`SourceLine`) as the
+   it next to itself. On phones the brief card's ⓘ (Card details) reveals its source line (`SourceLine`) as the
    element right after the header row, never as the footer; desktop keeps the footer, always shown. Details, Show more,
    Show full question, an option's chevron and Add note already open in place. 2026-11-27, the developer on a phone:
    tapping the ⓘ "does nothing": the line was the card's footer, off screen below a three-question card, and only the

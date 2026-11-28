@@ -52,7 +52,7 @@ test("phones: the ⓘ reveals the source line right after the header row, before
   const r = await card(true);
   try {
   assert.equal(sourceLine(r), null, "hidden until ⓘ is pressed");
-  const info = r.root.findAll(n => typeof n.props.onPress === "function" && n.props.accessibilityLabel === "Where this comes from")[0];
+  const info = r.root.findAll(n => typeof n.props.onPress === "function" && n.props.accessibilityLabel === "Card details")[0];
   assert.ok(info, "the ⓘ");
   await act(() => { info.props.onPress(); });
   const line = sourceLine(r);

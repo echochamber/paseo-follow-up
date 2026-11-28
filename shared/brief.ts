@@ -35,7 +35,6 @@ export const briefLinkSchema = z.object({ label: z.string(), url: z.string().nul
 export const MOVES = ["merge", "open_pr", "sign_off_next", "retry", "copy_error", "open_subagent", "add_reviewers", "done"] as const;
 export const briefMoveSchema = z.object({ kind: z.enum(MOVES), label: z.string(), prKey: z.string().nullable().default(null), url: z.string().nullable().default(null), agentId: z.string().nullable().default(null) });
 
-/** Stored on the inbox entry (additive; the store's `version` stays 1) and appended as the timeline row's data. */
 /** Provenance-only lines earlier versions saved: they said nothing the card didn't, so they read back as none. */
 const SOURCE_ONLY = new Set(["Stated by the agent.", "Stated by the agent. PR, CI and review state from Follow-up.", "From the failed turn.",
   "From Follow-up's PR state.", "No brief stated by the agent; nothing is guessed."]);
@@ -48,6 +47,7 @@ function sourceLineOf(v: unknown): string | null {
   return t.startsWith("From Session Guard. Its automatic switch") ? `Session Guard's automatic switch${t.slice("From Session Guard. Its automatic switch".length)}` : t;
 }
 
+/** Stored on the inbox entry (additive; the store's `version` stays 1) and appended as the timeline row's data. */
 export const briefSchema = z.object({
   /** Timeline row id, "brief:<turnId>". Re-appending the same id replaces the row in place. */
   id: z.string(),

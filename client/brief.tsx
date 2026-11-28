@@ -628,7 +628,7 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
           {/* In Later the age would read as a second clock beside "Later until"; the pane header keeps it. */}
         {!snoozed && <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{ageText}</Text>}
           {/* Phones: the card's source line sits behind ⓘ instead of a footer; no line, no ⓘ. */}
-          {compact && !!b.sourceLine && <Pressable accessibilityRole="button" accessibilityLabel={why ? "Hide where this comes from" : "Where this comes from"} aria-expanded={why} accessibilityState={{ expanded: why }}
+          {compact && !!b.sourceLine && <Pressable accessibilityRole="button" accessibilityLabel={why ? "Hide card details" : "Card details"} aria-expanded={why} accessibilityState={{ expanded: why }}
             onPress={() => setWhy(v => !v)} style={{ width: 44, height: 44, marginVertical: -15, marginRight: x ? -10 : -14, alignItems: "center", justifyContent: "center" }}>
             <Icon name="Info" size={14} color={why ? c.foreground : c.foregroundMuted} />
           </Pressable>}

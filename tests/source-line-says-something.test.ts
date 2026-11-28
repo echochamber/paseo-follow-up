@@ -74,7 +74,7 @@ async function card(sources: BriefSources, compact: boolean, sourceLine?: string
   finally { console.error = orig; }
   return r;
 }
-const infoButtons = (r: Rendered) => r.root.findAll(n => typeof n.props.onPress === "function" && /where this comes from/i.test(n.props.accessibilityLabel ?? ""));
+const infoButtons = (r: Rendered) => r.root.findAll(n => typeof n.props.onPress === "function" && /card details/i.test(n.props.accessibilityLabel ?? ""));
 const infoIcons = (r: Rendered) => r.root.findAll(n => n.props.name === "Info");
 
 test("phones: a card without a line has no ⓘ; a card with one keeps it", async () => {
