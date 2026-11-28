@@ -66,17 +66,17 @@ export function answerMeta(r: ContextRequest, now: number, mainAgentId?: string 
 }
 
 /** An answer's words: `code` spans in the mono face on a quiet tint (no literal backticks); the rest stays RichText (links). */
-function AnswerText({ children, style, theme, lines, selectable = true }: { children: string; style: StyleProp<TextStyle>; theme: Theme; /** Clamped to this many lines, as one block. */ lines?: number; selectable?: boolean }) {
+function AnswerText({ children, style, theme, lines }: { children: string; style: StyleProp<TextStyle>; theme: Theme; /** Clamped to this many lines, as one block. */ lines?: number; selectable?: boolean }) {
   // Paragraphs a half line apart, not a whole blank line; a clamped answer is one block, its paragraphs a line apart.
   const paras = children.split(/\n\s*\n/).filter(p => p.trim());
   if (lines) children = paras.join("\n");
   else if (paras.length > 1) return <View style={{ gap: 8 }}>{paras.map((p, i) => <AnswerText key={i} style={style} theme={theme}>{p}</AnswerText>)}</View>;
   const parts = children.split(/`([^`\n]+)`/);
-  if (parts.length === 1) return <RichText selectable={selectable} numberOfLines={lines} style={style}>{children}</RichText>;
+  if (parts.length === 1) return <RichText selectable numberOfLines={lines} style={style}>{children}</RichText>;
   const c = theme.colors;
-  return <Text selectable={selectable} numberOfLines={lines} style={style}>{parts.map((p, i) => i % 2
+  return <Text selectable numberOfLines={lines} style={style}>{parts.map((p, i) => i % 2
     ? <Text key={i} style={{ fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 13, backgroundColor: c.surface2, borderRadius: 3, ...(Platform.OS === "web" && p.length <= 40 ? { whiteSpace: "nowrap" } as object : {}) }}>{p}</Text>
-    : <RichText key={i} selectable={selectable}>{p}</RichText>)}</Text>;
+    : <RichText key={i} selectable>{p}</RichText>)}</Text>;
 }
 
 /**
@@ -102,7 +102,7 @@ function ClampedAnswer({ children, style, theme, compact }: { children: string; 
       <View onLayout={e => setShown(e.nativeEvent.layout.height)}><AnswerText theme={theme} lines={ANSWER_LINES} style={style}>{children}</AnswerText></View>
       <View aria-hidden importantForAccessibility="no-hide-descendants" pointerEvents="none" {...(Platform.OS === "web" ? { inert: true } as object : {})}
         style={[{ position: "absolute", left: 0, right: 0, top: 0, opacity: 0 }, Platform.OS === "web" ? { userSelect: "none" } as object : null]} onLayout={e => setFull(e.nativeEvent.layout.height)}>
-        <AnswerText theme={theme} lines={10_000} selectable={false} style={style}>{children}</AnswerText>
+        <AnswerText theme={theme} lines={10_000} style={style}>{children}</AnswerText>
       </View>
     </>}
     {(open || clips) && <Pressable accessibilityRole="button" aria-expanded={open} accessibilityState={{ expanded: open }} accessibilityLabel={open ? "Show less of the answer" : "Read all of the answer"}
