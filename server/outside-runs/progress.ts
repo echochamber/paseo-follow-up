@@ -13,6 +13,8 @@ import { ProgressLog, reduceProgressRun, type ProgressRun } from "../../shared/p
 export const PROGRESS_FILE = "progress.jsonl";
 /** Progress's per-user folder on this computer. */
 export const progressState = (home = homedir()) => join(home, ".local", "state", "paseo-progress");
+/** How often a host without Progress's state folder looks again (Progress used for the first time). */
+export const PROGRESS_STATE_RECHECK_MS = 30_000;
 
 /** Progress's findRoot: the nearest directory with a `.git` entry (a folder, or a linked worktree's file), else the directory. */
 export function findRoot(cwd: string): string {
@@ -82,10 +84,24 @@ function savedEntry(v: unknown): v is ProgressSaved {
 export class ProgressReader {
   private tails = new Map<string, Tail>();
   private answersCache: { size: number; mtimeMs: number; value: ProgressSaved[] | "unknown" } | null = null;
+  /** Whether Progress's state folder exists on this host, re-checked at most every PROGRESS_STATE_RECHECK_MS. */
+  private installed: { at: number; exists: boolean } | null = null;
   constructor(readonly home = homedir()) {}
+
+  /**
+   * No Progress, no cost: without Progress's state folder on the host (it was never used here), nothing is looked up,
+   * no run file path is named (scopes.json gets no runFile) and the hook takes no tree print. One cached stat.
+   */
+  async used(now = Date.now()): Promise<boolean> {
+    if (this.installed && now - this.installed.at < PROGRESS_STATE_RECHECK_MS) return this.installed.exists;
+    const exists = await stat(progressState(this.home)).then(s => s.isDirectory(), () => false);
+    this.installed = { at: now, exists };
+    return exists;
+  }
 
   /** The run file for a workspace's folders (its root agents' cwds): the first that exists. */
   async read(workspaceId: string, cwds: readonly string[]): Promise<{ run: ProgressRun | null; file: string } | { unknown: string; file: string } | { missing: string } | null> {
+    if (!await this.used()) return null;
     let first: string | null = null;
     for (const cwd of cwds) {
       const file = join(progressFolder(findRoot(cwd), this.home), PROGRESS_FILE);

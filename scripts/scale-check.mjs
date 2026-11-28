@@ -408,6 +408,11 @@ try {
       const none = await client.invokePluginRpc("follow-up", "follow.get", { workspaceId: created[1].workspaceId }).catch(() => null);
       worker.outsideRuns = { seeded: progressRuns, read: !!(ran?.outsideRun ?? ran?.workspace?.outsideRun), quiet: !(none?.outsideRun ?? none?.workspace?.outsideRun) };
       assert.ok(worker.outsideRuns.read && worker.outsideRuns.quiet, `the seeded Progress runs are read: ${JSON.stringify(worker.outsideRuns)}`);
+    } else {
+      // No Progress, no cost: a host without Progress's state folder names no run file, so the hook takes no tree print.
+      const entries = Object.values(JSON.parse(await readFile(join(home, "plugin-data/follow-up/scopes.json"), "utf8").catch(() => "{}")).agents ?? {});
+      worker.outsideRuns = { seeded: 0, scopesEntries: entries.length, withRunFile: entries.filter(e => e.runFile).length };
+      assert.equal(worker.outsideRuns.withRunFile, 0, `no Progress, no runFile: ${JSON.stringify(worker.outsideRuns)}`);
     }
     // --live-sized: the big workspace's panel reads stay one page, however long its history (pagedReplyVerdict).
     if (LIVE_SIZED) {

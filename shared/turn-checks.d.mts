@@ -36,6 +36,7 @@ export function statusPaths(text: string | null | undefined): string[];
 export type TurnPrint = { run: { size: number; mtimeMs: number } | null; tree: string | null };
 export type TreeIo = { exists(path: string): Promise<boolean>; git(top: string): Promise<string | null>; stat(path: string): Promise<{ size: number; mtimeMs: number } | null>; hash(text: string): string; dirname(path: string): string; join(...parts: string[]): string };
 export function treeFingerprint(cwd: string | null | undefined, io: TreeIo): Promise<string | null>;
+export const TREE_GIT_TIMEOUT_MS: number;
 export const RUN_ABSENT: { readonly size: -1; readonly mtimeMs: -1 };
 export function runStat(file: string, stat: (file: string) => Promise<{ size: number; mtimeMs: number }>): Promise<{ size: number; mtimeMs: number } | null>;
 export function bookkeepingTurn(before: TurnPrint | null | undefined, after: TurnPrint | null | undefined, followToolRan: boolean): boolean;

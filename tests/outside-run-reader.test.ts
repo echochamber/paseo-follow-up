@@ -120,3 +120,12 @@ test("before a run starts, the reader knows where its file would be and says whe
   assert.deepEqual([runs.file(WS), changed], [null, 2], "the switch off: the path goes");
   assert.deepEqual(await readdir(s.folder), [], "nothing written in Progress's folder");
 });
+
+test("no Progress, no cost: a host without Progress's state folder names no run file and reads nothing", async t => {
+  const home = await mkdtemp(join(tmpdir(), "outside-reader-none-")); t.after(() => rm(home, { recursive: true, force: true }));
+  const repo = join(home, "work/acme-app"); await mkdir(join(repo, ".git"), { recursive: true });
+  const runs = new OutsideRuns(home); let changed = 0; runs.onFileChanged = () => { changed++; };
+  assert.equal(await runs.read({ id: WS }, [repo]), null);
+  assert.deepEqual([runs.file(WS), changed, (await runs.status()).seen], [null, 0, false], "no runFile for scopes.json, so the hook takes no tree print");
+  await assert.rejects(stat(progressState(home)), "and nothing created");
+});

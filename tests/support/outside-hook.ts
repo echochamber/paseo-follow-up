@@ -9,7 +9,7 @@ import { shipped } from "./shipped";
 export const WS = "wks_aaaaaaaaaaaaaaaa";
 export const line = (type: string, fields: Record<string, unknown> = {}) => JSON.stringify({ v: 1, ts: new Date().toISOString(), by: "a1", type, ...fields }) + "\n";
 
-export async function fixture(t: { after(fn: () => unknown): void }, provider = "claude") {
+export async function fixture(t: { after(fn: () => unknown): void }, provider = "claude", extraEnv: Record<string, string> = {}) {
   const root = await mkdtemp(join(tmpdir(), "outside-hook-")); t.after(() => rm(root, { recursive: true, force: true }));
   const directory = join(root, "plugin-data/follow-up"); await mkdir(join(directory, "hook-state"), { recursive: true });
   await writeFile(join(directory, "agent-hook.mjs"), shipped("agent-hook.mjs"));
@@ -28,11 +28,11 @@ export async function fixture(t: { after(fn: () => unknown): void }, provider = 
   const env = { FOLLOW_UP_TOOLS: "native", FOLLOW_UP_ROOT: "1", FOLLOW_UP_BRIEF: provider, FOLLOW_UP_PROVIDER: provider, FOLLOW_UP_SYSTEM_PROMPT: "workspace,checks,needsYou,action,wait", FOLLOW_UP_WAIT: "" };
   const blank = Object.fromEntries(["HOOK_IMPORT", "RECOVERY", "OVERSEER", "BACKGROUND_WORK"].map(k => [`FOLLOW_UP_${k}`, ""]));
   const fire = (event: object) => new Promise<string>((ok, bad) => {
-    const child = spawn(process.execPath, [join(directory, "agent-hook.mjs")], { env: { ...process.env, ...blank, ...env, PASEO_AGENT_ID: "a1", FOLLOW_UP_DATA_DIR: directory }, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [join(directory, "agent-hook.mjs")], { env: { ...process.env, ...blank, ...env, ...extraEnv, PASEO_AGENT_ID: "a1", FOLLOW_UP_DATA_DIR: directory }, stdio: ["pipe", "pipe", "pipe"] });
     let out = ""; child.stdout.on("data", c => out += c); child.once("error", bad);
     child.once("exit", () => { const o = out.trim(); if (!o) return ok(""); const j = JSON.parse(o); ok(j.reason ?? j.hookSpecificOutput?.additionalContext ?? ""); });
     child.stdin.end(JSON.stringify({ session_id: "s1", cwd: repo, ...event }));
   });
-  return { directory, repo, file, scopes, fire };
+  return { root, directory, repo, file, scopes, fire };
 }
 export const open = (patch: object = {}) => ({ plugin: "Progress", open: true, asks: [], sameIds: [], ...patch });

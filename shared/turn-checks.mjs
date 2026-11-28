@@ -106,6 +106,12 @@ export async function treeFingerprint(cwd, io) {
  * the run counts too; facts that couldn't be read (a stat error other than absence, git unavailable) never do.
  */
 export const RUN_ABSENT = Object.freeze({ size: -1, mtimeMs: -1 });
+/**
+ * The tree print's git budget. A timeout or a git error is a fact unknown (tree null), so the turn is judged as it would
+ * be without a run (the usual reminder), never as bookkeeping. Run with GIT_OPTIONAL_LOCKS=0: it never takes the index lock
+ * in the developer's repo (git status's opportunistic index refresh), so it can't collide with the agent's own git.
+ */
+export const TREE_GIT_TIMEOUT_MS = 1000;
 /** The run file's size and mtime; RUN_ABSENT when it doesn't exist; null when it couldn't be read. */
 export async function runStat(file, stat) {
   try { const s = await stat(file); return { size: s.size, mtimeMs: s.mtimeMs }; }
