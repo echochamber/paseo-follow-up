@@ -191,7 +191,7 @@ test("the brief card and the finish flag count open Progress asks: never \"No as
   const row = { needs: { since: now, reasons: [{ reason: "finished" as const, detail: "", at: now }] }, snooze: null, brief: null };
   const h = flagHeadline(row as Parameters<typeof flagHeadline>[0], clock, items);
   assert.equal(h?.key, "question");
-  assert.equal(h?.line, "Can two coupons stack?");
+  assert.equal(h?.line, "Progress Q1 · Coupon stacking", "one Progress ask still names whose it is");
   assert.match(h?.label ?? "", /Progress Q1|Answer/, h?.label);
   const brief = { state: "open" as const, kind: "done" as const, source: "none" as const, ask: "No ask stated" };
   assert.equal(briefCardShown(brief, row, items.length), false, "a brief without an ask doesn't draw beside the open ask");

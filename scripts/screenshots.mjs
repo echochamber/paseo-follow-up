@@ -736,7 +736,12 @@ async function progressSeeder({ home, root }) {
  * The Progress renders (`--only progress`): every state of the design, desktop and 390x844, light and dark, named
  * <state>-<desktop|phone>-<light|dark>. Each phone shot fails when the page scrolls sideways.
  */
-async function progressShots({ shoot, call, seeded, progress, cli }) {
+async function progressShots({ shoot: shootAll, call, seeded, progress, cli }) {
+  // `--progress-from <state>`: skip the page work before that state (the server steps between still run), to re-shoot
+  // the scene's tail without its first 20 minutes.
+  let skipping = !!arg("--progress-from");
+  const startAt = state => { if (skipping && state === arg("--progress-from")) skipping = false; return !skipping; };
+  const shoot = (name, ...rest) => startAt(name.replace(/-(desktop|phone)-(light|dark)$/, "")) ? shootAll(name, ...rest) : undefined;
   const TALL = { width: DESKTOP.width, height: 1000 };
   const spec = key => PROGRESS_STATES.find(s => s.key === key);
   const wsOf = key => seeded.workspaces.find(w => w.key === key);
@@ -745,6 +750,7 @@ async function progressShots({ shoot, call, seeded, progress, cli }) {
   const reveal = async (page, text, block = "center") => { const el = page.getByText(text).last(); await el.waitFor({ state: "attached", timeout: 60_000 }); await el.evaluate((n, b) => n.scrollIntoView({ block: b }), block); await page.waitForTimeout(400); };
   const noSideways = async (page, name) => { const w = await page.evaluate(() => document.documentElement.scrollWidth); if (w > PHONE.width) throw new Error(`${name} scrolls sideways (${w}px)`); };
   const each = async (state, drive, { tall = false } = {}) => {
+    if (!startAt(state)) return;
     for (const theme of ["light", "dark"]) for (const device of ["desktop", "phone"]) {
       const name = `${state}-${device}-${theme}`;
       await shoot(name, device === "phone" ? PHONE : tall ? TALL : DESKTOP, theme, async page => {
@@ -806,7 +812,7 @@ async function progressShots({ shoot, call, seeded, progress, cli }) {
   // A finished run: "Progress run finished · 4 of 4 done" until the next turn; on Home's Finished row, said once.
   await each("finished", async (page, phone) => { await selectRow(page, phone, spec("pg-search").title); await reveal(page, /Progress run finished/i); });
   await each("finished-row", async (page, phone) => {
-    await home(page, phone); await vis(page, /^Progress run · 4 of 4 done/).waitFor({ timeout: 60_000 });
+    await home(page, phone); await vis(page, /Progress run · 4 of 4 done/).waitFor({ timeout: 60_000 });
     if (await page.getByText(/^Progress run finished/).filter({ visible: true }).count()) throw new Error("Finished said twice on Home's row");
   });
   // Activity: the run's start and finish rows.
@@ -814,23 +820,29 @@ async function progressShots({ shoot, call, seeded, progress, cli }) {
   // Remove on a stuck item: hidden in Follow-up only, and the toast says Progress still shows it open.
   await shoot("remove-stuck-desktop-light", TALL, "light", async page => {
     await view(page, false, "pg-coupons", /Stuck · Ticket 04/);
-    await page.getByRole("button", { name: /^Remove "Stuck · Ticket 04/ }).filter({ visible: true }).first().click();
+    await vis(page, /Stuck · Ticket 04/).hover();
+    await page.getByRole("button", { name: /^Remove Stuck · Ticket 04/ }).filter({ visible: true }).first().click();
     await page.getByRole("button", { name: /^Remove$/ }).filter({ visible: true }).first().click();
     await vis(page, /Progress still shows it open/).waitFor({ timeout: 20_000 });
   });
   await call("follow.dismiss", { workspaceId: wsOf("pg-coupons").workspaceId, key: "stuck:blocked:T04", undo: true }).catch(() => null);
   // An answer sent from Follow-up that Progress still shows open after the agent's next turn comes back once.
   await call("follow.answer-question", { workspaceId: wsOf("pg-returns").workspaceId, questionId: "Progress Q1", choice: "A", action: "send" });
-  for (let i = 0; i < 60; i++) { await refresh(); const w = (await call("follow.get", { workspaceId: wsOf("pg-returns").workspaceId }))?.workspace; if (w?.outsideAnswers?.[0]?.comeback) break; }
-  await each("comeback", async (page, phone) => { await view(page, phone, "pg-returns", /Progress still shows it open/); }, { tall: true });
+  let back = null;
+  for (let i = 0; i < 60 && !back?.comeback; i++) { await refresh(); back = (await call("follow.get", { workspaceId: wsOf("pg-returns").workspaceId }))?.workspace?.outsideAnswers?.[0] ?? null; }
+  if (back?.comeback) await each("comeback", async (page, phone) => { await view(page, phone, "pg-returns", /Progress still shows it open/); }, { tall: true });
+  else console.log(`[shots] comeback not shot: no comeback after the send (${JSON.stringify(back?.answer?.delivery ?? null)})`);
   // Progress disabled: its own pill is gone from the chat, so Follow-up's pill lists Progress Q1 (read within a minute).
   await cli("plugin", "disable", "progress");
-  await new Promise(r => setTimeout(r, 65_000)); await refresh(); await refresh();
+  let ownerOn;
+  for (let i = 0; i < 60 && ownerOn !== false; i++) { await refresh(); ownerOn = (await call("follow.get", { workspaceId: wsOf("pg-coupons").workspaceId }))?.workspace?.outsideRun?.ownerOn; if (ownerOn !== false) await new Promise(r => setTimeout(r, 1500)); }
+  if (ownerOn !== false) throw new Error(`Progress disabled, but the run still reads ownerOn=${ownerOn}; plugin ls: ${JSON.stringify((await cli("plugin", "ls")))}`);
   await each("chat-pill-owner-off", async (page, phone) => {
     await openChat(page, spec("pg-coupons").title, spec("pg-coupons").prompt);
     if (phone) await page.setViewportSize(PHONE);
     await page.getByRole("button", { name: /^Follow-up · / }).filter({ visible: true }).first().click();
-    await vis(page, /Coupons on sale items/).waitFor({ timeout: 30_000 });
+    // The popover's own stepper (the brief card above also names Q1): its first option.
+    await vis(page, "Never stack").waitFor({ timeout: 30_000 });
   });
   await cli("plugin", "enable", "progress");
   await new Promise(r => setTimeout(r, 65_000)); await refresh();

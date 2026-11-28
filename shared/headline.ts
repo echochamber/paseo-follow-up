@@ -1,4 +1,4 @@
-import { runOpen, runWork, type OutsideRun } from "./outside-run";
+import { isOutsideId, runOpen, runWork, type OutsideRun } from "./outside-run";
 import { sendButton } from "./send-words";
 import type { NeedItem } from "./attention";
 import { FINISH_ASK, FINISH_WORD } from "./status";
@@ -184,7 +184,8 @@ export function workspaceHeadline(items: NeedItem[]): Headline | null {
   if (top.kind === "question") {
     const stopped = top.state === "stopped";
     if (questions.length > 1) return { key: "question", label: plural(questions.length, "question"), line: stopped ? `The main agent stopped until you answer ${top.questionId}` : top.title, source: "workspace" };
-    return { key: "question", label: `Question ${top.questionId}`, line: top.detail || top.title, source: "workspace" };
+    // An outside ask keeps "Progress Q1 · title" on a row with one ask too: its id says whose question it is.
+    return { key: "question", label: `Question ${top.questionId}`, line: isOutsideId(top.questionId) ? top.title : top.detail || top.title, source: "workspace" };
   }
   switch (top.kind) {
     case "hold": return { key: "blocked", label: "On hold", line: top.detail || top.title, source: "workspace" };
