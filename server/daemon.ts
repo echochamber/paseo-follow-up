@@ -301,8 +301,8 @@ async function readSince(client: Daemon, agentId: string, since: Cursor): Promis
   return null;
 }
 
-/** A Paseo project's GitHub repository (owner/name), from its remote key; null for local or non-GitHub projects. */
-export const projectRepo = (key: string) => /^remote:github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(key)?.[1] ?? null;
+/** A Paseo project's GitHub repository (owner/name), from its remote key; null for local or non-GitHub projects. Read it through `gitProjectRepo`. */
+const projectRepo = (key: string) => /^remote:github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(key)?.[1] ?? null;
 const originCache = new Map<string, { at: number; value: Promise<string | null> }>();
 /**
  * A checkout's GitHub repository (lower-case owner/name) from its `origin` remote, read once an hour per path. Paseo
@@ -417,7 +417,8 @@ export class PaseoGateway implements Gateway {
       // Preserve the designated owner even when it is no longer indexed. Other root
       // sessions can still contribute their PRs without acquiring completion authority.
       const project = projects.find(p => p.projectId === workspace.projectId);
-      const repo = project?.projectKind === "git" ? /^remote:github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(project.projectKey)?.[1] ?? null : null;
+      // a-source-names-its-own-repo-and-holder: the one project-repository reader (remote key, else the checkout's origin).
+      const repo = project ? await gitProjectRepo({ kind: project.projectKind, key: project.projectKey, path: project.projectRootPath }) : null;
       row.repo = repo;
       if (repo) this.workspaceRepos.set(workspace.id, repo); else this.workspaceRepos.delete(workspace.id);
       this.workspaceCwds.set(workspace.id, [...new Set(roots.map(a => a.cwd).filter(Boolean))]);

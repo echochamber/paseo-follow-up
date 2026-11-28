@@ -384,3 +384,22 @@ test("a project's repository is its remote key, else its checkout's origin", asy
   assert.equal(await gitProjectRepo({ kind: "non_git", key: dir, path: dir }), null);
   assert.equal(await checkoutRepo(join(dir, "missing"), 0), null, "no checkout, no repository");
 });
+
+// a-source-names-its-own-repo-and-holder: one reader for a project's repository. 2026-11-28: discovery parsed the remote
+// key inline, a second copy with the same gap (a project added before its origin had no repository).
+test("only gitProjectRepo reads a project's repository: no other production module parses the remote key", async () => {
+  const { readdir, readFile } = await import("node:fs/promises");
+  const root = join(import.meta.dirname, "..");
+  const files = ["index.server.ts", "index.client.tsx", ...(await Promise.all(["server", "shared", "client"].map(async dir => (await readdir(join(root, dir))).map(f => `${dir}/${f}`)))).flat()]
+    .filter(f => /\.(?:ts|tsx|mjs)$/.test(f) && !f.endsWith("-source.ts"));
+  for (const file of files) {
+    const text = await readFile(join(root, file), "utf8");
+    if (file === "server/daemon.ts") {
+      assert.equal(text.match(/remote:github/g)?.length, 1, "server/daemon.ts parses the remote key once, in projectRepo");
+      assert.doesNotMatch(text, /export const projectRepo/, "projectRepo stays private: callers use gitProjectRepo");
+      assert.match(text, /const repo = project \? await gitProjectRepo\(/, "discovery's workspace repository");
+    } else assert.doesNotMatch(text, /remote:github/, `${file} parses a project key itself`);
+  }
+  const worker = await readFile(join(root, "index.server.ts"), "utf8");
+  assert.equal(worker.match(/await gitProjectRepo\(/g)?.length, 3, "Dispatch's projects, the PR workflow's paths and its repositories");
+});
