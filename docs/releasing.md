@@ -88,29 +88,41 @@ stop.
 
 A fix stable users need now, without the beta line's features (invariant 156,
 `stable-hotfix-from-the-last-stable-tag`). It's a patch cut from the latest stable tag, never from `main`. It skips
-the beta, not Tom's OK. Say 2.5.0 is `latest` and `main` carries 2.6.0's betas:
+the beta, not Tom's OK. Say 2.5.0 is `latest` and `main` carries 2.6.0's betas. Before any command:
+
+1. **The fix lands on `main` first**, as a normal PR with its `changes/fix-*.md` fragment. A hotfix only carries
+   commits `main` already has, so `main` never loses the fix. Find its commit with
+   `gh pr view <N> --json mergeCommit -q .mergeCommit.oid` (for an issue, the PR that fixes it).
+2. **Base and version:** the base is the newest stable tag (`git tag -l 'v*' --sort=-v:refname | grep -v -- - | head -1`),
+   the version is its next patch. Never reuse a shipped version.
+3. **Tom's OK names the version** ("ship 2.5.1 with the fix for #N"). Quote it in the release commit body. No OK, no tag.
+
+Then, start to finish:
 
 ```bash
 git fetch origin --tags
 git worktree add ~/worktrees/fu-release-2.5.1 -b release/v2.5.1 v2.5.0   # base: the latest stable tag
 cd ~/worktrees/fu-release-2.5.1 && npm ci
 git cherry-pick -x <sha> …                       # the approved main commits, in main's order
-# Only while the base tag predates the release-branch check (v2.5.x): take the publish workflow from main.
-git checkout origin/main -- .github/workflows/publish-npm.yml && git commit -m "ci: accept a tag on its release branch"
+# Only while the base tag predates the release-branch rules (v2.5.x): take both workflows from main.
+git checkout origin/main -- .github/workflows/publish-npm.yml .github/workflows/ci.yml
+git commit -m "ci: run checks on and accept a tag from the release branch"
 npm run release:version                          # must print 2.5.1 (a feat-* fragment refuses a patch)
 npm run release:notes 2.5.1                      # then curate the draft and delete the DRAFT line
 npm version 2.5.1 --no-git-tag-version
-npm run verify
-git commit -am "chore: release paseo-follow-up v2.5.1"   # body quotes Tom's OK naming 2.5.1
-git push -u origin release/v2.5.1
-git tag v2.5.1 && git push origin v2.5.1         # only after Tom's OK
+git commit -am "chore: release paseo-follow-up v2.5.1" -m "Tom's OK: <his words naming 2.5.1>"
+git push -u origin release/v2.5.1                # CI runs verify on the branch
+gh run list --branch release/v2.5.1 --workflow ci.yml   # wait until it's green
+git tag v2.5.1 && git push origin v2.5.1         # only after Tom's OK and green CI
 ```
 
 - **Pick what goes in** with `git log --cherry-pick --right-only --no-merges --format='%h %s' v2.5.0...origin/main`:
   fixes only, each with its `changes/fix-*.md` fragment. A pick that conflicts or needs a feature first isn't a
   hotfix; ship it in the next minor.
-- **The tag pushes the workflow of the tagged commit**, so the branch must carry the release-branch check: a tag on a
-  branch whose workflow only accepts `main` fails its first step. The workflow accepts the tag only when it is on
+- **A push runs the workflow files of the pushed commit**, so the branch must carry both release-branch rules: CI on
+  `release/**` pushes (`ci.yml`), and the tag check (`publish-npm.yml`); a tag on a branch whose workflow only accepts
+  `main` fails its first step. Agents run `verify` in CI, not locally (the harness slot refuses it), so wait for the
+  branch's CI before the tag. The workflow accepts the tag only when it is on
   `origin/release/vX.Y.Z` for the same version, so push the branch before the tag and keep it until the publish
   is verified. A `workflow_dispatch` retry needs the branch too.
 - **`latest` moves, `beta` stays.** A stable publishes to `latest` only (`scripts/publish-npm.mjs`), so beta users stay

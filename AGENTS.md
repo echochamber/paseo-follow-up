@@ -2014,11 +2014,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 156. **A stable hotfix ships from the last stable tag** (`stable-hotfix-from-the-last-stable-tag`). A fix stable users
    need before the next minor goes out as a patch cut from the latest stable tag, never from `main`, which carries the
    beta line's features: a `release/vX.Y.Z` branch from that tag, the approved `main` commits cherry-picked with
-   `-x`, the curated notes and the bump in the release commit, and `vX.Y.Z` tagged on that branch. The publish workflow
+   `-x`, the curated notes and the bump in the release commit, CI green on the pushed branch (`ci.yml` runs on
+   `release/**`), and `vX.Y.Z` tagged on that branch. The publish workflow
    (`.github/workflows/publish-npm.yml`) accepts a tag on `main`, or a stable `vX.Y.Z` on `origin/release/vX.Y.Z`
    (the same version), and nothing else; prereleases stay main-only. A stable publishes to `latest` only, so `beta`
-   stays on the newer beta line. A tag push runs the workflow file of the tagged commit, so the branch carries this
-   workflow. A small PR on `main` then adds the hotfix's CHANGELOG section and removes its shipped fragment, so the
+   stays on the newer beta line. A push runs the workflow files of the pushed commit, so the branch carries both. A small PR on `main` then adds the hotfix's CHANGELOG section and removes its shipped fragment, so the
    next stable counts from it. 2026-11-28: 2.5.0 was `latest` and `main` held 2.6.0's betas, and a release could only
    be tagged on `main`. Guarded by `tests/stable-hotfix.test.ts` (the workflow's own check run against a real git
    repository; the publish helper's dist-tags) ([docs/releasing.md](docs/releasing.md#stable-hotfix)).
@@ -2092,8 +2092,8 @@ See [docs/releasing.md](docs/releasing.md). In short:
   verification. Guarded by `tests/npm-publication.test.ts` and `scripts/publish-npm.mjs`.
 - Don't bump the version in a feature PR.
 - **A stable hotfix ships from the last stable tag** (invariant 156, docs/releasing.md "Stable hotfix"): a
-  `release/vX.Y.Z` branch from that tag, `git cherry-pick -x` of the approved `main` commits (and this flow's
-  workflow commit, while the tag predates it), curated patch notes and the bump in the release commit, `vX.Y.Z`
+  `release/vX.Y.Z` branch from that tag, `git cherry-pick -x` of the approved `main` commits (plus `main`'s
+  two workflow files while the tag predates them), curated patch notes and the bump in the release commit, `vX.Y.Z`
   tagged on the branch after Tom's OK naming the version. `latest` moves; `beta` stays. Then a small PR on `main` adds
   the hotfix's CHANGELOG section and removes the shipped fragment.
 

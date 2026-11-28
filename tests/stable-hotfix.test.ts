@@ -82,3 +82,8 @@ test("invariant 156: a stable hotfix on an older line publishes to latest only a
   const publish = calls.find(a => a[0] === "publish")!;
   assert.equal(publish[publish.indexOf("--tag") + 1], "latest");
 });
+
+test("invariant 156: CI runs on a release branch's push, so a hotfix is checked before its tag", async () => {
+  const ci = await readFile(".github/workflows/ci.yml", "utf8");
+  assert.match(ci, /push:\s*\n(?:\s*#.*\n)*\s+branches: \[main, "release\/\*\*"\]/);
+});
