@@ -17,6 +17,17 @@ export const QUESTION_PREFIX = "Your question";
 /** Settled with something to read (an answer, "answered in its chat", a failure), and the developer hasn't yet. */
 export const unreadAnswer = (r: Pick<ContextRequest, "state" | "readAt">) => (r.state === "answered" || r.state === "chat" || r.state === "failed") && !r.readAt;
 export const askingNow = (r: Pick<ContextRequest, "state">) => r.state === "asking";
+/**
+ * A chat question's answer that landed while its agent's chat was on screen: the client saw the row asking (`was`) and
+ * now sees it answered while that chat is the focused one (`onScreen`), so the developer saw it land and it counts as
+ * read at once (`seen`). No clocks: the client's own before and after. Otherwise D3: unread until the developer writes
+ * again in that chat. Only chat questions; a /ask or field answer was asked away from the chat and waits for Done.
+ */
+export const landedOnScreen = (was: ContextRequest["state"] | undefined, r: Pick<ContextRequest, "via" | "state" | "readAt">, onScreen: boolean) =>
+  onScreen && was === "asking" && r.via === "chat" && unreadAnswer(r);
+/** A chat question's kept answer on the card: its first ANSWER_LINES lines, "Read all" for the rest (its chat has it whole). */
+export const ANSWER_LINES = 3;
+export const clampsAnswer = (r: Pick<ContextRequest, "via" | "answer">) => r.via === "chat" && !!r.answer;
 /** How a question ended, in a word, for the history list and `context_requests`. */
 export function questionOutcome(r: Pick<ContextRequest, "state" | "answer" | "done" | "task"> & { via?: ContextRequest["via"] }): string {
   if (r.task) return "Made a task";

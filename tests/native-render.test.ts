@@ -127,6 +127,25 @@ test("Your questions on a phone renders under the phone's rules: the card in eve
     await act(async () => { (r as unknown as { unmount(): void } | undefined)?.unmount(); });
     assert.equal(error, null, `${name} crashed on a phone: ${(error as Error)?.message}`);
   }
+  // A chat question's kept answer (Tom on #387): 3 lines, then Read all only when the text clips (measured: the
+  // clamped block's height against a hidden unclamped copy's), which opens it in place; Show less folds it.
+  const chatAnswer = q("q7", "answered", { via: "chat", answer: "Fix on main and ship.\n\nTag the deployed commit.\n\nRun npm test in CI first." });
+  const clamp = await render(createElement(AnswerView, { r: chatAnswer as never, theme, compact: true, now: Date.parse("2026-11-26T10:10:00Z") }));
+  try {
+    assert.equal(clamp.error, null, `the clamped answer crashed on a phone: ${(clamp.error as Error)?.message}`);
+    const link = (label: string) => clamp.r!.root.findAll(n => typeof n.type === "string" && n.props.accessibilityLabel === label);
+    const layouts = () => clamp.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.onLayout === "function");
+    assert.equal(link("Read all of the answer").length, 0, "no link before it is measured");
+    const [shown, full] = layouts();
+    await act(async () => { shown.props.onLayout({ nativeEvent: { layout: { height: 69 } } }); full.props.onLayout({ nativeEvent: { layout: { height: 69 } } }); });
+    assert.equal(link("Read all of the answer").length, 0, "a short answer that fits shows no link");
+    await act(async () => { full.props.onLayout({ nativeEvent: { layout: { height: 138 } } }); });
+    assert.equal(link("Read all of the answer").length, 1, "a clipped answer shows Read all");
+    await act(async () => { (link("Read all of the answer")[0].props.onPress as () => void)(); });
+    assert.equal(link("Show less of the answer").length, 1, "Read all opens it in place");
+  } finally {
+    await act(async () => { (clamp.r as unknown as { unmount(): void }).unmount(); });
+  }
   await act(async () => { setContextSource(null); });
 });
 

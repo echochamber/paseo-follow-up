@@ -385,9 +385,16 @@ about a card (`cardKey`), a free question has `cardKey: null`. Design: `DESIGN.m
   the harness kept a status report around the answer in 3/3 mixed turns, and once a closer pointing back at it); else
   turn-end capture anchors on the developer's message before
   the `note_question` call (`capturedChatAnswer`; the turn's last developer message when the call isn't in the items).
-  An unread chat answer clears when the developer writes in that chat again: a later turn end whose items hold a
-  developer message (`developerWrote`; Follow-up's own messages don't count) reads answers settled before the
-  previous turn end (memory only; after a restart the next turn starts the count). No backstop guesses unrecorded
+  An answer that lands while that agent's chat is on screen counts as read at once (`landedOnScreen`,
+  `client/chat-seen.tsx`, `question-action` `seen`, the client's alone): the client saw the row asking and now sees it
+  answered while that chat is Paseo's focused one (the `{ focused: true }` composer is the same object as that agent's)
+  and the window is visible. The watcher rides the workspace header's Follow-up icon, on screen whenever that
+  workspace's chats are. On Paseo 0.15 (no composers) the client can't tell, and so can't an answer that landed while
+  the app was closed. Otherwise an unread chat answer clears when the developer writes in that chat again: a later turn
+  end whose items hold a developer message (`developerWrote`; Follow-up's own messages don't count) reads answers
+  settled before the previous turn end (memory only; after a restart the next turn starts the count). On the card a
+  chat answer shows its first 3 lines (`ANSWER_LINES`, `clampsAnswer`) and Read all opens the rest in place, Show less
+  folds it; the link shows only when the text is clipped (measured, not guessed). No backstop guesses unrecorded
   questions (the harness measures recall, docs/testing.md).
 - **The answer, reliably** (`your-question-always-gets-its-answer`): `context_reply {requestId, text}` first (≤4000
   chars, a corrected reply wins). Else **turn-end capture**: the first turn end after delivery takes the agent's last

@@ -1,2 +1,3 @@
 - A question you ask an agent in its chat now lands in Your questions by itself: the agent puts it there before it starts answering, and its answer is kept with it.
-- The chat shows one quiet line, "Added to Your questions". Once you write in that chat again, the answer counts as read.
+- The chat shows one quiet line, "Added to Your questions". An answer that arrives while you're looking at that chat counts as read; otherwise it counts once you write in that chat again.
+- On the card, a chat answer shows its first 3 lines, with Read all for the rest.

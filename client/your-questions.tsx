@@ -9,7 +9,7 @@ import { Platform, View, type StyleProp, type TextStyle } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, Modal, copyText } from "@getpaseo/plugin/client/ui";
 import type { ContextRequest } from "../shared/catch-up";
-import { HISTORY_FILTERS, askingLine, askingNow, questionCounts, questionHistory, questionOutcome, questionSource, unreadAnswer, type HistoryFilter, type QuestionAction } from "../shared/your-questions";
+import { ANSWER_LINES, HISTORY_FILTERS, askingLine, clampsAnswer, askingNow, questionCounts, questionHistory, questionOutcome, questionSource, unreadAnswer, type HistoryFilter, type QuestionAction } from "../shared/your-questions";
 import { ago } from "../shared/attention";
 import { errorText } from "../shared/errors";
 import { Button, IconButton, SubmitScope, text, useNow, type Theme } from "./kit";
@@ -66,16 +66,45 @@ export function answerMeta(r: ContextRequest, now: number, mainAgentId?: string 
 }
 
 /** An answer's words: `code` spans in the mono face on a quiet tint (no literal backticks); the rest stays RichText (links). */
-function AnswerText({ children, style, theme }: { children: string; style: StyleProp<TextStyle>; theme: Theme }) {
-  // Paragraphs a half line apart, not a whole blank line.
+function AnswerText({ children, style, theme, lines }: { children: string; style: StyleProp<TextStyle>; theme: Theme; /** Clamped to this many lines, as one block. */ lines?: number }) {
+  // Paragraphs a half line apart, not a whole blank line; a clamped answer is one block, its paragraphs a line apart.
   const paras = children.split(/\n\s*\n/).filter(p => p.trim());
-  if (paras.length > 1) return <View style={{ gap: 8 }}>{paras.map((p, i) => <AnswerText key={i} style={style} theme={theme}>{p}</AnswerText>)}</View>;
+  if (lines) children = paras.join("\n");
+  else if (paras.length > 1) return <View style={{ gap: 8 }}>{paras.map((p, i) => <AnswerText key={i} style={style} theme={theme}>{p}</AnswerText>)}</View>;
   const parts = children.split(/`([^`\n]+)`/);
-  if (parts.length === 1) return <RichText selectable style={style}>{children}</RichText>;
+  if (parts.length === 1) return <RichText selectable numberOfLines={lines} style={style}>{children}</RichText>;
   const c = theme.colors;
-  return <Text selectable style={style}>{parts.map((p, i) => i % 2
+  return <Text selectable numberOfLines={lines} style={style}>{parts.map((p, i) => i % 2
     ? <Text key={i} style={{ fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 13, backgroundColor: c.surface2, borderRadius: 3, ...(Platform.OS === "web" && p.length <= 40 ? { whiteSpace: "nowrap" } as object : {}) }}>{p}</Text>
     : <RichText key={i} selectable>{p}</RichText>)}</Text>;
+}
+
+/**
+ * A chat question's kept answer: its first ANSWER_LINES lines, then "Read all" in place when there is more (its chat has
+ * the whole reply). Whether it clips is measured, never guessed: an unclamped copy, hidden and out of the layout, gives
+ * the full height, so a short answer shows no link.
+ */
+function ClampedAnswer({ children, style, theme, compact }: { children: string; style: StyleProp<TextStyle>; theme: Theme; compact: boolean }) {
+  const c = theme.colors; const t = text(c, compact);
+  const [open, setOpen] = useState(false);
+  const [full, setFull] = useState(0);
+  const [shown, setShown] = useState(0);
+  const clips = full > shown + 1;
+  if (open) return <View style={{ gap: 6 }}>
+    <AnswerText theme={theme} style={style}>{children}</AnswerText>
+    <Pressable accessibilityRole="button" accessibilityLabel="Show less of the answer" onPress={() => setOpen(false)} hitSlop={8} style={{ alignSelf: "flex-start", minHeight: compact ? 44 : undefined, justifyContent: "center" }}>
+      <Text style={[t.meta, { color: c.foreground, fontWeight: "600" }]}>Show less</Text>
+    </Pressable>
+  </View>;
+  return <View style={{ gap: 6 }}>
+    <View onLayout={e => setShown(e.nativeEvent.layout.height)}><AnswerText theme={theme} lines={ANSWER_LINES} style={style}>{children}</AnswerText></View>
+    <View aria-hidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, opacity: 0 }} onLayout={e => setFull(e.nativeEvent.layout.height)}>
+      <AnswerText theme={theme} lines={10_000} style={style}>{children}</AnswerText>
+    </View>
+    {clips && <Pressable accessibilityRole="button" accessibilityLabel="Read all of the answer" onPress={() => setOpen(true)} hitSlop={8} style={{ alignSelf: "flex-start", minHeight: compact ? 44 : undefined, justifyContent: "center" }}>
+      <Text style={[t.meta, { color: c.foreground, fontWeight: "600" }]}>Read all</Text>
+    </Pressable>}
+  </View>;
 }
 
 /** The question, then its answer quoted (or why there's none). The same on the card, Catch up's card and the history. */
@@ -89,7 +118,8 @@ export function AnswerView({ r, theme, compact, now, mainAgentId, meta = true, b
     </View>}
     <RichText selectable style={big ? [t.title, compact ? {} : { fontSize: 17, lineHeight: 24, fontWeight: "500" }] : [t.body, { fontSize: compact ? 15 : 14, lineHeight: compact ? 22 : 20 }]}>{r.ask}</RichText>
     {r.answer ? <View style={{ borderLeftWidth: 2, borderLeftColor: withAlpha(c.foregroundMuted, 0.4), paddingLeft: 12 }}>
-      <AnswerText theme={theme} style={[t.body, { fontSize: compact ? 15 : 14, lineHeight: compact ? 23 : 21 }]}>{r.answer}</AnswerText>
+      {clampsAnswer(r) ? <ClampedAnswer theme={theme} compact={compact} style={[t.body, { fontSize: compact ? 15 : 14, lineHeight: compact ? 23 : 21 }]}>{r.answer}</ClampedAnswer>
+        : <AnswerText theme={theme} style={[t.body, { fontSize: compact ? 15 : 14, lineHeight: compact ? 23 : 21 }]}>{r.answer}</AnswerText>}
     </View>
       : r.state === "chat" ? <Text style={t.meta}>The agent ended its turn without answering here. Its answer is in its chat.</Text>
       : r.state === "failed" ? <Text style={[t.meta, { color: c.statusDanger }]}>{r.error ?? "The question didn't reach the agent."}</Text>

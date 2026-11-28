@@ -205,6 +205,16 @@ export class ContextRequests {
     const at = new Date(this.now()).toISOString();
     return this.update(id, x => x.readAt ? x : { ...x, readAt: at });
   }
+  /**
+   * The developer's chat was on screen when this chat question's answer landed (shared/your-questions.ts
+   * `landedOnScreen`): read. Only the client's act; agents never call it.
+   */
+  async seen(id: string): Promise<ContextRequest> {
+    const r = await this.must(id);
+    if (r.via !== "chat") throw new Error("Only a question asked in a chat is read by seeing its chat.");
+    if (r.state === "asking") throw new Error("This question is still asking.");
+    return (await this.read(id)) ?? r;
+  }
   async tasked(id: string, taskId: string, by: string): Promise<ContextRequest> {
     const r = await this.must(id);
     if (r.state === "asking" || r.state === "withdrawn") throw new Error("Make a task needs an answer first.");

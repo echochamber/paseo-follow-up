@@ -312,9 +312,9 @@ export const contextListRpc = defineRpc({ name: "follow.context-list", input: z.
  * What to do with a question (Your questions): Done (read; stays in history), Reply (a follow-up question in the same
  * thread, to the same agent), Make a task (an obligation owned by the agent that answered, the Q&A as its note),
  * Withdraw (while asking; a queued message is dropped). An agent's act is recorded as `agent:<id>` and never reads the
- * answer for the developer.
+ * answer for the developer. `seen` is the client's alone: a chat question's answer landed while its chat was on screen.
  */
-export const questionActionRpc = defineRpc({ name: "follow.question-action", input: z.strictObject({ id: z.string().min(1).max(80), action: z.enum(QUESTION_ACTIONS),
+export const questionActionRpc = defineRpc({ name: "follow.question-action", input: z.strictObject({ id: z.string().min(1).max(80), action: z.enum([...QUESTION_ACTIONS, "seen"]),
   text: z.string().trim().min(1).max(2000).optional(), images: imageUploadsSchema.optional() }),
   output: z.object({ request: contextRequestSchema, reply: contextRequestSchema.optional(), taskId: z.string().optional() }) });
 /** Catch up's deck as the developer's Home would deal it (agent parity: an agent sees what the developer goes through). */

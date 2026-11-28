@@ -4,7 +4,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ContextRequests } from "../server/context-requests";
-import { askingLine, capturedChatAnswer, noteQuestionNext, questionSource, unreadAnswer } from "../shared/your-questions";
+import { ANSWER_LINES, askingLine, capturedChatAnswer, clampsAnswer, landedOnScreen, noteQuestionNext, questionSource, unreadAnswer } from "../shared/your-questions";
 import { stepOf } from "../shared/turn";
 import { TOOL_PRESENTATION, followTimelineItem, createMomentLedger, type TimelineToolCall } from "../shared/chat";
 import * as mcp from "../server/mcp.mjs";
@@ -112,6 +112,41 @@ test("D3: an unread chat answer clears when the developer writes again in that c
   assert.equal(unreadAnswer(r), false);
   assert.ok(r.readAt);
   // Only chat questions: a /ask answer still waits for Done.
+});
+
+test("an answer that lands while its agent's chat is on screen counts as read at once; one that landed before doesn't", () => {
+  // 2026-11-28, Tom on #387: "an answer that lands while that agent's chat is on screen counts as read at once."
+  // The client knows the focused chat (Paseo's focused composer) and saw the row asking before; no clocks.
+  const r = { via: "chat" as const, state: "chat" as const, readAt: null };
+  assert.equal(landedOnScreen("asking", r, true), true);
+  assert.equal(landedOnScreen("asking", r, false), false, "not on screen: D3 holds (unread until the next message)");
+  assert.equal(landedOnScreen(undefined, r, true), false, "first seen already answered: it landed while the chat was away");
+  assert.equal(landedOnScreen("chat", r, true), false, "already answered when last seen");
+  assert.equal(landedOnScreen("asking", { ...r, readAt: "2026-11-28T10:00:06.000Z" }, true), false, "already read");
+  assert.equal(landedOnScreen("asking", { ...r, state: "asking" }, true), false);
+  assert.equal(landedOnScreen("asking", { ...r, state: "withdrawn" }, true), false);
+  // Only chat questions: a /ask or field answer was asked away from the chat and waits for Done.
+  assert.equal(landedOnScreen("asking", { ...r, via: "field", state: "answered" }, true), false);
+});
+
+test("seen: the developer's chat on screen reads a chat answer; agents and other questions are refused", async t => {
+  const { store, tick } = await fixture(t);
+  const { request } = await store.note({ workspaceId: "w1", agentId: "a1", question: "Why 30 s?" });
+  await assert.rejects(store.seen(request.id), /still asking/);
+  await store.reply(request.id, "a1", "Because the gateway retries.");
+  tick(1000);
+  const r = await store.seen(request.id);
+  assert.equal(unreadAnswer(r), false);
+  const field = (await store.ask({ workspaceId: "w1", agentId: "a1", ask: "And the backoff?", via: "field", target: "agent", cardKey: null } as never, "developer", "a1")).request;
+  await store.reply(field.id, "a1", "None.");
+  await assert.rejects(store.seen(field.id), /asked in a chat/);
+});
+
+test("a chat answer on the card clamps to 3 lines behind Read all; other answers show whole", () => {
+  assert.equal(ANSWER_LINES, 3);
+  assert.equal(clampsAnswer({ via: "chat", answer: "Because the gateway retries." }), true);
+  assert.equal(clampsAnswer({ via: "chat", answer: null }), false);
+  assert.equal(clampsAnswer({ via: "field", answer: "Because." }), false);
 });
 
 test("the asking line and the answered line read 'in chat', same order in both states", () => {
