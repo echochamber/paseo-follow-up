@@ -17,7 +17,7 @@ const mono = () => (Platform.OS === "ios" ? "Menlo" : "monospace");
 const TOOL_KIND = "tool-row";
 const BATCH_KIND = "batch-card";
 const ANSWER_KIND = "answer-card";
-const TOOL_ICON: Partial<Record<ToolRow["tool"], string>> = { ask_question: "MessageCircleQuestion" };
+const TOOL_ICON: Partial<Record<ToolRow["tool"], string>> = { ask_question: "MessageCircleQuestion", note_question: "MessageCircleQuestion" };
 
 /** Expandable full text below a row, scrolling on its own so long output never moves the chat. */
 function Expanded({ text, color, border }: { text: string; color: string; border: string }) {

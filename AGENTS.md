@@ -1672,16 +1672,24 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    by `tests/setup-popup.test.ts` and `scripts/screenshots.mjs --only setup-popup` (welcome, two steps, the tour, done;
    desktop and 390×844, light and dark).
 124. **Your question always gets its answer** (`your-question-always-gets-its-answer`). A question the developer asks an
-   agent (Your questions' field, `/ask` in its chat, More context, or an agent's `ask_context`) goes only to an agent
+   agent (Your questions' field, `/ask` in its chat, More context, an agent's `ask_context`, or typed in the agent's own
+   chat and recorded by it with `note_question`, `via: "chat"`) goes only to an agent
    that can answer it (`questionRecipient`, `contextRecipient`: a tracked workspace's main agent or a contributor, never
    the caller) and always ends: `context_reply`, else the first turn end after delivery captures the agent's last
    message after the question from the turn read the worker already makes (`capturedAnswer`; `agent.turn_ended`, any
    provider, no hook and no read of its own), marked "from its chat"; without that read it is "answered in its chat"
    with Open chat; a turn that only compacted (`compactionOnly`, invariant 130) settles nothing; a send that fails for
-   good fails it; Withdraw settles it. Kept 30 days, at most 200 per workspace.
+   good fails it; Withdraw settles it. Kept 30 days, at most 200 per workspace. A chat question is the agent's to record:
+   its first call is `note_question` with the developer's words (tool text plus one workspace-text line, ≈195 tokens a
+   session, no classifier), one row per message and never a double of a delivered `/ask` (`ContextRequests.note`); its
+   capture anchors on the developer's message before that call (`capturedChatAnswer`), a final message covering more
+   than the question sends `context_reply` with just the answer, and its unread answer clears when the developer writes
+   in that chat again. 2026-11-28, the developer: questions asked in chat should "appear naturally" there (reverses
+   Q172 B=a).
    2026-11-26, the developer (Q172): "I ask an agent something, and the answer gets lost in the chat"; More context
    answered only on a card, for 24 h, and an answer without `context_reply` said only "read its chat". Guarded by
-   `tests/your-questions.test.ts`, `tests/context-requests.test.ts` and `tests/context-recipient.test.ts`.
+   `tests/your-questions.test.ts`, `tests/context-requests.test.ts`, `tests/context-recipient.test.ts` and
+   `tests/chat-questions.test.ts`.
 125. **An unread answer is Needs you's lowest tier** (`an-unread-answer-is-needs-you-s-lowest-tier`). An answer to the
    developer's question that they haven't read (Done, Reply or Make a task by the developer) puts its workspace's row
    in Needs you at `ANSWER_TIER`, below finished turns, and is one Catch up card, last in its workstream; a question

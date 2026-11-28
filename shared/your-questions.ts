@@ -1,7 +1,8 @@
 // Your questions (docs/needs-you.md#your-questions): what the developer asked an agent, kept 30 days with what came of
 // it. One request type with Catch up's More context (`contextRequestSchema`, shared/catch-up.ts): a More context ask is
 // a question about a card, a free question has `cardKey: null`. Pure, so the worker, the client and the tests agree.
-import { workItems } from "./message-sender";
+import { messageSender, workItems } from "./message-sender";
+import { ago } from "./attention";
 import { CONTEXT_ANSWER_MAX, CONTEXT_VERSION, contextFileSchema, plainAnswer, type ContextFile, type ContextRequest } from "./catch-up";
 
 /** What the developer (or an agent, with `question_action`) can do with a question. */
@@ -17,10 +18,10 @@ export const QUESTION_PREFIX = "Your question";
 export const unreadAnswer = (r: Pick<ContextRequest, "state" | "readAt">) => (r.state === "answered" || r.state === "chat" || r.state === "failed") && !r.readAt;
 export const askingNow = (r: Pick<ContextRequest, "state">) => r.state === "asking";
 /** How a question ended, in a word, for the history list and `context_requests`. */
-export function questionOutcome(r: Pick<ContextRequest, "state" | "answer" | "done" | "task">): string {
+export function questionOutcome(r: Pick<ContextRequest, "state" | "answer" | "done" | "task"> & { via?: ContextRequest["via"] }): string {
   if (r.task) return "Made a task";
   if (r.state === "asking") return "Asking";
-  if (r.state === "withdrawn") return "Withdrawn";
+  if (r.state === "withdrawn") return r.via === "chat" ? "Removed" : "Withdrawn";
   if (r.state === "failed") return "Couldn't ask";
   const how = r.state === "chat" ? r.answer ? "Answered · from its chat" : "Answered in its chat" : "Answered";
   return r.done ? `${how} · done` : how;
@@ -51,6 +52,38 @@ export function capturedAnswer(items: readonly unknown[] | null, requestId: stri
   const reply = work.slice(at + 1).findLast(i => i?.type === "assistant_message" && typeof i.text === "string" && i.text.trim());
   const text = typeof reply?.text === "string" ? plainAnswer(reply.text).slice(0, CONTEXT_ANSWER_MAX) : "";
   return text || null;
+}
+
+/** The tool an agent records the developer's chat question with (native: follow_note_question). */
+const NOTE_TOOL = /(?:^|[._/:]|__)(?:follow_)?note_question$/;
+const developerSaid = (i: { type?: unknown; text?: unknown }) => i?.type === "user_message" && typeof i.text === "string" && (() => { const k = messageSender(i.text).kind; return k === "developer" || k === "overseer-forward"; })();
+
+/**
+ * Turn-end capture for a question the developer typed in the agent's chat (`via: "chat"`): no id to find, so the
+ * anchor is the developer's message before the agent's note_question call (the message it recorded), or the turn's
+ * last developer message when the call isn't in the items. The answer is the agent's last message after it, as for
+ * every question; Follow-up's own messages and hook bookkeeping never anchor or answer.
+ */
+export function capturedChatAnswer(items: readonly unknown[] | null): string | null {
+  if (!items) return null;
+  const work = workItems(items) as { type?: unknown; text?: unknown; name?: unknown }[];
+  const call = work.findLastIndex(i => i?.type === "tool_call" && typeof i.name === "string" && NOTE_TOOL.test(i.name));
+  const at = (call >= 0 ? work.slice(0, call) : work).findLastIndex(developerSaid);
+  if (at < 0) return null;
+  const reply = work.slice(at + 1).findLast(i => i?.type === "assistant_message" && typeof i.text === "string" && i.text.trim());
+  const text = typeof reply?.text === "string" ? plainAnswer(reply.text).slice(0, CONTEXT_ANSWER_MAX) : "";
+  return text || null;
+}
+/** The developer wrote in this chat (their own message or one the Overseer forwarded): an answer there was read. */
+export const developerWrote = (items: readonly unknown[] | null) => !!items && (workItems(items) as { type?: unknown; text?: unknown }[]).some(developerSaid);
+
+/**
+ * A question still asking, one line: a chat question "Asking · in chat · just now" (never queued: it was typed there);
+ * a sent one "Asking · sent 2m ago", plus "· the agent is mid-turn" while Paseo says the workspace is running.
+ */
+export function askingLine(r: Pick<ContextRequest, "via" | "askedAt" | "deliveredAt">, now: number, busy: boolean): string {
+  if (r.via === "chat") return `Asking · in chat · ${ago(r.askedAt, now)}`;
+  return `Asking · ${r.deliveredAt ? `sent ${ago(r.deliveredAt, now)}` : `queued ${ago(r.askedAt, now)}`}${busy ? " · the agent is mid-turn" : ""}`;
 }
 
 /**
@@ -128,6 +161,7 @@ export function questionSource(r: Pick<ContextRequest, "via" | "card" | "by" | "
   if (r.parentId) return "a reply";
   if (r.via === "more") return r.card ? `from Catch up on ${r.card.split(" · ")[0]}` : "from Catch up";
   if (r.via === "slash") return "with /ask";
+  if (r.via === "chat") return "asked in chat";
   if (r.via === "tool" || r.by.startsWith("agent:")) return "asked by an agent";
   return "";
 }

@@ -9,7 +9,7 @@ import { Platform, View, type StyleProp, type TextStyle } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, Modal, copyText } from "@getpaseo/plugin/client/ui";
 import type { ContextRequest } from "../shared/catch-up";
-import { HISTORY_FILTERS, askingNow, questionCounts, questionHistory, questionOutcome, questionSource, unreadAnswer, type HistoryFilter, type QuestionAction } from "../shared/your-questions";
+import { HISTORY_FILTERS, askingLine, askingNow, questionCounts, questionHistory, questionOutcome, questionSource, unreadAnswer, type HistoryFilter, type QuestionAction } from "../shared/your-questions";
 import { ago } from "../shared/attention";
 import { errorText } from "../shared/errors";
 import { Button, IconButton, SubmitScope, text, useNow, type Theme } from "./kit";
@@ -26,7 +26,7 @@ import { notice } from "./toast-store";
 import type { PaseoWorkspaces } from "./home-data";
 import { Field } from "./field";
 
-export const ASK_HINT = "The answer lands here. In a chat, /ask does the same.";
+export const ASK_HINT = "The answer lands here. Questions you ask in a chat do too.";
 const FILTER_LABEL: Record<HistoryFilter, string> = { all: "All", open: "Open", tasks: "Tasks" };
 
 /** This workspace's questions from the one store: unread answers and asking ones newest first, and the whole history. */
@@ -58,6 +58,8 @@ export function useQuestionActs() {
 
 /** The answer's state line: "Answered · 4m ago · main agent", "Answered · from its chat", "Couldn't ask". */
 export function answerMeta(r: ContextRequest, now: number, mainAgentId?: string | null): string {
+  // A chat question: "Answered · in chat · just now", the asking line's order; who answered is the chat it's from.
+  if (r.via === "chat") return r.state === "chat" && !r.answer ? `Answered in its chat · ${ago(r.settledAt ?? r.askedAt, now)}` : [r.state === "failed" ? "Couldn't ask" : "Answered", "in chat", ago(r.settledAt ?? r.askedAt, now)].join(" · ");
   const who = !r.askedOf ? "" : r.askedOf === mainAgentId ? "main agent" : "another agent";
   const how = r.state === "failed" ? "Couldn't ask" : r.state === "chat" ? r.answer ? "Answered · from its chat" : "Answered in its chat" : "Answered";
   return [how, ago(r.settledAt ?? r.askedAt, now), who].filter(Boolean).join(" · ");
@@ -209,20 +211,22 @@ function AskingItem({ r, theme, compact, now, busyAgent }: { r: ContextRequest; 
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const withdraw = () => { setBusy(true); setError(null); acts.act(r.id, "withdraw").then(() => notice("Withdrawn · in History"), e => setError(errorText(e))).finally(() => { setBusy(false); setConfirm(false); }); };
-  const line = `Asking · ${r.deliveredAt ? `sent ${ago(r.deliveredAt, now)}` : `queued ${ago(r.askedAt, now)}`}${busyAgent ? " · the agent is mid-turn" : ""}`;
+  const withdraw = () => { setBusy(true); setError(null); acts.act(r.id, "withdraw").then(() => notice(r.via === "chat" ? "Removed · in History" : "Withdrawn · in History"), e => setError(errorText(e))).finally(() => { setBusy(false); setConfirm(false); }); };
+  const line = askingLine(r, now, busyAgent);
+  // A chat question is in the agent's own chat: Remove takes it off the board and never stops the turn.
+  const word = r.via === "chat" ? "Remove" : "Withdraw";
   return <View {...({ dataSet: { yourQuestion: r.id } } as object)} style={{ gap: 6, paddingHorizontal: compact ? 14 : 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: c.border }}>
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
       <Spinner color={c.foregroundMuted} size={12} label="Asking" />
       <Text style={[t.meta, { flex: 1 }]}>{line}</Text>
-      {/* Two presses, like every other removal in Needs you: Withdraw, then Withdraw it or Keep. */}
+      {/* Two presses, like every other removal in Needs you: Withdraw (Remove), then Withdraw it (Remove it) or Keep. */}
       {confirm ? <View style={{ flexDirection: "row", gap: 6 }}>
         <Button theme={theme} compact={compact} kind="ghost" title="Keep" disabled={busy} onPress={() => setConfirm(false)} />
-        <Button theme={theme} compact={compact} kind="danger" title="Withdraw it" accessibilityLabel={`Withdraw it: ${r.ask.slice(0, 60)}`} accessibilityHint="Takes the question back; a message still queued isn't sent" loading={busy} disabled={busy} onPress={withdraw} />
+        <Button theme={theme} compact={compact} kind="danger" title={`${word} it`} accessibilityLabel={`${word} it: ${r.ask.slice(0, 60)}`} accessibilityHint={r.via === "chat" ? "Takes it off Your questions; the agent keeps answering in its chat" : "Takes the question back; a message still queued isn't sent"} loading={busy} disabled={busy} onPress={withdraw} />
       </View>
-        : <Pressable accessibilityRole="button" accessibilityLabel={`Withdraw: ${r.ask.slice(0, 60)}`} hitSlop={compact ? 12 : 6} onPress={() => setConfirm(true)}
+        : <Pressable accessibilityRole="button" accessibilityLabel={`${word}: ${r.ask.slice(0, 60)}`} hitSlop={compact ? 12 : 6} onPress={() => setConfirm(true)}
           style={state => ({ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: (state as { hovered?: boolean }).hovered || state.pressed ? c.surface1 : "transparent" })}>
-          <Text style={t.meta}>Withdraw</Text>
+          <Text style={t.meta}>{word}</Text>
         </Pressable>}
     </View>
     <RichText selectable style={[t.body, { fontSize: compact ? 15 : 14, lineHeight: compact ? 22 : 20 }]}>{r.ask}</RichText>

@@ -1357,6 +1357,15 @@ export default function contribute(server: PluginServerContext) {
       register: (repo, number) => handlers.get(rpc.registerPrRpc.name)!.run({ agentId: input.agentId, repo, number, stack: `${repo}#${number}` }, { paseo } as PluginHandlerContext) as Promise<unknown>,
     });
   });
+  // note_question: only a tracked workspace's main agent or contributor has a board to put it on (questionRecipient's
+  // rule, without the "never the caller": here the caller is the one asked).
+  handle(rpc.noteQuestionRpc, async ({ agentId, question }) => {
+    await requireReady();
+    const w = (await store.snapshot()).workspaces.find(x => x.enable_tracking && !x.archived && (x.mainAgentId === agentId || x.contributorAgentIds?.includes(agentId)));
+    if (!w) throw new Error("Follow-up doesn't track this workspace, so there is no Your questions to put it on. Just answer in chat.");
+    const { request, already } = await contextRequests.note({ workspaceId: w.id, agentId, question });
+    return { requestId: request.id, already };
+  });
   handle(rpc.contextReplyRpc, async ({ agentId, requestId, text }) => {
     await requireReady();
     await contextRequests.reply(requestId, agentId, text);

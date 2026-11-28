@@ -30,8 +30,8 @@ is missing from AGENTS.md or docs/, so add a line here when you add one.
 | Session | Lists | May also run (through `run_action`) |
 | --- | --- | --- |
 | Tracked main agent | Core tools (below), `needs_you` while the inbox is on, `make_main_agent`, `find_action`, `run_action`. About 5.8k tokens of schema. | Every action. |
-| Contributor (another root agent of a tracked workspace) | `workspace_status`, `workspace_now`, `register_pr`, `sync_workspace`, `link_item`, `unlink_item`, `context_reply`, `wait_for_checks`, `make_main_agent` (its claim rules apply), `find_action`, `run_action`. | `report_issue`. |
-| Recovery agent | Core tools except `declare_done`, `sync_workspace`, the question tools, `set_spec`, `link_item`, `unlink_item`, `context_reply` and `wait_for_checks`. | Nothing. |
+| Contributor (another root agent of a tracked workspace) | `workspace_status`, `workspace_now`, `register_pr`, `sync_workspace`, `link_item`, `unlink_item`, `note_question`, `context_reply`, `wait_for_checks`, `make_main_agent` (its claim rules apply), `find_action`, `run_action`. | `report_issue`. |
+| Recovery agent | Core tools except `declare_done`, `sync_workspace`, the question tools, `set_spec`, `link_item`, `unlink_item`, `note_question`, `context_reply` and `wait_for_checks`. | Nothing. |
 | Untracked root agent | `wait_for_checks` (it names where else to wait), `make_main_agent`, `find_action`, `run_action`, and `needs_you` while the inbox is on. | Every action. |
 | Overseer | The untracked root agent's list and the Overseer tools. | Every action. |
 | Subagents | None (Wait still applies: [wait.md](wait.md)). |
@@ -65,6 +65,7 @@ error), the inbox off (`needs_you` errors), a dismissed ask restated (`needs_you
 | `needs_you` | `follow.needs-you` | The end-of-turn brief: what the developer must do next. From a workspace Follow-up read as archived it reopens the workspace when Paseo shows it live, else the ask still reaches Needs you and the reply's `note` says the workspace is archived (invariant 111). |
 | `declare_done` | `follow.done` | Declares the goal fulfilled and returns any blockers. |
 | `wait_for_checks` | `follow.wait-for-checks` | Waits for a PR's checks without polling: answers at once from the caller's own workspace read, then sends one message after the turn when the checks on the current head finish (or it merges, closes or conflicts). Every root agent (main, contributors, untracked); not recovery. PRs Follow-up can't see get the way on (Paseo's `subscribe_change_request` on 0.17+) ([wait-for-checks.md](wait-for-checks.md)). |
+| `note_question` | `follow.note-question` | Records the developer's question typed in this agent's chat on Your questions (`via: "chat"`), the developer's words; returns `{ requestId, already }`. Main agents and contributors of a tracked workspace ([needs-you.md](needs-you.md#your-questions)). |
 | `context_reply` | `follow.context-reply` | Answers the developer's question (Your questions, More context) with the `requestId` the ask carried; only the agent it was asked of may answer ([needs-you.md](needs-you.md#your-questions)). Main agents and contributors get it (`/ask` can ask a contributor); recovery sessions don't. |
 
 ## The action lookup (find_action, run_action)

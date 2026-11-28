@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { WriteBehind } from "./write-behind";
 import { compactionOnly } from "./inbox-classifier";
 import { CONTEXT_ANSWER_MAX, CONTEXT_VERSION, contextFileSchema, plainAnswer, pruneContext, sameCard, type ContextFile, type ContextRequest, type ContextTarget, type ContextVia } from "../shared/catch-up";
-import { capturedAnswer, migrateContext, newQuestionId } from "../shared/your-questions";
+import { capturedAnswer, capturedChatAnswer, developerWrote, migrateContext, newQuestionId } from "../shared/your-questions";
 
 export const CONTEXT_FILE = "context.json";
 
@@ -52,6 +52,8 @@ export function questionRecipient(workspaces: readonly TrackedLite[], input: { w
  */
 export class ContextRequests {
   private value: ContextFile | null = null;
+  /** Each agent's last turn end this run (memory only): a chat answer settled before it was in the chat the developer wrote back to. */
+  private lastTurnEnd = new Map<string, number>();
   readonly persist: WriteBehind<ContextFile>;
   onChange: () => void = () => undefined;
   constructor(readonly directory: string, private now: () => number = Date.now) {
@@ -106,6 +108,30 @@ export class ContextRequests {
     return { request, fresh: true };
   }
 
+  /**
+   * The developer's chat question, recorded by the agent they asked (note_question; your-question-always-gets-its-answer).
+   * It is in that agent's chat already, so it is delivered now and the turn's end settles it. No doubles: a question
+   * delivered to the agent and still asking (`/ask`, the field, More context, or this tool earlier in the turn) is
+   * returned instead (`already`); a second call in the turn may sharpen the chat row's words.
+   */
+  async note(input: { workspaceId: string; agentId: string; question: string }): Promise<{ request: ContextRequest; already: boolean }> {
+    const ask = input.question.trim().slice(0, 2000);
+    if (!ask) throw new Error("note_question: give question, the developer's words.");
+    const { requests } = await this.load();
+    const open = requests.findLast(r => r.state === "asking" && r.askedOf === input.agentId && (r.via === "chat" || !!r.deliveredAt));
+    if (open) {
+      if (open.via !== "chat" || open.ask === ask) return { request: open, already: true };
+      return { request: (await this.update(open.id, r => ({ ...r, ask })))!, already: true };
+    }
+    const at = new Date(this.now()).toISOString();
+    const request: ContextRequest = {
+      id: newQuestionId(id => requests.some(r => r.id === id), () => randomBytes(4).toString("hex")), workspaceId: input.workspaceId, agentId: input.agentId, cardKey: null, card: "", target: "agent", ask,
+      via: "chat", parentId: null, askedOf: input.agentId, state: "asking", answer: null, error: null, askedAt: at, settledAt: null, deliveredAt: at, by: "developer", readAt: null, done: null, task: null,
+    };
+    this.save([...requests, request]);
+    return { request, already: false };
+  }
+
   private async update(id: string, change: (r: ContextRequest) => ContextRequest | null): Promise<ContextRequest | null> {
     const { requests } = await this.load();
     const i = requests.findIndex(r => r.id === id);
@@ -150,9 +176,16 @@ export class ContextRequests {
   async turnEnded(agentId: string, items: readonly unknown[] | null = null): Promise<void> {
     // a-compaction-is-not-a-finish: a turn that only compacted answered nothing; the question waits for the next turn.
     if (items && compactionOnly(items)) return;
+    // The developer wrote in this chat again: a chat question's answer settled before this turn was read there (D3).
+    const before = this.lastTurnEnd.get(agentId);
+    this.lastTurnEnd.set(agentId, this.now());
+    if (before !== undefined && developerWrote(items)) {
+      const read = (await this.list()).filter(r => r.via === "chat" && r.askedOf === agentId && r.state !== "asking" && !r.readAt && r.settledAt && Date.parse(r.settledAt) <= before);
+      for (const r of read) await this.read(r.id);
+    }
     const owed = (await this.list()).filter(r => r.state === "asking" && r.askedOf === agentId && r.deliveredAt && Date.parse(r.deliveredAt) <= this.now());
     for (const r of owed) {
-      const answer = capturedAnswer(items, r.id);
+      const answer = r.via === "chat" ? capturedChatAnswer(items) : capturedAnswer(items, r.id);
       await this.update(r.id, x => x.state !== "asking" ? x : { ...x, state: "chat", answer, settledAt: new Date(this.now()).toISOString() });
     }
   }

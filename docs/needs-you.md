@@ -366,8 +366,27 @@ about a card (`cardKey`), a free question has `cardKey: null`. Design: `DESIGN.m
   that chat too (`agentQuestionPrompt`): one line, `Your question (ctx-3f9a2b1c) · answer with context_reply:`, then the
   question as typed. How to answer (plain words, short, a question is not a task) is `context_reply`'s description, in
   every session already. Ids are `ctx-` and 8 hex, unique in the file (`newQuestionId`); older long ids keep working,
-  and capture matches an id only as a whole word. The chat keeps it as a plain user message, so it starts its own turn (Paseo groups a chat into turns only at real user messages: a plugin card in its place folds into the turn before and, under "Collapse turns", out of sight). A plain
-  question typed in the chat is not tracked (Q172 B=a).
+  and capture matches an id only as a whole word. The chat keeps it as a plain user message, so it starts its own turn (Paseo groups a chat into turns only at real user messages: a plugin card in its place folds into the turn before and, under "Collapse turns", out of sight).
+- **Asked in chat** (`via: "chat"`, `note_question`, `follow.note-question`; reverses Q172 B=a, 2026-11-28): a question
+  the developer types in a tracked agent's chat lands here too, recorded by the agent itself, the way it calls
+  `needs_you`: not a classifier. Its first call is `note_question {question}` with the developer's own words (filler
+  dropped, never paraphrased), one call per message; not for commands, rhetorical questions, status pings or a message
+  with a `ctx-` id. The tool text says when, plus one line in the workspace text (`workspaceParagraphs`, main and
+  contributor, every provider), ≈195 tokens a session (tool 152, line 43; `tests/tool-budget.test.ts`). Main agents
+  and contributors list it; untracked roots and recovery sessions have no board and don't. The row is delivered at
+  once (it is in that chat) and owed by the caller, so the turn's end settles it. No doubles (`ContextRequests.note`):
+  a question delivered to the agent and still asking (`/ask`, the field, More context) is returned instead
+  (`already: true`), and a second call in the turn returns the first, with sharper words if given. The chat shows one
+  quiet moment row, "Added to Your questions" (`TOOL_PRESENTATION`, the recorded words on expand); a refusal stays
+  Paseo's failed tool call. The card reads "Asking · in chat · just now", then "Answered · in chat · just now"
+  (`askingLine`, `answerMeta`), and offers **Remove** instead of Withdraw: it takes the row off the board and never
+  stops the turn. The answer: when its final message covers more than the question (a status, other asks), the agent
+  also sends `context_reply` with just the answer; else turn-end capture anchors on the developer's message before
+  the `note_question` call (`capturedChatAnswer`; the turn's last developer message when the call isn't in the items).
+  An unread chat answer clears when the developer writes in that chat again: a later turn end whose items hold a
+  developer message (`developerWrote`; Follow-up's own messages don't count) reads answers settled before the
+  previous turn end (memory only; after a restart the next turn starts the count). No backstop guesses unrecorded
+  questions (the harness measures recall, docs/testing.md).
 - **The answer, reliably** (`your-question-always-gets-its-answer`): `context_reply {requestId, text}` first (≤4000
   chars, a corrected reply wins). Else **turn-end capture**: the first turn end after delivery takes the agent's last
   assistant message after the question's own message in that turn (`capturedAnswer`), from the items the worker already
