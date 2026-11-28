@@ -134,7 +134,8 @@ export function AnswerActions({ r, theme, compact, onDone, onReply, onTask, onAs
       <IconButton theme={theme} compact={compact} icon="Ellipsis" label={more ? "Fewer actions" : "More actions"} tooltip={!compact} onPress={() => setMore(v => !v)} />
     </View>
     {menu}
-    {!!r.answer && r.state === "chat" && <Text style={t.small}>Taken from its chat: the agent ended its turn without answering here.</Text>}
+    {/* A question asked in the chat was meant to be answered there: no note that it came from the chat. */}
+    {!!r.answer && r.state === "chat" && r.via !== "chat" && <Text style={t.small}>Taken from its chat: the agent ended its turn without answering here.</Text>}
   </View>;
 }
 

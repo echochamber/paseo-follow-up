@@ -48,7 +48,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["menu-bounds", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced"];
+const REVIEW_SHOTS = ["menu-bounds", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "chat-questions", "now-line", "peek", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -89,7 +89,7 @@ const paseo016 = /(^|\D)0\.1[6-9]\.\d+/.test(paseoVersion ?? "");
 if (only.includes("sidebar") && only.some(n => n !== "sidebar")) fail("shoot --only sidebar on its own, with HARNESS_PASEO=0.16");
 if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Paseo CLI 0.16.x (found ${paseoVersion ?? "none"}); run with HARNESS_PASEO=0.16`);
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
-const paseoOk = only.includes("menu-bounds") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("peek") || only.includes("keyboard-room") || argv.includes("--parity-review") ? /(^|\D)0\.1[5-7]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("menu-bounds") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || only.includes("keyboard-room") || argv.includes("--parity-review") ? /(^|\D)0\.1[5-7]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -2453,6 +2453,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("strip-wrap")) await stripWrapShots({ shoot, out });
   if (only.includes("more-context")) await moreContextShots({ shoot, call });
   if (only.includes("your-questions")) await yourQuestionsShots({ shoot, call, seeded, home, cli });
+  if (only.includes("chat-questions")) await chatQuestionsShots({ shoot, call, seeded, home, cli });
   if (only.includes("paste-images")) await pasteImagesShots({ shoot, call });
   if (only.includes("attach-images")) await attachImagesShots({ shoot, call });
   if (only.includes("dismiss")) await dismissShots({ shoot, call });
@@ -5811,6 +5812,68 @@ async function yourQuestionsShots({ shoot, call, seeded, home, cli }) {
     await visible(page.getByText(/· the agent is mid-turn$/)).evaluate(el => el.scrollIntoView({ block: "center" }));
     await noOverflow(page, "midturn-phone");
   });
+}
+
+/**
+ * chat-questions (docs/needs-you.md#your-questions, "Asked in chat"): the developer asks the billing agent something in
+ * its chat; the fixture agent calls note_question first (the RPC as that agent, and the tool call in its timeline),
+ * holds its turn at a gate (Asking), then answers and ends the turn (turn-end capture: "Answered · in chat"). The chat's
+ * "Added to Your questions" row and the Your questions card, desktop and 390×844, light and dark, each state.
+ */
+async function chatQuestionsShots({ shoot, call, seeded, home, cli }) {
+  const billing = seeded.workspaces.find(w => w.key === "billing");
+  const spec = WORKSPACES.find(w => w.key === "billing");
+  const TALL = { width: DESKTOP.width, height: 1100 };
+  const ASK = "How do you think we should handle hotfixes for billing? How do the other example repos do it? What do you think?";
+  const NOTED = "How do you think we should handle hotfixes for billing? How do the other example repos do it?";
+  const ANSWER = "The other two repos cut a `hotfix/*` branch from the deployed tag, merge it to main after the deploy, and skip the release train. I'd do the same here, with one change: require the on-call reviewer, since billing touches money.\n\nSo: branch from the tag, one reviewer, deploy, then merge back.";
+  const scriptsFile = join(home, "fixture-scripts.json");
+  const scripts = JSON.parse(await fs.readFile(scriptsFile, "utf8").catch(() => "{}"));
+  scripts[ASK] = [
+    rpc("follow.note-question", { question: NOTED }),
+    tool("mcp__paseo__follow_note_question", { type: "unknown", input: { question: NOTED }, output: { content: [{ type: "text", text: JSON.stringify({ requestId: "ctx-0c4f1a2e", already: false }) }] } }),
+    tool("Read", { type: "read", filePath: "docs/release.md" }),
+    { gate: "cq" },
+    { item: { type: "assistant_message", text: ANSWER } },
+  ];
+  await fs.writeFile(scriptsFile, JSON.stringify(scripts));
+  const askFile = join(home, "cq-ask.txt");
+  await fs.writeFile(askFile, ASK);
+  await cli("send", billing.agentId, "--prompt-file", askFile, "--no-wait");
+  await until("chat question at its gate", () => fs.access(join(home, "fixture-gated-cq")).then(() => true, () => false));
+  const row = async () => (await call("follow.context-list", { workspaceId: billing.workspaceId })).requests.find(r => r.via === "chat");
+  await until("chat question recorded", async () => (await row())?.state === "asking");
+  const visible = l => l.filter({ visible: true }).first();
+  const card = page => visible(page.locator("[data-your-questions]"));
+  const noOverflow = async (page, name) => { const o = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); if (o > 1) throw new Error(`${name} scrolls sideways (${o}px)`); };
+  // A finished turn folds its steps ("Read 1 file") like every step, so the answered shot opens the fold.
+  const chat = async (page, vp, folded = false) => { await openChat(page, spec.title, spec.prompt); if (vp === PHONE) await page.setViewportSize(PHONE); if (folded) await visible(page.getByText(/^Read 1 file$/)).click(); const line = visible(page.getByText("Added to Your questions", { exact: true })); await line.waitFor({ timeout: 60_000 }); await line.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400); };
+  const panel = async (page, vp, text) => {
+    if (vp !== PHONE) await page.setViewportSize(TALL);
+    await openChat(page, spec.title, spec.prompt);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    if (vp === PHONE) await page.setViewportSize(PHONE);
+    const line = visible(card(page).getByText(text));
+    await line.waitFor({ timeout: 60_000 });
+    await line.evaluate(el => el.scrollIntoView({ block: "center" }));
+    await page.waitForTimeout(400);
+  };
+  const states = [["asking", /^Asking · in chat · /], ["answered", /^Answered · in chat · /]];
+  for (const [state, line] of states) {
+    if (state === "answered") {
+      await fs.writeFile(join(home, "fixture-gate-cq"), "");
+      await until("chat question answered", async () => (await row())?.state === "chat" && !!(await row())?.answer);
+    }
+    for (const theme of ["light", "dark"]) {
+      const each = async (name, vp, drive) => shoot(`cq-${state}-${name}-${theme}`, vp, theme, async page => { await drive(page); await noOverflow(page, name); });
+      await each("chat-desktop", DESKTOP, page => chat(page, DESKTOP, state === "answered"));
+      await each("chat-phone", PHONE, page => chat(page, PHONE, state === "answered"));
+      await each("panel-desktop", TALL, page => panel(page, TALL, line));
+      await each("panel-phone", PHONE, page => panel(page, PHONE, line));
+    }
+  }
+  const settled = await row();
+  if (settled.answer?.startsWith("The other two repos") !== true) throw new Error(`chat-questions: capture kept ${JSON.stringify(settled.answer?.slice(0, 80))}`);
 }
 
 /**
