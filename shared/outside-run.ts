@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { answerSchema, QUESTION_MODES, type Question } from "./questions";
+import { answerMessage, answerSchema, QUESTION_MODE_RULES, QUESTION_MODES, type Question, type QuestionMode } from "./questions";
+import { progressAnswerText } from "./progress-run.mjs";
 
 /**
  * An outside run (docs/outside-runs.md): another plugin keeps a list of steps for a workspace, with a current step, a
@@ -34,6 +35,11 @@ export const outsideRunSchema = z.object({
   finished: z.object({ outcome: text.max(1000), at: z.string() }).nullable().default(null),
   /** The agent that wrote the run's last line (Progress's `by`). */
   agentId: z.string().nullable().default(null),
+  /**
+   * The owner plugin is installed and enabled on this host (Paseo's plugin list), so its own pill lists the run's asks
+   * in each chat (ownerPillShows). Absent: not known yet, read as on.
+   */
+  ownerOn: z.boolean().optional(),
   startedAt: z.string(), updatedAt: z.string(),
 });
 export type OutsideRun = z.infer<typeof outsideRunSchema>;
@@ -128,7 +134,7 @@ export function outsideQuestions(w: OutsideHolder): OutsideQuestion[] {
   });
 }
 /** Follow-up's own questions and the open run's asks: what every Needs-you reader lists. */
-export function allQuestions<W extends OutsideHolder & { questions?: readonly Question[] }>(w: W): Question[] {
+export function allQuestions<Q extends { id: string } = Question>(w: OutsideHolder & { questions?: readonly Q[] }): (Q | OutsideQuestion)[] {
   const extra = outsideQuestions(w);
   return extra.length ? [...(w.questions ?? []), ...extra] : [...(w.questions ?? [])];
 }
@@ -141,4 +147,82 @@ export function openAsksBy(w: OutsideHolder, agentId: string): string[] {
   const run = w.outsideRun;
   if (!runOpen(run)) return [];
   return run.asks.filter(a => askAgent(a, w.mainAgentId) === agentId).map(a => a.id);
+}
+
+/**
+ * Whether the owner's own pill already lists the run's asks and stuck items in each chat: the owner plugin is installed
+ * and enabled on this host (`ownerOn`, from Paseo's plugin list) and the run is open. Only then does Follow-up's pill
+ * leave them out (the-pill-leaves-an-owners-asks-to-its-own-pill); otherwise nothing else in the chat would list them.
+ */
+/**
+ * An ask answered in the owner's own UI, worded once for every surface ("Q1 answered in Progress", and on the agent
+ * line where it went: "Q1 answered in Progress · goes at turn end"). The owner's name already says whose Q1 it is.
+ */
+const THERE_WORDS = { sent: "sent to the agent", queued: "goes at turn end", held: "held there" } as const;
+export const answeredThereText = (plugin: string, ownId: string, state?: keyof typeof THERE_WORDS): string =>
+  `${ownId} answered in ${plugin}${state ? ` · ${THERE_WORDS[state]}` : ""}`;
+export const ownerPillShows = (w: { outsideRun?: OutsideRun | null }): boolean => runOpen(w.outsideRun) && w.outsideRun.ownerOn !== false;
+/** Needs-you items without the run's own asks and stuck items, for Follow-up's pill while the owner's pill shows them. */
+export function withoutOwnerItems<I extends { kind: string; questionId?: string }>(items: I[], w: { outsideRun?: OutsideRun | null }): I[] {
+  if (!ownerPillShows(w)) return items;
+  return items.filter(i => i.kind !== "stuck" && !((i.kind === "question" || i.kind === "answer") && !!i.questionId && isOutsideId(i.questionId)));
+}
+
+/**
+ * The text Copy and Put in chat give for any question: an outside ask's owner's own message ("Q1 A", "Q1: words"), so a
+ * pasted answer closes it there too; Follow-up's own "Follow-up answer Q1 (…" otherwise. Null: nothing to send yet.
+ */
+export function answerTextOf(q: Parameters<typeof answerMessage>[0] & Pick<Question, "outside">, choice: string, words?: string): string | null {
+  if (q.outside) return progressAnswerText({ id: q.outside.ownId, options: q.options }, { choice, words });
+  return answerMessage(q, choice, words);
+}
+
+/**
+ * The run's rows in the workspace's Activity: when it started and when it finished, in the owner's name
+ * ("Progress: Checkout coupons finished · all 6 tickets done"). Only the latest run is kept, so only its rows show.
+ */
+export function runActivity(run: OutsideRun | null | undefined): { key: string; at: string; icon: string; tone: "success" | "muted"; text: string; detail: string | null; took: string | null }[] {
+  if (!run) return [];
+  const rows: ReturnType<typeof runActivity> = [{ key: `run-start:${run.plugin}:${run.startedAt}`, at: run.startedAt, icon: "ListChecks", tone: "muted", text: `${run.plugin}: ${run.title} started`, detail: null, took: null }];
+  if (run.finished) rows.push({ key: `run-finish:${run.plugin}:${run.startedAt}`, at: run.finished.at, icon: "Flag", tone: "success", text: `${run.plugin}: ${run.title} finished`, detail: run.finished.outcome, took: null });
+  return rows;
+}
+
+/** Remove's toast: the agent was sent nothing, and an outside item is hidden here only ("Progress still shows it open"). */
+export const removedMessage = (name: string, owner?: string) => owner ? `Removed ${name}. ${owner} still shows it open; the agent wasn't messaged.` : `Removed ${name}. The agent wasn't messaged.`;
+
+/** The guide page for using Follow-up beside another plugin's runs (the switch's hint and the notice link it). */
+export const OUTSIDE_RUNS_GUIDE = "https://github.com/tomgrin10/paseo-follow-up/blob/main/docs/progress.md";
+type RunsStatus = { plugin: string; enabled: boolean; seen: boolean; unknownFormat: string | null; ownerQuestionMode: QuestionMode };
+/**
+ * Settings → Agents' words for the reader, every one from the owner's own name (never a hard-coded plugin): the switch,
+ * its hint, and the line under Questions saying whose mode governs whose questions. No state word before "in <plugin>"
+ * (an-outside-string-never-reads-as-a-state).
+ */
+export function runsSettingsCopy(o: RunsStatus): { label: string; hint: string; guide: string; questionLine: string | null } {
+  const p = o.plugin;
+  return {
+    label: `Show ${p} runs`,
+    hint: o.unknownFormat ? `${p}'s file format changed, so Follow-up stopped showing ${p} runs. ${p} itself is unchanged.`
+      : `Each agent line shows its ${p} step and count, and ${p} questions and stuck items join Needs you. ${p} keeps its own panel, pill and settings either way.`,
+    guide: `Using Follow-up with ${p}`,
+    questionLine: o.seen && o.enabled && !o.unknownFormat ? `${p} questions follow ${p}'s own setting: ${QUESTION_MODE_RULES[o.ownerQuestionMode].label}.` : null,
+  };
+}
+/** Home's one-time notice keys, per owner: Got it on one never hides the other. */
+export const runNoticeKey = (plugin: string, kind: "on" | "format") => `outside-${kind === "on" ? "runs" : "format"}:${plugin.toLowerCase()}`;
+/**
+ * Home's one-time notice for outside runs, once per host (Display `notices_seen`): the first time a run is seen with the
+ * switch on, and once when an unknown format stopped the reader. Null when there's nothing to say or it was seen.
+ */
+export function runNotice(o: RunsStatus | undefined, seen: Readonly<Record<string, string>> | undefined): { key: string; title: string; detail: string; tone: "info" | "warning"; action: "settings" | "guide" } | null {
+  if (!o?.seen) return null;
+  const p = o.plugin;
+  if (o.unknownFormat) {
+    const key = runNoticeKey(p, "format");
+    return seen?.[key] ? null : { key, title: `Follow-up stopped showing ${p} runs`, detail: `${p}'s file format changed and this Follow-up can't read it; a Follow-up update that knows it brings the runs back. ${p} itself is unchanged.`, tone: "warning", action: "guide" };
+  }
+  const key = runNoticeKey(p, "on");
+  if (!o.enabled || seen?.[key]) return null;
+  return { key, title: `${p} runs show here now`, detail: `Each agent line shows its ${p} step, and ${p} questions are in Needs you.`, tone: "info", action: "settings" };
 }
