@@ -1,7 +1,8 @@
 // Your questions (docs/needs-you.md#your-questions): what the developer asked an agent, kept 30 days with what came of
 // it. One request type with Catch up's More context (`contextRequestSchema`, shared/catch-up.ts): a More context ask is
 // a question about a card, a free question has `cardKey: null`. Pure, so the worker, the client and the tests agree.
-import { workItems } from "./message-sender";
+import { messageSender, workItems } from "./message-sender";
+import { ago } from "./attention";
 import { CONTEXT_ANSWER_MAX, CONTEXT_VERSION, contextFileSchema, plainAnswer, type ContextFile, type ContextRequest } from "./catch-up";
 
 /** What the developer (or an agent, with `question_action`) can do with a question. */
@@ -16,11 +17,22 @@ export const QUESTION_PREFIX = "Your question";
 /** Settled with something to read (an answer, "answered in its chat", a failure), and the developer hasn't yet. */
 export const unreadAnswer = (r: Pick<ContextRequest, "state" | "readAt">) => (r.state === "answered" || r.state === "chat" || r.state === "failed") && !r.readAt;
 export const askingNow = (r: Pick<ContextRequest, "state">) => r.state === "asking";
+/**
+ * A chat question's answer that landed while its agent's chat was on screen: the client saw the row asking (`was`) and
+ * now sees it answered while that chat is the focused one (`onScreen`), so the developer saw it land and it counts as
+ * read at once (`seen`). No clocks: the client's own before and after. Otherwise D3: unread until the developer writes
+ * again in that chat. Only chat questions; a /ask or field answer was asked away from the chat and waits for Done.
+ */
+export const landedOnScreen = (was: ContextRequest["state"] | undefined, r: Pick<ContextRequest, "via" | "state" | "readAt">, onScreen: boolean) =>
+  onScreen && was === "asking" && r.via === "chat" && unreadAnswer(r);
+/** A chat question's kept answer on the card: its first ANSWER_LINES lines, "Read all" for the rest (its chat has it whole). */
+export const ANSWER_LINES = 3;
+export const clampsAnswer = (r: Pick<ContextRequest, "via" | "answer">) => r.via === "chat" && !!r.answer;
 /** How a question ended, in a word, for the history list and `context_requests`. */
-export function questionOutcome(r: Pick<ContextRequest, "state" | "answer" | "done" | "task">): string {
+export function questionOutcome(r: Pick<ContextRequest, "state" | "answer" | "done" | "task"> & { via?: ContextRequest["via"] }): string {
   if (r.task) return "Made a task";
   if (r.state === "asking") return "Asking";
-  if (r.state === "withdrawn") return "Withdrawn";
+  if (r.state === "withdrawn") return r.via === "chat" ? "Removed" : "Withdrawn";
   if (r.state === "failed") return "Couldn't ask";
   const how = r.state === "chat" ? r.answer ? "Answered · from its chat" : "Answered in its chat" : "Answered";
   return r.done ? `${how} · done` : how;
@@ -48,9 +60,78 @@ export function capturedAnswer(items: readonly unknown[] | null, requestId: stri
   const own = mentionsId(requestId);
   const at = work.findLastIndex(i => i?.type === "user_message" && typeof i.text === "string" && own.test(i.text));
   if (at < 0) return null;
-  const reply = work.slice(at + 1).findLast(i => i?.type === "assistant_message" && typeof i.text === "string" && i.text.trim());
-  const text = typeof reply?.text === "string" ? plainAnswer(reply.text).slice(0, CONTEXT_ANSWER_MAX) : "";
+  const text = plainAnswer(finalMessage(work.slice(at + 1))).slice(0, CONTEXT_ANSWER_MAX);
   return text || null;
+}
+
+/** Paseo's line between a Codex turn's messages: every Codex message after the first starts with it in the timeline. */
+const CODEX_MESSAGE_BOUNDARY = "\n\n---\n\n";
+type Said = { type?: unknown; text?: unknown };
+const said = (i: Said): i is { type: "assistant_message"; text: string } => i?.type === "assistant_message" && typeof i.text === "string" && !!i.text.trim();
+/**
+ * The agent's final message: its last message, joined with the Codex pieces right before it (Codex sends one reply as
+ * several messages, each after the first led by Paseo's boundary, with no work between), each without that boundary.
+ * Messages before the turn's last tool call are progress, not the answer; other providers' last message stands alone.
+ */
+export function finalMessage(items: readonly Said[]): string {
+  const end = items.findLastIndex(said);
+  if (end < 0) return "";
+  let start = end;
+  // A piece that starts with the boundary continues the message before it; without one it is a message of its own.
+  while (start > 0 && items[start - 1]?.type === "assistant_message" && String(items[start]?.text ?? "").startsWith(CODEX_MESSAGE_BOUNDARY)) start--;
+  return items.slice(start, end + 1).filter(said)
+    .map(i => (i.text.startsWith(CODEX_MESSAGE_BOUNDARY) ? i.text.slice(CODEX_MESSAGE_BOUNDARY.length) : i.text).trim())
+    .join("\n\n");
+}
+
+/** The tool an agent records the developer's chat question with (native: follow_note_question). */
+const NOTE_TOOL = /(?:^|[._/:]|__)(?:follow_)?note_question$/;
+const developerSaid = (i: { type?: unknown; text?: unknown }) => i?.type === "user_message" && typeof i.text === "string" && (() => { const k = messageSender(i.text).kind; return k === "developer" || k === "overseer-forward"; })();
+
+/**
+ * Turn-end capture for a question the developer typed in the agent's chat (`via: "chat"`): no id to find, so the
+ * anchor is the developer's message before the agent's note_question call (the message it recorded), or the turn's
+ * last developer message when the call isn't in the items. The answer is the agent's final message after it (`finalMessage`), as
+ * for every question; Follow-up's own messages and hook bookkeeping never anchor or answer.
+ */
+export function capturedChatAnswer(items: readonly unknown[] | null): string | null {
+  if (!items) return null;
+  const work = workItems(items) as { type?: unknown; text?: unknown; name?: unknown }[];
+  const call = work.findLastIndex(i => i?.type === "tool_call" && typeof i.name === "string" && NOTE_TOOL.test(i.name));
+  const at = (call >= 0 ? work.slice(0, call) : work).findLastIndex(developerSaid);
+  if (at < 0) return null;
+  const text = plainAnswer(finalMessage(work.slice(at + 1))).slice(0, CONTEXT_ANSWER_MAX);
+  return text || null;
+}
+/** The developer wrote in this chat (their own message or one the Overseer forwarded): an answer there was read. */
+export const developerWrote = (items: readonly unknown[] | null) => !!items && (workItems(items) as { type?: unknown; text?: unknown }[]).some(developerSaid);
+
+/**
+ * A chat question as the card shows it: the developer's words without a leading "Also," or similar that only tied it
+ * to the chat around it (an agent may keep it; note_question asks it not to). Only a word followed by a comma or a
+ * colon, or "also"/"and" right before a question word, so the question itself never loses a word.
+ */
+const LEAD_FILLER = /^(?:(?:and also|also|and|oh|so|plus|btw|by the way|one more thing|one more question|quick question)\s*[,:]\s*|(?:and also|also|and)\s+(?=(?:why|what|how|when|where|who|which|whose|is|are|was|were|do|does|did|can|could|should|would|will|has|have)\b))/i;
+export function plainQuestion(text: string): string {
+  const t = text.trim();
+  const rest = t.replace(LEAD_FILLER, "");
+  return rest && rest !== t ? rest[0].toUpperCase() + rest.slice(1) : t;
+}
+
+/**
+ * What note_question's reply tells the agent (said where it acts, not in every session's tool list): hand in just the
+ * answer with context_reply before the turn ends. Turn-end capture keeps the last message, which in the harness was a
+ * status report around the answer (3/3 mixed turns) or a closer pointing back at it ("My recommendation is above").
+ */
+export const noteQuestionNext = (id: string) => `Answer in chat as usual, then before you end the turn call context_reply {requestId: "${id}", text} with just the answer to this question, in plain words.`;
+
+/**
+ * A question still asking, one line: a chat question "Asking · in chat · just now" (never queued: it was typed there);
+ * a sent one "Asking · sent 2m ago", plus "· the agent is mid-turn" while Paseo says the workspace is running.
+ */
+export function askingLine(r: Pick<ContextRequest, "via" | "askedAt" | "deliveredAt">, now: number, busy: boolean): string {
+  if (r.via === "chat") return `Asking · in chat · ${ago(r.askedAt, now)}`;
+  return `Asking · ${r.deliveredAt ? `sent ${ago(r.deliveredAt, now)}` : `queued ${ago(r.askedAt, now)}`}${busy ? " · the agent is mid-turn" : ""}`;
 }
 
 /**
@@ -128,6 +209,7 @@ export function questionSource(r: Pick<ContextRequest, "via" | "card" | "by" | "
   if (r.parentId) return "a reply";
   if (r.via === "more") return r.card ? `from Catch up on ${r.card.split(" · ")[0]}` : "from Catch up";
   if (r.via === "slash") return "with /ask";
+  if (r.via === "chat") return "asked in chat";
   if (r.via === "tool" || r.by.startsWith("agent:")) return "asked by an agent";
   return "";
 }

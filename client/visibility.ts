@@ -20,6 +20,12 @@ export function onVisible(wake: () => void): () => void {
   try { doc()?.addEventListener("visibilitychange", listener); } catch { /* no DOM */ }
   return () => { subscription?.remove(); try { doc()?.removeEventListener("visibilitychange", listener); } catch { /* no DOM */ } };
 }
+/** Calls `changed` whenever the app goes to or from the foreground (for `useSyncExternalStore` over `appVisible`). */
+export function onVisibilityChange(changed: () => void): () => void {
+  const subscription = (() => { try { return AppState.addEventListener("change", changed); } catch { return null; } })();
+  try { doc()?.addEventListener("visibilitychange", changed); } catch { /* no DOM */ }
+  return () => { subscription?.remove(); try { doc()?.removeEventListener("visibilitychange", changed); } catch { /* no DOM */ } };
+}
 /**
  * Schedules the next run of a background poll: after `ms` while the app is in the foreground, never while it is
  * hidden (1.4.0: the stores pair this with `onVisible`, which polls once on return).

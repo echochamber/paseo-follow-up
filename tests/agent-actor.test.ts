@@ -70,7 +70,7 @@ test("an agent's answer is labelled with the agent everywhere it is read", async
   const { messageSender, senderLabel } = await import("../shared/message-sender");
   const { answerMessage } = await import("../shared/questions");
   const text = "Follow-up answer D1 (Which encoding?): B — UTF-8 with BOM\nContinue with this choice.\nAnswered by Release captain (agent helper-1) for the developer.";
-  assert.equal(senderLabel(messageSender(text)), "Answer from Release captain", "Recent steps");
+  assert.equal(senderLabel(messageSender(text)), "Answer from Release captain", "Chat");
   assert.equal(senderLabel(messageSender(text.split("\n").slice(0, 2).join("\n"))), "Follow-up answer", "the developer's own stays Follow-up's answer row");
   const q = { id: "Q1", title: "Encoding", question: "Which?", options: [{ letter: "A", label: "UTF-8" }], answer: { choice: "A", at: "x", by: "agent", agentId: "helper-1", agentTitle: "Release captain", delivery: { state: "sending", to: null, messageId: "m", at: "x", reason: null } } };
   assert.match(answerMessage(q as never, "A"), /\nAnswered by Release captain \(agent helper-1\) for the developer\.$/, "answer_question's message names the agent");

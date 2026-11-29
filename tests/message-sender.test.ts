@@ -56,7 +56,7 @@ const user = (text: string) => ({ type: "user_message", text });
 const claudeLine = (text: string) => JSON.stringify({ type: "user", message: { role: "user", content: text } });
 const codexLine = (text: string) => JSON.stringify({ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text }] } });
 
-test("Recent steps (live timeline and transcripts): no raw envelope, only the developer is You", () => {
+test("The Chat section (live timeline and transcripts): no raw envelope, only the developer is You", () => {
   for (const [name, text] of Object.entries(ALL)) {
     for (const [surface, steps] of [
       ["tailSteps", tailSteps([user(text)])],
