@@ -79,7 +79,7 @@ Nothing polls while the app is hidden.
 | `client/fold.tsx` | The one fold (panel-sections-fold): `useFold` (open or closed per device, per section) and `FoldButton` (the header button with its expanded state), used by every panel section (`Card`'s `fold`, Your questions) and settings' `Disclosure`. Section ids are `PANEL_FOLDS` (`shared/settings-nav.ts`). |
 | `client/recovery-actions.ts` | The Recovery block's one primary action per state (`recovery-offers-one-primary-action`): Retry recovery after a failure, Run recovery (or Run queued recovery) otherwise, plus Open recovery agent when an agent exists. |
 | `client/large.tsx` | The retired larger view's screen id, redirecting to the workspace and its view tab. |
-| `client/agent-card.tsx` | The workspace view's agent card: each agent's row, then Recent steps (`RecentSteps`, the peek's `TurnView` rows) and the reply box. |
+| `client/agent-card.tsx` | The workspace view's agent card: each agent's row, then the Chat section (`RecentSteps`, the peek's `TurnView` rows) and the reply box. |
 | `shared/workspace-layout.ts` | The workspace view's tiers from width (`layoutFor`) and its card placement into the shorter column (`placeCards`). |
 | `client/hint.tsx` | A section's help behind a ? after its title (`useHint`, `HintIcon`, `HintBubble`). |
 | `client/header.tsx` | The stack bar and the header status. |
@@ -239,7 +239,7 @@ One `WorkspaceView` (`client/panel.tsx`, invariant 135 `one-workspace-view`) dra
 detail pane (`place` "home"), the right side panel (`follow-up`, "panel") and a main-area tab (`follow-up-view`,
 "tab"). Its layout comes from its own width only (`layoutFor`, `shared/workspace-layout.ts`):
 
-| Width | Layout | Recent steps |
+| Width | Layout | The Chat section |
 | --- | --- | --- |
 | under 560 | one column, dense: the head's moves are icon buttons | 5 |
 | 560 to 759 | one column, labelled buttons | 6 |
@@ -255,16 +255,63 @@ the next, so the decision reads first as it does in one column. Activity and Spe
 (`placeCards`, with 32 px of hysteresis so a card never flips back and forth).
 
 - **The agent card** (`client/agent-card.tsx`): each agent's row (a row selects it, Cmd/Ctrl opens its chat), then
-  Recent steps, the peek's `TurnView` rows for the selected agent, and the reply box under them. Recent steps reads
+  The Chat section, the peek's `TurnView` rows for the selected agent, and the reply box under them. The Chat section reads
   live while shown and an unloaded agent's saved transcript otherwise (`follow.agent-turn`), never waking it
-  (invariant 1). "live" shows only while the agent works.
+  (invariant 1). "live" shows only while the agent works. See [the Chat section](#chat-section) for its body and
+  [The reply draft](#the-reply-draft) for the box.
 - **Per place** only two things differ: the head's own controls and the reply box. Home's head carries Back, Open
   (per `open_workspace_on`), Sign off, Sign off & next and Later; the side panel's "Open in a tab"; the tab's "Open
   chat". The side panel never draws the reply box (the chat is beside it) and never marks the agent's timeline as on
-  screen; Home's pane and the tab mark it while Recent steps shows, so its status-line peek stays shut. On a phone
+  screen; Home's pane and the tab mark it while the Chat section shows, so its status-line peek stays shut. On a phone
   Home's moves and reply box sit in the bottom dock.
 - **Permissions** an agent waits on sit at the top of Needs you with Allow and Deny.
 - **Amber is Needs you's alone**: stale tasks and Your questions' unread chip are neutral.
+
+## Chat section
+
+The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-chat-section-keeps-what-it-read`):
+
+- **A steady height.** The steps sit in one scroll of a fixed height from the layout tier's row count (`stepsHeight`:
+  50 px a row, 260 to 460, at least 300 on a phone), the same for a live turn, a saved one, an empty one and the first
+  read, so nothing below it moves as steps arrive or a refresh lands. A first read with nothing kept shows a spinner
+  only after 300 ms.
+- **Kept per agent.** `useTurn` (`client/turn-view.tsx`) keeps the last read per agent for the app session (the newest
+  24, `TURN_CACHE`): a fold, an unfold, a remount (the agent card moves column when Needs you appears or goes) or a
+  switch back paints it at once and refreshes it in place. Folded, it reads nothing. A refresh that fails keeps the
+  rows, and the header's caption says "couldn't refresh".
+- **Pinned to the newest step.** It opens at the end and stays there as steps arrive; scrolled up, it stays put and a
+  Latest button takes the developer down.
+- **Scroll back.** Show earlier messages at the top reads one more turn back (`follow.agent-turn` with `turns`, or a
+  longer live tail; at most `MAX_TURNS`), never waking the agent, and keeps what was on screen where it was. How far
+  back is kept per agent for the session.
+- **Open the chat.** The header's expand button (`Open <agent>'s chat`, a hover tooltip on desktop) opens the agent's
+  own tab through the surface's `openAgent`, on every surface that has one, phones included.
+- **Not beside its own chat.** In the side panel next to Paseo's view of the same agent, the card leaves Chat out and
+  keeps its agent rows (`useChatBeside`, `client/composers.ts`: Paseo's focused composer is that agent's; the panel
+  draws no reply box anyway). Another agent's Chat still shows.
+- **Every message in full.** The Chat section folds with `full` (`shared/turn.ts`): every row, and each message's whole
+  text up to `FULL_MESSAGE_CHARS` / `FULL_REPLY_CHARS`. A long message shows its first lines (`CLAMP`,
+  `shared/turn-clamp.ts`) with Show more, which opens it in place. The peek stays bounded and clamped.
+
+## The reply draft
+
+The reply box under the Chat section keeps a draft per agent (invariant 173 `a-reply-draft-is-kept`): what was typed and
+pasted survives a fold, leaving, a remount and a reload, and Send clears it.
+
+- **Words** are the agent's own composer draft wherever Paseo lets a plugin reach it: `useComposers({ agentId })`
+  (Paseo 0.16+, `client/draft-text.ts`), its `prompt` read and `setPrompt` written, so the box and the chat's composer
+  show one text and an edit on either side shows on the other. Typing writes through at once; `DraftSync`
+  (`shared/reply-draft.ts`) ignores the composer's echoes of the box's own recent writes, so a fast typist or an IME
+  never loses a keystroke to a late echo. Without it (Paseo 0.15, an agent Paseo's composers don't cover, a surface
+  without the provider) the words are kept here: memory, then this device's localStorage
+  (`follow-up.reply-draft.<agentId>`).
+- **Images** are always kept here (`client/reply-draft.ts`): a plugin can't read or add the composer's images. Memory,
+  then IndexedDB on the web (`follow-up-reply-drafts`); a phone keeps them for the app session. With a shared draft and
+  images, one line under the box says the chat's box shows only the words.
+- **The box grows** with the words (`useGrowHeight`, `client/grow.ts`; `the-box-grows-with-the-words`): from one line
+  up to 240 px on desktop (200 on a phone), then it scrolls inside. On desktop the browser's handle also drags it
+  taller (up to `HAND_MAX`), and that height is kept for the session. The image and Send buttons stay at its bottom
+  right. Dispatch's task field grows through the same hook.
 
 ## Section hints
 
@@ -291,7 +338,7 @@ panel-sections-fold):
 - **Remembered per device, per section**, never per workspace: the device document's `follow-up.settings.fold.panel.<id>`
   (`PANEL_FOLDS`), the same store as settings' folds (invariant 22), so it survives reloads. Open by default, except
   Agent's tasks and Spec, agent and recovery, which start folded as before.
-- Every place and phones draw the same sections, so they fold the same way. Recent steps (`PANEL_FOLDS.steps`) is open
+- Every place and phones draw the same sections, so they fold the same way. The Chat section (`PANEL_FOLDS.steps`) is open
   by default in Home's pane and the tab and folded in the side panel, which sits beside the chat; the developer's own
   fold wins.
 - **Adding a section**: give its card `fold={{ id }}` with a new `PANEL_FOLDS` id, or an exemption with a reason in
@@ -507,8 +554,8 @@ button. A click still opens the chat.
 - **One fold, one component.** `shared/turn.ts` `foldTurn` turns timeline or transcript items into the chat's rows
   (your message, a run of steps folded like Chat Polish's merged row, the reply, tasks, notices, errors), bounded to
   `TURN_ROWS` rows; `fitTurn` cuts it further for narrow surfaces. `client/turn-view.tsx` `TurnView` draws only the
-  rows, so the peek and the workspace view's Recent steps share them; `useTurn` reads it (live when loaded, the saved
-  transcript through `follow.agent-turn` when not) and `turnSource` writes "Saved transcript · last active 3h ago".
+  rows, so the peek and the workspace view's Chat section share them; `useTurn` reads it (live when loaded, the saved
+  transcript through `follow.agent-turn` when not) and `turnSource` writes "Saved chat · last active 3h ago".
 - **Timeline already on screen.** `shared/peek.ts` `timelineOnScreen` is the one predicate: an agent marked by a
   surface (`useMarkTimelineOnScreen` in `client/on-screen.tsx`: Home's detail pane for its selected row, the
   workspace view for its selected agent) or the chat beside the caller. Such a line has no peek.

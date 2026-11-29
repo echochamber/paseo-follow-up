@@ -74,7 +74,7 @@ Top to bottom:
    Skip.
 
 Deep context folds, so a card fits a phone: the background is a few lines, the references line is one row of chips,
-Recent steps aren't on the card (they would load an unloaded agent; Open chat is one tap).
+The Chat section aren't on the card (they would load an unloaded agent; Open chat is one tap).
 
 ### Layout: two directions on phones
 

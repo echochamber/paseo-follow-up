@@ -166,7 +166,9 @@ Tests: `tests/main-claim.test.ts`, `tests/main-handover.test.ts`.
      outcome and goes on with the rest (`Batch.waitingOn`). The agent's latest answer for that task decides
      (`personPart`, keyed by the task, not its fingerprint, so a review that keeps changing keeps it): while its PR is
      open, Needs you has a person item ("Part of #270 waits on its reviewer", the agent's words as detail, with Open #270
-     first and Hand back to agent), and it headlines the workspace's row like any other Needs-you item. Every later
+     first and Hand back to agent), and it headlines the workspace's row like any other Needs-you item. The headline's
+     label says whom it waits on and its line says what ("Waits on reviewer · Part of the review feedback on #270",
+     `personLine` in `shared/headline.ts`), never the label again (`say-it-once`). Every later
      message for that task ends its item with "Leave this part for a person: "…"", and its review count leaves that part
      out ("3 open threads" where the PR row says 4). An `in_progress` answer without `waitingOn` carries the part over; a
      completed or blocked answer without it, Hand back to agent (`retryTask`) or a merged PR ends it.
@@ -216,7 +218,9 @@ back (`heldTasks`), or a settled message (Done). The batch is the internal deliv
   minute so new changes join the same message", with Preview and Send now) carries when and why, from `sendDecision`.
   A row in the message says only Queued or Sent (invariant `message-rows-say-it-once`). Send now shows only where the
   server takes it (`canSendNow`) and the send doesn't wait on the developer (then Send lives in Needs you only). While
-  sent, the strip reads "Sent to <agent> at 14:32 · N tasks · waiting for it to report back" with Open agent.
+  sent, the strip reads "Sent to <agent> at 14:32 · N tasks · waiting for it to report back" with Open agent. While the
+  agent said it's already on them (`in_progress`, `inProgressHolds`) it reads "Sent to <agent> at 14:32 · N repairs ·
+  already on it" (`ALREADY_ON_IT`), and those rows say only Sent: the agent's name is on the strip, never on each row.
 - **The cap is per task, and it is the only one.** A turn without an acknowledgment always settles its batch
   (completed + unacknowledged). An acknowledged `completed` whose PR condition GitHub still shows, read after the
   acknowledgment (`readSince`), goes out again too. A condition that went out `NO_PROGRESS_CAP` times unchanged,
