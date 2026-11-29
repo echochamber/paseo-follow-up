@@ -635,12 +635,12 @@ function Tip({ label, children }: { label: string; children: ReactNode }) {
  * 48 px wide and tall, the thumb target, so the row still fits 390 pt with Skip or Send beside it.
  */
 function DockMove({ theme, icon, caption, label, disabled = false, onPress }: { theme: Theme; icon: string; caption: string; label: string; disabled?: boolean; onPress: () => void }) {
-  const c = theme.colors;
+  const c = theme.colors; const t = text(c, true);
   const fg = disabled ? withAlpha(c.foregroundMuted, 0.5) : c.foregroundMuted;
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
     style={state => ({ minWidth: 48, minHeight: 48, paddingHorizontal: 2, borderRadius: 8, alignItems: "center", justifyContent: "center", gap: 2, backgroundColor: state.pressed ? c.surface2 : "transparent" })}>
     <Icon name={icon} size={18} color={disabled ? fg : c.foreground} />
-    <Text numberOfLines={1} style={{ color: fg, fontSize: 11, lineHeight: 13, fontWeight: "500" }}>{caption}</Text>
+    <Text numberOfLines={1} style={[t.small, { color: fg, fontWeight: "500" }]}>{caption}</Text>
   </Pressable>;
 }
 
