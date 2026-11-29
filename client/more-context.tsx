@@ -189,8 +189,8 @@ export function MorePanel({ theme, compact, onClose, onAsk, footnote = CATCH_UP_
         <Text style={[t.meta, { color: picked === x.id ? c.foreground : c.foregroundMuted }]}>{x.label}</Text>
       </Pressable>)}
     </View>
+    {/* The form below: Add image is an icon inside the field's corner, as on Your questions' ask and the reply boxes (attach="inline"). */}
     <View {...PRIMARY_FORM} style={{ gap: 10 }}>
-    {/* Add image is an icon inside the field's corner, as on Your questions' ask and the reply boxes (attach="inline"). */}
     <ImageField model={img} theme={theme} compact={compact} attach="inline"><View style={{ position: "relative" }}><Field accessibilityLabel="What do you want to know?" placeholder="What do you want to know?" placeholderTextColor={c.foregroundMuted} value={words} multiline
       onChangeText={v => { setWords(v); setPicked(CONTEXT_ASKS.find(x => x.text === v)?.id ?? ""); }}
       style={{ minHeight: compact ? 84 : 76, paddingHorizontal: 10, paddingVertical: 8, paddingRight: PICKER_ON ? (compact ? 54 : 40) : 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface0 }} />
