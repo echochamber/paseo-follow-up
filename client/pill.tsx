@@ -1,4 +1,5 @@
 import { allQuestions, ownerPillShows, withoutOwnerItems } from "../shared/outside-run";
+import { useKept } from "./kept";
 import { useState, useSyncExternalStore } from "react";
 import { browserKey } from "./keys";
 import { openRowCopy, useDetailGate, useWorkspace } from "./workspace-data";
@@ -154,8 +155,8 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps }) {
   // mounted copy, so nothing here polls it: 1.4.0).
   const query = useWorkspace(deps.live, props.workspaceId, { enabled: main });
   const browser = useQuery({ queryKey: browserKey, queryFn: () => browserRead({}), enabled: main, staleTime: 0, refetchOnMount: "always" });
-  const [sheet, setSheet] = useState<{ key: string; intent: "merge" | "reviewers" } | null>(null);
-  const [question, setQuestion] = useState<string | null>(null);
+  const [sheet, setSheet] = useKept<{ key: string; intent: "merge" | "reviewers" } | null>(`pill:${props.workspaceId}:sheet`, null);
+  const [question, setQuestion] = useKept<string | null>(`pill:${props.workspaceId}:question`, null);
   // The popover paints from the list form at once; its PR sheet and question sheet wait for this read's full workspace.
   const full = main ? query.workspace : null;
   // the-pill-leaves-an-owners-asks-to-its-own-pill: while the owner's own pill lists the run's asks and stuck items in
