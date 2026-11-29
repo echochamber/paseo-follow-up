@@ -76,6 +76,25 @@ test("capturedAnswer never takes a reply from before the question, and skips Fol
   assert.equal(capturedAnswer(turn("ctx-1", { type: "assistant_message", text: "The answer." }), "ctx-1"), "The answer.");
 });
 
+// Codex's reply as Paseo's timeline holds it: one item per Codex message, each after the first led by Paseo's
+// "\n\n---\n\n" boundary, and a final message that can come in more than one piece.
+const CODEX_BOUNDARY = "\n\n---\n\n";
+test("capturedAnswer keeps a Codex reply's whole final message, without Paseo's boundary rules", () => {
+  const items = [
+    ...turn("ctx-1",
+      { type: "assistant_message", text: "I'll check the retry settings first." },
+      { type: "tool_call", text: "" },
+      { type: "assistant_message", text: `${CODEX_BOUNDARY}The retry delay is 30 seconds because the billing partner's rate limit resets every 30 seconds.` },
+      { type: "assistant_message", text: `${CODEX_BOUNDARY}It lives in config/retry.ts, so changing it is one line.` }),
+    { type: "plugin", text: "" },
+  ];
+  assert.equal(capturedAnswer(items, "ctx-1"), "The retry delay is 30 seconds because the billing partner's rate limit resets every 30 seconds.\n\nIt lives in config/retry.ts, so changing it is one line.");
+  // One piece after the work: just its text. The opening line before the tool call is progress, not the answer.
+  assert.equal(capturedAnswer(turn("ctx-1", { type: "assistant_message", text: "Looking." }, { type: "tool_call", text: "" }, { type: "assistant_message", text: `${CODEX_BOUNDARY}Yes, on every retry.` }), "ctx-1"), "Yes, on every retry.");
+  // A rule the agent wrote itself, inside its message, stays.
+  assert.equal(capturedAnswer(turn("ctx-1", { type: "assistant_message", text: "Short answer: no.\n\n---\n\nLonger: the job never retries." }), "ctx-1"), "Short answer: no.\n\n---\n\nLonger: the job never retries.");
+});
+
 test("context_reply wins over capture: an answered question isn't overwritten at turn end", async t => {
   const { store } = await fixture(t);
   const { request } = await store.ask(free, "developer", "a1");

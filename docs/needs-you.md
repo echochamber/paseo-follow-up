@@ -373,8 +373,10 @@ about a card (`cardKey`), a free question has `cardKey: null`. Design: `DESIGN.m
   and capture matches an id only as a whole word. The chat keeps it as a plain user message, so it starts its own turn (Paseo groups a chat into turns only at real user messages: a plugin card in its place folds into the turn before and, under "Collapse turns", out of sight). A plain
   question typed in the chat is not tracked (Q172 B=a).
 - **The answer, reliably** (`your-question-always-gets-its-answer`): `context_reply {requestId, text}` first (≤4000
-  chars, a corrected reply wins). Else **turn-end capture**: the first turn end after delivery takes the agent's last
-  assistant message after the question's own message in that turn (`capturedAnswer`), from the items the worker already
+  chars, a corrected reply wins). Else **turn-end capture**: the first turn end after delivery takes the agent's final
+  message after the question's own message in that turn (`capturedAnswer`): its last assistant message, joined with
+  the messages right before it when no work came between (Codex sends one reply as several), each without the
+  `---` line Paseo puts between Codex messages (`finalMessage`), from the items the worker already
   read for the turn end (`a-turn-s-timeline-is-read-once`; `agent.turn_ended` on every provider, no hook), and marks it
   "from its chat". With no items (the turn couldn't be read) it is "answered in its chat" with Open chat. A send that
   fails for good fails the question (Ask again); Withdraw while asking settles it as withdrawn and drops a message

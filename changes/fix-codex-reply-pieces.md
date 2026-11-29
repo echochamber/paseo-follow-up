@@ -1,0 +1,1 @@
+- With a Codex agent, an answer Follow-up keeps from its chat is the whole final reply, without a stray line at the top.

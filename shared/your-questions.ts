@@ -48,9 +48,27 @@ export function capturedAnswer(items: readonly unknown[] | null, requestId: stri
   const own = mentionsId(requestId);
   const at = work.findLastIndex(i => i?.type === "user_message" && typeof i.text === "string" && own.test(i.text));
   if (at < 0) return null;
-  const reply = work.slice(at + 1).findLast(i => i?.type === "assistant_message" && typeof i.text === "string" && i.text.trim());
-  const text = typeof reply?.text === "string" ? plainAnswer(reply.text).slice(0, CONTEXT_ANSWER_MAX) : "";
+  const text = plainAnswer(finalMessage(work.slice(at + 1))).slice(0, CONTEXT_ANSWER_MAX);
   return text || null;
+}
+
+/** Paseo's line between a Codex turn's messages: every Codex message after the first starts with it in the timeline. */
+const CODEX_MESSAGE_BOUNDARY = "\n\n---\n\n";
+type Said = { type?: unknown; text?: unknown };
+const said = (i: Said): i is { type: "assistant_message"; text: string } => i?.type === "assistant_message" && typeof i.text === "string" && !!i.text.trim();
+/**
+ * The agent's final message: its last message and the pieces right before it with no work between (Codex sends a
+ * reply as several messages), joined, each without Paseo's boundary. Earlier messages, before the turn's last tool
+ * call, are progress, not the answer.
+ */
+export function finalMessage(items: readonly Said[]): string {
+  const end = items.findLastIndex(said);
+  if (end < 0) return "";
+  let start = end;
+  while (start > 0 && items[start - 1]?.type === "assistant_message") start--;
+  return items.slice(start, end + 1).filter(said)
+    .map(i => (i.text.startsWith(CODEX_MESSAGE_BOUNDARY) ? i.text.slice(CODEX_MESSAGE_BOUNDARY.length) : i.text).trim())
+    .join("\n\n");
 }
 
 /**
