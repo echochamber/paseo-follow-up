@@ -7,7 +7,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, SettingsAction, SettingsCard, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { reviewerSettingsRpc, reviewerSuggestionsRpc, saveReviewersRpc } from "../shared/contracts";
-import { MAX_REVIEWERS, TEAM_SLUG, USER_LOGIN, isTeam, resolveReviewers, reviewerConfig, reviewerLabel, sameLogin, setReviewerConfig, type ReviewerEntry } from "../shared/reviewers";
+import { DEFAULT_LIST, MAX_REVIEWERS, TEAM_SLUG, USER_LOGIN, isTeam, resolveReviewers, reviewerConfig, reviewerLabel, sameLogin, setReviewerConfig, type ReviewerEntry } from "../shared/reviewers";
 import { noReviewRepoList, noReviewReposVersion, onNoReviewRepos, setNoReviewRepos } from "../shared/pr-workflow";
 import { Button, Switch, errorText, text, type Theme, SubmitScope } from "./kit";
 import { Disclosure } from "./settings-shell";
@@ -105,7 +105,7 @@ function ReviewerList({ repo, list, theme, compact, fallback, first, titled = tr
     {titled ? <>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Icon name={repo ? "GitPullRequest" : "Globe"} size={13} color={c.foregroundMuted} />
-        <Text numberOfLines={1} style={[t.label, { flex: 1, minWidth: 0 }]}>{repo ?? "Default for all repos"}</Text>
+        <Text numberOfLines={1} style={[t.label, { flex: 1, minWidth: 0 }]}>{repo ?? DEFAULT_LIST}</Text>
         {action}
       </View>
       {list.length > 0 ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{chips}</View> : chips}

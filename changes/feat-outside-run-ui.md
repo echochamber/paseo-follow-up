@@ -1,0 +1,3 @@
+- Progress questions answer from Home, the panel, Catch up and the phone with Progress's own reply, and Copy gives that same reply.
+- Follow-up's pill leaves Progress questions to Progress's own pill while Progress is on, and Activity shows when a Progress run started and finished.
+- A one-time line on Home says Progress runs now show here, and Settings → Agents says which plugin's question setting applies to which questions.

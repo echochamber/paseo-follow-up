@@ -59,6 +59,9 @@ export const displayPreferences = defineSettings({
     // first client reads it: that read copies home_sort into it once (`homeSortSync`), so nothing changes until the
     // developer changes one. Each surface's sort control writes only its own key.
     sidebar_sort: z.enum(SORT_MODES).optional(),
+    // 2.6: one-time notices closed with Got it, once per host (Home's notice slot, shared/outside-run.ts runNotice):
+    // notice key → when. set_display merges it, so an agent's Got it keeps the others.
+    notices_seen: z.record(z.string().min(1).max(60), z.string().max(40)).optional(),
     // 2.5: how Home and the sidebar view arrange their rows (shared/home-arrange.ts): Grouping, Title, Show, the Project
     // and Labels filters and Show background, the choices of Paseo's own sidebar menu. One value for both lists.
     home_view: homeViewSchema.optional(),
