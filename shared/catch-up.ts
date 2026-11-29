@@ -303,11 +303,18 @@ export function catchUpKey(e: KeyPress, at: { typing: boolean; inMore: boolean; 
  * The mode's name in every place it shows, so renaming it is one edit. Tom picked Catch up (2026-11-17: "people know
  * the name"); code identifiers say `catch-up` too. The Home button counts cards, not workspaces, and says so.
  */
+const asks = (n: number) => `${n} ${n === 1 ? "ask" : "asks"}`;
 export const MODE = {
   name: "Catch up",
-  button: (n: number) => `Catch up · ${n}`,
-  /** The button's accessible name and tooltip: the number is cards, which can differ from Needs you's workspaces. */
-  buttonLabel: (n: number) => `Catch up on ${n} ${n === 1 ? "thing" : "things"} that need you, one at a time`,
+  /**
+   * The number is asks (cards), which differs from Needs you's count of workspaces right above it on a phone (P2-7:
+   * "Catch up · 6" under "4 Needs you" read as a contradiction), so the button names what it counts.
+   */
+  button: (n: number) => `Catch up · ${asks(n)}`,
+  /** The button's accessible name and tooltip. */
+  buttonLabel: (n: number) => `Catch up on ${asks(n)} that need you, one at a time`,
+  /** The quiet key hint in Catch up's head on desktop (P3-17): one key, S, that lists the rest. */
+  keysHint: (finished: boolean) => finished ? "S keys · X leave" : "S keys",
   command: "Follow-up: Catch up on what needs you",
   progress: (at: number, of: number) => `Catch up ${at} of ${of}`,
   waiting: (n: number) => `${n} getting context`,

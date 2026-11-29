@@ -4109,7 +4109,7 @@ async function dictationShots({ shoot }) {
   const card = "fail with card_declined retry";
   const enter = async (page, size) => {
     await openHome(page); if (size === PHONE) await page.setViewportSize(PHONE);
-    await page.getByRole("button", { name: /^Catch up on \d+ things? that need you/ }).filter({ visible: true }).first().click();
+    await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
     await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor();
     for (let i = 0; !(await page.locator("[data-catch-up-card]").getByText(card).filter({ visible: true }).first().isVisible()); i++) {
       if (i > 30) throw new Error(`dictation: no card shows ${card}`);
@@ -4161,7 +4161,7 @@ async function dictationShots({ shoot }) {
  * deck parks the workspace and brings it back as the next card. Phone 390×844 and desktop, light and dark.
  */
 async function catchUpShots({ shoot, call, out }) {
-  const entry = /^Catch up on \d+ things? that need you/;
+  const entry = /^Catch up on \d+ asks? that need you/;
   const visible = (page, what) => page.getByText(what).filter({ visible: true }).first();
   const enter = async (page, size, find) => {
     await openHome(page); if (size === PHONE) await page.setViewportSize(PHONE);
@@ -5161,7 +5161,7 @@ async function compassShots({ shoot, call, home, seeded }) {
   for (const [device, viewport, theme] of [["desktop", DESKTOP, "light"], ["phone", PHONE, "dark"]]) {
     await shoot(`compass-catchup-${device}-${theme}`, viewport, theme, async page => {
       await openHome(page); await page.setViewportSize(viewport);
-      await page.getByRole("button", { name: /^Catch up on \d+ things? that need you/ }).filter({ visible: true }).first().click();
+      await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
       const line = () => page.getByText(/^Compass · /).filter({ visible: true }).first();
       for (let i = 0; !(await line().isVisible()); i++) {
         if (i > 30) throw new Error("compass: no Catch up card shows a Compass line");
@@ -5802,7 +5802,7 @@ async function yourQuestionsShots({ shoot, call, seeded, home, cli }) {
   const history = async page => { const row = visible(page.getByRole("button", { name: /^History, \d+ questions?/ })); await row.click(); await visible(page.getByLabel("Search questions and answers")).waitFor(); if (page.viewportSize().width > PHONE.width) await row.evaluate(el => el.scrollIntoView({ block: "start" })); await page.waitForTimeout(400); };
   const catchUp = async (page, vp) => {
     await openHome(page); if (vp === PHONE) await page.setViewportSize(PHONE);
-    await page.getByRole("button", { name: /^Catch up on \d+ things? that need you/ }).filter({ visible: true }).first().click();
+    await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
     await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor();
     for (let i = 0; !(await visible(page.locator("[data-catch-up-card]").getByText(/fixed 30 s gap keeps us/)).isVisible()); i++) {
       if (i > 40) throw new Error("your-questions: no Catch up card shows the answer");
@@ -6096,7 +6096,7 @@ async function dismissShots({ shoot, call }) {
     await restore();
     await shoot(`dx-catch-up-${theme}`, DESKTOP, theme, async page => {
       await openHome(page);
-      await page.getByRole("button", { name: /^Catch up on \d+ things? that need you/ }).filter({ visible: true }).first().click();
+      await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
       for (let i = 0; !(await page.locator("[data-catch-up-card]").getByText("#255 is approved").filter({ visible: true }).first().isVisible()); i++) {
         if (i > 40) throw new Error("dismiss: no Catch up card for #255");
         await page.getByRole("button", { name: /^Skip this (?!workspace)/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(250);
@@ -6105,7 +6105,7 @@ async function dismissShots({ shoot, call }) {
     });
     await shoot(`dx-catch-up-armed-${theme}`, DESKTOP, theme, async page => {
       await openHome(page);
-      await page.getByRole("button", { name: /^Catch up on \d+ things? that need you/ }).filter({ visible: true }).first().click();
+      await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
       for (let i = 0; !(await page.locator("[data-catch-up-card]").getByText("#255 is approved").filter({ visible: true }).first().isVisible()); i++) {
         if (i > 40) throw new Error("dismiss: no Catch up card for #255");
         await page.getByRole("button", { name: /^Skip this (?!workspace)/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(250);
@@ -6493,7 +6493,7 @@ async function galleryShots({ shoot, call, home, billing }) {
   // Catch up, on the question card.
   const catchUp = async (page, vp) => {
     await openHome(page); await narrow(page, vp);
-    await page.getByRole("button", { name: /^Catch up on \d+ things? that need you/ }).filter({ visible: true }).first().click();
+    await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
     await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor();
     const card = () => page.locator("[data-catch-up-card]").getByText("fail with card_declined retry").filter({ visible: true }).first();
     for (let i = 0; !(await card().isVisible()); i++) {
@@ -6990,7 +6990,7 @@ async function menuBoundsShots({ shoot }) {
     });
     await shoot("menus-catch-up-dark", DESKTOP, "dark", async page => {
       await openHome(page);
-      await page.getByRole("button", { name: /^Catch up on \d+ things? that need you/ }).filter({ visible: true }).first().click();
+      await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
       await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor();
       await page.getByRole("button", { name: "More context", exact: true }).filter({ visible: true }).first().click();
       await bounded(page, page.getByRole("dialog", { name: "More context", exact: true }), "Catch up More context");
