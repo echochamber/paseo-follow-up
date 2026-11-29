@@ -119,6 +119,9 @@ test("limits refuse with the limit named", () => {
   // What agents wrote in the live scenarios: a blank row-label header, and the recommended column by its header.
   assert.equal(parse([{ type: "table", columns: ["", "A", "B"], rows: [["Cost", 1, 2]], recommend: "a" }]).success, true);
   assert.equal(parse([{ type: "table", columns: [""], rows: [] }]).success, false, "at least one header");
+  // A Codex run wrote a fact value of a sentence and was refused twice: a value holds as much as a table cell.
+  assert.equal(parse([{ type: "facts", items: [["Why", "x".repeat(200)]] }]).success, true);
+  assert.equal(parse([{ type: "facts", items: [["Why", "x".repeat(201)]] }]).success, false, "200-char fact");
 });
 
 test("removal is undoable for a while; a removed card's media stays until then", async t => {

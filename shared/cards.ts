@@ -70,7 +70,7 @@ export const blockInputSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("table"), ...blockId, columns: z.array(z.string().trim().max(60)).min(1).max(CARD_LIMITS.columns), rows: z.array(z.array(cellSchema).max(CARD_LIMITS.columns)).max(CARD_LIMITS.rows), highlight: z.number().int().min(0).optional(), recommend: z.union([z.number().int().min(1), z.string().trim().min(1).max(60)]).optional() })
     .refine(t => t.rows.every(r => r.length <= t.columns.length), "a row has more cells than columns")
     .refine(t => t.columns.some(c => c !== ""), "a table needs at least one column header"),
-  z.strictObject({ type: z.literal("facts"), ...blockId, items: z.array(z.union([z.tuple([text(40), text(80)]), z.tuple([text(40), text(80), z.enum(TONES)])])).min(1).max(CARD_LIMITS.facts) }),
+  z.strictObject({ type: z.literal("facts"), ...blockId, items: z.array(z.union([z.tuple([text(40), text(200)]), z.tuple([text(40), text(200), z.enum(TONES)])])).min(1).max(CARD_LIMITS.facts) }),
   z.strictObject({ type: z.literal("list"), ...blockId, items: z.array(listItem).min(1).max(CARD_LIMITS.list), ranked: z.boolean().optional() }),
   z.strictObject({ type: z.literal("chart"), ...blockId, kind: z.enum(["bars", "line"]), labels: z.array(text(40)).min(1).max(CARD_LIMITS.points), series: z.array(z.strictObject({ name: text(40), values: z.array(z.number().finite()).min(1).max(CARD_LIMITS.points) })).min(1).max(CARD_LIMITS.series), unit: optText(12), better: z.enum(["lower", "higher"]).optional() })
     .refine(c => c.series.every(s => s.values.length === c.labels.length), "each series has one value per label")
