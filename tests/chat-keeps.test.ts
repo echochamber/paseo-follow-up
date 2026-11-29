@@ -1,4 +1,4 @@
-// a-chat-section-keeps-what-it-read (AGENTS.md invariant 167). 2026-11-29, the developer about the Chat section: "It's a bit
+// a-chat-section-keeps-what-it-read (AGENTS.md invariant 172). 2026-11-29, the developer about the Chat section: "It's a bit
 // jittery, sometimes just collapses and loads, when collapsed and opened it loads again." Two causes: `useTurn` reset its
 // state to nothing on every run of its effect, folding included, so unfolding showed the spinner and read again; and the
 // workspace view moves the agent card to the next column when Needs you appears (client/panel.tsx Columns), which

@@ -1,4 +1,4 @@
-// The Chat section's read-back (AGENTS.md invariant 167): `foldTurn` with `turns` reads that many turns back and says when
+// The Chat section's read-back (AGENTS.md invariant 172): `foldTurn` with `turns` reads that many turns back and says when
 // an older one exists; `full` keeps every row and each message's whole text (up to FULL_*_CHARS), so nothing is cut to a
 // dead "…". The peek keeps its bounded single turn. The RPC's `turns` cap is MAX_TURNS.
 import test from "node:test";

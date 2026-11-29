@@ -1,4 +1,4 @@
-// a-reply-draft-is-kept (AGENTS.md invariant 168). 2026-11-29, the developer about the reply box under the Chat section:
+// a-reply-draft-is-kept (AGENTS.md invariant 173). 2026-11-29, the developer about the reply box under the Chat section:
 // "The text is not remembered here. I would like the text here to be the same as in the composer, and when going to the
 // composer the same text and image to appear there." The words are the agent's composer draft through Paseo's public
 // `useComposers` (prompt / setPrompt; 0.16+), else this agent's own kept words; images stay in Follow-up's own draft,

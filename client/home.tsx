@@ -538,7 +538,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   const listed = useSyncExternalStore(live.subscribe, () => s.workspaceId ? live.get(s.workspaceId) : undefined, () => undefined);
   const w: ListWorkspace | undefined = openRowCopy<ListWorkspace>(listed, full);
   const agent = useAgentLive(s.agentId);
-  // This pane draws the agent's the Chat section, so its row doesn't peek (shared/peek.ts timelineOnScreen).
+  // This pane draws the agent's Chat section, so its row doesn't peek (shared/peek.ts timelineOnScreen).
   useMarkTimelineOnScreen(s.agentId);
   const readBrief = useRpc(inboxBriefRpc);
   const control = useRpc(controlRpc);

@@ -19,7 +19,7 @@ import { PEEK_CLOSED, peekStep, peekWait, pointerWhere, timelineOnScreen, type P
 
 /**
  * The agent's current turn, drawn the way its chat draws it (Chat Polish's look; shared/turn.ts says what is copied).
- * `TurnView` is the rows only: the peek here and the workspace view's the Chat section both draw it, each with its own
+ * `TurnView` is the rows only: the peek here and the workspace view's Chat section both draw it, each with its own
  * header and footer. `useTurn` reads the turn without waking anyone (invariant a-peek-is-bounded-and-never-wakes):
  * a loaded agent's live timeline (a tail read and one subscription while mounted), an unloaded agent's saved
  * transcript through the server (follow.agent-turn), never the daemon's timeline.
@@ -39,7 +39,7 @@ type Entry = { seqStart: number; item: TurnItem };
 type AgentHandle = ReturnType<ReturnType<typeof usePaseo>["agents"]["ref"]>;
 
 /**
- * The last turn read per agent, for this app session (invariant 167, a-chat-section-keeps-what-it-read). The Chat section
+ * The last turn read per agent, for this app session (invariant 172, a-chat-section-keeps-what-it-read). The Chat section
  * remounts whenever the workspace view moves its card (Needs you appearing puts the agent card in the next column) and
  * reads nothing while folded; both used to start from nothing, so the steps collapsed to a spinner and loaded again.
  * Now a mount, an unfold or a switch back to an agent shows what was read at once and refreshes it quietly. Bounded:

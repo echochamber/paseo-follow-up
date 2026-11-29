@@ -3,7 +3,7 @@ import { workItems } from "./message-sender";
 import { ago } from "./attention";
 
 /**
- * The agent's current turn as its chat draws it, condensed (the peek, and later the workspace view's the Chat section).
+ * The agent's current turn as its chat draws it, condensed (the peek, and later the workspace view's Chat section).
  * One pure fold, `foldTurn`, over timeline items (a loaded agent's live timeline) or transcript items (an unloaded
  * agent's file on disk, server/transcript.ts `transcriptTurn`), so both read the same rows.
  *

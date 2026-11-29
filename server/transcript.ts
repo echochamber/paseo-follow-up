@@ -7,7 +7,7 @@ import { developerWords, messageSender, workItems } from "../shared/message-send
 import { foldTurn, type Turn, type TurnItem } from "../shared/turn";
 
 /**
- * An unloaded agent's the Chat section, read from its provider's transcript on disk. Read-only and never
+ * An unloaded agent's Chat section, read from its provider's transcript on disk. Read-only and never
  * through the daemon: reading a timeline loads the agent for an hour (see shared/agent-load.ts).
  *
  * The record is Paseo's per-agent JSON under `$PASEO_HOME/agents/<cwd dir>/<agentId>.json`. The mapping

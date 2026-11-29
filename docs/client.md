@@ -257,7 +257,7 @@ the next, so the decision reads first as it does in one column. Activity and Spe
 - **The agent card** (`client/agent-card.tsx`): each agent's row (a row selects it, Cmd/Ctrl opens its chat), then
   The Chat section, the peek's `TurnView` rows for the selected agent, and the reply box under them. The Chat section reads
   live while shown and an unloaded agent's saved transcript otherwise (`follow.agent-turn`), never waking it
-  (invariant 1). "live" shows only while the agent works. See [the Chat section](#recent-steps) for its body and
+  (invariant 1). "live" shows only while the agent works. See [the Chat section](#chat-section) for its body and
   [The reply draft](#the-reply-draft) for the box.
 - **Per place** only two things differ: the head's own controls and the reply box. Home's head carries Back, Open
   (per `open_workspace_on`), Sign off, Sign off & next and Later; the side panel's "Open in a tab"; the tab's "Open
@@ -267,9 +267,9 @@ the next, so the decision reads first as it does in one column. Activity and Spe
 - **Permissions** an agent waits on sit at the top of Needs you with Allow and Deny.
 - **Amber is Needs you's alone**: stale tasks and Your questions' unread chip are neutral.
 
-## the Chat section
+## Chat section
 
-The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 167 `a-chat-section-keeps-what-it-read`):
+The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-chat-section-keeps-what-it-read`):
 
 - **A steady height.** The steps sit in one scroll of a fixed height from the layout tier's row count (`stepsHeight`:
   50 px a row, 260 to 460, at least 300 on a phone), the same for a live turn, a saved one, an empty one and the first
@@ -289,13 +289,13 @@ The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 167 `a-
 - **Not beside its own chat.** In the side panel next to Paseo's view of the same agent, the card leaves Chat out and
   keeps its agent rows (`useChatBeside`, `client/composers.ts`: Paseo's focused composer is that agent's; the panel
   draws no reply box anyway). Another agent's Chat still shows.
-- **Every message in full.** the Chat section folds with `full` (`shared/turn.ts`): every row, and each message's whole
+- **Every message in full.** The Chat section folds with `full` (`shared/turn.ts`): every row, and each message's whole
   text up to `FULL_MESSAGE_CHARS` / `FULL_REPLY_CHARS`. A long message shows its first lines (`CLAMP`,
   `shared/turn-clamp.ts`) with Show more, which opens it in place. The peek stays bounded and clamped.
 
 ## The reply draft
 
-The reply box under the Chat section keeps a draft per agent (invariant 168 `a-reply-draft-is-kept`): what was typed and
+The reply box under the Chat section keeps a draft per agent (invariant 173 `a-reply-draft-is-kept`): what was typed and
 pasted survives a fold, leaving, a remount and a reload, and Send clears it.
 
 - **Words** are the agent's own composer draft wherever Paseo lets a plugin reach it: `useComposers({ agentId })`
@@ -554,7 +554,7 @@ button. A click still opens the chat.
 - **One fold, one component.** `shared/turn.ts` `foldTurn` turns timeline or transcript items into the chat's rows
   (your message, a run of steps folded like Chat Polish's merged row, the reply, tasks, notices, errors), bounded to
   `TURN_ROWS` rows; `fitTurn` cuts it further for narrow surfaces. `client/turn-view.tsx` `TurnView` draws only the
-  rows, so the peek and the workspace view's the Chat section share them; `useTurn` reads it (live when loaded, the saved
+  rows, so the peek and the workspace view's Chat section share them; `useTurn` reads it (live when loaded, the saved
   transcript through `follow.agent-turn` when not) and `turnSource` writes "Saved chat · last active 3h ago".
 - **Timeline already on screen.** `shared/peek.ts` `timelineOnScreen` is the one predicate: an agent marked by a
   surface (`useMarkTimelineOnScreen` in `client/on-screen.tsx`: Home's detail pane for its selected row, the

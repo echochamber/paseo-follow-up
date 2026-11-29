@@ -105,7 +105,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts` | [resources](docs/resources.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints | `client/panel.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `shared/workspace-layout.ts`, `client/large.tsx` | [client](docs/client.md#the-workspace-view) |
-| the Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#recent-steps), [client](docs/client.md#the-reply-draft) |
+| The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts` | [client](docs/client.md) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
@@ -445,7 +445,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 23. **A row that names a PR opens it in one click** (`a-row-that-names-a-pr-opens-it-in-one-click`). Every Needs-you
    item about one PR carries `pr` (`prLink` in `shared/presentation.ts`: Graphite when the PR ships through Graphite,
    else GitHub, the PR sheet's rule), and its row draws that link beside its action, never instead of it. Every "#N"
-   that a Needs-you row, a brief or Home's the Chat section name, and the workspace tracks, links that PR (`PrLinksProvider`,
+   that a Needs-you row, a brief or Home's Chat section name, and the workspace tracks, links that PR (`PrLinksProvider`,
    `client/rich-text.tsx`); a brief about a PR has Open PR; `inbox_list` gives agents each row's PR urls. Guarded by
    `tests/pr-open-link.test.ts` and `INVARIANTS`.
 24. **Public code carries no host identifiers** (`public-code-carries-no-host-identifiers`). The repository is public:
@@ -2129,7 +2129,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (at most 8, then a count), or each task an ambiguous prefix matches, so the next call is right. 2026-11-29 live audit:
    8 calls in an hour failed with "Obligation does not exist" because a context-compaction summary had shortened every
    task id to its first group and the agent kept using it. Guarded by `tests/task-id.test.ts`.
-167. **The Chat section keeps what it read** (`a-chat-section-keeps-what-it-read`). The Chat section's body has one steady
+172. **The Chat section keeps what it read** (`a-chat-section-keeps-what-it-read`). The Chat section's body has one steady
    height from the layout tier (`stepsHeight`), whatever it holds, and scrolls inside: it opens at the newest step and
    stays pinned there unless the developer scrolled up (then Latest takes them down). What it read is kept per agent
    for the app session (`useTurn`, `TURN_CACHE`), so a fold, an unfold, a remount (the agent card moving column when
@@ -2146,7 +2146,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    to nothing on every fold and the card remounted when it changed column. Guarded by `tests/chat-keeps.test.ts`
    (fails on 2.6's `useTurn`), `tests/turn-fold-full.test.ts` and `scripts/screenshots.mjs --only chat-section` (the
    steps' box the same height in every shot).
-168. **The reply draft is kept** (`a-reply-draft-is-kept`, `the-box-grows-with-the-words`). The reply box under Chat
+173. **The reply draft is kept** (`a-reply-draft-is-kept`, `the-box-grows-with-the-words`). The reply box under Chat
    keeps a draft per agent through a fold, leaving, a remount and a reload; Send clears it on both sides. Its
    words are the agent's own composer draft through Paseo's public `useComposers` (`prompt`, `setPrompt`; 0.16+), so the
    box and the chat show one text, both ways, without a reload; where Paseo can't give that composer they are kept on
