@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import ts from "typescript";
+import ts from "typescript-5";
 import { z } from "zod";
 import { Store } from "../server/store";
 import { PrActions } from "../server/pr-actions";

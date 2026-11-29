@@ -1627,7 +1627,7 @@ export default function contribute(server: PluginServerContext) {
       const role = !own || own.same ? await agentSettings.role("overseer").catch(() => null) : own;
       const provider = action.agent?.provider ?? role?.provider?.split("/")[0] ?? "claude";
       const model = action.agent?.model ?? (action.agent?.provider ? null : role?.model ?? null);
-      const mode = action.agent?.mode ?? (action.agent?.provider ? null : role?.mode ?? null) ?? (provider === "claude" ? "bypassPermissions" : null);
+      const mode = action.agent?.mode ?? (action.agent?.provider ? null : role?.mode) ?? (provider === "claude" ? "bypassPermissions" : null);
       const thinking = action.agent?.thinking ?? (action.agent?.provider ? null : role?.thinking ?? null);
       const selection = model ? `${provider}/${model}` : api ? await providerModel(api as unknown as OverseerPaseo, provider) : provider;
       return {
