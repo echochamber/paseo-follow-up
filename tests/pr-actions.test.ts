@@ -44,7 +44,7 @@ test("changed heads and failed downstack checks refuse submission", async () => 
     f.observe([{ ...f.top, snapshot: { ...f.top.snapshot!, head: "different-head" } }, f.bottom]);
     await assert.rejects(f.actions.confirm(plan.id, "downstack"), /revisions or stack membership changed/);
     f.observe([f.top, { ...f.bottom, snapshot: { ...f.bottom.snapshot!, failedChecks: ["Required tests"] } }]);
-    const blocked = await f.actions.prepare("workspace", f.top.key, "merge"); assert.ok(blocked.prs[0].blockers.includes("Required checks failed"));
+    const blocked = await f.actions.prepare("workspace", f.top.key, "merge"); assert.ok(blocked.prs[0].blockers.includes("Failed required checks"));
     await assert.rejects(f.actions.confirm(blocked.id, "downstack"), /readiness changed/); assert.deepEqual(f.merges, []);
   } finally { await f.close(); }
 });

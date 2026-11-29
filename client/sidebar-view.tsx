@@ -1,6 +1,6 @@
 import * as sdk from "@getpaseo/plugin/client";
 import type { PluginClientContext, PluginHostProps } from "@getpaseo/plugin/client";
-import { useCallback, useMemo, useSyncExternalStore, type ComponentType } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
 import { Platform, View } from "react-native";
 import { displayValues } from "./display";
 import { rowOpens } from "../shared/display";
@@ -8,7 +8,9 @@ import { Text } from "./text";
 import { UndoBar, useInbox, useSidebarViewMounted } from "./inbox";
 import { HomeList, OVERSEER_KEY, type OverseerRowState } from "./home-list";
 import { sidebarSelected } from "./theme";
-import { DisplayMenu, FilterField, FilterLine, LayoutNotice, useListFilter } from "./home-chrome";
+import { DisplayMenu, FilterField, FilterLine, LayoutNotice, StatusBadges, useListFilter } from "./home-chrome";
+import { arrangedCounts } from "../shared/home-arrange";
+import type { HomeGroupId } from "../shared/home";
 import { useArranged, useHomeModel, type HomeSources } from "./home-data";
 import { useRowMenu } from "./row-actions";
 import { RenameHost } from "./rename";
@@ -65,6 +67,9 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
     const model = filter.model;
     // Display's Pinned (Paseo's own pins), grouping and filters, the same arrangement as Home (shared/home-arrange.ts).
     const { arranged, view: display, facts } = useArranged(sources, model);
+    // The status badges: counts as the list shows them, and the one-group filter Home's strip sets.
+    const [status, setStatus] = useState<HomeGroupId | null>(null);
+    const counts = useMemo(() => arrangedCounts(model, arranged), [model, arranged]);
     const rank = useSyncExternalStore(sources.extras.subscribe, sources.extras.rank, sources.extras.rank);
     const agents = refs.useAgents({});
     const workspaces = refs.useWorkspaces({});
@@ -104,7 +109,7 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
     if (!sources.inbox.enabled()) return <View style={{ padding: 12 }}><Text style={{ color: c.foregroundMuted, fontSize: 12 }}>The Needs-you inbox is off. Turn it on in Follow-up's display settings.</Text></View>;
     return <View style={{ flex: 1 }}>
       <HomeList model={model} hits={filter.hits} theme={view.theme} dense touch={touch} selectedKey={selectedKey} onSelect={onSelect} menu={menu} overseer={overseer} stackOverseer
-        arranged={arranged} view={display} facts={facts}
+        arranged={arranged} view={display} facts={facts} filter={status}
         // Each open loads a chat and moves the main pane, so the keys move the focus and Enter opens.
         keys={{ mode: "focus", onOpen: onSelect }}
         // The open chat's row wears Paseo's own selected-item fill, so it reads like a selected native item.
@@ -116,6 +121,7 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
           <DisplayMenu theme={view.theme} mode={full.sort} onSort={sources.extras.setSidebarSort} view={display} onView={sources.extras.setView} projects={arranged.projects} labels={arranged.labels} rankedAt={full.rankedAt} touch={touch} rank={rank} onRerank={sources.extras.rankNow} /></View>
           <FilterLine theme={view.theme} view={display} onView={sources.extras.setView} touch={touch} />
           <LayoutNotice theme={view.theme} query={filter.layoutHint} dense={touch} />
+          <StatusBadges theme={view.theme} counts={counts} filter={status} onFilter={setStatus} touch={touch} />
         </View>}
         footer={filter.hits && !touch ? <Text style={{ color: c.foregroundMuted, fontSize: 11, paddingHorizontal: 8, paddingTop: 10, paddingBottom: 32 }}>Filtering this list · Esc clears</Text> : undefined} />
       <View style={{ position: "absolute", left: 8, right: 8, bottom: 8 }}><UndoBar store={sources.inbox} theme={view.theme} touch={touch} /></View>

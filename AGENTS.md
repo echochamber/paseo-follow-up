@@ -1894,7 +1894,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `setPinned` from the row menu or `pin_workspace`), never a second list: pinned rows leave their group for Pinned,
    newest first, and still count in it. A host whose workspaces carry no `pinnedAt` (Paseo before 0.17) draws no
    Pinned section and no pin items. A sidebar row is three lines at most: title and time, Follow-up's line on one
-   line cut with "…", then Paseo's meta line. Guarded by `tests/home-arrange.test.ts`.
+   line cut with "…", then Paseo's meta line. Its status badges (under the filter bar, above Pinned) are Home's strip's
+   one-group filter, never a second one, and count what that filter lists (`arrangedCounts`: Display's filters kept,
+   pinned rows in their group). 2026-11-29, the developer: "show a small row above the Pinned workspaces, below the
+   filter bar, of small badges for each status". Guarded by `tests/home-arrange.test.ts` and `tests/status-badges.test.ts`.
 
 147. **One place for what Follow-up tells agents; one turn-end decision** (`one-place-for-agent-text`,
    `one-turn-end-decision`). Every word Follow-up puts in an agent's context (the workspace instructions, the role
