@@ -370,8 +370,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `Row` as Home's groups (`client/home-list.tsx`), with the hit highlighted in place (title, "› agent", the ask line);
    a match in a field the row doesn't show replaces line 2 with "<Field> · excerpt", so a result is exactly as tall as
    its row. An archived hit is that Row, muted, with the Archive glyph and "Archived". The sidebar view's "Filter
-   workspaces" narrows its list in place with the same matcher (`filterHome` in `shared/search.ts`,
-   `sidebar-filter-uses-home-search`). Home's order is the Display setting `home_sort` and the sidebar view's is
+   workspaces" shows what Home's search shows for its query (`sidebar-filter-uses-home-search`): the same rows in the
+   same order, from one function (`homeSearchResults` in `shared/search.ts`, over the same documents), as one flat list
+   with no group headers, the best match on top, archived hits last, Display's Project and Labels filters not applied;
+   only Home's Ask row is left out. The arrows step through the results (the Overseer row first when the query is about
+   it) and Enter opens the active one; the active row wears the list's own selected style on desktop and none on touch,
+   while the open chat keeps the sidebar's fill. A line under the results says what a search covers ("Searching all
+   workspaces", "past your filters" when a Display filter is on; `searchFooter`). With the query empty the list is
+   grouped and sorted as before. 2026-11-29, the developer: the filter ranked inside each status
+   group, so the closest match sat at the bottom under a lower group. Home's order is the Display setting `home_sort` and the sidebar view's is
    `sidebar_sort` (2.6, seeded once from `home_sort`), each on every device; each surface's Sort writes only its own,
    and `set_display` covers both (`home_sort` alone sets both). The sidebar's order is the shared model re-sorted
    (`resortHome`), never a second build (invariant 141). Guarded by `tests/search-row.test.ts`, `tests/home-beta2.test.ts` and
@@ -478,7 +485,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Home's list, so it shows Home's Overseer row whenever Home would, from the same state (`listOverseerRow` over
    `overseerRowState`, `shared/overseer.ts`), stacked like its other rows (`HomeList` `stackOverseer`). Selecting it
    opens the Overseer's chat, or Home's Overseer pane for Start and a failed restart (`overseerRowTarget`). A list
-   filter keeps it only when the query is about it (`overseerMatches`) and marks the match. When the host has pins it
+   filter keeps it only when the query is about it (`overseerMatches`), marks the match and draws it first above the
+   results (`overseerInResults`). When the host has pins it
    is the first row of Pinned, above the pinned workspaces; without any it stays on top. Guarded by
    `tests/sidebar-overseer.test.ts` and `tests/home-arrange.test.ts`.
 27. **One keyboard walk for every list** (`one-keyboard-walk-for-every-list`). Home and the sidebar view walk their rows
@@ -495,8 +503,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 28. **One ranking for every workspace search** (`one-ranking-for-every-workspace-search`). Home's search and the
    sidebar view's filter order matches by one rank (`byRank` over `SearchHit.rank`, `shared/search.ts`): a title match
    first (a whole word or word start above a match inside a word), then linked items, branch and PR, then the rest of
-   the row. Search breaks a tie by score; the filter keeps its groups and, inside each, the list's own order for a
-   tie, so the keyboard walk follows the ranked rows it draws. The Overseer row keeps its own filter rule
+   the row. Ties break by score. The sidebar view's filter draws Home's search results
+   (invariant 15), so it ranks nothing of its own. The Overseer row keeps its own filter rule
    (`overseerMatches`). No surface ranks workspace matches its own way. One matcher everywhere (`tokenMatch`): the
    workspace panel's section search (Pull requests, Activity; `client/section-search.tsx`) filters with it
    through `filterItems`, and item lists keep their own order, since a section list is a filter, not a ranking.
