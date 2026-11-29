@@ -1,5 +1,6 @@
 // The question dialog and its answer form. The layout of options with a recommendation, the
 import { LinkWorkspaceProvider } from "./open-link";
+import { useKept } from "./kept";
 // "what the agent does meanwhile" line and Copy are adapted from Progress
 // (@stevecastaneda/paseo-progress, MIT, © 2026 Steve Castaneda); see THIRD_PARTY_NOTICES.md.
 import { allQuestions, answerTextOf } from "../shared/outside-run";
@@ -167,8 +168,8 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   // this card reads the overlaid question (answering-is-optimistic), so it can't tell an in-flight answer from a landed one.
   const pending = usePendingAnswer(w.id, q.id);
   const unsent = open && pending?.error ? pending : undefined;
-  const [choice, setChoice] = useState<string | null>(unsent?.choice ?? q.answer?.choice ?? null);
-  const [words, setWords] = useState(unsent?.words ?? q.answer?.words ?? "");
+  const [choice, setChoice] = useKept<string | null>(`answer:${w.id}:${q.id}:choice`, unsent?.choice ?? q.answer?.choice ?? null);
+  const [words, setWords] = useKept(`answer:${w.id}:${q.id}:words`, unsent?.words ?? q.answer?.words ?? "");
   const [noteOpen, setNoteOpen] = useState(false);
   // The pill's scrolling body: track whether more sits below the fold, so it can say so.
   const [scroll, setScroll] = useState({ content: 0, view: 0, offset: 0 });

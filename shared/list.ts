@@ -148,3 +148,30 @@ export function withReadStamps<E extends ListEntry>(entry: E, stamps: ReadStamps
     return { ...p, snapshot: { ...s, ...(st[0] ? { observedAt: st[0] } : {}), ...(s.deployment && st[1] !== undefined ? { deployment: { ...s.deployment, observedAt: st[1] } } : {}) } };
   }) } as E;
 }
+
+/**
+ * The workspace view's first frame (the-view-draws-before-its-read): a full-shaped workspace from the list copy the
+ * client already holds, so the view draws at once while `follow.get` reads the detail. Every dropped field gets the
+ * value that draws nothing (no note, no message text, no inventory), never a value that says something false: a section
+ * that shows a detail field (a task's note, the next message's text, a sheet) reads `partial` and draws a skeleton
+ * row for it until the read lands (client/workspace-data.ts). Pure; no copy of a field the list keeps.
+ */
+export function provisionalWorkspace(entry: ListWorkspace): Workspace {
+  return {
+    ...entry,
+    inventory: null, excludedStacks: [], nextMessage: undefined,
+    prs: entry.prs.map(p => {
+      const s = p.snapshot;
+      if (!s) return { ...p, snapshot: null };
+      const { deployment, ...rest } = s;
+      return { ...p, snapshot: {
+        head: "", draft: false, graphiteMergeStatus: null, conflict: false, reviewDecision: "", mergeWhenReady: "unknown" as const, threads: [], failedChecks: [], checksPending: false,
+        ...rest, base: "", trunk: "", headBranch: "", observedAt: s.observedAt ?? "",
+        ...(deployment !== undefined ? { deployment: deployment && { ...deployment, commits: [], evidence: "", observedAt: deployment.observedAt ?? "" } } : {}),
+      } };
+    }),
+    obligations: entry.obligations.map(o => ({ ...o, evidence: o.evidence ?? "" })),
+    batches: entry.batches.map(b => ({ ...b, contextPath: null, recoveryHandoffs: [], acknowledgmentError: null })),
+    questions: entry.questions.map(q => ({ ...q, background: q.background ?? null, links: q.links ?? [] })),
+  } satisfies Workspace;
+}
