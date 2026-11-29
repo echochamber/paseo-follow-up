@@ -156,7 +156,7 @@ import { PLUGIN_NAME, releaseNotesViewSchema, type ReleaseNote, type ReleaseNote
 import { BRIEF_KIND, BRIEF_VERSION, prState, prStates, validateNeedsYou, type NeedsYouRecord } from "./shared/brief";
 import { foldedAsk } from "./shared/needs-block";
 import { ARCHIVED_NEEDS_YOU_NOTE, paseoShowsLive } from "./shared/reopen";
-import { ImageStore } from "./server/image-store";
+import { ImageStore, readAttachmentImage } from "./server/image-store";
 import type { ImageRef, ImageUpload } from "./shared/images";
 import { imageSupport, trustHarnessImageProviders } from "./server/image-support";
 
@@ -1291,6 +1291,8 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.overseerStartRpc, async (_input, { paseo }) => { await requireReady(); seen(paseo); await overseer!.start(paseo as unknown as OverseerPaseo); return overseerStatus(); });
   // The Overseer's ask goes straight to it (Overseer.ask, not the queue): its images are sent from memory, never stored.
   handle(rpc.overseerAskRpc, async ({ text, images }, { paseo }) => { await requireReady(); seen(paseo); await overseer!.ask(paseo as unknown as OverseerPaseo, text, images?.map(i => ({ data: i.data, mimeType: i.mimeType }))); return overseerStatus(); });
+  // An attached image's thumbnail in agent text: a Paseo attachment path only, read-only (readAttachmentImage).
+  handle(rpc.attachmentImageRpc, async ({ src }) => readAttachmentImage(src));
   handle(rpc.imageSupportRpc, async ({ target }) => {
     await requireReady();
     const agentOf = (id: string | null | undefined) => id ? gateway.directory.cached(id) ?? null : null;

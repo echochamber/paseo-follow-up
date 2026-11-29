@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useKept } from "./kept";
 import { useOpenLink } from "./open-link";
 import { View } from "react-native";
 import { Pressable, Text } from "./text";
@@ -68,9 +69,11 @@ export function SpecSheet({ workspace: w, open, theme, compact, onClose }: { wor
   const openUrl = useOpenLink();
   const toast = useToast(); const cache = useQueryClient();
   const save = useRpc(workspaceSpecRpc);
-  const [url, setUrl] = useState(w.spec?.url ?? "");
-  const [title, setTitle] = useState(w.spec?.title ?? "");
-  useEffect(() => { if (open) { setUrl(w.spec?.url ?? ""); setTitle(w.spec?.title ?? ""); } }, [open]);
+  // What's typed survives a view rebuild (open-work-survives-a-view-rebuild); opening the sheet again starts from the saved spec.
+  const [url, setUrl] = useKept(`spec:${w.id}:url`, w.spec?.url ?? "");
+  const [title, setTitle] = useKept(`spec:${w.id}:title`, w.spec?.title ?? "");
+  const wasOpen = useRef(open);
+  useEffect(() => { if (open && !wasOpen.current) { setUrl(w.spec?.url ?? ""); setTitle(w.spec?.title ?? ""); } wasOpen.current = open; }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   // Quick action: the sheet closes at once and a toast reports the outcome (Retry on failure).
   const act = (input: { action: "set"; url: string; title?: string | null } | { action: "remove" } | { action: "reset" }) => {
     onClose();

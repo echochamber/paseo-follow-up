@@ -1,4 +1,5 @@
 import { FloatingSurface } from "./floating-surface";
+import { useKept } from "./kept";
 // More context, the one component and the one request path for every surface that answers a question
 // (more-context-is-the-same-on-every-surface, docs/needs-you.md#more-context): Catch up's card (its move bar opens
 // MorePanel), and QuestionBody everywhere else: the panel's Needs you card, Home's detail pane, the question dialog, the
@@ -162,8 +163,9 @@ export function MorePanel({ theme, compact, onClose, onAsk, footnote = CATCH_UP_
   target: ImageTarget | null }) {
   const c = theme.colors; const t = text(c, compact);
   const img = useImageAttachments({ target });
-  const [words, setWords] = useState<string>(CONTEXT_ASKS[0].text);
-  const [picked, setPicked] = useState<string>(CONTEXT_ASKS[0].id);
+  const where = target ? JSON.stringify(target) : "none";
+  const [words, setWords] = useKept<string>(`more:${where}:words`, CONTEXT_ASKS[0].text);
+  const [picked, setPicked] = useKept<string>(`more:${where}:picked`, CONTEXT_ASKS[0].id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // What happens while the agent answers sits behind the ? beside the title (client/hint.tsx), not under the field.

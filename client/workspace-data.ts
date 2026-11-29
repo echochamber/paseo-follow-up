@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRpc } from "@getpaseo/plugin/client";
 import { getRpc } from "../shared/contracts";
@@ -10,11 +10,20 @@ import { workspaceKey } from "./keys";
 import type { Workspace } from "../shared/model";
 import { pendingAnswers, pendingKey, settlePendingAnswers, subscribePendingAnswers } from "./pending-answers";
 import { settledAnswers, withPendingAnswers } from "../shared/optimistic-answers";
-import { newerReadStamps, splitReadStamps } from "../shared/list";
+import { isArchivedEntry, newerReadStamps, provisionalWorkspace, splitReadStamps, type ListWorkspace } from "../shared/list";
 import { onReviewerConfig, reviewerConfig } from "../shared/reviewers";
 import { noReviewReposVersion, onNoReviewRepos } from "../shared/pr-workflow";
 
 const none = () => () => {};
+/** How long a workspace's last full read stays after its view closes, so reopening it in the app session draws at once. */
+export const DETAIL_KEEP_MS = 30 * 60_000;
+
+/**
+ * True while the workspace view draws the list copy (the-view-draws-before-its-read): a section that shows a detail
+ * field the list leaves out draws a skeleton row in its place, shaped like it, and fills in place when the read lands.
+ */
+export const DetailPending = createContext(false);
+export const useDetailPending = () => useContext(DetailPending);
 
 /**
  * One workspace in full for the panel, the larger view, the pill's popover and Home's open row (1.4.0; full since
@@ -42,7 +51,9 @@ export function useWorkspace(live: LiveStore | undefined, workspaceId: string, o
   // The list copy only says when to read again: a change listed after this read (updatedAt) re-reads once.
   const listed = useSyncExternalStore(live?.subscribe ?? none, () => enabled ? live?.get(workspaceId) ?? null : null, () => null);
   const listedAt = listed?.updatedAt ?? null;
-  const query = useQuery({ queryKey: workspaceKey(workspaceId), queryFn: () => readWorkspace(read, workspaceId), enabled, staleTime: 15_000, refetchOnWindowFocus: false });
+  // The last full read stays for the app session's reopen (DETAIL_KEEP_MS): opening the workspace again draws it at
+  // once and reads in the background (stale-while-revalidate), never a poll.
+  const query = useQuery({ queryKey: workspaceKey(workspaceId), queryFn: () => readWorkspace(read, workspaceId), enabled, staleTime: 15_000, gcTime: DETAIL_KEEP_MS, refetchOnWindowFocus: false });
   const readAt = query.data?.workspace?.updatedAt ?? null;
   const { refetch, isFetching } = query;
   useEffect(() => {
@@ -67,12 +78,18 @@ export function useWorkspace(live: LiveStore | undefined, workspaceId: string, o
     drawn.current = { base, reviewers, noReview, out };
     return out;
   }, [base, reviewers, noReview]);
+  // the-view-draws-before-its-read: until the first full read answers, the view draws the list copy in full shape.
+  const firstFrame = useMemo(() => !base && listed && !isArchivedEntry(listed) ? provisionalWorkspace(listed as ListWorkspace) : null, [base, listed]);
   return {
     workspace,
+    /** What the workspace view draws: the full read, else the list copy shaped as one (`partial` says which). */
+    shown: workspace ?? firstFrame,
+    /** `shown` is the list copy: detail (task notes, the next message, sheets) waits for the read. */
+    partial: !workspace && !!firstFrame,
     /** Why there is no workspace to show: the read failed or found none (null while reading, or when disabled). */
     failure: detailFailure({ enabled, workspace, error: query.error, reply: query.data }),
-    /** Nothing to show yet: the read hasn't answered. */
-    pending: !workspace && query.isPending && enabled,
+    /** Nothing to show yet: the read hasn't answered and the list has no copy. */
+    pending: !workspace && !firstFrame && query.isPending && enabled,
     error: query.error,
     loadError: query.data?.error ?? null,
     refetching: query.isRefetching,
