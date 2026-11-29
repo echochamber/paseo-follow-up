@@ -213,3 +213,23 @@ test("a clamped or inert line, a failed read, a remote image and another path ar
   assert.equal(rpcCalls.length, 0, "and never read through the host");
   assert.ok(remote.r.root.findAll(n => n.props.accessibilityRole === "link" && n.props.accessibilityLabel === "Open image: the new logo").length, "its chip opens it in the browser");
 });
+
+test("a clamped message with an image shows it whole, with no '…' or Show more that only stands for the image", async () => {
+  const { overflows } = await import("../shared/turn-clamp");
+  const short = `Here it is.\n\n![Image](file:///tmp/paseo-attachments-xY12zq/${"9".repeat(64)}.png)`;
+  assert.equal(overflows(short, 4), false, "the path never counts as lines (Show more stays away)");
+  rpc.reply = () => ({ mimeType: "image/png", data: PNG.toString("base64") });
+  const { r, text } = await render(short, { markdown: colors, numberOfLines: 4 });
+  assert.equal(images(r).length, 1, "the thumbnail is drawn");
+  assert.ok(!text.includes("…"), `no cut mark: ${text}`);
+});
+
+test("an inert chip says why it shows no picture; a remote chip says it opens the browser", async () => {
+  rpc.reply = () => { throw new Error("gone"); };
+  const gone = await render(`Cleared: ![Image](file:///tmp/paseo-attachments-xY12zq/${"8".repeat(64)}.png)`, { markdown: colors });
+  assert.ok(gone.r.root.findAll(n => typeof n.props.accessibilityLabel === "string" && /This image is no longer on this machine/.test(n.props.accessibilityLabel as string)).length, "the attachment's reason");
+  const other = await render("See ![Image](/home/user/shot.png)", {});
+  assert.ok(other.r.root.findAll(n => typeof n.props.accessibilityLabel === "string" && /Can't show this image here/.test(n.props.accessibilityLabel as string)).length, "another path's reason");
+  const remote = await render("Logo: ![the new logo](https://example.com/logo.png)", { markdown: colors });
+  assert.ok(remote.r.root.findAll(n => n.props.accessibilityHint === "Opens in your browser").length);
+});

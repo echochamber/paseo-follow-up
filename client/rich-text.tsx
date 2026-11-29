@@ -96,8 +96,6 @@ export function RichText({ children, style, linkColor, numberOfLines, selectable
 
 /** Below this many lines (and in `plain`) an image is a chip, so a clamped line never grows a thumbnail's height. */
 const THUMB_LINES = 4;
-/** A thumbnail's height in estimated lines (CHARS_PER_LINE's budget): 96 px at the body's ~19 px line. */
-const THUMB_COST = 5;
 
 /** The text split around its images: plain strings and `{ alt, src }`, in order. */
 function imageParts(text: string): (string | { alt: string; src: string })[] {
@@ -177,8 +175,11 @@ function MarkdownText({ source, numberOfLines, ...p }: { source: string; numberO
 
 const lines = (t: string) => t.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / CHARS_PER_LINE)), 0);
 const spanText = (spans: MdSpan[]) => spans.map(s => s.text).join("");
-/** Lines a span list takes: its words, plus a thumbnail's height per image when thumbnails are drawn. */
-const spanLines = (spans: MdSpan[], thumbs?: boolean) => lines(spanText(spans.filter(s => !(thumbs && s.image)))) + (thumbs ? spans.filter(s => s.image).length * THUMB_COST : 0);
+/**
+ * Lines a span list takes: its words. A thumbnail is drawn outside the budget, never cut, so a clamped message shows
+ * its image whole and never a "…" that only stands for the image (shared/turn-clamp.ts overflows counts the same).
+ */
+const spanLines = (spans: MdSpan[], thumbs?: boolean) => { const words = spans.filter(s => !(thumbs && s.image)); return words.some(s => s.text.trim()) || !thumbs ? lines(spanText(words)) : 0; };
 
 /**
  * Blocks until `budget` lines are spent (estimated, CHARS_PER_LINE); a block that would pass it is cut to what's left

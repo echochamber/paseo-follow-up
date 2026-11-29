@@ -5321,6 +5321,15 @@ async function chatImageShots({ shoot }) {
       await ready("chat-images-panel")(page);
     });
     await shoot(`chat-images-phone-${theme}`, PHONE, theme, async page => { await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, spec.title)).click(); await ready("chat-images-phone")(page); });
+    // The reply's chips, scrolled into view: the remote image's link and the cleared attachment's inert chip.
+    for (const [name, vp] of [["chips-panel", { ...DESKTOP, height: 1000 }], ["chips-phone", PHONE]]) {
+      await shoot(`chat-images-${name}-${theme}`, vp, theme, async page => {
+        await openHome(page); if (vp === PHONE) await page.setViewportSize(PHONE); await (await homeRow(page, spec.title)).click(); await ready(`chat-images-${name}`)(page);
+        const chip = page.locator('[aria-label*="no longer on this machine"]').filter({ visible: true }).last();
+        await chip.waitFor({ timeout: 30_000 }); await chip.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(500);
+        if (!(await page.getByRole("link", { name: "Open image: the checkout spacing spec" }).filter({ visible: true }).count())) throw new Error(`chat-images-${name}: the remote chip isn't a link`);
+      });
+    }
     await shoot(`chat-images-viewer-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => {
       await openHome(page); await (await homeRow(page, spec.title)).click();
       const thumb = await ready("chat-images-viewer")(page); await thumb.click();

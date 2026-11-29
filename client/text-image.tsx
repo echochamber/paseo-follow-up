@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Image, Platform, View, type StyleProp, type TextStyle } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
-import { withAlpha, type Colors } from "./theme";
+import { isLight, withAlpha, type Colors } from "./theme";
 import { ImageViewer, refocus, useImageViewer, type ViewedImage } from "./image-viewer";
 import { attachmentImageRpc } from "../shared/contracts";
 import { attachmentImagePath } from "../shared/images";
@@ -38,7 +39,7 @@ export function imageSource(src: string): ImageSource {
 export function chipLabel(alt: string): string {
   const a = alt.replace(/\s+/g, " ").trim();
   if (!a || /^image$/i.test(a)) return "Image";
-  return a.length > 60 ? `${a.slice(0, 59)}…` : a;
+  return a.length > 40 ? `${a.slice(0, 39)}…` : a;
 }
 
 // Attachment reads, by source, so a re-render (the Chat section re-reads its turn) never asks twice. Bounded by size:
@@ -64,18 +65,33 @@ const THUMB_H = 96; const THUMB_MIN_W = 56; const THUMB_MAX_W = 220;
 
 const neutral = "rgba(127,127,127,0.16)";
 
-/** The quiet chip: inline, in the text's own size, muted. A remote image's chip is a link that opens it. */
+/** Why an inert chip shows no picture, on hover (web) and for screen readers. */
+export function chipReason(source: ImageSource): string {
+  return source.kind === "attachment" ? "This image is no longer on this machine." : "Can't show this image here.";
+}
+
+/**
+ * The quiet chip: inline, in the text's own size, an image glyph before its words. A remote image's chip is a link that
+ * opens it in the browser (a link glyph after its words, the link colour, no fill); any other chip is inert and muted,
+ * and says why on hover.
+ */
 export function ImageChip({ alt, src, colors: c, linkColor, open, style }: { alt: string; src: string; colors?: Colors; linkColor?: string; open?: (url: string) => void; style?: StyleProp<TextStyle> }) {
   const label = chipLabel(alt);
   const source = imageSource(src);
-  const look: TextStyle = { color: c ? c.foregroundMuted : undefined, backgroundColor: c ? withAlpha(c.foregroundMuted, 0.14) : neutral, borderRadius: 4, ...(Platform.OS === "web" ? { paddingHorizontal: 5, whiteSpace: "nowrap" } as object : null) };
-  if (source.kind === "remote" && open) {
+  const remote = source.kind === "remote" && !!open;
+  const ink = remote ? (linkColor ?? c?.foreground) : c?.foregroundMuted;
+  const glyph = (name: string) => <Icon name={name} size={12} color={ink ?? "#888888"} />;
+  // Light themes: an 8% tint keeps the muted words at AA (a 14% one measured 4.0:1); dark keeps 14%.
+  const fill = remote ? null : { backgroundColor: c ? withAlpha(c.foregroundMuted, isLight(c) ? 0.08 : 0.14) : neutral, borderRadius: 4, ...(Platform.OS === "web" ? { paddingHorizontal: 5 } : null) };
+  const look: StyleProp<TextStyle> = [style, fill, ink ? { color: ink } : null];
+  if (remote) {
     return <Text accessibilityRole="link" accessibilityLabel={`Open image: ${label}`} accessibilityHint="Opens in your browser"
-      {...(Platform.OS === "web" ? { href: source.src, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } } : {})}
-      onPress={(e: { preventDefault?: () => void; stopPropagation?: () => void }) => { e?.preventDefault?.(); e?.stopPropagation?.(); open(source.src); }}
-      style={[style, look, { textDecorationLine: "underline" }, linkColor ? { color: linkColor } : null]}>{label}</Text>;
+      {...(Platform.OS === "web" ? { href: source.src, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" }, title: "Open the image in your browser" } : {})}
+      onPress={(e: { preventDefault?: () => void; stopPropagation?: () => void }) => { e?.preventDefault?.(); e?.stopPropagation?.(); open!(source.src); }}
+      style={look}>{glyph("Image")}{` ${label} `}{glyph("ExternalLink")}</Text>;
   }
-  return <Text accessibilityLabel={label === "Image" ? "An image" : `An image: ${label}`} style={[style, look]}>{label}</Text>;
+  const reason = chipReason(source);
+  return <Text accessibilityLabel={`${label === "Image" ? "Image" : `Image: ${label}`}. ${reason}`} {...(Platform.OS === "web" ? { title: reason } : {})} style={look}>{glyph("Image")}{` ${label}`}</Text>;
 }
 
 /**
@@ -103,7 +119,8 @@ export function TextImage({ alt, src, colors, linkColor, open, style }: { alt: s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source.kind, source.src]);
   const label = chipLabel(alt);
-  if (shown === null) return <Text style={style}><ImageChip alt={alt} src={src} colors={colors} linkColor={linkColor} open={open} style={style} /></Text>;
+  // On its own line a chip gets the tap height a phone needs (44 pt, DESIGN.md: chips get hit slop); inline it can't.
+  if (shown === null) return <View style={{ alignSelf: "flex-start", minHeight: 24, justifyContent: "center" }} hitSlop={{ top: 10, bottom: 10 }}><Text style={style}><ImageChip alt={alt} src={src} colors={colors} linkColor={linkColor} open={open} style={style} /></Text></View>;
   const c = colors;
   const width = aspect ? Math.round(Math.min(THUMB_MAX_W, Math.max(THUMB_MIN_W, THUMB_H * aspect))) : Math.round(THUMB_H * 4 / 3);
   const frame = { width, height: THUMB_H, borderRadius: 6, borderWidth: 1, borderColor: c ? withAlpha(c.border, 0.9) : neutral, backgroundColor: c ? withAlpha(c.foregroundMuted, 0.08) : neutral, overflow: "hidden" as const };

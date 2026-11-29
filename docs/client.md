@@ -506,11 +506,16 @@ made, as `![Image](<path>)` to a content-hashed file in its private temp folder.
   `paseo-attachments` or `paseo-attachments-<x>` folder, or its `user-<uid>/` folder, of the host's temp dir; then a
   regular file, an image by its bytes that matches its extension, at most 5 MB), or a `data:image/...` URI. While it reads, the frame
   holds the thumbnail's place. Reads are cached per source in the client (24 MB at most).
-- **A quiet "Image" chip** (inline, muted; the alt text when it says more) otherwise: a clamped or inert line, a read
-  the host refused (Paseo clears its temp folder when it restarts), bytes that don't draw, another local path.
-- **A remote http(s) image** is a chip that opens it in the browser, never loaded in place: loading it on render would
-  tell whatever host the text names (an agent quoting a PR, an issue or a thread) that the developer looked, and when,
-  with no click from them.
+- **A quiet "Image" chip** (inline, muted, an image glyph before its words; the alt text, up to 40 characters, when it
+  says more) otherwise: a clamped or inert line, a read the host refused (Paseo clears its temp folder when it
+  restarts), bytes that don't draw, another local path. It says why on hover and to screen readers ("This image is no
+  longer on this machine." for an attachment, else "Can't show this image here.").
+- **A remote http(s) image** is a chip that opens it in the browser (the link colour, an external-link glyph after its
+  words, no fill), never loaded in place: loading it on render would tell whatever host the text names (an agent
+  quoting a PR, an issue or a thread) that the developer looked, and when, with no click from them. On its own line a
+  chip gets a phone's tap height.
+- A thumbnail is drawn outside a clamp's line budget, whole, and the clamp's estimate (`overflows`,
+  `shared/turn-clamp.ts`) reads an image as its alt words, so a short message with an image has no "…" or Show more.
 
 The words around an image stay as written. A one-line string RichText doesn't draw (a title, a label) reads an image as
 its alt words (`imagesAsWords`).
