@@ -374,7 +374,7 @@ about a card (`cardKey`), a free question has `cardKey: null`. Design: `DESIGN.m
 - **Asked in chat** (`via: "chat"`, `note_question`, `follow.note-question`; reverses Q172 B=a, 2026-11-28): a question
   the developer types in a tracked agent's chat lands here too, recorded by the agent itself, the way it calls
   `needs_you`: not a classifier. Before it answers, it calls `note_question {question}` with the developer's own words (filler
-  dropped, never paraphrased), one call per message; not for commands, rhetorical questions, status pings or a message
+  dropped, never paraphrased; a leading "Also," or similar the agent keeps is dropped on save, `plainQuestion`), one call per message; not for commands, rhetorical questions, status pings or a message
   with a `ctx-` id. The tool text says when, plus one line in the workspace text (`workspaceParagraphs`, main and
   contributor, every provider), ≈194 tokens a session (tool 151, line 43; `tests/tool-budget.test.ts`). Main agents
   and contributors list it; untracked roots and recovery sessions have no board and don't. The row is delivered at
@@ -403,8 +403,8 @@ about a card (`cardKey`), a free question has `cardKey: null`. Design: `DESIGN.m
 - **The answer, reliably** (`your-question-always-gets-its-answer`): `context_reply {requestId, text}` first (≤4000
   chars, a corrected reply wins). Else **turn-end capture**: the first turn end after delivery takes the agent's final
   message after the question's own message in that turn (`capturedAnswer`): its last assistant message, joined with
-  the messages right before it when no work came between (Codex sends one reply as several), each without the
-  `---` line Paseo puts between Codex messages (`finalMessage`), from the items the worker already
+  the Codex pieces right before it (Codex sends one reply as several messages, each after the first led by a `---`
+  line Paseo adds), each without that line (`finalMessage`); a chat question's capture does the same, from the items the worker already
   read for the turn end (`a-turn-s-timeline-is-read-once`; `agent.turn_ended` on every provider, no hook), and marks it
   "from its chat". With no items (the turn couldn't be read) it is "answered in its chat" with Open chat. A send that
   fails for good fails the question (Ask again); Withdraw while asking settles it as withdrawn and drops a message

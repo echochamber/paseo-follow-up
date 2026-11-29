@@ -69,15 +69,16 @@ const CODEX_MESSAGE_BOUNDARY = "\n\n---\n\n";
 type Said = { type?: unknown; text?: unknown };
 const said = (i: Said): i is { type: "assistant_message"; text: string } => i?.type === "assistant_message" && typeof i.text === "string" && !!i.text.trim();
 /**
- * The agent's final message: its last message and the pieces right before it with no work between (Codex sends a
- * reply as several messages), joined, each without Paseo's boundary. Earlier messages, before the turn's last tool
- * call, are progress, not the answer.
+ * The agent's final message: its last message, joined with the Codex pieces right before it (Codex sends one reply as
+ * several messages, each after the first led by Paseo's boundary, with no work between), each without that boundary.
+ * Messages before the turn's last tool call are progress, not the answer; other providers' last message stands alone.
  */
 export function finalMessage(items: readonly Said[]): string {
   const end = items.findLastIndex(said);
   if (end < 0) return "";
   let start = end;
-  while (start > 0 && items[start - 1]?.type === "assistant_message") start--;
+  // A piece that starts with the boundary continues the message before it; without one it is a message of its own.
+  while (start > 0 && items[start - 1]?.type === "assistant_message" && String(items[start]?.text ?? "").startsWith(CODEX_MESSAGE_BOUNDARY)) start--;
   return items.slice(start, end + 1).filter(said)
     .map(i => (i.text.startsWith(CODEX_MESSAGE_BOUNDARY) ? i.text.slice(CODEX_MESSAGE_BOUNDARY.length) : i.text).trim())
     .join("\n\n");
@@ -90,8 +91,8 @@ const developerSaid = (i: { type?: unknown; text?: unknown }) => i?.type === "us
 /**
  * Turn-end capture for a question the developer typed in the agent's chat (`via: "chat"`): no id to find, so the
  * anchor is the developer's message before the agent's note_question call (the message it recorded), or the turn's
- * last developer message when the call isn't in the items. The answer is the agent's last message after it, as for
- * every question; Follow-up's own messages and hook bookkeeping never anchor or answer.
+ * last developer message when the call isn't in the items. The answer is the agent's final message after it (`finalMessage`), as
+ * for every question; Follow-up's own messages and hook bookkeeping never anchor or answer.
  */
 export function capturedChatAnswer(items: readonly unknown[] | null): string | null {
   if (!items) return null;
@@ -99,12 +100,23 @@ export function capturedChatAnswer(items: readonly unknown[] | null): string | n
   const call = work.findLastIndex(i => i?.type === "tool_call" && typeof i.name === "string" && NOTE_TOOL.test(i.name));
   const at = (call >= 0 ? work.slice(0, call) : work).findLastIndex(developerSaid);
   if (at < 0) return null;
-  const reply = work.slice(at + 1).findLast(i => i?.type === "assistant_message" && typeof i.text === "string" && i.text.trim());
-  const text = typeof reply?.text === "string" ? plainAnswer(reply.text).slice(0, CONTEXT_ANSWER_MAX) : "";
+  const text = plainAnswer(finalMessage(work.slice(at + 1))).slice(0, CONTEXT_ANSWER_MAX);
   return text || null;
 }
 /** The developer wrote in this chat (their own message or one the Overseer forwarded): an answer there was read. */
 export const developerWrote = (items: readonly unknown[] | null) => !!items && (workItems(items) as { type?: unknown; text?: unknown }[]).some(developerSaid);
+
+/**
+ * A chat question as the card shows it: the developer's words without a leading "Also," or similar that only tied it
+ * to the chat around it (an agent may keep it; note_question asks it not to). Only a word followed by a comma or a
+ * colon, or "also"/"and" right before a question word, so the question itself never loses a word.
+ */
+const LEAD_FILLER = /^(?:(?:and also|also|and|oh|so|plus|btw|by the way|one more thing|one more question|quick question)\s*[,:]\s*|(?:and also|also|and)\s+(?=(?:why|what|how|when|where|who|which|whose|is|are|was|were|do|does|did|can|could|should|would|will|has|have)\b))/i;
+export function plainQuestion(text: string): string {
+  const t = text.trim();
+  const rest = t.replace(LEAD_FILLER, "");
+  return rest && rest !== t ? rest[0].toUpperCase() + rest.slice(1) : t;
+}
 
 /**
  * What note_question's reply tells the agent (said where it acts, not in every session's tool list): hand in just the

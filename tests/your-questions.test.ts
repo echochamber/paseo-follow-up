@@ -82,17 +82,17 @@ const CODEX_BOUNDARY = "\n\n---\n\n";
 test("capturedAnswer keeps a Codex reply's whole final message, without Paseo's boundary rules", () => {
   const items = [
     ...turn("ctx-1",
-      { type: "assistant_message", text: "I'll check the retry settings first." },
+      { type: "assistant_message", text: "I'll check the upload limits first." },
       { type: "tool_call", text: "" },
-      { type: "assistant_message", text: `${CODEX_BOUNDARY}The retry delay is 30 seconds because the billing partner's rate limit resets every 30 seconds.` },
-      { type: "assistant_message", text: `${CODEX_BOUNDARY}It lives in config/retry.ts, so changing it is one line.` }),
+      { type: "assistant_message", text: `${CODEX_BOUNDARY}Uploads stop at 64 MB because the storage tier caps single parts there.` },
+      { type: "assistant_message", text: `${CODEX_BOUNDARY}The cap lives in src/limits.ts, so raising it is one line.` }),
     { type: "plugin", text: "" },
   ];
-  assert.equal(capturedAnswer(items, "ctx-1"), "The retry delay is 30 seconds because the billing partner's rate limit resets every 30 seconds.\n\nIt lives in config/retry.ts, so changing it is one line.");
+  assert.equal(capturedAnswer(items, "ctx-1"), "Uploads stop at 64 MB because the storage tier caps single parts there.\n\nThe cap lives in src/limits.ts, so raising it is one line.");
   // One piece after the work: just its text. The opening line before the tool call is progress, not the answer.
-  assert.equal(capturedAnswer(turn("ctx-1", { type: "assistant_message", text: "Looking." }, { type: "tool_call", text: "" }, { type: "assistant_message", text: `${CODEX_BOUNDARY}Yes, on every retry.` }), "ctx-1"), "Yes, on every retry.");
+  assert.equal(capturedAnswer(turn("ctx-1", { type: "assistant_message", text: "Looking." }, { type: "tool_call", text: "" }, { type: "assistant_message", text: `${CODEX_BOUNDARY}Yes, on every upload.` }), "ctx-1"), "Yes, on every upload.");
   // A rule the agent wrote itself, inside its message, stays.
-  assert.equal(capturedAnswer(turn("ctx-1", { type: "assistant_message", text: "Short answer: no.\n\n---\n\nLonger: the job never retries." }), "ctx-1"), "Short answer: no.\n\n---\n\nLonger: the job never retries.");
+  assert.equal(capturedAnswer(turn("ctx-1", { type: "assistant_message", text: "Short answer: no.\n\n---\n\nLonger: the job never resumes." }), "ctx-1"), "Short answer: no.\n\n---\n\nLonger: the job never resumes.");
 });
 
 test("context_reply wins over capture: an answered question isn't overwritten at turn end", async t => {

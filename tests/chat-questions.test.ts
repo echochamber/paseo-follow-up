@@ -4,7 +4,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ContextRequests } from "../server/context-requests";
-import { ANSWER_LINES, askingLine, capturedChatAnswer, clampsAnswer, landedOnScreen, noteQuestionNext, questionSource, unreadAnswer } from "../shared/your-questions";
+import { ANSWER_LINES, askingLine, capturedChatAnswer, clampsAnswer, landedOnScreen, noteQuestionNext, plainQuestion, questionSource, unreadAnswer } from "../shared/your-questions";
 import { stepOf } from "../shared/turn";
 import { TOOL_PRESENTATION, followTimelineItem, createMomentLedger, type TimelineToolCall } from "../shared/chat";
 import * as mcp from "../server/mcp.mjs";
@@ -84,6 +84,22 @@ test("capturedChatAnswer anchors on the developer's message before note_question
   assert.equal(capturedChatAnswer([said("Before"), dev("Why?"), said("Because.")]), "Because.", "no tool call in the items: the last developer message anchors");
   assert.equal(capturedChatAnswer([dev("Why?")]), null);
   assert.equal(capturedChatAnswer(null), null);
+});
+
+test("chat capture keeps a Codex reply's whole final message, without Paseo's boundary between Codex messages", () => {
+  const B = "\n\n---\n\n";
+  const items = [dev("Which queue does the nightly export use?"), noted, said("Let me look at the export job."), { type: "tool_call", name: "shell", status: "completed" },
+    said(`${B}The nightly export uses the low-priority queue, capped at 4 workers.`), said(`${B}Moving it needs only the queue name in jobs/export.ts.`)];
+  assert.equal(capturedChatAnswer(items), "The nightly export uses the low-priority queue, capped at 4 workers.\n\nMoving it needs only the queue name in jobs/export.ts.");
+});
+
+test("a recorded chat question drops a leading 'Also,' or similar, never a word of the question itself", async t => {
+  assert.equal(plainQuestion("Also, why does the cache expire after 90 minutes?"), "Why does the cache expire after 90 minutes?");
+  assert.equal(plainQuestion("and also how do we roll it back?"), "How do we roll it back?");
+  assert.equal(plainQuestion("By the way: is the staging copy still used?"), "Is the staging copy still used?");
+  for (const kept of ["Also known as the blue build, is it still shipped?", "Andromeda or Vega: which name is free?", "Soon or later?", "Also"]) assert.equal(plainQuestion(kept), kept);
+  const { store } = await fixture(t);
+  assert.equal((await store.note({ workspaceId: "w1", agentId: "a1", question: "Also, which region serves the demo tenant?" })).request.ask, "Which region serves the demo tenant?");
 });
 
 test("a final message that covers more than the question: context_reply with just the answer wins over capture", async t => {
