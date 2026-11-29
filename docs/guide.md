@@ -125,6 +125,12 @@ Home is the list and a row opens its detail. Sheets open from the bottom.
 
 <img alt="Follow-up on a phone: Home's list, and a workspace's detail with its question" src="screenshots/follow-up-phone.png">
 
+### With Progress
+
+If you also use the Progress plugin, Follow-up shows each workspace's Progress run on its agent line and Progress
+questions in Needs you, and never changes Progress. What shows where, how answers travel and how to turn it off:
+[Using Follow-up with Progress](progress.md).
+
 ### What it never does on its own
 
 - Merge, turn on merge when ready, request reviewers or archive. Those take your click, or an agent's confirmed plan.

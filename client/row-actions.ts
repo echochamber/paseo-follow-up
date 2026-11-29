@@ -22,6 +22,8 @@ export type RowMenuHost = {
   prefillAsk?: (text: string) => void;
   /** The Overseer is on, so an ask has somewhere to go. */
   overseerOn: boolean;
+  /** Opens Follow-up's settings: the menu lists Follow-up settings (the workspace view's More, in place of a second gear). */
+  openSettings?: () => void;
 };
 
 /**
@@ -58,7 +60,7 @@ export function useRowMenu(host: RowMenuHost) {
       const workspaceLater = wsOnly ? { snoozedUntil: wsSnooze ? wakeLabel({ until: wsSnooze.until, at: wsSnooze.at }, Date.now()) || null : null } : null;
       const listed = s.workspaceId ? paseo.get(s.workspaceId) : undefined;
       return rowMenu({ s, workspaceLater, flagged: !!row?.needs, snoozedUntil: row?.needs && row.snooze ? wakeLabel(row.snooze, Date.now()) || null : null, w, needs, branch: listed?.branch ?? null, canAsk: !!prefillAsk && overseerOn,
-        archive: deps().archiveWorkspace ? listed?.archive ?? null : null, ...(deps().setPinned && listed && "pinnedAt" in listed ? { pinnedAt: listed.pinnedAt ?? null } : {}) });
+        archive: deps().archiveWorkspace ? listed?.archive ?? null : null, settings: !!deps().host.openSettings, ...(deps().setPinned && listed && "pinnedAt" in listed ? { pinnedAt: listed.pinnedAt ?? null } : {}) });
     };
     const pick = (s: Workstream, item: RowMenuItem): Promise<boolean> => {
       const { host: { sources: { inbox, live }, openFull, openQuestion, prefillAsk }, send, control, about, setFollow, cache, archiveWorkspace } = deps();
@@ -93,6 +95,7 @@ export function useRowMenu(host: RowMenuHost) {
         case "retry_batch": return runAction({ label: "Retry message", run: async () => { await control({ workspaceId, retryBatchId: arg }); after(); }, success: "Queued to send again" }, `retry:${workspaceId}`);
         case "clear_hold": return runAction({ label: "Resume follow-up", run: async () => { await control({ workspaceId, clearHold: true }); after(); }, success: "Follow-up resumed" }, `hold:${workspaceId}`);
         case "open_chat": return runAction({ label: "Open", run: async () => openFull(s), success: null });
+        case "settings": return runAction({ label: "Follow-up settings", run: async () => deps().host.openSettings?.(), success: null });
         case "ask_overseer": return runAction({ label: "Ask the Overseer", run: async () => prefillAsk?.(`About ${s.title}: `), success: null });
         case "pin": return runAction({ label: "Pin to top", run: async () => { await deps().setPinned!(workspaceId, true); }, success: `Pinned ${s.title}`, failure: `Couldn't pin ${s.title}` }, `pin:${workspaceId}`);
         case "unpin": return runAction({ label: "Unpin", run: async () => { await deps().setPinned!(workspaceId, false); }, success: `Unpinned ${s.title}`, failure: `Couldn't unpin ${s.title}` }, `pin:${workspaceId}`);

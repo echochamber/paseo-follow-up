@@ -1,3 +1,4 @@
+import { allQuestions } from "../shared/outside-run";
 import { floatingScopes } from "../shared/floating";
 import { LinkWorkspaceProvider } from "./open-link";
 import { FloatingSurface } from "./floating-surface";
@@ -62,7 +63,7 @@ type Nav = { openAgent(a: { agentId: string }): void; openWorkspace(a: { workspa
 /** One card's label in the queue rail and in a More context ask: "Q1 · Retry declined cards?", "Merge #255". */
 export function cardLabel(card: DeckCard, w: ListWorkspace | undefined): string {
   if (card.kind === "permission") return "Permission";
-  if (card.kind === "question") { const q = w?.questions.find(x => x.id === card.questionId); return q ? `${q.id} · ${q.title}` : card.questionId ?? "Question"; }
+  if (card.kind === "question") { const q = (w ? allQuestions(w) : []).find(x => x.id === card.questionId); return q ? `${q.id} · ${q.title}` : card.questionId ?? "Question"; }
   if (card.kind === "item" && card.item) return card.item.title;
   if (card.kind === "brief") return card.s.line || card.s.word || "Ask";
   if (card.kind === "answer") return card.ask || "Your question";
@@ -80,13 +81,13 @@ function cardWord(card: DeckCard): string {
   if (card.kind === "brief") return card.s.word ?? "Ask";
   switch (card.item?.kind) {
     case "merge": return "Merge"; case "reviewers": return "Add reviewers"; case "send": return "Send"; case "answer": return "Your answer";
-    case "hold": return "Paused"; case "retry": case "capped": case "message": return "Retry"; case "check": return "Check"; case "decision": return "Blocked";
+    case "hold": return "Paused"; case "retry": case "capped": case "message": return "Retry"; case "check": return "Check"; case "decision": return "Blocked"; case "stuck": return "Stuck";
     case "person": return card.item.review ? "Re-review" : "Someone else";
     default: return card.s.word ?? "Needs you";
   }
 }
 const cardIcon = (card: DeckCard) => card.kind === "permission" ? "ShieldQuestion" : card.kind === "question" ? "MessageCircleQuestion" : card.kind === "answer" ? "MessageSquareReply"
-  : card.item?.kind === "merge" ? "GitMerge" : card.item?.kind === "reviewers" ? "UserPlus" : card.item?.kind === "person" ? "UserRound" : card.item?.kind === "send" ? "Send" : card.kind === "finished" ? "Flag" : card.s.icon;
+  : card.item?.kind === "stuck" ? "OctagonAlert" : card.item?.kind === "merge" ? "GitMerge" : card.item?.kind === "reviewers" ? "UserPlus" : card.item?.kind === "person" ? "UserRound" : card.item?.kind === "send" ? "Send" : card.kind === "finished" ? "Flag" : card.s.icon;
 /**
  * The card Skip names what it skips, so it never reads as the workspace (Tom, beta.3: "at first I thought it skips the
  * workspace"): the card's kind where one word says it, else "card", the deck's own word ("N skipped" counts cards).
@@ -297,7 +298,7 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
       {!compact && <IconButton theme={theme} compact={compact} icon="X" label={`Leave ${MODE.name} (X)`} tooltip onPress={onExit} />}
       <Text accessibilityRole="header" style={[t.title, { flex: 1 }]}>{finished || !total ? MODE.name : <>{MODE.name} <Text style={{ color: c.foregroundMuted, fontWeight: "400", fontVariant: ["tabular-nums"] }}>{MODE.progress(session.pos + 1, total).slice(MODE.name.length + 1)}</Text></>}</Text>
       {waitingChip}
-      {!compact && <Pressable accessibilityRole="button" accessibilityLabel="Show the keys (S)" onPress={() => setKeysOpen(v => !v)}><Text style={t.small}>{finished ? "S keys · X leave" : "J skip card · ⇧J skip workspace · K back · M more context · S keys"}</Text></Pressable>}
+      {!compact && <Pressable accessibilityRole="button" accessibilityLabel="Show the keys (S)" onPress={() => setKeysOpen(v => !v)}><Text style={t.small}>{MODE.keysHint(finished)}</Text></Pressable>}
     </View>
     {/* One segment per card: done in the foreground colour, skipped hollow, waiting for context amber-tinted, the current one amber. */}
     {total > 0 && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", gap: 3 }}>
@@ -394,7 +395,7 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
   const word = cardWord(card);
   const compassLine = s.compass ?? (s.priority?.source?.kind === "compass" ? s.priority.reason : null);
   const color = card.item?.kind === "merge" ? mergedColor(c) : card.kind === "finished" ? c.foregroundMuted : c.statusWarning;
-  const q = card.kind === "question" ? ws?.questions.find(x => x.id === card.questionId) ?? null : null;
+  const q = card.kind === "question" ? (ws ? allQuestions(ws) : []).find(x => x.id === card.questionId) ?? null : null;
   const nth = sameWorkspace.indexOf(card.key);
   const agentName = s.agent ?? "the agent";
   const noun = skipNoun(card);
@@ -502,15 +503,19 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
     : <Button theme={theme} kind="primary" icon="Send" title="Send to agent" shortcut disabled={ready.busy} onPress={ready.send} />);
   // An answer on a phone: its own actions are the thumb bar (Done, Reply, Task, ⋯ with Open chat and Skip); swipes still move.
   const moves = compact && isAnswer && answer && !replying ? <View {...({ dataSet: { catchUpCardMoves: "1" } } as object)} style={{ paddingHorizontal: 12, paddingTop: 10 }}>{answerActions(true)}</View>
-    : <View {...({ dataSet: { catchUpCardMoves: "1" } } as object)} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: compact ? 12 : 0, paddingTop: compact ? 10 : 4 }}>
-    <IconButton theme={theme} compact={compact} icon="ChevronLeft" label={compact ? "Back" : "Back (K or ←)"} tooltip={!compact} disabled={!onBack} onPress={() => onBack?.()} />
-    {isAnswer ? null : compact ? <IconButton theme={theme} compact icon="Sparkles" label="More context" onPress={toggleMore} />
+    : <View {...({ dataSet: { catchUpCardMoves: "1" } } as object)} style={{ flexDirection: "row", alignItems: "center", gap: compact ? 4 : 8, paddingHorizontal: compact ? 12 : 0, paddingTop: compact ? 10 : 4 }}>
+    {/* Phones (P2-7): each icon move carries its name under it, as the labelled Skip beside it does. */}
+    {compact ? <DockMove theme={theme} icon="ChevronLeft" caption="Back" label="Back" disabled={!onBack} onPress={() => onBack?.()} />
+      : <IconButton theme={theme} icon="ChevronLeft" label="Back (K or ←)" tooltip disabled={!onBack} onPress={() => onBack?.()} />}
+    {isAnswer ? null : compact ? <DockMove theme={theme} icon="Sparkles" caption="Context" label="More context" onPress={toggleMore} />
       : <View>{popover(moreBlock, "More context", 560)}<Tip label="More context (M)"><Button theme={theme} icon="Sparkles" title="More context" accessibilityHint="M" nativeID="catch-up-more" onPress={toggleMore} /></Tip></View>}
-    <View>{!compact && popover(laterBlock, "Later", 380)}<IconButton theme={theme} compact={compact} icon="AlarmClock" label={compact ? "Later" : "Later (L)"} tooltip={!compact} disabled={!s.agentId} onPress={toggleLater} /></View>
-    <IconButton theme={theme} compact={compact} icon="MessageSquare" label={compact ? "Open chat" : "Open chat (O)"} tooltip={!compact} disabled={!navigation} onPress={openChat} />
+    {compact ? <DockMove theme={theme} icon="AlarmClock" caption="Later" label="Later" disabled={!s.agentId} onPress={toggleLater} />
+      : <View>{popover(laterBlock, "Later", 380)}<IconButton theme={theme} icon="AlarmClock" label="Later (L)" tooltip disabled={!s.agentId} onPress={toggleLater} /></View>}
+    {compact ? <DockMove theme={theme} icon="MessageSquare" caption="Chat" label="Open chat" disabled={!navigation} onPress={openChat} />
+      : <IconButton theme={theme} icon="MessageSquare" label="Open chat (O)" tooltip disabled={!navigation} onPress={openChat} />}
     {!compact && <View style={{ flex: 1 }} />}
     {/* Two skips, named apart: this card (J), and the whole workspace (⇧J), shown only while it has more than one card left. */}
-    {compact ? ready ? <IconButton theme={theme} compact icon="ArrowRight" label={skipCardHint(noun)} onPress={onSkip} />
+    {compact ? ready ? <DockMove theme={theme} icon="ArrowRight" caption="Skip" label={skipCardHint(noun)} onPress={onSkip} />
         : <View style={{ flex: 1 }}><Button theme={theme} compact grow icon="ArrowRight" title={`Skip ${noun}`} accessibilityLabel={skipCardHint(noun)} onPress={onSkip} /></View>
       : <>
         <Tip label={`${skipCardHint(noun)} (J or →)`}><Button theme={theme} icon="ArrowRight" title={`Skip ${noun}`} accessibilityLabel={skipCardHint(noun)} accessibilityHint="J" onPress={onSkip} /></Tip>
@@ -628,6 +633,20 @@ function Tip({ label, children }: { label: string; children: ReactNode }) {
  * Home's way in. It counts cards (one per thing to act on), which can differ from Needs you's workspace count beside
  * it, so its accessible name and desktop tooltip say what the number is.
  */
+/**
+ * A phone dock move with its name under the icon (P2-7): four bare icons beside a labelled Skip read as decoration.
+ * 48 px wide and tall, the thumb target, so the row still fits 390 pt with Skip or Send beside it.
+ */
+function DockMove({ theme, icon, caption, label, disabled = false, onPress }: { theme: Theme; icon: string; caption: string; label: string; disabled?: boolean; onPress: () => void }) {
+  const c = theme.colors; const t = text(c, true);
+  const fg = disabled ? withAlpha(c.foregroundMuted, 0.5) : c.foregroundMuted;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+    style={state => ({ minWidth: 48, minHeight: 48, paddingHorizontal: 2, borderRadius: 8, alignItems: "center", justifyContent: "center", gap: 2, backgroundColor: state.pressed ? c.surface2 : "transparent" })}>
+    <Icon name={icon} size={18} color={disabled ? fg : c.foreground} />
+    <Text numberOfLines={1} style={[t.small, { color: fg, fontWeight: "500" }]}>{caption}</Text>
+  </Pressable>;
+}
+
 export function CatchUpButton({ theme, compact, count, onPress }: { theme: Theme; compact: boolean; count: number; onPress: () => void }): ReactNode {
   if (!count) return null;
   const label = MODE.buttonLabel(count);

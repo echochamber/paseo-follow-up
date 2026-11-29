@@ -8,7 +8,7 @@ import { Spinner } from "./motion";
 import { runningColor } from "./theme";
 import { usePeekLine } from "./turn-view";
 import type { Workspace } from "../shared/model";
-import { positionText, workspaceNow, type Now } from "../shared/now";
+import { lowerLead, positionText, workspaceNow, type Now } from "../shared/now";
 import type { InboxRow } from "../shared/inbox";
 
 const NO_INBOX = { subscribe: () => () => undefined, version: () => 0, rows: () => [] } as unknown as InboxStore;
@@ -52,7 +52,7 @@ function AgentLine({ n, who, first, theme, compact, openAgent, peek, selected = 
   const running = n.state.kind === "working" || n.state.kind === "compacting";
   const tone = n.state.kind === "permission" || n.state.kind === "asking" ? c.statusWarning : c.foregroundMuted;
   const position = positionText(n.work);
-  const state = n.state.text ? n.state.text.charAt(0).toLowerCase() + n.state.text.slice(1) : null;
+  const state = n.state.text ? lowerLead(n.state.text) : null;
   // The work leads, with who and the state under it. Nothing stated: the state is the only line ("Main agent · working 1h").
   const head = n.work ? n.work.text : [who, state].filter(Boolean).join(" · ");
   const meta = n.work ? [who, state].filter(Boolean).join(" · ") : null;
