@@ -3,11 +3,19 @@
 export const opened = [];
 export const openExternalUrl = async url => { opened.push(url); };
 export const useAgent = () => null;
-export const usePaseo = () => ({});
+/** What usePaseo returns: inert by default; `paseoHost.set(api)` hands a fake (tests/chat-keeps.test.ts). */
+let paseoApi = {};
+export const usePaseo = () => paseoApi;
+export const paseoHost = { set(api) { paseoApi = api; } };
 /** Every RPC a rendered component made, in order, with its input; `rpcReply` answers them (default: a sent answer). */
 export const rpcCalls = [];
 export const rpc = { reply: (_name, _input) => ({ question: { answer: { delivery: { state: "sent" } } } }) };
-export const useRpc = contract => async input => { rpcCalls.push({ name: contract?.name, input }); return rpc.reply(contract?.name, input); };
+// Stable per contract, as Paseo's own useRpc is (a useCallback): an effect that depends on it doesn't re-run each render.
+const callers = new Map();
+export const useRpc = contract => {
+  if (!callers.has(contract)) callers.set(contract, async input => { rpcCalls.push({ name: contract?.name, input }); return rpc.reply(contract?.name, input); });
+  return callers.get(contract);
+};
 export const useSettings = () => ({ data: undefined });
 export const useTabState = (_k, init) => [init, () => {}];
 /**

@@ -138,8 +138,13 @@ test("RichText markdown: numberOfLines bounds the whole reply", async () => {
   assert.ok(shown.includes("line 4") && !shown.includes("line 5") && shown.includes("…"), "a cut code block says so");
 });
 
-test("Recent steps' agent replies and message bubbles render through RichText markdown", async () => {
+test("the Chat section's agent replies and message bubbles render through RichText markdown, Show more included", async () => {
   const src = await readFile(join(import.meta.dirname, "..", "client", "turn-view.tsx"), "utf8");
-  for (const kind of ["you", "reply"]) assert.match(src, new RegExp(`case "${kind}": return [^\\n]*(\\n[^\\n]*){0,1}<RichText markdown=\\{c\\}`), kind);
-  assert.match(src, /case "message"[\s\S]{0,400}<RichText markdown=\{c\}/, "message");
+  const row = (kind: string) => src.slice(src.indexOf(`case "${kind}":`), src.indexOf("case ", src.indexOf(`case "${kind}":`) + 6));
+  for (const kind of ["you", "message", "reply"]) {
+    assert.match(row(kind), /<RichText markdown=\{c\}/, `${kind}: the short form`);
+    assert.doesNotMatch(row(kind), /<Text\b[^>]*>\{r\.text\}<\/Text>/, `${kind}: no plain Text around the agent's words`);
+  }
+  const clamped = src.slice(src.indexOf("function Clamped"), src.indexOf("function RowView"));
+  assert.match(clamped, /<RichText markdown=\{c\}[^>]*>\{text\}<\/RichText>/, "Show more's text is Markdown too");
 });
