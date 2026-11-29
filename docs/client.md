@@ -38,7 +38,10 @@ Nothing polls while the app is hidden.
   and `owner/repo#123` into links (no markdown). `tests/rich-text.test.ts` fails when a field an agent or the
   developer wrote (question, option, answer words, brief ask/context, task title/evidence, summary, results,
   Overseer replies, activity details) sits in a plain `<Text>`. A one-line title inside a pressable row uses
-  `<RichText plain>`. Add new agent-written fields to the scan.
+  `<RichText plain>`. Add new agent-written fields to the scan. `<RichText markdown={colors}>` reads the text as the
+  Markdown agents write (`shared/markdown.ts`: inline code, bold, italic, strikethrough, links, lists, fenced code,
+  quotes, rules; never HTML, nothing dropped), linking bare URLs and PR refs inside each span; `numberOfLines` then
+  bounds the whole block. The Chat section's replies and message bubbles (`TurnView`, its Show more too) use it (`tests/markdown.test.ts`).
 - **Every dialog or card with a primary action is keyboard-sendable** (`tests/keyboard-send.test.ts`). Root cause of
   "I can't press command+enter to send": no card or sheet had a key handler, and the answer field is multiline. Wrap
   the body in `SubmitScope` (`client/kit.tsx`) and mark the primary Button `shortcut`. Cmd+Enter (Ctrl+Enter off a
@@ -73,6 +76,7 @@ Nothing polls while the app is hidden.
 | --- | --- |
 | `client/home.tsx` | Home: the list and the detail pane, the Overseer card, setup's Finish setup line. `DisplaySplit` is a ResizableSplit whose width is a Display field (Home's right pane, Catch up's rail). |
 | `client/catch-up.tsx` | Catch up ([needs-you.md](needs-you.md#catch-up)): Needs you one card at a time over the pure session in `shared/catch-up.ts`. Each card renders the shared components (QuestionBody, NeedsYouList, BriefCard, the permission block); More context asks through `follow.context-ask` and parks the workstream; answers arrive on Home's feed (`extras.context`). Phones: one card with the moves in thumb reach, swipe to skip or go back. Desktop: the queue rail in a `DisplaySplit` (`catch_up_rail_fraction`) and the keys. `CatchUpButton` is Home's way in. |
+| `client/slash-commands.tsx`, `shared/agent-commands.ts` | The reply box's `/` list ([Slash commands](#slash-commands)): `useSlashCommands` (reads, cache, keys on the field) and `SlashCommandList`; the pure filter, query and key rules. |
 | `client/image-attach.tsx` | Pasted images ([Pasted images](#pasted-images)): `useImageAttachments`, `ImageField`, `ImageAttachmentsRow`, `useImagePaste`. The one component every agent-bound field uses. |
 | `client/more-context.tsx` | More context for every question surface ([needs-you.md](needs-you.md#more-context)): `MorePanel`, `MoveResult` and `ContextAnswer` (Catch up's), and `QuestionMoreContext`, the quiet link `QuestionBody` draws on an open question outside Catch up. Reads the asks from one store, Home's extras (`setContextSource`, set in `index.client.tsx`). |
 | `client/feeds.ts` | `openFeed`, `hasFeeds`: the stores subscribe to the worker's feeds on Paseo 0.16 (resubscribing after a worker restart) and poll on 0.15. See [Feeds](#feeds). |
@@ -136,7 +140,7 @@ Nothing polls while the app is hidden.
 | `client/search-key.ts`, `shared/search-key.ts` | Search from anywhere: one capture-phase `keydown` listener (web and desktop) that opens Home with the cursor in its search, or only moves the cursor when Home is on screen; the key (⌘⇧K / Ctrl+Shift+K by default) is the Display field `search_shortcut`, read at start and from the Display feed. `shared/search-key.ts` holds the presets, the exact-modifier matcher, the labels each platform prints and `PASEO_BOUND`, Paseo's own combos, which no preset may take. The ⌘K "Follow-up: Search" row and Home's search chip name the key (`createSearchKey`). Where the caret lands is `client/search-focus.ts` and `shared/search-focus.ts`: one owner holds a search request until the developer acts (the request's own key, repeating or with a modifier pressed alone, is not an act; characters typed before the caret lands become the query) and gives it to the Home search on screen (AGENTS.md invariant 116, `every-search-request-lands-in-the-visible-search`). Dispatch from anywhere (`new_shortcut`, `createNewKey`) is matched by the same listener ([dispatch.md](dispatch.md#the-dialog)). |
 | `client/scroll-allowlist.ts` | The React Native ScrollView/FlatList imports allowed to stay native, each with why it never renders inside a host sheet or popover; every other scroll view is the kit's (invariant `sheet-content-scrolls-with-the-sheet`, `tests/sheet-scroll.test.ts`). |
 | `client/kit.tsx`, `client/motion.tsx`, `shared/motion.ts`, `client/theme.ts`, `client/keys.ts` | The type scale, motion (and the first-render reduced-motion read), theme helpers and query keys. |
-| `client/rich-text.tsx`, `shared/links.ts` | The one renderer for agent-written text, and the linkifier behind it. |
+| `client/rich-text.tsx`, `shared/links.ts`, `shared/markdown.ts` | The one renderer for agent-written text, the linkifier behind it, and its Markdown parser. |
 | `client/text.tsx`, `client/text-rules.ts` | Follow-up's own `Text` and `Pressable`: text is selectable on web and desktop, except a control's label (a Pressable with a button, link, tab or option role). Surfaces never import react-native's. |
 | `client/toasts.tsx`, `client/toast-store.ts`, `client/pending-answers.ts` | The toast host, `runAction` for quick actions, and answers kept until the server has them. |
 
@@ -268,7 +272,8 @@ the next, so the decision reads first as it does in one column. Activity and Spe
   The Chat section, the peek's `TurnView` rows for the selected agent, and the reply box under them. The Chat section reads
   live while shown and an unloaded agent's saved transcript otherwise (`follow.agent-turn`), never waking it
   (invariant 1). "live" shows only while the agent works. See [the Chat section](#chat-section) for its body and
-  [The reply draft](#the-reply-draft) for the box.
+  [The reply draft](#the-reply-draft) for the box; typing `/` at the start of
+  the box lists the agent's commands ([Slash commands](#slash-commands)).
 - **Per place** only two things differ: the head's own controls and the reply box. Home's head carries Back, Open
   (per `open_workspace_on`), Sign off, Sign off & next and Later; the side panel's "Open in a tab"; the tab's "Open
   chat". The side panel never draws the reply box (the chat is beside it) and never marks the agent's timeline as on
@@ -553,6 +558,31 @@ checks every search preset and modified Catch up/Home key, and lists collisions 
 Run it when Paseo ships, then review and refresh the snapshot union in `shared/search-key.ts`. A missing or
 unreadable bundle fails the check rather than claiming compatibility. There is no schedule or CI network check.
 Home’s search chip sets its hover title on its DOM node because React Native Web drops the Text title prop.
+
+## Slash commands
+
+An agent's reply box (`ReplyBox`, every box whose target is an agent: the agent card, Home's item pane) lists the
+agent's slash commands and skills when the box starts with `/`, as Paseo's composer does (`client/slash-commands.tsx`,
+pure logic in `shared/agent-commands.ts`). It filters by name as you type (a prefix first, then a later word's prefix,
+then anywhere) and closes at the first space. ↑/↓ move (wrapping), Enter or Tab pick, Esc closes until the words
+change; ⌘↵ and ⇧↵ stay the box's. Picking puts `/name ` in the box, and Send sends the words as they are, which is how
+Paseo's composer passes a provider command. The Overseer's box has no list.
+
+- **One hook, one spot.** `useSlashCommands` takes the field's ref and listens for keydown on the field's own element,
+  so while the list is open an Enter it takes (preventDefault and stopPropagation) never reaches a submit listener
+  above the field. `ReplyBox` calls the hook once and draws `SlashCommandList` once.
+- **Inside the composer, not a popover.** The rows sit above the words where pasted images sit, best match nearest the
+  words, at most six rows tall, then scrolling. A popover would be clipped by the agent card, and a modal portal
+  (`FloatingSurface`) would take focus from the field.
+- **Never wakes the agent.** Paseo's `list_commands` loads an unloaded agent to answer, so `follow.agent-commands`
+  asks only while the agent is loaded (`DaemonDirectory.confirmLoaded`) and otherwise answers with the last list the
+  agent gave while loaded (`commands.json`, `server/agent-commands.ts`). An agent never seen loaded says "Commands show
+  once this agent is running." The reply never waits on Paseo past `COMMANDS_REPLY_MS` (350 ms): a slower answer comes
+  back `pending` with what is saved, the ask finishes and saves behind it, and the open list reads again every 1.5 s
+  (at most four times) until it lands.
+- **Instant after the first open.** The client keeps each agent's list for the app session and reads it again at most
+  once a minute when the list opens; the worker keeps it five minutes (`COMMANDS_FRESH_MS`) before asking the agent
+  again. Guarded by `tests/agent-commands.test.ts`.
 
 ## Agent peek
 
