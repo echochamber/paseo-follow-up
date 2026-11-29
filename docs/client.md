@@ -47,6 +47,16 @@ Nothing polls while the app is hidden.
   the body in `SubmitScope` (`client/kit.tsx`) and mark the primary Button `shortcut`. Cmd+Enter (Ctrl+Enter off a
   Mac) submits from anywhere; plain Enter only outside multiline fields, buttons, links and radios. It fires once,
   never while the action is disabled, and stops the key so the host composer doesn't act on it.
+- <a id="keyboard-send"></a>**Enter in a message box behaves like Paseo's composer** (`tests/send-shortcut.test.ts`). Every box
+  whose words go to an agent (the reply box under Recent steps and the Overseer's, Your questions' reply and ask
+  boxes, every question's answer field including Something else, the chat's brief card) passes `message` and
+  `compact` to its `SubmitScope`; none handles Enter itself. On desktop web, plain Enter in its field sends and
+  Shift+Enter adds a line, unless Paseo's Settings → "Send with" is ⌘↵ (the app setting `sendShortcut`), when only
+  Cmd/Ctrl+Enter sends. Plugins can't read that setting through the API, so `readSendShortcut`
+  (`shared/send-shortcut.ts`) reads Paseo's stored settings (`@paseo:app-settings` in localStorage) read-only on each
+  press, so a change applies without a reload; missing, unreadable or unknown means Enter, Paseo's default. Phones
+  and narrow windows (`compact`) keep Enter as a new line. IME composition and repeats never send, and Enter with
+  nothing to send stays a new line.
 - **Quick actions close first.** A dialog's primary action closes it at once and runs the work through
   `runAction` (`client/toast-store.ts`): a toast confirms it, or says what failed with Retry and Open (errors stay
   until dismissed, at most three stacked). `ToastHost` mounts beside WhatsNewGate on Home, the panel and the sidebar
