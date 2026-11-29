@@ -33,7 +33,8 @@ export function stateIcon(stateType: string | null): string {
     default: return "Circle";
   }
 }
-const KIND_ICON: Record<SourceKind, string> = { linear: "Contrast", issue: "CircleDot", pr: "GitPullRequest", link: "Link", text: "Type" };
+/** The client draws Linear with its own mark (`KindGlyph`); "Ticket" stands in where only a Lucide name fits. */
+const KIND_ICON: Record<SourceKind, string> = { linear: "Ticket", issue: "CircleDot", pr: "GitPullRequest", link: "Link", text: "Type" };
 export const kindIcon = (kind: SourceKind) => KIND_ICON[kind];
 
 /** Action icons are stored kebab-case (data, shared/dispatch.ts ACTION_ICONS); Lucide's names are Pascal-case. */

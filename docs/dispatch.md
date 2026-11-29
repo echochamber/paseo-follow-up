@@ -23,7 +23,8 @@ to do. Phase 1 shipped in three PRs: the core and the agent tools, the dialog an
 ## Actions
 
 An action is data: a name, an icon, a description, instructions with placeholders, an agent (or Dispatch's default), a
-workspace kind (`worktree` or `local`), a branch rule and what Follow-up does after the start. The placeholders are
+workspace kind (`worktree` or `local`; a project that isn't a Git repository always gets `local` unless a worktree is
+asked for, which is refused with the reason), a branch rule and what Follow-up does after the start. The placeholders are
 `{title} {url} {key} {body} {words} {kind} {team} {repo} {base} {branch}`; an unknown one is refused when the action is
 saved, by name. The built-ins are short and plain: they name the source (key, title, url), add one line telling the
 agent to read all of it itself (comments, attachments, linked docs and threads), say what to do in a sentence or two,

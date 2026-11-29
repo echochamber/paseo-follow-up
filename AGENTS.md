@@ -324,7 +324,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    state yourself: desktop and 390×844, light and dark, no horizontal overflow. DESIGN.md and PRODUCT.md set the
    system and voice. User-facing copy calls the `about` feature "Summary". A 44px bar holds icons only: chips and counts go on
    their own wrapping line, so nothing pushes settings off-screen at 390pt. Never offer an action the server will
-   refuse (an Add row at a cap): refuse up front with the reason. Search never fuzzes numbers: ids match exactly
+   refuse (an Add row at a cap): refuse up front with the reason, and never default to one: Dispatch's Workspace is
+   the project folder for a project that isn't a Git repository and offers no worktree there (`takesWorktree`, the
+   same preview an agent's dry run reads; `tests/dispatch-flow.test.ts`). Search never fuzzes numbers: ids match exactly
    or by prefix.
 9. **No root treatment for background agents.** A Paseo 0.16 `background: true` agent is another plugin's helper.
    Follow-up gives it no tools, no Wait, no `needs_you` or Stop-hook nudge, no inbox rows and no directory row

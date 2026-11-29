@@ -6,6 +6,7 @@ import { Platform, View, useWindowDimensions, type ViewStyle } from "react-nativ
 import { Pressable, Text } from "./text";
 import { useRpc, type PluginHostProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
+import { BRAND_ICONS } from "./brand-icons";
 import { ScrollView } from "./keyboard";
 import { Field as TextField } from "./field";
 import { AttachImageButton, ImageField, useImageAttachments, type ImageAttachments } from "./image-attach";
@@ -128,6 +129,14 @@ function Field({ label, children, c, compact, reason }: { label: string; childre
 
 // ---------- the preview (right pane on desktop, the second screen on a phone) ----------
 
+/**
+ * Where a source came from. Linear is its own mark (as linked items draw it), never the half circle that means
+ * In Progress in the list, so a Todo issue's header doesn't read as started.
+ */
+function KindGlyph({ kind, size = 14, color }: { kind: DispatchPlan["source"]["kind"]; size?: number; color: string }) {
+  return kind === "linear" ? <Icon icon={BRAND_ICONS.linear} size={size - 2} color={color} /> : <Icon name={kindIcon(kind)} size={size} color={color} />;
+}
+
 type Overrides = { projectId?: string; base?: string; branch?: string; title?: string; workspace?: "worktree" | "local"; agent?: ActionAgent; note?: string };
 type Open = null | "project" | "base" | "workspace" | "branch" | "title" | "agent" | "note";
 
@@ -137,7 +146,7 @@ function SourceCard({ plan, c, compact, images = 0 }: { plan: DispatchPlan; c: C
   const body = s.kind === "text" ? "" : s.body.replace(/\s+/g, " ").trim();
   return <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 10, padding: compact ? 14 : 14, gap: 6, backgroundColor: c.surface1 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-      <Icon name={kindIcon(s.kind)} size={14} color={c.foregroundMuted} />
+      <KindGlyph kind={s.kind} color={c.foregroundMuted} />
       <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{sourceLine(s)}{images ? ` · ${imagesWord(images)}` : ""}</Text>
       {/* Linear's state is a fact, not an ask: neutral like the team tag (amber is the project card's alone). */}
       {s.state && <View style={{ paddingHorizontal: 6, borderRadius: 4, backgroundColor: c.surface2 }}><Text style={{ color: c.foreground, fontSize: 12 }}>{s.state}</Text></View>}
@@ -196,7 +205,7 @@ function Preview({ plan, overrides, setOverrides, c, compact, busy, catalog, loa
       {!pr && <Field c={c} compact={compact} label="Workspace">
         <Chip c={c} compact={compact} icon={plan.workspace === "local" ? "Folder" : "GitFork"} label={plan.workspace === "local" ? "Project directory" : "New worktree"} open={open === "workspace"} accessibilityLabel="Workspace. Change" onPress={() => toggle("workspace")} />
       </Field>}
-      {open === "workspace" && <Choices c={c} compact={compact} items={[{ id: "worktree" as const, label: "New worktree", hint: "its own branch and folder", on: plan.workspace === "worktree" }, { id: "local" as const, label: "Project directory", hint: "work in the checkout itself", on: plan.workspace === "local" }]} onPick={id => { set({ workspace: id }); setOpen(null); }} />}
+      {open === "workspace" && <Choices c={c} compact={compact} items={[...(plan.takesWorktree !== false || plan.workspace === "worktree" ? [{ id: "worktree" as const, label: "New worktree", hint: "its own branch and folder", on: plan.workspace === "worktree" }] : []), { id: "local" as const, label: "Project directory", hint: "work in the checkout itself", on: plan.workspace === "local" }]} onPick={id => { set({ workspace: id }); setOpen(null); }} />}
       {plan.branch && <Field c={c} compact={compact} label="Branch">
         {open === "branch" ? <EditLine c={c} compact={compact} mono label="Branch" value={plan.branch} onDone={v => { setOpen(null); if (v && v !== plan.branch) set({ branch: v }); }} />
           : <Pressable accessibilityRole="button" accessibilityLabel={`Branch ${plan.branch}. Edit`} onPress={() => toggle("branch")} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 30, flexShrink: 1 }}>
@@ -302,7 +311,7 @@ function ListRow({ row, selected, c, compact, onPress, chevron, picked }: { row:
     {chevron && <Icon name="ChevronRight" size={16} color={c.foregroundMuted} />}
   </Pressable>;
   if (row.kind === "pasted") return <Pressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Pasted: ${row.title}`} onPress={onPress} style={base}>
-    <Icon name={row.icon} size={15} color={c.foregroundMuted} />
+    <KindGlyph kind={row.sourceKind} size={15} color={c.foregroundMuted} />
     <View style={{ flex: 1, minWidth: 0 }}>
       <Text numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 15 : 13 }}>{row.title}</Text>
       <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12 }}>Pasted</Text>
@@ -653,7 +662,7 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
               project chips aren't on screen, so the dock asks itself: the question, then the same chips. */}
           {planNow && askInDock ? <ProjectAsk plan={planNow} c={c} compact onPick={projectId => setOverrides({ ...overrides, projectId })} onOther={() => setScreen("preview")} />
             : planNow && <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
-            <Icon name={kindIcon(planNow.source.kind)} size={14} color={c.foregroundMuted} />
+            <KindGlyph kind={planNow.source.kind} color={c.foregroundMuted} />
             <Text numberOfLines={2} style={{ color: c.foregroundMuted, fontSize: 13, flex: 1 }}>{[targetLine(planNow), img.images.length ? imagesWord(img.images.length) : ""].filter(Boolean).join(" · ")}</Text>
           </View>}
           {!onPreview && errorLine}

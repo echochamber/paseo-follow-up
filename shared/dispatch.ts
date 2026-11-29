@@ -551,6 +551,8 @@ export type DispatchPlan = {
   branch: string | null;
   title: string;
   workspace: "worktree" | "local";
+  /** Whether the picked project can take a worktree (a Git repository); the dialog offers only its folder when not. */
+  takesWorktree: boolean;
   agent: string;
   /** The agent as resolved (provider, model, mode, thinking) and whether it is the default, for the Agent chip. */
   agentPick: { picked: ActionAgent | null; isDefault: boolean };

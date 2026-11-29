@@ -7625,6 +7625,9 @@ async function galleryShots({ shoot, call, home, billing }) {
       await dialog.getByRole("button", { name: "Start in web" }).filter({ visible: true }).first().waitFor();
       if (picked) { await dialog.getByRole("button", { name: "Start in web" }).filter({ visible: true }).first().click(); await dialog.getByText(/web from /).or(dialog.getByText("From", { exact: true })).filter({ visible: true }).first().waitFor(); }
       await page.waitForTimeout(600);
+      // Picked, the bar is live (web isn't a Git repository, so its folder is the default, never a worktree it refuses);
+      // unpicked keeps the disabled look covered.
+      if (picked && await dialog.getByText(/isn't a Git repository|Pick a project first/).filter({ visible: true }).count()) throw new Error(`dispatch-${width}: the picked plan is still blocked`);
       if (await page.evaluate(() => document.documentElement.scrollWidth) > width) throw new Error(`dispatch-${width} scrolls sideways`);
     });
   }
