@@ -50,7 +50,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["badges", "enter-send", "chat-section", "own-sort", "sidebar-search", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame"];
+const REVIEW_SHOTS = ["badges", "enter-send", "chat-section", "own-sort", "sidebar-search", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -93,7 +93,7 @@ if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Pase
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 /** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
 const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("side-panel") || only.includes("sidebar-search") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("side-panel") || only.includes("sidebar-search") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -2474,6 +2474,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     await shoot("sidebar-overseer-error-dark", SIDEBAR, "dark", async page => { await sidebarView(page, "Couldn't bring it back", false); });
   }
   if (only.includes("gallery") || only.includes("frames")) await galleryShots({ shoot, call, home, billing });
+  if (only.includes("dialog-fit")) await dialogFitShots({ shoot, billing });
   for (const name of [...SHOTS, "local-titles"]) {
     if (!only.includes(name) || name === "setup") continue;
     if (name === "home") await shoot("home", DESKTOP, "dark", async page => {
@@ -3455,6 +3456,19 @@ async function prStatsSettingsShots({ shoot, call, home }) {
       await page.setViewportSize(size === "phone" ? PHONE : DESKTOP);
     });
   }
+  // dialog-fit: the opt-in sheet in a short window keeps Cancel and Turn on in view (DialogFrame, invariant 43).
+  if (only.includes("dialog-fit")) for (const [size, vp] of Object.entries(DIALOG_FIT_SIZES)) for (const theme of ["light", "dark"]) {
+    const name = `df-pr-stats-${size}-${theme}`;
+    await shoot(name, vp, theme, async page => {
+      await section(page, DESKTOP);
+      await page.getByLabel("Another repository, owner/repo").filter({ visible: true }).first().fill("example/mobile");
+      await page.getByRole("button", { name: /^Add/ }).filter({ visible: true }).first().click();
+      await page.getByText(/1,840/).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      await page.setViewportSize(vp); await page.waitForTimeout(700);
+      await footerInView(page, name, /^Turn on$/);
+    });
+  }
+  if (only.includes("dialog-fit")) await writeDialogFit();
   // a-read-the-developer-starts-never-waits-on-the-governor (invariant 106): the sheet while the machine is busy (the
   // count still loads, Turn on live) and with GitHub's limit low (no count, why and when in plain words, Turn on live).
   // Desktop light and 390×844 dark.
@@ -7472,6 +7486,73 @@ function pick(key) { const w = [...NEEDS_YOU_STATES, ...PICK_NOTES, ...MERGE_CLI
  * (`cover-home`, Home in dark, and the `slide-*` crops, all dark).
  */
 const FRAME = { width: 1600, height: 900 };
+/**
+ * dialog-fit (a-focused-field-and-its-send-stay-in-view, dialogs): each desktop dialog in a short window, 844×390 (a
+ * landscape phone is the desktop tier) and 1280×600, light and dark. A dialog drawn through DialogFrame must show its
+ * action row inside the window without any scroll: the named button's box is inside the viewport and is what the page
+ * hits at its centre. The question dialog has no footer (its Send follows the field it sends) and Dispatch sizes its
+ * own frame, so they're shot without the check. PR stats' Turn on sheet runs in `--only pr-stats-settings,dialog-fit`
+ * (its seed). Writes `dialog-fit.json`: each shot's action box against the window.
+ */
+const DIALOG_FIT_SIZES = { landscape: { width: 844, height: 390 }, laptop: { width: 1280, height: 600 } };
+const dialogFitSeen = {};
+/** Adds this run's boxes to dialog-fit.json: the dialogs and PR stats' sheet render in separate runs (their CLIs differ). */
+async function writeDialogFit() {
+  const file = join(out, "dialog-fit.json");
+  const before = await fs.readFile(file, "utf8").then(JSON.parse, () => ({}));
+  await fs.writeFile(file, JSON.stringify({ ...before, ...dialogFitSeen }, null, 2));
+}
+async function footerInView(page, name, button) {
+  const b = page.getByRole("button", { name: button }).filter({ visible: true }).last();
+  await b.waitFor();
+  const r = await b.evaluate(el => { const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { top: r.top, bottom: r.bottom, hit: !!hit && (el === hit || el.contains(hit)), vh: innerHeight }; });
+  dialogFitSeen[name] = r;
+  if (r.top < 0 || r.bottom > r.vh || !r.hit) throw new Error(`dialog-fit ${name}: ${button} is out of view (${Math.round(r.top)}–${Math.round(r.bottom)} in ${r.vh})`);
+}
+async function dialogFitShots({ shoot, billing }) {
+  const openPanel = async page => {
+    await openChat(page, "Billing retries", billing.prompt);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    await page.getByRole("button", { name: /^Pull request 142: / }).first().waitFor();
+  };
+  const settle = async (page, vp) => { await page.setViewportSize(vp); await page.waitForTimeout(700); };
+  const dialogs = [
+    ["pr-sheet", /^Open .* (in Graphite|on GitHub)$/, async page => {
+      await openPanel(page);
+      await page.getByRole("button", { name: /^Pull request 142: / }).filter({ visible: true }).first().click();
+      await page.getByText(/check.*failed.*test/i).filter({ visible: true }).first().waitFor();
+    }],
+    ["report", /^(Send to agent|Start agent and send|Start workspace and send|Open on GitHub)$/, async page => {
+      await openPanel(page);
+      await page.getByRole("button", { name: "More actions for this workspace" }).first().click();
+      await page.getByRole("menuitem", { name: "Report an issue…" }).filter({ visible: true }).first().click();
+      await page.getByText("About Billing retries", { exact: true }).last().waitFor();
+    }],
+    ["rename", /^(Rename|Try again)$/, async page => {
+      await openHome(page);
+      await (await homeRow(page, "Billing retries")).click({ button: "right", position: { x: 160, y: 18 } });
+      await page.getByRole("menu", { name: "Actions for Billing retries" }).getByRole("menuitem", { name: "Rename title with AI…" }).click();
+      await page.getByRole("textbox", { name: "New name" }).last().waitFor();
+    }],
+    ["question", null, async page => {
+      await openPanel(page);
+      await page.getByRole("tab", { name: /^Questions/ }).first().click();
+      await page.getByRole("button", { name: /^Q1,/ }).first().click();
+      await page.getByText("Should charges that fail with card_declined retry").last().waitFor();
+    }],
+    ["dispatch", null, async page => {
+      await openHome(page);
+      await page.getByRole("button", { name: new RegExp(`^${NEW_NAME}( \\(.+\\))?$`) }).filter({ visible: true }).last().click();
+      await page.locator(`[role="dialog"][aria-label="${NEW_NAME}"]`).filter({ visible: true }).first().waitFor();
+    }],
+  ];
+  for (const [size, vp] of Object.entries(DIALOG_FIT_SIZES)) for (const theme of ["light", "dark"]) for (const [key, button, open] of dialogs) {
+    const name = `df-${key}-${size}-${theme}`;
+    await shoot(name, vp, theme, async page => { await page.setViewportSize(DESKTOP); await open(page); await settle(page, vp); if (button) await footerInView(page, name, button); });
+  }
+  await writeDialogFit();
+}
+
 async function galleryShots({ shoot, call, home, billing }) {
   const G = only.includes("gallery"), F = only.includes("frames");
   const pair = async (name, drive, vp = FRAME) => { if (F) for (const theme of ["light", "dark"]) await shoot(`frame-${name}-${theme}`, vp, theme, page => drive(page, vp)); };

@@ -10,6 +10,7 @@ import { estimateBlocked, estimateLines, sizeWords, statsRepoLine, statsRepoWait
 import { Button, errorText, SubmitScope, text, type Theme } from "./kit";
 import { Pressable } from "./text";
 import { Field } from "./field";
+import { DialogFrame } from "./dialog-frame";
 
 export const prStatsSettingsKey = ["follow-up", "pr-stats-settings"];
 type Row = StatsSettingsView["repos"][number];
@@ -223,8 +224,13 @@ export function OptInSheet({ repo, theme, compact, onClose, onTurnOn }: { repo: 
     <View style={{ flex: 1, gap: 2 }}><Text style={t.body}>{main}</Text>{sub && <Text style={t.meta}>{sub}</Text>}</View>
   </View>;
   return <Modal title={`Turn on PR stats for ${repo}?`} open onOpenChange={next => { if (!next) onClose(); }}>
-    <Modal.Content contentContainerStyle={{ padding: compact ? 16 : 20 }}>
-      <SubmitScope enabled={canTurnOn} onSubmit={onTurnOn} style={{ gap: compact ? 16 : 14, maxWidth: 560 }}>
+    {/* Cancel and Turn on stay under the body in a short window (invariant 43, DialogFrame). */}
+    <DialogFrame compact={compact} edge={c.border} scope={inner => <SubmitScope enabled={canTurnOn} onSubmit={onTurnOn}>{inner}</SubmitScope>}
+      contentContainerStyle={{ padding: compact ? 16 : 20, gap: compact ? 16 : 14, maxWidth: 560 }}
+      footer={<View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8, flexWrap: "wrap", paddingHorizontal: compact ? 16 : 20, paddingBottom: compact ? 16 : 20 }}>
+        <Button theme={theme} compact={compact} grow={compact} kind="ghost" title="Cancel" onPress={onClose} />
+        <Button shortcut theme={theme} compact={compact} grow={compact} kind="primary" title="Turn on" disabled={!canTurnOn} onPress={onTurnOn} />
+      </View>}>
         {query.isPending && <View style={{ gap: 4 }}>
           <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}><ActivityIndicator color={c.foregroundMuted} /><Text style={t.meta}>Counting PRs changed in the last 90 days…</Text></View>
           {slow && <Text style={t.meta}>Still counting. You can turn stats on now; they show their progress here.</Text>}
@@ -245,11 +251,6 @@ export function OptInSheet({ repo, theme, compact, onClose, onTurnOn }: { repo: 
           {point("Lock", `Stored on this machine only${e?.bytes ? `, about ${sizeWords(e.bytes)}` : ""}: numbers, times, logins and PR titles.`, "No code and no comment text. Bots are left out.")}
           <Text style={t.meta}>90 days · everyone · calendar time. Change these in the repository's options.</Text>
         </>}
-        <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
-          <Button theme={theme} compact={compact} grow={compact} kind="ghost" title="Cancel" onPress={onClose} />
-          <Button shortcut theme={theme} compact={compact} grow={compact} kind="primary" title="Turn on" disabled={!canTurnOn} onPress={onTurnOn} />
-        </View>
-      </SubmitScope>
-    </Modal.Content>
+    </DialogFrame>
   </Modal>;
 }
