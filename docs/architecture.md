@@ -82,6 +82,8 @@ exactly those two), and `tests/ack-disk.test.ts` covers the stores, the retry an
 **Slow RPCs name themselves.** `server/rpc-timing.ts` wraps every handler: one slower than the 500 ms ack budget (`RPC_SLOW_MS`) logs
 `[follow-up] slow rpc <method> <ms> ms (event loop since last: p99 …, max …)` to the plugin's output (daemon.log).
 A long call with a small event-loop delay awaited something; a large delay means synchronous work blocked the worker.
+An RPC that dispatches by a `tool` or `action` field adds it in brackets (`rpcLabel`), so the bridge's one action RPC
+reads `follow.agent-act(link_item)` instead of the same name for every tool.
 
 Answers that the client polls are kept small:
 
