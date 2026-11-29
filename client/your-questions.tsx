@@ -20,13 +20,15 @@ import { RichText } from "./rich-text";
 import { Spinner } from "./motion";
 import { PRIMARY_FORM } from "./dock";
 import { DictationField, useCaret, type FieldPad } from "./dictation";
-import { ImageField, useImageAttachments } from "./image-attach";
+import { AttachImageButton, ImageField, PICKER_ON, useImageAttachments } from "./image-attach";
+import { HintBubble, HintIcon, useHint } from "./hint";
 import type { ImageTarget, ImageUpload } from "../shared/images";
 import { useContextStore } from "./more-context";
 import { notice } from "./toast-store";
 import type { PaseoWorkspaces } from "./home-data";
 import { Field } from "./field";
 
+/** Behind the ? beside the card's title (client/hint.tsx), never a line under the field. */
 export const ASK_HINT = "The answer lands here. Questions you ask in a chat do too.";
 const FILTER_LABEL: Record<HistoryFilter, string> = { all: "All", open: "Open", tasks: "Tasks" };
 
@@ -185,14 +187,24 @@ function AgentField({ theme, compact, label, placeholder, value, onChange, disab
   const caret = useCaret();
   // One focus ring: the field's own border turns accent; the browser's outline stays off (as in new-settings.tsx).
   const [focused, setFocused] = useState(false);
-  const field = (pad: FieldPad) => <Field accessibilityLabel={label} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} value={value} onChangeText={onChange} onSelectionChange={caret.onSelectionChange}
+  // The field's own controls sit inside it, left of the mic (or in the mic's corner without one), as the reply boxes
+  // draw theirs: Add image (ImageField attach="inline"), then `right` (the ask's Send). Native has no picker: no Add
+  // image and no room for it.
+  const attach = PICKER_ON;
+  const control = compact ? 44 : 28;
+  const controls = (attach ? 1 : 0) + (right ? 1 : 0);
+  const field = (pad: FieldPad) => <View style={{ position: "relative" }}><Field accessibilityLabel={label} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} value={value} onChangeText={onChange} onSelectionChange={caret.onSelectionChange}
     multiline editable={!disabled} autoFocus={autoFocus} maxLength={2000} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
     style={[{ minHeight: compact ? 44 : lines > 1 ? 56 : 36, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6, borderWidth: 1, borderColor: focused ? c.accent : c.border, color: c.foreground, backgroundColor: c.surface0, fontSize: compact ? 15 : 13,
-      ...(Platform.OS === "web" ? { outlineStyle: "none" } as object : null) }, pad]} />;
-  return <ImageField model={img} theme={theme} compact={compact}><View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
-    <View style={{ flex: 1, minWidth: 0 }}><DictationField theme={theme} compact={compact} field={field} disabled={disabled} onText={said => onChange(caret.insert(value, said, 2000))} /></View>
-    {right}
-  </View></ImageField>;
+      ...(Platform.OS === "web" ? { outlineStyle: "none" } as object : null) }, pad, controls ? { paddingRight: (pad?.paddingRight ?? 10) + controls * control + 2 } : null]} />
+    {!!controls && <View style={{ position: "absolute", right: pad ? pad.paddingRight - 4 : 4, bottom: compact ? 0 : 4, flexDirection: "row", alignItems: "center" }}>
+      {attach && <AttachImageButton model={img} theme={theme} compact={compact} />}
+      {right}
+    </View>}
+  </View>;
+  return <ImageField model={img} theme={theme} compact={compact} attach="inline">
+    <DictationField theme={theme} compact={compact} field={field} disabled={disabled} onText={said => onChange(caret.insert(value, said, 2000))} />
+  </ImageField>;
 }
 
 /** Reply: an inline field under the answer. It asks a follow-up in the same thread, of the same agent. */
@@ -299,7 +311,6 @@ function AskField({ workspaceId, theme, compact, folded = false }: { workspaceId
   return <SubmitScope message compact={compact} enabled={!!words.trim() && !busy && !img.blocked} onSubmit={send}><View {...PRIMARY_FORM} style={{ gap: 6, paddingHorizontal: compact ? 14 : 12, paddingBottom: 12 }}>
     <AgentField theme={theme} compact={compact} label="Ask the main agent" placeholder="Ask the main agent…" value={words} onChange={setWords} disabled={busy} autoFocus={folded} img={img} right={sendButton} />
     {!!error && <Text accessibilityRole="alert" style={[t.meta, { color: c.statusDanger }]}>{error}</Text>}
-    <Text style={t.small}>{ASK_HINT}</Text>
   </View></SubmitScope>;
 }
 
@@ -389,10 +400,14 @@ export function YourQuestionsCard({ workspaceId, mainAgentId, theme, compact, op
   const total = q.all.length;
   const folding = useFold(fold ? PANEL_FOLDS.questions : null, true);
   const open = folding.open;
+  const [hintOpen, setHintOpen] = useState(false);
+  const help = useHint(setHintOpen);
   const headStyle = { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, paddingHorizontal: compact ? 14 : 12, paddingTop: 12, paddingBottom: 10, minHeight: compact ? 44 : undefined } as const;
   const headInner = <>
     <Icon name="MessageSquareReply" size={compact ? 16 : 14} color={c.foregroundMuted} />
-    <Text accessibilityRole={fold ? undefined : "header"} numberOfLines={fold ? 1 : undefined} style={[t.label, { flex: 1, minWidth: 0 }]}>Your questions</Text>
+    <Text accessibilityRole={fold ? undefined : "header"} numberOfLines={fold ? 1 : undefined} style={[t.label, { flexShrink: 1, minWidth: 0 }]}>Your questions</Text>
+    {open && <HintIcon hint={help} text={ASK_HINT} theme={theme} compact={compact} label="About Your questions" />}
+    <View style={{ flex: 1 }} />
     {!!counts && <View accessibilityLabel={counts} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       {!!q.unread.length && <View style={{ paddingHorizontal: 8, paddingVertical: 1, borderRadius: 999, backgroundColor: c.surface2 }}><Text style={[t.meta, { color: c.foreground, fontWeight: "600" }]}>{`${q.unread.length} answer${q.unread.length === 1 ? "" : "s"}`}</Text></View>}
       {!!q.asking.length && <Text style={t.meta}>{`${q.asking.length} asking`}</Text>}
@@ -410,11 +425,13 @@ export function YourQuestionsCard({ workspaceId, mainAgentId, theme, compact, op
     <View style={{ flex: 1 }} />
     {!compact && <Text numberOfLines={1} style={t.small}>search, kept 30 days</Text>}
   </Pressable>;
-  return <View {...({ dataSet: { yourQuestions: workspaceId } } as object)} style={[{ marginHorizontal: compact ? 16 : 12, marginTop: 12, borderRadius: 8, backgroundColor: c.surface0, overflow: "hidden" },
+  return <View {...({ dataSet: { yourQuestions: workspaceId } } as object)} style={[{ marginHorizontal: compact ? 16 : 12, marginTop: 12, borderRadius: 8, backgroundColor: c.surface0, overflow: hintOpen ? "visible" : "hidden", zIndex: hintOpen ? 30 : undefined },
     // In the panel it is one of the sections, raised like the others. Amber is Needs you's alone (invariant 135): an
     // unread answer says so in its neutral chip, not with an amber border.
     fold ? raised(c) : { borderWidth: 1, borderColor: c.border }, style]}>
-    {header}
+    {/* An open hint draws above the header, past the card's top edge, so it never hides the ask field it is about; the
+        card stops clipping while it is open. */}
+    <View style={{ zIndex: hintOpen ? 30 : undefined }}>{header}{open && <HintBubble hint={help} text={ASK_HINT} theme={theme} place="above" />}</View>
     {open && <>
     <AskField workspaceId={workspaceId} theme={theme} compact={compact} folded={foldAsk} />
     {q.unread.map(r => <AnswerItem key={r.id} r={r} theme={theme} compact={compact} now={now} mainAgentId={mainAgentId} openAgent={openAgent} />)}
