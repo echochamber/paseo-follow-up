@@ -14,7 +14,7 @@ import { attachmentImagePath } from "../shared/images";
  *
  * - A Paseo attachment (an image the developer attached, or a tool made): read on the host through
  *   `follow.attachment-image`, which takes only that path shape and checks the bytes.
- * - A `data:image/...` URI: drawn as it is; nothing is fetched.
+ * - A `data:image/...` source: drawn as it is; nothing is fetched.
  * - A remote http(s) image: a chip that opens it in the browser, never loaded in place. Loading it on render would tell
  *   whatever host the text names (an agent quoting a PR, a Slack thread or an issue) that the developer looked, and
  *   when (a tracking pixel), with no click from them.
@@ -25,13 +25,13 @@ import { attachmentImagePath } from "../shared/images";
  */
 
 const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
-export type ImageSource = { kind: "attachment" | "data" | "remote" | "other"; uri: string };
+export type ImageSource = { kind: "attachment" | "data" | "remote" | "other"; src: string };
 export function imageSource(src: string): ImageSource {
   const s = src.trim();
-  if (attachmentImagePath(s)) return { kind: "attachment", uri: s };
-  if (DATA_IMAGE.test(s)) return { kind: "data", uri: s };
-  if (/^https?:\/\//i.test(s)) return { kind: "remote", uri: s };
-  return { kind: "other", uri: s };
+  if (attachmentImagePath(s)) return { kind: "attachment", src: s };
+  if (DATA_IMAGE.test(s)) return { kind: "data", src: s };
+  if (/^https?:\/\//i.test(s)) return { kind: "remote", src: s };
+  return { kind: "other", src: s };
 }
 
 /** The chip's words: the alt text when it says more than "Image" (shortened), else "Image". */
@@ -48,9 +48,9 @@ const cache = new Map<string, Promise<string | null>>();
 const sizes = new Map<string, number>();
 function remember(src: string, p: Promise<string | null>) {
   cache.set(src, p);
-  void p.then(uri => {
-    if (!uri) { cache.delete(src); return; } // a failed read may succeed later (a retried message re-attaches it)
-    sizes.set(src, uri.length);
+  void p.then(url => {
+    if (!url) { cache.delete(src); return; } // a failed read may succeed later (a retried message re-attaches it)
+    sizes.set(src, url.length);
     let total = [...sizes.values()].reduce((a, b) => a + b, 0);
     for (const key of cache.keys()) {
       if (total <= CACHE_BYTES || key === src) break;
@@ -71,8 +71,8 @@ export function ImageChip({ alt, src, colors: c, linkColor, open, style }: { alt
   const look: TextStyle = { color: c ? c.foregroundMuted : undefined, backgroundColor: c ? withAlpha(c.foregroundMuted, 0.14) : neutral, borderRadius: 4, ...(Platform.OS === "web" ? { paddingHorizontal: 5, whiteSpace: "nowrap" } as object : null) };
   if (source.kind === "remote" && open) {
     return <Text accessibilityRole="link" accessibilityLabel={`Open image: ${label}`} accessibilityHint="Opens in your browser"
-      {...(Platform.OS === "web" ? { href: source.uri, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } } : {})}
-      onPress={(e: { preventDefault?: () => void; stopPropagation?: () => void }) => { e?.preventDefault?.(); e?.stopPropagation?.(); open(source.uri); }}
+      {...(Platform.OS === "web" ? { href: source.src, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } } : {})}
+      onPress={(e: { preventDefault?: () => void; stopPropagation?: () => void }) => { e?.preventDefault?.(); e?.stopPropagation?.(); open(source.src); }}
       style={[style, look, { textDecorationLine: "underline" }, linkColor ? { color: linkColor } : null]}>{label}</Text>;
   }
   return <Text accessibilityLabel={label === "Image" ? "An image" : `An image: ${label}`} style={[style, look]}>{label}</Text>;
@@ -84,7 +84,7 @@ export function ImageChip({ alt, src, colors: c, linkColor, open, style }: { alt
 export function TextImage({ alt, src, colors, linkColor, open, style }: { alt: string; src: string; colors?: Colors; linkColor?: string; open?: (url: string) => void; style?: StyleProp<TextStyle> }) {
   const source = imageSource(src);
   const read = useRpc(attachmentImageRpc);
-  const [uri, setUri] = useState<string | null | undefined>(source.kind === "data" ? source.uri : source.kind === "attachment" ? undefined : null);
+  const [shown, setShown] = useState<string | null | undefined>(source.kind === "data" ? source.src : source.kind === "attachment" ? undefined : null);
   const [aspect, setAspect] = useState<number | null>(null);
   const [viewed, setViewed] = useState<ViewedImage | null>(null);
   const viewer = useImageViewer();
@@ -93,23 +93,23 @@ export function TextImage({ alt, src, colors, linkColor, open, style }: { alt: s
   useEffect(() => {
     if (source.kind !== "attachment") return;
     let live = true;
-    let p = cache.get(source.uri);
+    let p = cache.get(source.src);
     if (!p) {
-      p = read({ src: source.uri }).then(r => `data:${r.mimeType};base64,${r.data}`, () => null);
-      remember(source.uri, p);
+      p = read({ src: source.src }).then(r => `data:${r.mimeType};base64,${r.data}`, () => null);
+      remember(source.src, p);
     }
-    void p.then(u => { if (live) setUri(u); });
+    void p.then(u => { if (live) setShown(u); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source.kind, source.uri]);
+  }, [source.kind, source.src]);
   const label = chipLabel(alt);
-  if (uri === null) return <Text style={style}><ImageChip alt={alt} src={src} colors={colors} linkColor={linkColor} open={open} style={style} /></Text>;
+  if (shown === null) return <Text style={style}><ImageChip alt={alt} src={src} colors={colors} linkColor={linkColor} open={open} style={style} /></Text>;
   const c = colors;
   const width = aspect ? Math.round(Math.min(THUMB_MAX_W, Math.max(THUMB_MIN_W, THUMB_H * aspect))) : Math.round(THUMB_H * 4 / 3);
   const frame = { width, height: THUMB_H, borderRadius: 6, borderWidth: 1, borderColor: c ? withAlpha(c.border, 0.9) : neutral, backgroundColor: c ? withAlpha(c.foregroundMuted, 0.08) : neutral, overflow: "hidden" as const };
   // Still reading: the frame alone, at the thumbnail's size, so nothing below moves when it lands.
-  if (uri === undefined) return <View accessibilityLabel={label === "Image" ? "An image, loading" : `An image, loading: ${label}`} style={[frame, { alignSelf: "flex-start" }]} />;
-  const image: ViewedImage = { url: uri, label: label === "Image" ? "Image" : label, width: null, aspect: aspect ?? 4 / 3 };
+  if (shown === undefined) return <View accessibilityLabel={label === "Image" ? "An image, loading" : `An image, loading: ${label}`} style={[frame, { alignSelf: "flex-start" }]} />;
+  const image: ViewedImage = { url: shown, label: label === "Image" ? "Image" : label, width: null, aspect: aspect ?? 4 / 3 };
   const show = () => { if (viewer) viewer(image, self.current); else setViewed(image); };
   return <>
     <Pressable ref={self} accessibilityRole="button" accessibilityLabel={label === "Image" ? "View image" : `View image: ${label}`} accessibilityHint="Shows the image larger"
@@ -117,8 +117,8 @@ export function TextImage({ alt, src, colors, linkColor, open, style }: { alt: s
       style={state => ({ alignSelf: "flex-start", borderRadius: 6, opacity: state.pressed ? 0.85 : 1, ...(Platform.OS === "web" ? { cursor: "zoom-in" } : null),
         ...((state as { focused?: boolean }).focused && c ? { outlineStyle: "solid", outlineWidth: 2, outlineColor: c.accent } : null) } as object)}>
       {state => <View style={[frame, (state as { hovered?: boolean }).hovered && c ? { borderColor: c.foregroundMuted } : null]}>
-        <Image source={{ uri }} accessibilityIgnoresInvertColors resizeMode="cover" style={{ width: "100%", height: "100%" }}
-          onError={() => setUri(null)}
+        <Image source={{ uri: shown }} accessibilityIgnoresInvertColors resizeMode="cover" style={{ width: "100%", height: "100%" }}
+          onError={() => setShown(null)}
           onLoad={e => { const s = (e?.nativeEvent as { source?: { width?: number; height?: number } } | undefined)?.source; if (s?.width && s?.height) setAspect(s.width / s.height); }} />
       </View>}
     </Pressable>
