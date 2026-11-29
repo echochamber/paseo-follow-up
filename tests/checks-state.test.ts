@@ -39,7 +39,7 @@ test("a required check that never reported is never \"running\" or \"waiting on 
   assert.doesNotMatch(liveLine(w, clock).text, /running/i);
   assert.doesNotMatch(prChip(w)?.checks?.text ?? "", /checking/i);
   // Merge blocking keeps checksPending: the PR still can't merge, and says why in plain words.
-  assert.ok(mergeBlockers(w.prs[0]!).includes("Required checks not started"));
+  assert.ok(mergeBlockers(w.prs[0]!).includes("Required checks yet to start"));
   // Running checks still read as running.
   const r = workspace({ prs: [pr({ snapshot: running })] });
   assert.equal(nowOf(r, main, clock).state.text, "Waiting on CI for #1");
