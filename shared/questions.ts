@@ -77,10 +77,17 @@ export const answerSchema = z.object({
     receipt: deliveryReceiptSchema.nullable().optional(),
   }),
 });
+/**
+ * a-question-title-reads-as-a-title: a question's title starts with a capital wherever it is shown ("fail with
+ * card_declined retry" read as a fragment on every card, 2026-11-29 polish audit P2-5). Applied when a question is
+ * made and by the schema, so a title stored before this reads the same.
+ */
+export const questionTitle = (title: string) => { const t = title.trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
+
 export const questionSchema = z.object({
   /** Follow-up's own are "Q<n>"; "Progress Q1" is an outside run's ask drawn as a question (shared/outside-run.ts), never stored here. */
   id: z.string().regex(/^(?:Progress )?Q\d+$/),
-  title: text.max(120),
+  title: text.max(120).overwrite(questionTitle),
   question: text.max(2000),
   options: z.array(questionOptionSchema).max(26).default([]),
   recommend: z.string().trim().max(200).nullable().default(null),
