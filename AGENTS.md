@@ -342,7 +342,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `report-issue-never-carries-secrets`). `report_issue`'s description is one line of at most 150 chars; its procedure
    comes back from the first call, and nothing is added to hooks or instructions. The dry run only reads; filing needs
    `confirm` with the plan id (and `screenshot_consent` when there are screenshots). Everything an issue carries goes
-   through one Redactor. A report about one workspace files only its structure (invariant 154). Guarded by `tests/report-issue.test.ts` and `tests/report-issue-redact.test.ts`
+   through one Redactor. A report about one workspace files only its structure (invariant 154). The same report files once (invariant 165). Guarded by `tests/report-issue.test.ts` and `tests/report-issue-redact.test.ts`
    ([docs/report-issue.md](docs/report-issue.md)).
 12. **A rename is always undoable and never wakes an agent** (`rename-is-always-undoable`,
    `rename-never-wakes-an-agent`). Rename title with AI renames only on the developer's Rename (or an agent's confirmed
@@ -2111,18 +2111,35 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    isn't store state). Found by the real-agent check `scripts/check-progress-proof.mjs`. The run line
    is said only when it changes, inside its budget (`tests/tool-budget.test.ts`). Guarded by
    `tests/outside-run-hook.test.ts`.
-165. **The pill leaves an owner's asks to its own pill** (`the-pill-leaves-an-owners-asks-to-its-own-pill`). While
+165. **A report files once** (`a-report-files-once`). One report is one issue (or one comment), whatever fails on the
+   way. Before `report_issue` posts, and in every dry run, it checks for the same report filed in the last 24 h: the
+   worker's own record of what it filed, then the reporter's own issues by title or comments by the report's hidden
+   marker (`<!-- report:<fingerprint> -->`, from kind, title, fields and target), read from GitHub's REST list
+   (`creator=`, `since=`), never search, which lists a new issue late (`ownRecentIssues`, `ownRecentComments`,
+   `server/report-issue/github.ts`). A repeat gets the existing link (and `comment_on` for new details), never a second
+   post. "Nothing was filed" is said only when known: GitHub answered with a refusal (`ReportRefusedError`), or its
+   list reads back nothing. A failure with no answer (a timeout, a 5xx) looks first; when that can't be read either,
+   the reply says it isn't known and the same report won't post again until GitHub can be read. Found by an outside
+   report filed twice 38 s apart (#397, #398). Guarded by `tests/report-issue.test.ts`.
+
+166. **A task id resolves or names the open tasks** (`a-task-id-resolves-or-names-the-open-tasks`). Wherever an agent
+   names a task by id (`update_obligation` `id`, `ask_question` `task`), a unique prefix of at least 8 characters is that
+   task (`resolveTask`, `shared/task-dup.ts`). Anything else is refused with the open tasks' full ids, titles and status
+   (at most 8, then a count), or each task an ambiguous prefix matches, so the next call is right. 2026-11-29 live audit:
+   8 calls in an hour failed with "Obligation does not exist" because a context-compaction summary had shortened every
+   task id to its first group and the agent kept using it. Guarded by `tests/task-id.test.ts`.
+167. **The pill leaves an owner's asks to its own pill** (`the-pill-leaves-an-owners-asks-to-its-own-pill`). While
    another plugin that keeps a run is installed and enabled on the host (Paseo's plugin list, read at most once a minute
    on the tick: `OutsideRuns.refreshOwner`, `OutsideRun.ownerOn`), its own pill lists the run's asks and stuck items in
    each chat, so Follow-up's pill (its label, count, stepper and rows) leaves them out (`withoutOwnerItems`,
    `ownerPillShows`, `shared/outside-run.ts`); with the owner disabled it lists them, since nothing else in the chat
    would, and an uninstalled owner's runs show nowhere. Unknown owner state reads as on. Every other surface (Home,
    Needs you, Catch up, the phone) lists them as "Progress Q1". Guarded by `tests/outside-run-ui.test.ts`.
-166. **An outside string never reads as a state** (`an-outside-string-never-reads-as-a-state`). Every word Follow-up
+168. **An outside string never reads as a state** (`an-outside-string-never-reads-as-a-state`). Every word Follow-up
    shows about another plugin's run comes from the run's plugin name, never a hard-coded "Progress", and none puts a
    state word before "in <plugin>" ("Stuck in Progress" reads as "stuck while in progress"): a stuck item is
    "Stuck · Ticket 04" with "From Progress · …" under it, Remove says "Progress still shows it open", and the
-   unknown-format notice says "Follow-up stopped showing Progress runs". "Answered in Progress" stays, since answered
+   unknown-format notice says "Follow-up stopped showing Progress runs". "Q1 answered in Progress" stays, since answered
    can't be read as a state of being in progress. A finished run is said once on a Finished row ("Finished · Progress
    run · 4 of 4 done"). Copy and Put in chat give the owner's own text (`answerTextOf`), and Home's one-time notice shows
    once per host (Display `notices_seen`, merged by `set_display`). Guarded by `tests/outside-run-ui.test.ts` (every

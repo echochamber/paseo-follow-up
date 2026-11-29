@@ -18,7 +18,7 @@ Nothing in the folder imports Follow-up; `tests/report-issue.test.ts` fails on a
 | `server/report-issue/index.ts` | `Reporter`: the three calls (procedure, dry run, confirm), plans (20 minutes, per agent), the no-auth fallback, `manualIssueLink` for the sheet's Open on GitHub, the tool's description and schema. |
 | `server/report-issue/redact.ts` | `Redactor`: tokens, emails, IPs, the hostname, the home directory, private repository names and owners, private PR titles. `looksSecret`, the last check before anything leaves. |
 | `server/report-issue/render.ts` | Required and recommended fields per kind, the body template, the diagnostics `<details>` block, labels, the prefilled new-issue URL (cut to 7,500 chars), the folder slug. |
-| `server/report-issue/github.ts` | Who the reporter is, which repositories are public (cached 6 h), likely duplicates (search, open and closed), create issue, add comment, and screenshot upload to `<login>/paseo-issue-assets`. |
+| `server/report-issue/github.ts` | Who the reporter is, which repositories are public (cached 6 h), likely duplicates (search, open and closed), the reporter's own recent issues and comments (REST list, for [filing once](#filing-once)), create issue, add comment, and screenshot upload to `<login>/paseo-issue-assets`. |
 | `server/report-issue/diagnostics.ts` | The shared environment section (OS, arch, kernel, distribution, Node, gh and whether it's signed in, provider CLIs) and `LogRing`, the worker's recent `[follow-up]` warnings and errors, in memory. |
 
 ### The tool: `report_issue` (`mcp__paseo__follow_report_issue`)
@@ -34,10 +34,26 @@ contributors (it changes nothing in Follow-up), never to recovery sessions.
 2. `{ kind, title, …fields }` → `stage: "missing"` with the list (nothing planned), or `stage: "dry_run"`: the exact
    title, labels and body, likely duplicates, what was redacted, screenshot consent (which files, where), a `planId`.
    Reads only (invariant `report-issue-files-only-after-confirm`).
-3. `{ confirm: true, planId, screenshot_consent }` → files it, or comments on `comment_on`, and returns the link. A
+3. `{ confirm: true, planId, screenshot_consent }` → files it, or comments on `comment_on`, and returns the link. The
+   same report already on GitHub returns that link instead ([Filing once](#filing-once)). A
    plan with screenshots refuses a confirm without `screenshot_consent` (true or false), so the choice is explicit
    for every report. Without GitHub auth (no token, or a 401), it returns a prefilled `issues/new` link and the full
    markdown to paste instead, and posts nothing.
+
+### Filing once
+
+Invariant 165 (`a-report-files-once`). One report is one issue (or one comment). Search indexes a new issue about a
+minute late, so the duplicates list can't be what stops a repeat. Every filed body ends with a hidden line,
+`<!-- report:<fingerprint> -->`, from the kind, title, fields and target. The dry run and the confirm both look for
+the same report in the last 24 h: the worker's own record of what it filed, then the reporter's own issues with that
+title or marker, or their comments on `comment_on` with that marker, from GitHub's REST list (`creator=`, `since=`).
+Found, the dry run says `alreadyFiled` with the link, and the confirm posts nothing and returns the link (and
+`comment_on` for new details).
+
+"Nothing was filed" is said only when it's known: GitHub answered with a refusal (a 4xx), or its list reads back
+nothing after a failure. A failure with no answer (a timeout, a dropped connection, a 5xx) may have posted it, so the
+confirm looks first and returns the issue if it's there. When GitHub can't be read either, the reply says it isn't
+known, and the same report won't post again until GitHub can be read.
 
 Required fields: a bug needs title, what happened, steps, expected and actual; a feature request title, problem and
 proposal; feedback a title and the feedback. Labels: `bug`, `enhancement` or `feedback`, plus `via-agent` (created

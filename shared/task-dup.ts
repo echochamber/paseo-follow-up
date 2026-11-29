@@ -45,3 +45,28 @@ export function similarOpen(w: Workspace, title: string): { o: Obligation; score
 export function similarLines(candidates: { o: Obligation }[]): string {
   return candidates.map((c, i) => `Similar open task: ${c.o.id} "${c.o.title.slice(0, DUP_TITLE_CHARS)}" (${c.o.status}).${i === 0 ? " Update it by id, or pass new=true for a separate task." : ""}`).join("\n");
 }
+
+/** A prefix this long names a task when only one task's id starts with it (ids are UUIDs: 8 hex chars is their first group). */
+export const TASK_ID_PREFIX_MIN = 8;
+/** At most this many open tasks in an unknown-id reply. */
+export const UNKNOWN_ID_MAX = 8;
+
+/**
+ * a-task-id-resolves-or-names-the-open-tasks. 2026-11-29 live audit: 8 update_obligation calls in an hour failed with
+ * "Obligation does not exist" because the agent passed the id's first group ("dea0dd32"): a context-compaction summary had
+ * shortened every task id, and the agent kept using what it remembered. A unique prefix of at least TASK_ID_PREFIX_MIN
+ * characters is that task. Anything else is refused with the open tasks' full ids and titles, so the next call is right.
+ */
+export function resolveTask(w: Workspace, id: string): Obligation {
+  const exact = w.obligations.find(o => o.id === id);
+  if (exact) return exact;
+  const key = id.trim().toLowerCase();
+  const matches = key.length >= TASK_ID_PREFIX_MIN ? w.obligations.filter(o => o.id.toLowerCase().startsWith(key)) : [];
+  if (matches.length === 1) return matches[0];
+  const line = (o: Obligation) => `${o.id} "${o.title.slice(0, DUP_TITLE_CHARS)}" (${o.status})`;
+  if (matches.length > 1) throw new Error(`Task id ${id} matches ${matches.length} tasks; pass the full id:\n${matches.slice(0, UNKNOWN_ID_MAX).map(line).join("\n")}`);
+  const openTasks = followUpObligations(w).filter(open);
+  if (!openTasks.length) throw new Error(`No task ${id} in this workspace, and it has no open tasks. update_obligation without an id adds one.`);
+  const more = openTasks.length > UNKNOWN_ID_MAX ? `\n…and ${openTasks.length - UNKNOWN_ID_MAX} more (workspace_status lists them all).` : "";
+  throw new Error(`No task ${id} in this workspace. Its open tasks (pass one by its full id; update_obligation without an id adds a new task):\n${openTasks.slice(0, UNKNOWN_ID_MAX).map(line).join("\n")}${more}`);
+}
