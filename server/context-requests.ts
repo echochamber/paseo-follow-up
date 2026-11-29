@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { WriteBehind } from "./write-behind";
 import { compactionOnly } from "./inbox-classifier";
 import { CONTEXT_ANSWER_MAX, CONTEXT_VERSION, contextFileSchema, plainAnswer, pruneContext, sameCard, type ContextFile, type ContextRequest, type ContextTarget, type ContextVia } from "../shared/catch-up";
-import { capturedAnswer, capturedChatAnswer, developerWrote, migrateContext, newQuestionId } from "../shared/your-questions";
+import { capturedAnswer, capturedChatAnswer, plainQuestion, developerWrote, migrateContext, newQuestionId } from "../shared/your-questions";
 
 export const CONTEXT_FILE = "context.json";
 
@@ -115,7 +115,7 @@ export class ContextRequests {
    * returned instead (`already`); a second call in the turn may sharpen the chat row's words.
    */
   async note(input: { workspaceId: string; agentId: string; question: string }): Promise<{ request: ContextRequest; already: boolean }> {
-    const ask = input.question.trim().slice(0, 2000);
+    const ask = plainQuestion(input.question).slice(0, 2000);
     if (!ask) throw new Error("note_question: give question, the developer's words.");
     const { requests } = await this.load();
     const open = requests.findLast(r => r.state === "asking" && r.askedOf === input.agentId && (r.via === "chat" || !!r.deliveredAt));

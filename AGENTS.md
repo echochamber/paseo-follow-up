@@ -1691,8 +1691,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    agent (Your questions' field, `/ask` in its chat, More context, an agent's `ask_context`, or typed in the agent's own
    chat and recorded by it with `note_question`, `via: "chat"`) goes only to an agent
    that can answer it (`questionRecipient`, `contextRecipient`: a tracked workspace's main agent or a contributor, never
-   the caller) and always ends: `context_reply`, else the first turn end after delivery captures the agent's last
-   message after the question from the turn read the worker already makes (`capturedAnswer`; `agent.turn_ended`, any
+   the caller) and always ends: `context_reply`, else the first turn end after delivery captures the agent's final
+   message (`finalMessage`: its last message with the Codex pieces right before it, each without Paseo's
+   `---` boundary) after the question from the turn read the worker already makes (`capturedAnswer`; `agent.turn_ended`, any
    provider, no hook and no read of its own), marked "from its chat"; without that read it is "answered in its chat"
    with Open chat; a turn that only compacted (`compactionOnly`, invariant 130) settles nothing; a send that fails for
    good fails it; Withdraw settles it. Kept 30 days, at most 200 per workspace. A chat question is the agent's to record:
