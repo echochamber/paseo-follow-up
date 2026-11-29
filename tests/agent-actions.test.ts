@@ -99,7 +99,7 @@ test("confirm is refused without the plan id, for another agent's plan or anothe
 test("merge uses Follow-up's merge plan: blockers mean no plan id; confirm runs the confirmed plan", async t => {
   const f = await fixture(t);
   const blocked = await f.agent.run("orchestrator", "merge", { pr: "example/app#1" }) as any;
-  assert.equal(blocked.planId, null); assert.ok(blocked.prs[0].blockers.includes("Awaiting approval"));
+  assert.equal(blocked.planId, null); assert.ok(blocked.prs[0].blockers.includes("A missing approval"));
   const calls: unknown[][] = [];
   const agent = new AgentActions({ store: f.store, prActions: { prepare: async (w, key, kind) => { calls.push(["prepare", w, key, kind]); return { id: "pr-plan", workspaceId: w, target: key, kind, expiresAt: new Date(clock + 60_000).toISOString(), blockers: [], prs: [{ key, blockers: [] }] } as any; }, confirm: async (id, scope) => { calls.push(["confirm", id, scope]); return { state: "submitted", result: "Merge submitted" }; }, requestReviewers: async () => { throw Error("unused"); } },
     engine: { sendPending: async () => { throw Error(); }, activate: async () => { throw Error(); } }, inbox: { list: async () => ({ enabled: true, rows: [] }), act: async () => ({ results: [] }), noteAction: async () => {} }, now: () => clock });

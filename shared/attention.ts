@@ -540,7 +540,7 @@ export function liveLine(w: Workspace, now = Date.now()): { icon: LiveIcon; text
   const timed = followUpObligations(w).filter(o => o.status === "waiting" && o.enable_follow_up && pendingAt(o.trigger)).sort((a, b) => a.trigger!.at!.localeCompare(b.trigger!.at!))[0];
   if (timed) return { icon: "waiting", text: `${timed.title} · checks back ${clockLabel(timed.trigger!.at!, now)}`, since: null };
   const waiting = followUpObligations(w).find(o => o.status === "waiting");
-  if (waiting) { const d = taskDue(waiting, w, now); const moves = d && !d.due ? d.label : null; return { icon: "waiting", text: moves ? `${waiting.title} · ${moves[0].toLowerCase()}${moves.slice(1)}` : waiting.title, since: null }; }
+  if (waiting) { const d = taskDue(waiting, w, now); const moves = d && !d.due && !titleSaysTrigger(waiting.title, d.label) ? d.label : null; return { icon: "waiting", text: moves ? `${waiting.title} · ${moves[0].toLowerCase()}${moves.slice(1)}` : waiting.title, since: null }; }
   // GitHub off (works-without-github): nothing is retrying and the statuses below are from before, so the line says
   // why, in the Pull requests card's words (githubOffLine), never "retrying".
   if (w.githubOff && w.prs.some(p => p.snapshot?.state !== "MERGED" && p.snapshot?.state !== "CLOSED")) return { icon: "waiting", text: githubOffLine(w.githubOff)!.title, since: null };
@@ -552,6 +552,16 @@ export function liveLine(w: Workspace, now = Date.now()): { icon: LiveIcon; text
   if (w.prs.some(p => p.snapshot?.state === "OPEN" && checksState(p.snapshot) === "running")) return { icon: "waiting", text: "Checks are running", since: null };
   if (w.prs.some(p => p.snapshot?.state === "OPEN")) return { icon: "waiting", text: "Waiting on review and merges", since: null };
   return { icon: "idle", text: "Waiting for the main agent to declare Done", since: null };
+}
+
+/**
+ * The waiting task's title already names what moves it (P3-15: "Check retries in staging after the deploy · after #143
+ * deploys"): the same PR, or the same kind of event (a merge, a deploy). Then the line says the title alone.
+ */
+export function titleSaysTrigger(title: string, trigger: string): boolean {
+  const t = title.toLowerCase(); const l = trigger.toLowerCase();
+  if ((l.match(/#\d+/g) ?? []).some(ref => new RegExp(`${ref}(?!\\d)`).test(t))) return true;
+  return (/\bdeploys?\b/.test(l) && /\bdeploy/.test(t)) || (/\bmerges?\b/.test(l) && /\bmerg/.test(t));
 }
 
 export const statusGroups: { status: Status; title: string; short: string }[] = [
