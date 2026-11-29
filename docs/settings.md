@@ -17,9 +17,12 @@
 
 - **Booleans** use positive `enable_` names. Fields only ever gain defaults, so documents saved by older versions
   keep parsing.
-- **Home's order** is the Display field `home_sort` (absent until first chosen, read as Priority). The Display menu's Sort on
-  Home and in the sidebar view writes it, so the order is the same on every device, and `set_display` sets it with
-  `{ values: { home_sort: "recent" } }`.
+- **Home's order** is the Display field `home_sort` (absent until first chosen, read as Priority), and **the sidebar
+  view's** is `sidebar_sort` (2.6), so the sidebar can read Recent while Home reads Priority. Each surface's Display
+  menu Sort writes only its own key, and each is the same on every device. The first client to read a document with
+  `home_sort` and no `sidebar_sort` copies one into the other, once (`homeSortSync`), and a write while the other is
+  still unset stores what that surface shows (`sortPatch`), so nothing changes until the developer changes one.
+  `set_display` with `{ values: { home_sort: "recent" } }` sets both, as before; `sidebar_sort` sets the sidebar's.
 - **How Home's list is arranged** is the Display field `home_view` (`shared/home-arrange.ts`): grouping
   (`status`, `project`, `none`), title (`title`, `branch`), show (`branch`, `project`, `pr`, `labels`, `time`),
   `projects` and `labels` filters, and `show_background`. The Display menu on Home and in the sidebar view writes it;

@@ -254,8 +254,9 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
     above a match inside a word), then linked items, branch and PR, then the rest of the row. Search breaks a tie by
     score; the filter keeps the list's own order for a tie, inside each group.
   - `shared/sort.ts`: Priority, Recent, Oldest waiting, Name. Sorting applies within each group or project. The
-    chosen order is the Display setting `home_sort` (`shared/display.ts`), one for Home and the sidebar view on every
-    device; `homeSortSync` reads it, and the first client to load moves its old per-device choice there once.
+    chosen order is the Display setting `home_sort` (`shared/display.ts`) for Home and `sidebar_sort` for the sidebar
+    view, each on every device; `homeSortSync` reads both, and the first client to load moves its old per-device choice
+    there once. The sidebar re-sorts the shared model (`resortHome`, `shared/home.ts`), never builds its own.
   - `shared/home-arrange.ts`: the Display field `home_view` and `arrangeHome`, which lays Home's model out for Home
     and the sidebar view: the Project, Labels and background filters, Paseo's pins lifted into Pinned (newest pin
     first; a pinned Needs-you row keeps its mark and still counts in Needs you), then Grouping by status (the groups
