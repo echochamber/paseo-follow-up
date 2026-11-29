@@ -58,6 +58,11 @@ export type Headline = {
   source: "flag" | "workspace";
 };
 
+/** Flags that report news rather than ask anything: any ask the agent or its workspace has outranks them. */
+export const FYI_KEYS: ReadonlySet<HeadlineKey> = new Set(["finished", "pr_merged", "pr_closed"]);
+/** Workspace items that are an ask of the developer: a question, a decision, an answer not sent yet. */
+export const isAsk = (i: NeedItem) => i.kind === "question" || i.kind === "decision" || (i.kind === "answer" && !!i.waiting);
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The reason that headlines a flag: the first by urgency, skipping a CI failure while anything else is flagged. */
@@ -82,11 +87,15 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
   // pr-label-matches-state: a flag stored before pr_merged existed ("#37 merged" under pr_closed) still reads Merged.
   if (key === "pr_closed" && / merged$/.test(top.detail)) key = "pr_merged";
   if (brief && (top.reason === "finished" || briefKey(brief.kind) === key)) key = briefKey(brief.kind);
+  // an-ask-outranks-a-pr-flag: a merged or closed PR is news, not an ask. The agent's own ask (an asking brief) or the
+  // workspace's (an open question, a decision, an answer not sent yet) headlines over it, so the row's word, the pill
+  // and the popover lead with what the developer has to do (2026-11-29 audit: "Merged 34m" over an open Q1).
+  if (FYI_KEYS.has(key) && brief && briefAsks(brief, row)) key = briefKey(brief.kind);
   const since = age(row.needs.since, now);
-  // "Finished · No ask stated" while the workspace has an open question, or an answer the developer hasn't sent yet,
-  // tells Tom to skip it; that is the ask.
-  if (key === "finished" && (!brief || brief.source === "none")) {
-    const asked = workspaceHeadline(items.filter(i => i.kind === "question" || (i.kind === "answer" && i.waiting)));
+  // "Finished · No ask stated" or "Merged" while the workspace has an open question, or an answer the developer
+  // hasn't sent yet, tells them to skip it; that is the ask.
+  if (FYI_KEYS.has(key) && (!brief || brief.source === "none" || !briefAsks(brief, row))) {
+    const asked = workspaceHeadline(items.filter(isAsk));
     if (asked) return { ...asked, source: "flag" };
   }
   // A failed check or review thread headlines as the developer's action: tasks ready to send.

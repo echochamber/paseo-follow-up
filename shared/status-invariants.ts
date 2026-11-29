@@ -8,7 +8,7 @@ import { BATCH_PREFIXES, RECOVERY_TITLES } from "./legacy";
 import type { ListWorkspace as Workspace } from "./list";
 import { answerMessage, awaitingSend, duplicateOpenQuestions, findTaskCover, isOpen, isOther, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
 import { briefAnswer, briefAnswers, briefAsks, briefStep, reviewersBriefPr, shouldReopen, type Brief } from "./brief";
-import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD } from "./headline";
+import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { finishOutlived, flagFate, newEntry, prEndEvent, REASONS, reduce, type InboxRow } from "./inbox";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
 import { liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
@@ -448,6 +448,20 @@ export const INVARIANTS: Invariant[] = [
           brief: { kind: "done" as const, source, state: "open" as const, ask: "Nothing needed", questionIds: [] } };
         const v = doneBriefViolations(row, items, now)[0];
         if (v) return `${reason}/${source}: ${v.detail}`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "an-ask-outranks-a-pr-flag",
+    why: "2026-11-29 polish audit (P1-1): Billing retries had an open Q1, but its Home and sidebar row read \"Merged\", the pill \"Merged 34m\", and the popover led with Sign off over the question. A flag that only reports news (a merged or closed PR, a finish) never headlines over an ask: an open question, a decision, an answer not sent, or the agent's own asking brief (askOutranksFlagViolations).",
+    check(w, now) {
+      const items = needsYou(w, now);
+      const at = new Date(now).toISOString();
+      for (const reason of ["pr_merged", "pr_closed", "finished"] as const) {
+        const row = { agentId: w.mainAgentId ?? "main", needs: { reasons: [{ reason, at, detail: reason === "finished" ? "Finished" : "#1 merged", dedupeKey: reason }], since: at }, snooze: null, brief: null };
+        const v = askOutranksFlagViolations(row, items, now)[0];
+        if (v) return `${reason}: ${v.detail}`;
       }
       return null;
     },
@@ -916,4 +930,18 @@ export function doneBriefViolations(row: Pick<InboxRow, "agentId" | "needs" | "s
   const h = flagHeadline(row, now, items);
   if (h && h.key !== "finished" && b.source !== "none" && h.line === b.ask) out.push({ id, detail: `${row.agentId}'s ${h.label} headline reads the done brief's "${b.ask.slice(0, 40)}"` });
   return out;
+}
+
+/**
+ * `an-ask-outranks-a-pr-flag` (2026-11-29 polish audit, P1-1): a flag that only reports news (FYI_KEYS: a merged or
+ * closed PR, a finish without an ask) never headlines while the row has an ask: the workspace's open question,
+ * decision or unsent answer, or the agent's own asking brief. The pill, Home's row and the sidebar read the ask.
+ */
+export function askOutranksFlagViolations(row: Pick<InboxRow, "agentId" | "needs" | "snooze" | "brief">, items: NeedItem[], now: number): { id: string; detail: string }[] {
+  const h = flagHeadline(row, now, items);
+  if (!h || !FYI_KEYS.has(h.key)) return [];
+  const asks = items.filter(isAsk);
+  if (asks.length) return [{ id: "an-ask-outranks-a-pr-flag", detail: `${row.agentId} reads "${h.label}" over ${asks[0]!.title}` }];
+  if (row.brief && briefAsks(row.brief, row)) return [{ id: "an-ask-outranks-a-pr-flag", detail: `${row.agentId} reads "${h.label}" over its ${row.brief.kind} brief` }];
+  return [];
 }

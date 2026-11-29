@@ -56,7 +56,10 @@
   ("Merged") when it merged and `pr_closed` ("PR closed") only when it closed unmerged; a flag stored before
   `pr_merged` existed ("#37 merged" under pr_closed) still reads Merged. A merge the agent made itself (register_pr
   `agentMerges`) flags nobody but still wakes a "until this PR merges" snooze. Invariants
-  `a-merge-the-agent-made-never-flags-the-developer` and `pr-label-matches-state`. Undo covers the last sign-off or Later: a Later's undo puts back the snooze it replaced, unless a flag broke
+  `a-merge-the-agent-made-never-flags-the-developer` and `pr-label-matches-state`. A merged or closed PR, like a finish
+  without an ask, is news: an open question, decision or unsent answer in the workspace, or the agent's asking brief,
+  headlines over it (`an-ask-outranks-a-pr-flag`, `FYI_KEYS` in `shared/headline.ts`), and the pill's popover then leads
+  with that ask, Sign off below it as a secondary button. Undo covers the last sign-off or Later: a Later's undo puts back the snooze it replaced, unless a flag broke
   that snooze since. The Undo bar and the pill say which one it was ("Signed off", "Later · until 09:00").
 - **A PR flag fires once per transition** (`a-pr-flag-fires-once-per-transition`). Each entry keeps, per tracked
   PR, the state every PR flag kind last notified (`notified`: `end` MERGED/CLOSED, `checks` and `conflict` the head,

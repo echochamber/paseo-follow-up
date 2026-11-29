@@ -123,7 +123,8 @@ test("a-brief-without-an-ask-never-sits-beside-needs-you: the headline never say
     const beside = flagHeadline(row, NOW, drawn)!;
     if (beside.line === "No ask stated") failures.push(`${reason}: No ask stated beside ${drawn.length} drawn items`);
     // The reviewers flag is its own ask (its line: whom to ask, else the PR title); a failed check headlines as the tasks to send.
-    else if (beside.key === "reviewers" ? beside.line !== "No reviewers yet" : beside.key !== "repairs" && beside.line !== drawn[0].title) failures.push(`${reason}: "${beside.line}" is not the top drawn item`);
+    // an-ask-outranks-a-pr-flag: beside a news flag (a merged or closed PR, a finish) the drawn ask (here the decision) headlines.
+    else if (beside.key === "reviewers" ? beside.line !== "No reviewers yet" : beside.key !== "repairs" && beside.line !== (["finished", "pr_merged", "pr_closed"].includes(reason) ? drawn[1].title : drawn[0].title)) failures.push(`${reason}: "${beside.line}" is not the top drawn item`);
     const alone = flagHeadline(row, NOW, [])!;
     if (reason !== "finished" && alone.line === "No ask stated") failures.push(`${reason}: No ask stated speaks for a ${reason} flag`);
     if ((reason === "pr_merged" || reason === "pr_closed") && alone.line !== TITLE) failures.push(`${reason}: alone reads "${alone.line}", not the PR title`);
