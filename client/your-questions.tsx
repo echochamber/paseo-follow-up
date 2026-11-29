@@ -168,7 +168,7 @@ export function ReplyForm({ r, theme, compact, onSent, onCancel }: { r: ContextR
     setBusy(true); setError(null);
     acts.act(r.id, "reply", { text: words.trim(), images: img.uploads() }).then(() => { img.clear(); setWords(""); onSent(); }, e => setError(errorText(e))).finally(() => setBusy(false));
   };
-  return <SubmitScope enabled={!!words.trim() && !busy && !img.blocked} onSubmit={send}><View {...PRIMARY_FORM} style={{ gap: 8 }}>
+  return <SubmitScope message compact={compact} enabled={!!words.trim() && !busy && !img.blocked} onSubmit={send}><View {...PRIMARY_FORM} style={{ gap: 8 }}>
     <AgentField theme={theme} compact={compact} label="Your reply" placeholder="Ask a follow-up…" value={words} onChange={setWords} disabled={busy} autoFocus lines={2} img={img} />
     {!!error && <Text accessibilityRole="alert" style={[text(c, compact).meta, { color: c.statusDanger }]}>{error}</Text>}
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
@@ -254,11 +254,11 @@ function AskField({ workspaceId, theme, compact, folded = false }: { workspaceId
       <Text style={[t.body, { color: c.foregroundMuted, flex: 1 }]}>Ask the main agent…</Text>
     </Pressable>
   </View>;
-  return <View {...PRIMARY_FORM} style={{ gap: 6, paddingHorizontal: compact ? 14 : 12, paddingBottom: 12 }}>
+  return <SubmitScope message compact={compact} enabled={!!words.trim() && !busy && !img.blocked} onSubmit={send}><View {...PRIMARY_FORM} style={{ gap: 6, paddingHorizontal: compact ? 14 : 12, paddingBottom: 12 }}>
     <AgentField theme={theme} compact={compact} label="Ask the main agent" placeholder="Ask the main agent…" value={words} onChange={setWords} disabled={busy} autoFocus={folded} img={img} right={sendButton} />
     {!!error && <Text accessibilityRole="alert" style={[t.meta, { color: c.statusDanger }]}>{error}</Text>}
     <Text style={t.small}>{ASK_HINT}</Text>
-  </View>;
+  </View></SubmitScope>;
 }
 
 /** One history row: how it ended, when, where from; the question; tap to read the answer; its replies under it. */

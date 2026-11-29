@@ -22,7 +22,7 @@ import { BriefCard, type BriefDeps } from "./brief";
 import { SummaryLine } from "./about";
 import { ReferencesLine } from "./linked";
 import { WhyItMatters } from "./why-it-matters";
-import { bottomGap, bottomInset, Button, focusSoon, IconButton, space, text, type Theme } from "./kit";
+import { bottomGap, bottomInset, Button, focusSoon, IconButton, space, SubmitScope, text, type Theme } from "./kit";
 import { DispatchRows, NewHost, openNew, useNewOpen } from "./new";
 import { NobodyRows, QueueScreen, SinceBlock } from "./brief-since";
 import type { NewKey } from "./search-key";
@@ -936,7 +936,8 @@ export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Ans
   // Phones: a 48-tall box (46 + hairline) with the placeholder on one centred line; it grows as you type.
   // In a dock (the detail pane), the dock draws the hairline; on its own it draws one. Phones keep the hint as the
   // input's accessibility hint instead of small print under it, where it collided with the gesture bar.
-  return <View style={{ padding: compact ? 12 : 14, gap: 6, ...(docked ? {} : { borderTopWidth: 1, borderTopColor: c.border }) }}>
+  // Enter follows Paseo's composer (SubmitScope `message`): on desktop web it sends unless Paseo's "Send with" is ⌘↵.
+  return <SubmitScope message compact={compact} enabled={!!value.trim() && !sending && !img.blocked} onSubmit={() => void send()} style={{ padding: compact ? 12 : 14, gap: 6, ...(docked ? {} : { borderTopWidth: 1, borderTopColor: c.border }) }}>
     {/* The images sit inside the composer, above the words, so they read as part of the message Send sends. */}
     <ImageField model={img} theme={theme} compact={compact} row={false} attach="inline">
     <View style={{ borderRadius: compact ? 12 : 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
@@ -944,7 +945,6 @@ export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Ans
     <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, paddingLeft: 12, paddingRight: compact ? 1 : 6, paddingVertical: compact ? 0 : 6 }}>
       <Field ref={inputRef} accessibilityLabel={`Reply to ${agentName}`} accessibilityHint={compact && hint ? hint : undefined} onFocus={() => onFocusChange?.(true)} onBlur={() => onFocusChange?.(false)} value={value} onChangeText={setValue} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} multiline
         numberOfLines={compact ? 1 : undefined}
-        onKeyPress={e => { const k = e.nativeEvent as unknown as { key: string; metaKey?: boolean; ctrlKey?: boolean }; if (k.key === "Enter" && (k.metaKey || k.ctrlKey)) void send(); }}
         style={{ flex: 1, minHeight: compact ? 46 : 36, maxHeight: 140, color: c.foreground, fontSize: 14, lineHeight: 20, paddingVertical: compact ? 13 : 6, ...(Platform.OS === "web" ? { outlineStyle: "none" } as object : {}) }} />
       <AttachImageButton model={img} theme={theme} compact={compact} />
       <IconButton theme={theme} compact={compact} icon="ArrowUp" label="Send" disabled={!value.trim() || sending || !!img.blocked} spinning={sending} onPress={() => void send()} color={value.trim() && !img.blocked ? c.foreground : undefined} />
@@ -952,7 +952,7 @@ export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Ans
     </View>
     </ImageField>
     {!!hint && !compact && <Text style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15 }}>{hint}</Text>}
-  </View>;
+  </SubmitScope>;
 }
 
 // ---------- brief pane ----------

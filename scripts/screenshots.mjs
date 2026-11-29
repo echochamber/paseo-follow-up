@@ -49,7 +49,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced"];
+const REVIEW_SHOTS = ["enter-send", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -90,7 +90,7 @@ const paseo016 = /(^|\D)0\.1[6-9]\.\d+/.test(paseoVersion ?? "");
 if (only.includes("sidebar") && only.some(n => n !== "sidebar")) fail("shoot --only sidebar on its own, with HARNESS_PASEO=0.16");
 if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Paseo CLI 0.16.x (found ${paseoVersion ?? "none"}); run with HARNESS_PASEO=0.16`);
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
-const paseoOk = only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("peek") || only.includes("keyboard-room") || argv.includes("--parity-review") ? /(^|\D)0\.1[5-7]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("peek") || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? /(^|\D)0\.1[5-7]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -798,9 +798,9 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || only.includes("keyboard-room") || only.includes("more-context") || only.includes("dismiss") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : [])];
   // Keyboard shots need the answer workspace and the Home fixtures, without unrelated held repair turns.
-  if (only.includes("keyboard-room")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
+  if ((only.includes("keyboard-room") || only.includes("enter-send"))) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
   // Geometry checks need one question, one repair and one permission row, not the full README inventory.
   // optimistic-answers needs one lone question and one chat card; the clock only moves forward (pn-one sits before the last needs-you states).
   if (only.includes("optimistic-answers")) specs.splice(0, specs.length, ...specs.filter(w => !NEEDS_YOU_STATES.includes(w) && !PICK_NOTES.includes(w) || ["ny-lone", "pn-one"].includes(w.key)));
@@ -2451,6 +2451,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("own-answer")) await ownAnswerShots({ shoot });
   if (only.includes("optimistic-answers")) await optimisticAnswerShots({ shoot });
   if (only.includes("keyboard-room")) await keyboardRoomShots({ shoot, call, home });
+  if (only.includes("enter-send")) await enterSendShots({ shoot, call, home, out });
   if (only.includes("search-wrap")) await searchWrapShots({ shoot, out });
   if (only.includes("strip-wrap")) await stripWrapShots({ shoot, out });
   if (only.includes("more-context")) await moreContextShots({ shoot, call });
@@ -6285,6 +6286,111 @@ async function keyboardRoomShots({ shoot, call, home }) {
     await shoot(name(`overseer-${theme}`), PHONE, theme, overseer);
     await shoot(name(`view-${theme}`), PHONE, theme, view);
   }
+}
+
+/**
+ * enter-send (docs/client.md#keyboard-send): Enter in Follow-up's message boxes behaves like Paseo's composer. On the
+ * Overseer's reply box (a ReplyBox, as under Recent steps) and a question's Something else field: on desktop, Enter
+ * sends and Shift+Enter adds a line; with Paseo's stored "Send with" set to ⌘↵ (`@paseo:app-settings` sendShortcut
+ * "mod-enter", written into localStorage as Paseo 0.17+ does, read on the next press with no reload) Enter adds a line
+ * and Ctrl+Enter sends; an unreadable value falls back to Enter; Enter with nothing typed and an IME composition's
+ * Enter never send; on a phone Enter adds a line. Renders the reply box with a two-line message, light and dark.
+ * Writes `enter-send.json`; a failed check fails the run.
+ */
+async function enterSendShots({ shoot, call, home, out }) {
+  const checks = [];
+  const check = (name, okay, detail = {}) => { checks.push({ name, ok: !!okay, ...detail }); if (!okay) failures.push(`enter-send: ${name}`); log(`enter-send check ${okay ? "ok" : "FAILED"}: ${name} ${JSON.stringify(detail)}`); };
+  const visible = l => l.filter({ visible: true }).first();
+  const settle = async (page, ok) => { for (let i = 0; i < 30; i++) { if (await ok()) return true; await page.waitForTimeout(150); } return false; };
+  const KEY = "@paseo:app-settings";
+  const setting = (page, value) => page.evaluate(([key, value]) => {
+    if (value === undefined) { localStorage.removeItem(key); return; }
+    if (value === "garbage") { localStorage.setItem(key, "{not json"); return; }
+    let cur = {}; try { cur = JSON.parse(localStorage.getItem(key) ?? "{}") ?? {}; } catch { /* replaced below */ }
+    localStorage.setItem(key, JSON.stringify({ ...cur, sendShortcut: value }));
+  }, [KEY, value]);
+  const started = await call("follow.overseer-start", {});
+  const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8").catch(() => "{}"));
+  scripts[`agent:${started.agentId}`] = [{ item: { type: "assistant_message", text: "Two workspaces wait on review. Billing retries needs a fix first; Onboarding email has a merge conflict." } }];
+  await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
+  let asked = false;
+  const overseer = async (page, vp = DESKTOP) => {
+    await openHome(page); await page.setViewportSize(vp);
+    if (!asked) {
+      const search = visible(page.getByPlaceholder(/^Search/));
+      await search.click(); await search.fill("What's blocked on review?");
+      await visible(page.getByRole("button", { name: "Ask the Overseer: What's blocked on review?" })).click();
+      asked = true;
+    } else await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
+    await visible(page.getByText(/^Two workspaces wait on review/)).waitFor({ timeout: 60000 });
+    return visible(page.getByLabel(/^Reply to /));
+  };
+  // After a send, wait out SubmitScope's double-press guard (600 ms) so the next press is a new one.
+  const sent = async (page, box) => { const ok = await settle(page, async () => await box.inputValue() === ""); await page.waitForTimeout(700); return ok; };
+  const kept = async (page, box, want) => { await page.waitForTimeout(700); return await box.inputValue() === want; };
+  await shoot("enter-send-check", DESKTOP, "dark", async page => {
+    const box = await overseer(page);
+    // Paseo's default (nothing stored): Enter sends, Shift+Enter adds a line.
+    await setting(page, undefined);
+    await box.click(); await box.fill("");
+    await page.keyboard.press("Enter");
+    check("empty box: Enter sends nothing and stays a new line", await kept(page, box, "\n"), { value: await box.inputValue() });
+    await box.fill("Which one first?");
+    await page.keyboard.press("Shift+Enter");
+    check("Shift+Enter adds a line", await kept(page, box, "Which one first?\n"), { value: await box.inputValue() });
+    await page.keyboard.type("Billing or onboarding?");
+    await page.keyboard.press("Enter");
+    check("setting missing: Enter sends", await sent(page, box), { value: await box.inputValue() });
+    await visible(page.getByText("Billing or onboarding?")).waitFor({ timeout: 20000 }).then(() => true, () => false)
+      .then(ok => check("the sent words reach the Overseer's chat, both lines", ok));
+    // IME: a composition's Enter (isComposing, and Safari's keyCode 229) never sends.
+    await box.fill("にほんご");
+    await box.evaluate(el => { el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true })); el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true })); });
+    check("IME composition's Enter doesn't send", await kept(page, box, "にほんご"), { value: await box.inputValue() });
+    // Paseo set to ⌘↵, read on the next press with no reload.
+    await setting(page, "mod-enter");
+    await box.fill("Second");
+    await page.keyboard.press("Enter");
+    check("setting mod-enter: Enter adds a line, no reload", await kept(page, box, "Second\n"), { value: await box.inputValue() });
+    await page.keyboard.press("Control+Enter");
+    check("setting mod-enter: Ctrl+Enter sends", await sent(page, box), { value: await box.inputValue() });
+    // Back to Enter, then an unreadable blob: Enter (the default).
+    await setting(page, "enter");
+    await box.fill("Third"); await page.keyboard.press("Enter");
+    check("setting enter: Enter sends", await sent(page, box), { value: await box.inputValue() });
+    await setting(page, "garbage");
+    await box.fill("Fourth"); await page.keyboard.press("Enter");
+    check("setting unreadable: falls back to Enter sends", await sent(page, box), { value: await box.inputValue() });
+    await setting(page, undefined);
+    // A question's Something else answer (questions.tsx): Enter sends the answer.
+    const lone = pick("ny-lone");
+    await openChat(page, lone.title, lone.prompt);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    await visible(page.getByText("Missing keys")).waitFor();
+    await visible(page.getByRole("radio", { name: /^Something else/ })).click();
+    const answer = visible(page.getByLabel("Your answer to Q1, required"));
+    await answer.fill("Show the key itself");
+    await page.keyboard.press("Shift+Enter"); await page.keyboard.type("and log it.");
+    check("Something else: Shift+Enter adds a line", await answer.inputValue() === "Show the key itself\nand log it.", { value: await answer.inputValue() });
+    await page.keyboard.press("Enter");
+    const gone = await settle(page, async () => await page.getByLabel("Your answer to Q1, required").filter({ visible: true }).count() === 0);
+    const q = gone ? null : await answer.inputValue().catch(() => null);
+    check("Something else: Enter sends the answer", gone, { value: q });
+  });
+  // Phone: Enter is a new line whatever the setting.
+  await shoot("enter-send-phone-check", PHONE, "light", async page => {
+    const box = await overseer(page, PHONE);
+    await setting(page, "enter");
+    await box.click(); await box.fill("On a phone");
+    await page.keyboard.press("Enter");
+    check("phone: Enter adds a line", await kept(page, box, "On a phone\n"), { value: await box.inputValue() });
+  });
+  for (const theme of ["light", "dark"]) await shoot(`enter-send-reply-${theme}`, DESKTOP, theme, async page => {
+    const box = await overseer(page);
+    await box.click(); await box.fill("Which one should I review first?");
+    await page.keyboard.press("Shift+Enter"); await page.keyboard.type("Billing or onboarding?");
+  });
+  await fs.writeFile(join(out, "enter-send.json"), JSON.stringify(checks, null, 2));
 }
 
 function pick(key) { const w = [...NEEDS_YOU_STATES, ...PICK_NOTES, ...MERGE_CLICK_STATES].find(x => x.key === key); return { title: w.title, prompt: w.prompt }; }
