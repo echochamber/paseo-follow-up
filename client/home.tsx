@@ -1,4 +1,5 @@
 import { allQuestions } from "../shared/outside-run";
+import { useKept } from "./kept";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePagedList } from "./paged-list";
 import { browserKey } from "./keys";
@@ -508,14 +509,14 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   const control = useRpc(controlRpc);
   const brief = useQuery({ queryKey: ["follow-up", "home-brief", s.agentId, row?.seq ?? 0], queryFn: () => readBrief({ agentId: s.agentId! }), enabled: !!s.agentId && !!row?.brief });
   const browserRead = useRpc(browserStatusRpc);
-  const [sheet, setSheet] = useState<{ key: string; intent: "merge" | "reviewers" } | null>(null);
+  const [sheet, setSheet] = useKept<{ key: string; intent: "merge" | "reviewers" } | null>(`home:${s.key}:sheet`, null);
   const browser = useQuery({ queryKey: browserKey, queryFn: () => browserRead({}), enabled: !!sheet, staleTime: 0, refetchOnMount: "always" });
-  const [question, setQuestion] = useState<string | null>(() => ask?.id ?? null);
+  const [question, setQuestion] = useKept<string | null>(`home:${s.key}:question`, () => ask?.id ?? null);
   useEffect(() => { if (ask) setQuestion(ask.id); }, [ask?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   useDetailGate(failure, !!sheet, () => setSheet(null));
   useDetailGate(failure, !!question, () => setQuestion(null));
   useQuestionOpener(w?.id, setQuestion);
-  const [laterOpen, setLaterOpen] = useState(false);
+  const [laterOpen, setLaterOpen] = useKept(`home:${s.key}:later`, false);
   const [busy, setBusy] = useState<string | null>(null);
   const b = liveBrief(brief.data?.brief);
   const asks = w ? needsYou(w) : [];
@@ -524,7 +525,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   const echoed = !!s.line && asks.some(i => sameText(i.title, s.line) || ("detail" in i && sameText(i.detail, s.line)));
   // Phones: one primary per screen. An actionable Needs-you item (Answer, Merge…) outranks Sign off.
   const itemFirst = compact && asks.length > 0;
-  const [laterSheet, setLaterSheet] = useState(false);
+  const [laterSheet, setLaterSheet] = useKept(`home:${s.key}:later-sheet`, false);
   // A snoozed row keeps its moves: Sign off is a normal end for something put off, and Later changes the time.
   const flagged = !!row?.needs;
   // one-done-button: while an action card waits here, Done tells the agent and Sign off doesn't, so Sign off yields:

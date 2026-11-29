@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useKept } from "./kept";
 import { PagedRows } from "./paged-list";
 import { ActivityIndicator, Platform, View } from "react-native";
 import * as PluginClient from "@getpaseo/plugin/client";
@@ -42,7 +43,7 @@ export function StatsPage({ theme, compact, params, deps }: { theme: Theme; comp
   const [repo, setRepo] = useState<string | null>(params.repo ?? null);
   const [period, setPeriod] = useState<Period>(PERIODS.includes(params.period as Period) ? params.period as Period : "week");
   const [sort, setSort] = useState<SortKey>(isSortKey(params.sort) ? params.sort : DEFAULT_SORT);
-  const [sheet, setSheet] = useState<string | null>(null);
+  const [sheet, setSheet] = useKept<string | null>("pr-stats:sheet", null);
   const [refreshing, setRefreshing] = useState(false);
   // A phone opened on a person (its own screen): the drill-down is the page.
   const person = compact ? params.person ?? null : null;

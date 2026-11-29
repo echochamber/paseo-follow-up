@@ -1,4 +1,5 @@
 import { allQuestions } from "../shared/outside-run";
+import { useKept } from "./kept";
 import { floatingScopes } from "../shared/floating";
 import { LinkWorkspaceProvider } from "./open-link";
 import { FloatingSurface } from "./floating-surface";
@@ -388,7 +389,7 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
   const s = card.s;
   const { workspace: full } = useWorkspace(deps.sources.live, s.workspaceId ?? "");
   const ws = openRowCopy<ListWorkspace>(w, full);
-  const [laterOpen, setLaterOpen] = useState(false);
+  const [laterOpen, setLaterOpen] = useKept(`catch-up:${s.key}:later`, false);
   const [ready, setReady] = useState<SendReady | null>(null);
   const dismiss = useDismiss();
   const openChat = () => { if (!navigation) return; if (s.agentId) navigation.openAgent({ agentId: s.agentId }); else if (s.workspaceId) navigation.openWorkspace({ workspaceId: s.workspaceId }); };
@@ -640,7 +641,7 @@ export function CatchUpButton({ theme, compact, count, onPress }: { theme: Theme
 function NoteRow({ theme, compact, agentId }: { theme: Theme; compact: boolean; agentId: string }) {
   const c = theme.colors;
   const agent = useAgentLive(agentId);
-  const [words, setWords] = useState("");
+  const [words, setWords] = useKept(`note:${agentId}`, "");
   // Pasted images go with the words through Paseo's own send (every-agent-field-takes-images).
   const img = useImageAttachments({ target: { kind: "agent", agentId } });
   const send = () => {

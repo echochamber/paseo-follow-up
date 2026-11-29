@@ -1,4 +1,5 @@
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useKept } from "./kept";
 import { LinkWorkspaceProvider, openLinkQuietly } from "./open-link";
 import { browserKey, liveBriefKey, LIVE_BRIEF_POLL_MS, workspaceKey } from "./keys";
 import { Platform, View, useWindowDimensions } from "react-native";
@@ -444,7 +445,7 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   const words = useWords(b.id);
   const notes = useNotes(b.id);
   const notesOpen = useNotesOpen(b.id);
-  const [sheet, setSheet] = useState<{ key: string; intent: "merge" | "reviewers" } | null>(null);
+  const [sheet, setSheet] = useKept<{ key: string; intent: "merge" | "reviewers" } | null>(`brief:${b.id}:sheet`, null);
   // The PR sheet draws review and deploy detail the list form leaves out: one read of the full workspace while it's open.
   const detail = useWorkspace(undefined, row.workspaceId ?? "", { enabled: !!sheet });
   useDetailGate(detail.failure, !!sheet, () => setSheet(null));

@@ -1,4 +1,5 @@
 import { finishedTask } from "../shared/finished";
+import { useKept } from "./kept";
 import { LinkWorkspaceProvider } from "./open-link";
 import { openLinkQuietly } from "./open-link";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
@@ -451,12 +452,13 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
   const scrollRef = useRef<unknown>(null);
   const logRef = useRef<View>(null);
   const logY = useRef(0);
-  const [sheet, setSheet] = useState<{ key: string; intent: "merge" | "reviewers" | null } | null>(null);
-  const [question, setQuestion] = useState<string | null>(null);
+  const kept = `${place}:${w.id}`;
+  const [sheet, setSheet] = useKept<{ key: string; intent: "merge" | "reviewers" | null } | null>(`${kept}:sheet`, null);
+  const [question, setQuestion] = useKept<string | null>(`${kept}:question`, null);
   // An Activity row's question past what follow.get carries (shared/history.ts): the sheet draws the page's copy.
-  const [oldQuestion, setOldQuestion] = useState<Question | null>(null);
+  const [oldQuestion, setOldQuestion] = useKept<Question | null>(`${kept}:old-question`, null);
   useQuestionOpener(w.id, setQuestion);
-  const [specOpen, setSpecOpen] = useState(false);
+  const [specOpen, setSpecOpen] = useKept(`${kept}:spec`, false);
   const [moreMenu, setMoreMenu] = useState<ReactNode>(null);
   // Read when the view opens and again when a PR sheet opens (its Open-in-browser actions use it); nothing polls it.
   const browser = useQuery({ queryKey: browserKey, queryFn: () => browserRead({}), staleTime: 0, refetchOnMount: "always" });

@@ -1,0 +1,44 @@
+import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
+
+/**
+ * What a developer has open or typed, kept outside the component (`open-work-survives-a-view-rebuild`).
+ *
+ * Paseo rebuilds Follow-up's view whenever the window crosses its compact breakpoint (768 px): a phone or tablet
+ * rotated, a desktop window narrowed. Every component under the view mounts again, so state held in it (an open sheet,
+ * a half-typed answer) is gone. `useKept` is `useState` whose value lives in this module, which loads once per app, so
+ * a remount under the same key reads it back. Memory only: a reload starts clean, as before.
+ *
+ * Keys name the place and the thing: `${surface}:${workspaceId}:${what}`, so two surfaces (the side panel and the tab)
+ * or two workspaces never share a sheet or a draft. A null key is plain local state. Setting the value back to the
+ * initial one (a sheet closed, a draft sent and cleared) forgets the entry.
+ */
+const kept = new Map<string, unknown>();
+
+export function readKept<T>(key: string, initial: T): T {
+  return kept.has(key) ? kept.get(key) as T : initial;
+}
+
+export function writeKept<T>(key: string, value: T, initial: T): void {
+  if (Object.is(value, initial)) kept.delete(key); else kept.set(key, value);
+}
+
+/** Forget everything kept under a key prefix (tests; a workspace that's gone). */
+export function forgetKept(prefix = ""): void {
+  for (const k of [...kept.keys()]) if (k.startsWith(prefix)) kept.delete(k);
+}
+
+export function useKept<T>(key: string | null, initial: T | (() => T)): [T, Dispatch<SetStateAction<T>>] {
+  const [first] = useState(() => typeof initial === "function" ? (initial as () => T)() : initial);
+  const [held, setHeld] = useState(() => ({ key, value: key === null ? first : readKept(key, first) }));
+  // A new key (another workspace or question in the same component): its own kept value.
+  const value = held.key === key ? held.value : key === null ? first : readKept(key, first);
+  const set = useCallback<Dispatch<SetStateAction<T>>>(next => {
+    setHeld(prev => {
+      const base = prev.key === key ? prev.value : key === null ? first : readKept(key, first);
+      const v = typeof next === "function" ? (next as (p: T) => T)(base) : next;
+      if (key !== null) writeKept(key, v, first);
+      return { key, value: v };
+    });
+  }, [key, first]);
+  return [value, set];
+}
