@@ -1,10 +1,11 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { useOpenLink } from "./open-link";
-import { Platform, type StyleProp, type TextStyle } from "react-native";
+import { Platform, View, type StyleProp, type TextStyle } from "react-native";
 import { Text } from "./text";
 import { linkify, type NumberedPr } from "../shared/links";
 import { highlightRuns, type Range } from "../shared/search";
 import { withAlpha, type Colors } from "./theme";
+import { looksLikeMarkdown, parseMarkdown, type MdBlock, type MdSpan } from "../shared/markdown";
 
 /** A search hit's words: the hit colour, semibold, on a light warning tint (Home's rows, the sidebar filter, section search). */
 export const hitStyle = (c: Colors): TextStyle => ({ color: c.foreground, fontWeight: "600", backgroundColor: withAlpha(c.statusWarning, 0.22), borderRadius: 2 });
@@ -30,6 +31,15 @@ export function PrLinksProvider({ prs, children }: { prs: ReadonlyMap<number, Nu
 // Web: a long URL has no spaces to wrap at, so let it break anywhere rather than push the sheet sideways.
 const wrap: TextStyle = Platform.OS === "web" ? { overflowWrap: "anywhere", wordBreak: "break-word" } as unknown as TextStyle : {};
 
+/** One link: underlined, an anchor on web (Tab reaches it, Enter opens it), opened through Paseo's one link opener. */
+function LinkRun({ url, label, linkColor, open, children }: { url: string; label?: string; linkColor?: string; open: (url: string) => void; children: ReactNode }) {
+  return <Text accessibilityRole="link" accessibilityLabel={label ?? `Open ${typeof children === "string" ? children : url}`} accessibilityHint="Opens in your browser"
+    // Web: an anchor, so Tab reaches it and Enter opens it; the click opens it through Paseo, not this page.
+    {...(Platform.OS === "web" ? { href: url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } } : {})}
+    onPress={(e: { preventDefault?: () => void; stopPropagation?: () => void }) => { e?.preventDefault?.(); e?.stopPropagation?.(); open(url); }}
+    style={[{ textDecorationLine: "underline" }, linkColor ? { color: linkColor } : null]}>{children}</Text>;
+}
+
 /**
  * Text an agent or the developer wrote: a question, an option, a brief, a task's evidence, a Done summary, a batch
  * result. The one way Follow-up renders it (tests/rich-text.test.ts fails on a plain <Text> around such a field), so a
@@ -37,14 +47,23 @@ const wrap: TextStyle = Platform.OS === "web" ? { overflowWrap: "anywhere", word
  *
  * `plain` keeps the text inert, for a one-line title inside a row that is itself pressable (a link inside a row's tap
  * target is a trap); the row opens a surface that shows the same text with its links.
+ *
+ * `markdown` (the theme's colours) reads the text as the Markdown agents write (shared/markdown.ts): inline code,
+ * bold, italic, links, lists, code blocks, quotes and paragraphs, never HTML. `numberOfLines` then bounds the whole
+ * block, not one line of text.
  */
-export function RichText({ children, style, linkColor, numberOfLines, selectable, plain = false, accessibilityRole, tooltip, marks }: {
+export function RichText({ children, style, linkColor, numberOfLines, selectable, plain = false, accessibilityRole, tooltip, marks, markdown }: {
   children: string | null | undefined; style?: StyleProp<TextStyle>; linkColor?: string; numberOfLines?: number; selectable?: boolean; plain?: boolean; accessibilityRole?: "header" | "text"; tooltip?: string;
   /** A search hit's matched words (offsets into `children`), highlighted in place; links stay links. */
   marks?: { ranges: readonly Range[]; colors: Colors };
+  /** Render Markdown, in these colours (code tints, quote and rule lines). */
+  markdown?: Colors;
 }) {
   const prs = useContext(PrLinks);
   const open = useOpenLink();
+  if (markdown && !plain && !marks?.ranges.length && looksLikeMarkdown(children ?? "")) {
+    return <MarkdownText source={children ?? ""} style={style} linkColor={linkColor} numberOfLines={numberOfLines} selectable={selectable} colors={markdown} prs={prs} open={open} />;
+  }
   const runs = linkify(children ?? "", prs);
   // Marks need each run's offset; a linkify that rewrote the text (it never does today) leaves them out.
   const exact = runs.map(r => r.text).join("") === (children ?? "");
@@ -54,11 +73,83 @@ export function RichText({ children, style, linkColor, numberOfLines, selectable
   const linked = !plain && runs.some(r => r.url);
   return <Text style={[style, linked ? wrap : null]} numberOfLines={numberOfLines} selectable={selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
     {linked ? runs.map((r, i) => r.url
-      ? <Text key={i} accessibilityRole="link" accessibilityLabel={r.label ?? `Open ${r.text}`} accessibilityHint="Opens in your browser"
-          // Web: an anchor, so Tab reaches it and Enter opens it; the click opens it through Paseo, not this page.
-          {...(Platform.OS === "web" ? { href: r.url, hrefAttrs: { target: "_blank", rel: "noopener noreferrer" } } : {})}
-          onPress={(e: { preventDefault?: () => void; stopPropagation?: () => void }) => { e?.preventDefault?.(); e?.stopPropagation?.(); open(r.url!); }}
-          style={[{ textDecorationLine: "underline" }, linkColor ? { color: linkColor } : null]}>{mark ? marked(r.text, offsets[i], mark.ranges, mark.colors) : r.text}</Text>
+      ? <LinkRun key={i} url={r.url} label={r.label ?? `Open ${r.text}`} linkColor={linkColor} open={open}>{mark ? marked(r.text, offsets[i], mark.ranges, mark.colors) : r.text}</LinkRun>
       : mark ? <Text key={i}>{marked(r.text, offsets[i], mark.ranges, mark.colors)}</Text> : r.text) : mark ? marked(children ?? "", 0, mark.ranges, mark.colors) : children ?? ""}
   </Text>;
+}
+
+// ---------- Markdown ----------
+
+const monoFamily = Platform.OS === "ios" ? "Menlo" : Platform.OS === "android" ? "monospace" : "ui-monospace, SFMono-Regular, Menlo, monospace";
+// Web: a code block keeps its line breaks and indentation, and a long line wraps inside the step instead of pushing it wider.
+const preWrap: TextStyle = Platform.OS === "web" ? { whiteSpace: "pre-wrap", overflowWrap: "anywhere", wordBreak: "break-word" } as unknown as TextStyle : {};
+/** Roughly how many lines a paragraph takes, to spend `numberOfLines` across blocks (a guess; the last block clamps exactly). */
+const CHARS_PER_LINE = 70;
+
+type MdProps = { style?: StyleProp<TextStyle>; linkColor?: string; selectable?: boolean; colors: Colors; prs: ReadonlyMap<number, NumberedPr> | undefined; open: (url: string) => void };
+
+/** Spans inside one <Text>: styled runs, Markdown links, and bare URLs or PR refs linked by shared/links.ts. */
+function Spans({ spans, colors: c, linkColor, prs, open }: { spans: MdSpan[] } & MdProps) {
+  return <>{spans.map((s, i) => {
+    const look: TextStyle = {
+      ...(s.bold ? { fontWeight: "600" } : null),
+      ...(s.italic ? { fontStyle: "italic" } : null),
+      ...(s.strike ? { textDecorationLine: "line-through" } : null),
+      ...(s.code ? { fontFamily: monoFamily, fontSize: 12, backgroundColor: withAlpha(c.foregroundMuted, 0.16), borderRadius: 3, ...(Platform.OS === "web" ? { paddingHorizontal: 3 } : null) } : null),
+    };
+    if (s.url) return <Text key={i} style={look}><LinkRun url={s.url} linkColor={linkColor} open={open}>{s.text}</LinkRun></Text>;
+    const runs = s.code ? [{ text: s.text } as { text: string; url?: string; label?: string }] : linkify(s.text, prs);
+    if (!runs.some(r => r.url)) return Object.keys(look).length ? <Text key={i} style={look}>{s.text}</Text> : s.text;
+    return <Text key={i} style={look}>{runs.map((r, j) => r.url ? <LinkRun key={j} url={r.url} label={r.label ?? `Open ${r.text}`} linkColor={linkColor} open={open}>{r.text}</LinkRun> : r.text)}</Text>;
+  })}</>;
+}
+
+function MarkdownText({ source, numberOfLines, ...p }: { source: string; numberOfLines?: number } & MdProps) {
+  const blocks = parseMarkdown(source);
+  // One paragraph stays one <Text>, so it sits inline like plain RichText and clamps exactly.
+  if (blocks.length === 1 && blocks[0]!.kind === "paragraph") {
+    return <Text style={[p.style, wrap]} numberOfLines={numberOfLines} selectable={p.selectable}><Spans spans={blocks[0]!.spans} {...p} /></Text>;
+  }
+  return <View style={{ gap: 6, minWidth: 0, alignSelf: "stretch" }}>{renderBlocks(blocks, numberOfLines ?? Infinity, p)}</View>;
+}
+
+/** Blocks until `budget` lines are spent; a block that would pass it is cut to what's left. */
+function renderBlocks(blocks: MdBlock[], budget: number, p: MdProps, muted = false): ReactNode[] {
+  const c = p.colors;
+  const base: StyleProp<TextStyle> = [p.style, wrap, muted ? { color: c.foregroundMuted } : null];
+  const out: ReactNode[] = [];
+  let left = budget;
+  for (let i = 0; i < blocks.length && left > 0; i++) {
+    const b = blocks[i]!;
+    const lines = (t: string) => Math.max(1, t.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / CHARS_PER_LINE)), 0));
+    switch (b.kind) {
+      case "paragraph": case "heading": {
+        const n = Math.min(left, lines(b.spans.map(s => s.text).join("")));
+        out.push(<Text key={i} accessibilityRole={b.kind === "heading" ? "header" : undefined} style={[base, b.kind === "heading" ? { fontWeight: "600" } : null]} numberOfLines={Number.isFinite(left) ? left : undefined} selectable={p.selectable}><Spans spans={b.spans} {...p} /></Text>);
+        left -= n; break;
+      }
+      case "list": {
+        const items = b.items.slice(0, Number.isFinite(left) ? left : undefined);
+        out.push(<View key={i} style={{ gap: 2, minWidth: 0 }}>{items.map((it, j) => <View key={j} style={{ flexDirection: "row", gap: 6, paddingLeft: it.depth * 14, minWidth: 0 }}>
+          <Text style={[base, { flexShrink: 0, minWidth: b.ordered ? 18 : 10, color: c.foregroundMuted }]}>{it.marker}</Text>
+          <Text style={[base, { flex: 1, minWidth: 0 }]} numberOfLines={Number.isFinite(left) ? Math.max(1, left - j) : undefined} selectable={p.selectable}><Spans spans={it.spans} {...p} /></Text>
+        </View>)}</View>);
+        left -= items.reduce((n, it) => n + lines(it.spans.map(s => s.text).join("")), 0); break;
+      }
+      case "code": {
+        const all = b.text.split("\n");
+        const shown = Number.isFinite(left) ? all.slice(0, Math.max(1, left)) : all;
+        out.push(<View key={i} style={{ minWidth: 0, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: withAlpha(c.foregroundMuted, 0.1), borderWidth: 1, borderColor: withAlpha(c.border, 0.8) }}>
+          <Text selectable style={[{ color: c.foreground, fontFamily: monoFamily, fontSize: 12, lineHeight: 17 }, preWrap]}>{shown.join("\n") + (shown.length < all.length ? "\n…" : "")}</Text>
+        </View>);
+        left -= shown.length; break;
+      }
+      case "quote": {
+        out.push(<View key={i} style={{ minWidth: 0, borderLeftWidth: 2, borderLeftColor: withAlpha(c.foregroundMuted, 0.4), paddingLeft: 8, gap: 4 }}>{renderBlocks(b.blocks, left, p, true)}</View>);
+        left -= b.blocks.length; break;
+      }
+      case "rule": out.push(<View key={i} style={{ height: 1, backgroundColor: withAlpha(c.border, 0.8), marginVertical: 2 }} />); break;
+    }
+  }
+  return out;
 }

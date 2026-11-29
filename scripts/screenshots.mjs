@@ -645,6 +645,28 @@ const NOW_LINE_STATES = [
  * waiting permission, and a finished turn with a failed step. Fictional repositories only.
  */
 const tool = (name, detail, status = "completed") => ({ item: { type: "tool_call", callId: `call-${name}-${JSON.stringify(detail).length}-${status}`, name, status, error: status === "failed" ? { message: "exit 1" } : null, detail } });
+/**
+ * Recent steps with Markdown (`--only steps-md`): an agent reply in the Markdown agents write (inline code, bold, a
+ * list, a link, a code block with a long line, a quote) and a developer message with inline code, so the shots show
+ * it formatted, wrapped inside the step and never wider than the view.
+ */
+const STEPS_MD_STATES = [
+  { key: "md-reply", project: "app", title: "Retry queue backoff", minute: 163, prompt: "APP-220: make `RetryQueue` back off **exponentially** and rebase on `main` when done.",
+    steps: [rpc("follow.enroll", { goal: "APP-220 Exponential backoff in the retry queue" }), rpc("follow.register-pr", { repo: "example/app", number: 271, stack: "Retry backoff" }),
+      bash("pnpm test retry-queue", "pass 18"), msg([
+        "Rebased `feat/retry-backoff` onto `main` and pushed. **Checks are green** on example/app#271.",
+        "",
+        "What changed:",
+        "- `RetryQueue` now backs off *exponentially*: 1 s, 2 s, 4 s, capped at `maxBackoffMs`",
+        "- New test for the cap: [retry-queue.test.ts](https://github.com/example/app/blob/main/src/billing/retry-queue.test.ts)",
+        "",
+        "```sh",
+        "pnpm test retry-queue --reporter=dot --runInBand --testNamePattern='caps the gap between retries at maxBackoffMs'",
+        "```",
+        "",
+        "> Dana asked for the cap in review.",
+      ].join("\n"))] },
+];
 const PEEK_STATES = [
   { key: "pk-live", project: "app", title: "Retry cap", minute: 160, prompt: "APP-212: cap the gap between charge retries in example/app.", waitFor: "running",
     steps: [rpc("follow.enroll", { goal: "APP-212 Cap the retry gap" }), rpc("follow.sync", { summary: "Capping the gap.", milestone: { now: "Capping the retry gap", next: ["Verifying in staging"] } }),
@@ -798,7 +820,7 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || only.includes("keyboard-room") || only.includes("more-context") || only.includes("dismiss") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || only.includes("keyboard-room") || only.includes("more-context") || only.includes("dismiss") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : [])];
   // Keyboard shots need the answer workspace and the Home fixtures, without unrelated held repair turns.
   if (only.includes("keyboard-room")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
   // Geometry checks need one question, one repair and one permission row, not the full README inventory.
@@ -2448,6 +2470,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("panel-folds")) await panelFoldShots({ shoot });
   if (only.includes("question-links")) await questionLinksShots({ shoot, call, seeded, home });
   if (only.includes("workspace-view")) await workspaceViewShots({ shoot, call, seeded });
+  if (only.includes("steps-md")) await stepsMarkdownShots({ shoot });
   if (only.includes("own-answer")) await ownAnswerShots({ shoot });
   if (only.includes("optimistic-answers")) await optimisticAnswerShots({ shoot });
   if (only.includes("keyboard-room")) await keyboardRoomShots({ shoot, call, home });
@@ -4934,6 +4957,29 @@ async function panelFoldShots({ shoot }) {
     await header(page, "Pull requests").waitFor({ timeout: 60_000 });
     if ((await header(page, "Pull requests").getAttribute("aria-expanded")) !== "false") throw new Error("the Pull requests fold didn't survive a reload");
   });
+}
+/** Recent steps with Markdown (`--only steps-md`): Home's pane and the side panel, desktop and 390x844, light and dark. */
+async function stepsMarkdownShots({ shoot }) {
+  const spec = STEPS_MD_STATES[0];
+  const steps = page => page.getByRole("button", { name: /^Recent steps/ }).filter({ visible: true }).first();
+  const ready = name => async page => {
+    await steps(page).waitFor({ timeout: 60_000 });
+    const code = page.getByText("caps the gap between retries", { exact: false }).filter({ visible: true }).first();
+    await code.waitFor({ timeout: 60_000 }); await code.scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
+    if (await page.getByText("`main`", { exact: false }).filter({ visible: true }).count()) throw new Error(`${name}: a backtick is still on screen`);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    if (over) throw new Error(`${name} scrolls sideways`);
+  };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`steps-md-home-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await openHome(page); await (await homeRow(page, spec.title)).click(); await ready("steps-md-home")(page); });
+    await shoot(`steps-md-panel-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => {
+      await openChat(page, spec.title, spec.prompt);
+      await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+      await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+      await ready("steps-md-panel")(page);
+    });
+    await shoot(`steps-md-phone-${theme}`, PHONE, theme, async page => { await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, spec.title)).click(); await ready("steps-md-phone")(page); });
+  }
 }
 /**
  * The agent peek (`--only peek`, invariant 137): the panel's agent line and Home's row, hovered for the 350 ms intent,

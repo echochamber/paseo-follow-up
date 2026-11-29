@@ -5,6 +5,7 @@ import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { Button, focusRing, type Theme } from "./kit";
 import { Spinner } from "./motion";
+import { RichText } from "./rich-text";
 import { isLight, raised, runningColor, withAlpha, type Colors } from "./theme";
 import { FloatingSurface } from "./floating-surface";
 import { useMarked, useMarkedOnScreen } from "./on-screen";
@@ -105,15 +106,15 @@ export function TurnView({ turn, theme, maxRows, compact = false }: { turn: Turn
 function RowView({ r, c, compact }: { r: TurnRow; c: Colors; compact: boolean }) {
   switch (r.kind) {
     case "you": return <View style={{ alignSelf: "flex-end", maxWidth: "88%", backgroundColor: c.surface2, borderRadius: 14, borderTopRightRadius: 4, paddingHorizontal: 10, paddingVertical: 6 }}>
-      <Text numberOfLines={2} style={{ color: c.foreground, fontSize: 13, lineHeight: 18 }}>{r.text}</Text>
+      <RichText markdown={c} numberOfLines={2} style={{ color: c.foreground, fontSize: 13, lineHeight: 18 }}>{r.text}</RichText>
     </View>;
     case "message": return <View style={{ alignSelf: "flex-end", maxWidth: "88%", gap: 2, alignItems: "flex-end" }}>
       <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{`From ${r.from}`}</Text>
       <View style={{ backgroundColor: c.surface2, borderRadius: 14, borderTopRightRadius: 4, paddingHorizontal: 10, paddingVertical: 6 }}>
-        <Text numberOfLines={2} style={{ color: c.foreground, fontSize: 13, lineHeight: 18 }}>{r.text}</Text>
+        <RichText markdown={c} numberOfLines={2} style={{ color: c.foreground, fontSize: 13, lineHeight: 18 }}>{r.text}</RichText>
       </View>
     </View>;
-    case "reply": return <Text numberOfLines={8} style={{ color: c.foreground, fontSize: 13, lineHeight: 19 }}>{r.text}</Text>;
+    case "reply": return <RichText markdown={c} numberOfLines={8} style={{ color: c.foreground, fontSize: 13, lineHeight: 19 }}>{r.text}</RichText>;
     case "run": return <RunView r={r} c={c} compact={compact} />;
     case "tasks": return <View style={{ gap: 2 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: size.row }}>
