@@ -372,8 +372,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    workspaces" shows what Home's search shows for its query (`sidebar-filter-uses-home-search`): the same rows in the
    same order, from one function (`homeSearchResults` in `shared/search.ts`, over the same documents), as one flat list
    with no group headers, the best match on top, archived hits last, Display's Project and Labels filters not applied;
-   only Home's Ask row is left out. The arrows step through the results and Enter opens the active one; with the query
-   empty the list is grouped and sorted as before. 2026-11-29, the developer: the filter ranked inside each status
+   only Home's Ask row is left out. The arrows step through the results (the Overseer row first when the query is about
+   it) and Enter opens the active one; the active row wears the list's own selected style on desktop and none on touch,
+   while the open chat keeps the sidebar's fill. A line under the results says what a search covers ("Searching all
+   workspaces", "past your filters" when a Display filter is on; `searchFooter`). With the query empty the list is
+   grouped and sorted as before. 2026-11-29, the developer: the filter ranked inside each status
    group, so the closest match sat at the bottom under a lower group. Home's order is the Display setting `home_sort` and the sidebar view's is
    `sidebar_sort` (2.6, seeded once from `home_sort`), each on every device; each surface's Sort writes only its own,
    and `set_display` covers both (`home_sort` alone sets both). The sidebar's order is the shared model re-sorted

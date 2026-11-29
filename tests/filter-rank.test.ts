@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import type { HomeModel } from "../shared/home";
-import { homeSearchDocs, homeSearchResults, indexDocs, omniboxResults, workspaceProvider } from "../shared/search";
+import { filterStop, homeSearchDocs, searchFooter, homeSearchResults, indexDocs, omniboxResults, workspaceProvider } from "../shared/search";
 import { listEntries, type ListEntriesInput } from "../shared/list-entries";
 
 // sidebar-filter-uses-home-search: while the sidebar's "Filter workspaces" holds a query, it lists exactly what Home's
@@ -71,4 +71,21 @@ test("the sidebar's field steps and opens results like Home's search field", asy
   assert.match(field, /onArrow=\{filter\.move\}/);
   assert.match(field, /onSubmit=/);
   assert.match(field, /listKeys=\{!filter\.query\.trim\(\)\}/, "arrows walk the list only while the filter is empty, as on Home");
+});
+
+test("the Overseer row drawn first is the first stop of the arrows and Enter (one-keyboard-walk-for-every-list)", () => {
+  assert.deepEqual(filterStop(true, 3, 0), { stops: 4, active: -1, overseerActive: true });
+  assert.deepEqual(filterStop(true, 3, 1), { stops: 4, active: 0, overseerActive: false });
+  assert.deepEqual(filterStop(true, 3, 9), { stops: 4, active: 2, overseerActive: false }, "clamped to the last result");
+  assert.deepEqual(filterStop(false, 3, 0), { stops: 3, active: 0, overseerActive: false }, "no Overseer row: Home's first result");
+  assert.deepEqual(filterStop(true, 0, 0), { stops: 1, active: -1, overseerActive: true }, "only the Overseer matches");
+});
+
+test("the sidebar's results say what a search covers: every workspace, past Display's filters", async () => {
+  assert.equal(searchFooter(false, false), "Searching all workspaces · Esc clears");
+  assert.equal(searchFooter(true, false), "Searching all workspaces, past your filters · Esc clears");
+  assert.equal(searchFooter(true, true), "Searching all workspaces, past your filters", "no Esc on touch");
+  const sidebar = await readFile(new URL("../client/sidebar-view.tsx", import.meta.url), "utf8");
+  assert.match(sidebar, /searchFooter\(homeViewFiltered\(display\), touch\)/);
+  assert.doesNotMatch(sidebar, /Filtering this list/, "the old in-place wording is gone");
 });

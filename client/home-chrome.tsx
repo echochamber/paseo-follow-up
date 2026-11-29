@@ -6,7 +6,7 @@ import { OVERSEER_ASK_KEY } from "./unsent-images";
 import { Pressable, Text } from "./text";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { HOME_GROUPS, homeCounts, type HomeCounts, type HomeGroupId, type HomeModel } from "../shared/home";
-import { layoutHint, homeSearchDocs, homeSearchResults, indexDocs, defaultActive, type OmniboxItem, type OmniboxProvider } from "../shared/search";
+import { filterStop, layoutHint, homeSearchDocs, homeSearchResults, indexDocs, defaultActive, type OmniboxItem, type OmniboxProvider } from "../shared/search";
 import { LayoutCapture, type LayoutKey } from "../shared/layout-swap";
 import { fullPlaceholder, type Placeholder } from "../shared/placeholder-fit";
 import { DEFAULT_SORT, isMenuSort, MENU_SORTS, SORT_HINT, SORT_LABEL, type SortMode } from "../shared/sort";
@@ -239,12 +239,19 @@ export function SearchField({ theme, omnibox, dense, onEnter, anywhereKey }: { t
  */
 export type ListFilter = {
   setPhysical?: (q: string | null) => void; layoutHint?: string | null; query: string; setQuery: (q: string) => void;
-  results: OmniboxItem[] | null; active: number; move: (delta: number) => void; enterItem: () => OmniboxItem | null; inputRef: { current: TextInput | null };
+  results: OmniboxItem[] | null; active: number; overseerActive: boolean; move: (delta: number) => void; enterKey: () => string | null; inputRef: { current: TextInput | null };
 };
-export function useListFilter(model: HomeModel, sources: HomeSources): ListFilter {
+/** `enterKey`'s answer when the Overseer row, drawn first, is the active one. */
+export const OVERSEER_FIRST = "overseer:first";
+/**
+ * `aboutOverseer(query)`: the sidebar's Overseer row is kept for this query (overseerMatches). It is drawn first, so it is
+ * the first stop of the arrows and, while active, what Enter opens (one-keyboard-walk-for-every-list).
+ */
+export function useListFilter(model: HomeModel, sources: HomeSources, aboutOverseer: (query: string) => boolean = () => false): ListFilter {
   const [physical, setPhysical] = useState<string | null>(null);
   const [query, setQueryState] = useState("");
-  const [active, setActive] = useState(0);
+  // The active stop: 0 the first stop (the Overseer row when it's drawn, else the first result).
+  const [stop, setStop] = useState(0);
   const inputRef = useRef<TextInput | null>(null);
   const live = useSyncExternalStore(sources.live.subscribe, sources.live.version, sources.live.version);
   const paseo = useSyncExternalStore(sources.paseo.subscribe, sources.paseo.version, sources.paseo.version);
@@ -256,16 +263,16 @@ export function useListFilter(model: HomeModel, sources: HomeSources): ListFilte
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [searching, model, live, paseo, extras, linked]);
   const results = useMemo(() => index ? homeSearchResults(index, query, { now: Date.now(), physical }) : null, [index, query, physical]);
-  const setQuery = useCallback((q: string) => { setQueryState(q); setActive(0); }, []);
-  const shownActive = Math.min(active, Math.max(0, (results?.length ?? 1) - 1));
-  const move = useCallback((delta: number) => setActive(a => Math.max(0, Math.min((results?.length ?? 1) - 1, a + delta))), [results]);
-  const enterItem = () => results?.[shownActive] ?? null;
-  return { query, setQuery, setPhysical, layoutHint: layoutHint((results ?? []).flatMap(r => r.hit ? [r.hit] : [])), results, active: shownActive, move, enterItem, inputRef };
+  const { stops, active, overseerActive } = filterStop(searching && aboutOverseer(query), results?.length ?? 0, stop);
+  const setQuery = useCallback((q: string) => { setQueryState(q); setStop(0); }, []);
+  const move = useCallback((delta: number) => setStop(a => Math.max(0, Math.min(stops - 1, a + delta))), [stops]);
+  const enterKey = () => overseerActive ? OVERSEER_FIRST : results?.[active]?.key ?? null;
+  return { query, setQuery, setPhysical, layoutHint: layoutHint((results ?? []).flatMap(r => r.hit ? [r.hit] : [])), results, active, overseerActive, move, enterKey, inputRef };
 }
 /** "Filter workspaces": a filter icon and no key binding, so it never reads as Paseo's own Search (the Command Center, ⌘K). */
-export function FilterField({ theme, filter, dense, onEnter }: { theme: Theme; filter: ListFilter; dense: boolean; onEnter: (item: OmniboxItem) => void }) {
+export function FilterField({ theme, filter, dense, onEnter }: { theme: Theme; filter: ListFilter; dense: boolean; onEnter: (key: string) => void }) {
   return <QueryField theme={theme} onLayoutQuery={filter.setPhysical} value={filter.query} onChange={filter.setQuery} placeholder={["Filter workspaces", "Filter"]} icon="ListFilter" dense={dense} inputRef={filter.inputRef} slashHint={false}
-    onSubmit={() => { const item = filter.enterItem(); if (item) onEnter(item); }} onArrow={filter.move} listKeys={!filter.query.trim()} />;
+    onSubmit={() => { const key = filter.enterKey(); if (key) onEnter(key); }} onArrow={filter.move} listKeys={!filter.query.trim()} />;
 }
 
 /** Kept outside the textbox: never changes the query or adds a decision to the search flow. */

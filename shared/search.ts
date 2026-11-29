@@ -396,6 +396,24 @@ export function sameHit(a: RowHit | null | undefined, b: RowHit | null | undefin
     && (a.via === b.via || (!!a.via && !!b.via && a.via.field === b.via.field && a.via.text === b.via.text && sameRanges(a.via.ranges, b.via.ranges)));
 }
 
+/** The line under the sidebar's results: what a search covers (every workspace, past Display's filters) and, with keys, Esc. */
+export function searchFooter(displayFiltered: boolean, touch: boolean): string {
+  const scope = displayFiltered ? "Searching all workspaces, past your filters" : "Searching all workspaces";
+  return touch ? scope : `${scope} · Esc clears`;
+}
+
+/**
+ * The sidebar filter's keyboard stops (one-keyboard-walk-for-every-list): its Overseer row first when it's drawn
+ * (`lead`), then the results in order. `stop` is clamped; `active` indexes `results` (-1 while the Overseer is active).
+ */
+export function filterStop(lead: boolean, results: number, stop: number): { stops: number; active: number; overseerActive: boolean } {
+  const first = lead ? 1 : 0;
+  const stops = first + results;
+  const shown = Math.min(Math.max(0, stop), Math.max(0, stops - 1));
+  const overseerActive = lead && shown === 0;
+  return { stops, active: overseerActive ? -1 : shown - first, overseerActive };
+}
+
 /**
  * Home's search results, the one list every workspace search draws (sidebar-filter-uses-home-search): workspace hits
  * ranked by `byRank` (ties by score), archived ones last, then any extra providers and, when `askOn`, the Overseer's

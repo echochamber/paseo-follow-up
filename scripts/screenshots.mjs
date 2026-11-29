@@ -2192,6 +2192,25 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         log("sidebar-search: Enter opened the top match");
       });
     }
+    // The query about the Overseer (its row first, the first stop) and a query nothing matches, on the new code only.
+    if (!argv.includes("--before")) {
+      await shoot("sidebar-search-overseer-light", DESKTOP, "light", async page => {
+        const view = await pickView(page);
+        await view.getByPlaceholder("Filter workspaces").fill("overseer");
+        await view.getByRole("button", { name: /^Overseer\./ }).first().waitFor({ timeout: 15000 });
+        log(`sidebar-search: "overseer" draws ${(await view.getByRole("button", { name: /^(Overseer|Staging|Search|SSO)/ }).evaluateAll(els => els.map(e => (e.getAttribute("aria-label") ?? "").split(/[.,]/)[0]))).join(" · ")}`);
+      });
+      await shoot("sidebar-search-none-dark", DESKTOP, "dark", async page => {
+        const view = await pickView(page);
+        await page.setViewportSize(PHONE);
+        const back = page.getByRole("button", { name: /^(back|go back|open (menu|sidebar|navigation)|menu)$/i }).first();
+        if (await back.count()) await back.click(); else await page.mouse.click(34, 36);
+        await page.waitForTimeout(500);
+        await page.mouse.click(34, 36);
+        await view.getByPlaceholder(/^Filter/).fill("qqzx");
+        await view.getByText("No workspace, branch or PR matches.").first().waitFor({ timeout: 15000 });
+      });
+    }
     for (const r of renamed) await call("follow.rename-workspace", { workspaceId: r.id, undo: true }).catch(error => log(`undo after sidebar search review: ${error.message}`));
   }
   // Review evidence for the sidebar view's row menu (Paseo 0.16+, HARNESS_PASEO=0.16): Follow-up's view picked in

@@ -183,7 +183,9 @@ The sidebar view's top row is "Filter workspaces" and Home's Display menu as an 
 and a 44px icon, nothing else). While the filter holds a query the list is Home's search results for it (`useListFilter`,
 `FilterField` in `client/home-chrome.tsx`, `homeSearchResults`): one flat list with no group headers, a title match
 first, then linked items, branch and PR, then the second line and the rest, archived hits last, the Overseer row on
-top only when the query is about it; the arrows step through the results and Enter opens the active one. It never says "Search" or takes a shortcut, because Paseo's own sidebar
+top only when the query is about it (the first stop of the arrows); the arrows step through the results and Enter opens
+the active one. The line under the results says "Searching all workspaces" ("past your filters" while a Display filter
+is on; `searchFooter` in `shared/search.ts`). It never says "Search" or takes a shortcut, because Paseo's own sidebar
 Search opens the Command Center (⌘K). The Display menu (`DisplayMenu`, the same one as Home's, Paseo's Settings2 icon
 and menu shape) holds Grouping (Status, Project, None), Sort, Title (title or branch name), Show (branch, project, pull
 request, labels, last activity), the Project and Labels filters and Show background. It is one Display field,
