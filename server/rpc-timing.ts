@@ -1,4 +1,4 @@
-import { monitorEventLoopDelay, performance, type IntervalHistogram } from "node:perf_hooks";
+import { monitorEventLoopDelay, performance, type ELDHistogram } from "node:perf_hooks";
 
 /**
  * Which RPCs are slow, and whether the worker's event loop was the reason (2026-11-11: Paseo's daemon logs a slow
@@ -14,7 +14,7 @@ import { monitorEventLoopDelay, performance, type IntervalHistogram } from "node
 export const RPC_SLOW_MS = 500;
 
 export class RpcTiming {
-  private loop: IntervalHistogram | null = null;
+  private loop: ELDHistogram | null = null;
   constructor(private slowMs = RPC_SLOW_MS, private log: (line: string) => void = line => console.warn(line)) {}
   start(): void { if (!this.loop) { this.loop = monitorEventLoopDelay({ resolution: 20 }); this.loop.enable(); } }
   stop(): void { this.loop?.disable(); this.loop = null; }
