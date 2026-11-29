@@ -4,7 +4,7 @@ import type { ListPr } from "./list";
 import type { Batch, Obligation, Task } from "./model";
 import type { Question } from "./questions";
 import type { InboxRow } from "./inbox";
-import { askAgent, outsideAskId, runOpen, runWork, type OutsideAnswer, type OutsideRun } from "./outside-run";
+import { answeredThereText, askAgent, outsideAskId, runOpen, runWork, type OutsideAnswer, type OutsideRun } from "./outside-run";
 
 /**
  * What each agent is working on now, in one line Tom reads at a glance (phase 2, step 1): the work it is on toward the
@@ -195,11 +195,10 @@ export function stateOf(w: NowWorkspace, agent: AgentFacts, now: number): { stat
   return { state: { kind: "idle", text: idle ? `Idle ${idle}` : "Idle", since: agent.lastActivityAt ?? null }, waitingOn: null, needs: null };
 }
 
-const THERE_WORDS = { sent: "sent to the agent", queued: "goes at turn end", held: "held there" } as const;
 const shortTicket = (title: string) => { const i = title.indexOf(":"); return i > 0 && i <= 24 ? title.slice(0, i) : title; };
 /**
  * An idle agent's state from an open outside run: waiting on the developer's answer to one of its asks ("Waiting on
- * your answer to Progress Q1"), an ask answered in the owner's UI ("Answered in Progress · Q1 goes at turn end": what
+ * your answer to Progress Q1"), an ask answered in the owner's UI ("Q1 answered in Progress · goes at turn end": what
  * needs nothing from the developer is said here, never in Needs you), or a stuck ticket ("Stuck · Ticket 04").
  */
 function outsideState(w: NowWorkspace, agent: AgentFacts): { state: NowState; waitingOn: string | null; needs: string | null } | null {
@@ -210,7 +209,7 @@ function outsideState(w: NowWorkspace, agent: AgentFacts): { state: NowState; wa
   const open = mine.find(a => !a.answeredThere && !sent(outsideAskId(run, a), a.askedAt));
   if (open) { const id = outsideAskId(run, open); return { state: { kind: "asking", text: `Waiting on your answer to ${id}`, since: null }, waitingOn: null, needs: `Answer ${id}` }; }
   const there = mine.find(a => a.answeredThere);
-  if (there) return { state: { kind: "idle", text: `Answered in ${run.plugin} · ${there.id} ${THERE_WORDS[there.answeredThere!.state]}`, since: null }, waitingOn: null, needs: null };
+  if (there) return { state: { kind: "idle", text: answeredThereText(run.plugin, there.id, there.answeredThere!.state), since: null }, waitingOn: null, needs: null };
   const stuck = runsFor(w, agent) ? run.stuck[0] : undefined;
   if (stuck) return { state: { kind: "idle", text: stuck.ticket ? `Stuck · ${shortTicket(stuck.ticket)}` : "Stuck", since: stuck.since }, waitingOn: null, needs: null };
   return null;

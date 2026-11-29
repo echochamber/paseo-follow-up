@@ -108,6 +108,7 @@ test("Home's notice once per host: shown until Got it, separate for an unknown f
   assert.equal(runNotice(status({ enabled: false }), {}), null, "turned off: nothing to announce");
   const f = runNotice(status({ unknownFormat: "v2" }), { [n.key]: "2026-11-28" })!;
   assert.equal(f.title, "Follow-up stopped showing Progress runs", "never 'Progress runs are off'");
+  assert.equal(f.action, "guide", "its switch is off and disabled, so it points at the guide, not Settings");
   assert.equal(runNotice(status({ unknownFormat: "v2" }), { [n.key]: "x", [f.key]: "x" }), null);
   assert.ok(displayPreferences.schema.safeParse({ notices_seen: { [n.key]: "2026-11-28" } }).success, "stored on the host's Display document");
 });

@@ -234,7 +234,7 @@ test("another plugin's run on a phone renders under the phone's rules: the notic
   const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
   const { workspace, clock } = await import("./fixtures");
   for (const tone of ["info", "warning"] as const) {
-    const { r, error } = await render(createElement(RunNoticeView, { notice: { key: "k", title: "Progress runs show here now", detail: "Each agent line shows its Progress step.", tone }, theme, compact: true, onSettings: () => {}, onGotIt: () => {} }));
+    const { r, error } = await render(createElement(RunNoticeView, { notice: { key: "k", title: "Progress runs show here now", detail: "Each agent line shows its Progress step.", tone, action: tone === "warning" ? "guide" : "settings" }, theme, compact: true, onSettings: () => {}, onGotIt: () => {} }));
     assert.equal(error, null, `the ${tone} notice crashed on a phone: ${(error as Error)?.message}`);
     assert.ok(r!.root.findAll(n => n.props.accessibilityLabel === "Got it: Progress runs show here now").length, "Got it is reachable");
   }

@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { Pressable, Text } from "./text";
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { displayPreferences } from "../shared/display";
-import { runNotice } from "../shared/outside-run";
+import { OUTSIDE_RUNS_GUIDE, runNotice } from "../shared/outside-run";
 import { Icon, SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { agentSettingsRpc, dismissUpdateNoticeRpc, installUpdateRpc, retryMoveRpc, setUpdatesRpc, updatesRpc } from "../shared/contracts";
@@ -106,7 +106,10 @@ export function RunNoticeView({ notice: n, theme, compact, onSettings, onGotIt }
       </View>
     </View>
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingLeft: 25 }}>
-      <Button title="Settings" theme={theme} compact={compact} accessibilityLabel={`Open Settings → Agents: ${n.title}`} onPress={onSettings} />
+      {/* The format notice's switch is off and can't be turned on, so it points at the guide instead of Settings. */}
+      {n.action === "guide"
+        ? <Button title="How it works" theme={theme} compact={compact} accessibilityLabel={`How it works (opens the guide): ${n.title}`} onPress={() => openLinkQuietly(OUTSIDE_RUNS_GUIDE)} />
+        : <Button title="Settings" theme={theme} compact={compact} accessibilityLabel={`Open Settings → Agents: ${n.title}`} onPress={onSettings} />}
       <Button title="Got it" kind="ghost" theme={theme} compact={compact} accessibilityLabel={`Got it: ${n.title}`} onPress={onGotIt} />
     </View>
   </View>;

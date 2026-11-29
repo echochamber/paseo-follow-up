@@ -57,7 +57,7 @@ says "Progress's file format changed, so Follow-up stopped reading it." It never
 
 | Surface | What |
 | --- | --- |
-| Agent line (`shared/now.ts`) | Source `run`, before `stated` while the run is open (`an-open-run-speaks-before-a-stated-milestone`): "Ticket 03: Coupon field · 2 of 6 done". A finished run reads "Progress run finished · 4 of 4 done" after `task`, only until the agent's next turn. States: "Waiting on your answer to Progress Q1", "Answered in Progress · Q1 goes at turn end / sent to the agent / held there", "Stuck · Ticket 04". |
+| Agent line (`shared/now.ts`) | Source `run`, before `stated` while the run is open (`an-open-run-speaks-before-a-stated-milestone`): "Ticket 03: Coupon field · 2 of 6 done". A finished run reads "Progress run finished · 4 of 4 done" after `task`, only until the agent's next turn. States: "Waiting on your answer to Progress Q1", "Q1 answered in Progress · goes at turn end / sent to the agent / held there", "Stuck · Ticket 04". |
 | Needs you (`shared/attention.ts`) | Each open ask as a question, id "Progress Q1", in the same answer flow as Follow-up's own; each stuck item as `stuck` ("Stuck · <ticket>", "From Progress · <text>"). An ask answered in Progress counts nowhere. |
 | Brief card, finish flag | They count open outside asks: never "No ask stated" beside one (`briefCardShown`, `flagHeadline`). |
 | Home row (`shared/headline.ts` `flagHeadline` with the run) | A finish beside an ask answered in the owner's UI reads "Q1 answered in Progress"; a finished run on a Finished row says it once: "Finished · Progress run · 4 of 4 done" (`runWork(run, false)`). |

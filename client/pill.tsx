@@ -208,7 +208,8 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps }) {
             {count.meta && <Text style={t.small}>· {countText} in this workspace</Text>}
           </>}
       </View>
-      <Text numberOfLines={touch ? 3 : 2} style={touch ? t.ask : { color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{headline.line}</Text>
+      {/* say-it-once: a lone question's headline is the stepper's first card below, so its line isn't said twice. */}
+      {!(asking && headline.key === "question" && headline.source === "workspace") && <Text numberOfLines={touch ? 3 : 2} style={touch ? t.ask : { color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{headline.line}</Text>}
     </View> : <Text style={t.meta}>Nothing needs you here right now.</Text>}
 
     {/* 2. Sign off, with "& next" beside it, then Later. Only for a flagged agent. */}

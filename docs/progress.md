@@ -9,7 +9,7 @@ answers travel, what agents are told and how to turn it off. The server side is 
 
 | Where | What you see |
 | --- | --- |
-| **Agent line** (the panel's agent card, Home rows, the phone) | The run's ticker or working ticket and its count: "Ticket 03: Coupon field · 2 of 6 done". An idle agent waiting on a Progress question says "Waiting on your answer to Progress Q1"; one whose question you answered in Progress says "Answered in Progress · Q1 goes at turn end" (or "sent to the agent", "held there"); a blocked ticket says "Stuck · Ticket 04". A finished run says "Progress run finished · 4 of 4 done" until the agent's next turn. |
+| **Agent line** (the panel's agent card, Home rows, the phone) | The run's ticker or working ticket and its count: "Ticket 03: Coupon field · 2 of 6 done". An idle agent waiting on a Progress question says "Waiting on your answer to Progress Q1"; one whose question you answered in Progress says "Q1 answered in Progress · goes at turn end" (or "sent to the agent", "held there"); a blocked ticket says "Stuck · Ticket 04". A finished run says "Progress run finished · 4 of 4 done" until the agent's next turn. |
 | **Home row** | On a row whose word is already Finished, the run is named once: "Finished · Progress run · 4 of 4 done". A turn that asked through Progress never reads "No ask stated". |
 | **Needs you** (Home, the panel, Catch up, the phone) | Each open Progress question as a question card titled "Progress Q1", in the same count as Follow-up's own, answered with the same card. A blocked ticket, or one the agent set stuck, as "Stuck · Ticket 04: Payment retries" with "From Progress · <why>" under it and Open chat. Overdue tickets stay on the agent line. |
 | **Brief card in the chat** | "Waiting on your answer to Progress Q1" instead of "No ask stated". |
@@ -36,9 +36,9 @@ yet (they need the workspace view's cards).
 | You answer in | What happens | Progress shows | Follow-up shows |
 | --- | --- | --- | --- |
 | Follow-up (Home, the panel, Catch up, the phone) | Follow-up queues Progress's own message, `Q1 A` or `Q1: <words>`, to the agent that asked | Q1 open until the agent records it, then answered | Sending, then gone from Needs you once delivered |
-| Progress's pill or panel | Progress queues it, by its own setting | Its own states | "Answered in Progress" on the agent line; out of Needs you and every count |
+| Progress's pill or panel | Progress queues it, by its own setting | Its own states | "Q1 answered in Progress" on the agent line and a Finished Home row; out of Needs you and every count |
 | The agent's chat, typed | The agent records it | Answered | Gone once Progress says so |
-| Both, by accident | Right before Follow-up's message goes, it reads Progress's answers again and drops its own | Answered once | "Answered in Progress" |
+| Both, by accident | Right before Follow-up's message goes, it reads Progress's answers again and drops its own | Answered once | "Q1 answered in Progress" |
 
 - **Copy** and **Put in chat** give Progress's own text (`Q1 A`), so a pasted answer closes the question in Progress
   too. A note on a pick goes on the next line.

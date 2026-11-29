@@ -51,7 +51,7 @@ test("the agent line's states: waiting on a Progress question, answered in Progr
   assert.equal(waiting.state.text, "Waiting on your answer to Progress Q1");
   assert.equal(waiting.needs, "Answer Progress Q1");
   const there = nowOf(workspace({ outsideRun: run({ asks: [ask({ answeredThere: { state: "queued" } })] }) }), main(), clock);
-  assert.equal(there.state.text, "Answered in Progress · Q1 goes at turn end");
+  assert.equal(there.state.text, "Q1 answered in Progress · goes at turn end");
   assert.equal(there.needs, null);
   const stuck = nowOf(workspace({ outsideRun: run({ stuck: [{ id: "blocked:T04", text: "Gateway down", ticket: "Ticket 04: Payment retries", since: at(3) }] }) }), main(), clock);
   assert.equal(stuck.state.text, "Stuck · Ticket 04");

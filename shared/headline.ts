@@ -1,4 +1,4 @@
-import { isOutsideId, runOpen, runWork, type OutsideRun } from "./outside-run";
+import { answeredThereText, isOutsideId, runOpen, runWork, type OutsideRun } from "./outside-run";
 import { sendButton } from "./send-words";
 import type { NeedItem } from "./attention";
 import { FINISH_ASK, FINISH_WORD } from "./status";
@@ -94,7 +94,7 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
     // is already Finished ("Finished · Progress run · 4 of 4 done").
     const there = runOpen(run) ? run.asks.find(a => a.answeredThere) : undefined;
     const word = since ? `${HEADLINE_WORD[key]} ${since}` : HEADLINE_WORD[key];
-    if (there) return { key, label: word, line: `${there.id} answered in ${run!.plugin}`, source: "flag" };
+    if (there) return { key, label: word, line: answeredThereText(run!.plugin, there.id), source: "flag" };
     if (run?.finished) return { key, label: word, line: runWork(run, false), source: "flag" };
   }
   // A failed check or review thread headlines as the developer's action: tasks ready to send.

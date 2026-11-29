@@ -154,6 +154,13 @@ export function openAsksBy(w: OutsideHolder, agentId: string): string[] {
  * and enabled on this host (`ownerOn`, from Paseo's plugin list) and the run is open. Only then does Follow-up's pill
  * leave them out (the-pill-leaves-an-owners-asks-to-its-own-pill); otherwise nothing else in the chat would list them.
  */
+/**
+ * An ask answered in the owner's own UI, worded once for every surface ("Q1 answered in Progress", and on the agent
+ * line where it went: "Q1 answered in Progress · goes at turn end"). The owner's name already says whose Q1 it is.
+ */
+const THERE_WORDS = { sent: "sent to the agent", queued: "goes at turn end", held: "held there" } as const;
+export const answeredThereText = (plugin: string, ownId: string, state?: keyof typeof THERE_WORDS): string =>
+  `${ownId} answered in ${plugin}${state ? ` · ${THERE_WORDS[state]}` : ""}`;
 export const ownerPillShows = (w: { outsideRun?: OutsideRun | null }): boolean => runOpen(w.outsideRun) && w.outsideRun.ownerOn !== false;
 /** Needs-you items without the run's own asks and stuck items, for Follow-up's pill while the owner's pill shows them. */
 export function withoutOwnerItems<I extends { kind: string; questionId?: string }>(items: I[], w: { outsideRun?: OutsideRun | null }): I[] {
@@ -208,14 +215,14 @@ export const runNoticeKey = (plugin: string, kind: "on" | "format") => `outside-
  * Home's one-time notice for outside runs, once per host (Display `notices_seen`): the first time a run is seen with the
  * switch on, and once when an unknown format stopped the reader. Null when there's nothing to say or it was seen.
  */
-export function runNotice(o: RunsStatus | undefined, seen: Readonly<Record<string, string>> | undefined): { key: string; title: string; detail: string; tone: "info" | "warning" } | null {
+export function runNotice(o: RunsStatus | undefined, seen: Readonly<Record<string, string>> | undefined): { key: string; title: string; detail: string; tone: "info" | "warning"; action: "settings" | "guide" } | null {
   if (!o?.seen) return null;
   const p = o.plugin;
   if (o.unknownFormat) {
     const key = runNoticeKey(p, "format");
-    return seen?.[key] ? null : { key, title: `Follow-up stopped showing ${p} runs`, detail: `${p}'s file format changed, so Follow-up stopped reading it. ${p} itself is unchanged.`, tone: "warning" };
+    return seen?.[key] ? null : { key, title: `Follow-up stopped showing ${p} runs`, detail: `${p}'s file format changed and this Follow-up can't read it; a Follow-up update that knows it brings the runs back. ${p} itself is unchanged.`, tone: "warning", action: "guide" };
   }
   const key = runNoticeKey(p, "on");
   if (!o.enabled || seen?.[key]) return null;
-  return { key, title: `${p} runs show here now`, detail: `Each agent line shows its ${p} step, and ${p} questions are in Needs you.`, tone: "info" };
+  return { key, title: `${p} runs show here now`, detail: `Each agent line shows its ${p} step, and ${p} questions are in Needs you.`, tone: "info", action: "settings" };
 }
