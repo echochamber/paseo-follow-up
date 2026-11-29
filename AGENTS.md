@@ -128,8 +128,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    unloaded agent too, including status `closed` (Paseo's idle runtime cleanup, shutdown or provider retirement),
    outside the window and the limit. It waits for a running turn and cancels only for an archived workspace, an
    archived agent or a gone agent. Recent steps in the workspace view (invariant 135) never loads an agent: it reads
-   live while the agent is loaded and its saved transcript otherwise (`follow.agent-turn`); Home's item pane has no
-   Load button any more. Guarded by `tests/never-wake.test.ts`, `tests/auto-send-limit.test.ts`,
+   live while the agent is loaded and its saved transcript otherwise (`follow.agent-turn`); Home's item pane and its
+   Overseer pane read the same way (`useTurn`) and no pane offers a Load button. Guarded by `tests/never-wake.test.ts`, `tests/workspace-view.test.ts`, `tests/auto-send-limit.test.ts`,
    `tests/daemon-load.test.ts` and `npm run test:scale`. See [docs/resources.md](docs/resources.md).
 2. **Stay inside resource budgets.**
    - One worker process, and no process per agent or per job.

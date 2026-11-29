@@ -12,6 +12,7 @@ import { PermissionBlock, useAgentLive } from "./home";
 import { agentTurnRpc } from "../shared/contracts";
 import { isLoaded, type LoadSignals } from "../shared/agent-load";
 import { errorText } from "../shared/errors";
+import { answerLine } from "../shared/overseer";
 import { since } from "../shared/now";
 import { fitTurn, foldTurn, runLabel, runSteps, turnSource, type Turn, type TurnItem, type TurnRow, type TurnSource, type TurnStep } from "../shared/turn";
 import { PEEK_CLOSED, peekStep, peekWait, pointerWhere, timelineOnScreen, type PeekEvent } from "../shared/peek";
@@ -37,13 +38,20 @@ const NOTHING: TurnState = { turn: null, source: null, at: null, running: false,
 type Entry = { seqStart: number; item: TurnItem };
 type AgentHandle = ReturnType<ReturnType<typeof usePaseo>["agents"]["ref"]>;
 
-/** The turn of `agentId` while `enabled`: live when loaded, else the saved transcript. Null id or disabled reads nothing. */
-export function useTurn(agentId: string | null | undefined, enabled = true): TurnState {
+/**
+ * The turn of `agentId` while `enabled`: live when loaded, else the saved transcript. Null id or disabled reads nothing.
+ * A new `epoch` (the Overseer pane passes its inbox seq and status) reads again, keeping the rows shown meanwhile, so an
+ * agent that a send resumed switches from its saved transcript to live.
+ */
+export function useTurn(agentId: string | null | undefined, enabled = true, epoch: string | number = 0): TurnState {
   const paseo = usePaseo();
   const readSaved = useRpc(agentTurnRpc);
   const [state, setState] = useState<TurnState>(NOTHING);
+  const shown = useRef<string | null>(null);
   useEffect(() => {
-    setState(NOTHING);
+    const same = !!agentId && enabled && shown.current === agentId;
+    shown.current = agentId && enabled ? agentId : null;
+    if (!same) setState(NOTHING);
     if (!agentId || !enabled) return;
     let live = true;
     const handle: AgentHandle = paseo.agents.ref(agentId);
@@ -84,7 +92,7 @@ export function useTurn(agentId: string | null | undefined, enabled = true): Tur
       } else poll = setInterval(soon, POLL_MS);
     });
     return () => { live = false; off?.(); if (timer) clearTimeout(timer); if (poll) clearInterval(poll); };
-  }, [paseo, readSaved, agentId, enabled]);
+  }, [paseo, readSaved, agentId, enabled, epoch]);
   return state;
 }
 
@@ -105,7 +113,7 @@ export function TurnView({ turn, theme, maxRows, compact = false }: { turn: Turn
 function RowView({ r, c, compact }: { r: TurnRow; c: Colors; compact: boolean }) {
   switch (r.kind) {
     case "you": return <View style={{ alignSelf: "flex-end", maxWidth: "88%", backgroundColor: c.surface2, borderRadius: 14, borderTopRightRadius: 4, paddingHorizontal: 10, paddingVertical: 6 }}>
-      <Text numberOfLines={2} style={{ color: c.foreground, fontSize: 13, lineHeight: 18 }}>{r.text}</Text>
+      <Text numberOfLines={2} style={{ color: c.foreground, fontSize: 13, lineHeight: 18 }}>{answerLine(r.text) ?? r.text}</Text>
     </View>;
     case "message": return <View style={{ alignSelf: "flex-end", maxWidth: "88%", gap: 2, alignItems: "flex-end" }}>
       <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{`From ${r.from}`}</Text>

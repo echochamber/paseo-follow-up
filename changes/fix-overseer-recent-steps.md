@@ -1,0 +1,1 @@
+- The Overseer on Home shows its recent conversation even while it's resting, read from its saved transcript, and draws it like an agent's Recent steps. It is never woken just to show it.

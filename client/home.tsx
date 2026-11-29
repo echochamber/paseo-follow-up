@@ -13,10 +13,9 @@ import { useQuery } from "@tanstack/react-query";
 import { browserStatusRpc, controlRpc, inboxBriefRpc, sendRpc } from "../shared/contracts";
 import { needsYou, workspaceSnoozed } from "../shared/attention";
 import { briefAsks, briefCardShown, liveBrief } from "../shared/brief";
-import { briefPane, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, prChipSpoken, sameText, sinceLabel, tailSteps, type HomeGroupId, type HomeModel, type LogLine, type TailStep, type Workstream } from "../shared/home";
+import { briefPane, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, prChipSpoken, sameText, sinceLabel, type HomeGroupId, type HomeModel, type LogLine, type Workstream } from "../shared/home";
 import { age, backLabel, snoozeUntil, type InboxRow } from "../shared/inbox";
 import { errorText } from "../shared/errors";
-import { isLoaded, type LoadSignals } from "../shared/agent-load";
 import { prLinksByNumber } from "../shared/presentation";
 import { BriefCard, type BriefDeps } from "./brief";
 import { SummaryLine } from "./about";
@@ -37,7 +36,8 @@ import { QuestionSheet } from "./questions";
 import { isDoneOnly } from "../shared/questions";
 import { DismissReveal } from "./dismiss";
 import { Age, BadgeView, BRIEF_KEY, glyphColor, HomeList, OVERSEER_KEY, PrChipView, PrSummaryText, type OverseerRowState } from "./home-list";
-import { answerLine, overseerRowState } from "../shared/overseer";
+import { overseerRowState } from "../shared/overseer";
+import { echoed, turnSource } from "../shared/turn";
 import type { OmniboxItem } from "../shared/search";
 import { DisplayMenu, FilterLine, LayoutNotice, ListTop, SearchField, StatusStrip, UsageMeters, useOmnibox, useSlashToFocus } from "./home-chrome";
 import { homeViewFiltered } from "../shared/home-arrange";
@@ -59,7 +59,7 @@ import { HOME_KEYS } from "../shared/home-keys";
 import { deckCards } from "../shared/catch-up";
 import { questionsByWorkspace } from "../shared/your-questions";
 import { ResizableSplit } from "./split";
-import { PeekHost } from "./turn-view";
+import { PeekHost, TurnView, useTurn } from "./turn-view";
 import { useMarkTimelineOnScreen } from "./on-screen";
 import { WorkspaceView, useSessionFolds } from "./panel";
 import { RecentSteps } from "./agent-card";
@@ -447,48 +447,8 @@ export function useAgentLive(agentId: string | null) {
   return { handle, permissions: (handle?.pendingPermissions ?? []) as unknown as Permission[], status: handle?.status ?? null };
 }
 
-/** The last steps Home read per agent this session, and when, shown while the agent isn't loaded. */
 /** Home is a screen: the workspace view's host props it doesn't use. */
 const NO_HOST = { id: "", label: "" };
-const seenSteps = new Map<string, { steps: TailStep[]; at: number }>();
-/**
- * "Recent · last N steps", read only for the selected agent, refreshed when its status or flag changes.
- * Reading a timeline loads an unloaded agent for an hour (see shared/agent-load.ts), so an agent that isn't loaded
- * shows the steps Home saw last (marked with when) and waits for an explicit "Load recent steps".
- */
-function useTail(handle: ReturnType<typeof useAgentLive>["handle"], key: string, n = 6) {
-  const [steps, setSteps] = useState<TailStep[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [seenAt, setSeenAt] = useState<number | null>(null);
-  const [wake, setWake] = useState(0);
-  const [asleep, setAsleep] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [unknown, setUnknown] = useState(false);
-  useEffect(() => { setWake(0); setUnknown(false); }, [handle]);
-  // A snapshot that never arrives counts as not loaded instead of spinning forever.
-  useEffect(() => { if (!handle) return; const id = setTimeout(() => setUnknown(true), 5_000); return () => clearTimeout(id); }, [handle]);
-  useEffect(() => {
-    if (!handle) { setSteps([]); return; }
-    const current = handle.current();
-    if (!current && !unknown) return;
-    const loaded = !!current && isLoaded(current as unknown as LoadSignals);
-    if (!loaded && !wake) {
-      const seen = seenSteps.get(handle.id);
-      setAsleep(true); setSteps(seen?.steps ?? []); setSeenAt(seen?.at ?? null); setError(null); return;
-    }
-    setAsleep(false);
-    let live = true; setLoading(true);
-    handle.timeline.refetch({ direction: "tail", limit: 40 }).then(page => {
-      if (!live) return;
-      const entries = [...(page as unknown as { entries: { seqStart: number; item: Parameters<typeof tailSteps>[0][number] }[] }).entries].sort((a, b) => a.seqStart - b.seqStart);
-      const next = tailSteps(entries.map(e => e.item), n);
-      seenSteps.set(handle.id, { steps: next, at: Date.now() }); setSteps(next); setSeenAt(null); setError(null);
-    }).catch(e => { if (live) { setError(errorText(e)); setSteps(s => s ?? []); } })
-      .finally(() => { if (live) setLoading(false); });
-    return () => { live = false; };
-  }, [handle, key, wake, unknown, n]);
-  return { steps, error, seenAt, asleep, loading, woken: wake > 0, load: () => setWake(n => n + 1) };
-}
 
 /**
  * Send now under a queued message's line in the detail pane: phones list Sending rows without it (dense rows), so this
@@ -761,7 +721,8 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
 }
 
 /**
- * The Overseer's conversation on Home (1.4.0-beta.0): the tail and a reply box, like any agent's detail pane, plus its
+ * The Overseer's conversation on Home (1.4.0-beta.0): Recent steps' rows (useTurn: live while loaded, its saved transcript
+ * otherwise, never loading it) and a reply box, like any agent's detail pane, plus its
  * decision card when it asks which agent should get a task. Before the first start, one Start button.
  */
 function OverseerPane({ theme, compact, o, focus = 0, pending = null, agentId, model, restartWith, configured, deps, navigation, onBack }: { theme: Theme; compact: boolean; o: OverseerRowState; focus?: number; pending?: string | null; agentId: string | null; model: string | null; restartWith: string | null; configured: string | null; deps: HomeDeps; navigation: PluginScreenProps["navigation"]; onBack?: () => void }) {
@@ -771,7 +732,12 @@ function OverseerPane({ theme, compact, o, focus = 0, pending = null, agentId, m
   const row = useInbox(inbox, () => inbox.overseer());
   const agent = useAgentLive(agentId);
   useMarkTimelineOnScreen(agentId);
-  const tail = useTail(agent.handle, `${row?.seq ?? 0}:${agent.status ?? ""}`, 8);
+  // The workspace view's Recent steps read (invariant 1): live while the Overseer is loaded, its saved transcript
+  // otherwise, never loading it. A new inbox seq or status reads again.
+  const turn = useTurn(agentId, true, `${row?.seq ?? 0}:${agent.status ?? ""}`);
+  const echo = pending && !(turn.turn && echoed(turn.turn, pending)) ? pending : null;
+  const shown = turn.turn && echo ? { rows: [...turn.turn.rows, { kind: "you" as const, text: echo }], empty: false } : turn.turn ?? (echo ? { rows: [{ kind: "you" as const, text: echo }], empty: false } : null);
+  const saved = turnSource(turn);
   const readBrief = useRpc(inboxBriefRpc);
   const brief = useQuery({ queryKey: ["follow-up", "overseer-brief", agentId, row?.seq ?? 0], queryFn: () => readBrief({ agentId: agentId! }), enabled: !!agentId && !!row?.brief });
   const b = liveBrief(brief.data?.brief);
@@ -830,12 +796,13 @@ function OverseerPane({ theme, compact, o, focus = 0, pending = null, agentId, m
         onSend={async (message, images) => { await agent.handle!.send(message, images?.length ? { images } : undefined); inbox.refresh(); }} />
     </View>}>
       {o.state === "error" && <Text accessibilityRole="alert" style={[t.body, { color: c.statusDanger }]}>{o.line}</Text>}
-      {tail.steps === null ? <Spinner color={c.foregroundMuted} size={12} label="Loading the conversation" />
-        : tail.steps.length === 0 ? <Text style={t.meta}>{tail.error ? `Couldn't load the conversation: ${tail.error}` : "Nothing yet. Ask it what needs you, or give it a task for one of your agents."}</Text>
-        : tail.steps.map((step, i) => <Step key={i} step={step} c={c} last={i === tail.steps!.length - 1} />)}
-      {/* An ask just sent from the omnibox, until the conversation shows it. */}
-      {pending && tail.steps && !tail.steps.some(x => x.kind === "you" && x.text.trim() === pending) && <Step step={{ kind: "you", text: pending }} c={c} last={false} />}
-      {(o.state === "running" || pending && tail.steps && !tail.steps.some(x => x.kind === "you" && x.text.trim() === pending)) && <Spinner color={c.foregroundMuted} size={12} label="The Overseer is working" />}
+      {!!saved && !turn.error && <Text style={t.meta}>{saved}</Text>}
+      {turn.error ? <Text style={t.meta}>{`Couldn't read the conversation: ${turn.error}`}</Text>
+        : !shown ? <Spinner color={c.foregroundMuted} size={12} label="Reading the conversation" />
+        : shown.empty ? <Text style={t.meta}>Nothing yet. Ask it what needs you, or give it a task for one of your agents.</Text>
+        // An ask just sent from the omnibox shows as the last "You" row until the conversation has it.
+        : <TurnView turn={shown} theme={theme} />}
+      {(o.state === "running" || echo) && !turn.running && <Spinner color={c.foregroundMuted} size={12} label="The Overseer is working" />}
       {/* Its open ask, after the conversation that led to it. Only something Tom can act on; never "No ask stated". */}
       {b && agentId && (b.kind === "decision" && b.decisions.some(d => d.options.length) || b.kind === "action") ? <BriefCard {...({ embedded: true, item: { data: b }, theme, layout: { compact }, agentId, deps: deps.briefDeps } as unknown as Parameters<typeof BriefCard>[0])} /> : null}
   </DockedPane>;
@@ -843,24 +810,6 @@ function OverseerPane({ theme, compact, o, focus = 0, pending = null, agentId, m
 
 /** "Codex · GPT-6-Luna · low" → "GPT-6-Luna · low": the button already says it's the Overseer's provider change. */
 const short = (summary: string) => summary.split(" · ").slice(1).join(" · ") || summary;
-
-function Step({ step, c, last }: { step: TailStep; c: Colors; last: boolean }) {
-  const t = text(c);
-  if (step.kind === "tool") return <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-    <Icon name="Terminal" size={13} color={step.failed ? c.statusDanger : c.foregroundMuted} />
-    <RichText plain numberOfLines={1} style={[t.meta, { flex: 1, fontFamily: mono }]}>{step.text}</RichText>
-  </View>;
-  if (step.kind === "you") return <View style={{ padding: 10, borderRadius: 8, backgroundColor: c.surface1, gap: 3 }}>
-    <Text style={t.small}>You</Text><RichText numberOfLines={3} style={t.body}>{answerLine(step.text) ?? step.text}</RichText>
-  </View>;
-  // Anyone but the developer (another agent, a child's finish, Follow-up's own send, an Overseer forward): outlined,
-  // labelled by sender, never "You" and never the raw envelope (shared/message-sender.ts).
-  if (step.kind === "message") return <View style={{ padding: 10, borderRadius: 8, borderWidth: 1, borderColor: c.border, gap: 3 }}>
-    <Text numberOfLines={1} style={t.small}>{step.from}</Text><RichText numberOfLines={3} style={t.body}>{answerLine(step.text) ?? step.text}</RichText>
-  </View>;
-  if (step.kind === "error") return <RichText numberOfLines={4} style={[t.body, { color: c.statusDanger }]}>{step.text}</RichText>;
-  return <RichText selectable numberOfLines={last ? 40 : 4} style={[t.body, { lineHeight: 19 }]}>{step.text.replace(/\*\*/g, "")}</RichText>;
-}
 
 function permissionText(p: Permission): string {
   const d = p.detail ?? {};
