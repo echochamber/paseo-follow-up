@@ -5387,17 +5387,28 @@ async function cardsShots({ shoot, call, seeded }) {
     if (!g.cards.length) throw new Error(`${name}: no card on screen`);
   };
   const card = (page, id) => page.locator(`[data-shown-card="${id}"]`).filter({ visible: true }).first();
-  // Scrolls the card to the top (as far as the page goes) and checks it stays in view: a card that settles late (the Chat card's turn loading) can
-  // pull the view back up after one scrollIntoView, and the shot would frame the wrong cards.
+  // A card is framed when its title row is in the top half of the view, or the page is scrolled as far as it goes and
+  // the title row is on screen (a card near the end can't reach the top).
+  const framed = (page, id) => card(page, id).evaluate(el => {
+    let sc = el.parentElement;
+    while (sc && !(sc.scrollHeight > sc.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+    const top = el.getBoundingClientRect().top;
+    const atEnd = !sc || sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2;
+    return (top >= -1 && top < innerHeight / 2) || (atEnd && top >= -1 && top < innerHeight - 120);
+  });
+  // Scrolls the card to the top and checks it stays framed across two looks (a card that settles late, the Chat
+  // card's turn loading, can pull the view after one scrollIntoView and the shot would frame the wrong cards).
   const toCard = async (page, id) => {
     await card(page, id).waitFor({ timeout: 60_000 });
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 8; i++) {
       await card(page, id).evaluate(el => el.scrollIntoView({ block: "start" }));
       await page.waitForTimeout(500);
-      if (await card(page, id).evaluate(el => { const r = el.getBoundingClientRect(); return r.top < innerHeight * 0.8 && r.bottom > 0; })) return;
+      if (await framed(page, id)) { await page.waitForTimeout(400); if (await framed(page, id)) return; }
     }
-    fail(`cards: ${id} won't stay scrolled into view`);
+    fail(`cards: ${id} won't stay framed at the top of the view`);
   };
+  /** The guard's last look before the shot: the card the shot names is still framed. */
+  const stillFramed = async (page, id, shot) => { if (!(await framed(page, id))) fail(`cards guard: ${shot}: the named card ${id} isn't framed`); };
   const foldAll = async (page, want) => {
     for (const b of await page.locator("[data-shown-card] [aria-expanded]").all()) if (await b.isVisible() && (await b.getAttribute("aria-expanded")) !== String(want)) { await b.click(); await page.waitForTimeout(80); }
   };
@@ -5425,13 +5436,13 @@ async function cardsShots({ shoot, call, seeded }) {
       await shoot(`cards-tab-${width - 320}-${theme}`, { width, height: 1000 }, theme, async page => { await tab(page, width); await guard(`tab-${width - 320}-${theme}`)(page); });
       await shoot(`cards-tab-${width - 320}-folded-${theme}`, { width, height: 1000 }, theme, async page => { await tab(page, width); await foldAll(page, false); await guard(`tab-${width - 320}-folded-${theme}`)(page); await foldAll(page, true); });
     }
-    for (const id of ["limits", "report", "findings"]) await shoot(`cards-tab-1000-${id}-${theme}`, { width: 1320, height: 1000 }, theme, async page => { await tab(page, 1320); await toCard(page, id); await guard(`tab-1000-${id}-${theme}`)(page); });
+    for (const id of ["limits", "report", "findings"]) await shoot(`cards-tab-1000-${id}-${theme}`, { width: 1320, height: 1000 }, theme, async page => { await tab(page, 1320); await toCard(page, id); await guard(`tab-1000-${id}-${theme}`)(page); await stillFramed(page, id, `tab-1000-${id}-${theme}`); });
     await shoot(`cards-panel-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await sidePanel(page); await guard(`panel-${theme}`)(page); });
-    for (const id of IDS) await shoot(`cards-panel-${id}-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await sidePanel(page); await toCard(page, id); await guard(`panel-${id}-${theme}`)(page); });
+    for (const id of IDS) await shoot(`cards-panel-${id}-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await sidePanel(page); await toCard(page, id); await guard(`panel-${id}-${theme}`)(page); await stillFramed(page, id, `panel-${id}-${theme}`); });
     await shoot(`cards-panel-folded-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await sidePanel(page); await foldAll(page, false); await guard(`panel-folded-${theme}`)(page); await foldAll(page, true); });
     await shoot(`cards-home-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await openHome(page); await (await homeRow(page, spec.title)).click(); await card(page, "renders").waitFor({ timeout: 60_000 }); await guard(`home-${theme}`)(page); });
     for (const phone of [{ width: 360, height: 780 }, PHONE]) for (const id of IDS) {
-      await shoot(`cards-phone-${phone.width}-${id}-${theme}`, phone, theme, async page => { await phoneHome(page, phone); await toCard(page, id); await guard(`phone-${phone.width}-${id}-${theme}`)(page); });
+      await shoot(`cards-phone-${phone.width}-${id}-${theme}`, phone, theme, async page => { await phoneHome(page, phone); await toCard(page, id); await guard(`phone-${phone.width}-${id}-${theme}`)(page); await stillFramed(page, id, `phone-${phone.width}-${id}-${theme}`); });
     }
     await shoot(`cards-phone-360-folded-${theme}`, { width: 360, height: 780 }, theme, async page => { await phoneHome(page, { width: 360, height: 780 }); await foldAll(page, false); await toCard(page, "renders"); await guard(`phone-360-folded-${theme}`)(page); await foldAll(page, true); });
     // The live matrix (green "live"), on the workspace whose agent is in a turn.
