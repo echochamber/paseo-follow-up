@@ -151,8 +151,11 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
       case "raised": return <>{raised}</>;
       case "hold": return <HoldLine theme={theme} text={item.text} dense={dense} touch={touch} />;
       // The list's own Row (search-row-is-the-list-row); the keyboard-active result wears the selected style.
-      case "result": return <Row s={item.s} sig={item.s.sig} hit={item.hit} theme={theme} dense={dense} touch={touch} selected={item.index === activeResult} menuOpen={menuKey === item.s.key}
-        onSelect={pickResult} onOpen={onOpen} onMenu={item.archived ? noMenu : onMenu} />;
+      // A live result carries its row's Display details too (title source, PR, branch, project), so a narrow list (the
+      // sidebar view) draws the same lines for a hit as for the row.
+      case "result": { const detail = item.archived ? undefined : rowDetail(item.s, view, facts, dense || touch);
+        return <Row s={item.s} sig={item.s.sig} hit={item.hit} theme={theme} dense={dense} touch={touch} selected={item.index === activeResult} menuOpen={menuKey === item.s.key}
+        onSelect={pickResult} onOpen={onOpen} onMenu={item.archived ? noMenu : onMenu} selectedBg={selectedBg} detail={detail} detailSig={detail?.sig} />; }
       case "ask": return <AskRow ask={item.ask} theme={theme} active={item.index === activeResult} dense={dense} touch={touch} sending={!!asking} onPress={() => onResult?.({ provider: "overseer", key: ASK_KEY, ask: item.ask })} />;
       case "brief": return <BriefRow theme={theme} line={briefLine ?? ""} selected={!touch && (selectedKey === null || selectedKey === BRIEF_KEY)} touch={touch} onSelect={onSelect} />;
       case "overseer": return overseer ? <OverseerRow theme={theme} o={overseer} pinned={!!item.pinned} selected={selectedKey === OVERSEER_KEY} touch={touch} stacked={stackOverseer} onSelect={onSelect} selectedBg={selectedBg} /> : null;

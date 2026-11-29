@@ -2132,16 +2132,16 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     for (const r of renamed) await call("follow.rename-workspace", { workspaceId: r.id, undo: true }).catch(error => log(`undo after rank review: ${error.message}`));
   }
   // The sidebar filter is Home's search (--only sidebar-search, Paseo 0.16+: sidebar-filter-uses-home-search). One
-  // workspace in a lower group is renamed so "staging" is its title, while it stays in Needs-you rows' second lines
+  // workspace in Waiting on others is renamed so "staging" is its title, while it stays in Needs-you rows' second lines
   // (Search filters' permission). Desktop: the sidebar view filtered and Home's search for the same query in one frame;
   // phone: the sidebar drawer filtered. Checks that both draw the same rows in the same order. The rename is undone after.
   if (only.includes("sidebar-search")) {
-    const renamed = [{ id: seeded.workspaces.find(w => w.key === "email").workspaceId, title: "Staging onboarding email" }];
+    const renamed = [{ id: seeded.workspaces.find(w => w.key === "invites").workspaceId, title: "Staging invite links" }];
     for (const r of renamed) await call("follow.rename-workspace", { workspaceId: r.id, title: r.title });
     const Q = "staging";
     // --before: the same frames on the old code, for comparison; the checks only log there.
     const check = (ok, message) => { if (ok) return; if (argv.includes("--before")) log(`sidebar-search (before): ${message}`); else throw new Error(message); };
-    const names = /^(Staging onboarding email|Search filters|SSO login|Billing retries|Webhook signing|Usage dashboard|Team invites|Push settings|Contact import|Invoice PDFs|Dark mode tokens|Audit log export)/;
+    const names = /^(Staging invite links|Onboarding email|Search filters|SSO login|Billing retries|Webhook signing|Usage dashboard|Team invites|Push settings|Contact import|Invoice PDFs|Dark mode tokens|Audit log export)/;
     const orderIn = async loc => loc.getByRole("button", { name: names }).evaluateAll(els => els.map(e => (e.getAttribute("aria-label") ?? "").split(/[.,]/)[0]));
     const pickView = async page => {
       await page.goto(`${ORIGIN}/settings/sidebar`);
@@ -2149,7 +2149,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
       await openHome(page);
       const view = page.getByTestId("plugin-sidebar-view");
-      await view.getByRole("button", { name: /^Staging onboarding email/ }).first().waitFor({ timeout: 60000 });
+      await view.getByRole("button", { name: /^Staging invite links/ }).first().waitFor({ timeout: 60000 });
       return view;
     };
     for (const scheme of ["light", "dark"]) {
@@ -2164,7 +2164,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         const all = await orderIn(page.locator("body"));
         const homeRows = all.slice(side.length);
         log(`sidebar-search: sidebar "${Q}" draws ${side.join(" · ")}; Home draws ${homeRows.join(" · ")}`);
-        check(!(side[0] !== "Staging onboarding email"), `the best match isn't first in the sidebar: ${side.join(" · ")}`);
+        check(!(side[0] !== "Staging invite links"), `the best match isn't first in the sidebar: ${side.join(" · ")}`);
         check(!(side.join("|") !== homeRows.join("|")), `sidebar and Home differ: ${side.join(" · ")} / ${homeRows.join(" · ")}`);
         check(!(await view.getByText(/^(NEEDS YOU|Needs you|WAITING|Waiting on others)$/).count()), "group headers drawn while filtering");
         await page.locator("input:focus").blur().catch(() => {});
@@ -2182,14 +2182,14 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         check(!(overflow > 0), `horizontal overflow ${overflow}px at phone width`);
       });
-      // Enter in the filter opens the top match's chat.
+      // Enter in the filter opens the top match (its chat or its Follow-up view, per the Open workspace setting).
       if (scheme === "dark" && !argv.includes("--before")) await shoot("sidebar-search-enter-dark", DESKTOP, scheme, async page => {
         const view = await pickView(page);
         await view.getByPlaceholder("Filter workspaces").fill(Q);
         await view.getByRole("button", { name: /^SSO login/ }).first().waitFor();
         await page.keyboard.press("Enter");
-        await page.getByText("APP-155: add the welcome email template", { exact: false }).first().waitFor({ timeout: 15000 });
-        log("sidebar-search: Enter opened the top match's chat");
+        await page.getByText("APP-171 Team invite links", { exact: false }).first().waitFor({ timeout: 15000 });
+        log("sidebar-search: Enter opened the top match");
       });
     }
     for (const r of renamed) await call("follow.rename-workspace", { workspaceId: r.id, undo: true }).catch(error => log(`undo after sidebar search review: ${error.message}`));
@@ -2384,13 +2384,13 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         await ringOn(page, "Billing retries", "sidebar");
       });
     }
-    // With the filter on, the list is Home's search results: Enter in the field opens the top match's chat.
+    // With the filter on, the list is Home's search results: Enter in the field opens the top match.
     await shoot("keys-sidebar-filter-dark", SIDEBAR, "dark", async page => {
       const view = await keysView(page);
       await view.getByPlaceholder("Filter workspaces").fill("retries");
       await view.getByRole("button", { name: /^Billing retries/ }).first().waitFor();
       await page.keyboard.press("Enter");
-      await page.getByText("APP-142: retry failed charges", { exact: false }).first().waitFor({ timeout: 15000 });
+      await page.getByText("APP-142 Retry failed charges", { exact: false }).first().waitFor({ timeout: 15000 });
     });
   }
   if (argv.includes("--overseer-review")) {
