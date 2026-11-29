@@ -779,7 +779,8 @@ async function progressShots({ shoot: shootAll, call, seeded, progress, cli }) {
 
   // The first time: Home's notice line, then Got it (once per host).
   await each("notice", async (page, phone) => { await home(page, phone); await vis(page, /^Progress runs show here now/).waitFor({ timeout: 60_000 }); });
-  await shoot("progress-gotit-scratch", DESKTOP, "light", async page => { await openHome(page); await vis(page, "Got it").click(); await vis(page, /^Progress runs show here now/).waitFor({ state: "hidden" }); });
+  // Got it always runs (even under --progress-from), so later Home shots never carry the notice.
+  await shootAll("progress-gotit-scratch", DESKTOP, "light", async page => { await openHome(page); await vis(page, "Got it").click(); await vis(page, /^Progress runs show here now/).waitFor({ state: "hidden" }); });
 
   // Home: every workspace's run on its agent line, Progress Q1 in Needs you.
   await each("home", async (page, phone) => { await home(page, phone); await page.getByText(/Ticket 02: Receipt template/).first().waitFor({ state: "attached", timeout: 60_000 }); });
