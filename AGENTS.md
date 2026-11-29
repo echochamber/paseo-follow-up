@@ -2169,7 +2169,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    taller. 2026-11-29, the developer: "The text is not remembered here. I would like the text here to be the same as in
    the composer". Guarded by `tests/reply-draft.test.ts`.
 
-171. **One age per ask** (`one-age-per-ask`). An ask is as old as the ask: a row headlined by a question (Home, the
+175. **One age per ask** (`one-age-per-ask`). An ask is as old as the ask: a row headlined by a question (Home, the
    sidebar, Catch up's meta line) carries the question's `askedAt` (`askedAt`, `shared/home.ts`), never the flag's or the
    workspace's time, and every age counts the same whole minutes, floored (`age` in `shared/inbox.ts`, `ago` in
    `shared/attention.ts`), so "39m" and "Asked 39m ago" agree. A question's title starts with a capital wherever it is
