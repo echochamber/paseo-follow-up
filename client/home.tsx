@@ -44,7 +44,7 @@ import { overseerRowState } from "../shared/overseer";
 import { echoed, turnSource } from "../shared/turn";
 import type { OmniboxItem } from "../shared/search";
 import { DisplayMenu, FilterLine, LayoutNotice, ListTop, SearchField, StatusStrip, UsageMeters, useOmnibox, useSlashToFocus } from "./home-chrome";
-import { homeViewFiltered } from "../shared/home-arrange";
+import { arrangedCounts, homeViewFiltered } from "../shared/home-arrange";
 import { useArranged, useHomeModel, useTick, type HomeSources } from "./home-data";
 import { laterLabel, useInbox, UndoBar, useNextRelay } from "./inbox";
 import { Spinner } from "./motion";
@@ -144,6 +144,8 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const model = useHomeModel(deps.sources);
   // Display's Pinned, grouping and filters: the same arrangement the sidebar view draws (shared/home-arrange.ts).
   const { arranged, view, facts } = useArranged(deps.sources, model);
+  // The strip counts what its tap lists: Display's filters applied, pinned rows in their group (arrangedCounts).
+  const stripCounts = useMemo(() => arrangedCounts(model, arranged), [model, arranged]);
   // The setup row: an existing install's offer, or Finish setup once Close has put setup's popup away.
   useViewVersion();
   const setupRow = !!props.onboarding?.offer || !!finishSetupLine(props.onboarding, setupClosed());
@@ -338,7 +340,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
       </View>}
       <View style={{ paddingHorizontal: 16 }}><LayoutNotice theme={theme} query={omnibox.layoutHint} dense={compact} /></View>
       {!omnibox.results && dispatchRows}
-      {!compact && !omnibox.results && <StatusStrip theme={theme} model={model} filter={filter} onFilter={setFilter} touch={compact} dense={compact} />}
+      {!compact && !omnibox.results && <StatusStrip theme={theme} model={model} counts={stripCounts} filter={filter} onFilter={setFilter} touch={compact} dense={compact} />}
       {!compact && !omnibox.results && <UsageMeters theme={theme} sources={deps.sources} dense={compact} hold={!!model.hold} />}
       {!compact && !omnibox.results && <><SetupOffer theme={theme} compact={compact} view={props.onboarding} /><FinishSetupLine theme={theme} compact={compact} /></>}
     </ListTop>}
@@ -347,7 +349,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     header={omnibox.results ? undefined : compact ? <View style={{ gap: 8, paddingTop: 6, paddingBottom: 6 }}>
       {/* No title row on phones. The strip has the row to itself, so every chip is reachable (Q51: "Sending" pushed
           Waiting, Quiet and Later behind the version); the version is at the end of the list. */}
-      <StatusStrip theme={theme} model={model} filter={filter} onFilter={setFilter} touch dense />
+      <StatusStrip theme={theme} model={model} counts={stripCounts} filter={filter} onFilter={setFilter} touch dense />
       {model.needs > 0 && deps.openCatchUp && <View style={{ paddingHorizontal: 16 }}><CatchUpButton theme={theme} compact count={deckSize} onPress={deps.openCatchUp} /></View>}
       {updateNotice}
       {model.needs === 0 && <><SetupOffer theme={theme} compact view={props.onboarding} /><FinishSetupLine theme={theme} compact /></>}
