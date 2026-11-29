@@ -7,7 +7,7 @@ import { developerWords, messageSender, workItems } from "../shared/message-send
 import { foldTurn, type Turn, type TurnItem } from "../shared/turn";
 
 /**
- * An unloaded agent's recent steps, read from its provider's transcript on disk. Read-only and never
+ * An unloaded agent's the Chat section, read from its provider's transcript on disk. Read-only and never
  * through the daemon: reading a timeline loads the agent for an hour (see shared/agent-load.ts).
  *
  * The record is Paseo's per-agent JSON under `$PASEO_HOME/agents/<cwd dir>/<agentId>.json`. The mapping
@@ -334,12 +334,13 @@ export function transcriptTurnItems(lines: string[]): { items: TurnItem[]; at: s
 }
 
 /** An unloaded agent's last turn from its transcript on disk, or null when there is no readable transcript. */
-export async function transcriptTurn(paseoHome: string, agentId: string, roots?: TranscriptRoots): Promise<{ turn: Turn; at: string | null } | null> {
+export async function transcriptTurn(paseoHome: string, agentId: string, roots?: TranscriptRoots, turns?: number): Promise<{ turn: Turn; at: string | null } | null> {
   try {
     const record = await agentRecord(paseoHome, agentId);
     const file = record && await transcriptFile(record, roots);
     if (!file) return null;
-    const { items, at } = transcriptTurnItems(await tailLines(file));
-    return { turn: foldTurn(items, false), at };
+    // Older turns (the Chat section reading back) read further back: a bigger tail per turn, still bounded.
+    const { items, at } = transcriptTurnItems(await tailLines(file, TAIL_BYTES * Math.min(turns ?? 1, 4)));
+    return { turn: foldTurn(items, false, turns ? { turns, full: true } : {}), at };
   } catch { return null; }
 }

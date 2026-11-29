@@ -518,7 +518,7 @@ export function sinceLabel(now: number): string {
 // ---------- the detail pane ----------
 
 /**
- * One step of "Recent steps". `you` is only ever the developer's own message; every other user-role message (another
+ * One step of "Chat". `you` is only ever the developer's own message; every other user-role message (another
  * agent, a child's finish notification, Follow-up's batch or answer, an Overseer forward) is a `message` with `from`,
  * its envelope stripped. See shared/message-sender.ts.
  */

@@ -679,7 +679,7 @@ export function briefViolations(current: Pick<Brief, "id" | "state" | "outcome" 
 }
 
 /**
- * Conversation surfaces (Recent steps, the Overseer's digest and handoff, Summary inputs): what Follow-up shows or
+ * Conversation surfaces (the Chat section, the Overseer's digest and handoff, Summary inputs): what Follow-up shows or
  * feeds a model from a conversation never carries Paseo's raw envelope. Its sender is classified first
  * (shared/message-sender.ts), so another agent's words read "From <agent>" and never as the developer's.
  * `no-raw-paseo-envelope`; the attribution half, `only-developer-is-developer`, is driven per call site in
@@ -690,7 +690,7 @@ export function senderViolations(texts: readonly string[]): { id: string; detail
 }
 
 /**
- * `no-follow-up-text-as-work`: Summary inputs, the Finished reason and Recent steps never carry Follow-up's own words as
+ * `no-follow-up-text-as-work`: Summary inputs, the Finished reason and the Chat section never carry Follow-up's own words as
  * the agent's or the developer's work: its hook feedback (the Stop-hook bookkeeping nudge and the other hook texts),
  * batch headers or recovery prompts. A Recent-steps row labelled as Follow-up's own is exempt (pass only unlabelled text).
  */

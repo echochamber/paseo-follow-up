@@ -95,7 +95,7 @@ bridge (`context.actor`); a call without one came from the app. Handlers read `a
 inbox ledger (`by: "agent:<id>"`, never `"developer"`), a brief's `answeredBy`/`answeredByTitle`, a question's answer
 (`by: "agent"`, `agentId`), the spec link (`source: "agent"`), linked items (`by`), and `inbox_act` notes each row it
 touched. A card answer an agent sends carries "Answered by <agent> (agent <id>) for the developer." so the receiving
-agent, its chat card ("<agent>'s answer"), Recent steps ("Answer from <agent>") and the classifier never read it as
+agent, its chat card ("<agent>'s answer"), the Chat section ("Answer from <agent>") and the classifier never read it as
 the developer's; it never clears a Needs-you flag and never passes the Overseer's new-workspace gate. Invariant
 `only-developer-acts-as-developer` (`actorViolations`, `tests/agent-actor.test.ts`).
 
@@ -287,7 +287,7 @@ nothing. On 0.15 there is no `client.subscribe`, and the client polls the RPCs a
 | Settings | `follow.follow-settings`, `follow.set-follow-settings`, `follow.project-settings`, `follow.set-project-tracking`, `follow.reviewer-settings`, `follow.save-reviewers`, `follow.reviewer-suggestions`, `follow.agent-settings`, `follow.set-agent-setting`, `follow.set-wait`, `follow.pr-workflow`, `follow.set-pr-workflow`, `follow.trust-bypass` |
 | Getting started | `follow.onboarding`, `follow.set-onboarding`, `follow.onboarding-checks` |
 | Chat: created agent and workspace cards | `follow.created-items` |
-| Agent peek (panel lines, Home rows) | `follow.agent-turn` (an unloaded agent's current turn from its saved transcript, never the daemon; a loaded agent is read through Paseo's own timeline) |
+| Agent peek (panel lines, Home rows), the Chat section | `follow.agent-turn` (an unloaded agent's current turn from its saved transcript, never the daemon; a loaded agent is read through Paseo's own timeline). `turns` (the Chat section's Show earlier messages, at most 8): that many turns back, every row and full-length text |
 | Report a bug (Settings → General → Help, ⌘K, `/report-issue`, error toasts, the row menu's Report a bug…) | `follow.report-issue-targets`, `follow.report-issue-send`, `follow.report-issue-link` |
 | Release notes and updates | `follow.release-notes`, `follow.whats-new-seen`, `follow.updates`, `follow.set-updates`, `follow.install-update`, `follow.retry-move`, `follow.dismiss-update-notice` |
 

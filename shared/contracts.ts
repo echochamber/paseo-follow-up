@@ -76,9 +76,10 @@ export const agentStatusRpc = defineRpc({ name: "follow.agent-status", input: z.
 /**
  * The peek's turn for an agent that isn't loaded: its last turn read from the transcript on disk (shared/turn.ts), never
  * through the daemon, so it never wakes the agent (invariant 1). A loaded agent's peek reads its live timeline itself.
- * `at`: when the transcript was last written. Null turn: no readable transcript.
+ * `at`: when the transcript was last written. Null turn: no readable transcript. `turns` (the Chat section): read back that
+ * many turns, with full-length text and every row (shared/turn.ts `full`); omitted, the peek's one bounded turn.
  */
-export const agentTurnRpc = defineRpc({ name: "follow.agent-turn", input: z.strictObject({ agentId: idSchema }),
+export const agentTurnRpc = defineRpc({ name: "follow.agent-turn", input: z.strictObject({ agentId: idSchema, turns: z.number().int().min(1).max(8).optional() }),
   output: z.object({ turn: z.custom<Turn>(v => !!v && typeof v === "object" && Array.isArray((v as Turn).rows)).nullable(), at: z.string().nullable() }) });
 export const syncWorkspaceRpc = defineRpc({ name: "follow.sync", input: z.strictObject({ agentId: idSchema, summary: z.string().trim().min(1).max(1000),
   /** What the caller is working on toward the goal (shared/now.ts). Omitted keeps the last one; null clears it. */

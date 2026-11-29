@@ -832,7 +832,7 @@ export default function contribute(server: PluginServerContext) {
     return followSettings();
   });
   // The peek of an agent that isn't loaded (shared/turn.ts): its transcript on disk, never the daemon (invariant 1).
-  handle(rpc.agentTurnRpc, async ({ agentId }) => { const read = await transcriptTurn(paseoHome, agentId); return { turn: read?.turn ?? null, at: read?.at ?? null }; });
+  handle(rpc.agentTurnRpc, async ({ agentId, turns }) => { const read = await transcriptTurn(paseoHome, agentId, undefined, turns); return { turn: read?.turn ?? null, at: read?.at ?? null }; });
   handle(rpc.prOwnerRpc, async ({ repo, number }, { paseo }) => {
     await requireReady();
     const owner = prOwner(await store.snapshot(), repo, number);
