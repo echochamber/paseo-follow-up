@@ -58,7 +58,7 @@ export const blocksOn = (s: Pick<Workstream, "group" | "tier">): boolean => s.gr
  */
 export const LINE_KEEPS = 260;
 const CHAR_PX = 5.6;
-export const lineBasis = (text: string): number => Math.min(LINE_KEEPS, Math.ceil(text.length * CHAR_PX));
+export const lineBasis = (text: string, railKeeps = 0): number => Math.min(LINE_KEEPS - railKeeps, Math.ceil(text.length * CHAR_PX));
 /** The most a line grows to: its whole text (plus a character of slack), so leftover room goes to the chip rail. */
 export const lineWidth = (text: string): number => Math.ceil((text.length + 1) * CHAR_PX);
 export type BadgeTone = "warning" | "danger" | "success" | "merged" | "muted";
@@ -212,6 +212,22 @@ export function prChip(w: Workspace | undefined): PrChip | null {
     : worst === 2 ? null
     : prChecks(pr.snapshot);
   return { label: `#${pr.number}${more > 0 ? `+${more}` : ""}`, tone: prTone(pr), checks, url: pr.snapshot?.url ?? null };
+}
+
+/**
+ * the-rail-keeps-its-first-chip: what the line's reserve (`lineBasis`) leaves for the rail's first chip, the most telling
+ * one (`railChips`): its width at 11 px (about 5.1 px a character, with padding, icon and border), up to RAIL_KEEPS.
+ * 2026-11-29: once a question row's line was the whole question, the line held 260 px at 1280 and Billing retries' chip
+ * shrank to "#142+1", cutting its red "✗ 1".
+ */
+export const RAIL_KEEPS = 100;
+const CHIP_CHAR_PX = 5.1;
+export function railKeeps(s: Pick<Workstream, "badges" | "pr">): number {
+  const first = railChips(s)[0];
+  if (!first) return 0;
+  const px = first.kind === "badge" ? 12 + first.badge.text.length * CHIP_CHAR_PX
+    : 2 + 12 + 11 + 4 + first.pr.label.length * CHIP_CHAR_PX + (first.pr.checks ? 4 + first.pr.checks.text.length * CHIP_CHAR_PX : 0);
+  return Math.min(RAIL_KEEPS, Math.ceil(px));
 }
 
 /** One trailing chip on a desktop row: a semantic badge or the PR chip. */

@@ -3,7 +3,7 @@ import { NEW_NAME } from "../shared/new-name";
 import { View, type FlatList as NativeFlatList } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, FlatList } from "@getpaseo/plugin/client/ui";
-import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, lineBasis, lineWidth, prChipSpoken, railChips } from "../shared/home";
+import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, lineBasis, lineWidth, prChipSpoken, railChips, railKeeps } from "../shared/home";
 import { ASK_KEY, excerpt, FIELD_LABEL, type OmniboxItem, type Range, type RowHit, type SearchHit, sameHit } from "../shared/search";
 import { AskRow, PriorityLine } from "./home-chrome";
 import { age, wakeLabel, wakeShort } from "../shared/inbox";
@@ -477,8 +477,9 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
           "Permission · Accept…" reads as one line, and the dot goes with the line when there's no room for it. */}
       {/* the-line-wins-the-width: the line starts at its own width up to LINE_KEEPS (never flex: 1's 0), so in a narrow
           column the rail (flexShrink 1000) gives up its chips before the line is cut to a word. With room it grows, but
-          never past its own text: the rest goes to the rail (flexGrow 1), so a chip never drops beside blank line. */}
-      <Text numberOfLines={1} style={{ flexGrow: 1, flexShrink: 1, flexBasis: lineBasis(lineText(s, hit)), maxWidth: lineWidth(lineText(s, hit)), minWidth: 0, color: c.foregroundMuted, fontSize: 12, marginLeft: !via && s.word && s.group === "needs" ? -10 : 0 }}>
+          never past its own text: the rest goes to the rail (flexGrow 1), so a chip never drops beside blank line. Its
+          reserve leaves room for the rail's first chip (the-rail-keeps-its-first-chip), so a failing check stays read. */}
+      <Text numberOfLines={1} style={{ flexGrow: 1, flexShrink: 1, flexBasis: lineBasis(lineText(s, hit), railKeeps(rail)), maxWidth: lineWidth(lineText(s, hit)), minWidth: 0, color: c.foregroundMuted, fontSize: 12, marginLeft: !via && s.word && s.group === "needs" ? -10 : 0 }}>
         {via ?? <>{s.word && s.group === "needs" && s.line ? "\u00a0· " : ""}{line}</>}
       </Text>
       <ChipRail s={rail} c={c} dim={older} />

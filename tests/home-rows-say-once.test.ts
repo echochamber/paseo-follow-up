@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { badges, blocksOn, lineBasis, lineWidth, LINE_KEEPS, wordSays, type Workstream } from "../shared/home";
+import { badges, blocksOn, lineBasis, lineWidth, LINE_KEEPS, RAIL_KEEPS, railKeeps, wordSays, type Workstream } from "../shared/home";
 import type { Headline, HeadlineKey } from "../shared/headline";
 import { HEADLINE_KEYS } from "../shared/headline";
 import { activity } from "../shared/activity";
@@ -41,11 +41,27 @@ test("the-line-wins-the-width: the line holds its own width (up to about 46 char
   const row = block(await src("client/home-list.tsx"), "const Row = memo(");
   const desktop = row.slice(row.indexOf("</View> : <View style={{ flex: 1"));
   const line = desktop.slice(desktop.indexOf("the-line-wins-the-width"), desktop.indexOf("<ChipRail"));
-  assert.match(line, /flexGrow: 1, flexShrink: 1, flexBasis: lineBasis\(lineText\(s, hit\)\), maxWidth: lineWidth\(lineText\(s, hit\)\), minWidth: 0/);
+  assert.match(line, /flexGrow: 1, flexShrink: 1, flexBasis: lineBasis\(lineText\(s, hit\), railKeeps\(rail\)\), maxWidth: lineWidth\(lineText\(s, hit\)\), minWidth: 0/);
   assert.ok(lineWidth("x".repeat(200)) > LINE_KEEPS, "with room a long line grows past what it keeps; only its own text caps it");
   assert.doesNotMatch(line, /\{\{ flex: 1\b/, "flex: 1 is a 0 basis: the chips keep their width and the line gets the rest");
   // row-chips-never-cover-the-time still holds: the rail yields first and the time never shrinks.
   assert.match(block(await src("client/home-list.tsx"), "function ChipRail("), /flexShrink: 1000/);
+});
+
+test("the-rail-keeps-its-first-chip: a long line's reserve leaves the most telling chip whole", () => {
+  // 2026-11-29 r3 render: Billing retries' line became the whole question and its chip shrank to "#142+1", cutting "✗ 1".
+  const pr = { label: "#142+1", tone: "danger" as const, checks: { text: "✗ 1", tone: "danger" as const, spoken: "1 PR with failed checks" }, url: null };
+  const keep = railKeeps({ badges: [], pr });
+  assert.ok(keep >= 2 + 12 + 11 + 4 + 6 * 5 + 4 + 3 * 5, `the chip's own width: ${keep}`);
+  assert.equal(lineBasis("x".repeat(200), keep), LINE_KEEPS - keep, "the line keeps the rest");
+  assert.equal(railKeeps({ badges: [], pr: null }), 0, "no chips, the line keeps it all");
+  assert.equal(railKeeps({ badges: [{ text: "x".repeat(60), tone: "danger" }], pr: null }), RAIL_KEEPS, "never more than RAIL_KEEPS");
+  assert.ok(LINE_KEEPS - RAIL_KEEPS >= 28 * 5.6, "the line still keeps about 28 characters");
+  // The rail's first chip is the one kept, in railChips' order: a failing PR chip goes before a red badge, a red badge
+  // before a green PR chip.
+  assert.equal(railKeeps({ badges: [{ text: "Conflict", tone: "danger" }], pr }), keep);
+  const green = { ...pr, tone: "approved" as const, checks: { text: "✓", tone: "success" as const } };
+  assert.equal(railKeeps({ badges: [{ text: "Conflict", tone: "danger" }], pr: green }), Math.ceil(12 + 8 * 5.1));
 });
 
 test("the-blocking-bar-is-per-row: an inset bar per blocking row, one rule on every list", async () => {
