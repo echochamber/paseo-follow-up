@@ -629,7 +629,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
     <View style={{ flex: 1 }}><Button nativeID={PANE_PRIMARY} theme={theme} compact grow kind={plan.primary === "sign_off" && !itemFirst ? "primary" : "secondary"} icon={narrow ? undefined : signOffIcon} title="Sign off" loading={busy === "sign_off"}
       onPress={() => void run("sign_off", () => inbox.signOff([s.agentId!]))} /></View>
     <View style={{ flex: 1.3 }}><Button theme={theme} compact grow icon={narrow ? undefined : "ArrowRight"} title="Sign off & next" onPress={() => signOffNext(s)} /></View>
-    <IconButton theme={theme} compact icon="AlarmClock" label="Later…" onPress={() => setLaterSheet(true)} />
+    <Button theme={theme} compact icon={narrow ? undefined : "AlarmClock"} title="Later" accessibilityLabel="Later…" onPress={() => setLaterSheet(true)} />
   </View>;
   const laterModal = compact && <Modal title="Remind me later" open={laterSheet} onOpenChange={setLaterSheet}>
     <Modal.Content contentContainerStyle={{ paddingVertical: 8 }}>
@@ -671,15 +671,14 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
         actions: compact ? <IconButton theme={theme} compact icon="PanelRightOpen" label="Open" onPress={open} />
           : <Button theme={theme} compact={compact} icon="PanelRightOpen" title="Open" keyHint={opensView ? undefined : "↵"} accessibilityHint={opensView ? "Opens the workspace view as a tab" : "Opens the agent's chat (Enter)"} onPress={open} />,
       }}
-      moves={l => compact ? null : <View style={{ gap: 8, marginTop: 4 }}>
+      moves={() => compact ? null : <View style={{ gap: 8, marginTop: 4 }}>
         {(!row?.needs && s.sendNow) ? <DetailSendNow s={s} theme={theme} compact={compact} deps={deps} /> : null}
         {canMove && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           <Button nativeID={PANE_PRIMARY} theme={theme} compact={compact} kind={plan.primary === "sign_off" && !asks.length && !agent.permissions.length ? "primary" : "secondary"} icon={signOffIcon} title="Sign off" loading={busy === "sign_off"}
             onPress={() => void run("sign_off", () => inbox.signOff([s.agentId!]))} />
-          {l.dense ? <IconButton theme={theme} icon="ArrowRight" label="Sign off & next" tooltip onPress={() => signOffNext(s)} />
-            : <Button theme={theme} compact={compact} icon="ArrowRight" title="Sign off & next" onPress={() => signOffNext(s)} />}
-          {l.dense ? <IconButton theme={theme} icon="AlarmClock" label="Later…" tooltip onPress={() => setLaterOpen(v => !v)} />
-            : <Button theme={theme} compact={compact} icon="AlarmClock" title="Later…" onPress={() => setLaterOpen(v => !v)} />}
+          {/* P2-8: named at every width (the row wraps when the pane is narrow), never a bare → and alarm. */}
+          <Button theme={theme} compact={compact} icon="ArrowRight" title="Sign off & next" onPress={() => signOffNext(s)} />
+          <Button theme={theme} compact={compact} icon="AlarmClock" title="Later…" onPress={() => setLaterOpen(v => !v)} />
         </View>}
         {laterOpen && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
           {laterChoices(new Date()).map(([k, label]) =>
