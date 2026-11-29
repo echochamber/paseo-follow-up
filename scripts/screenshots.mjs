@@ -50,7 +50,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["badges", "enter-send", "chat-section", "own-sort", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame"];
+const REVIEW_SHOTS = ["badges", "enter-send", "chat-section", "own-sort", "sidebar-search", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -121,7 +121,7 @@ if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Pase
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 /** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
 const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("side-panel") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("side-panel") || only.includes("sidebar-search") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -2176,6 +2176,88 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     }
     for (const r of renamed) await call("follow.rename-workspace", { workspaceId: r.id, undo: true }).catch(error => log(`undo after rank review: ${error.message}`));
   }
+  // The sidebar filter is Home's search (--only sidebar-search, Paseo 0.16+: sidebar-filter-uses-home-search). One
+  // workspace in Waiting on others is renamed so "staging" is its title, while it stays in Needs-you rows' second lines
+  // (Search filters' permission). Desktop: the sidebar view filtered and Home's search for the same query in one frame;
+  // phone: the sidebar drawer filtered. Checks that both draw the same rows in the same order. The rename is undone after.
+  if (only.includes("sidebar-search")) {
+    const renamed = [{ id: seeded.workspaces.find(w => w.key === "invites").workspaceId, title: "Staging invite links" }];
+    for (const r of renamed) await call("follow.rename-workspace", { workspaceId: r.id, title: r.title });
+    const Q = "staging";
+    // --before: the same frames on the old code, for comparison; the checks only log there.
+    const check = (ok, message) => { if (ok) return; if (argv.includes("--before")) log(`sidebar-search (before): ${message}`); else throw new Error(message); };
+    const names = /^(Staging invite links|Onboarding email|Search filters|SSO login|Billing retries|Webhook signing|Usage dashboard|Team invites|Push settings|Contact import|Invoice PDFs|Dark mode tokens|Audit log export)/;
+    const orderIn = async loc => loc.getByRole("button", { name: names }).evaluateAll(els => els.map(e => (e.getAttribute("aria-label") ?? "").split(/[.,]/)[0]));
+    const pickView = async page => {
+      await page.goto(`${ORIGIN}/settings/sidebar`);
+      await page.getByText("Default view", { exact: true }).first().click();
+      await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+      await openHome(page);
+      const view = page.getByTestId("plugin-sidebar-view");
+      await view.getByRole("button", { name: /^Staging invite links/ }).first().waitFor({ timeout: 60000 });
+      return view;
+    };
+    for (const scheme of ["light", "dark"]) {
+      await shoot(`sidebar-search-${scheme}`, DESKTOP, scheme, async page => {
+        const view = await pickView(page);
+        await view.getByPlaceholder("Filter workspaces").fill(Q);
+        await view.getByRole("button", { name: /^SSO login/ }).first().waitFor();
+        const home = page.getByPlaceholder(/^Search/).first();
+        await home.fill(Q);
+        await page.waitForTimeout(800);
+        const side = await orderIn(view);
+        const all = await orderIn(page.locator("body"));
+        const homeRows = all.slice(side.length);
+        log(`sidebar-search: sidebar "${Q}" draws ${side.join(" · ")}; Home draws ${homeRows.join(" · ")}`);
+        check(!(side[0] !== "Staging invite links"), `the best match isn't first in the sidebar: ${side.join(" · ")}`);
+        check(!(side.join("|") !== homeRows.join("|")), `sidebar and Home differ: ${side.join(" · ")} / ${homeRows.join(" · ")}`);
+        check(!(await view.getByText(/^(NEEDS YOU|Needs you|WAITING|Waiting on others)$/).count()), "group headers drawn while filtering");
+        await page.locator("input:focus").blur().catch(() => {});
+      });
+      await shoot(`sidebar-search-phone-${scheme}`, DESKTOP, scheme, async page => {
+        const view = await pickView(page);
+        await page.setViewportSize(PHONE);
+        const back = page.getByRole("button", { name: /^(back|go back|open (menu|sidebar|navigation)|menu)$/i }).first();
+        if (await back.count()) await back.click(); else await page.mouse.click(34, 36);
+        await page.waitForTimeout(500);
+        await page.mouse.click(34, 36);
+        await view.getByPlaceholder(/^Filter/).fill(Q);
+        await view.getByRole("button", { name: /^SSO login/ }).first().waitFor();
+        log(`sidebar-search: phone sidebar draws ${(await orderIn(view)).join(" · ")}`);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        check(!(overflow > 0), `horizontal overflow ${overflow}px at phone width`);
+      });
+      // Enter in the filter opens the top match (its chat or its Follow-up view, per the Open workspace setting).
+      if (scheme === "dark" && !argv.includes("--before")) await shoot("sidebar-search-enter-dark", DESKTOP, scheme, async page => {
+        const view = await pickView(page);
+        await view.getByPlaceholder("Filter workspaces").fill(Q);
+        await view.getByRole("button", { name: /^SSO login/ }).first().waitFor();
+        await page.keyboard.press("Enter");
+        await page.getByText("APP-171 Team invite links", { exact: false }).first().waitFor({ timeout: 15000 });
+        log("sidebar-search: Enter opened the top match");
+      });
+    }
+    // The query about the Overseer (its row first, the first stop) and a query nothing matches, on the new code only.
+    if (!argv.includes("--before")) {
+      await shoot("sidebar-search-overseer-light", DESKTOP, "light", async page => {
+        const view = await pickView(page);
+        await view.getByPlaceholder("Filter workspaces").fill("overseer");
+        await view.getByRole("button", { name: /^Overseer\./ }).first().waitFor({ timeout: 15000 });
+        log(`sidebar-search: "overseer" draws ${(await view.getByRole("button", { name: /^(Overseer|Staging|Search|SSO)/ }).evaluateAll(els => els.map(e => (e.getAttribute("aria-label") ?? "").split(/[.,]/)[0]))).join(" · ")}`);
+      });
+      await shoot("sidebar-search-none-dark", DESKTOP, "dark", async page => {
+        const view = await pickView(page);
+        await page.setViewportSize(PHONE);
+        const back = page.getByRole("button", { name: /^(back|go back|open (menu|sidebar|navigation)|menu)$/i }).first();
+        if (await back.count()) await back.click(); else await page.mouse.click(34, 36);
+        await page.waitForTimeout(500);
+        await page.mouse.click(34, 36);
+        await view.getByPlaceholder(/^Filter/).fill("qqzx");
+        await view.getByText("No workspace, branch or PR matches.").first().waitFor({ timeout: 15000 });
+      });
+    }
+    for (const r of renamed) await call("follow.rename-workspace", { workspaceId: r.id, undo: true }).catch(error => log(`undo after sidebar search review: ${error.message}`));
+  }
   // Review evidence for the sidebar view's row menu (Paseo 0.16+, HARNESS_PASEO=0.16): Follow-up's view picked in
   // Settings → Sidebar, then a row's menu from a right-click and from Shift+F10; dark and light. On a host without
   // sidebar views this fails at "Follow-up: Needs you" (the option doesn't exist).
@@ -2366,13 +2448,13 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         await ringOn(page, "Billing retries", "sidebar");
       });
     }
-    // With the filter on, ↓ enters at the first match.
+    // With the filter on, the list is Home's search results: Enter in the field opens the top match.
     await shoot("keys-sidebar-filter-dark", SIDEBAR, "dark", async page => {
       const view = await keysView(page);
       await view.getByPlaceholder("Filter workspaces").fill("retries");
       await view.getByRole("button", { name: /^Billing retries/ }).first().waitFor();
-      await page.keyboard.press("ArrowDown");
-      await ringOn(page, "Billing retries", "sidebar");
+      await page.keyboard.press("Enter");
+      await page.getByText("APP-142 Retry failed charges", { exact: false }).first().waitFor({ timeout: 15000 });
     });
   }
   if (argv.includes("--overseer-review")) {
