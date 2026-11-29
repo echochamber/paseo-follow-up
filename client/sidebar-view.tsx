@@ -62,9 +62,9 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
     const sidebarSort = useSyncExternalStore(sources.extras.subscribe, sources.extras.sidebarSort, sources.extras.sidebarSort);
     const home = useHomeModel(sources);
     const full = useMemo(() => resortHome(home, sidebarSort), [home, sidebarSort]);
-    // "Filter workspaces" narrows this list in place with Home search's matcher.
+    // "Filter workspaces": while it holds a query, Home's search results for it (sidebar-filter-uses-home-search).
     const filter = useListFilter(full, sources);
-    const model = filter.model;
+    const model = full;
     // Display's Pinned (Paseo's own pins), grouping and filters, the same arrangement as Home (shared/home-arrange.ts).
     const { arranged, view: display, facts } = useArranged(sources, model);
     // The status badges: counts as the list shows them, and the one-group filter Home's strip sets.
@@ -97,6 +97,8 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
         return;
       }
       const s = full.byKey.get(key);
+      // An archived hit (as on Home's search): no live row, so its workspace's Follow-up view.
+      if (!s && key.startsWith("ws:")) { const workspace = workspaceRef.get(key.slice(3)); if (workspace) view.navigation.openWorkspace(workspace); openView(key.slice(3)); return; }
       const agent = s?.agentId ? agentRef.get(s.agentId) : undefined;
       const workspace = s?.workspaceId ? workspaceRef.get(s.workspaceId) : undefined;
       const opens = s ? rowOpens(s, displayValues()?.open_workspace_on, modifiedPick()) : null;
@@ -108,7 +110,7 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
     const menu = useRowMenu({ sources, openFull: openKey, openQuestion: openKey, overseerOn: false });
     if (!sources.inbox.enabled()) return <View style={{ padding: 12 }}><Text style={{ color: c.foregroundMuted, fontSize: 12 }}>The Needs-you inbox is off. Turn it on in Follow-up's display settings.</Text></View>;
     return <View style={{ flex: 1 }}>
-      <HomeList model={model} hits={filter.hits} theme={view.theme} dense touch={touch} selectedKey={selectedKey} onSelect={onSelect} menu={menu} overseer={overseer} stackOverseer
+      <HomeList model={model} results={filter.results} activeResult={filter.active} onResult={item => onSelect(item.key)} overseerInResults theme={view.theme} dense touch={touch} selectedKey={selectedKey} onSelect={onSelect} menu={menu} overseer={overseer} stackOverseer
         arranged={arranged} view={display} facts={facts} filter={status}
         // Each open loads a chat and moves the main pane, so the keys move the focus and Enter opens.
         keys={{ mode: "focus", onOpen: onSelect }}
@@ -117,13 +119,15 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
         // One control row: the filter takes the width, the sort is an icon. A layout hint may sit below. zIndex keeps the
         // sort menu above the list on web, where every View is its own stacking context.
         top={<View style={{ zIndex: 10, paddingHorizontal: touch ? 12 : 8, paddingVertical: touch ? 8 : 6, borderBottomWidth: 1, borderBottomColor: c.border }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: touch ? 8 : 4 }}><FilterField theme={view.theme} filter={filter} dense={touch} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: touch ? 8 : 4 }}><FilterField theme={view.theme} filter={filter} dense={touch} onEnter={item => onSelect(item.key)} />
           <DisplayMenu theme={view.theme} mode={full.sort} onSort={sources.extras.setSidebarSort} view={display} onView={sources.extras.setView} projects={arranged.projects} labels={arranged.labels} rankedAt={full.rankedAt} touch={touch} rank={rank} onRerank={sources.extras.rankNow} /></View>
-          <FilterLine theme={view.theme} view={display} onView={sources.extras.setView} touch={touch} />
+          {/* As on Home, a search lists past Display's filters, so their line steps aside while it shows. */}
+          {!filter.results && <FilterLine theme={view.theme} view={display} onView={sources.extras.setView} touch={touch} />}
           <LayoutNotice theme={view.theme} query={filter.layoutHint} dense={touch} />
-          <StatusBadges theme={view.theme} counts={counts} filter={status} onFilter={setStatus} touch={touch} />
+          {/* Home hides its status strip while search results show; so does the sidebar. */}
+          {!filter.results && <StatusBadges theme={view.theme} counts={counts} filter={status} onFilter={setStatus} touch={touch} />}
         </View>}
-        footer={filter.hits && !touch ? <Text style={{ color: c.foregroundMuted, fontSize: 11, paddingHorizontal: 8, paddingTop: 10, paddingBottom: 32 }}>Filtering this list · Esc clears</Text> : undefined} />
+        footer={filter.results && !touch ? <Text style={{ color: c.foregroundMuted, fontSize: 11, paddingHorizontal: 8, paddingTop: 10, paddingBottom: 32 }}>Filtering this list · Esc clears</Text> : undefined} />
       <View style={{ position: "absolute", left: 8, right: 8, bottom: 8 }}><UndoBar store={sources.inbox} theme={view.theme} touch={touch} /></View>
       <RenameHost theme={view.theme} compact={touch} />
     </View>;

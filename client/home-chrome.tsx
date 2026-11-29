@@ -6,7 +6,7 @@ import { OVERSEER_ASK_KEY } from "./unsent-images";
 import { Pressable, Text } from "./text";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { HOME_GROUPS, homeCounts, type HomeCounts, type HomeGroupId, type HomeModel } from "../shared/home";
-import { layoutHint, filterHome, homeSearchDocs, indexDocs, defaultActive, omniboxResults, overseerProvider, workspaceProvider, type OmniboxItem, type OmniboxProvider } from "../shared/search";
+import { layoutHint, homeSearchDocs, homeSearchResults, indexDocs, defaultActive, type OmniboxItem, type OmniboxProvider } from "../shared/search";
 import { LayoutCapture, type LayoutKey } from "../shared/layout-swap";
 import { fullPlaceholder, type Placeholder } from "../shared/placeholder-fit";
 import { DEFAULT_SORT, isMenuSort, MENU_SORTS, SORT_HINT, SORT_LABEL, type SortMode } from "../shared/sort";
@@ -85,10 +85,10 @@ export function useOmnibox(model: HomeModel, sources: HomeSources, extraProvider
   const index = useMemo(() => searching ? buildIndex() : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [searching, model, live, paseo, extras, linked]);
-  const providersOf = (i: ReturnType<typeof indexDocs>) => [workspaceProvider(i, Date.now(), physical), ...extraProviders, overseerProvider(askOn)];
+  // The one result list (homeSearchResults): the sidebar view's filter lists the same rows in the same order.
+  const resultsOf = (i: ReturnType<typeof indexDocs>, q: string) => homeSearchResults(i, q, { now: Date.now(), physical, askOn, extra: extraProviders });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const providers = useMemo(() => index ? providersOf(index) : [], [index, extraProviders, askOn, physical]);
-  const results = useMemo(() => searching ? omniboxResults(providers, shown) : null, [providers, shown, searching]);
+  const results = useMemo(() => searching && index ? resultsOf(index, shown) : null, [index, shown, searching, extraProviders, askOn, physical]);
   const setQuery = useCallback((q: string) => { setQueryState(q); setActive(null); }, []);
   const fallback = defaultActive(results);
   const current = active ?? fallback;
@@ -105,7 +105,7 @@ export function useOmnibox(model: HomeModel, sources: HomeSources, extraProvider
   const enterItem = (): OmniboxItem | null => {
     if (shown === query) return results?.[shownActive] ?? null;
     if (!query.trim()) return null;
-    const fresh = omniboxResults(providersOf(index ?? buildIndex()), query);
+    const fresh = resultsOf(index ?? buildIndex(), query);
     return fresh[defaultActive(fresh)] ?? null;
   };
   return { query, setQuery, setPhysical, layoutHint: hint, results, active: shownActive, enterItem, move, inputRef, onSearchLayout, focusSearch, askOn, images };
@@ -231,29 +231,41 @@ export function SearchField({ theme, omnibox, dense, onEnter, anywhereKey }: { t
 }
 
 /**
- * The sidebar view's filter (2.1): narrows the list in place with Home search's matcher (shared/search.ts
- * `filterHome`), keeping groups and the chosen order. Archived workspaces stay out; Home's search finds those.
+ * The sidebar view's filter (sidebar-filter-uses-home-search): while it holds a query, the list shows Home's search
+ * results for it (`homeSearchResults` over the same documents, archived included): one flat list, best match first,
+ * no group headers, Display's Project and Labels filters not applied, as on Home. There is no Ask row (the sidebar
+ * has no omnibox ask). The arrows step through the results and Enter opens the active one (no pane to show it in
+ * first); with the query empty the arrows walk the grouped list.
  */
-export type ListFilter = { setPhysical?: (q: string | null) => void; layoutHint?: string | null; query: string; setQuery: (q: string) => void; model: HomeModel; hits: ReturnType<typeof filterHome>["hits"]; inputRef: { current: TextInput | null } };
+export type ListFilter = {
+  setPhysical?: (q: string | null) => void; layoutHint?: string | null; query: string; setQuery: (q: string) => void;
+  results: OmniboxItem[] | null; active: number; move: (delta: number) => void; enterItem: () => OmniboxItem | null; inputRef: { current: TextInput | null };
+};
 export function useListFilter(model: HomeModel, sources: HomeSources): ListFilter {
   const [physical, setPhysical] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQueryState] = useState("");
+  const [active, setActive] = useState(0);
   const inputRef = useRef<TextInput | null>(null);
   const live = useSyncExternalStore(sources.live.subscribe, sources.live.version, sources.live.version);
   const paseo = useSyncExternalStore(sources.paseo.subscribe, sources.paseo.version, sources.paseo.version);
   const extras = useSyncExternalStore(sources.extras.subscribe, sources.extras.version, sources.extras.version);
   const searching = query.trim().length > 0;
   const linked = useLinkedIndex(searching);
-  // The same documents Home's search indexes, minus archived ones; built only while there's a query.
-  const index = useMemo(() => searching ? indexDocs(homeSearchDocs({ model, paseo: sources.paseo.all(), tracked: sources.live.all(), agents: sources.extras.agents(), linked })) : null,
+  // The same documents Home's search indexes; built only while there's a query.
+  const index = useMemo(() => searching ? indexDocs(homeSearchDocs({ model, paseo: sources.paseo.all(), tracked: sources.live.all(), archived: sources.live.archived(), agents: sources.extras.agents(), linked })) : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [searching, model, live, paseo, extras, linked]);
-  const filtered = useMemo(() => index ? filterHome(model, index, query, Date.now(), physical) : { model, hits: null }, [index, model, query, physical]);
-  return { query, setQuery, setPhysical, layoutHint: layoutHint([...(filtered.hits?.values() ?? [])]), model: filtered.model, hits: filtered.hits, inputRef };
+  const results = useMemo(() => index ? homeSearchResults(index, query, { now: Date.now(), physical }) : null, [index, query, physical]);
+  const setQuery = useCallback((q: string) => { setQueryState(q); setActive(0); }, []);
+  const shownActive = Math.min(active, Math.max(0, (results?.length ?? 1) - 1));
+  const move = useCallback((delta: number) => setActive(a => Math.max(0, Math.min((results?.length ?? 1) - 1, a + delta))), [results]);
+  const enterItem = () => results?.[shownActive] ?? null;
+  return { query, setQuery, setPhysical, layoutHint: layoutHint((results ?? []).flatMap(r => r.hit ? [r.hit] : [])), results, active: shownActive, move, enterItem, inputRef };
 }
 /** "Filter workspaces": a filter icon and no key binding, so it never reads as Paseo's own Search (the Command Center, ⌘K). */
-export function FilterField({ theme, filter, dense }: { theme: Theme; filter: ListFilter; dense: boolean }) {
-  return <QueryField theme={theme} onLayoutQuery={filter.setPhysical} value={filter.query} onChange={filter.setQuery} placeholder={["Filter workspaces", "Filter"]} icon="ListFilter" dense={dense} inputRef={filter.inputRef} slashHint={false} listKeys />;
+export function FilterField({ theme, filter, dense, onEnter }: { theme: Theme; filter: ListFilter; dense: boolean; onEnter: (item: OmniboxItem) => void }) {
+  return <QueryField theme={theme} onLayoutQuery={filter.setPhysical} value={filter.query} onChange={filter.setQuery} placeholder={["Filter workspaces", "Filter"]} icon="ListFilter" dense={dense} inputRef={filter.inputRef} slashHint={false}
+    onSubmit={() => { const item = filter.enterItem(); if (item) onEnter(item); }} onArrow={filter.move} listKeys={!filter.query.trim()} />;
 }
 
 /** Kept outside the textbox: never changes the query or adds a decision to the search flow. */

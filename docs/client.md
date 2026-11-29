@@ -180,9 +180,10 @@ The same menu opens from the workspace panel header's More button (`client/panel
 `ws:<id>` row) and from the rows of Follow-up's sidebar view (`client/sidebar-view.tsx`), so there is one menu
 everywhere. Rename title with AI… opens the rename dialog (`client/rename.tsx`, [ai-roles](ai-roles.md#rename-title-with-ai)).
 The sidebar view's top row is "Filter workspaces" and Home's Display menu as an icon (invariant 8 on phones: a 44px field
-and a 44px icon, nothing else). The filter narrows the list in place with Home search's matcher and rank (`useListFilter`,
-`FilterField` in `client/home-chrome.tsx`): inside each group a title match comes first, then linked items, branch
-and PR, then the second line and the rest, and a tie keeps the list's order; it never says "Search" or takes a shortcut, because Paseo's own sidebar
+and a 44px icon, nothing else). While the filter holds a query the list is Home's search results for it (`useListFilter`,
+`FilterField` in `client/home-chrome.tsx`, `homeSearchResults`): one flat list with no group headers, a title match
+first, then linked items, branch and PR, then the second line and the rest, archived hits last, the Overseer row on
+top only when the query is about it; the arrows step through the results and Enter opens the active one. It never says "Search" or takes a shortcut, because Paseo's own sidebar
 Search opens the Command Center (⌘K). The Display menu (`DisplayMenu`, the same one as Home's, Paseo's Settings2 icon
 and menu shape) holds Grouping (Status, Project, None), Sort, Title (title or branch name), Show (branch, project, pull
 request, labels, last activity), the Project and Labels filters and Show background. It is one Display field,

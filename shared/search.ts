@@ -14,7 +14,7 @@ import { linkedSearchText, type LinkedSearchItem } from "./linked-display";
  *
  * Every search over workspaces orders by one rank first (`rankOf`, `byRank`; invariant
  * one-ranking-for-every-workspace-search): a title match, then linked items, branch and PR, then the rest of the row.
- * Home's search breaks a tie by score; the sidebar filter by the list's own order.
+ * Ties break by score. The sidebar view's filter lists Home's search results (`homeSearchResults`).
  */
 
 export type SearchField = "name" | "branch" | "pr" | "linked" | "agent" | "project" | "ask";
@@ -397,16 +397,11 @@ export function sameHit(a: RowHit | null | undefined, b: RowHit | null | undefin
 }
 
 /**
- * The sidebar view's filter (2.1): the same matcher and the same rank as Home's search, applied in place. Groups keep
- * their order; inside each, rows rank as Home's search ranks them (`byRank`: title matches first) and an equal rank
- * keeps the chosen sort. Only matching rows stay, groups left empty drop out, and archived workspaces aren't listed
- * (Home's search finds those). An empty query returns the model unchanged.
+ * Home's search results, the one list every workspace search draws (sidebar-filter-uses-home-search): workspace hits
+ * ranked by `byRank` (ties by score), archived ones last, then any extra providers and, when `askOn`, the Overseer's
+ * ask row. Home's omnibox and the sidebar view's "Filter workspaces" both call this, so for one query they show the
+ * same rows in the same order; the sidebar has no ask (`askOn` off). An empty query lists nothing.
  */
-export function filterHome(model: HomeModel, index: SearchIndex, query: string, now = Date.now(), physical?: string | null): { model: HomeModel; hits: Map<string, SearchHit> | null } {
-  if (!queryTokens(query).length) return { model, hits: null };
-  const hits = new Map(search(index, query, now, Infinity, physical).filter(h => h.group !== "archived").map(h => [h.key, h]));
-  // Array sort is stable: an equal rank keeps the list's own order.
-  const groups = model.groups.map(g => ({ ...g, items: g.items.filter(s => hits.has(s.key)).sort((a, b) => byRank(hits.get(a.key), hits.get(b.key))) }))
-    .filter(g => g.items.length);
-  return { model: { ...model, groups, needs: groups.find(g => g.id === "needs")?.items.length ?? 0 }, hits };
+export function homeSearchResults(index: SearchIndex, query: string, opts: { now?: number; physical?: string | null; askOn?: boolean; extra?: readonly OmniboxProvider[] } = {}): OmniboxItem[] {
+  return omniboxResults([workspaceProvider(index, opts.now ?? Date.now(), opts.physical), ...(opts.extra ?? []), overseerProvider(!!opts.askOn)], query);
 }

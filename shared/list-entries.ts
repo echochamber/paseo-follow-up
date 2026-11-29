@@ -44,12 +44,18 @@ export type ListEntriesInput = {
    * by a search's results; a status filter lists its group from `byGroup` (pinned rows included, filters kept).
    */
   arranged?: ArrangedHome | null;
+  /**
+   * The sidebar view's filter (every-home-list-pins-the-overseer): its Overseer row, kept only when the query is about
+   * it, stays first above the results. Home's search has none (its ask row stands for the Overseer).
+   */
+  overseerInResults?: boolean;
 };
-export function listEntries({ model, closed, openProjects, pages, briefLine, results, hits, filter, overseer, touch, afterNeeds, arranged = null }: ListEntriesInput): Entry[] {
+export function listEntries({ model, closed, openProjects, pages, briefLine, results, hits, filter, overseer, touch, afterNeeds, arranged = null, overseerInResults = false }: ListEntriesInput): Entry[] {
   const out: Entry[] = [];
   if (results) {
     // Search ignores the sort and the groups: ranked by match, archived ones last under their own label.
     let archivedShown = false;
+    if (overseer && overseerInResults) out.push({ type: "overseer", key: OVERSEER_KEY });
     results.forEach((item, index) => {
       if (item.ask !== undefined) {
         // The ask row closes the list; with no match it follows the "no match" line.
@@ -62,7 +68,7 @@ export function listEntries({ model, closed, openProjects, pages, briefLine, res
       const s = live ?? archivedRow(item.hit);
       out.push({ type: "result", key: `r:${item.provider}:${item.key}`, item, index, s, hit: rowHit(item.hit, s), archived: !live });
     });
-    if (!results.length) out.push({ type: "label", key: "l:none", text: "No workspace, branch or PR matches." });
+    if (!results.length && !out.length) out.push({ type: "label", key: "l:none", text: "No workspace, branch or PR matches." });
     return out;
   }
   if (briefLine !== undefined && !filter) out.push({ type: "brief", key: BRIEF_KEY });

@@ -61,11 +61,10 @@ export type HomeListProps = {
   emptyAction?: ReactNode;
   /** While searching: one flat ranked list instead of the groups. */
   results?: OmniboxItem[] | null;
-  /**
-   * The sidebar view's filter: `model` is already narrowed to matches (shared/search.ts filterHome); these are the
-   * hits, highlighted on the rows. Every group and Quiet fold holding a match is open while it's set.
-   */
+  /** Hits highlighted on grouped rows; every group and Quiet fold holding a match is open while it's set. */
   hits?: Map<string, SearchHit> | null;
+  /** The sidebar view's filter: its Overseer row (only when the query is about it) stays first above `results`. */
+  overseerInResults?: boolean;
   activeResult?: number;
   onResult?: (item: OmniboxItem) => void;
   /** The status strip's filter: only this group, expanded. */
@@ -105,7 +104,7 @@ const noMenu: OpenRowMenu = () => undefined;
 /** Where a phone row's text starts: its 14 padding, the 18 glyph, the 10 gap. Older's explainer lines up with it. */
 export const TOUCH_ROW_TEXT = 14 + 18 + 10;
 
-export function HomeList({ model, theme, dense = false, touch, selectedKey, onSelect, briefLine, renderExpanded, header, footer, top, afterNeeds, raised, emptyAction, results, hits = null, activeResult = 0, onResult, filter = null, arranged = null, view = DEFAULT_HOME_VIEW, facts, overseer = null, stackOverseer = false, asking = false, menu, onSendNow, keys, selectedBg }: HomeListProps) {
+export function HomeList({ model, theme, dense = false, touch, selectedKey, onSelect, briefLine, renderExpanded, header, footer, top, afterNeeds, raised, emptyAction, results, hits = null, activeResult = 0, onResult, filter = null, arranged = null, view = DEFAULT_HOME_VIEW, facts, overseer = null, stackOverseer = false, asking = false, menu, onSendNow, keys, selectedBg, overseerInResults = false }: HomeListProps) {
   const c = theme.colors;
   const onOpen = useRowOpen(keys?.onOpen);
   const [openMenu, setOpenMenu] = useState<RowMenuOpen | null>(null);
@@ -125,9 +124,9 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
   const toggle = useCallback((key: string) => { if (key === "needs") setNeedsClosed(v => !v); else writeHomeGroupOpen(key, !homeGroupOpen(key)); }, []);
   const toggleProject = useCallback((p: string) => setOpenProjects(s => { const n = new Set(s); if (n.has(p)) n.delete(p); else n.add(p); return n; }), []);
 
-  const data = useMemo(() => listEntries({ model, closed, openProjects, pages, briefLine, results, hits, filter, overseer: !!overseer, touch, afterNeeds: !!afterNeeds, arranged }),
+  const data = useMemo(() => listEntries({ model, closed, openProjects, pages, briefLine, results, hits, filter, overseer: !!overseer, touch, afterNeeds: !!afterNeeds, arranged, overseerInResults }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [model, closed, openProjects, pages, briefLine, results, hits, filter, !!overseer, touch, !!afterNeeds, arranged]);
+    [model, closed, openProjects, pages, briefLine, results, hits, filter, !!overseer, touch, !!afterNeeds, arranged, overseerInResults]);
   // A result picks through onResult; Row only knows its key.
   // Read through a ref, so a key that brings new results (and Home's new onResult) never hands every row a new onSelect
   // (typing-never-redraws-unchanged-rows).

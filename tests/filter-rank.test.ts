@@ -4,7 +4,6 @@ import { readFile } from "node:fs/promises";
 import type { HomeModel } from "../shared/home";
 import { homeSearchDocs, homeSearchResults, indexDocs, omniboxResults, workspaceProvider } from "../shared/search";
 import { listEntries, type ListEntriesInput } from "../shared/list-entries";
-import { walkOrder } from "../shared/list-keys";
 
 // sidebar-filter-uses-home-search: while the sidebar's "Filter workspaces" holds a query, it lists exactly what Home's
 // search lists for that query, as one flat list in the same order (one-ranking-for-every-workspace-search).
@@ -64,8 +63,6 @@ test("drawn, the filter is Home's result list: no group headers, the Overseer ro
   assert.deepEqual(sidebar.filter(e => e.type === "result" || e.type === "overseer").map(e => e.type === "result" ? e.item.key : e.key), ["overseer", "ws:reports", "ws:invoices", "ws:audit", "ws:legacy"]);
   // Home's search draws no Overseer row (its ask row stands for it).
   assert.ok(!listEntries({ ...base, overseer: true }).some(e => e.type === "overseer"));
-  // Results walk through the field's arrows, as on Home.
-  assert.deepEqual(walkOrder(sidebar), []);
 });
 
 test("the sidebar's field steps and opens results like Home's search field", async () => {
