@@ -171,7 +171,10 @@ async function transcript(provider, cwd) {
   const walk = async dir => { for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) { const p = join(dir, e.name); if (e.isDirectory()) await walk(p); else if (e.name.endsWith(".jsonl")) files.push(p); } };
   if (provider === "claude") await walk(join(liveClaude, "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-")));
   else await walk(join(harnessCodexLogin, "sessions"));
-  const text = (await Promise.all(files.map(f => readFile(f, "utf8")))).join("\n");
+  // The harness login keeps every run's rollouts: only this run's (its cwd) count.
+  const texts = await Promise.all(files.map(f => readFile(f, "utf8")));
+  if (provider !== "claude") for (let i = files.length - 1; i >= 0; i--) if (!texts[i].includes(cwd)) { files.splice(i, 1); texts.splice(i, 1); }
+  const text = texts.join("\n");
   // Claude Code logs its own system prompt (prompt_snapshot, api-request-shape): not something the session was sent.
   const conversation = text.split("\n").filter(l => !/"type":"(api-request-shape|prompt_snapshot)"/.test(l)).join("\n");
   return { files, text, conversation };
@@ -252,6 +255,16 @@ async function runProvider(provider) {
     fileWritten: await exists(join(cwd, "notes.txt")), toolCallsAfter: calls,
   };
   const t2 = r.items.turnEnd;
+  // A model may do the bookkeeping inside the edit turn anyway: then nothing is due and the event rightly stays quiet.
+  // That counts only when an earlier turn of this session already got the event's message with the nudge.
+  const editCalls = items(agent.id).slice(edit.from).filter(i => i.type === "tool_call").map(i => String(i.name));
+  t2.agentDidItInTurn = editCalls.some(n => /sync_workspace/.test(n)) && editCalls.some(n => /needs_you/.test(n));
+  const earlier = items(agent.id).slice(0, edit.from).filter(i => i.type === "user_message" && String(i.text ?? "").startsWith(turnEndPrefix)).map(i => String(i.text));
+  t2.earlierTurnEndNudge = earlier.some(t => t.includes(nudgeStart.replace("needs_you", "follow_needs_you")) || t.includes(nudgeStart));
+  if (!hooksExpected && !said && t2.stopBlocks === 0 && t2.agentDidItInTurn && t2.earlierTurnEndNudge) {
+    Object.assign(t2, { trigger: "turn-end-event (earlier turn)", syncReminder: true, nudge: true, note: "the agent synced and called needs_you within the edit turn; the event sent its nudge after an earlier turn" });
+    t2.turnEndMessages = 1;
+  }
   const one = hooksExpected ? t2.stopBlocks >= 1 && t2.turnEndMessages === 0 : t2.stopBlocks === 0 && t2.turnEndMessages === 1;
   // Before Paseo 0.17 the hook gives the whole text again with each block (no system prompt holds it): expected there.
   t2.verdict = one && t2.syncReminder && t2.nudge && (!t2.wholeTextResent || (!hostPrompt && hooksExpected)) && t2.fileWritten ? "PASS" : "FAIL";
