@@ -5,14 +5,14 @@ import { sendingOf, type Sending } from "./sending";
 import { liveLine, needsYou, prTone, stackOrder, workspaceSnoozed, type NeedItem, type PrTone } from "./attention";
 import { activity, type Activity } from "./activity";
 import { followUpObligations, recoveryBatch } from "./follow-up";
-import { sayNew, flagHeadline, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
+import { sayNew, rowWord, flagHeadline, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
 import { flagFate, rowTitle, sectionOf, type InboxRow } from "./inbox";
 import { settled, summary } from "./model";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { isOpen as questionOpen } from "./questions";
 import { withSettledBrief } from "./optimistic-answers";
 import { taskSchedule } from "./task-trigger";
-import { agentFacts, nowOf, positionText, type NowWorkspace } from "./now";
+import { agentFacts, lowerLead, nowOf, positionText, type NowWorkspace } from "./now";
 import { freshPriorities, priorityRow, type Priority, type PrioritySourceKind } from "./priorities";
 import { DEFAULT_SORT, sortItems, type SortMode } from "./sort";
 import { messageSender, notificationText, senderLabel, workItems } from "./message-sender";
@@ -130,6 +130,8 @@ export type HomeModel = {
   hold: string | null;
   /** The sort the groups are in, and when fresh external priorities were ranked (null: "By urgency"). */
   sort: SortMode; rankedAt: string | null;
+  /** The fresh external priorities the Priority sort read, so `resortHome` orders the same rows the same way. */
+  priorities?: Map<string, Priority>;
 };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -161,8 +163,10 @@ export function prChipSpoken(pr: PrChip): string {
 }
 /** How bad an open PR's checks are, worst first: failing, open threads, unknown, running, draft, clear. */
 function chipRank(s: Pr["snapshot"]): number {
+  // A failed check read before a partial read is still a failure: the chip counts it as the live line does.
+  if (s?.failedChecks?.length) return 0;
   if (!s?.complete) return 2;
-  return s.failedChecks?.length ? 0 : s.threads?.length ? 1 : s.checksPending ? 3 : s.draft ? 4 : 5;
+  return s.threads?.length ? 1 : s.checksPending ? 3 : s.draft ? 4 : 5;
 }
 /**
  * The PR chip (`a-pr-summary-says-the-worst`): the workspace's PRs in one chip, so it says the worst of its open PRs,
@@ -207,6 +211,17 @@ export function railChips(s: Pick<Workstream, "badges" | "pr">): RailChip[] {
   return chips.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map(x => x.c);
 }
 
+/**
+ * one-age-per-ask: a row headlined by a question is as old as the question (its `askedAt`), on Home, the sidebar and
+ * Catch up's meta line, the same age the question card shows ("Asked 39m ago"). Never the flag's or the workspace's
+ * time, which read 34m and 39m beside "Asked 40m ago" for one Q1 (2026-11-29 polish audit P2-3).
+ */
+export function askedAt(h: Pick<Headline, "key">, items: readonly NeedItem[], w: Pick<Workspace, "questions"> | undefined): string | null {
+  if (h.key !== "question" || !w) return null;
+  const top = items.find((i): i is Extract<NeedItem, { kind: "question" }> => i.kind === "question");
+  return top ? w.questions.find(q => q.id === top.questionId)?.askedAt ?? null : null;
+}
+
 /** Up to two semantic badges, most telling first. */
 export function badges(input: { headline: Headline | null; row?: InboxRow; workspace?: Workspace; items: NeedItem[] }): Badge[] {
   const out: Badge[] = [];
@@ -232,7 +247,7 @@ function sigOf(s: Omit<Workstream, "sig">): string {
 const sendNowOf = (s: Sending) => s.state === "queued" && s.canSendNow ? { batchId: s.batchId, count: s.count, what: s.what } : null;
 const make = (s: Omit<Workstream, "sig">): Workstream => ({ ...s, sig: sigOf(s) });
 const stripSig = ({ sig: _sig, ...s }: Workstream): Omit<Workstream, "sig"> => s;
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+const lowerFirst = lowerLead;
 /**
  * A row's agent line (shared/now.ts nowOf, the panel's and workspace_now's): the work as `lead`, the state as `line`.
  * `fallback` is the line when the state says nothing (unknown). `stated` keeps only what the agent said itself, for
@@ -305,19 +320,19 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     if (section === "needs") {
       // The workspace's items go with its main agent's flag; another root agent's flag stands on its own.
       const items = w && w.mainAgentId === row.agentId ? withoutBriefQuestions(needsYou(w, now), row) : [];
-      const h = flagHeadline(row, now, items);
+      const h = flagHeadline(row, now, items, w && w.mainAgentId === row.agentId ? w.outsideRun : null);
       if (!h) continue;
       // a-headline-says-only-what-is-new: the row's chip names its PR, so the line drops that ref ("on #240").
       const chip = prChip(w); const line = sayNew(h.line, { chip: chip?.label });
       // An Older row never carries a live workspace item: with one, it stays in Needs you.
       const group = fate === "older" && !(w && needsYou(w, now).length) ? "older" : "needs";
-      out.push(make({ ...base, group, tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: HEADLINE_WORD[h.key],
-        line: line === HEADLINE_WORD[h.key] ? "" : line, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: row.needs!.since }));
+      out.push(make({ ...base, group, tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: rowWord(h),
+        line: line === rowWord(h) ? "" : line, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: askedAt(h, items, w) ?? row.needs!.since }));
       if (row.workspaceId) covered.add(row.workspaceId);
     } else if (section === "later") {
       const h = flagHeadline({ ...row, snooze: null }, now);
-      out.push(make({ ...base, group: "later", tier: null, icon: "AlarmClock", tone: "muted", word: h ? HEADLINE_WORD[h.key] : null,
-        line: h && sayNew(h.line, { chip: prChip(w)?.label }) !== HEADLINE_WORD[h.key] ? sayNew(h.line, { chip: prChip(w)?.label }) : "", badges: [], pr: prChip(w), at: row.needs?.since ?? null, wakeAt: row.snooze?.until ?? null }));
+      out.push(make({ ...base, group: "later", tier: null, icon: "AlarmClock", tone: "muted", word: h ? rowWord(h) : null,
+        line: h && sayNew(h.line, { chip: prChip(w)?.label }) !== rowWord(h) ? sayNew(h.line, { chip: prChip(w)?.label }) : "", badges: [], pr: prChip(w), at: row.needs?.since ?? null, wakeAt: row.snooze?.until ?? null }));
       if (row.workspaceId) covered.add(row.workspaceId);
     } else if (section === "running") {
       const sending = w && w.mainAgentId === row.agentId ? sendingOf(w, now, { held }) : null;
@@ -337,12 +352,12 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     const h = workspaceHeadline(items);
     // Later on the workspace's own needs: it waits in Later until its time or a new need.
     if (group === "later" && h) {
-      out.push(make({ ...base, group: "later", tier: null, icon: "AlarmClock", tone: "muted", word: HEADLINE_WORD[h.key], line: sayNew(h.line, { chip: prChip(w)?.label }), badges: [], pr: prChip(w), at: w.updatedAt, wakeAt: w.snooze?.until ?? null, readyToArchive: false }));
+      out.push(make({ ...base, group: "later", tier: null, icon: "AlarmClock", tone: "muted", word: rowWord(h), line: sayNew(h.line, { chip: prChip(w)?.label }), badges: [], pr: prChip(w), at: w.updatedAt, wakeAt: w.snooze?.until ?? null, readyToArchive: false }));
       continue;
     }
     if (group === "needs" && h) {
-      out.push(make({ ...base, group: "needs", tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: HEADLINE_WORD[h.key], line: sayNew(h.line, { chip: prChip(w)?.label }),
-        badges: badges({ headline: h, workspace: w, items }), pr: prChip(w), at: w.updatedAt, readyToArchive: false }));
+      out.push(make({ ...base, group: "needs", tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: rowWord(h), line: sayNew(h.line, { chip: prChip(w)?.label }),
+        badges: badges({ headline: h, workspace: w, items }), pr: prChip(w), at: askedAt(h, items, w) ?? w.updatedAt, readyToArchive: false }));
       continue;
     }
     const sending = group === "sending" ? sendingOf(w, now, { held }) : null;
@@ -406,14 +421,27 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
   });
   const byGroup = new Map<HomeGroupId, Workstream[]>(HOME_GROUPS.map(g => [g, []]));
   for (const s of finished) byGroup.get(s.group)!.push(s);
-  for (const id of HOME_GROUPS) {
-    const items = sortItems(byGroup.get(id)!, sort, id, fresh.byWorkspace);
-    // Quiet folds by project; each fold keeps the chosen order.
-    byGroup.set(id, id === "quiet" ? [...items].sort((a, b) => (a.project ?? "￿").localeCompare(b.project ?? "￿")) : items);
-  }
+  for (const id of HOME_GROUPS) byGroup.set(id, sortGroup(byGroup.get(id)!, sort, id, fresh.byWorkspace));
   const groups = HOME_GROUPS.map(id => ({ id, title: GROUP_TITLE[id], items: byGroup.get(id)! })).filter(g => g.items.length > 0);
   const hold = input.hold && byGroup.get("sending")!.length ? input.hold : null;
-  return { groups, needs: byGroup.get("needs")!.length, byKey: new Map(finished.map(s => [s.key, s])), hold, sort, rankedAt: fresh.rankedAt, ...(input.raised ? { raised: input.raised } : {}) };
+  return { groups, needs: byGroup.get("needs")!.length, byKey: new Map(finished.map(s => [s.key, s])), hold, sort, rankedAt: fresh.rankedAt, priorities: fresh.byWorkspace, ...(input.raised ? { raised: input.raised } : {}) };
+}
+
+/** One group in a sort's order. Quiet folds by project; each fold keeps the chosen order. */
+function sortGroup(items: Workstream[], sort: SortMode, id: HomeGroupId, priorities: Map<string, Priority>): Workstream[] {
+  const sorted = sortItems(items, sort, id, priorities);
+  return id === "quiet" ? [...sorted].sort((a, b) => (a.project ?? "￿").localeCompare(b.project ?? "￿")) : sorted;
+}
+
+/**
+ * The same model in another surface's order (the sidebar view keeps its own sort, `sidebar_sort`): only each group's
+ * order changes, never a row, so it costs a sort, not a build (one-home-model-per-change). The same sort returns the
+ * model itself, so a sidebar in Home's order shares Home's arrangement too.
+ */
+export function resortHome(model: HomeModel, sort: SortMode): HomeModel {
+  if (model.sort === sort) return model;
+  const priorities = model.priorities ?? new Map<string, Priority>();
+  return { ...model, sort, groups: model.groups.map(g => ({ ...g, items: sortGroup(g.items, sort, g.id, priorities) })) };
 }
 
 /**
@@ -518,7 +546,7 @@ export function sinceLabel(now: number): string {
 // ---------- the detail pane ----------
 
 /**
- * One step of "Recent steps". `you` is only ever the developer's own message; every other user-role message (another
+ * One step of "Chat". `you` is only ever the developer's own message; every other user-role message (another
  * agent, a child's finish notification, Follow-up's batch or answer, an Overseer forward) is a `message` with `from`,
  * its envelope stripped. See shared/message-sender.ts.
  */

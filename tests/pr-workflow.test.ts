@@ -211,11 +211,11 @@ test("GitHub mode: Merge is offered when GitHub says it's mergeable, with no Gra
 
 test("GitHub mode: blockers name GitHub's cause and fix, never Graphite", () => {
   const cases: [Partial<Snapshot>, RegExp][] = [
-    [{ mergeStateStatus: "BEHIND" }, /update the branch/],
+    [{ mergeStateStatus: "BEHIND" }, /out-of-date branch \(update it from its base\)/],
     [{ mergeStateStatus: "BLOCKED", threads: [{ id: "t", updatedAt: "x" }] }, /1 unresolved review thread/],
     [{ mergeStateStatus: "BLOCKED" }, /branch protection rule or ruleset/],
     [{ mergeStateStatus: "UNKNOWN" }, /mergeability check/],
-    [{ reviewDecision: "CHANGES_REQUESTED", mergeStateStatus: "BLOCKED" }, /Changes requested/],
+    [{ reviewDecision: "CHANGES_REQUESTED", mergeStateStatus: "BLOCKED" }, /Requested changes/],
     [{ inMergeQueue: true }, /merge queue/],
   ];
   for (const [patch, expected] of cases) {

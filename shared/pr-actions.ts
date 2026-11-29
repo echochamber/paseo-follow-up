@@ -117,7 +117,7 @@ export function githubBlocker(s: Snapshot): string | null {
   const state = s.mergeStateStatus ?? "UNKNOWN";
   if (GITHUB_MERGEABLE.includes(state)) return null;
   if (state === "DIRTY" || state === "DRAFT") return null; // Reported as Merge conflicts / Draft already.
-  if (state === "BEHIND") return "Behind its base branch (update the branch)";
+  if (state === "BEHIND") return "An out-of-date branch (update it from its base)";
   if (state === "BLOCKED") {
     if (s.threads?.length) return `${s.threads?.length} unresolved review thread${s.threads?.length === 1 ? "" : "s"}`;
     if (s.failedChecks?.length || s.checksPending || !githubApproved(s)) return null; // Already named.
@@ -125,17 +125,21 @@ export function githubBlocker(s: Snapshot): string | null {
   }
   return "GitHub’s mergeability check";
 }
+/**
+ * What stands between a PR and Merge, each a noun phrase (P3-18): the PR sheet reads them after "Merge opens when it
+ * clears:", and the Merge confirm lists them, so "Required checks failed" read as a sentence where a thing was due.
+ */
 export function mergeBlockers(pr: Pr): string[] {
   const s = pr.snapshot;
-  if (pr.error || !s?.complete) return ["Refresh PR status"];
+  if (pr.error || !s?.complete) return ["An unread PR status (refresh it)"];
   if (s.state !== "OPEN") return [s.state === "MERGED" ? "Already merged" : "PR is closed"];
   const blockers: string[] = [];
   const github = isGithubFlow(s);
-  if (s.draft) blockers.push("Draft");
-  if (github ? !githubApproved(s) : s.reviewDecision !== "APPROVED") blockers.push(github && s.reviewDecision === "CHANGES_REQUESTED" ? "Changes requested" : "Awaiting approval");
+  if (s.draft) blockers.push("Draft status");
+  if (github ? !githubApproved(s) : s.reviewDecision !== "APPROVED") blockers.push(github && s.reviewDecision === "CHANGES_REQUESTED" ? "Requested changes" : "A missing approval");
   if (s.conflict) blockers.push("Merge conflicts");
-  if (s.failedChecks?.length) blockers.push("Required checks failed");
-  if (s.checksPending) blockers.push(checksState(s) === "not-started" ? "Required checks not started" : "Required checks pending");
+  if (s.failedChecks?.length) blockers.push("Failed required checks");
+  if (s.checksPending) blockers.push(checksState(s) === "not-started" ? "Required checks yet to start" : "Pending required checks");
   if (github) { if (s.inMergeQueue) blockers.push("Already in the merge queue"); const g = githubBlocker(s); if (g) blockers.push(g); }
   else if (!graphiteReady(s.graphiteMergeStatus)) blockers.push(graphiteBlocker(s.graphiteMergeStatus));
   return blockers;

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { ChatAnswersSeen } from "./chat-seen";
 import { View } from "react-native";
 import { Text } from "./text";
 import type { PluginButtonIconProps, PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
@@ -136,6 +137,8 @@ export function headerIcon(store: LiveStore) {
     const need = useLive(store, () => { const w = store.get(props.workspaceId); return w ? activeNeeds(w).length : 0; });
     return <View style={{ width: props.size, height: props.size }}>
       <Icon icon={FOLLOW_UP_ICON} size={props.size} color={props.color} />
+      {/* On screen whenever this workspace's chats are: a chat answer that lands in view counts as read (client/chat-seen.tsx). */}
+      <ChatAnswersSeen workspaceId={props.workspaceId} />
       {need > 0 && <View testID="follow-up-need-dot" accessibilityLabel={`${need} need you`} style={{ position: "absolute", ...needDotBox(props.size), width: NEED_DOT, height: NEED_DOT, borderRadius: NEED_DOT / 2, backgroundColor: props.theme.colors.statusWarning }} />}
     </View>;
   };

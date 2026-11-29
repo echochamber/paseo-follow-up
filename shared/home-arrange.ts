@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { GROUP_TITLE, type HomeGroupId, type HomeModel, type PaseoWorkspaceLite, type Workstream } from "./home";
+import { GROUP_TITLE, homeCounts, type HomeCounts, type HomeGroup, type HomeGroupId, type HomeModel, type PaseoWorkspaceLite, type Workstream } from "./home";
 
 /**
  * How Home's list and the sidebar view arrange their rows: one model for both, saved in Settings → Display
@@ -47,6 +47,11 @@ export type ArrangedHome = {
   projects: string[]; labels: string[];
   /** Rows the filters hid, so an empty list can say why. */
   hidden: number;
+  /**
+   * Every status group's rows the filters kept, pinned ones included, in Home's group order: what a status filter
+   * (the sidebar's status badges, Home's strip) lists and counts, so a count is always the rows it shows.
+   */
+  byGroup: HomeGroup[];
 };
 
 type Facts = Pick<PaseoWorkspaceLite, "pinnedAt" | "labels" | "background" | "branch">;
@@ -91,9 +96,16 @@ export function arrangeHome(model: HomeModel, view: HomeView, workspaces: (id: s
       sections = [...by.entries()].map(([p, items]) => ({ key: `project:${p}`, kind: "project", group: null, title: p, items, count: items.length }));
     }
   }
-  return { pinned, sections, projects: [...projects].sort((a, b) => a.localeCompare(b)), labels: [...labels].sort((a, b) => a.localeCompare(b)), hidden };
+  const byGroup = groups.filter(g => g.items.length).map(g => ({ id: g.id, title: g.title, items: g.items }));
+  return { byGroup, pinned, sections, projects: [...projects].sort((a, b) => a.localeCompare(b)), labels: [...labels].sort((a, b) => a.localeCompare(b)), hidden };
 }
 
 /** The title a row shows: the workspace's title, or its branch under Title › Branch name (the title when it has none). */
 export const rowTitle = (s: Workstream, view: HomeView, workspaces: (id: string) => Facts | undefined) =>
   view.title === "branch" && s.workspaceId ? workspaces(s.workspaceId)?.branch || s.title : s.title;
+
+/**
+ * Each status group's count as the list shows it under Display's filters (pinned rows counted in their group, raised
+ * issues in Needs you): what the sidebar's status badges and Home's strip read, so a count equals the rows its tap lists.
+ */
+export const arrangedCounts = (model: Pick<HomeModel, "raised">, arranged: Pick<ArrangedHome, "byGroup">): HomeCounts => homeCounts({ groups: arranged.byGroup, raised: model.raised });

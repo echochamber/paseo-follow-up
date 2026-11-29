@@ -18,7 +18,7 @@ import type { PluginServerContext, PluginHandlerContext, PluginHookContext, Plug
 import type { PluginRpcContract, PluginSubscriptionContract } from "@getpaseo/plugin";
 import { ValueFeed, WorkspacesFeed } from "./server/feeds";
 import { ContextRequests, contextRecipient, questionRecipient } from "./server/context-requests";
-import { agentQuestionPrompt, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
+import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
 import { agentContextPrompt, contextFor, deckCards, type ContextVia } from "./shared/catch-up";
 import { buildHome } from "./shared/home";
 import { workspaceNow } from "./shared/now";
@@ -103,6 +103,7 @@ import { ACTIVE_SCOPE_MIGRATION, PRUNE_MIGRATION, autoSendsByDefault, FOLLOW_EVE
 import { Overseer, OVERSEER_TOOLS, type OverseerPaseo, type OverseerTool, providerModel } from "./server/overseer";
 import { OVERSEER_LABEL, isOverseerAgent } from "./shared/overseer";
 import { withDaemon } from "./server/daemon";
+import { AgentCommands, CommandsStore } from "./server/agent-commands";
 import { RenameService, RenameStore, renameDaemon } from "./server/rename";
 import { DispatchService, DispatchStore, type ActionChange, type DispatchPaseo, type DispatchProject } from "./server/dispatch";
 import { LinearIssues } from "./server/linear-issues";
@@ -247,6 +248,9 @@ export default function contribute(server: PluginServerContext) {
   let scopesSoon: ReturnType<typeof setTimeout> | null = null;
   outsideRuns.onFileChanged = () => { scopesSoon ??= setTimeout(() => { scopesSoon = null; void store.snapshot().then(writeScopes).catch(() => undefined); }, 50); };
   void agentSettings.outsideRunsEnabled().then(v => { outsideRuns.enabled = v; }, () => undefined);
+  // Whether the owner is installed and enabled (Paseo's plugin list, at most once a minute on the tick): its own pill
+  // decides what Follow-up's pill leaves out, and an uninstalled owner's runs show nowhere.
+  outsideRuns.listPlugins = () => withDaemon(async c => c.listPlugins ? await c.listPlugins() as { id: string; enabled?: boolean; status?: string }[] : null);
   gateway.recoveryRole = () => agentSettings.role("recovery");
   // The main agent's own background job holds its repairs only while Wait for background jobs is on (Q96 = A).
   gateway.waitForJobs = () => agentSettings.waitEnabled();
@@ -832,7 +836,22 @@ export default function contribute(server: PluginServerContext) {
     return followSettings();
   });
   // The peek of an agent that isn't loaded (shared/turn.ts): its transcript on disk, never the daemon (invariant 1).
-  handle(rpc.agentTurnRpc, async ({ agentId }) => { const read = await transcriptTurn(paseoHome, agentId); return { turn: read?.turn ?? null, at: read?.at ?? null }; });
+  handle(rpc.agentTurnRpc, async ({ agentId, turns }) => { const read = await transcriptTurn(paseoHome, agentId, undefined, turns); return { turn: read?.turn ?? null, at: read?.at ?? null }; });
+  // The reply box's `/` list (server/agent-commands.ts): asked of Paseo only while the agent is loaded, since its
+  // list_commands loads an unloaded agent to answer (invariant 1); otherwise the last list it gave.
+  const agentCommands = new AgentCommands({
+    store: new CommandsStore(directory),
+    loaded: async id => {
+      const a = gateway.directory.cached(id) ?? (await gateway.directory.read({ fresh: "agents" })).agents.find(r => r.agent.id === id)?.agent;
+      if (!a || a.archivedAt) return false;
+      return withDaemon(async client => !!await gateway.directory.confirmLoaded(client, a));
+    },
+    list: id => withDaemon(async client => {
+      if (!client.listCommands) throw new Error("This Paseo can't list an agent's commands");
+      return client.listCommands({ agentId: id });
+    }),
+  });
+  handle(rpc.agentCommandsRpc, ({ agentId, fresh }) => agentCommands.answer(agentId, { fresh }));
   handle(rpc.prOwnerRpc, async ({ repo, number }, { paseo }) => {
     await requireReady();
     const owner = prOwner(await store.snapshot(), repo, number);
@@ -1330,6 +1349,11 @@ export default function contribute(server: PluginServerContext) {
     if (!r) throw new Error(`No question ${id}. It may have expired (questions are kept 30 days).`);
     // Agents act on others, not themselves (invariant 4): the asked agent answers with context_reply, nothing more.
     if (actor.kind === "agent" && actor.agentId === r.askedOf) throw new Error("This question was asked of you: answer it with context_reply; what happens to it next is the developer's call.");
+    // The developer's chat was on screen when a chat question's answer landed (client/chat-seen.tsx): read.
+    if (action === "seen") {
+      if (actor.kind === "agent") throw new Error("Only the developer's screen reads an answer as seen.");
+      return { request: await contextRequests.seen(id) };
+    }
     if (action === "done") return { request: await contextRequests.done(id, by) };
     if (action === "withdraw") {
       const request = await contextRequests.withdraw(id, by);
@@ -1389,6 +1413,15 @@ export default function contribute(server: PluginServerContext) {
       state: () => store.snapshot(), watches: checkWatches, nudge: id => engine.nudge(id), hostVersion, githubOff: () => github.off(),
       register: (repo, number) => handlers.get(rpc.registerPrRpc.name)!.run({ agentId: input.agentId, repo, number, stack: `${repo}#${number}` }, { paseo } as PluginHandlerContext) as Promise<unknown>,
     });
+  });
+  // note_question: only a tracked workspace's main agent or contributor has a board to put it on (questionRecipient's
+  // rule, without the "never the caller": here the caller is the one asked).
+  handle(rpc.noteQuestionRpc, async ({ agentId, question }) => {
+    await requireReady();
+    const w = (await store.snapshot()).workspaces.find(x => x.enable_tracking && !x.archived && (x.mainAgentId === agentId || x.contributorAgentIds?.includes(agentId)));
+    if (!w) throw new Error("Follow-up doesn't track this workspace, so there is no Your questions to put it on. Just answer in chat.");
+    const { request, already } = await contextRequests.note({ workspaceId: w.id, agentId, question });
+    return { requestId: request.id, already, next: noteQuestionNext(request.id) };
   });
   handle(rpc.contextReplyRpc, async ({ agentId, requestId, text }) => {
     await requireReady();

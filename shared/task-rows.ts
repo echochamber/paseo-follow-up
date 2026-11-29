@@ -49,8 +49,11 @@ export type MessageStrip = {
   batchId: string;
 };
 
-/** The strip's reason when the send waits on the developer: Needs you already says why and holds the Send. */
-export const WAITS_ON_YOU = "waits for your Send in Needs you";
+/**
+ * The strip's reason when the send waits on the developer: Needs you already says why and holds the Send. "Needs you"
+ * is one name, so it never breaks across lines (P3-16: "Needs / you" beside Preview): a no-break space joins it.
+ */
+export const WAITS_ON_YOU = "waits for your Send in Needs\u00a0you";
 /** A task's title as a row shows it: the agent's instruction up to its first colon, without the PR it names (the chip carries it). */
 export const shortTitle = (t: Pick<Task, "title">) => t.title.split(": ")[0].replace(/ (on|for) [\w.-]+\/[\w.-]+#\d+/, "").replace(/[\w.-]+\/[\w.-]+#(\d+)/g, "#$1");
 const agent = (w: Pick<Workspace, "mainAgentTitle">) => w.mainAgentTitle?.trim() || "the main agent";
@@ -60,11 +63,27 @@ const message = (b: Batch) => !recoveryBatch(b) && !completionCheck(b);
 export const pendingMessage = (w: Workspace) => w.batches.find(b => b.state === "pending" && message(b));
 export const sentMessage = (w: Workspace) => w.batches.find(b => ["sending", "sent"].includes(b.state) && message(b));
 
+/**
+ * The strip for repairs the agent said it's already on (Batch.inProgress) while that work runs: "Sent to <agent> ·
+ * 2 repairs · already on it". It says once who is on them, so their rows read only "Sent" (message-rows-say-it-once).
+ * The Messages card draws it alone, or under the strip of a message queued or out meanwhile.
+ */
+export function heldStrip(w: Workspace, now: number): MessageStrip | null {
+  const holding = w.batches.filter(b => inProgressHolds(w, b, now) && message(b));
+  const held = holding.at(-1);
+  if (!held) return null;
+  const tasks = [...new Map(holding.flatMap(b => b.tasks).filter(isRepair).map(t => [t.key, t])).values()];
+  return tasks.length ? { phase: "sent", to: agent(w), recipientId: held.recipientAgentId ?? w.mainAgentId, count: tasks.length, what: sendItems(tasks), reason: ALREADY_ON_IT, at: held.sentAt, sendNow: false, batchId: held.id } : null;
+}
+
+/** The strip's reason while the agent works on what it said it's already on (Batch.inProgress). */
+export const ALREADY_ON_IT = "already on it";
+
 export function messageStrip(w: Workspace, now: number): MessageStrip | null {
   const sent = sentMessage(w);
   if (sent) return { phase: "sent", to: agent(w), recipientId: sent.recipientAgentId ?? w.mainAgentId, count: sent.tasks.length, what: sendItems(sent.tasks), reason: "waiting for it to report back", at: sent.sentAt, sendNow: false, batchId: sent.id };
   const pending = pendingMessage(w);
-  if (!pending) return null;
+  if (!pending) return heldStrip(w, now);
   const d = sendDecision(w, now, { batch: pending });
   // Say it once: when the send waits on the developer, Needs you carries the reason and the Send.
   return { phase: "queued", to: agent(w), recipientId: w.mainAgentId, count: pending.tasks.length, what: sendItems(pending.tasks), reason: d.waitingOn === "you" ? WAITS_ON_YOU : d.reason, at: d.eta, sendNow: d.canSendNow && d.waitingOn !== "you", batchId: pending.id };
@@ -86,8 +105,9 @@ export function repairRows(w: Workspace, doneLimit = 20, now = Date.now()): { op
   const add = (task: Task, state: RepairState, text: string) => { if (!isRepair(task) || seen.has(task.key)) return; seen.add(task.key); open.push({ task, state, text, pr: prOf(task) }); };
   for (const t of sentMessage(w)?.tasks ?? []) add(t, "sent", "Sent");
   for (const t of pendingMessage(w)?.tasks ?? []) add(t, "queued", "Queued");
-  // The agent said it's already on these (Batch.inProgress): they wait for that work, never queued again meanwhile.
-  for (const b of w.batches.filter(b => inProgressHolds(w, b, now)).reverse()) for (const t of b.tasks) add(t, "sent", `Sent · ${agent(w)} is on it`);
+  // The agent said it's already on these (Batch.inProgress): they wait for that work, never queued again meanwhile. The
+  // strip says who is on it (message-rows-say-it-once), so the row says only "Sent".
+  for (const b of w.batches.filter(b => inProgressHolds(w, b, now)).reverse()) for (const t of b.tasks) add(t, "sent", "Sent");
   for (const h of w.heldTasks ?? []) add(h.task, h.held, h.held === "capped" ? "Needs you · sent twice, no change on GitHub" : h.held === "person" ? "Needs you · waits on a person, not the agent" : "Auto off · stays with you");
   const done: RepairRow[] = [];
   // Newest settled message first; a task key still open (another fingerprint) isn't done.

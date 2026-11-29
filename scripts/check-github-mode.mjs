@@ -99,7 +99,7 @@ try {
 
   // ── #21 in review: Merge isn't offered and the reason is GitHub's.
   let plan = await call('follow.prepare-pr-action', { workspaceId: preview.workspaceId, prKey: 'example/app#21', kind: 'merge' });
-  assert.ok(plan.prs[0].blockers.includes('Awaiting approval')); assert.ok(plan.prs[0].blockers.every(b => !/graphite/i.test(b)));
+  assert.ok(plan.prs[0].blockers.includes('A missing approval')); assert.ok(plan.prs[0].blockers.every(b => !/graphite/i.test(b)));
   // Approved, but GitHub still says BLOCKED (a ruleset): named as such.
   await mutate(d => { d.prs[21].reviewDecision = 'APPROVED'; });
   w = await refresh();
@@ -162,7 +162,7 @@ try {
     w = await refresh();
     await page.setViewportSize({ width: 1440, height: 1000 }); await open();
     await page.getByRole('button', { name: new RegExp('^Pull request 21: ') }).first().click();
-    await page.getByText('Merge opens when it clears: behind its base branch (update the branch).').first().waitFor();
+    await page.getByText('Merge opens when it clears: an out-of-date branch (update it from its base).').first().waitFor();
     await page.getByRole('dialog').getByText('Auto-merge', { exact: true }).first().waitFor();
     await capture('pr-sheet-waiting', false);
     await page.keyboard.press('Escape');

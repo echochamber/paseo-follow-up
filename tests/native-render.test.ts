@@ -127,6 +127,25 @@ test("Your questions on a phone renders under the phone's rules: the card in eve
     await act(async () => { (r as unknown as { unmount(): void } | undefined)?.unmount(); });
     assert.equal(error, null, `${name} crashed on a phone: ${(error as Error)?.message}`);
   }
+  // A chat question's kept answer (Tom on #387): 3 lines, then Read all only when the text clips (measured: the
+  // clamped block's height against a hidden unclamped copy's), which opens it in place; Show less folds it.
+  const chatAnswer = q("q7", "answered", { via: "chat", answer: "Fix on main and ship.\n\nTag the deployed commit.\n\nRun npm test in CI first." });
+  const clamp = await render(createElement(AnswerView, { r: chatAnswer as never, theme, compact: true, now: Date.parse("2026-11-26T10:10:00Z") }));
+  try {
+    assert.equal(clamp.error, null, `the clamped answer crashed on a phone: ${(clamp.error as Error)?.message}`);
+    const link = (label: string) => clamp.r!.root.findAll(n => typeof n.type === "string" && n.props.accessibilityLabel === label);
+    const layouts = () => clamp.r!.root.findAll(n => typeof n.type === "string" && typeof n.props.onLayout === "function");
+    assert.equal(link("Read all of the answer").length, 0, "no link before it is measured");
+    const [shown, full] = layouts().map(n => n.props.onLayout as (e: { nativeEvent: { layout: { height: number } } }) => void);
+    await act(async () => { shown({ nativeEvent: { layout: { height: 69 } } }); full({ nativeEvent: { layout: { height: 69 } } }); });
+    assert.equal(link("Read all of the answer").length, 0, "a short answer that fits shows no link");
+    await act(async () => { full({ nativeEvent: { layout: { height: 138 } } }); });
+    assert.equal(link("Read all of the answer").length, 1, "a clipped answer shows Read all");
+    await act(async () => { (link("Read all of the answer")[0].props.onPress as () => void)(); });
+    assert.equal(link("Show less of the answer").length, 1, "Read all opens it in place");
+  } finally {
+    await act(async () => { (clamp.r as unknown as { unmount(): void }).unmount(); });
+  }
   await act(async () => { setContextSource(null); });
 });
 
@@ -224,4 +243,32 @@ test("What's new on a phone and on desktop: every version in one scroll, nothing
   }
   const { r } = await render(createElement(WhatsNewSheet, { open: true, name: "Follow-up", feed, releases: null, theme, compact: true, onClose: () => {} }));
   assert.equal(r!.root.findAll(n => n.props.accessibilityLabel === "Release notes on GitHub").length, 0, "no release pages known: no link");
+});
+
+// Outside runs on a phone (docs/progress.md): Home's one-time notice in both tones, and Needs you with a Progress
+// question and a stuck item (its Open chat under the reason, full width).
+test("another plugin's run on a phone renders under the phone's rules: the notice, a stuck item and its ask", async () => {
+  const { RunNoticeView } = await import("../client/updates");
+  const { NeedsYouList } = await import("../client/needs-you");
+  const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+  const { workspace, clock } = await import("./fixtures");
+  for (const tone of ["info", "warning"] as const) {
+    const { r, error } = await render(createElement(RunNoticeView, { notice: { key: "k", title: "Progress runs show here now", detail: "Each agent line shows its Progress step.", tone, action: tone === "warning" ? "guide" : "settings" }, theme, compact: true, onSettings: () => {}, onGotIt: () => {} }));
+    assert.equal(error, null, `the ${tone} notice crashed on a phone: ${(error as Error)?.message}`);
+    assert.ok(r!.root.findAll(n => n.props.accessibilityLabel === "Got it: Progress runs show here now").length, "Got it is reachable");
+  }
+  const at = new Date(clock - 60_000).toISOString();
+  const w = workspace({ prs: [], outsideRun: { plugin: "Progress", title: "Checkout coupons", now: "Ticket 03: Coupon field", done: 2, total: 6,
+    stuck: [{ id: "blocked:T04", text: "The sandbox gateway rejects every test card", ticket: "Ticket 04: Payment retries", since: at }],
+    asks: [{ id: "Q1", title: "Coupon stacking", question: "Can two coupons stack?", options: [{ letter: "A", label: "No" }], recommend: "A", big: null, background: null, mode: "work-around", askedBy: "main-agent", askedAt: at, answeredThere: null }],
+    outputs: [], finished: null, agentId: "main-agent", startedAt: at, updatedAt: at } });
+  let opened: string | null = null;
+  const { r, error } = await render(createElement(QueryClientProvider, { client: new QueryClient() },
+    createElement(NeedsYouList, { workspace: w, theme, compact: true, now: clock, actions: { openAgent: (id: string) => { opened = id; }, openQuestion: () => {} } })));
+  assert.equal(error, null, `Needs you with a run crashed on a phone: ${(error as Error)?.message}`);
+  const open = r!.root.findAll(n => n.props.accessibilityLabel === "Open the agent's chat: Stuck · Ticket 04: Payment retries" && typeof n.props.onPress === "function")[0];
+  assert.ok(open, "the stuck item's Open chat");
+  await act(async () => { (open.props.onPress as () => void)(); });
+  assert.equal(opened, "main-agent", "opens the run's agent");
+  assert.ok(r!.root.findAll(n => n.props.accessibilityLabel === "Answer Progress Q1 · Coupon stacking").length, "the Progress question's Answer");
 });
