@@ -9,20 +9,21 @@ import { reportLinkRpc, reportSendRpc, reportTargetsRpc } from "../shared/contra
 import { ABOUT_LINE, NEW_AGENT, NEW_WORKSPACE, PICKER_MAX, reportAbout, defaultChoice, pickerScrolls, newAgentLines, pickerRows, targetLines, type PickerRow, type SendTargets } from "../shared/report-send";
 import { errorText } from "../shared/errors";
 import { BRAND_ICONS } from "./brand-icons";
-import { Button, SubmitScope, text } from "./kit";
+import { bottomInset, Button, SubmitScope, text } from "./kit";
+import { DockedPane } from "./docked-pane";
 import { Spinner } from "./motion";
 import { tint, type Theme } from "./theme";
 import { createHostSlot } from "./host-slot";
 import { Field } from "./field";
 
 /**
- * Report a bug: the small sheet behind Settings → General → Report a bug, ⌘K, /report-issue and every error toast's
+ * Report an issue: the small sheet behind Settings → General → Report an issue, ⌘K, /report-issue and every error toast's
  * Report this (docs/report-issue.md). It files nothing itself: it hands the developer's words to an agent, which
  * interviews them, dry-runs follow_report_issue and shows the exact issue before filing it.
  */
 export type ReportKind = "bug" | "feature" | "feedback";
 export type ReportRequest = { kind?: ReportKind; error?: string | null; at?: number; agentId?: string; workspaceId?: string;
-  /** The workspace the report is about (the row menu's Report a bug…) and its title, for the About line. */
+  /** The workspace the report is about (the row menu's Report an issue…) and its title, for the About line. */
   about?: string; aboutTitle?: string };
 
 const slot = createHostSlot<ReportRequest>();
@@ -119,7 +120,10 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
   const agentRows = rows.agents.map((r, i) => row(r, i === 0));
   const shownLines = chosenRow?.lines ?? newAgentLines(targets?.newAgentWorkspace?.title);
 
-  if (phase.kind === "sent") return <Modal.Content contentContainerStyle={{ padding: 0, gap: 0 }}>
+  if (phase.kind === "sent") return <SheetFrame compact={compact} footer={<Footer compact={compact} theme={theme}>
+      <Button title="Close" kind="ghost" theme={theme} compact={compact} grow={compact} onPress={onClose} />
+      {openAgent && <Button title="Open the chat" kind="primary" theme={theme} compact={compact} grow={compact} onPress={() => { openAgent(phase.agentId); onClose(); }} />}
+    </Footer>}>
     <View style={{ padding: pad, gap: 12 }}>
       <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 10, padding: 12, borderRadius: 8, backgroundColor: tint(c.statusSuccess, c) }}>
         <Icon name="CircleCheck" size={16} color={c.statusSuccess} />
@@ -129,13 +133,14 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
         </View>
       </View>
     </View>
-    <Footer compact={compact} theme={theme}>
-      <Button title="Close" kind="ghost" theme={theme} compact={compact} grow={compact} onPress={onClose} />
-      {openAgent && <Button title="Open the chat" kind="primary" theme={theme} compact={compact} grow={compact} onPress={() => { openAgent(phase.agentId); onClose(); }} />}
-    </Footer>
-  </Modal.Content>;
+  </SheetFrame>;
 
-  return <Modal.Content contentContainerStyle={{ padding: 0, gap: 0 }}><SubmitScope enabled={!empty && !!chosen && phase.kind !== "sending"} onSubmit={() => void submit()}>
+  const footer = <Footer compact={compact} theme={theme}>
+    <Button title="Cancel" kind="ghost" theme={theme} compact={compact} grow={compact} onPress={onClose} />
+    {nowhere ? <Button title="Open on GitHub" icon="ExternalLink" kind="primary" theme={theme} compact={compact} grow={compact} disabled={empty} onPress={() => void openGithub()} />
+      : <Button title={chosen === NEW_WORKSPACE ? "Start workspace and send" : chosen === NEW_AGENT ? "Start agent and send" : "Send to agent"} kind="primary" theme={theme} compact={compact} grow={compact} shortcut disabled={empty || !chosen} loading={phase.kind === "sending"} onPress={() => void submit()} />}
+  </Footer>;
+  return <SheetFrame compact={compact} footer={footer} submit={{ enabled: !empty && !!chosen && phase.kind !== "sending", onSubmit: () => void submit() }}>
     <View style={{ padding: pad, gap: 12, opacity: phase.kind === "sending" ? 0.7 : 1 }}>
       <Segmented value={kind} onChange={setKind} theme={theme} compact={compact} />
       {error && <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: c.surface2, borderRadius: 8, padding: 10 }}>
@@ -189,17 +194,25 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
       </View>}
       {phase.kind === "failed" && <Text accessibilityRole="alert" style={{ color: c.statusDanger, fontSize: 12, lineHeight: 17 }}>Not sent: {phase.message}</Text>}
     </View>
-    <Footer compact={compact} theme={theme}>
-      <Button title="Cancel" kind="ghost" theme={theme} compact={compact} grow={compact} onPress={onClose} />
-      {nowhere ? <Button title="Open on GitHub" icon="ExternalLink" kind="primary" theme={theme} compact={compact} grow={compact} disabled={empty} onPress={() => void openGithub()} />
-        : <Button title={chosen === NEW_WORKSPACE ? "Start workspace and send" : chosen === NEW_AGENT ? "Start agent and send" : "Send to agent"} kind="primary" theme={theme} compact={compact} grow={compact} shortcut disabled={empty || !chosen} loading={phase.kind === "sending"} onPress={() => void submit()} />}
-    </Footer>
-  </SubmitScope></Modal.Content>;
+  </SheetFrame>;
+}
+
+/**
+ * The sheet's body and its moves. On a phone the moves are pinned under the scroll (P2-6: they sat below the fold, so
+ * a long Send to list hid Send), through DockedPane like setup's footer, with the bottom inset. On desktop the dialog
+ * is short enough to scroll as one.
+ */
+function SheetFrame({ compact, footer, submit, children }: { compact: boolean; footer: React.ReactNode; submit?: { enabled: boolean; onSubmit: () => void }; children: React.ReactNode }) {
+  const scope = (inner: React.ReactNode) => submit ? <SubmitScope enabled={submit.enabled} onSubmit={submit.onSubmit} style={compact ? { flex: 1 } : undefined}>{inner}</SubmitScope> : inner;
+  if (!compact) return <Modal.Content contentContainerStyle={{ padding: 0, gap: 0 }}>{scope(<>{children}{footer}</>)}</Modal.Content>;
+  return <Modal.Content scrollable={false} contentContainerStyle={{ padding: 0, gap: 0 }} style={{ flex: 1 }}>
+    {scope(<DockedPane compact dock={() => footer} style={{ flex: 1 }}>{children}</DockedPane>)}
+  </Modal.Content>;
 }
 
 function Footer({ children, compact, theme }: { children: React.ReactNode; compact: boolean; theme: Theme }) {
   return <View style={compact
-    ? { flexDirection: "column-reverse", gap: 8, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 }
+    ? [{ flexDirection: "column-reverse", gap: 8, paddingHorizontal: 16, paddingTop: 8, borderTopWidth: 1, borderTopColor: theme.colors.border, backgroundColor: theme.colors.surface0 }, bottomInset(true)]
     : { flexDirection: "row", justifyContent: "flex-end", gap: 8, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: theme.colors.border }}>{children}</View>;
 }
 

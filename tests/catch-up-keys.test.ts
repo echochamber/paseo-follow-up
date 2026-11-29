@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { CATCH_UP_KEYS, catchUpKey, keyLabel, type KeyPress } from "../shared/catch-up";
+import { CATCH_UP_KEYS, MODE, catchUpKey, keyLabel, type KeyPress } from "../shared/catch-up";
 import { PASEO_BOUND, SEARCH_SHORTCUTS, shortcutCombos } from "../shared/search-key";
 
 // Tom, 2026-11-17: "Keyboard shortcuts are important": every Catch up action has a key, and the keys never collide
@@ -85,7 +85,8 @@ test("Home's own keys are off while Catch up shows: its list isn't mounted and /
   assert.match(home, /useSlashToFocus\(omnibox, params\.view !== "log" && params\.view !== "catchup" && params\.view !== "stats" && params\.view !== "queue"\)/, "/ never reaches for Home's search under Catch up, the log, PR stats or the Linear queue");
   assert.match(home, /if \(params\.view === "catchup"\) return <View/, "Catch up replaces Home's list, so the list walk's keys aren't mounted");
   const screen = await readFile(join(ROOT, "client/catch-up.tsx"), "utf8");
-  assert.match(screen, /S keys · X leave/, "the hint line names the sheet and Leave keys");
+  assert.match(screen, /\{MODE\.keysHint\(finished\)\}/, "the hint line is MODE.keysHint");
+  assert.equal(MODE.keysHint(true), "S keys · X leave", "the hint line names the sheet and Leave keys");
   for (const label of ["Leave ${MODE.name} (X)", "Back (K or ←)", "Later (L)", "Open chat (O)", "More context (M)", "${skipCardHint(noun)} (J or →)", "${skipWorkspaceHint(wsLeft)} (⇧J)", "Close the keys (S)"]) assert.ok(screen.includes(label), `tooltip ${label}`);
 });
 
