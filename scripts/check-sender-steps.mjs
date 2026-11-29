@@ -1,4 +1,4 @@
-// Renders Home's "Recent steps" for a synthetic agent whose timeline holds one message from every sender kind: the
+// Renders Home's "Chat" for a synthetic agent whose timeline holds one message from every sender kind: the
 // developer, another agent (raw envelope and Paseo's projected agent_message), a child's finish notification, a
 // Follow-up batch, a Follow-up answer and an Overseer forward. Fails if a raw <paseo-system envelope is on screen or if
 // anything but the developer's message reads "You". Screenshots desktop and phone, dark and light.
@@ -69,7 +69,7 @@ try {
     page.on("console", m => { if (m.type() === "error") consoleErrors.push(m.text().slice(0, 400)); });
     await page.goto(`http://127.0.0.1:${port}/`);
     await page.getByText(/^Follow-up$/).first().click({ timeout: 30000 }).catch(async error => { await page.screenshot({ path: join(out, `${form}-${scheme}-failed.png`) }); throw error; });
-    // Home lists the workspace; its row (not the sidebar's) opens the detail pane with Recent steps.
+    // Home lists the workspace; its row (not the sidebar's) opens the detail pane with the Chat section.
     await page.getByText("Skip setup", { exact: true }).first().click({ timeout: 8000 }).catch(() => {});
     await page.waitForTimeout(2500);
     await page.screenshot({ path: join(out, `${form}-${scheme}-home.png`) });
@@ -80,7 +80,7 @@ try {
     await page.getByText("From Release captain", { exact: true }).first().scrollIntoViewIfNeeded();
     await page.mouse.move(0, 0);
     await page.screenshot({ path: join(out, `${form}-${scheme}.png`) });
-    // The rest of Recent steps, down to the developer's own message.
+    // The rest of the Chat section, down to the developer's own message.
     await page.getByText("Looks good. Ship it after CI is green.", { exact: true }).first().scrollIntoViewIfNeeded().catch(() => {});
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(out, `${form}-${scheme}-steps.png`) });
@@ -106,7 +106,7 @@ function senderTurn() {
   const id = () => `fx-${++n}`;
   const user = text => ({ type: "user_message", text, messageId: id() });
   const say = text => ({ type: "assistant_message", text });
-  // Recent steps shows the last six: exactly one per sender kind, newest last.
+  // The Chat section shows the last six: exactly one per sender kind, newest last.
   return [
     say("On it: the export streams in pages of 10k and drops the last page."),
     { type: "tool_call", callId: id(), name: "Bash", status: "completed", error: null, detail: { type: "shell", command: "npm test -- export", output: "pass 18" } },
