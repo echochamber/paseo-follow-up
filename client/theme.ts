@@ -77,12 +77,12 @@ export function sidebarSelected(colors: Colors): string {
 }
 
 /**
- * A disabled primary button (P2-10): a neutral fill with muted text, never the accent washed out to 45 %. That read as
- * an accent button at ~1.5:1; this keeps the label legible (4.3:1 on Paseo's light theme, 6:1 on its dark one) while the
- * accent stays reserved for an action you can take now.
+ * A disabled primary button (P2-10): the accent as a faint tint behind muted text, never the accent washed out to 45 %.
+ * That read as an accent button at ~1.5:1; this keeps the label legible (over 4:1 on Paseo's light and dark themes)
+ * while the button still reads as the primary it will become, not as one more secondary beside it.
  */
 export function disabledPrimary(colors: Colors): { fill: string; text: string } {
-  return { fill: colors.surface2, text: colors.foregroundMuted };
+  return { fill: withAlpha(colors.accent, isLight(colors) ? 0.08 : 0.16), text: colors.foregroundMuted };
 }
 
 /** A tag fill in the same hue as its text: 12% on light grounds, 16% on dark ones. */
