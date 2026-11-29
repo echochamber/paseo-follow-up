@@ -30,6 +30,27 @@ export function rowOpens(row: { agentId: string | null; workspaceId: string | nu
   return pick === "chat" && !row.agentId ? "view" : pick;
 }
 
+/** One step of opening a picked row, in order (`rowOpenSteps`). */
+export type OpenStep =
+  | { kind: "agent"; agentId: string }
+  | { kind: "workspace"; workspaceId: string }
+  | { kind: "view"; workspaceId: string }
+  | { kind: "side"; workspaceId: string };
+
+/**
+ * The steps that open a picked row (invariant 135), the one plan every surface runs: the workspace view's tab
+ * (`workspace` then `view`), or the agent's chat with Follow-up docked in the side panel beside it (`agent` then
+ * `side`; a phone has no side panel). 2.6.0-beta.11: the chat opens docked a tab instead of the side panel, or nothing.
+ */
+export function rowOpenSteps(row: { agentId: string | null; workspaceId: string | null }, setting: OpenWorkspaceOn | undefined, modified: boolean, compact: boolean): OpenStep[] {
+  const opens = rowOpens(row, setting, modified);
+  if (opens === "view" && row.workspaceId) return [{ kind: "workspace", workspaceId: row.workspaceId }, { kind: "view", workspaceId: row.workspaceId }];
+  if (opens !== "chat" || !row.agentId) return [];
+  const steps: OpenStep[] = [{ kind: "agent", agentId: row.agentId }];
+  if (row.workspaceId && !compact) steps.push({ kind: "side", workspaceId: row.workspaceId });
+  return steps;
+}
+
 export const displayPreferences = defineSettings({
   id: "display",
   scope: "host",
