@@ -303,6 +303,24 @@ async function actionsEnabled() {
     return lease.expiresAt > Date.now();
   } catch { return false; }
 }
+/**
+ * Why `call` refuses a tool `list` shows (list names every tool so it doubles as the reference; call runs only what this
+ * session may). 2026-11-29 audit: a subagent's shell ran `call updates_status`, which list had just shown, and got
+ * "Unknown tool". Says which role the tool is for and what this shell lacks.
+ */
+async function notCallable(name) {
+  if (overseerNames.has(name)) return `${name} is a tool for Follow-up's Overseer session only.`;
+  if (!actionNames.has(name) && !tools.some(t => t[0] === name)) return "Unknown tool. Run list for names and input schemas.";
+  if (actionNames.has(name)) {
+    const missing = !process.env.PASEO_AGENT_ID ? "no PASEO_AGENT_ID: this shell isn't a Paseo agent's"
+      : env("RECOVERY") === "1" ? "this is a recovery session"
+      : env("ROOT") !== "1" ? "this agent isn't the workspace's root agent (a subagent or a contributor)"
+      : !await actionsEnabled() ? "Follow-up isn't running (its lease has expired)"
+      : "this session's role doesn't run it";
+    return `${name} is an action for a Paseo root agent: run it from the workspace's main agent (${missing}).`;
+  }
+  return `${name} isn't available to this session. Run it from the workspace's main agent.`;
+}
 /** The bridge input for a tool: action tools travel as { tool, args } through follow.agent-act. */
 const callInput = (tool, input) => actionNames.has(tool[0]) || overseerNames.has(tool[0]) ? { tool: tool[0], args: input } : input;
 /** The Overseer's routing tools: the session Follow-up launched as its Overseer, while Follow-up runs. */
@@ -474,7 +492,7 @@ if (command === "list" || command === "--help" || command === "help") {
   try {
     const callable = [...callableTools(undefined, false, await briefEnabled(), false, await actionsEnabled()), ...(await overseerEnabled() ? overseerTools : [])];
     const tool = callable.find(t => t[0] === process.argv[3]);
-    if (!tool) throw new Error("Unknown tool. Run list for names and input schemas.");
+    if (!tool) throw new Error(await notCallable(process.argv[3]));
     const input = JSON.parse(process.argv[4] ?? "{}");
     validate(input, schemas([tool])[0].inputSchema);
     if (process.argv.slice(5).some(arg => arg !== "--compact")) throw new Error("Unknown CLI option. Use --compact or omit it for a full reply.");

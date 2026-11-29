@@ -85,3 +85,16 @@ test("replacement recovery discovery can ask the authoritative status handler to
   assert.equal(result[0].result.tools.length,7);assert.ok(result[0].result.tools.every((t:any)=>!["declare_done","sync_workspace"].includes(t.name)));
   const saved=JSON.parse(await readFile(join(f.root,"plugin-data/follow-up/state.json"),"utf8"));assert.equal(saved.workspaces[0].mainAgentId,"main-agent");
 });
+test("CLI call explains a tool list shows but this shell can't run, instead of Unknown tool (2026-11-29 audit)",async t=>{
+  const f=await fixture(t);const exec=promisify(execFile);
+  const fail=async(args:string[],env:Record<string,string|undefined>)=>{try{await exec(process.execPath,[resolve("server/mcp.mjs"),...args],{env:{...f.env,...env}});return "";}catch(e:any){return String(e.stderr);}};
+  const listed=JSON.parse((await exec(process.execPath,[resolve("server/mcp.mjs"),"list"],{env:f.env})).stdout).tools.map((t:any)=>t.name);
+  assert.ok(listed.includes("updates_status"),"list stays the full reference");
+  assert.match(await fail(["call","updates_status","{}"],{FOLLOW_UP_ROOT:""}),/updates_status is an action for a Paseo root agent: run it from the workspace's main agent \(this agent isn't the workspace's root agent/);
+  assert.match(await fail(["call","updates_status","{}"],{PASEO_AGENT_ID:""}),/\(no PASEO_AGENT_ID/);
+  assert.match(await fail(["call","updates_status","{}"],{FOLLOW_UP_ROOT:"1",FOLLOW_UP_RECOVERY:"1"}),/\(this is a recovery session\)/);
+  await writeFile(join(f.root,"plugin-data/follow-up/hooks-enabled.json"),JSON.stringify({expiresAt:Date.now()-1}));
+  assert.match(await fail(["call","updates_status","{}"],{FOLLOW_UP_ROOT:"1"}),/\(Follow-up isn't running/);
+  assert.match(await fail(["call","no_such_tool","{}"],{}),/^Unknown tool\. Run list for names/);
+  assert.equal(await readFile(f.calls,"utf8").catch(()=>""),"","nothing reached the worker");
+});
