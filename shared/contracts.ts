@@ -36,7 +36,7 @@ import { prWorkflowViewSchema, setPrWorkflowInputSchema } from "./pr-workflow";
 import { setUpdatesInputSchema, updatesViewSchema } from "./updates";
 import { releaseNotesViewSchema } from "./changelog";
 import { SCALE } from "./scale";
-import { imageSupportSchema, imageTargetSchema, imageUploadsSchema } from "./images";
+import { IMAGE_TYPES, imageSupportSchema, imageTargetSchema, imageUploadsSchema } from "./images";
 import { actionPlanSchema, actionResultSchema, browserCommandSchema, browserExchangeSchema, browserPrSchema, browserStatusSchema, prActionKind } from "./pr-actions";
 import { agentCommandSchema, COMMAND_SOURCES } from "./agent-commands";
 /** Each workspace's first live Compass note as one line (shared/compass.ts noteLines). */
@@ -305,6 +305,12 @@ export const overseerStatusRpc = defineRpc({ name: "follow.overseer-status", inp
 export const overseerStartRpc = defineRpc({ name: "follow.overseer-start", input: z.object({}), output: overseerStatusSchema });
 export const overseerAskRpc = defineRpc({ name: "follow.overseer-ask", input: z.strictObject({ text: z.string().trim().min(1).max(2000), images: imageUploadsSchema.optional() }), output: overseerStatusSchema });
 /** Whether a field's recipient takes pasted images (server/image-support.ts), asked once per target when the first image is added. */
+/**
+ * An image Paseo attached to a message, for its thumbnail in agent text (client/text-image.tsx): only a Paseo attachment
+ * path (shared/images.ts attachmentImagePath), read on the host and checked by its bytes (server/image-store.ts
+ * readAttachmentImage); every other source is refused.
+ */
+export const attachmentImageRpc = defineRpc({ name: "follow.attachment-image", input: z.strictObject({ src: z.string().min(1).max(4096) }), output: z.object({ mimeType: z.enum(IMAGE_TYPES), data: z.string() }) });
 export const imageSupportRpc = defineRpc({ name: "follow.image-support", input: z.strictObject({ target: imageTargetSchema }), output: imageSupportSchema });
 // Your questions and Catch up's More context (docs/needs-you.md#your-questions): ask an agent, list the questions, act
 // on one, and the asked agent's reply. The ask answers once it is recorded; the send goes through the message queue.

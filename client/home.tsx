@@ -1,4 +1,5 @@
 import { allQuestions } from "../shared/outside-run";
+import { useKept } from "./kept";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePagedList } from "./paged-list";
 import { browserKey } from "./keys";
@@ -69,7 +70,8 @@ import { PeekHost, TurnView, useTurn } from "./turn-view";
 import { useMarkTimelineOnScreen } from "./on-screen";
 import { WorkspaceView, useSessionFolds } from "./panel";
 import { RecentSteps } from "./agent-card";
-import { rowOpens } from "../shared/display";
+import { rowOpenSteps } from "../shared/display";
+import { runOpenSteps } from "./open-steps";
 import { displayValues } from "./display";
 import type { Workspace } from "../shared/model";
 import type { SearchKey } from "./search-key";
@@ -97,8 +99,10 @@ export type HomeDeps = {
   sources: HomeSources;
   /** Follow-up's settings, on a category when given (the setup flow's deep links). */
   openSettings(category?: string): void;
-  /** Docks the workspace's own panel in its explorer column. */
+  /** Opens the workspace view as a tab in the main area (`follow-up-view`). */
   openPanel(workspaceId: string): void;
+  /** Docks the workspace view in the side panel (the explorer column), beside a chat (invariant 135). */
+  dockSide?(workspaceId: string): void;
   openLog(): void;
   /** The Morning brief's Linear queue screen (`?view=queue`, client/brief-since.tsx). */
   openQueue?(): void;
@@ -115,6 +119,11 @@ export type HomeDeps = {
   /** New from anywhere's key, for Home's + New tooltip. */
   newKey?: NewKey;
 };
+
+/** Home's openers for a row's open steps (invariant 135). */
+function homeOpeners(navigation: NonNullable<PluginScreenProps["navigation"]>, deps: HomeDeps) {
+  return { agent: (agentId: string) => navigation.openAgent({ agentId }), workspace: (workspaceId: string) => navigation.openWorkspace({ workspaceId }), view: deps.openPanel, side: (workspaceId: string) => deps.dockSide?.(workspaceId) };
+}
 
 /**
  * Home (design §2–§6): every workstream on the left, the selected one on the right, answered in place.
@@ -160,7 +169,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const [filter, setFilter] = useState<HomeGroupId | null>(null);
   const [selected, setSelected] = useState<string | null>(() => params.item ?? (params.select ? `agent:${params.select}` : null));
   const openAgentRow = useMemo(() => navigation ? (row: InboxRow) => navigation.openAgent({ agentId: row.agentId }) : undefined, [navigation]);
-  // A created-workspace card in chat: open that workspace, then dock its Follow-up panel (the same steps as openFull).
+  // A created-workspace card in chat: open that workspace, then its Follow-up tab.
   const openWorkspaceRelay = useMemo(() => navigation ? (workspaceId: string) => {
     navigation.openWorkspace({ workspaceId });
     if (compact) deps.openPanel(workspaceId); else setTimeout(() => deps.openPanel(workspaceId), 900);
@@ -249,11 +258,10 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   }, [params.ask]);
   const briefLine = [pane.counts.needs ? `${pane.counts.needs} need you` : "Nothing needs you", pane.counts.sending ? `${pane.counts.sending} sending` : "", pane.away.count ? `${pane.away.count} done while away` : "", queue.heard ?? ""].filter(Boolean).join(" · ");
 
+  // The chat (Enter, Open on chat): its agent's chat with Follow-up docked in the side panel, never the tab beside it.
   const openFull = useCallback((s: Workstream) => {
     if (!navigation) return;
-    if (s.agentId) navigation.openAgent({ agentId: s.agentId }); else if (s.workspaceId) navigation.openWorkspace({ workspaceId: s.workspaceId });
-    // The explorer needs the workspace route first; then dock that workspace's panel beside the chat.
-    if (!compact && s.workspaceId) { const id = s.workspaceId; setTimeout(() => deps.openPanel(id), 900); }
+    runOpenSteps(rowOpenSteps(s, "chat", false, compact), homeOpeners(navigation, deps));
   }, [navigation, compact, deps]);
   // The row menu's Answer: select the row (phones: open its screen) with that question's card open.
   const [ask, setAsk] = useState<{ key: string; id: string; n: number } | null>(() => params.question && params.item ? { key: params.item, id: params.question, n: 1 } : null);
@@ -498,7 +506,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   const row = useInbox(inbox, () => s.agentId ? inbox.rows().find(r => r.agentId === s.agentId) ?? null : null);
   // The open row paints from the list form at once; its PR sheet and question sheet draw detail the list leaves out,
   // so they wait for the full workspace, read once (useWorkspace). Until it answers, the list form draws the rest.
-  const { workspace: full, failure } = useWorkspace(live, s.workspaceId ?? "");
+  const { workspace: full, failure, shown, partial } = useWorkspace(live, s.workspaceId ?? "");
   const listed = useSyncExternalStore(live.subscribe, () => s.workspaceId ? live.get(s.workspaceId) : undefined, () => undefined);
   const w: ListWorkspace | undefined = openRowCopy<ListWorkspace>(listed, full);
   const agent = useAgentLive(s.agentId);
@@ -508,14 +516,14 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   const control = useRpc(controlRpc);
   const brief = useQuery({ queryKey: ["follow-up", "home-brief", s.agentId, row?.seq ?? 0], queryFn: () => readBrief({ agentId: s.agentId! }), enabled: !!s.agentId && !!row?.brief });
   const browserRead = useRpc(browserStatusRpc);
-  const [sheet, setSheet] = useState<{ key: string; intent: "merge" | "reviewers" } | null>(null);
+  const [sheet, setSheet] = useKept<{ key: string; intent: "merge" | "reviewers" } | null>(`home:${s.key}:sheet`, null);
   const browser = useQuery({ queryKey: browserKey, queryFn: () => browserRead({}), enabled: !!sheet, staleTime: 0, refetchOnMount: "always" });
-  const [question, setQuestion] = useState<string | null>(() => ask?.id ?? null);
+  const [question, setQuestion] = useKept<string | null>(`home:${s.key}:question`, () => ask?.id ?? null);
   useEffect(() => { if (ask) setQuestion(ask.id); }, [ask?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   useDetailGate(failure, !!sheet, () => setSheet(null));
   useDetailGate(failure, !!question, () => setQuestion(null));
   useQuestionOpener(w?.id, setQuestion);
-  const [laterOpen, setLaterOpen] = useState(false);
+  const [laterOpen, setLaterOpen] = useKept(`home:${s.key}:later`, false);
   const [busy, setBusy] = useState<string | null>(null);
   const b = liveBrief(brief.data?.brief);
   const asks = w ? needsYou(w) : [];
@@ -524,7 +532,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   const echoed = !!s.line && asks.some(i => sameText(i.title, s.line) || ("detail" in i && sameText(i.detail, s.line)));
   // Phones: one primary per screen. An actionable Needs-you item (Answer, Merge…) outranks Sign off.
   const itemFirst = compact && asks.length > 0;
-  const [laterSheet, setLaterSheet] = useState(false);
+  const [laterSheet, setLaterSheet] = useKept(`home:${s.key}:later-sheet`, false);
   // A snoozed row keeps its moves: Sign off is a normal end for something put off, and Later changes the time.
   const flagged = !!row?.needs;
   // one-done-button: while an action card waits here, Done tells the agent and Sign off doesn't, so Sign off yields:
@@ -657,12 +665,15 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   const folds = useSessionFolds(s.workspaceId ?? "");
   // Open: the workspace view's tab or the agent's chat, as Display open_workspace_on says (Enter still opens the chat,
   // invariant 57).
-  const opensView = s.workspaceId ? rowOpens(s, displayValues()?.open_workspace_on, false) === "view" : false;
-  const open = () => { if (opensView && s.workspaceId) { navigation?.openWorkspace({ workspaceId: s.workspaceId }); deps.openPanel(s.workspaceId); } else openFull(s); };
+  const openPlan = rowOpenSteps(s, displayValues()?.open_workspace_on, false, compact);
+  const opensView = openPlan.some(step => step.kind === "view");
+  const open = () => { if (navigation) runOpenSteps(openPlan, homeOpeners(navigation, deps)); };
   // A workspace row is the workspace view (invariant 135), with Home's own moves in its head and, on a phone, its dock.
-  if (s.workspaceId && full) {
+  // It draws at once from the list copy and fills detail in place when the read lands (the-view-draws-before-its-read).
+  const viewed = full ?? shown;
+  if (s.workspaceId && viewed) {
     const view = <WorkspaceView theme={theme} layout={{ compact, platform: Platform.OS === "web" ? "web" : Platform.OS === "ios" ? "ios" : "android" }} host={NO_HOST} navigation={navigation}
-      workspace={full} place="home" folds={folds} resize={null} openSettings={deps.openSettings} openOverview={deps.openHome} sources={deps.sources} inbox={inbox}
+      workspace={viewed} partial={!full && partial} place="home" folds={folds} resize={null} openSettings={deps.openSettings} openOverview={deps.openHome} sources={deps.sources} inbox={inbox}
       ask={inBlock && b ? { brief: b, card: <BriefCard {...({ embedded: true, bare: true, item: { data: b }, theme, layout: { compact }, agentId: s.agentId, deps: deps.briefDeps } as unknown as Parameters<typeof BriefCard>[0])} /> } : null}
       onSent={() => inbox.refresh()}
       head={{

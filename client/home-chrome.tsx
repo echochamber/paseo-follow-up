@@ -1,4 +1,5 @@
 import { FloatingSurface } from "./floating-surface";
+import { useKept } from "./kept";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Platform, View, type TextInput } from "react-native";
 import { AttachImageButton, ImageField, useImageAttachments, type ImageAttachments } from "./image-attach";
@@ -62,7 +63,7 @@ export type Omnibox = {
  * The Overseer's "Ask the Overseer: <query>" row comes last while the Overseer is on; `extraProviders` go between.
  */
 export function useOmnibox(model: HomeModel, sources: HomeSources, extraProviders: readonly OmniboxProvider[] = []): Omnibox {
-  const [query, setQueryState] = useState("");
+  const [query, setQueryState] = useKept("home:search", "");
   const [physical, setPhysical] = useState<string | null>(null);
   // null: the default row. -1: none, so Enter does nothing.
   const [active, setActive] = useState<number | null>(null);
@@ -237,7 +238,7 @@ export function SearchField({ theme, omnibox, dense, onEnter, anywhereKey }: { t
 export type ListFilter = { setPhysical?: (q: string | null) => void; layoutHint?: string | null; query: string; setQuery: (q: string) => void; model: HomeModel; hits: ReturnType<typeof filterHome>["hits"]; inputRef: { current: TextInput | null } };
 export function useListFilter(model: HomeModel, sources: HomeSources): ListFilter {
   const [physical, setPhysical] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKept("sidebar:filter", "");
   const inputRef = useRef<TextInput | null>(null);
   const live = useSyncExternalStore(sources.live.subscribe, sources.live.version, sources.live.version);
   const paseo = useSyncExternalStore(sources.paseo.subscribe, sources.paseo.version, sources.paseo.version);
