@@ -162,7 +162,7 @@ try {
     w = await refresh();
     await page.setViewportSize({ width: 1440, height: 1000 }); await open();
     await page.getByRole('button', { name: new RegExp('^Pull request 21: ') }).first().click();
-    await page.getByText('Merge opens when it clears: behind its base branch (update the branch).').first().waitFor();
+    await page.getByText('Merge opens when it clears: an out-of-date branch (update it from its base).').first().waitFor();
     await page.getByRole('dialog').getByText('Auto-merge', { exact: true }).first().waitFor();
     await capture('pr-sheet-waiting', false);
     await page.keyboard.press('Escape');
