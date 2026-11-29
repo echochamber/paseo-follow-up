@@ -108,6 +108,8 @@ export interface Daemon {
   updateAgent(id: string, updates: { labels: Record<string, string> }): Promise<void>;
   clearAgentAttention?(agentId: string | string[]): Promise<void>;
   createAgent(options: RecoveryAgentOptions): Promise<Agent>;
+  /** Loads an unloaded agent to answer: call only for a loaded one (server/agent-commands.ts). */
+  listCommands?(options: { agentId: string }): Promise<{ commands?: unknown; error?: string | null }>;
 }
 type Module = { DaemonClient: new (input: Record<string, unknown>) => Daemon };
 const clients = new Set<Daemon>();
@@ -339,6 +341,7 @@ export class PaseoGateway implements Gateway {
   async outsideRun(w: Workspace): Promise<OutsideRun | null | undefined> {
     const reader = this.outsideRuns;
     if (!reader?.enabled || reader.unknownFormat) return undefined;
+    await reader.refreshOwner();
     const run = await reader.read(w, this.workspaceCwds.get(w.id) ?? []);
     return reader.unknownFormat ? undefined : run;
   }

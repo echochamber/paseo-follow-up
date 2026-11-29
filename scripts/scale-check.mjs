@@ -176,6 +176,14 @@ try {
   }
   // --realistic: half the workspaces carry a Progress run (scripts/scale-progress.mjs), read inside the same budgets.
   const progressRuns = REALISTIC ? await seedProgressRuns(env.HOME, created.map((_, i) => join(root, "projects", `w${i}`))) : 0;
+  // Follow-up shows a run only while its owner is installed (docs/progress.md, "Progress uninstalled"): a stub plugin with
+  // Progress's id stands in for it, enabled, so the run is read and Follow-up's pill leaves its asks to the owner's.
+  if (progressRuns) {
+    const owner = join(root, "progress-stub"); await mkdir(owner, { recursive: true });
+    await writeFile(join(owner, "paseo-plugin.json"), JSON.stringify({ id: "progress", requirements: { paseo: ">=0.11.0" } }));
+    await writeFile(join(owner, "index.server.ts"), "export default function contribute() { return () => {}; }\n");
+    await cli("plugin", "install", owner);
+  }
   const stateBytesBefore = (await readFile(join(home, "plugin-data/follow-up/state.json"))).length;
   const before = loaded(await agents());
   await cli("plugin", "install", plugin);

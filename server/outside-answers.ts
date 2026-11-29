@@ -73,11 +73,6 @@ export function recordOutsideAnswer(w: Workspace, run: OutsideRun | null | undef
   return { id: outsideItemId(w.id, questionId, messageId), kind: "answer", key: w.id, ref: { workspaceId: w.id, questionId, askedAt: q.askedAt }, messageId, text, priority: "now", state: "queued", ...(action === "resend" ? { nextAt: at } : {}) };
 }
 
-/** The text Copy and Put in chat give for an outside ask: the owner's own message, so a pasted answer closes it there too. */
-export function outsideCopyText(q: OutsideQuestion, choice: string, words?: string): string | null {
-  return progressAnswerText({ id: q.outside.ownId, options: q.options }, { choice, words });
-}
-
 /**
  * Where an outside answer goes, decided right before it goes (Channel.resolve). `fresh` is the run read now (null:
  * none; undefined: the reader is off, so the developer's Send still goes).

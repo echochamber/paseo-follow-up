@@ -1,0 +1,2 @@
+- A waiting task's line no longer repeats what it waits for when its title already says it.
+- "Needs you" stays on one line in the messages strip, and Merge's blockers read as a plain list ("A missing approval, failed required checks").

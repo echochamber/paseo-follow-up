@@ -1,0 +1,2 @@
+- The sidebar view shows a small row of status counts under the filter bar, like "12 Needs you" and "4 Working". Tap one to show only that status, tap it again to show everything.
+- Home's status counts now match the list when a Project or Labels filter is on.
