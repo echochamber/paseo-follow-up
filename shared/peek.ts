@@ -27,6 +27,16 @@ export function timelineOnScreen(agentId: string | null | undefined, on: OnScree
   return !!agentId && (on.marked.has(agentId) || on.chatBeside === agentId);
 }
 
+/**
+ * What a press on a peeking line does (`a-phone-tap-on-an-agent-line-opens-its-peek`). On a phone, usePeekLine hands
+ * the line a tap that opens the peek's sheet; it wins over the line's own press (the agent card's select, a row's open),
+ * wherever the line is. Desktop gets no tap (its peek opens on hover and focus), so the line keeps its own press and
+ * select still works by click and keys. Every line that spreads its peek handlers builds its onPress here.
+ */
+export function linePress<F extends (...args: never[]) => unknown>(peekTap: (() => void) | undefined, own: F): F | (() => void) {
+  return peekTap ?? own;
+}
+
 export type PeekState = {
   open: string | null;
   /** The line waiting for its rest before it opens (or takes over). */

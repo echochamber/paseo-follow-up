@@ -5771,14 +5771,21 @@ async function peekShots({ shoot }) {
       if (!await sideView(page).isVisible() && await toggle.isVisible()) await toggle.click();
       const onPanel = await sideView(page).waitFor({ timeout: 30_000 }).then(() => true, () => false);
       const target = onPanel ? sideLine(page, "Capping the retry gap") : line(page, "Capping the retry gap");
-      await target.waitFor({ timeout: 60_000 }); await target.click();
-      // Only the sheet's Open chat counts: the chat header has a button of the same name.
-      const sheetOpen = page.locator('[role="dialog"]').filter({ visible: true }).getByRole("button", { name: "Open chat" });
-      // Fails while the agent card's row select wins over the phone peek tap (client/now-lines.tsx AgentLine:
-      // onPress={select ?? tap ?? ...}, and the agent card always passes onSelect): a real bug, kept visible here.
-      await sheetOpen.first().waitFor({ timeout: 30_000 }).catch(e => { throw new Error(`tapping the side panel's agent line opened no peek sheet (onPress: the card's select wins over the peek tap?): ${e.message}`); });
+      await target.waitFor({ timeout: 60_000 });
+      // Only the sheet's Open chat counts: the chat header has a button of the same name, and Paseo's phone sheet carries
+      // no role="dialog" to scope by (2026-11-29: the sheet opened and a dialog-scoped wait still timed out). So the tap
+      // must add an Open chat that wasn't on screen before it.
+      const openChats = page.getByRole("button", { name: "Open chat" }).filter({ visible: true });
+      const before = await openChats.count();
+      await target.click();
+      // Fails while the agent card's row select wins over the phone peek tap (`linePress`, invariant 183).
+      const deadline = Date.now() + 30_000;
+      while (await openChats.count() <= before) {
+        if (Date.now() > deadline) throw new Error(`tapping the side panel's agent line opened no peek sheet (no new Open chat; ${before} before the tap)`);
+        await page.waitForTimeout(250);
+      }
       await page.waitForTimeout(1200);
-      if (await sheetOpen.count() !== 1) throw new Error("the phone sheet shows Open chat more than once");
+      if (await openChats.count() !== before + 1) throw new Error("the phone sheet shows Open chat more than once");
     });
   }
   // Invariant 151 (an-open-peek-closes-when-the-pointer-is-away): open, then the pointer up to the Home title: closed within
