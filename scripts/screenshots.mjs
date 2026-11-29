@@ -1934,7 +1934,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         pinned = true;
       }
       // Paseo's own resize handle, dragged past either end: it clamps to its min or max.
-      const handle = page.getByTestId("sidebar-resize-handle").first();
+      const handle = page.getByTestId("left-sidebar-resize-handle").first();
       const h = await handle.boundingBox();
       if (!h) throw new Error("no sidebar resize handle");
       await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
