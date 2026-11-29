@@ -7623,7 +7623,7 @@ async function galleryShots({ shoot, call, home, billing }) {
       await dialog.getByRole("button", { name: /^OPS-12 Rotate/ }).filter({ visible: true }).first().click();
       if (width < 768) await dialog.getByRole("button", { name: "Back to the list" }).filter({ visible: true }).first().click();
       await dialog.getByRole("button", { name: "Start in web" }).filter({ visible: true }).first().waitFor();
-      if (picked) { await dialog.getByRole("button", { name: "Start in web" }).filter({ visible: true }).first().click(); await dialog.getByText(/web from /).or(dialog.getByText("From", { exact: true })).filter({ visible: true }).first().waitFor(); }
+      if (picked) { await dialog.getByRole("button", { name: "Start in web" }).filter({ visible: true }).first().click(); await dialog.getByText(/^OPS-12 · web/).or(dialog.getByText("Workspace", { exact: true })).filter({ visible: true }).first().waitFor(); }
       await page.waitForTimeout(600);
       // Picked, the bar is live (web isn't a Git repository, so its folder is the default, never a worktree it refuses);
       // unpicked keeps the disabled look covered.
