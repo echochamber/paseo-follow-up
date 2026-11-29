@@ -49,7 +49,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["chat-section", "own-sort", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions"];
+const REVIEW_SHOTS = ["chat-section", "own-sort", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "overseer-pane", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -819,6 +819,7 @@ async function seed({ call, home }) {
   const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || only.includes("keyboard-room") || only.includes("more-context") || only.includes("dismiss") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : [])];
   // Keyboard shots need the answer workspace and the Home fixtures, without unrelated held repair turns.
   if (only.includes("keyboard-room")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
+  if (only.includes("overseer-pane")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key)));
   // Geometry checks need one question, one repair and one permission row, not the full README inventory.
   // optimistic-answers needs one lone question and one chat card; the clock only moves forward (pn-one sits before the last needs-you states).
   if (only.includes("optimistic-answers")) specs.splice(0, specs.length, ...specs.filter(w => !NEEDS_YOU_STATES.includes(w) && !PICK_NOTES.includes(w) || ["ny-lone", "pn-one"].includes(w.key)));
@@ -2508,6 +2509,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("own-answer")) await ownAnswerShots({ shoot });
   if (only.includes("optimistic-answers")) await optimisticAnswerShots({ shoot });
   if (only.includes("keyboard-room")) await keyboardRoomShots({ shoot, call, home });
+  if (only.includes("overseer-pane")) await overseerPaneShots({ shoot, call, home });
   if (only.includes("search-wrap")) await searchWrapShots({ shoot, out });
   if (only.includes("strip-wrap")) await stripWrapShots({ shoot, out });
   if (only.includes("more-context")) await moreContextShots({ shoot, call });
@@ -6487,6 +6489,68 @@ async function keyboardRoomShots({ shoot, call, home }) {
   }
 }
 
+/**
+ * The Overseer's pane on Home (`--only overseer-pane`, invariant 1): Recent steps' read, never a Load button. Empty (just
+ * started), running (a turn held at a fixture gate), loaded (its answer, live) and unloaded (after a daemon restart, its
+ * saved transcript on disk), desktop and 390×844, light and dark. Fails if any state offers to load the conversation,
+ * or if the unloaded pane isn't drawn from the saved transcript. Fictional names only.
+ */
+async function overseerPaneShots({ shoot, call, home }) {
+  const visible = l => l.filter({ visible: true }).first();
+  const ask = "What's blocked on review?";
+  const answer = "Two workspaces wait on review. Billing retries needs a fix first; Onboarding email has a merge conflict.";
+  const started = await call("follow.overseer-start", {});
+  const id = started.agentId;
+  const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8").catch(() => "{}"));
+  scripts[`agent:${id}`] = [bash("gh pr list --search review-requested:@me", "#41 Billing retries\n#44 Onboarding email"), { gate: "overseer-pane" }, { item: { type: "assistant_message", text: answer } }];
+  await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
+  const open = (wait, size) => async page => {
+    await openHome(page); if (size) await page.setViewportSize(size);
+    await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
+    await visible(wait(page)).waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(800);
+    if (await page.getByText(/Load (recent steps|the conversation)/i).count()) throw new Error("the Overseer pane offers to load its conversation");
+    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error("the Overseer pane scrolls sideways");
+  };
+  const all = async (state, wait) => {
+    for (const theme of ["light", "dark"]) {
+      await shoot(`overseer-pane-${state}-${theme}`, DESKTOP, theme, open(wait));
+      await shoot(`overseer-pane-${state}-phone-${theme}`, PHONE, theme, open(wait, PHONE));
+    }
+  };
+  await all("empty", page => page.getByText(/^Nothing yet\. Ask it what needs you/));
+  await call("follow.overseer-ask", { text: ask });
+  for (let i = 0; !(await fs.stat(join(home, "fixture-gated-overseer-pane")).then(() => true, () => false)); i++) { if (i > 240) throw new Error("the Overseer's turn never reached its gate"); await new Promise(r => setTimeout(r, 250)); }
+  await all("running", page => page.getByText("gh pr list --search review-requested:@me"));
+  await fs.writeFile(join(home, "fixture-gate-overseer-pane"), "");
+  await all("loaded", page => page.getByText(answer));
+  // Unloaded: a daemon restart leaves the Overseer closed (not loaded). Its record points at a Claude transcript on disk,
+  // which is what an unloaded Claude Overseer reads (server/transcript.ts); the pane must draw it, never load the agent.
+  daemon.kill("SIGTERM");
+  for (let i = 0; i < 100 && daemon.exitCode === null; i++) await new Promise(r => setTimeout(r, 100));
+  if (daemon.exitCode === null) daemon.kill("SIGKILL");
+  const agents = join(home, "agents");
+  let record = null;
+  for (const d of await fs.readdir(agents)) { const f = join(agents, d, `${id}.json`); if (await fs.stat(f).then(() => true, () => false)) record = f; }
+  if (!record) throw new Error("no record for the Overseer");
+  const raw = JSON.parse(await fs.readFile(record, "utf8"));
+  const sessionId = "overseer-pane-saved";
+  await fs.writeFile(record, JSON.stringify({ ...raw, provider: "claude", persistence: { ...(raw.persistence ?? {}), sessionId, nativeHandle: sessionId } }));
+  const dir = join(home, ".claude", "projects", "overseer-pane");
+  await fs.mkdir(dir, { recursive: true });
+  const at = new Date(BASE + VIEW - 2 * 3600_000).toISOString();
+  const lines = [
+    { type: "user", timestamp: at, message: { role: "user", content: "Which PRs are waiting on me?" } },
+    { type: "assistant", timestamp: at, message: { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "gh pr list --search review-requested:@me" } }] } },
+    { type: "user", timestamp: at, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "#41 Billing retries\n#44 Onboarding email" }] } },
+    { type: "assistant", timestamp: at, message: { role: "assistant", content: [{ type: "text", text: "Two: Billing retries (#41) and Onboarding email (#44). Billing retries is smaller; review it first." }] } },
+  ];
+  await fs.writeFile(join(dir, `${sessionId}.jsonl`), lines.map(l => JSON.stringify(l)).join("\n") + "\n");
+  await respawnDaemon();
+  for (let i = 0; ; i++) { try { await call("follow.inbox-list", {}); break; } catch { if (i > 240) throw new Error("the worker did not come back"); await new Promise(r => setTimeout(r, 250)); } }
+  await all("unloaded", page => page.getByText(/^Saved transcript/));
+}
+
 function pick(key) { const w = [...NEEDS_YOU_STATES, ...PICK_NOTES, ...MERGE_CLICK_STATES].find(x => x.key === key); return { title: w.title, prompt: w.prompt }; }
 
 /**
@@ -6976,7 +7040,7 @@ try {
   // sending only: a fake cgroup at 10% of memory.high from the start (the governor finds its cgroup once), raised later.
   if (only.includes("sending") || only.includes("pr-stats-settings")) { process.env.FOLLOW_SHOTS_CGROUP = join(root, "cgroup.json"); await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 100 })); }
 
-  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...(variant && !variant.gh ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
+  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...(variant && !variant.gh ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
   // No gh at all: harnessEnv stubs it with an exit-127 script, and a stranger's host has none.
   if (variant && !variant.gh) await fs.rm(join(root, ".harness-stubs", "gh"), { force: true });
   // A plugin install builds the plugin, which takes minutes on a busy machine; everything else answers in seconds.
