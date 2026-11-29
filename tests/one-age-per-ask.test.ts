@@ -54,3 +54,9 @@ test("narrow cards move the age under the title", async () => {
   assert.match(src, /const narrow = compact \|\| \(width > 0 && width < NARROW_ASK_PX\)/);
   assert.match(src, /\{!narrow && <Text style=\{\[t\.meta/);
 });
+
+test("Catch up's meta line reads a question card's own age", async () => {
+  const src = await readFile(join(import.meta.dirname, "..", "client", "catch-up.tsx"), "utf8");
+  assert.match(src, /const cardAt = q\?\.askedAt \?\? s\.at;/);
+  assert.match(src, /\[cardAt \? agoText\(age\(cardAt, Date\.now\(\)\)\)/);
+});
