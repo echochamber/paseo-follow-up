@@ -341,7 +341,9 @@ const ChipRail = memo(function ChipRail({ s, c, dim = false }: { s: Workstream; 
   chipRails++;
   const chips = railChips(s);
   if (chips.length === 0) return null;
-  return <View testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 1000, minWidth: 0, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
+  // the-rail-starts-at-its-first-chip: its basis is its first chip, not every chip side by side; spare room goes to the
+  // line first. With an auto basis a chip that wrapped out of a narrow rail still held its width, blank beside a cut line.
+  return <View testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 1000, flexBasis: railKeeps(s), minWidth: 0, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
     {chips.map(ch => ch.kind === "badge" ? <BadgeView key={ch.badge.text} b={ch.badge} c={c} /> : <PrChipView key="pr" s={s} c={c} />)}
   </View>;
   // Show › Pull request off hands the rail a copy without the PR and the same sig, so the PR's presence counts too.
