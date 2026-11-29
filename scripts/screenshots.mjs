@@ -5462,10 +5462,21 @@ async function cardsShots({ shoot, call, seeded }) {
     const atEnd = !sc || sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2;
     return (top >= -1 && top < innerHeight / 2) || (atEnd && top >= -1 && top < innerHeight - 120);
   });
+  // The view's columns re-place cards as their heights are measured (media, the Chat card's turn), so wait until every
+  // card has stood still for a second (four looks 250 ms apart, at most 15 s) before framing one.
+  const settled = async page => {
+    let last = ""; let still = 0;
+    for (let i = 0; i < 60 && still < 4; i++) {
+      const now = await page.evaluate(() => [...document.querySelectorAll("[data-shown-card]")].map(e => { const r = e.getBoundingClientRect(); return `${e.dataset.shownCard}:${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.height)}`; }).join("|"));
+      still = now === last ? still + 1 : 0; last = now;
+      await page.waitForTimeout(250);
+    }
+  };
   // Scrolls the card to the top and checks it stays framed across two looks (a card that settles late, the Chat
   // card's turn loading, can pull the view after one scrollIntoView and the shot would frame the wrong cards).
   const toCard = async (page, id) => {
     await card(page, id).waitFor({ timeout: 60_000 });
+    await settled(page);
     for (let i = 0; i < 8; i++) {
       await card(page, id).evaluate(el => el.scrollIntoView({ block: "start" }));
       await page.waitForTimeout(500);
