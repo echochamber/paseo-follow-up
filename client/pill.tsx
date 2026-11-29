@@ -173,14 +173,27 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps }) {
   const items = w ? withoutBriefQuestions(needsYou(w, now), row) : [];
   const done = (work: () => void) => { props.close(); work(); };
   const headline = state && state.mode !== "undo" ? state.headline : null;
-  // Phones: one primary per sheet. While the workspace has something to act on, that's the primary and Sign off steps back.
-  const itemFirst = touch && !!w && (asking || items.length > 0);
+  // an-ask-outranks-a-pr-flag: while the workspace has something to act on, the popover leads with it and Sign off
+  // steps back to secondary (one primary per popover, on every device).
+  const askFirst = flagged && !!w && (asking || items.length > 0);
+  const count = todoLine({ flagged, todo: state?.mode === "flag" ? state.todo : 0, section: !!w && (asking || items.length > 0), askFirst });
   const tone = headline ? headlineColor(HEADLINE_TONE[headline.key], c) : c.foregroundMuted;
   // say-it-once: a to-do that only repeats the headline keeps its controls, not its title.
   const echoed = flagged ? echoedItems(items, headline, row) : new Set<string>();
-  // The count is said once: the section header when the items show, else the meta line (todoLine).
-  const count = todoLine({ flagged, todo: state?.mode === "flag" ? state.todo : 0, section: !!w && (asking || items.length > 0) });
+  // The count is said once (todoLine): the header's meta when the ask leads, else the section header when items show.
   const countText = todoLabel(items.length ? items : withoutBriefQuestions(target.items, row));
+
+  // 3. The workspace's own items, only when there are some: above Sign off while they are the ask (askFirst), else below it.
+  const workspaceSection = w && (asking || items.length > 0) && <View style={{ gap: 8, paddingTop: flagged && !askFirst ? 12 : 0, borderTopWidth: flagged && !askFirst ? 1 : 0, borderTopColor: c.border }}>
+    {count.section && <Text style={touch ? t.section : [t.small, { fontWeight: "600" }]}>In this workspace · {todoLabel(items)}</Text>}
+    {asking
+      ? <QuestionStepper workspace={w} theme={props.theme} compact={touch} bodyMaxHeight={touch ? undefined : 200} onDetails={setQuestion} onAnswered={() => deps.live.refresh()} />
+      : <NeedsYouList workspace={w} theme={props.theme} compact={touch} flush untitled={echoed}
+        actions={{ after: () => deps.live.refresh(), openPr: (key, intent) => setSheet({ key, intent }), openQuestion: setQuestion }} />}
+    {asking && items.some(i => i.kind !== "question" && !echoed.has(i.key)) && <Text numberOfLines={2} style={t.small}>Also: {items.filter(i => i.kind !== "question" && !echoed.has(i.key)).map(i => i.title).join(" · ")}</Text>}
+    {full && <PrSheet workspace={full} prKey={sheet?.key ?? null} intent={sheet?.intent ?? null} theme={props.theme} compact={touch} browserReady={browser.data?.ready ?? false} onClose={() => { setSheet(null); deps.live.refresh(); }} />}
+    {full && <QuestionSheet workspace={full} questionId={question} theme={props.theme} compact={touch} onClose={() => { setQuestion(null); deps.live.refresh(); }} />}
+  </View>;
 
   // The 6 s after a sign-off (or Done's toast window): the pill stays a popover, and Undo is its one action.
   const doneWindow = state?.mode === "undo" && state.label === "Done";
@@ -202,10 +215,10 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps }) {
         <Icon name={HEADLINE_ICON[headline.key]} size={14} color={tone} />
         {/* Phones: the host's sheet title already says "Follow-up · <label>", so the meta line doesn't repeat it. */}
         {touch
-          ? <Text style={t.small}>{main ? "Main agent" : "This agent"}{count.meta ? ` · ${countText} in this workspace` : ""}</Text>
+          ? <Text style={t.small}>{main ? "Main agent" : "This agent"}{count.meta && countText ? ` · ${countText} in this workspace` : ""}</Text>
           : <>
             <Text style={{ color: tone, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{headline.label}</Text>
-            {count.meta && <Text style={t.small}>· {countText} in this workspace</Text>}
+            {count.meta && !!countText && <Text style={t.small}>· {countText} in this workspace</Text>}
           </>}
       </View>
       {/* say-it-once: a question headline that isn't the brief's own decision (those leave the stepper) is the stepper's
@@ -213,10 +226,12 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps }) {
       {!(asking && headline.key === "question" && !asked.size) && <Text numberOfLines={touch ? 3 : 2} style={touch ? t.ask : { color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{headline.line}</Text>}
     </View> : <Text style={t.meta}>Nothing needs you here right now.</Text>}
 
+    {askFirst && workspaceSection}
+
     {/* 2. Sign off, with "& next" beside it, then Later. Only for a flagged agent. */}
-    {flagged && <View style={{ gap: 10 }}>
+    {flagged && <View style={{ gap: 10, ...(askFirst ? { paddingTop: 12, borderTopWidth: 1, borderTopColor: c.border } : {}) }}>
       <View style={{ flexDirection: "row", gap: 8 }}>
-        <Button theme={props.theme} compact={touch} grow={touch} kind={itemFirst ? "secondary" : "primary"} icon="Check" title="Sign off" accessibilityHint="Clears this agent from Needs you"
+        <Button theme={props.theme} compact={touch} grow={touch} kind={askFirst ? "secondary" : "primary"} icon="Check" title="Sign off" accessibilityHint="Clears this agent from Needs you"
           onPress={() => done(() => void deps.inbox.signOff([agentId]))} />
         <Button theme={props.theme} compact={touch} grow={touch} icon="ArrowRight" title="Sign off & next"
           onPress={() => done(() => { void deps.inbox.signOff([agentId]); deps.openNext(agentId); })} />
@@ -228,17 +243,7 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps }) {
       </View>
     </View>}
 
-    {/* 3. The workspace's own items, only when there are some. */}
-    {w && (asking || items.length > 0) && <View style={{ gap: 8, paddingTop: flagged ? 12 : 0, borderTopWidth: flagged ? 1 : 0, borderTopColor: c.border }}>
-      {count.section && <Text style={touch ? t.section : [t.small, { fontWeight: "600" }]}>In this workspace · {todoLabel(items)}</Text>}
-      {asking
-        ? <QuestionStepper workspace={w} theme={props.theme} compact={touch} bodyMaxHeight={touch ? undefined : 200} onDetails={setQuestion} onAnswered={() => deps.live.refresh()} />
-        : <NeedsYouList workspace={w} theme={props.theme} compact={touch} flush untitled={echoed}
-          actions={{ after: () => deps.live.refresh(), openPr: (key, intent) => setSheet({ key, intent }), openQuestion: setQuestion }} />}
-      {asking && items.some(i => i.kind !== "question" && !echoed.has(i.key)) && <Text numberOfLines={2} style={t.small}>Also: {items.filter(i => i.kind !== "question" && !echoed.has(i.key)).map(i => i.title).join(" · ")}</Text>}
-      {full && <PrSheet workspace={full} prKey={sheet?.key ?? null} intent={sheet?.intent ?? null} theme={props.theme} compact={touch} browserReady={browser.data?.ready ?? false} onClose={() => { setSheet(null); deps.live.refresh(); }} />}
-      {full && <QuestionSheet workspace={full} questionId={question} theme={props.theme} compact={touch} onClose={() => { setQuestion(null); deps.live.refresh(); }} />}
-    </View>}
+    {!askFirst && workspaceSection}
     {main && !w && query.error && <Text style={t.meta}>Couldn't read Follow-up: {errorText(query.error)}</Text>}
 
     {/* 4. Quiet footer. */}

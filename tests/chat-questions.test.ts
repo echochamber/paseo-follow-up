@@ -199,7 +199,7 @@ test("main agents and contributors list note_question; untracked and recovery ag
   assert.match(noteQuestionNext("ctx-1a2b3c4d"), /call context_reply \{requestId: "ctx-1a2b3c4d", text\} with just the answer/);
 });
 
-test("the panel's Recent steps read a Follow-up tool as its chat row does, never the raw tool name", () => {
+test("the panel's Chat section reads a Follow-up tool as its chat row does, never the raw tool name", () => {
   const step = stepOf({ type: "tool_call", name: "mcp__paseo__follow_note_question", status: "completed", detail: { type: "unknown", input: { question: ASKED } } } as never);
   assert.equal(step.verb, "Added to Your questions");
   assert.equal(step.icon, "MessageSquareReply", "Your questions' own icon, not the agent's question to you");

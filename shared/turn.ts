@@ -5,7 +5,7 @@ import { followToolName, toolRow, FOLLOW_TOOL_ICON } from "./chat";
 import { toolResult } from "./tool-result";
 
 /**
- * The agent's current turn as its chat draws it, condensed (the peek, and later the workspace view's Recent steps).
+ * The agent's current turn as its chat draws it, condensed (the peek, and later the workspace view's Chat section).
  * One pure fold, `foldTurn`, over timeline items (a loaded agent's live timeline) or transcript items (an unloaded
  * agent's file on disk, server/transcript.ts `transcriptTurn`), so both read the same rows.
  *
@@ -24,6 +24,14 @@ export const TURN_ROWS = 10;
 export const TURN_STEPS = 12;
 export const REPLY_CHARS = 1200;
 export const MESSAGE_CHARS = 400;
+/**
+ * The Chat section (`full`): every message readable in full, so its text keeps up to these caps (a pasted log longer than
+ * this ends in "…"). The rows aren't bounded there; it scrolls instead, and reads back at most MAX_TURNS turns.
+ */
+export const FULL_REPLY_CHARS = 12_000;
+export const FULL_MESSAGE_CHARS = 8_000;
+/** The most turns the Chat section reads back (follow.agent-turn's `turns` repeats it; tests/turn-fold-full.test.ts ties them). */
+export const MAX_TURNS = 8;
 
 /** One timeline-like item (Paseo's `AgentTimelineItem`, loosely: every field optional, unknown shapes skipped). */
 export type TurnItem = {
@@ -42,7 +50,10 @@ export type TurnRow =
   | { kind: "tasks"; done: number; total: number; active: string | null }
   | { kind: "notice"; text: string; live: boolean }
   | { kind: "error"; text: string };
-export type Turn = { rows: TurnRow[]; empty: boolean };
+/** `older`: the items hold a turn before the first one drawn (the Chat section offers to read it). */
+export type Turn = { rows: TurnRow[]; empty: boolean; older?: boolean };
+/** How a fold reads: the last `turns` turns (1, the current one, by default); `full` keeps long text and every row. */
+export type FoldOptions = { turns?: number; full?: boolean };
 
 const firstLine = (s: string) => s.split("\n").find(l => l.trim())?.trim() ?? "";
 const str = (v: unknown) => typeof v === "string" && v.trim() ? v : undefined;
@@ -137,10 +148,17 @@ const capStart = (s: string, max: number) => s.length > max ? `${s.slice(0, max)
  * The current turn: from the last message that started one (the developer's, or anyone's) to now, as the chat's rows.
  * `live`: the agent is mid-turn, so the last run is live while its last step runs (or the agent is still adding to it).
  */
-export function foldTurn(all: readonly TurnItem[], live: boolean): Turn {
+export function foldTurn(all: readonly TurnItem[], live: boolean, opts: FoldOptions = {}): Turn {
   const items = workItems(all as TurnItem[]);
-  let start = -1;
-  for (let i = items.length - 1; i >= 0; i--) if (items[i]!.type === "user_message" && items[i]!.text && userStep(items[i]!.text!)) { start = i; break; }
+  const want = Math.max(1, Math.min(MAX_TURNS, Math.floor(opts.turns ?? 1)));
+  const full = !!opts.full;
+  const replyChars = full ? FULL_REPLY_CHARS : REPLY_CHARS, messageChars = full ? FULL_MESSAGE_CHARS : MESSAGE_CHARS;
+  let start = -1, found = 0, older = false;
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (!(items[i]!.type === "user_message" && items[i]!.text && userStep(items[i]!.text!))) continue;
+    if (found === want) { older = true; break; }
+    start = i; found++;
+  }
   const turn = start >= 0 ? items.slice(start) : items;
   const rows: TurnRow[] = [];
   type Run = { steps: TurnStep[]; counts: RunCounts; files: { read: Set<string>; edited: Set<string> }; key: string };
@@ -171,14 +189,14 @@ export function foldTurn(all: readonly TurnItem[], live: boolean): Turn {
     if (it.type === "user_message" && it.text) {
       reply = null;
       const s = userStep(it.text);
-      if (s?.kind === "you") rows.push({ kind: "you", text: capStart(s.text.trim(), MESSAGE_CHARS) });
-      else if (s?.kind === "message") rows.push({ kind: "message", from: s.from, text: capStart(s.text.trim(), MESSAGE_CHARS) });
+      if (s?.kind === "you") rows.push({ kind: "you", text: capStart(s.text.trim(), messageChars) });
+      else if (s?.kind === "message") rows.push({ kind: "message", from: s.from, text: capStart(s.text.trim(), messageChars) });
     } else if (it.type === "assistant_message" && it.text) {
       // Streaming arrives as chunks of one message: join consecutive agent text.
-      if (reply) reply.text = cap(reply.text + it.text, REPLY_CHARS);
-      else { reply = { kind: "reply", text: cap(it.text, REPLY_CHARS) }; rows.push(reply); }
+      if (reply) reply.text = cap(reply.text + it.text, replyChars);
+      else { reply = { kind: "reply", text: cap(it.text, replyChars) }; rows.push(reply); }
     } else if (it.type === "error" && (it.message || it.text)) {
-      reply = null; rows.push({ kind: "error", text: capStart(String(it.message ?? it.text), MESSAGE_CHARS) });
+      reply = null; rows.push({ kind: "error", text: capStart(String(it.message ?? it.text), messageChars) });
     } else if (it.type === "compaction") {
       reply = null; rows.push({ kind: "notice", text: it.status === "loading" ? "Compacting context" : "Context compacted", live: it.status === "loading" });
     }
@@ -190,7 +208,17 @@ export function foldTurn(all: readonly TurnItem[], live: boolean): Turn {
     if (last?.kind === "run") last.live = true;
     for (const r of rows) if (r.kind === "notice" && r !== rows.at(-1)) r.live = false;
   } else for (const r of rows) if (r.kind === "notice") r.live = false;
-  return { rows: bound(tasks ? [...rows, tasks] : rows), empty: !rows.length && !tasks };
+  const all2 = tasks ? [...rows, tasks] : rows;
+  return { rows: full ? all2 : bound(all2), empty: !rows.length && !tasks, ...(older ? { older } : {}) };
+}
+
+/**
+ * Whether the turn already shows `text` as the developer's message (capped rows end in "…"): the Overseer pane echoes an
+ * ask sent from Home's omnibox until it does.
+ */
+export function echoed(turn: Turn, text: string): boolean {
+  const want = text.trim();
+  return turn.rows.some(r => r.kind === "you" && (r.text === want || r.text.endsWith("…") && want.startsWith(r.text.slice(0, -1))));
 }
 
 /** A folded turn cut to at most `max` rows (narrow surfaces show fewer): older rows fold the same way. */
@@ -212,9 +240,9 @@ function bound(rows: TurnRow[], max = TURN_ROWS): TurnRow[] {
 
 /** Where a turn came from: a live timeline, or an unloaded agent's saved transcript (never woken). */
 export type TurnSource = "live" | "saved";
-/** "Saved transcript · last active 3h ago" for a saved turn; null for a live one (live needs no caption). */
+/** "Saved chat · last active 3h ago" for a saved turn; null for a live one (live needs no caption). */
 export function turnSource(state: { source: TurnSource | null; at: string | null }, now = Date.now()): string | null {
   if (state.source !== "saved") return null;
   const when = ago(state.at, now);
-  return when ? `Saved transcript · last active ${when}` : "Saved transcript";
+  return when ? `Saved chat · last active ${when}` : "Saved chat";
 }

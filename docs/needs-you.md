@@ -56,7 +56,10 @@
   ("Merged") when it merged and `pr_closed` ("PR closed") only when it closed unmerged; a flag stored before
   `pr_merged` existed ("#37 merged" under pr_closed) still reads Merged. A merge the agent made itself (register_pr
   `agentMerges`) flags nobody but still wakes a "until this PR merges" snooze. Invariants
-  `a-merge-the-agent-made-never-flags-the-developer` and `pr-label-matches-state`. Undo covers the last sign-off or Later: a Later's undo puts back the snooze it replaced, unless a flag broke
+  `a-merge-the-agent-made-never-flags-the-developer` and `pr-label-matches-state`. A merged or closed PR, like a finish
+  without an ask, is news: an open question, decision or unsent answer in the workspace, or the agent's asking brief,
+  headlines over it (`an-ask-outranks-a-pr-flag`, `FYI_KEYS` in `shared/headline.ts`), and the pill's popover then leads
+  with that ask, Sign off below it as a secondary button. Undo covers the last sign-off or Later: a Later's undo puts back the snooze it replaced, unless a flag broke
   that snooze since. The Undo bar and the pill say which one it was ("Signed off", "Later · until 09:00").
 - **A PR flag fires once per transition** (`a-pr-flag-fires-once-per-transition`). Each entry keeps, per tracked
   PR, the state every PR flag kind last notified (`notified`: `end` MERGED/CLOSED, `checks` and `conflict` the head,
@@ -81,7 +84,7 @@
     `HOOK_TEXT_PREFIXES`): Claude Code records the Stop-hook bookkeeping nudge as an isMeta
     `Stop hook feedback:` line (Paseo's timeline drops it, the transcript keeps it), Codex as a
     `<hook_prompt hook_run_id="stop:…">` user message. `workItems` drops that feedback and everything the agent did in
-    answer to it, up to the next prompt from anyone else; Recent steps, Summary and the Finished reason read only
+    answer to it, up to the next prompt from anyone else; the Chat section, Summary and the Finished reason read only
     `workItems`. Because Paseo hides Claude's hook line, the Stop hook saves the reply it interrupted
     (`hook-state/bookkeeping-<agent>.json`) and the Finished reason uses it (`finishedReply`). An answer is usually the developer's click, which only
     the delivery ledger can tell (`ledgerSender`).
@@ -91,7 +94,7 @@
     opens and closes with a tag, AGENTS.md instructions, command caveats).
   - `developer`: everything else, including Paseo's `kind="user-message"` quoting envelope.
 
-  Call sites: Recent steps and the Overseer's digest (`tailSteps`, `transcriptSteps`), Summary inputs (`tailLines`,
+  Call sites: the Chat section and the Overseer's digest (`tailSteps`, `transcriptSteps`), Summary inputs (`tailLines`,
   `readTranscript`), discovery's goal (`extractHistory`), linked items (`timelineRefs`), Needs-you clearing (`classify`)
   and the Overseer's new-workspace gate (`lastDeveloperMessage`). Only `developer` shows as "You"; others show as
   "From <agent>", "<agent> finished", "Follow-up batch" or "You, via Overseer", never with the raw envelope
