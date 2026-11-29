@@ -62,3 +62,21 @@ test("the popover leads with the ask: the question before Sign off, which steps 
   assert.match(src, /kind=\{askFirst \? "secondary" : "primary"\}/, "Sign off is outlined while the workspace has something to act on");
   assert.ok(src.indexOf("{askFirst && workspaceSection}") < src.indexOf("{/* 2. Sign off"), "the workspace's ask renders above Sign off");
 });
+
+/**
+ * a-row-word-names-who-it-waits-on (2026-11-29): a person item's Home row read "Blocked · Part of the review feedback",
+ * so the row didn't say who it waits on, while the panel said "Part of #270 waits on its reviewer". The row's word
+ * names them ("Reviewer", "Person"), in the same word slot as "Add reviewers", which is longer.
+ */
+test("a person item's row word says who it waits on", async () => {
+  const { workspaceHeadline, rowWord, HEADLINE_WORD } = await import("../shared/headline");
+  const person = (review: boolean) => ({ kind: "person", key: "person:t1", taskKey: "t1", prKey: null, review, part: true, title: "Part of the review feedback", detail: "" }) as never;
+  assert.equal(rowWord(workspaceHeadline([person(true)])!), "Reviewer");
+  assert.equal(rowWord(workspaceHeadline([person(false)])!), "Person");
+  for (const review of [true, false]) assert.ok(rowWord(workspaceHeadline([person(review)])!).length <= HEADLINE_WORD.reviewers.length, "fits the slot the longest word already takes");
+  // A review flag headlined by its person part carries the same word.
+  assert.equal(rowWord(flagHeadline(row("review" as Reason), NOW, [person(true)])!), "Reviewer");
+  // Home (and the sidebar, which draws Home's model) reads every row word through rowWord, never the key's generic word.
+  const home = await readFile(join(import.meta.dirname, "..", "shared", "home.ts"), "utf8");
+  assert.doesNotMatch(home, /HEADLINE_WORD\[h\.key\]/);
+});

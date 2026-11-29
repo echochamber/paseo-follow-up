@@ -56,7 +56,15 @@ export type Headline = {
   line: string;
   /** Where the headline came from: the agent's own flag or its workspace's items. */
   source: "flag" | "workspace";
+  /**
+   * The row's word when the key's own word says less than the ask (`rowWord`): a person item reads who it waits on
+   * ("Reviewer"), never the generic "Blocked" (2026-11-29: "Blocked · Part of the review feedback").
+   */
+  word?: string;
 };
+
+/** The word a row leads with: the headline's own word, else its key's. */
+export const rowWord = (h: Pick<Headline, "key" | "word">) => h.word ?? HEADLINE_WORD[h.key];
 
 /** Flags that report news rather than ask anything: any ask the agent or its workspace has outranks them. */
 export const FYI_KEYS: ReadonlySet<HeadlineKey> = new Set(["finished", "pr_merged", "pr_closed"]);
@@ -191,7 +199,7 @@ export function workspaceHeadline(items: NeedItem[]): Headline | null {
     case "hold": return { key: "blocked", label: "On hold", line: top.detail || top.title, source: "workspace" };
     case "retry": return { key: "blocked", label: "Repairs stuck", line: top.title, source: "workspace" };
     case "capped": return { key: "blocked", label: "Repair unchanged", line: top.title, source: "workspace" };
-    case "person": return { key: "blocked", label: top.review ? "Waits on reviewer" : "Waits on a person", line: top.title, source: "workspace" };
+    case "person": return { key: "blocked", label: top.review ? "Waits on reviewer" : "Waits on a person", word: top.review ? "Reviewer" : "Person", line: top.title, source: "workspace" };
     case "check": return { key: "blocked", label: "Check PR", line: top.title, source: "workspace" };
     case "message": return { key: "blocked", label: "Message not sent", line: top.title, source: "workspace" };
     case "stuck": return { key: "blocked", label: "Stuck", line: top.title.replace(/^Stuck · /, "") || top.detail, source: "workspace" };
