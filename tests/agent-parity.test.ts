@@ -99,7 +99,7 @@ test("never on yourself: an agent can't answer its own brief or act on its own i
 
 test("set_display: trust bypass and the other Display switches, planned, merged into the current document", async () => {
   const f = rpcFixture();
-  assert.deepEqual((await f.agent.run("a", "display_settings", {}) as { values: unknown }).values, { home_sort: "priority", home_view: DEFAULT_HOME_VIEW, home_detail_fraction: 0.42, catch_up_rail_fraction: 0.28, search_shortcut: "mod-shift-k", open_workspace_on: "view", enable_trust_bypass: true, enable_inbox: true });
+  assert.deepEqual((await f.agent.run("a", "display_settings", {}) as { values: unknown }).values, { home_sort: "priority", sidebar_sort: "priority", home_view: DEFAULT_HOME_VIEW, home_detail_fraction: 0.42, catch_up_rail_fraction: 0.28, search_shortcut: "mod-shift-k", open_workspace_on: "view", enable_trust_bypass: true, enable_inbox: true });
   await assert.rejects(f.agent.run("a", "set_display", { values: { enable_everything: true } }), /unknown setting/);
   const same = await f.agent.run("a", "set_display", { values: { enable_inbox: true } }) as { planId: string | null };
   assert.equal(same.planId, null, "nothing changes, nothing to confirm");
@@ -135,11 +135,26 @@ test("home_sort round-trips through set_display and display_settings", async () 
   const same = await f.agent.run("a", "set_display", { values: { home_sort: "priority" } }) as { planId: string | null };
   assert.equal(same.planId, null, "unset reads as the default order, so choosing it changes nothing");
   const plan = await f.agent.run("a", "set_display", { values: { home_sort: "recent" } }) as { planId: string; changes: unknown };
-  assert.deepEqual(plan.changes, [{ key: "home_sort", from: "priority", to: "recent" }]);
+  assert.deepEqual(plan.changes, [{ key: "home_sort", from: "priority", to: "recent" }, { key: "sidebar_sort", from: "priority", to: "recent" }], "home_sort alone sets both surfaces");
   assert.deepEqual(f.writes, [], "a dry run first");
   await f.agent.run("a", "set_display", { confirm: true, planId: plan.planId });
-  assert.deepEqual(f.writes.at(-1), { revision: "r1", values: { enable_trust_bypass: true, enable_inbox: true, home_sort: "recent" } });
+  assert.deepEqual(f.writes.at(-1), { revision: "r1", values: { enable_trust_bypass: true, enable_inbox: true, home_sort: "recent", sidebar_sort: "recent" } });
   assert.equal((await f.agent.run("a", "display_settings", {}) as { values: { home_sort: string } }).values.home_sort, "recent");
+});
+
+// 2.7: the sidebar view's own order. An agent names the surface: sidebar_sort alone moves only the sidebar, and both
+// keys set them apart; home_sort alone (what agents sent before) still sets both.
+test("sidebar_sort: an agent sets one surface's order without moving the other", async () => {
+  const f = rpcFixture();
+  const sidebar = await f.agent.run("a", "set_display", { values: { sidebar_sort: "recent" } }) as { planId: string; changes: unknown };
+  assert.deepEqual(sidebar.changes, [{ key: "sidebar_sort", from: "priority", to: "recent" }]);
+  await f.agent.run("a", "set_display", { confirm: true, planId: sidebar.planId });
+  const apart = await f.agent.run("a", "set_display", { values: { home_sort: "name", sidebar_sort: "recent" } }) as { planId: string; changes: unknown };
+  assert.deepEqual(apart.changes, [{ key: "home_sort", from: "priority", to: "name" }], "the sidebar already reads Recent");
+  await f.agent.run("a", "set_display", { confirm: true, planId: apart.planId });
+  const values = (await f.agent.run("a", "display_settings", {}) as { values: { home_sort: string; sidebar_sort: string } }).values;
+  assert.deepEqual([values.home_sort, values.sidebar_sort], ["name", "recent"]);
+  await assert.rejects(f.agent.run("a", "set_display", { values: { sidebar_sort: "loudest" } }), /sidebar_sort/);
 });
 
 /**
