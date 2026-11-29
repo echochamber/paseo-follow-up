@@ -187,7 +187,7 @@ Settings (the gear on Home, or ⌘K → **Follow-up: settings**) has seven categ
 
 ## Report a bug or request a feature
 
-Ask any agent in Paseo to "report a bug about Follow-up" (or a feature request, or feedback), or use **Report a bug**
+Ask any agent in Paseo to "report a bug about Follow-up" (or a feature request, or feedback), or use **Report an issue**
 in Settings → General, Command-K, `/report-issue` in the composer, or **Report this** on any error. The agent asks what
 it needs, checks what it can, and shows you the exact issue before filing it in this repository with your own GitHub
 sign-in. It adds Follow-up's version, Paseo's, your OS and recent errors, and replaces private repository names, PR

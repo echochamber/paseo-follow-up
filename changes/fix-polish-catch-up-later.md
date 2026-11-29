@@ -1,0 +1,2 @@
+- Catch up's button says what it counts ("Catch up · 6 asks"), and on a phone its bottom bar names each move.
+- Later is named in Home's item pane at every width, and Catch up's key hint is one quiet "S keys".
