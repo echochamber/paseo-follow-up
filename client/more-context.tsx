@@ -18,9 +18,10 @@ import { Button, IconButton, text, type Theme } from "./kit";
 import { withAlpha } from "./theme";
 import { RichText } from "./rich-text";
 import { PRIMARY_FORM } from "./dock";
-import { ImageField, useImageAttachments } from "./image-attach";
+import { AttachImageButton, ImageField, PICKER_ON, useImageAttachments } from "./image-attach";
 import type { ImageTarget, ImageUpload } from "../shared/images";
 import { Field } from "./field";
+import { HintBubble, HintIcon, useHint } from "./hint";
 
 const CATCH_UP_FOOTNOTE = "This workspace steps aside while you keep going, and comes back as your next card with the answer. Back reaches it any time.";
 const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test((navigator as { platform?: string }).platform ?? "");
@@ -165,6 +166,9 @@ export function MorePanel({ theme, compact, onClose, onAsk, footnote = CATCH_UP_
   const [picked, setPicked] = useState<string>(CONTEXT_ASKS[0].id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // What happens while the agent answers sits behind the ? beside the title (client/hint.tsx), not under the field.
+  const [hintOpen, setHintOpen] = useState(false);
+  const help = useHint(setHintOpen);
   const send = () => {
     if (!words.trim() || busy || img.blocked) return;
     setBusy(true); setError(null);
@@ -172,28 +176,31 @@ export function MorePanel({ theme, compact, onClose, onAsk, footnote = CATCH_UP_
     onAsk(words.trim(), img.uploads()).then(() => img.clear(), e => setError(errorText(e))).finally(() => setBusy(false));
   };
   return <View {...({ dataSet: { catchUpMore: "1" } } as object)} style={{ gap: 10 }}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+    <View style={{ zIndex: hintOpen ? 30 : undefined }}><View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <Icon name="Sparkles" size={14} color={c.foreground} />
-      <Text style={[t.label, { flex: 1, fontWeight: "600" }]}>More context</Text>
+      <Text style={[t.label, { flexShrink: 1, fontWeight: "600" }]}>More context</Text>
+      <HintIcon hint={help} text={footnote} theme={theme} compact={compact} label="About More context" />
+      <View style={{ flex: 1 }} />
       <IconButton theme={theme} compact={compact} icon="X" label="Close more context" onPress={onClose} />
-    </View>
+    </View><HintBubble hint={help} text={footnote} theme={theme} /></View>
     <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
       {CONTEXT_ASKS.map((x, i) => <Pressable key={x.id} accessibilityLabel={compact ? x.label : `${x.label} (${i + 1})`} accessibilityRole="radio" accessibilityState={{ checked: picked === x.id }} onPress={() => { setPicked(x.id); setWords(x.text); }}
         style={{ minHeight: compact ? 36 : 28, justifyContent: "center", paddingHorizontal: 10, borderRadius: 999, borderWidth: 1, borderColor: picked === x.id ? c.foreground : c.border, backgroundColor: picked === x.id ? c.surface2 : "transparent" }}>
         <Text style={[t.meta, { color: picked === x.id ? c.foreground : c.foregroundMuted }]}>{x.label}</Text>
       </Pressable>)}
     </View>
+    {/* The form below: Add image is an icon inside the field's corner, as on Your questions' ask and the reply boxes (attach="inline"). */}
     <View {...PRIMARY_FORM} style={{ gap: 10 }}>
-    <ImageField model={img} theme={theme} compact={compact}><Field accessibilityLabel="What do you want to know?" placeholder="What do you want to know?" placeholderTextColor={c.foregroundMuted} value={words} multiline
+    <ImageField model={img} theme={theme} compact={compact} attach="inline"><View style={{ position: "relative" }}><Field accessibilityLabel="What do you want to know?" placeholder="What do you want to know?" placeholderTextColor={c.foregroundMuted} value={words} multiline
       onChangeText={v => { setWords(v); setPicked(CONTEXT_ASKS.find(x => x.text === v)?.id ?? ""); }}
-      style={{ minHeight: compact ? 84 : 76, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface0 }} /></ImageField>
+      style={{ minHeight: compact ? 84 : 76, paddingHorizontal: 10, paddingVertical: 8, paddingRight: PICKER_ON ? (compact ? 54 : 40) : 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface0 }} />
+      {PICKER_ON && <View style={{ position: "absolute", right: 4, bottom: compact ? 0 : 4 }}><AttachImageButton model={img} theme={theme} compact={compact} /></View>}</View></ImageField>
     {!!error && <Text accessibilityRole="alert" style={[t.meta, { color: c.statusDanger }]}>{error}</Text>}
     <View {...({ dataSet: { askAgent: "1" } } as object)} style={{ flexDirection: "row" }}>
       <Button theme={theme} compact={compact} grow={compact} kind="primary" icon="MessageSquareText" title="Ask the agent" loading={busy} disabled={!words.trim() || busy || !!img.blocked}
         accessibilityHint={compact ? "Asks this workspace's main agent, which may wake it" : `Asks this workspace's main agent, which may wake it. ${keyLabel("⌘↵", isMac())}`} onPress={send} />
     </View>
     </View>
-    <Text style={t.small}>{footnote}</Text>
   </View>;
 }
 
