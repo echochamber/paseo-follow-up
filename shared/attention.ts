@@ -471,6 +471,15 @@ export function prCountText({ merged, closed, total }: { merged: number; closed:
   }
   return `${prs(merged)} merged, ${closed} closed`;
 }
+/**
+ * A stack's fold of its finished PRs, merged and closed counted apart (`closed-prs-are-settled`): "3 more merged",
+ * "3 more: 2 merged, 1 closed", "2 more closed"; opened, "Hide merged", "Hide merged and closed", "Hide closed".
+ */
+export function doneFoldWords(merged: number, closed: number): { show: string; hide: string; spoken: string } {
+  const n = merged + closed;
+  const what = merged && closed ? "merged and closed" : closed ? "closed" : "merged";
+  return { show: merged && closed ? `${n} more: ${merged} merged, ${closed} closed` : `${n} more ${what}`, hide: `Hide ${what}`, spoken: `${n} ${what} PR${n === 1 ? "" : "s"}` };
+}
 /** "2 of 6 PRs merged, 3 need you, 1 to fix": counts that say where the work stands. */
 export function headline(w: Workspace, now = Date.now()): HeadlinePart[] {
   const bar = stackBar(w);

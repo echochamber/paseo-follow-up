@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { completionGate, settled, summary } from "../shared/model";
 import { orderedStacks, settledForDisplay } from "../shared/presentation";
-import { headline, stackBar } from "../shared/attention";
+import { doneFoldWords, headline, stackBar } from "../shared/attention";
 import { tasksFor } from "../server/tasks";
 import { clock, pr, snapshot, workspace } from "./fixtures";
 
@@ -52,4 +52,10 @@ test("Done never waits for a disposition on a closed PR", () => {
   const gate = completionGate(w, clock);
   assert.deepEqual(gate.blockers.filter(b => /acme\/app#2/.test(b.text)), []);
   assert.ok(tasksFor(w, clock).some(t => t.kind === "completion"), "the completion check comes due once the rest is settled");
+});
+
+test("a stack's fold of finished PRs names closed apart from merged", () => {
+  assert.deepEqual(doneFoldWords(3, 0), { show: "3 more merged", hide: "Hide merged", spoken: "3 merged PRs" });
+  assert.deepEqual(doneFoldWords(2, 1), { show: "3 more: 2 merged, 1 closed", hide: "Hide merged and closed", spoken: "3 merged and closed PRs" });
+  assert.deepEqual(doneFoldWords(0, 1), { show: "1 more closed", hide: "Hide closed", spoken: "1 closed PR" });
 });
