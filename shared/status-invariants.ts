@@ -468,7 +468,7 @@ export const INVARIANTS: Invariant[] = [
       }
       // a-headline-says-only-what-is-new: not even part of it. Every headline Follow-up composes, against its own label
       // (the pill) and, as Home shows it, against the word and the PR chip. A question or decision's line is the
-      // agent's own words, said once already, and isn't Follow-up's to reword. The chip is read only for a line that
+      // agent's own words, said once already, and isn't Follow-up's to reword; so is a PR's own title. The chip is read only for a line that
       // names a PR ("#N"), since only such a line can repeat it; building it re-orders the stacks
       // (a-check-costs-linear-in-its-workspace).
       let chip: ReturnType<typeof prChip> | undefined;
@@ -476,6 +476,9 @@ export const INVARIANTS: Invariant[] = [
       for (const i of needsYou(w, now)) {
         if (i.kind === "question" || i.kind === "decision") continue;
         const h = workspaceHeadline([i]); if (!h || h.line === HEADLINE_WORD[h.key]) continue;
+        // A merge or reviewers line that is the PR's own title is outside text too ("APP-7: Merge the two settings pages"
+        // under "Merge #15"): the developer's words, not Follow-up's to reword.
+        if ((i.kind === "merge" || i.kind === "reviewers") && h.line === i.detail) continue;
         const shown = h.line.includes("#") ? chipOf() : null;
         const home = sayNew(h.line, { chip: shown?.label });
         const chipText = shown && [shown.label, shown.checks?.text].filter(Boolean).join(" ");
