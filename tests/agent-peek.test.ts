@@ -61,7 +61,7 @@ test("an unloaded agent's transcript folds into the same rows", () => {
   const turn = foldTurn(items, false);
   assert.deepEqual(turn.rows.map(r => r.kind), ["you", "run", "reply"]);
   assert.equal(runs(turn.rows)[0]!.failed, 1);
-  assert.equal(turnSource({ source: "saved", at: "2026-11-27T07:00:20Z" }, Date.parse("2026-11-27T10:00:20Z")), "Saved transcript · last active 3h ago");
+  assert.equal(turnSource({ source: "saved", at: "2026-11-27T07:00:20Z" }, Date.parse("2026-11-27T10:00:20Z")), "Saved chat · last active 3h ago");
   assert.equal(turnSource({ source: "live", at: null }), null);
 });
 
