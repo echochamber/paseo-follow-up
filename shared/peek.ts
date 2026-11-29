@@ -3,7 +3,7 @@
  *
  * "Timeline already on screen" is ONE predicate, `timelineOnScreen`: a peek of an agent whose turn is already drawn
  * beside the pointer repeats it (Q180 A). An agent is on screen when a surface marked it (Home's selected row while its
- * pane shows Recent steps; the workspace view's selected agent) or, for a side-panel line, when it is the host's active
+ * pane shows the Chat section; the workspace view's selected agent) or, for a side-panel line, when it is the host's active
  * chat, the chat beside the panel. The workspace view uses the same predicate to hide its reply box there.
  *
  * The trigger (`peekStep`) is a small state machine so the timing is testable without a pointer:

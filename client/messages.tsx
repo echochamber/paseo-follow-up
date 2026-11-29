@@ -6,7 +6,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Workspace } from "../shared/model";
 import { controlRpc, sendRpc } from "../shared/contracts";
-import { messageStrip, repairRows, shortTitle, type MessageStrip, type RepairRow } from "../shared/task-rows";
+import { ALREADY_ON_IT, heldStrip, messageStrip, repairRows, shortTitle, type MessageStrip, type RepairRow } from "../shared/task-rows";
 import { SETTLE_REASON } from "../shared/send-decision";
 import { Button, Card, Chip, Switch, text, type Theme } from "./kit";
 import { usePagedList } from "./paged-list";
@@ -153,7 +153,9 @@ export function MessagesCard({ workspace: w, theme, compact, openAgent, now = Da
   const [repair, setRepair] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const strip = messageStrip(w, now);
-  const repairs = repairRows(w);
+  // Work the agent is already on, while another message is queued or out: its own line, so its rows can say only Sent.
+  const held = strip?.reason === ALREADY_ON_IT ? null : heldStrip(w, now);
+  const repairs = repairRows(w, 20, now);
   // A broken stack can hold hundreds of repairs: page them (client/paged-list.tsx), the strip stays on top.
   const page = usePagedList({ items: repairs.open, theme, compact, noun: "repairs" });
   if (!strip && !repairs.open.length) return null;
@@ -163,6 +165,7 @@ export function MessagesCard({ workspace: w, theme, compact, openAgent, now = Da
   const folded = strip ? `${strip.what} ${strip.phase}` : `${repairs.open.length} repair${repairs.open.length === 1 ? "" : "s"} open`;
   return <Card theme={theme} compact={compact} icon="Send" title="Messages to the agent" fold={{ id: "messages", summary: folded, label: folded }}>
     {strip && <StripRow strip={strip} w={w} theme={theme} compact={compact} onPreview={() => setPreview(true)} openAgent={openAgent} />}
+    {held && <StripRow strip={held} w={w} theme={theme} compact={compact} onPreview={() => setPreview(true)} openAgent={openAgent} />}
     {page.shown.map(r => <RepairTaskRow key={r.task.key} row={r} w={w} theme={theme} compact={compact} onOpen={() => setRepair(r.task.key)} />)}
     {page.footer}
     <RepairSheet row={repairRow} w={w} strip={strip} theme={theme} compact={compact} onClose={() => setRepair(null)} />
