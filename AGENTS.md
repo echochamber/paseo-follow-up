@@ -1816,10 +1816,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    never draws the reply box and its Chat section starts folded (the developer's fold wins, invariant 132). The agent
    card puts the Chat section (the peek's `TurnView` rows) and the reply box together, reading the saved transcript for an
    unloaded agent (invariant 1). Amber is Needs you's alone; permissions sit in it. Opening a workspace from the
-   sidebar list or Home's Open follows `open_workspace_on` (`view` by default; Cmd/Ctrl opens the other). The larger
+   sidebar list or Home's Open follows `open_workspace_on` (`view` by default; Cmd/Ctrl opens the other), every surface
+   through one plan, `rowOpenSteps` (`shared/display.ts`, run by `runOpenSteps`, `client/open-steps.ts`): the view opens as
+   the tab alone; the chat (and Home's Enter) opens with the view docked in the side panel beside it (`dockSide`, `follow-up`
+   at `explorer`), never the tab (2026-11-29, the developer: either the view by itself, or the agent's tab and the side
+   panel; 2.6.0-beta.11's Home opened the tab beside the chat, the sidebar list docked nothing). The larger
    view (`LARGE_SCREEN`) is retired: its id only redirects to the tab. 2026-11-27, the developer: one view instead of
    the panel, the larger view and Home's pane each laying out the same workspace differently. Guarded by
-   `tests/workspace-view.test.ts` and `scripts/screenshots.mjs --only workspace-view`.
+   `tests/workspace-view.test.ts` and `scripts/screenshots.mjs --only workspace-view,side-panel`.
 141. **One Home model per store change** (`one-home-model-per-change`). Home's model (`buildHome`, `shared/home.ts`) is
    built once per change to the stores it reads, and every surface that draws it shares that one object: Home, Catch
    up, the sidebar view and the sidebar item's badge all read `useHomeModel` (`client/home-data.ts`), whose
