@@ -499,7 +499,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   const row = useInbox(inbox, () => s.agentId ? inbox.rows().find(r => r.agentId === s.agentId) ?? null : null);
   // The open row paints from the list form at once; its PR sheet and question sheet draw detail the list leaves out,
   // so they wait for the full workspace, read once (useWorkspace). Until it answers, the list form draws the rest.
-  const { workspace: full, failure } = useWorkspace(live, s.workspaceId ?? "");
+  const { workspace: full, failure, shown, partial } = useWorkspace(live, s.workspaceId ?? "");
   const listed = useSyncExternalStore(live.subscribe, () => s.workspaceId ? live.get(s.workspaceId) : undefined, () => undefined);
   const w: ListWorkspace | undefined = openRowCopy<ListWorkspace>(listed, full);
   const agent = useAgentLive(s.agentId);
@@ -661,9 +661,11 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   const opensView = s.workspaceId ? rowOpens(s, displayValues()?.open_workspace_on, false) === "view" : false;
   const open = () => { if (opensView && s.workspaceId) { navigation?.openWorkspace({ workspaceId: s.workspaceId }); deps.openPanel(s.workspaceId); } else openFull(s); };
   // A workspace row is the workspace view (invariant 135), with Home's own moves in its head and, on a phone, its dock.
-  if (s.workspaceId && full) {
+  // It draws at once from the list copy and fills detail in place when the read lands (the-view-draws-before-its-read).
+  const viewed = full ?? shown;
+  if (s.workspaceId && viewed) {
     const view = <WorkspaceView theme={theme} layout={{ compact, platform: Platform.OS === "web" ? "web" : Platform.OS === "ios" ? "ios" : "android" }} host={NO_HOST} navigation={navigation}
-      workspace={full} place="home" folds={folds} resize={null} openSettings={deps.openSettings} openOverview={deps.openHome} sources={deps.sources} inbox={inbox}
+      workspace={viewed} partial={!full && partial} place="home" folds={folds} resize={null} openSettings={deps.openSettings} openOverview={deps.openHome} sources={deps.sources} inbox={inbox}
       ask={inBlock && b ? { brief: b, card: <BriefCard {...({ embedded: true, bare: true, item: { data: b }, theme, layout: { compact }, agentId: s.agentId, deps: deps.briefDeps } as unknown as Parameters<typeof BriefCard>[0])} /> } : null}
       onSent={() => inbox.refresh()}
       head={{
