@@ -42,7 +42,7 @@ test("PR workspaces list every active claim, most urgent first, capped at three 
   assert.deepEqual(prClaims(state, "Example/App", 1).map(w => w.id), ["quiet", "needs"]);
   const view = browserWorkspaces(prClaims(state, "example/app", 1).map(w => ({ workspace: w, agent: idle })), clock);
   assert.deepEqual(view.workspaces.map(w => [w.workspaceId, w.agentId, w.group, w.state, w.tone]), [
-    ["needs", "a-needs", "needs", "Needs you · Merge ready", "success"],
+    ["needs", "a-needs", "needs", "Needs you · Merge", "success"],
     ["quiet", "a-quiet", "waiting", "Waiting on others · Waiting on review and merges", "muted"],
   ]);
   const many = Array.from({ length: 5 }, (_, i) => ({ workspace: workspace({ id: `w${i}` }), agent: idle }));
@@ -70,7 +70,7 @@ test("every row carries the tone Home paints it with, so the browser never parse
   assert.deepEqual(view({}, { pendingPermissions: [{}] }), ["Needs you · Permission", "attention"]);
   assert.deepEqual(view({}, { status: "error" }), ["Needs you · Error", "danger"]);
   assert.deepEqual(view({}, { requiresAttention: true, attentionReason: "finished" }), ["Needs you · Finished", "accent"]);
-  assert.deepEqual(view({ prs: [pr({ snapshot: snapshot({ reviewDecision: "APPROVED", graphiteMergeStatus: "READY_TO_MERGE" }) })] }), ["Needs you · Merge ready", "success"]);
+  assert.deepEqual(view({ prs: [pr({ snapshot: snapshot({ reviewDecision: "APPROVED", graphiteMergeStatus: "READY_TO_MERGE" }) })] }), ["Needs you · Merge", "success"]);
   const threads = pr({ snapshot: snapshot({ threads: [{ id: "t1", updatedAt: "x" }] }) });
   const batch = { id: "b1", state: "sent", tasks: [{ id: "t", title: "Fix threads" }], attempts: 1, createdAt: new Date(clock).toISOString(), sentAt: new Date(clock).toISOString() };
   assert.deepEqual(view({ prs: [threads], batches: [batch as never] }), ["Sending · 1 thread", "accent"]);

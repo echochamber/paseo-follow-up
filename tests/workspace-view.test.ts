@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { HYSTERESIS, layoutFor, placeCards } from "../shared/workspace-layout";
-import { rowOpens } from "../shared/display";
+import { rowOpens, rowOpenSteps } from "../shared/display";
 
 /**
  * The workspace view (invariant 135, one-workspace-view): one view in Home's pane, the side panel and the main tab,
@@ -95,4 +95,32 @@ test("the retired larger view only redirects to the tab", async () => {
   const large = await src("client/large.tsx");
   assert.match(large, /openView\(workspaceId\)/);
   assert.doesNotMatch(await src("index.client.tsx"), /open-follow-up-large/);
+});
+
+test("a chat open docks Follow-up in the side panel beside it; a view open is the tab alone (invariant 135)", () => {
+  const row = { agentId: "a1", workspaceId: "w1" };
+  assert.deepEqual(rowOpenSteps(row, "chat", false, false), [{ kind: "agent", agentId: "a1" }, { kind: "side", workspaceId: "w1" }]);
+  assert.deepEqual(rowOpenSteps(row, undefined, true, false), [{ kind: "agent", agentId: "a1" }, { kind: "side", workspaceId: "w1" }], "Cmd/Ctrl with the default");
+  assert.deepEqual(rowOpenSteps(row, "view", false, false), [{ kind: "workspace", workspaceId: "w1" }, { kind: "view", workspaceId: "w1" }], "never the side panel with the tab");
+  assert.deepEqual(rowOpenSteps(row, "chat", false, true), [{ kind: "agent", agentId: "a1" }], "a phone has no side panel");
+  assert.deepEqual(rowOpenSteps({ agentId: "a1", workspaceId: null }, "chat", false, false), [{ kind: "agent", agentId: "a1" }]);
+  assert.deepEqual(rowOpenSteps({ agentId: null, workspaceId: null }, "chat", false, false), []);
+});
+
+test("every surface that opens a row runs rowOpenSteps, and a chat open never opens the tab", async () => {
+  const { readdir } = await import("node:fs/promises");
+  const dir = join(import.meta.dirname, "..", "client");
+  for (const f of await readdir(dir, { recursive: true })) {
+    if (!/\.tsx?$/.test(f)) continue;
+    const code = await readFile(join(dir, f), "utf8");
+    assert.doesNotMatch(code, /\browOpens\(/, `${f} decides where a row opens without rowOpenSteps`);
+  }
+  for (const f of ["client/sidebar-view.tsx", "client/home.tsx"]) {
+    const code = await src(f);
+    assert.match(code, /\browOpenSteps\(/, `${f} plans its opens with rowOpenSteps`);
+    assert.match(code, /\brunOpenSteps\(/, `${f} runs them with runOpenSteps`);
+  }
+  assert.doesNotMatch(await src("client/home.tsx"), /setTimeout\(\(\) => deps\.openPanel\(id\)/, "Home's chat open no longer opens the tab beside it");
+  const index = await src("index.client.tsx");
+  assert.match(index, /const dockSide = \(workspaceId: string\) => client\.openPanel\(PANEL, \{ workspaceId, location: "explorer" \}\)/);
 });

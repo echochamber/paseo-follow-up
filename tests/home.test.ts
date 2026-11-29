@@ -88,7 +88,9 @@ test("rows carry at most two badges and a PR chip with its checks", () => {
   ] })] });
   const s = model.byKey.get("ws:m")!;
   assert.ok(s.badges.length <= 2);
-  assert.equal(s.badges[0].text, "Merge ready");
+  // a-row-chip-says-what-the-word-does-not: the row's word is Merge, so "Merge ready" isn't a chip too.
+  assert.equal(s.word, "Merge");
+  assert.deepEqual(s.badges.map(b => b.text), ["Conflict"]);
   // a-pr-summary-says-the-worst: #2 fails checks, so the chip names it and counts the one PR failing (it read "#1+1 ✓"
   // before).
   assert.equal(s.pr!.label, "#2+1");

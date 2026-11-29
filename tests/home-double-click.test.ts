@@ -33,7 +33,8 @@ test("Home's regular rows and search results reuse Enter's opener, with touch an
   assert.doesNotMatch(list, /selectedBg, keys\?\.onOpen\]\)/);
   assert.match(list, /if \(touch \|\| menuOpen \|\| !onOpen\) return;/);
   assert.match(list, /bindRowDoubleClick\(trigger\.ref\.current[^,]*, \(\) => onOpen\(s\.key\)\)/);
-  assert.match(list, /onPress=\{\(\) => onSelect\(s\.key\)\}/, "single click still selects");
+  // A desktop row gets no peek tap, so linePress keeps the row's own press: a single click still selects.
+  assert.match(list, /onPress=\{linePress\(peek\?\.onPress, \(\) => onSelect\(s\.key\)\)\}/, "single click still selects");
 });
 
 
