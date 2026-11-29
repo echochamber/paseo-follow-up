@@ -6,6 +6,9 @@ import { join } from "node:path";
 import { turnEndCheck, TurnEnd, type TurnEndInput } from "../server/turn-end";
 import { CodexHooks, FOLLOW_UP_CODEX_EVENTS, listCodexHooks, readCodexHooks, type ListedHook } from "../server/codex-hooks";
 import { toolsCheck } from "../shared/onboarding";
+import { INSTRUCTIONS_TOOL, SYSTEM_PROMPT_ENV, withSystemPrompt, type BridgeTexts, type PromptDeps } from "../server/session-prompt";
+import * as agentText from "../shared/agent-text.mjs";
+import type { AgentToolDefinition } from "@getpaseo/plugin/server";
 
 /**
  * Invariant 167, a-hook-codex-doesnt-run-falls-back. Codex runs a hook only after the developer reviews it in Codex's
@@ -124,4 +127,48 @@ test("a-hook-codex-doesnt-run-falls-back: the checks step says it once, plainly"
   assert.match(row.detail, /Codex runs a hook only after you review it/);
   assert.match(row.fix?.text ?? "", /\/hooks/);
   assert.equal(toolsCheck({ config: null, nativeAgents: 0, hookError: null, codexHooksOff: [] }).some(r => r.id === "codex-hooks"), false);
+});
+
+// The instructions, where the hook won't add them: the system prompt where it can carry them (Paseo 0.17+, Codex
+// 0.121+), else the same tool an ACP agent reads (Paseo 0.15 and 0.16). 2026-11-29: on Paseo 0.15.4 a Codex agent with
+// unreviewed hooks got no Follow-up text at all.
+const codexOpen = () => ({ agentId: "a1", provider: "codex", purpose: "interactive", tools: [] as AgentToolDefinition[], env: { FOLLOW_UP_TOOLS: "native", FOLLOW_UP_ROOT: "1", FOLLOW_UP_BRIEF: "codex" } as Record<string, string> });
+const promptDeps = (host: boolean, hooksRun: boolean | null): PromptDeps => ({
+  hostSupports: async () => host, providerSupports: async () => true, bridge: async () => agentText as BridgeTexts,
+  workspace: async () => "Maintain this tracked workspace's Follow-up sidebar (fixture).", hooksRun: async () => hooksRun,
+});
+
+test("a-hook-codex-doesnt-run-falls-back: on Paseo 0.15 a Codex whose hooks don't run reads its instructions from a tool", async () => {
+  const out = await withSystemPrompt(codexOpen(), promptDeps(false, false));
+  const tool = out.tools?.find(t => t.name === INSTRUCTIONS_TOOL);
+  assert.ok(tool, "the instructions tool");
+  const text = JSON.stringify(await (tool!.execute as (i: object) => unknown)({}));
+  assert.match(text, /Maintain this tracked workspace/);
+  assert.equal(out.appendSystemPrompt, undefined);
+  assert.equal(out.env[SYSTEM_PROMPT_ENV], undefined, "no claim of a system prompt it never got");
+});
+
+test("a-hook-codex-doesnt-run-falls-back: with the hook running (or not known), nothing changes on Paseo 0.15", async () => {
+  for (const hooksRun of [true, null]) {
+    const out = await withSystemPrompt(codexOpen(), promptDeps(false, hooksRun));
+    assert.equal(out.tools?.some(t => t.name === INSTRUCTIONS_TOOL), false, `hooksRun ${hooksRun}: the hook adds it`);
+  }
+});
+
+test("a-hook-codex-doesnt-run-falls-back: on Paseo 0.17 it is in the system prompt, as for every provider", async () => {
+  const out = await withSystemPrompt(codexOpen(), promptDeps(true, false));
+  assert.match(out.appendSystemPrompt?.join("\n") ?? "", /Maintain this tracked workspace/);
+  assert.match(out.env[SYSTEM_PROMPT_ENV] ?? "", /workspace/);
+  assert.equal(out.tools?.some(t => t.name === INSTRUCTIONS_TOOL), false);
+});
+
+test("a-hook-codex-doesnt-run-falls-back: Follow-up's hooks in a Codex home of the agent's own count, not the worker's", async t => {
+  const asked: string[] = [];
+  const hooks = new CodexHooks({ codexHome: "/home/user/.codex", script: SCRIPT, list: async home => { asked.push(home); return home === "/srv/codex-home" ? listed({ stop: "untrusted" }) : listed({}); } });
+  await hooks.refresh("/srv/codex-home");
+  assert.deepEqual(asked, ["/srv/codex-home"]);
+  assert.equal(hooks.hooksRun("/srv/codex-home"), false);
+  assert.equal(hooks.hooksRun(), null, "the worker's home wasn't asked");
+  assert.deepEqual(hooks.notRunning(), ["stop"]);
+  t.diagnostic("per-home answers");
 });

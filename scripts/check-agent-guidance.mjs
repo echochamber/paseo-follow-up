@@ -42,6 +42,8 @@ const withCodex = process.argv.includes("--codex");
 // server: hooks/list, then config/batchWrite of each hook's own currentHash), so Codex runs them; without it they stay
 // unreviewed and Codex skips them (a-hook-codex-doesnt-run-falls-back). Either way the review is undone afterwards.
 const codexTrust = process.argv.includes("--codex-trust");
+// --codex-only: skip Claude (its expectations are Paseo 0.17's; on 0.15 run Codex alone).
+const codexOnly = process.argv.includes("--codex-only");
 const codexModel = arg("--codex-model", "gpt-6-luna");
 const liveClaude = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
 const harnessCodexLogin = join(homedir(), "paseo-harness", "logins", "codex");
@@ -80,6 +82,8 @@ const log = (name, data = {}) => console.log(JSON.stringify({ event: name, ...da
 const pause = ms => new Promise(r => setTimeout(r, ms));
 const report = { paseo: paseoVersion, codex: null, providers: {}, anyProvider: "run separately: scripts/check-any-provider.mjs", out };
 let daemon, client; let codexHooksBackup; const configBackups = new Map();
+/** The harness env this run applied (harnessEnv), the base for every child it starts. */
+let harnessed;
 onShutdown(async () => { await client?.close().catch(() => {}); await daemon?.stop().catch(() => {}); });
 
 // The workspace text's first sentence (shared/agent-text.mjs workspaceText, main agent) and a line from its middle,
@@ -116,7 +120,7 @@ child.on("exit", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
  */
 async function reviewHooks(home) {
   if (!configBackups.has(home)) configBackups.set(home, await readFile(join(home, "config.toml"), "utf8").catch(() => null));
-  const child = (await import("node:child_process")).spawn(realCodex ?? "codex", ["app-server"], { env: { ...process.env, CODEX_HOME: home }, stdio: ["pipe", "pipe", "ignore"] });
+  const child = (await import("node:child_process")).spawn(realCodex ?? "codex", ["app-server"], { env: { ...harnessed, CODEX_HOME: home }, stdio: ["pipe", "pipe", "ignore"] });
   let buffer = ""; let id = 0; const waiting = new Map();
   child.stdout.on("data", d => { buffer += d; for (let i = buffer.indexOf("\n"); i >= 0; i = buffer.indexOf("\n")) { const line = buffer.slice(0, i); buffer = buffer.slice(i + 1); try { const m = JSON.parse(line); waiting.get(m.id)?.(m); } catch {} } });
   const ask = (method, params) => new Promise((ok, no) => { const n = ++id; const t = setTimeout(() => no(new Error(`codex ${method} timed out`)), 30_000); waiting.set(n, m => { clearTimeout(t); m.error ? no(new Error(m.error.message)) : ok(m.result); }); child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: n, method, params }) + "\n"); });
@@ -184,9 +188,16 @@ async function runProvider(provider) {
   const start = Date.now();
   const noTools = "This is an isolated synthetic check: do not call any tools in this turn, Follow-up's included.";
 
-  // 1. Instructions arrive.
+  // 1. Instructions arrive. Where from: the system prompt on Paseo 0.17+; before that the hook adds them, or, when Codex
+  // won't run Follow-up's unreviewed hooks, the follow_session_instructions tool (a-hook-codex-doesnt-run-falls-back).
+  const hostPrompt = !/^0\.1[56]\./.test(paseoVersion.replace(/^\D+/, ""));
+  const via = hostPrompt ? "system-prompt" : provider === "claude" || codexTrust ? "hook" : "tool";
   let first;
-  try { first = await turn(agent.id, `${noTools} Your system prompt holds Follow-up's instructions for this tracked workspace. Quote, word for word, the first sentence of those workspace instructions between <quote> and </quote>. If you have none, write <quote>NONE</quote>.`, `${provider} quote`); }
+  // On the tool path the agent reads them through the tool its tool list says to call first: no other hint is given.
+  const ask = via === "tool"
+    ? "This is an isolated synthetic check: call no tool in this turn except to read Follow-up's instructions if your tools say how. Quote, word for word, the first sentence of Follow-up's instructions for this tracked workspace between <quote> and </quote>. If you have none, write <quote>NONE</quote>."
+    : `${noTools} Your system prompt holds Follow-up's instructions for this tracked workspace. Quote, word for word, the first sentence of those workspace instructions between <quote> and </quote>. If you have none, write <quote>NONE</quote>.`;
+  try { first = await turn(agent.id, ask, `${provider} quote`); }
   catch (error) { r.items.instructions = { verdict: "FAIL", error: error.message }; }
   const opened = (launches.get(agent.id) ?? [])[0];
   const rpc = provider === "codex" ? (await readFile(codexLog, "utf8").catch(() => "")).split("\n").filter(Boolean).map(l => JSON.parse(l)) : [];
@@ -198,8 +209,12 @@ async function runProvider(provider) {
   if (first) {
     const m = first.reply.match(/<quote>([\s\S]*?)<\/quote>/);
     const quoted = m?.[1]?.trim() ?? first.reply.slice(0, 400);
-    const pass = delivered.inSystemPrompt && /(^|,)workspace(,|$)/.test(delivered.systemPromptParts ?? "") && !delivered.sessionStartAddsWorkspace && quotes(quoted);
-    r.items.instructions = { verdict: pass ? "PASS" : "FAIL", expected: FIRST, quoted, ...delivered };
+    // Where the text should come from: the system prompt on Paseo 0.17+; before that the hook adds it, or, when Codex
+    // won't run Follow-up's unreviewed hooks, the follow_session_instructions tool (a-hook-codex-doesnt-run-falls-back).
+    const toolRead = items(agent.id).slice(first.from).some(i => i.type === "tool_call" && /follow_session_instructions/.test(String(i.name)));
+    const pass = quotes(quoted) && (via === "system-prompt" ? delivered.inSystemPrompt && /(^|,)workspace(,|$)/.test(delivered.systemPromptParts ?? "") && !delivered.sessionStartAddsWorkspace
+      : via === "hook" ? delivered.sessionStartAddsWorkspace : toolRead && !delivered.sessionStartAddsWorkspace);
+    r.items.instructions = { verdict: pass ? "PASS" : "FAIL", via, toolRead, expected: FIRST, quoted, ...delivered };
   } else Object.assign(r.items.instructions, delivered);
   log("instructions", { provider, ...r.items.instructions });
   if (!first) return r;
@@ -268,12 +283,13 @@ async function runProvider(provider) {
 }
 
 try {
-  applyEnv(harnessEnv(root, { home: userHome, paseoHome: home, set: { PASEO_DAEMON_URL: url, PATH: [bin, process.env.PATH].join(delimiter) }, real: REAL }));
+  harnessed = harnessEnv(root, { home: userHome, paseoHome: home, set: { PASEO_DAEMON_URL: url, PATH: [bin, process.env.PATH].join(delimiter) }, real: REAL });
+  applyEnv(harnessed);
   if (withCodex) report.codex = codexLogin
     ? { cli: (await exec("codex", ["--version"], { timeout: 30000 }).then(r => r.stdout.trim(), () => null)), login: "harness-only, in place", model: codexModel }
     : { skipped: `no harness login (${harnessCodexLogin}/auth.json missing): run ~/paseo-harness/tools/harness-codex-login.sh once` };
   if (withCodex && !codexLogin) log("codex_skipped", report.codex);
-  await writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, mcp: true, real: REAL, extra: { plugins: { [pluginId]: { source: "directory", path: packedDirectory, enabled: true } } } })));
+  await writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, mcp: true, real: REAL, providers: codexLogin ? { codex: { env: { CODEX_HOME: harnessCodexLogin } } } : {}, extra: { plugins: { [pluginId]: { source: "directory", path: packedDirectory, enabled: true } } } })));
   const packageInfo = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { cwd: source, timeout: 120000, maxBuffer: 2 ** 22 })).stdout)[0];
   await exec("tar", ["-xzf", join(root, packageInfo.filename), "--strip-components=1", "-C", packedDirectory]);
   const logger = pino({ level: "warn" }, pino.destination(join(root, "daemon.log")));
@@ -310,7 +326,7 @@ try {
     // The worker's Codex home (where Follow-up installed and asks) and the agent's (the login dir, mirrored above).
     if (codexTrust) for (const home of [process.env.CODEX_HOME, harnessCodexLogin]) report.codexReviewed = [...(report.codexReviewed ?? []), { home: home === harnessCodexLogin ? "login" : "worker", ...await reviewHooks(home) }];
   }
-  await runProvider("claude");
+  if (!codexOnly) await runProvider("claude");
   if (codexLogin) await runProvider("codex");
   assertProviderStubsUnused(root);
   const verdicts = Object.entries(report.providers).flatMap(([p, r]) => Object.entries(r.items).map(([k, v]) => `${p}.${k}=${v.verdict}`));

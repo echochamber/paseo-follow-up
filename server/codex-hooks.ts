@@ -87,47 +87,56 @@ type CodexHooksDeps = {
 /** How often a check that failed (Codex didn't answer) is tried again while nothing on disk changes. */
 export const CODEX_HOOKS_RETRY_MS = 10 * 60_000;
 
+/** One Codex home's answer: what Codex said, when the files last looked like this, and a failed ask's time. */
+type HomeCheck = { check: CodexHookCheck | null; seen: string | null; failedAt: number; running: Promise<void> | null };
+
 /**
- * Whether Codex runs Follow-up's hooks now, kept current at no standing cost: `refresh` (called when a Codex agent's
- * turn starts) asks Codex again only when hooks.json or config.toml changed since it last asked (a review, a reinstall,
- * an edit), one check at a time, and never at worker start, so a worker with no Codex agent never runs Codex.
+ * Whether Codex runs Follow-up's hooks now, per Codex home (an agent's provider settings can give it a CODEX_HOME other
+ * than the worker's; `codexHomeFor` in index.server.ts), kept current at no standing cost: `refresh` (when a Codex
+ * session opens or a Codex agent's turn starts) asks Codex again only when that home's hooks.json or config.toml
+ * changed since it last asked (a review, a reinstall, an edit), one check per home at a time, and never at worker start,
+ * so a worker with no Codex agent never runs Codex.
  */
 export class CodexHooks {
+  /** The worker's own Codex home, where Follow-up installs its hooks first (server/agent-hooks.ts). */
   readonly codexHome: string;
-  private check: CodexHookCheck | null = null;
-  private seen: string | null = null;
-  private failedAt = 0;
-  private running: Promise<void> | null = null;
+  private homes = new Map<string, HomeCheck>();
   constructor(private d: CodexHooksDeps) { this.codexHome = d.codexHome ?? process.env.CODEX_HOME ?? join(homedir(), ".codex"); }
 
-  /** True or false once Codex has said; null until then (the hook is assumed to run, as before). */
-  hooksRun(): boolean | null { return this.check ? this.check.stopRuns : null; }
-  /** Follow-up's hook events Codex won't run, for the checks step; empty until Codex has said. */
-  notRunning(): string[] { return this.check?.notRunning ?? []; }
+  private home(home: string): HomeCheck {
+    let h = this.homes.get(home);
+    if (!h) this.homes.set(home, h = { check: null, seen: null, failedAt: 0, running: null });
+    return h;
+  }
+  /** True or false once Codex has said for this home; null until then (the hook is assumed to run, as before). */
+  hooksRun(home = this.codexHome): boolean | null { const check = this.homes.get(home)?.check; return check ? check.stopRuns : null; }
+  /** Follow-up's hook events Codex won't run in any home asked about, for the checks step; empty until Codex has said. */
+  notRunning(): string[] { return [...new Set([...this.homes.values()].flatMap(h => h.check?.notRunning ?? []))]; }
 
-  refresh(): Promise<void> {
-    this.running ??= this.ask().finally(() => { this.running = null; });
-    return this.running;
+  refresh(home = this.codexHome): Promise<void> {
+    const h = this.home(home);
+    h.running ??= this.ask(home, h).finally(() => { h.running = null; });
+    return h.running;
   }
 
-  private async ask(): Promise<void> {
-    const print = await this.fingerprint();
+  private async ask(home: string, h: HomeCheck): Promise<void> {
+    const print = await fingerprint(home);
     const now = (this.d.now ?? Date.now)();
-    if (print === this.seen && (this.check || now - this.failedAt < CODEX_HOOKS_RETRY_MS)) return;
+    if (print === h.seen && (h.check || now - h.failedAt < CODEX_HOOKS_RETRY_MS)) return;
     try {
-      const hooks = await (this.d.list ?? (home => listCodexHooks({ codexHome: home })))(this.codexHome);
-      this.check = hooks === null ? { stopRuns: true, notRunning: [] } : readCodexHooks(hooks, this.d.script);
-      this.failedAt = 0;
+      const hooks = await (this.d.list ?? (codexHome => listCodexHooks({ codexHome })))(home);
+      h.check = hooks === null ? { stopRuns: true, notRunning: [] } : readCodexHooks(hooks, this.d.script);
+      h.failedAt = 0;
     } catch {
       // Codex didn't answer: keep what it said last (or nothing: the hook is assumed to run) and ask again later.
-      this.failedAt = now;
+      h.failedAt = now;
     }
-    this.seen = print;
+    h.seen = print;
   }
+}
 
-  /** hooks.json's and config.toml's size and modified time: what a review, a reinstall or an edit changes. */
-  private async fingerprint(): Promise<string> {
-    const one = (name: string) => stat(join(this.codexHome, name)).then(s => `${s.size}:${s.mtimeMs}`, () => "-");
-    return `${await one("hooks.json")}|${await one("config.toml")}`;
-  }
+/** hooks.json's and config.toml's size and modified time: what a review, a reinstall or an edit changes. */
+async function fingerprint(home: string): Promise<string> {
+  const one = (name: string) => stat(join(home, name)).then(s => `${s.size}:${s.mtimeMs}`, () => "-");
+  return `${await one("hooks.json")}|${await one("config.toml")}`;
 }

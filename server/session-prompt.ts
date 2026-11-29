@@ -111,6 +111,11 @@ export type PromptDeps = {
   record?(agentId: string, hash: string): Promise<void>;
   /** Paseo runs this provider over ACP (shared/provider-support.ts isAcp, from Paseo's config): it drops a plugin's system prompt. */
   acp?(provider: string): Promise<boolean>;
+  /**
+   * Whether the provider runs Follow-up's hook for this session: false when Codex won't (not reviewed in its /hooks, or
+   * changed since; server/codex-hooks.ts), so nothing adds the text unless this does. Null or absent: it does.
+   */
+  hooksRun?(request: OpenRequest): Promise<boolean | null>;
 };
 
 /**
@@ -123,15 +128,21 @@ export async function withSystemPrompt<R extends OpenRequest>(request: R, deps: 
   if (options.background) return request;
   if (request.purpose !== "interactive") return request;
   const native = request.env.FOLLOW_UP_TOOLS === "native";
-  const hooked = hasHooks(request.provider);
+  const hookProvider = hasHooks(request.provider);
+  // A hook provider that won't run the hook (a-hook-codex-doesnt-run-falls-back) is a provider without it here too.
+  const hooked = hookProvider && (deps.hooksRun ? await deps.hooksRun(request).catch(() => null) : null) !== false;
   // An ACP agent never receives appendSystemPrompt (Paseo 0.17.4): the same text goes in a tool it is told to read
   // first (instructionsTool), and no env claims a system prompt it never got.
-  const acp = !hooked && await (deps.acp?.(request.provider) ?? Promise.resolve(isAcp(request.provider))).catch(() => isAcp(request.provider));
+  const acp = !hookProvider && await (deps.acp?.(request.provider) ?? Promise.resolve(isAcp(request.provider))).catch(() => isAcp(request.provider));
   // The workspace instructions go in the system prompt for every provider (one delivery path).
   const workspace = request.env.FOLLOW_UP_RECOVERY === "1" || !request.agentId || !deps.workspace ? null : await deps.workspace(request.agentId, native).catch(() => null);
   const wanted = hooklessParts(request.env, !!workspace);
   if (!wanted.length && !workspace) return request;
-  if (acp) {
+  // Whether the system prompt can carry it: Paseo 0.17+, and for a hook provider one that takes it (Codex from 0.121).
+  const promptTakes = !acp && await deps.hostSupports().catch(() => false) && (!hookProvider || await deps.providerSupports(request.provider).catch(() => false));
+  // Where it can't (Paseo 0.15 and 0.16, an older Codex), a session no hook gives the text to reads it from the same tool
+  // an ACP agent does, when it has native tools to carry one; with the hook, the hook adds it all, as before.
+  if (acp || (!hooked && !promptTakes && native)) {
     if (!Array.isArray(request.tools) || request.tools.some(t => t.name === INSTRUCTIONS_TOOL)) return request;
     const bridge = await deps.bridge().catch(() => null);
     if (!bridge) return request;
@@ -139,8 +150,7 @@ export async function withSystemPrompt<R extends OpenRequest>(request: R, deps: 
     if (!parts.length && !workspace) return request;
     return { ...request, tools: [...request.tools, instructionsTool([...(workspace ? [workspace] : []), ...text].join("\n\n"))] };
   }
-  if (!(await deps.hostSupports().catch(() => false))) return request;
-  if (hooked && !(await deps.providerSupports(request.provider).catch(() => false))) return request;
+  if (!promptTakes) return request;
   const bridge = await deps.bridge().catch(() => null);
   if (!bridge) return request;
   const { parts, text } = promptText(wanted, bridge, native);
