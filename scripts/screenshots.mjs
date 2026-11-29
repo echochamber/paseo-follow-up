@@ -50,7 +50,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["badges", "enter-send", "chat-section", "own-sort", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame"];
+const REVIEW_SHOTS = ["badges", "enter-send", "chat-section", "own-sort", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -93,7 +93,7 @@ if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Pase
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 /** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
 const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("side-panel") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -2365,7 +2365,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await view.getByRole("button", { name: new RegExp(`^Overseer\\. ${line}`) }).first().waitFor({ timeout: 60000 });
       return view;
     };
-    await shoot("sidebar-overseer-start-light", SIDEBAR, "light", async page => { await sidebarView(page, "Ask about any workspace or agent\\. Start it once", false); });
+    await shoot("sidebar-overseer-start-light", SIDEBAR, "light", async page => { await sidebarView(page, "Ask about any workspace or agent", false); });
     const started = await call("follow.overseer-start", {});
     const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8"));
     const ask = "Ship the billing retries before the invoice PDFs?";
@@ -2891,6 +2891,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("panel-folds")) await panelFoldShots({ shoot });
   if (only.includes("question-links")) await questionLinksShots({ shoot, call, seeded, home });
   if (only.includes("workspace-view")) await workspaceViewShots({ shoot, call, seeded });
+  if (only.includes("side-panel")) await sidePanelShots({ shoot, call, seeded });
   if (only.includes("slash-commands")) await slashCommandShots({ shoot, seeded, home, restart: async () => {
     // A daemon restart closes every agent (Paseo reads them as unloaded), so the list can't be asked for.
     daemon.kill("SIGTERM");
@@ -5347,6 +5348,66 @@ async function workspaceViewShots({ shoot, call, seeded }) {
   await actPlanned(call, agent, "set_display", { values: { home_detail_fraction: 0.42 } });
 }
 /**
+ * Where a picked row opens (`--only side-panel`, invariant 135) at 1280, light and dark: the workspace view's tab alone
+ * (a view open), and the agent's chat with Follow-up docked in the side panel after a chat open from Follow-up's
+ * sidebar list and from Home's Open. Each fails when a chat open shows the tab, or leaves the side panel without
+ * Follow-up. Then the tab with the side panel opened beside it.
+ */
+async function sidePanelShots({ shoot, call, seeded }) {
+  const spec = WORKSPACES.find(w => w.key === "billing");
+  const agent = seeded.workspaces.find(w => w.key === "billing").agentId;
+  const size = { width: 1280, height: 900 };
+  const shown = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true });
+  const sidebarList = async page => {
+    await page.goto(`${ORIGIN}/settings/sidebar`);
+    await page.getByText("Default view", { exact: true }).first().click();
+    await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+    await openHome(page); await page.setViewportSize(size);
+    const view = page.getByTestId("plugin-sidebar-view");
+    await view.getByRole("button", { name: new RegExp(`^${spec.title}`) }).first().waitFor({ timeout: 60_000 });
+    return view;
+  };
+  const chatWithSide = async (page, name) => {
+    await page.getByText(spec.prompt).first().waitFor({ timeout: 60_000 });
+    await shown(page, "panel").first().waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(1200);
+    if (await shown(page, "tab").count()) throw new Error(`${name}: a chat open showed the Follow-up tab`);
+    if (!await page.getByText(spec.prompt).filter({ visible: true }).count()) throw new Error(`${name}: the chat isn't showing`);
+    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`);
+  };
+  for (const theme of ["light", "dark"]) {
+    await actPlanned(call, agent, "set_display", { values: { open_workspace_on: "view" } });
+    await shoot(`side-tab-alone-${theme}`, size, theme, async page => {
+      const view = await sidebarList(page);
+      await view.getByRole("button", { name: new RegExp(`^${spec.title}`) }).first().click();
+      await shown(page, "tab").first().waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(1200);
+      if (await shown(page, "panel").count()) throw new Error("side-tab-alone: a view open docked the side panel too");
+    });
+    await actPlanned(call, agent, "set_display", { values: { open_workspace_on: "chat" } });
+    await shoot(`side-chat-sidebar-${theme}`, size, theme, async page => {
+      const view = await sidebarList(page);
+      await view.getByRole("button", { name: new RegExp(`^${spec.title}`) }).first().click();
+      await chatWithSide(page, "side-chat-sidebar");
+    });
+    await shoot(`side-chat-home-${theme}`, size, theme, async page => {
+      await openHome(page); await page.setViewportSize(size); await (await homeRow(page, spec.title)).click();
+      await page.getByRole("button", { name: "Open", exact: true }).filter({ visible: true }).first().click();
+      await chatWithSide(page, "side-chat-home");
+    });
+    await actPlanned(call, agent, "set_display", { values: { open_workspace_on: "view" } });
+    await shoot(`side-tab-and-panel-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size);
+      await openChat(page, spec.title, spec.prompt);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      await shown(page, "tab").first().waitFor({ timeout: 60_000 });
+      await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+      await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+      await shown(page, "panel").first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(1200);
+    });
+  }
+}
+/**
  * The reply box's `/` list (`--only slash-commands`, docs/client.md#slash-commands): Home's pane for a workspace, `/`
  * typed in its reply box, desktop and phone, light and dark: every command, filtered, no match, and an agent never seen
  * loaded. The list is seeded as the agent's saved list (`commands.json`), so no agent is asked or woken. Each shot fails
@@ -5675,14 +5736,21 @@ async function peekShots({ shoot }) {
       if (!await sideView(page).isVisible() && await toggle.isVisible()) await toggle.click();
       const onPanel = await sideView(page).waitFor({ timeout: 30_000 }).then(() => true, () => false);
       const target = onPanel ? sideLine(page, "Capping the retry gap") : line(page, "Capping the retry gap");
-      await target.waitFor({ timeout: 60_000 }); await target.click();
-      // Only the sheet's Open chat counts: the chat header has a button of the same name.
-      const sheetOpen = page.locator('[role="dialog"]').filter({ visible: true }).getByRole("button", { name: "Open chat" });
-      // Fails while the agent card's row select wins over the phone peek tap (client/now-lines.tsx AgentLine:
-      // onPress={select ?? tap ?? ...}, and the agent card always passes onSelect): a real bug, kept visible here.
-      await sheetOpen.first().waitFor({ timeout: 30_000 }).catch(e => { throw new Error(`tapping the side panel's agent line opened no peek sheet (onPress: the card's select wins over the peek tap?): ${e.message}`); });
+      await target.waitFor({ timeout: 60_000 });
+      // Only the sheet's Open chat counts: the chat header has a button of the same name, and Paseo's phone sheet carries
+      // no role="dialog" to scope by (2026-11-29: the sheet opened and a dialog-scoped wait still timed out). So the tap
+      // must add an Open chat that wasn't on screen before it.
+      const openChats = page.getByRole("button", { name: "Open chat" }).filter({ visible: true });
+      const before = await openChats.count();
+      await target.click();
+      // Fails while the agent card's row select wins over the phone peek tap (`linePress`, invariant 183).
+      const deadline = Date.now() + 30_000;
+      while (await openChats.count() <= before) {
+        if (Date.now() > deadline) throw new Error(`tapping the side panel's agent line opened no peek sheet (no new Open chat; ${before} before the tap)`);
+        await page.waitForTimeout(250);
+      }
       await page.waitForTimeout(1200);
-      if (await sheetOpen.count() !== 1) throw new Error("the phone sheet shows Open chat more than once");
+      if (await openChats.count() !== before + 1) throw new Error("the phone sheet shows Open chat more than once");
     });
   }
   // Invariant 151 (an-open-peek-closes-when-the-pointer-is-away): open, then the pointer up to the Home title: closed within

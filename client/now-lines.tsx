@@ -7,6 +7,7 @@ import { focusRing, text, type Theme } from "./kit";
 import { Spinner } from "./motion";
 import { runningColor } from "./theme";
 import { usePeekLine } from "./turn-view";
+import { linePress } from "../shared/peek";
 import type { Workspace } from "../shared/model";
 import { lowerLead, positionText, workspaceNow, type Now } from "../shared/now";
 import type { InboxRow } from "../shared/inbox";
@@ -58,11 +59,12 @@ function AgentLine({ n, who, first, theme, compact, openAgent, peek, selected = 
   const meta = n.work ? [who, state].filter(Boolean).join(" · ") : null;
   const label = [who, n.work?.text, position, n.state.text].filter(Boolean).join(". ");
   const tap = peeks?.onPress;
-  // In the agent card a row selects its agent; Cmd/Ctrl-click (web) opens its chat instead.
+  // In the agent card a row selects its agent; Cmd/Ctrl-click (web) opens its chat instead. A phone's tap opens the peek
+  // (linePress): select stays for click and keys on desktop.
   const select = onSelect ? (e: { nativeEvent?: unknown }) => { const k = (e?.nativeEvent ?? {}) as { metaKey?: boolean; ctrlKey?: boolean }; onSelect(n.agentId, !!(k.metaKey || k.ctrlKey)); } : null;
   return <Pressable ref={ref} accessibilityRole={openAgent || tap || select ? "button" : undefined} accessibilityLabel={label} accessibilityState={onSelect ? { selected } : undefined}
-    accessibilityHint={select ? "Shows this agent's Chat section here. Cmd or Ctrl opens its chat" : tap ? "Shows what this agent is doing" : openAgent ? "Opens this agent's chat" : undefined} disabled={!openAgent && !tap && !select}
-    {...peeks} onPress={select ?? tap ?? (() => openAgent?.(n.agentId))}
+    accessibilityHint={tap ? "Shows what this agent is doing" : select ? "Shows this agent's Chat section here. Cmd or Ctrl opens its chat" : openAgent ? "Opens this agent's chat" : undefined} disabled={!openAgent && !tap && !select}
+    {...peeks} onPress={linePress(peeks?.onPress, select ?? (() => openAgent?.(n.agentId)))}
     style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: meta ? "flex-start" : "center", gap: 10, paddingHorizontal: compact ? 14 : 12, paddingVertical: compact ? 12 : 9, minHeight: compact ? 56 : 0,
       borderTopWidth: first ? 0 : 1, borderTopColor: c.border, borderLeftWidth: onSelect ? 2 : 0, borderLeftColor: selected ? c.foregroundMuted : "transparent",
       backgroundColor: (state as { hovered?: boolean }).hovered || state.pressed ? c.surface2 : selected ? c.surface1 : "transparent" })}>
