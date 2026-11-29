@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { blockedOnDeveloper, type Workspace } from "../shared/model";
 import { followUpObligations } from "../shared/follow-up";
 import { resolveTask } from "../shared/task-dup";
-import { DISMISS_REASON, OTHER, TASK_DONE, currentQuestion, findTaskCover, taskCardsFor, taskNeed, OTHER_LABEL, QUESTION_MODE_RULES, choiceError, findDismissedMatch, findOpenMatch, isDismissed, isOpen, isOther, nextQuestionId, validChoice, type Question, type QuestionMode } from "../shared/questions";
+import { DISMISS_REASON, OTHER, questionTitle, TASK_DONE, currentQuestion, findTaskCover, taskCardsFor, taskNeed, OTHER_LABEL, QUESTION_MODE_RULES, choiceError, findDismissedMatch, findOpenMatch, isDismissed, isOpen, isOther, nextQuestionId, validChoice, type Question, type QuestionMode } from "../shared/questions";
 
 /** "other" and its label both mean Something else, so an agent recording "Something else" lands on the same answer. */
 const normalChoice = (choice: string) => [OTHER, OTHER_LABEL.toLowerCase()].includes(choice.trim().toLowerCase()) ? OTHER : choice.trim();
@@ -73,7 +73,7 @@ export function askQuestion(w: Workspace, agentId: string, input: AskInput, mode
     if (match?.verdict === "changed") replace = match.question;
   }
   const question: Question = {
-    id: nextQuestionId(w.questions), title: input.title.trim(), question: input.question.trim(), options, recommend,
+    id: nextQuestionId(w.questions), title: questionTitle(input.title), question: input.question.trim(), options, recommend,
     big: input.big?.trim() || null, background: input.background?.trim() || null, links: input.links ?? [],
     prKey: input.pr ? resolvePr(w, input.pr) : null, taskId, taskRevision: null,
     askedBy: agentId, askedAt: new Date(now).toISOString(), mode, answer: null, closed: null, via: opts.via ?? "ask",
@@ -210,7 +210,7 @@ export function syncTaskQuestions(w: Workspace, now: number): boolean {
       open = undefined; changed = true;
     }
     if (ask && !cover && !open && !linked.some(q => q.taskRevision === o.revision && q.question === ask)) {
-      w.questions.push({ id: nextQuestionId(w.questions), title: o.title.slice(0, 120), question: ask, options: need === "action" ? [{ ...TASK_DONE }] : [], recommend: null, big: null,
+      w.questions.push({ id: nextQuestionId(w.questions), title: questionTitle(o.title.slice(0, 120)), question: ask, options: need === "action" ? [{ ...TASK_DONE }] : [], recommend: null, big: null,
         background: null, links: [], prKey: null, taskId: o.id, taskRevision: o.revision, askedBy: w.mainAgentId, askedAt: at, mode: "work-around", answer: null, closed: null, via: "task",
         ...(need === "action" ? { need } : {}) });
       changed = true;
