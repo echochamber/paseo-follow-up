@@ -468,7 +468,7 @@ export const INVARIANTS: Invariant[] = [
       }
       // a-headline-says-only-what-is-new: not even part of it. Every headline Follow-up composes, against its own label
       // (the pill) and, as Home shows it, against the word and the PR chip. A question or decision's line is the
-      // agent's own words, said once already, and isn't Follow-up's to reword. The chip is read only for a line that
+      // agent's own words, said once already, and isn't Follow-up's to reword; so is a PR's own title. The chip is read only for a line that
       // names a PR ("#N"), since only such a line can repeat it; building it re-orders the stacks
       // (a-check-costs-linear-in-its-workspace).
       let chip: ReturnType<typeof prChip> | undefined;
@@ -476,6 +476,9 @@ export const INVARIANTS: Invariant[] = [
       for (const i of needsYou(w, now)) {
         if (i.kind === "question" || i.kind === "decision") continue;
         const h = workspaceHeadline([i]); if (!h || h.line === HEADLINE_WORD[h.key]) continue;
+        // A merge or reviewers line that is the PR's own title is outside text too ("APP-7: Merge the two settings pages"
+        // under "Merge #15"): the developer's words, not Follow-up's to reword.
+        if ((i.kind === "merge" || i.kind === "reviewers") && h.line === i.detail) continue;
         const shown = h.line.includes("#") ? chipOf() : null;
         const home = sayNew(h.line, { chip: shown?.label });
         const chipText = shown && [shown.label, shown.checks?.text].filter(Boolean).join(" ");
@@ -679,7 +682,7 @@ export function briefViolations(current: Pick<Brief, "id" | "state" | "outcome" 
 }
 
 /**
- * Conversation surfaces (Recent steps, the Overseer's digest and handoff, Summary inputs): what Follow-up shows or
+ * Conversation surfaces (the Chat section, the Overseer's digest and handoff, Summary inputs): what Follow-up shows or
  * feeds a model from a conversation never carries Paseo's raw envelope. Its sender is classified first
  * (shared/message-sender.ts), so another agent's words read "From <agent>" and never as the developer's.
  * `no-raw-paseo-envelope`; the attribution half, `only-developer-is-developer`, is driven per call site in
@@ -690,7 +693,7 @@ export function senderViolations(texts: readonly string[]): { id: string; detail
 }
 
 /**
- * `no-follow-up-text-as-work`: Summary inputs, the Finished reason and Recent steps never carry Follow-up's own words as
+ * `no-follow-up-text-as-work`: Summary inputs, the Finished reason and the Chat section never carry Follow-up's own words as
  * the agent's or the developer's work: its hook feedback (the Stop-hook bookkeeping nudge and the other hook texts),
  * batch headers or recovery prompts. A Recent-steps row labelled as Follow-up's own is exempt (pass only unlabelled text).
  */

@@ -3,7 +3,6 @@ import { Platform, View } from "react-native";
 import { usePaseo, useRpc } from "@getpaseo/plugin/client";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
-import { RichText } from "./rich-text";
 import { Button, focusRing, type Theme } from "./kit";
 import { Spinner } from "./motion";
 import { isLight, raised, runningColor, withAlpha, type Colors } from "./theme";
@@ -16,11 +15,12 @@ import { errorText } from "../shared/errors";
 import { answerLine } from "../shared/overseer";
 import { since } from "../shared/now";
 import { fitTurn, foldTurn, runLabel, runSteps, turnSource, type Turn, type TurnItem, type TurnRow, type TurnSource, type TurnStep } from "../shared/turn";
+import { CLAMP, overflows } from "../shared/turn-clamp";
 import { PEEK_CLOSED, peekStep, peekWait, pointerWhere, timelineOnScreen, type PeekEvent } from "../shared/peek";
 
 /**
  * The agent's current turn, drawn the way its chat draws it (Chat Polish's look; shared/turn.ts says what is copied).
- * `TurnView` is the rows only: the peek here and the workspace view's Recent steps both draw it, each with its own
+ * `TurnView` is the rows only: the peek here and the workspace view's Chat section both draw it, each with its own
  * header and footer. `useTurn` reads the turn without waking anyone (invariant a-peek-is-bounded-and-never-wakes):
  * a loaded agent's live timeline (a tail read and one subscription while mounted), an unloaded agent's saved
  * transcript through the server (follow.agent-turn), never the daemon's timeline.
@@ -40,21 +40,49 @@ type Entry = { seqStart: number; item: TurnItem };
 type AgentHandle = ReturnType<ReturnType<typeof usePaseo>["agents"]["ref"]>;
 
 /**
- * The turn of `agentId` while `enabled`: live when loaded, else the saved transcript. Null id or disabled reads nothing.
- * A new `epoch` (the Overseer pane passes its inbox seq and status) reads again, keeping the rows shown meanwhile, so an
- * agent that a send resumed switches from its saved transcript to live.
+ * The last turn read per agent, for this app session (invariant 172, a-chat-section-keeps-what-it-read). The Chat section
+ * remounts whenever the workspace view moves its card (Needs you appearing puts the agent card in the next column) and
+ * reads nothing while folded; both used to start from nothing, so the steps collapsed to a spinner and loaded again.
+ * Now a mount, an unfold or a switch back to an agent shows what was read at once and refreshes it quietly. Bounded:
+ * the newest TURN_CACHE agents.
  */
-export function useTurn(agentId: string | null | undefined, enabled = true, epoch: string | number = 0): TurnState {
+const TURN_CACHE = 24;
+const turnCache = new Map<string, TurnState>();
+/** The cache key: the peek's bounded turn and the Chat section's full read-back are kept apart. */
+const cacheKey = (agentId: string, full: boolean) => full ? `full:${agentId}` : agentId;
+export function cachedTurn(agentId: string | null | undefined, full = false): TurnState {
+  return (agentId && turnCache.get(cacheKey(agentId, full))) || NOTHING;
+}
+function cacheTurn(agentId: string, s: TurnState): void {
+  turnCache.delete(agentId); turnCache.set(agentId, s);
+  while (turnCache.size > TURN_CACHE) turnCache.delete(turnCache.keys().next().value!);
+}
+/** Tests: start from an empty cache. */
+export function resetTurnCache(): void { turnCache.clear(); }
+
+/**
+ * The turn of `agentId` while `enabled`: live when loaded, else the saved transcript. Null id reads nothing. Disabled
+ * (folded) reads nothing but keeps what it read; the cache (above) paints first, and a refresh replaces it without
+ * passing through "nothing", so the rows never flash a spinner or jump in height. A failed refresh keeps the rows and
+ * sets `error`.
+ */
+export function useTurn(agentId: string | null | undefined, enabled = true, turns?: number, epoch: string | number = 0): TurnState {
   const paseo = usePaseo();
   const readSaved = useRpc(agentTurnRpc);
-  const [state, setState] = useState<TurnState>(NOTHING);
-  const shown = useRef<string | null>(null);
+  // `turns` (the Chat section): that many turns back, every message in full (shared/turn.ts `full`); else the peek's turn.
+  const full = turns !== undefined;
+  // Keyed by agent, so a switch never draws the previous agent's turn for a frame.
+  const [held, setHeld] = useState<{ agentId: string | null; s: TurnState }>(() => ({ agentId: agentId ?? null, s: cachedTurn(agentId, full) }));
+  const state = held.agentId === (agentId ?? null) ? held.s : cachedTurn(agentId, full);
   useEffect(() => {
-    const same = !!agentId && enabled && shown.current === agentId;
-    shown.current = agentId && enabled ? agentId : null;
-    if (!same) setState(NOTHING);
     if (!agentId || !enabled) return;
     let live = true;
+    const setState = (next: TurnState | ((s: TurnState) => TurnState)) => {
+      if (!live) return;
+      const s = typeof next === "function" ? next(cachedTurn(agentId, full)) : next;
+      cacheTurn(cacheKey(agentId, full), s);
+      setHeld({ agentId, s });
+    };
     const handle: AgentHandle = paseo.agents.ref(agentId);
     let off: (() => void) | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -65,19 +93,19 @@ export function useTurn(agentId: string | null | undefined, enabled = true, epoc
       if (reading) { again = true; return; }
       reading = true;
       try {
-        const page = await handle.timeline.refetch({ direction: "tail", limit: TAIL }) as unknown as { entries: Entry[] };
+        const page = await handle.timeline.refetch({ direction: "tail", limit: TAIL * Math.min(turns ?? 1, 4) }) as unknown as { entries: Entry[] };
         if (!live) return;
         const items = [...page.entries].sort((a, b) => a.seqStart - b.seqStart).map(e => e.item);
-        setState({ turn: foldTurn(items, running()), source: "live", at: null, running: running(), error: null });
-      } catch (e) { if (live) setState(s => ({ ...s, error: errorText(e) })); }
+        setState({ turn: foldTurn(items, running(), full ? { turns, full } : {}), source: "live", at: null, running: running(), error: null });
+      } catch (e) { setState(s => ({ ...s, error: errorText(e) })); }
       finally { reading = false; if (again && live) { again = false; void readLive(); } }
     };
     const soon = () => { if (!timer) timer = setTimeout(() => { timer = null; void readLive(); }, COALESCE_MS); };
     const readSavedTurn = async () => {
       try {
-        const r = await readSaved({ agentId });
-        if (live) setState({ turn: r.turn, source: "saved", at: r.at, running: false, error: null });
-      } catch (e) { if (live) setState({ ...NOTHING, error: errorText(e) }); }
+        const r = await readSaved(full ? { agentId, turns } : { agentId });
+        setState({ turn: r.turn, source: "saved", at: r.at, running: false, error: null });
+      } catch (e) { setState(s => ({ ...s, running: false, error: errorText(e) })); }
     };
     // The snapshot says whether the agent is loaded; only then is its timeline read (reading loads an unloaded agent).
     void handle.refresh().catch(() => null).then(() => {
@@ -93,7 +121,7 @@ export function useTurn(agentId: string | null | undefined, enabled = true, epoc
       } else poll = setInterval(soon, POLL_MS);
     });
     return () => { live = false; off?.(); if (timer) clearTimeout(timer); if (poll) clearInterval(poll); };
-  }, [paseo, readSaved, agentId, enabled, epoch]);
+  }, [paseo, readSaved, agentId, enabled, turns, full, epoch]);
   return state;
 }
 
@@ -103,33 +131,59 @@ const size = { verb: 13, mono: 12, icon: 14, slot: 18, row: 24 };
 
 /**
  * The turn's rows, newest last, at most `maxRows` (older rows fold into one closed run). Header and footer are the caller's.
- * `full`: messages and replies uncapped and selectable (the Overseer pane, where the answer is the point); the peek and
- * Recent steps keep their line caps.
+ * `full` (the Chat section): every row, and a long message or reply shows its first lines with Show more, which opens it in
+ * place (no dead "…"); the peek stays clamped.
  */
 export function TurnView({ turn, theme, maxRows, compact = false, full = false }: { turn: Turn; theme: Theme; maxRows?: number; compact?: boolean; full?: boolean }) {
   const c = theme.colors;
-  const shown = maxRows ? fitTurn(turn, maxRows) : turn;
+  const shown = maxRows && !full ? fitTurn(turn, maxRows) : turn;
   if (shown.empty) return <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17 }}>Nothing here yet. Its first steps show up as they happen.</Text>;
   return <View style={{ gap: 6 }}>
-    {shown.rows.map((r, i) => <RowView key={r.kind === "run" ? r.key : `${r.kind}-${i}`} r={r} c={c} compact={compact} full={full} />)}
+    {rowKeys(shown.rows).map(([r, key]) => <RowView key={key} r={r} c={c} compact={compact} full={full} />)}
   </View>;
 }
 
-function RowView({ r, c, compact, full }: { r: TurnRow; c: Colors; compact: boolean; full: boolean }) {
-  const lines = (n: number) => full ? undefined : n;
-  const body = full && compact ? { fontSize: 14, lineHeight: 20 } : null;
+/**
+ * Keys that stay with their row when older turns are read in above it and new rows arrive below (an opened message
+ * stays open): a run by its own key, a message by its kind, its opening words and which repeat of them it is.
+ */
+export function rowKeys(rows: readonly TurnRow[]): [TurnRow, string][] {
+  const seen = new Map<string, number>();
+  return rows.map((r, i) => {
+    if (r.kind === "run") return [r, r.key];
+    const base = "text" in r ? `${r.kind}:${r.text.slice(0, 48)}` : `${r.kind}-${i}`;
+    const n = seen.get(base) ?? 0; seen.set(base, n + 1);
+    return [r, `${base}#${n}`];
+  });
+}
+
+
+/** Text clamped to `lines`, with Show more / Show less under it when it runs longer. */
+function Clamped({ text, lines, c, style, align = "flex-start" }: { text: string; lines: number; c: Colors; style: object; align?: "flex-start" | "flex-end" }) {
+  const [open, setOpen] = useState(false);
+  const long = overflows(text, lines);
+  return <View style={{ gap: 2, alignItems: align }}>
+    <Text numberOfLines={open || !long ? undefined : lines} style={style} selectable>{text}</Text>
+    {long && <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={open ? "Show less" : "Show the whole message"} onPress={() => setOpen(!open)}
+      hitSlop={8} style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c), borderRadius: 4 })}>
+      <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17, fontWeight: "500", textDecorationLine: "underline" }}>{open ? "Show less" : "Show more"}</Text>
+    </Pressable>}
+  </View>;
+}
+
+function RowView({ r, c, compact, full = false }: { r: TurnRow; c: Colors; compact: boolean; full?: boolean }) {
+  const bubble = { color: c.foreground, fontSize: 13, lineHeight: 18 };
   switch (r.kind) {
     case "you": return <View style={{ alignSelf: "flex-end", maxWidth: "88%", backgroundColor: c.surface2, borderRadius: 14, borderTopRightRadius: 4, paddingHorizontal: 10, paddingVertical: 6 }}>
-      <Text numberOfLines={lines(2)} style={[{ color: c.foreground, fontSize: 13, lineHeight: 18 }, body]}>{answerLine(r.text) ?? r.text}</Text>
+      {full ? <Clamped text={answerLine(r.text) ?? r.text} lines={CLAMP.message} c={c} style={bubble} /> : <Text numberOfLines={2} style={bubble}>{answerLine(r.text) ?? r.text}</Text>}
     </View>;
     case "message": return <View style={{ alignSelf: "flex-end", maxWidth: "88%", gap: 2, alignItems: "flex-end" }}>
       <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{`From ${r.from}`}</Text>
       <View style={{ backgroundColor: c.surface2, borderRadius: 14, borderTopRightRadius: 4, paddingHorizontal: 10, paddingVertical: 6 }}>
-        <Text numberOfLines={lines(2)} style={[{ color: c.foreground, fontSize: 13, lineHeight: 18 }, body]}>{r.text}</Text>
+        {full ? <Clamped text={r.text} lines={CLAMP.message} c={c} style={bubble} /> : <Text numberOfLines={2} style={bubble}>{r.text}</Text>}
       </View>
     </View>;
-    case "reply": return full
-      ? <RichText selectable style={[{ color: c.foreground, fontSize: 13, lineHeight: 19 }, body]}>{r.text.replace(/\*\*/g, "")}</RichText>
+    case "reply": return full ? <Clamped text={r.text} lines={CLAMP.reply} c={c} style={{ color: c.foreground, fontSize: 13, lineHeight: 19 }} />
       : <Text numberOfLines={8} style={{ color: c.foreground, fontSize: 13, lineHeight: 19 }}>{r.text}</Text>;
     case "run": return <RunView r={r} c={c} compact={compact} />;
     case "tasks": return <View style={{ gap: 2 }}>

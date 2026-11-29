@@ -130,6 +130,8 @@ export type HomeModel = {
   hold: string | null;
   /** The sort the groups are in, and when fresh external priorities were ranked (null: "By urgency"). */
   sort: SortMode; rankedAt: string | null;
+  /** The fresh external priorities the Priority sort read, so `resortHome` orders the same rows the same way. */
+  priorities?: Map<string, Priority>;
 };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -161,8 +163,10 @@ export function prChipSpoken(pr: PrChip): string {
 }
 /** How bad an open PR's checks are, worst first: failing, open threads, unknown, running, draft, clear. */
 function chipRank(s: Pr["snapshot"]): number {
+  // A failed check read before a partial read is still a failure: the chip counts it as the live line does.
+  if (s?.failedChecks?.length) return 0;
   if (!s?.complete) return 2;
-  return s.failedChecks?.length ? 0 : s.threads?.length ? 1 : s.checksPending ? 3 : s.draft ? 4 : 5;
+  return s.threads?.length ? 1 : s.checksPending ? 3 : s.draft ? 4 : 5;
 }
 /**
  * The PR chip (`a-pr-summary-says-the-worst`): the workspace's PRs in one chip, so it says the worst of its open PRs,
@@ -406,14 +410,27 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
   });
   const byGroup = new Map<HomeGroupId, Workstream[]>(HOME_GROUPS.map(g => [g, []]));
   for (const s of finished) byGroup.get(s.group)!.push(s);
-  for (const id of HOME_GROUPS) {
-    const items = sortItems(byGroup.get(id)!, sort, id, fresh.byWorkspace);
-    // Quiet folds by project; each fold keeps the chosen order.
-    byGroup.set(id, id === "quiet" ? [...items].sort((a, b) => (a.project ?? "￿").localeCompare(b.project ?? "￿")) : items);
-  }
+  for (const id of HOME_GROUPS) byGroup.set(id, sortGroup(byGroup.get(id)!, sort, id, fresh.byWorkspace));
   const groups = HOME_GROUPS.map(id => ({ id, title: GROUP_TITLE[id], items: byGroup.get(id)! })).filter(g => g.items.length > 0);
   const hold = input.hold && byGroup.get("sending")!.length ? input.hold : null;
-  return { groups, needs: byGroup.get("needs")!.length, byKey: new Map(finished.map(s => [s.key, s])), hold, sort, rankedAt: fresh.rankedAt, ...(input.raised ? { raised: input.raised } : {}) };
+  return { groups, needs: byGroup.get("needs")!.length, byKey: new Map(finished.map(s => [s.key, s])), hold, sort, rankedAt: fresh.rankedAt, priorities: fresh.byWorkspace, ...(input.raised ? { raised: input.raised } : {}) };
+}
+
+/** One group in a sort's order. Quiet folds by project; each fold keeps the chosen order. */
+function sortGroup(items: Workstream[], sort: SortMode, id: HomeGroupId, priorities: Map<string, Priority>): Workstream[] {
+  const sorted = sortItems(items, sort, id, priorities);
+  return id === "quiet" ? [...sorted].sort((a, b) => (a.project ?? "￿").localeCompare(b.project ?? "￿")) : sorted;
+}
+
+/**
+ * The same model in another surface's order (the sidebar view keeps its own sort, `sidebar_sort`): only each group's
+ * order changes, never a row, so it costs a sort, not a build (one-home-model-per-change). The same sort returns the
+ * model itself, so a sidebar in Home's order shares Home's arrangement too.
+ */
+export function resortHome(model: HomeModel, sort: SortMode): HomeModel {
+  if (model.sort === sort) return model;
+  const priorities = model.priorities ?? new Map<string, Priority>();
+  return { ...model, sort, groups: model.groups.map(g => ({ ...g, items: sortGroup(g.items, sort, g.id, priorities) })) };
 }
 
 /**
@@ -518,7 +535,7 @@ export function sinceLabel(now: number): string {
 // ---------- the detail pane ----------
 
 /**
- * One step of "Recent steps". `you` is only ever the developer's own message; every other user-role message (another
+ * One step of "Chat". `you` is only ever the developer's own message; every other user-role message (another
  * agent, a child's finish notification, Follow-up's batch or answer, an Overseer forward) is a `message` with `from`,
  * its envelope stripped. See shared/message-sender.ts.
  */

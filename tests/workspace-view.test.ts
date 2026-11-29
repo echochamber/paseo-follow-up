@@ -50,7 +50,7 @@ test("a row opens its workspace view by default, the chat on chat, and Cmd/Ctrl 
   assert.equal(rowOpens({ agentId: null, workspaceId: null }, "view", false), null);
 });
 
-test("the side panel never draws the reply box, and its Recent steps start folded", async () => {
+test("the side panel never draws the reply box, and its Chat section starts folded", async () => {
   const card = await src("client/agent-card.tsx");
   assert.match(card, /useFold\(PANEL_FOLDS\.steps, place !== "panel"\)/);
   assert.match(card, /useMarkTimelineOnScreen\(place !== "panel" && open \? agentId : null\)/, "the panel reads, never marks");
@@ -58,19 +58,19 @@ test("the side panel never draws the reply box, and its Recent steps start folde
   assert.match(panel, /reply=\{place !== "panel" && !dock\}/);
 });
 
-test("no pane offers Load recent steps: the Overseer's reads Recent steps' way, never loading it (invariant 1)", async () => {
+test("no pane offers to load an agent's chat: the Overseer's reads the Chat section's way, never loading it (invariant 1)", async () => {
   const { readdir } = await import("node:fs/promises");
   const dir = join(import.meta.dirname, "..", "client");
   for (const f of await readdir(dir, { recursive: true })) {
     if (!/\.tsx?$/.test(f)) continue;
     const code = await readFile(join(dir, f), "utf8");
-    assert.doesNotMatch(code, /Load recent steps|Load the conversation/i, `${f} offers to load (wake) an agent to read its steps`);
+    assert.doesNotMatch(code, /Load recent steps|Load the conversation|Load the Chat section/i, `${f} offers to load (wake) an agent to read its steps`);
     assert.doesNotMatch(code, /\buseTail\(/, `${f} reads a tail outside useTurn`);
   }
   const home = await src("client/home.tsx");
   const pane = home.slice(home.indexOf("function OverseerPane("), home.indexOf("const short = "));
-  assert.match(pane, /= useTurn\(agentId, true, /, "the Overseer pane reads through useTurn (live when loaded, else its saved transcript)");
-  assert.match(pane, /<TurnView turn=\{shown\} theme=\{theme\} compact=\{compact\} full \/>/, "and draws Recent steps' rows");
+  assert.match(pane, /= useTurn\(agentId, true, 1, /, "the Overseer pane reads through useTurn (live when loaded, else its saved transcript)");
+  assert.match(pane, /<TurnView turn=\{shown\} theme=\{theme\} compact=\{compact\} full \/>/, "and draws the Chat section's rows");
   assert.doesNotMatch(pane, /timeline\.(refetch|fetch)/, "never reads the daemon's timeline itself");
 });
 
