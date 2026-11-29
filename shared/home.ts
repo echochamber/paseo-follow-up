@@ -59,8 +59,12 @@ export const blocksOn = (s: Pick<Workstream, "group" | "tier">): boolean => s.gr
 export const LINE_KEEPS = 260;
 const CHAR_PX = 5.6;
 export const lineBasis = (text: string, railKeeps = 0): number => Math.min(LINE_KEEPS - railKeeps, Math.ceil(text.length * CHAR_PX));
-/** The most a line grows to: its whole text (plus a character of slack), so leftover room goes to the chip rail. */
-export const lineWidth = (text: string): number => Math.ceil((text.length + 1) * CHAR_PX);
+/**
+ * The most a line grows to: its whole text, so leftover room goes to the chip rail. Generous (6.5 px a character, plus
+ * 8): an under-estimate cut "auto-send is off h…" beside an empty rail, an over-estimate only leaves a few pixels
+ * before right-aligned chips.
+ */
+export const lineWidth = (text: string): number => Math.ceil(text.length * 6.5) + 8;
 export type BadgeTone = "warning" | "danger" | "success" | "merged" | "muted";
 export type Badge = { text: string; tone: BadgeTone };
 /**
