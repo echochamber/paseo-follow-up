@@ -16,6 +16,7 @@ import { imageSupportRpc } from "../shared/contracts";
 import { ImageViewer, refocus, viewerInline, type ViewedImage } from "./image-viewer";
 import { base64Bytes, IMAGE_TYPES, imageRefusal, MAX_IMAGES, imageTargetKey, mb, type ImageSupport, type ImageTarget, type ImageUpload } from "../shared/images";
 import { unsentImages, updateUnsentImages } from "./unsent-images";
+import { keptImages, loadImages, setImages as saveDraftImages } from "./reply-draft";
 
 export const IMAGES_ON = Platform.OS === "web";
 
@@ -81,15 +82,32 @@ const uploadsOf = (images: readonly AttachedImage[]): ImageUpload[] => images.ma
  * `keep`: the key a send under way keeps its images under (client/unsent-images.ts) until it is confirmed; a field
  * that mounts again under that key starts with them, so a failed send's images come back with its Retry.
  */
-export function useImageAttachments({ target, keep }: { target: ImageTarget | null; keep?: string }): ImageAttachments {
-  const [images, setImages] = useState<AttachedImage[]>(() => keep ? unsentImages(keep).map(attached) : []);
-  const keptKey = useRef(keep);
+export function useImageAttachments({ target, keep, draft }: { target: ImageTarget | null; keep?: string;
+  /** An agent whose reply draft keeps these images (client/reply-draft.ts): restored on mount, saved on every change. */
+  draft?: string }): ImageAttachments {
+  const initial = () => { const u = keep ? unsentImages(keep) : []; return (u.length ? u : draft ? keptImages(draft) ?? [] : []).map(attached); };
+  const [images, setImages] = useState<AttachedImage[]>(initial);
+  const keptKey = useRef(`${keep}|${draft}`);
   useEffect(() => {
-    if (keptKey.current === keep) return;
-    keptKey.current = keep; setImages(keep ? unsentImages(keep).map(attached) : []);
-  }, [keep]);
+    if (keptKey.current === `${keep}|${draft}`) return;
+    keptKey.current = `${keep}|${draft}`; setImages(initial());
+  }, [keep, draft]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A draft not read this session yet comes from the device (IndexedDB) once; anything pasted meanwhile wins.
+  const touched = useRef(false);
+  useEffect(() => {
+    if (!draft || keptImages(draft)) return;
+    let live = true;
+    void loadImages(draft).then(list => { if (live && !touched.current && list.length) setImages(list.map(attached)); });
+    return () => { live = false; };
+  }, [draft]);
   // A send still unconfirmed follows the field: an image removed here isn't sent by its Retry.
   useEffect(() => { if (keep) updateUnsentImages(keep, uploadsOf(images)); }, [keep, images]);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    touched.current = true;
+    if (draft) saveDraftImages(draft, uploadsOf(images));
+  }, [draft, images]);
   const [refusal, setRefusal] = useState<string | null>(null);
   // Keyed by the target it answers, so a new pick (New's agent) never shows the last one's answer.
   const [support, setSupport] = useState<{ key: string; s: ImageSupport } | null>(null);

@@ -25,7 +25,7 @@ export function AgentLines({ workspace: w, inbox, theme, compact, now, openAgent
   peek?: boolean;
   /** Inside the workspace view's agent card (client/agent-card.tsx): no frame of its own. */
   bare?: boolean;
-  /** The agent card's selected agent (its Recent steps and reply box); its row is marked. */
+  /** The agent card's selected agent (its Chat section and reply box); its row is marked. */
   selected?: string | null;
   /** A row's press in the agent card: switches the card to that agent; Cmd/Ctrl (`chat`) opens its chat. */
   onSelect?: (agentId: string, chat: boolean) => void }) {
@@ -61,7 +61,7 @@ function AgentLine({ n, who, first, theme, compact, openAgent, peek, selected = 
   // In the agent card a row selects its agent; Cmd/Ctrl-click (web) opens its chat instead.
   const select = onSelect ? (e: { nativeEvent?: unknown }) => { const k = (e?.nativeEvent ?? {}) as { metaKey?: boolean; ctrlKey?: boolean }; onSelect(n.agentId, !!(k.metaKey || k.ctrlKey)); } : null;
   return <Pressable ref={ref} accessibilityRole={openAgent || tap || select ? "button" : undefined} accessibilityLabel={label} accessibilityState={onSelect ? { selected } : undefined}
-    accessibilityHint={select ? "Shows this agent's recent steps here. Cmd or Ctrl opens its chat" : tap ? "Shows what this agent is doing" : openAgent ? "Opens this agent's chat" : undefined} disabled={!openAgent && !tap && !select}
+    accessibilityHint={select ? "Shows this agent's Chat section here. Cmd or Ctrl opens its chat" : tap ? "Shows what this agent is doing" : openAgent ? "Opens this agent's chat" : undefined} disabled={!openAgent && !tap && !select}
     {...peeks} onPress={select ?? tap ?? (() => openAgent?.(n.agentId))}
     style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: meta ? "flex-start" : "center", gap: 10, paddingHorizontal: compact ? 14 : 12, paddingVertical: compact ? 12 : 9, minHeight: compact ? 56 : 0,
       borderTopWidth: first ? 0 : 1, borderTopColor: c.border, borderLeftWidth: onSelect ? 2 : 0, borderLeftColor: selected ? c.foregroundMuted : "transparent",
