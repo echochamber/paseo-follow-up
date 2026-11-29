@@ -86,7 +86,7 @@ function FollowingCategory({ theme, compact }: { theme: Theme; compact: boolean 
       {data && <SettingsCard>
         <SettingsSwitch label="Follow every workspace" hint="New and existing workspaces, except the ones turned off under Workspaces below." value={data.enable_follow_every} disabled={change.isPending}
           onValueChange={value => change.mutate({ enable_follow_every: value })} />
-        <SettingsSwitch label="Send repairs automatically" hint="Repairs (review threads, conflicts, red CI) go to the workspace's agent on their own. Applies to workspaces Follow-up starts following from now on." value={data.enable_auto_sends_default} disabled={change.isPending}
+        <SettingsSwitch label="Auto-send for new workspaces" hint="Repairs (review threads, conflicts, red CI) go to the workspace's agent on their own. Applies to workspaces Follow-up starts following from now on; each workspace keeps its own switch under Workspaces below." value={data.enable_auto_sends_default} disabled={change.isPending}
           onValueChange={value => change.mutate({ enable_auto_sends_default: value })} />
       </SettingsCard>}
     </SettingsSection>
@@ -191,7 +191,7 @@ function WorkspacesFold({ theme, compact, all, autoDefault, busy, set }: { theme
         {open && <View style={{ paddingLeft: 14, paddingRight: 14, paddingBottom: 10, gap: 4 }}>
           <Switch theme={theme} compact={compact} label="Follow this workspace" value={followed} disabled={busy}
             onChange={value => set({ workspaceId: w.id, follow: value }, value ? `Following ${w.title}` : `Stopped following ${w.title}`)} />
-          {followed && <Switch theme={theme} compact={compact} label="Send repairs automatically" hint={w.parked ? "Resting. Auto-send was paused and comes back when the workspace is active again. Changing it here makes your choice stick." : w.dormant ? "Resting. Nothing is sent until you start a turn there." : undefined}
+          {followed && <Switch theme={theme} compact={compact} label="Auto-send" hint={w.parked ? "Resting. Auto-send was paused and comes back when the workspace is active again. Changing it here makes your choice stick." : w.dormant ? "Resting. Nothing is sent until you start a turn there." : undefined}
             value={w.enable_auto_sends} disabled={busy} onChange={value => set({ workspaceId: w.id, enable_auto_sends: value })} />}
         </View>}
       </View>;
@@ -220,9 +220,9 @@ function GeneralCategory({ theme, compact, setup, openReport }: { theme: Theme; 
       <SettingsCard><SettingsAction label={setup.entry.label} hint={setup.entry.hint} actionLabel={setup.entry.action} onPress={setup.open} /></SettingsCard>
     </SettingsSection>}
     <UpdatesSections theme={theme} compact={compact} />
-    {/* Report a bug (docs/report-issue.md): findable where people look for it, next to the version and release notes. */}
+    {/* Report an issue (docs/report-issue.md): findable where people look for it, next to the version and release notes. */}
     {openReport && <SettingsSection title="Help">
-      <SettingsCard><SettingsAction label="Report a bug" hint={REPORT_HINT} actionLabel="Report" onPress={openReport} /></SettingsCard>
+      <SettingsCard><SettingsAction label="Report an issue" hint={REPORT_HINT} actionLabel="Report" onPress={openReport} /></SettingsCard>
     </SettingsSection>}
   </>;
 }
@@ -268,7 +268,7 @@ function useSummaries(): Partial<Record<SettingsCategory, string | null>> {
  */
 const REVIEWERS_INFO = "Who Add reviewers asks on a PR: a list per repository, or the default for every repository without one. A login is a GitHub user (octocat) or a team (org/team). Teammates each keep their own lists.";
 
-/** Settings → General → Help → Report a bug. */
+/** Settings → General → Help → Report an issue. */
 export const REPORT_HINT = "Or an idea or feedback. An agent writes it up and shows you the issue before filing it.";
 
 export function FollowSettings({ theme, layout, openSetup, openReport, openSettings, category: only }: PluginSurfaceProps & { openSetup?: (resume?: boolean) => void; openReport?: () => void; openSettings?: (category: SettingsCategory) => void;

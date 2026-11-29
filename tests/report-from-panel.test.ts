@@ -5,7 +5,7 @@
 // workspace locally; the public issue gets only structural rows, never the workspace's own words.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { register } from "node:module";
@@ -132,12 +132,12 @@ test("an idea or feedback carries no workspace section (only a bug needs it)", a
   } finally { await close(); }
 });
 
-test("the row menu ends with Report a bug…, an agent tool (parity)", () => {
+test("the row menu ends with Report an issue…, an agent tool (parity)", () => {
   const s = { key: `ws:${WS}`, agentId: "agent-main", workspaceId: WS, title: SECRET_TEXT.title, agent: null, word: null, line: "" } as unknown as Workstream;
   const sections = rowMenu({ s, flagged: false, snoozedUntil: null, w: seeded(), branch: SECRET_TEXT.branch, canAsk: false, archive: null } as never);
   const last = sections.at(-1)!;
   assert.equal(last.key, "report");
-  assert.deepEqual(last.items.map(i => [i.action, i.label, i.icon]), [["report", "Report a bug…", "Bug"]]);
+  assert.deepEqual(last.items.map(i => [i.action, i.label, i.icon]), [["report", "Report an issue…", "Bug"]]);
   assert.equal((ROW_ACTIONS.report as { tool: string }).tool, "report_issue");
   assert.ok((AGENT_TOOLS as readonly string[]).includes("report_issue"));
   const noWorkspace = rowMenu({ s: { ...s, workspaceId: null } as never, flagged: false, snoozedUntil: null, w: null, branch: null, canAsk: false, archive: null } as never);
@@ -151,7 +151,7 @@ test("picking it opens the Report sheet about that workspace, as a bug", async (
   const qc = new QueryClient();
   await act(async () => { create(createElement(QueryClientProvider, { client: qc }, createElement(Probe, null))); });
   const s = { key: `ws:${WS}`, agentId: "agent-main", workspaceId: WS, title: SECRET_TEXT.title } as unknown as Workstream;
-  await act(async () => { await menu!.pick(s, { key: "report", action: "report", label: "Report a bug…", icon: "Bug" }); });
+  await act(async () => { await menu!.pick(s, { key: "report", action: "report", label: "Report an issue…", icon: "Bug" }); });
   const req = reportRequestNow();
   assert.ok(req, "the sheet was asked for");
   assert.equal(req!.kind, "bug");
@@ -216,4 +216,19 @@ test("the prompt and report_send carry the workspace id, never its title", async
   assert.ok("workspaceId" in tool[3]);
   assert.ok("workspace_id" in (actionTools as unknown as [string, string, string, Record<string, unknown>][]).find(t => t[0] === "report_issue")![3]);
   assert.ok(PARITY["follow.report-issue-send"]);
+});
+
+test("P3-14: one name, Report an issue, wherever the sheet is opened from", async () => {
+  const sources = await Promise.all(["client/settings.tsx", "client/row-actions.ts", "shared/row-menu.ts", "index.client.tsx", "client/report-issue.tsx"].map(f => readFile(f, "utf8")));
+  for (const s of sources) assert.doesNotMatch(s, /"[^"]*Report a bug[^"]*"/, "no label says Report a bug");
+  assert.match(sources[0], /<SettingsAction label="Report an issue"/);
+  assert.match(sources[3], /title: "Follow-up: Report an issue/);
+  assert.match(sources[4], /<Modal title="Report an issue"/);
+});
+
+test("P2-6: on a phone the sheet's moves are pinned under the scroll, above the bottom inset", async () => {
+  const sheet = await readFile("client/report-issue.tsx", "utf8");
+  assert.match(sheet, /<Modal\.Content scrollable=\{false\}[^>]*>\s*\{scope\(<DockedPane compact dock=\{\(\) => footer\}/, "the phone frame docks the footer");
+  assert.match(sheet, /flexDirection: "column-reverse"[^\]]*\}, bottomInset\(true\)\]/, "the phone footer clears the gesture bar");
+  assert.equal((sheet.match(/<SheetFrame /g) ?? []).length, 2, "the edit and the sent phase both use the frame");
 });

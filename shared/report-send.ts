@@ -79,7 +79,7 @@ export function reportWorkspaceTitle(kind: ReportKind, text: string, error?: str
 }
 
 /**
- * The workspace a report is about (the row menu's Report a bug…), while it applies: only for a bug
+ * The workspace a report is about (the row menu's Report an issue…), while it applies: only for a bug
  * ("if needed": an idea or feedback isn't about one workspace's state) and until the developer removes it. Its id goes
  * with Send, and the agent reads that workspace's Follow-up state locally; the public issue gets only structural rows.
  */

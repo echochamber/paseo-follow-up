@@ -204,7 +204,7 @@ try {
   page.setDefaultTimeout(30000);
   await page.clock.setFixedTime(VIEW_TIME);
   await openHome(page, { origin, serverId });
-  const catchUp = visible(page.getByRole("button", { name: /^Catch up on \d+ things? that need you/ }));
+  const catchUp = visible(page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }));
   await catchUp.waitFor();
   await visible(page.getByText("Ask about any workspace or agent")).waitFor({ timeout: 60000 });
   await page.waitForTimeout(1500);
