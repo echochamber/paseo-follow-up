@@ -4,12 +4,14 @@ import type { ListPr as Pr } from "./list";
 /**
  * Who "Add reviewers" asks, per repository, set by the developer in Settings → Reviewers or remembered from the
  * picker. A login is a GitHub user (`octocat`) or a team as `org/team-slug`. Nothing is hardcoded: a repository
- * with no list falls back to "Default for all repos", and with neither the button opens the picker.
+ * with no list falls back to the default list (DEFAULT_LIST), and with neither the button opens the picker.
  */
 export const USER_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 export const TEAM_SLUG = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 export const REPO = /^[\w.-]+\/[\w.-]+$/;
 export const MAX_REVIEWERS = 15;
+/** The default list's name in Settings → Reviewers: whole words, as the Repositories fold under it says them (P3-21). */
+export const DEFAULT_LIST = "Default for every repository";
 
 export const reviewerLoginSchema = z.string().trim().max(140).refine(v => USER_LOGIN.test(v) || TEAM_SLUG.test(v), "A reviewer is a GitHub login or an org/team slug.");
 export const reviewerEntrySchema = z.object({ login: reviewerLoginSchema, name: z.string().trim().max(80).nullish().transform(v => v || null) });
