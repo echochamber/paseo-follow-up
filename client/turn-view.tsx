@@ -5,6 +5,7 @@ import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { Button, focusRing, type Theme } from "./kit";
 import { Spinner } from "./motion";
+import { RichText } from "./rich-text";
 import { isLight, raised, runningColor, withAlpha, type Colors } from "./theme";
 import { FloatingSurface } from "./floating-surface";
 import { useMarked, useMarkedOnScreen } from "./on-screen";
@@ -163,7 +164,7 @@ function Clamped({ text, lines, c, style, align = "flex-start" }: { text: string
   const [open, setOpen] = useState(false);
   const long = overflows(text, lines);
   return <View style={{ gap: 2, alignItems: align }}>
-    <Text numberOfLines={open || !long ? undefined : lines} style={style} selectable>{text}</Text>
+    <RichText markdown={c} numberOfLines={open || !long ? undefined : lines} style={style} selectable>{text}</RichText>
     {long && <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={open ? "Show less" : "Show the whole message"} onPress={() => setOpen(!open)}
       hitSlop={8} style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c), borderRadius: 4 })}>
       <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17, fontWeight: "500", textDecorationLine: "underline" }}>{open ? "Show less" : "Show more"}</Text>
@@ -175,16 +176,16 @@ function RowView({ r, c, compact, full = false }: { r: TurnRow; c: Colors; compa
   const bubble = { color: c.foreground, fontSize: 13, lineHeight: 18 };
   switch (r.kind) {
     case "you": return <View style={{ alignSelf: "flex-end", maxWidth: "88%", backgroundColor: c.surface2, borderRadius: 14, borderTopRightRadius: 4, paddingHorizontal: 10, paddingVertical: 6 }}>
-      {full ? <Clamped text={answerLine(r.text) ?? r.text} lines={CLAMP.message} c={c} style={bubble} /> : <Text numberOfLines={2} style={bubble}>{answerLine(r.text) ?? r.text}</Text>}
+      {full ? <Clamped text={answerLine(r.text) ?? r.text} lines={CLAMP.message} c={c} style={bubble} /> : <RichText markdown={c} numberOfLines={2} style={bubble}>{answerLine(r.text) ?? r.text}</RichText>}
     </View>;
     case "message": return <View style={{ alignSelf: "flex-end", maxWidth: "88%", gap: 2, alignItems: "flex-end" }}>
       <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{`From ${r.from}`}</Text>
       <View style={{ backgroundColor: c.surface2, borderRadius: 14, borderTopRightRadius: 4, paddingHorizontal: 10, paddingVertical: 6 }}>
-        {full ? <Clamped text={r.text} lines={CLAMP.message} c={c} style={bubble} /> : <Text numberOfLines={2} style={bubble}>{r.text}</Text>}
+        {full ? <Clamped text={r.text} lines={CLAMP.message} c={c} style={bubble} /> : <RichText markdown={c} numberOfLines={2} style={bubble}>{r.text}</RichText>}
       </View>
     </View>;
     case "reply": return full ? <Clamped text={r.text} lines={CLAMP.reply} c={c} style={{ color: c.foreground, fontSize: 13, lineHeight: 19 }} />
-      : <Text numberOfLines={8} style={{ color: c.foreground, fontSize: 13, lineHeight: 19 }}>{r.text}</Text>;
+      : <RichText markdown={c} numberOfLines={8} style={{ color: c.foreground, fontSize: 13, lineHeight: 19 }}>{r.text}</RichText>;
     case "run": return <RunView r={r} c={c} compact={compact} />;
     case "tasks": return <View style={{ gap: 2 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: size.row }}>
