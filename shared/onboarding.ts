@@ -337,7 +337,7 @@ export function updatesConsent(input: { install: InstallKind; settled: boolean; 
 
 type FollowRow = { id: string; enable_tracking: boolean; enable_auto_sends: boolean; optedOut: boolean };
 /**
- * "Send repairs automatically" in setup: the default for new workspaces, and the same switch for each workspace
+ * "Auto-send" in setup: the default for new workspaces, and the same switch for each workspace
  * already followed whose value differs (Settings' per-workspace switch). Returns the inputs for set-follow-settings.
  */
 export function autoSendWrites(value: boolean, workspaces: readonly FollowRow[]): { enable_auto_sends_default?: boolean; workspace?: { workspaceId: string; enable_auto_sends: boolean } }[] {

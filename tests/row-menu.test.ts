@@ -219,3 +219,21 @@ test("row menu labels are sentence case", () => {
       assert.ok(!/^\p{Lu}/u.test(word) || proper.has(word) || /^Q\d+$/.test(word) || /^\p{Lu}{2,}$/u.test(word) || /^\d/.test(word),
         `"${item.label}": "${word}" isn't sentence case`);
 });
+
+test("P2-9: one gear per workspace view; the header's settings move into its More menu", async () => {
+  assert.ok(!flatItems(rowMenu(base)).some(i => i.action === "settings"), "a list row's menu has no Follow-up settings");
+  const menu = rowMenu({ ...base, settings: true });
+  const item = flatItems(menu).find(i => i.action === "settings");
+  assert.equal(item?.label, "Follow-up settings");
+  assert.equal(menu.find(sec => sec.items.includes(item!))?.key, "go", "with the other places to go");
+  const header = await readFile("client/header.tsx", "utf8");
+  assert.ok(/\{more \?\? <IconButton icon="Settings"/.test(header), "the header draws its gear only when there's no More menu");
+  assert.ok(/openSettings \}\);/.test(await readFile("client/panel-menu.tsx", "utf8")), "the panel's More passes openSettings to the row menu");
+});
+
+test("P2-4: the per-workspace switch is called Auto-send at every width", async () => {
+  const header = await readFile("client/header.tsx", "utf8");
+  assert.ok(/<Switch [^>]*label="Auto-send"/.test(header), "the header's switch says Auto-send");
+  assert.ok(!/label=\{[^}]*"Auto"[^}]*\}/.test(header), "never a shortened \"Auto\"");
+  for (const f of ["client/settings.tsx", "client/onboarding.tsx"]) assert.ok(!(await readFile(f, "utf8")).includes("Send repairs automatically"), `${f}: one name, Auto-send`);
+});
