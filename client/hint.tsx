@@ -35,11 +35,12 @@ export function useHint(onOpenChange?: (open: boolean) => void) {
 export type HintState = ReturnType<typeof useHint>;
 
 /** The ? itself: muted, 13 px, a 44 px target on touch. Its accessible name says what it is; the hint is its description. */
-export function HintIcon({ hint, text, theme, compact }: { hint: HintState; text: string; theme: Theme; compact: boolean }) {
+export function HintIcon({ hint, text, theme, compact, label = "About this section" }: { hint: HintState; text: string; theme: Theme; compact: boolean;
+  /** Its accessible name where several ? share a screen ("About Your questions"), so a screen reader tells them apart. */ label?: string }) {
   const c = theme.colors;
   const size = compact ? 44 : 20;
   return <View ref={hint.node} style={{ flexShrink: 0, marginHorizontal: compact ? -12 : -2 }}>
-    <Pressable accessibilityRole="button" accessibilityLabel="About this section" accessibilityHint={text} aria-expanded={hint.open} accessibilityState={{ expanded: hint.open }}
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={text} aria-expanded={hint.open} accessibilityState={{ expanded: hint.open }}
       onHoverIn={() => hint.hover(true)} onHoverOut={() => hint.hover(false)} onFocus={() => hint.hover(true)} onBlur={() => hint.hover(false)}
       onPress={hint.toggle} hitSlop={compact ? 0 : 6}
       style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>

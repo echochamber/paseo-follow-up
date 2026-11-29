@@ -394,7 +394,9 @@ about a card (`cardKey`), a free question has `cardKey: null`. Design: `DESIGN.m
 - **The client** (`client/your-questions.tsx`): `YourQuestionsCard` under Needs you in the panel (`WorkspaceView`) and
   Home's detail pane; it reads the one store of questions (`useContextStore`, Home's extras kept by the home feed;
   no polling) and acts through `extras.questionAction` (`follow.question-action`). Its fields (the ask, Reply) are
-  `DictationField` inside `ImageField`, marked `PRIMARY_FORM`. Only what the server takes is offered: no Done while
+  `DictationField` inside `ImageField`, marked `PRIMARY_FORM`; Add image and the ask's Send are icons inside the field,
+  left of the mic, as the reply boxes draw theirs (`attach="inline"`), and where answers land (`ASK_HINT`) is the hint behind the ? beside the card's title
+  (`client/hint.tsx`), never a line under the field. Only what the server takes is offered: no Done while
   asking (Withdraw), no Make a task without an answer, Ask again for a failed ask. An asking row reads "queued Nm ago"
   or "sent Nm ago" (`deliveredAt`), plus "· the agent is mid-turn" while Paseo's directory has the workspace running
   (`useWorkspaceRunning` over the store Home and the panel already keep; no read of its own). Where the pane docks a

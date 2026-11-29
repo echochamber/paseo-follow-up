@@ -269,7 +269,9 @@ the next, so the decision reads first as it does in one column. Activity and Spe
 ## Section hints
 
 A section's help sits behind a small ? after its title (`client/hint.tsx`; `Card`'s `hint`), never as text in its
-body. Desktop shows it on hover or focus; touch opens it on a tap and closes it on a tap elsewhere. The bubble draws
+body or a line under its field: Your questions' "The answer lands here" and More context's note on what happens while
+the agent answers live there too. Where several ? share a screen, each names its section (`label`, "About Your
+questions"). Desktop shows it on hover or focus; touch opens it on a tap and closes it on a tap elsewhere. The bubble draws
 under the header, over the section's content, so nothing moves.
 
 ## Panel sections fold
