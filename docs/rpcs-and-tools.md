@@ -182,9 +182,10 @@ Exempt in `PARITY`, with the reason recorded there:
 ### Bounded answers
 
 History uses `shared/finished.ts` for each kind. A withdrawn or dismissed question is finished without needing an
-answer or delivery; a stale task reference cannot make it live again. A closed PR is finished history even without
-a disposition, consistently in `workspace_status` and `list_prs`. The workspace completion gate still asks for that
-disposition (`settled` in `shared/model.ts`), so paging a PR never declares its work complete. Completed, cancelled
+answer or delivery; a stale task reference cannot make it live again. A merged or closed PR is finished history,
+consistently in `workspace_status` and `list_prs`, and settled for the workspace completion gate too (`settled` in
+`shared/model.ts` is `finishedPr`); a disposition is optional context and nothing waits for it. A merged PR in a
+repository with a deploy check still waits for its deploy before Done. Completed, cancelled
 and superseded batches are finished even without settlement timestamps; a blocked batch without settlement or
 supersession remains live.
 

@@ -7,7 +7,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import type { Pr, Workspace } from "../shared/model";
 import { compactPrStatus, githubWaitLine, orderedStacks, settledForDisplay } from "../shared/presentation";
 import { githubOffLine } from "../shared/github-setup";
-import { mergeQueued, prTone, quietFold, stackOrder, type StackItem } from "../shared/attention";
+import { mergeQueued, prCountText, prTone, quietFold, stackOrder, type StackItem } from "../shared/attention";
 import { reviewersMissing } from "../shared/pr-workflow";
 import { isGithubFlow } from "../shared/pr-actions";
 import { Card, FoldRow, text, type Theme } from "./kit";
@@ -101,11 +101,11 @@ function StackRows({ name, prs, theme, open, toggle, onOpen, compact, workspaceR
   // A long stack folds its quiet runs (a-long-stack-shows-its-problems); a search shows its hits as they are.
   const items: StackItem<Pr>[] = hits || settled ? rows.map(pr => ({ kind: "pr", pr })) : [...quietFold(active, open), ...(showDone ? done : []).map(pr => ({ kind: "pr" as const, pr }))];
   if (!rows.length) return null;
-  const merged = prs.filter(p => p.snapshot?.state === "MERGED").length;
+  const counts = { merged: prs.filter(p => p.snapshot?.state === "MERGED").length, closed: prs.filter(p => p.snapshot?.state === "CLOSED").length, total: prs.length };
   return <View style={{ borderTopWidth: 1, borderTopColor: c.border }}>
     <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, paddingHorizontal: 12, paddingTop: 9, paddingBottom: 3 }}>
       <Text numberOfLines={1} style={[t.label, { flex: 1, fontSize: 12, lineHeight: 17 }]}>{name}</Text>
-      <Text style={[t.small, { fontVariant: ["tabular-nums"] }]}>{settled ? `${prs.length} PR${prs.length === 1 ? "" : "s"}` : `${merged} of ${prs.length} merged`}</Text>
+      <Text style={[t.small, { fontVariant: ["tabular-nums"] }]}>{settled ? `${prs.length} PR${prs.length === 1 ? "" : "s"}` : prCountText(counts, false)}</Text>
     </View>
     {/* A stack's rows page (client/paged-list.tsx); the rail's ends are the stack's own, so it runs on across a page break. */}
     <PagedRows items={items} resetKey={hits ? "search" : ""} theme={theme} compact={compact} noun="PRs" row={(item, i) => {
