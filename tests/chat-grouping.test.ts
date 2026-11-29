@@ -32,7 +32,7 @@ test("every Follow-up and Wait tool is classified as routine or a moment", () =>
   const unclassified = ALL_TOOLS.filter(t => !(t in TOOL_PRESENTATION));
   assert.deepEqual(unclassified, [], "classify each new tool in TOOL_PRESENTATION (shared/chat.ts); see AGENTS.md");
   assert.deepEqual(Object.keys(TOOL_PRESENTATION).filter(t => !ALL_TOOLS.includes(t)), [], "no stale classifications");
-  assert.deepEqual([...MOMENT_TOOLS].sort(), ["ask_question", "declare_done"]);
+  assert.deepEqual([...MOMENT_TOOLS].sort(), ["ask_question", "declare_done", "note_question"]);
 });
 
 test("routine bookkeeping stays a tool call in every spelling, so Paseo keeps it in its group", () => {

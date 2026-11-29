@@ -18,7 +18,7 @@ import type { PluginServerContext, PluginHandlerContext, PluginHookContext, Plug
 import type { PluginRpcContract, PluginSubscriptionContract } from "@getpaseo/plugin";
 import { ValueFeed, WorkspacesFeed } from "./server/feeds";
 import { ContextRequests, contextRecipient, questionRecipient } from "./server/context-requests";
-import { agentQuestionPrompt, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
+import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
 import { agentContextPrompt, contextFor, deckCards, type ContextVia } from "./shared/catch-up";
 import { buildHome } from "./shared/home";
 import { workspaceNow } from "./shared/now";
@@ -1330,6 +1330,11 @@ export default function contribute(server: PluginServerContext) {
     if (!r) throw new Error(`No question ${id}. It may have expired (questions are kept 30 days).`);
     // Agents act on others, not themselves (invariant 4): the asked agent answers with context_reply, nothing more.
     if (actor.kind === "agent" && actor.agentId === r.askedOf) throw new Error("This question was asked of you: answer it with context_reply; what happens to it next is the developer's call.");
+    // The developer's chat was on screen when a chat question's answer landed (client/chat-seen.tsx): read.
+    if (action === "seen") {
+      if (actor.kind === "agent") throw new Error("Only the developer's screen reads an answer as seen.");
+      return { request: await contextRequests.seen(id) };
+    }
     if (action === "done") return { request: await contextRequests.done(id, by) };
     if (action === "withdraw") {
       const request = await contextRequests.withdraw(id, by);
@@ -1389,6 +1394,15 @@ export default function contribute(server: PluginServerContext) {
       state: () => store.snapshot(), watches: checkWatches, nudge: id => engine.nudge(id), hostVersion, githubOff: () => github.off(),
       register: (repo, number) => handlers.get(rpc.registerPrRpc.name)!.run({ agentId: input.agentId, repo, number, stack: `${repo}#${number}` }, { paseo } as PluginHandlerContext) as Promise<unknown>,
     });
+  });
+  // note_question: only a tracked workspace's main agent or contributor has a board to put it on (questionRecipient's
+  // rule, without the "never the caller": here the caller is the one asked).
+  handle(rpc.noteQuestionRpc, async ({ agentId, question }) => {
+    await requireReady();
+    const w = (await store.snapshot()).workspaces.find(x => x.enable_tracking && !x.archived && (x.mainAgentId === agentId || x.contributorAgentIds?.includes(agentId)));
+    if (!w) throw new Error("Follow-up doesn't track this workspace, so there is no Your questions to put it on. Just answer in chat.");
+    const { request, already } = await contextRequests.note({ workspaceId: w.id, agentId, question });
+    return { requestId: request.id, already, next: noteQuestionNext(request.id) };
   });
   handle(rpc.contextReplyRpc, async ({ agentId, requestId, text }) => {
     await requireReady();

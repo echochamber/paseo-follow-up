@@ -4,7 +4,7 @@ import { z } from "zod";
 import { toolResult } from "./tool-result";
 
 /** Follow-up's own messages and tool calls, recognised in agent chats so they render as compact rows. */
-export const FOLLOW_TOOLS = ["workspace_status", "sync_workspace", "enroll_workspace", "register_pr", "exclude_stack", "update_obligation", "acknowledge_batch", "declare_done", "ask_question", "record_answer", "withdraw_question", "set_spec"] as const;
+export const FOLLOW_TOOLS = ["workspace_status", "sync_workspace", "enroll_workspace", "register_pr", "exclude_stack", "update_obligation", "acknowledge_batch", "declare_done", "ask_question", "record_answer", "withdraw_question", "set_spec", "note_question"] as const;
 export type FollowTool = (typeof FOLLOW_TOOLS)[number];
 
 /**
@@ -39,6 +39,9 @@ export function parseBatchPrompt(text: string): BatchCard | null {
   return null;
 }
 
+/** The icon a Follow-up tool's row draws, where it isn't the PR one: Your questions' own for the developer's question. */
+export const FOLLOW_TOOL_ICON: Partial<Record<FollowTool, string>> = { ask_question: "MessageCircleQuestion", note_question: "MessageSquareReply" };
+
 export const toolRowSchema = z.object({
   tool: z.enum(FOLLOW_TOOLS),
   state: z.enum(["running", "done", "failed", "canceled"]),
@@ -69,11 +72,12 @@ const RUNNING: Record<FollowTool, string> = {
   register_pr: "Registering a PR…", exclude_stack: "Excluding a stack…", update_obligation: "Updating a task…",
   acknowledge_batch: "Reporting back on the message…", declare_done: "Checking whether the work is done…",
   ask_question: "Asking you a question…", record_answer: "Recording your answer…", withdraw_question: "Withdrawing a question…", set_spec: "Saving the spec link…",
+  note_question: "Adding to Your questions…",
 };
 const NAMES: Record<FollowTool, string> = {
   workspace_status: "Follow-up status", sync_workspace: "Follow-up sync", enroll_workspace: "Goal update", register_pr: "PR registration",
   exclude_stack: "Stack exclusion", update_obligation: "Task update", acknowledge_batch: "Message report", declare_done: "Done check",
-  ask_question: "Question", record_answer: "Answer record", withdraw_question: "Question withdrawal", set_spec: "Spec link",
+  ask_question: "Question", record_answer: "Answer record", withdraw_question: "Question withdrawal", set_spec: "Spec link", note_question: "Your questions",
 };
 
 /** One line for a finished Follow-up tool call, plus the text it opens to. */
@@ -108,6 +112,7 @@ export function toolRow(tool: FollowTool, status: "running" | "completed" | "fai
       const id = str(question?.id);
       return { ...base, state: "done", tone: "warning", line: `${id ? `${id} · ` : ""}${firstLine(str(input.title) || str(question?.title))} · asked`, more: [str(input.question), str(result?.instruction)].filter(Boolean).join("\n\n") || more };
     }
+    case "note_question": return { ...base, state: "done", line: "Added to Your questions", more: [str(input.question), "The answer is kept when this turn ends."].filter(Boolean).join("\n\n") };
     case "record_answer": return { ...base, state: "done", line: `${str(input.id)} · answer recorded: ${firstLine(str(input.choice))}`, more: str(input.words) || more };
     case "withdraw_question": return { ...base, state: "done", line: `${str(input.id)} · withdrawn: ${firstLine(str(input.reason))}`, more };
     case "set_spec": {
@@ -152,7 +157,8 @@ export const TOOL_PRESENTATION: Record<string, "routine" | "moment"> = {
   release_notes: "routine", updates_status: "routine", check_updates: "routine", set_updates: "routine", install_update: "routine", retry_move: "routine", report_issue: "routine", report_send: "routine", make_main_agent: "routine", find_action: "routine", run_action: "routine", wait_prepare_job: "routine", wait_for_job: "routine", wait_get_job: "routine",
   // The developer's moments: the workspace is done, or the agent asked them something. needs_you runs every turn, so a
   // card there would be noise; the inbox already carries it.
-  declare_done: "moment", ask_question: "moment",
+  // note_question: the developer's chat question went on Your questions, one quiet line under their message.
+  declare_done: "moment", ask_question: "moment", note_question: "moment",
 };
 export const MOMENT_TOOLS = Object.keys(TOOL_PRESENTATION).filter(t => TOOL_PRESENTATION[t] === "moment") as FollowTool[];
 
