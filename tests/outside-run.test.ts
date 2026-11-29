@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NOW_SOURCES, nowOf, workOf, workspaceNow, type AgentFacts } from "../shared/now";
+import { NOW_SOURCES, lowerLead, nowOf, workOf, workspaceNow, type AgentFacts } from "../shared/now";
 import { compact } from "../server/mcp.mjs";
 import { AgentActions } from "../server/agent-actions";
 import { needsYou, allNeeds, dismissPrint } from "../shared/attention";
@@ -52,6 +52,8 @@ test("the agent line's states: waiting on a Progress question, answered in Progr
   assert.equal(waiting.needs, "Answer Progress Q1");
   const there = nowOf(workspace({ outsideRun: run({ asks: [ask({ answeredThere: { state: "queued" } })] }) }), main(), clock);
   assert.equal(there.state.text, "Q1 answered in Progress · goes at turn end");
+  assert.equal(lowerLead(there.state.text), "Q1 answered in Progress · goes at turn end", "after \"Main agent · \" an id keeps its case");
+  assert.equal(lowerLead("Idle 3m"), "idle 3m");
   assert.equal(there.needs, null);
   const stuck = nowOf(workspace({ outsideRun: run({ stuck: [{ id: "blocked:T04", text: "Gateway down", ticket: "Ticket 04: Payment retries", since: at(3) }] }) }), main(), clock);
   assert.equal(stuck.state.text, "Stuck · Ticket 04");

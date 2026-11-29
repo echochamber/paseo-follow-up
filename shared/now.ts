@@ -215,6 +215,12 @@ function outsideState(w: NowWorkspace, agent: AgentFacts): { state: NowState; wa
   return null;
 }
 
+/**
+ * A state said after "Main agent · ": its first word lowercased only when it is a plain capitalised word ("Idle" →
+ * "idle"), never an id or an acronym ("Q1 answered in Progress", "PR #12 …" stay as they are).
+ */
+export const lowerLead = (text: string): string => /^[A-Z][a-z]/.test(text) ? text[0].toLowerCase() + text.slice(1) : text;
+
 /** One agent's line, for every surface and for workspace_now. Pure: same inputs, same line. */
 export function nowOf(w: NowWorkspace, agent: AgentFacts, now: number): Now {
   const s = stateOf(w, agent, now);
@@ -233,7 +239,7 @@ export function positionText(work: NowWork | null): string | null {
 export function nowText(n: Now, short = false): string {
   const pos = positionText(n.work);
   const head = n.work ? [n.work.text, pos].filter(Boolean).join(" ") : null;
-  const state = n.state.text ? short ? n.state.text.charAt(0).toLowerCase() + n.state.text.slice(1) : n.state.text : null;
+  const state = n.state.text ? short ? lowerLead(n.state.text) : n.state.text : null;
   return [head, state].filter(Boolean).join(" · ");
 }
 

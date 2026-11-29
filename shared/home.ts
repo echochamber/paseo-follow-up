@@ -12,7 +12,7 @@ import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { isOpen as questionOpen } from "./questions";
 import { withSettledBrief } from "./optimistic-answers";
 import { taskSchedule } from "./task-trigger";
-import { agentFacts, nowOf, positionText, type NowWorkspace } from "./now";
+import { agentFacts, lowerLead, nowOf, positionText, type NowWorkspace } from "./now";
 import { freshPriorities, priorityRow, type Priority, type PrioritySourceKind } from "./priorities";
 import { DEFAULT_SORT, sortItems, type SortMode } from "./sort";
 import { messageSender, notificationText, senderLabel, workItems } from "./message-sender";
@@ -232,7 +232,7 @@ function sigOf(s: Omit<Workstream, "sig">): string {
 const sendNowOf = (s: Sending) => s.state === "queued" && s.canSendNow ? { batchId: s.batchId, count: s.count, what: s.what } : null;
 const make = (s: Omit<Workstream, "sig">): Workstream => ({ ...s, sig: sigOf(s) });
 const stripSig = ({ sig: _sig, ...s }: Workstream): Omit<Workstream, "sig"> => s;
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+const lowerFirst = lowerLead;
 /**
  * A row's agent line (shared/now.ts nowOf, the panel's and workspace_now's): the work as `lead`, the state as `line`.
  * `fallback` is the line when the state says nothing (unknown). `stated` keeps only what the agent said itself, for
