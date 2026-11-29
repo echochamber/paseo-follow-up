@@ -35,11 +35,12 @@ export function useHint(onOpenChange?: (open: boolean) => void) {
 export type HintState = ReturnType<typeof useHint>;
 
 /** The ? itself: muted, 13 px, a 44 px target on touch. Its accessible name says what it is; the hint is its description. */
-export function HintIcon({ hint, text, theme, compact }: { hint: HintState; text: string; theme: Theme; compact: boolean }) {
+export function HintIcon({ hint, text, theme, compact, label = "About this section" }: { hint: HintState; text: string; theme: Theme; compact: boolean;
+  /** Its accessible name where several ? share a screen ("About Your questions"), so a screen reader tells them apart. */ label?: string }) {
   const c = theme.colors;
   const size = compact ? 44 : 20;
   return <View ref={hint.node} style={{ flexShrink: 0, marginHorizontal: compact ? -12 : -2 }}>
-    <Pressable accessibilityRole="button" accessibilityLabel="About this section" accessibilityHint={text} aria-expanded={hint.open} accessibilityState={{ expanded: hint.open }}
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={text} aria-expanded={hint.open} accessibilityState={{ expanded: hint.open }}
       onHoverIn={() => hint.hover(true)} onHoverOut={() => hint.hover(false)} onFocus={() => hint.hover(true)} onBlur={() => hint.hover(false)}
       onPress={hint.toggle} hitSlop={compact ? 0 : 6}
       style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
@@ -48,12 +49,16 @@ export function HintIcon({ hint, text, theme, compact }: { hint: HintState; text
   </View>;
 }
 
-/** The hint's words, drawn as a small bubble under the header (absolute, so the card's content doesn't move). */
-export function HintBubble({ hint, text, theme }: { hint: HintState; text: string; theme: Theme }) {
+/**
+ * The hint's words, drawn as a small bubble under the header (absolute, so the card's content doesn't move). `above`:
+ * over the header instead, for a section whose first content is the field the hint is about (Your questions' ask), so
+ * the bubble never hides it.
+ */
+export function HintBubble({ hint, text, theme, place = "below" }: { hint: HintState; text: string; theme: Theme; place?: "below" | "above" }) {
   const c = theme.colors;
   if (!hint.open) return null;
   return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-    style={{ position: "absolute", top: "100%", left: 8, right: 8, zIndex: 20, marginTop: -2, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6,
+    style={{ position: "absolute", ...(place === "above" ? { bottom: "100%", marginBottom: -2 } : { top: "100%", marginTop: -2 }), left: 8, right: 8, zIndex: 20, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6,
       backgroundColor: c.surface2, borderWidth: 1, borderColor: c.border, maxWidth: 360 }}>
     <Text style={{ color: c.foreground, fontSize: 12, lineHeight: 17 }}>{text}</Text>
   </View>;
