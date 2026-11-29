@@ -2448,7 +2448,14 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("panel-folds")) await panelFoldShots({ shoot });
   if (only.includes("question-links")) await questionLinksShots({ shoot, call, seeded, home });
   if (only.includes("workspace-view")) await workspaceViewShots({ shoot, call, seeded });
-  if (only.includes("slash-commands")) await slashCommandShots({ shoot, seeded, home });
+  if (only.includes("slash-commands")) await slashCommandShots({ shoot, seeded, home, restart: async () => {
+    // A daemon restart closes every agent (Paseo reads them as unloaded), so the list can't be asked for.
+    daemon.kill("SIGTERM");
+    for (let i = 0; i < 100 && daemon.exitCode === null; i++) await new Promise(r => setTimeout(r, 100));
+    if (daemon.exitCode === null) daemon.kill("SIGKILL");
+    await respawnDaemon();
+    for (let i = 0; ; i++) { try { await call("follow.inbox-list", {}); break; } catch { if (i > 240) throw new Error("the worker did not come back"); await new Promise(r => setTimeout(r, 250)); } }
+  } });
   if (only.includes("own-answer")) await ownAnswerShots({ shoot });
   if (only.includes("optimistic-answers")) await optimisticAnswerShots({ shoot });
   if (only.includes("keyboard-room")) await keyboardRoomShots({ shoot, call, home });
@@ -4849,7 +4856,7 @@ async function workspaceViewShots({ shoot, call, seeded }) {
  * when the rows are missing, the field lost focus, or the page scrolls sideways; the pick shot checks Enter put the
  * command in the box.
  */
-async function slashCommandShots({ shoot, seeded, home }) {
+async function slashCommandShots({ shoot, seeded, home, restart }) {
   const billing = seeded.workspaces.find(w => w.key === "billing").agentId;
   const at = new Date().toISOString();
   const commands = [
@@ -4876,16 +4883,20 @@ async function slashCommandShots({ shoot, seeded, home }) {
   for (const theme of ["light", "dark"]) {
     for (const [tag, size] of [["desktop", DESKTOP], ["phone", PHONE]]) {
       const fit = drive => async page => { await page.setViewportSize(size); await drive(page); };
-      await shoot(`slash-all-${tag}-${theme}`, size, theme, fit(open("Billing retries", "/", "rows")));
+      await shoot(`slash-all-${tag}-${theme}`, size, theme, fit(async page => {
+        await open("Billing retries", "/", "rows")(page);
+        await page.waitForTimeout(300);
+        const best = rows(page).filter({ hasText: "/review" }).first();
+        if (await best.getAttribute("aria-selected") !== "true") throw new Error("/review, the first command, isn't the highlighted row");
+        const [b, list] = [await best.boundingBox(), await page.getByRole("list", { name: "Agent commands" }).filter({ visible: true }).first().boundingBox()];
+        if (!b || !list || b.y < list.y || b.y + b.height > list.y + list.height + 1) throw new Error("the highlighted row isn't in view");
+      }));
       await shoot(`slash-filter-${tag}-${theme}`, size, theme, fit(async page => {
         await open("Billing retries", "/re", "rows")(page);
         await page.keyboard.press("ArrowUp");
       }));
       await shoot(`slash-nomatch-${tag}-${theme}`, size, theme, fit(open("Billing retries", "/zzz", "No command matches /zzz")));
     }
-    const other = seeded.workspaces.find(w => w.key !== "billing" && w.agentId);
-    const title = WORKSPACES.find(w => w.key === other.key)?.title;
-    if (title) await shoot(`slash-unloaded-desktop-${theme}`, DESKTOP, theme, open(title, "/", "Commands show once this agent is running"));
   }
   await shoot("slash-picked-desktop-light", DESKTOP, "light", async page => {
     await open("Billing retries", "/sec", "rows")(page);
@@ -4894,6 +4905,14 @@ async function slashCommandShots({ shoot, seeded, home }) {
     if (value !== "/security-review ") throw new Error(`Enter put "${value}" in the box`);
     if (await rows(page).count()) throw new Error("the list stayed open after the pick");
   });
+  // After a daemon restart no agent is loaded: Invoice PDFs, never seen loaded, has no list and says why (asking would
+  // load it); Billing retries answers from the list it gave while loaded.
+  await restart();
+  for (const theme of ["light", "dark"]) {
+    await shoot(`slash-unloaded-desktop-${theme}`, DESKTOP, theme, open("Invoice PDFs", "/", "Commands show once this agent is running"));
+    await shoot(`slash-saved-desktop-${theme}`, DESKTOP, theme, open("Billing retries", "/", "rows"));
+  }
+  await shoot("slash-unloaded-phone-dark", PHONE, "dark", async page => { await page.setViewportSize(PHONE); await open("Invoice PDFs", "/", "Commands show once this agent is running")(page); });
 }
 /**
  * Every panel section folds (`--only panel-folds`, panel-sections-fold): one workspace's panel with every section

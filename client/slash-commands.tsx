@@ -120,7 +120,19 @@ export function useSlashCommands({ agentId, text, setText, inputRef }: { agentId
     node.addEventListener("keydown", onKey);
     return () => node.removeEventListener("keydown", onKey);
   }, [inputRef]);
-  return { open, options, selected: index, status, pick, hover: setSelected };
+  // A row the pointer rests on only because the list opened under it (the field moved down) isn't a choice: hover
+  // counts once the pointer has really moved since the list opened.
+  const moved = useRef(false);
+  useEffect(() => {
+    moved.current = false;
+    const doc = (globalThis as { document?: { addEventListener(t: string, f: () => void): void; removeEventListener(t: string, f: () => void): void } }).document;
+    if (!open || Platform.OS !== "web" || !doc) return;
+    const onMove = () => { moved.current = true; };
+    doc.addEventListener("pointermove", onMove);
+    return () => doc.removeEventListener("pointermove", onMove);
+  }, [open]);
+  const hover = useCallback((i: number) => { if (moved.current || Platform.OS !== "web") setSelected(i); }, []);
+  return { open, options, selected: index, status, pick, hover };
 }
 
 const ROW = 36;
@@ -149,21 +161,24 @@ function Rows({ model, theme, compact, rowHeight }: { model: SlashModel; theme: 
   const viewport = rowHeight * MAX_ROWS + 8;
   // Keep the highlighted row in view: the list rests at its end (the best match), and an arrow past the edge scrolls.
   const offset = useRef<number | null>(null);
-  useEffect(() => {
+  const want = useRef(0);
+  const reveal = (force: boolean) => {
     const top = 4 + (rows.length - 1 - model.selected) * rowHeight;
     const end = Math.max(0, rows.length * rowHeight + 8 - viewport);
     const at = offset.current ?? end;
     const y = top < at ? top - 4 : top + rowHeight > at + viewport ? top + rowHeight - viewport + 4 : at;
     const next = Math.min(end, Math.max(0, y));
-    if (next !== offset.current) { offset.current = next; scroller.current?.scrollTo?.({ y: next, animated: false }); }
-  }, [model.selected, rows.length, rowHeight, viewport]);
+    want.current = next;
+    if (force || next !== offset.current) { offset.current = next; scroller.current?.scrollTo?.({ y: next, animated: false }); }
+  };
+  useEffect(() => reveal(false), [model.selected, rows.length, rowHeight, viewport]);
   return <View accessibilityRole="list" accessibilityLabel="Agent commands" style={{ borderBottomWidth: 1, borderBottomColor: c.border }}>
-    <ScrollView ref={scroller as never} onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} style={{ maxHeight: viewport }} contentContainerStyle={{ paddingVertical: 4 }} keyboardShouldPersistTaps="always">
+    <ScrollView ref={scroller as never} onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} onContentSizeChange={() => { offset.current = null; reveal(true); }} scrollEventThrottle={32} style={{ maxHeight: viewport }} contentContainerStyle={{ paddingVertical: 4 }} keyboardShouldPersistTaps="always">
       {rows.map(cmd => {
         const i = model.options.indexOf(cmd);
         const active = i === model.selected;
         const skill = cmd.kind === "skill";
-        return <Pressable key={cmd.name} accessibilityRole="button" accessibilityState={{ selected: active }}
+        return <Pressable key={cmd.name} accessibilityRole="button" accessibilityState={{ selected: active }} aria-selected={active}
           accessibilityLabel={cmd.description ? `/${cmd.name}, ${cmd.description}` : `/${cmd.name}`}
           onHoverIn={() => model.hover(i)} onPress={() => model.pick(cmd)}
           style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: rowHeight, paddingHorizontal: 12, backgroundColor: active || pressed ? c.surface2 : "transparent" })}>

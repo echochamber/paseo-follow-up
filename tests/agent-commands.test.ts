@@ -254,6 +254,22 @@ test("a pending answer shows Reading and is read again until the list arrives", 
   assert.equal(b.rows().length, LIST.length);
 });
 
+test("a row the list opened under the pointer isn't chosen: hover counts only after the pointer moves", async t => {
+  const listeners: Record<string, (() => void)[]> = {};
+  const g = globalThis as { document?: unknown };
+  const saved = g.document;
+  g.document = { addEventListener: (ty: string, f: () => void) => { (listeners[ty] ??= []).push(f); }, removeEventListener() {} };
+  t.after(() => { g.document = saved; });
+  const b = await box(t);
+  await b.type("/");
+  const loop = () => b.rows().find(n => String(n.props.accessibilityLabel).startsWith("/acme:deploy"))!;
+  await act(() => { loop().props.onHoverIn(); });
+  assert.equal(b.selected(), "/review, review it", "the pointer never moved: the best match stays highlighted");
+  await act(() => { listeners.pointermove?.forEach(f => f()); });
+  await act(() => { loop().props.onHoverIn(); });
+  assert.equal(b.selected(), "/acme:deploy, acme:deploy it");
+});
+
 test("no match says so", async t => {
   const b = await box(t);
   await b.type("/zzz");
