@@ -7,7 +7,7 @@ import { rowOpens } from "../shared/display";
 import { Text } from "./text";
 import { UndoBar, useInbox, useSidebarViewMounted } from "./inbox";
 import { HomeList, OVERSEER_KEY, type OverseerRowState } from "./home-list";
-import { sidebarSelected } from "./theme";
+import { sidebarSelected, withAlpha } from "./theme";
 import { DisplayMenu, FilterField, FilterLine, LayoutNotice, OVERSEER_FIRST, StatusBadges, useListFilter } from "./home-chrome";
 import { searchFooter } from "../shared/search";
 import { arrangedCounts, homeViewFiltered } from "../shared/home-arrange";
@@ -112,7 +112,9 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
     const menu = useRowMenu({ sources, openFull: openKey, openQuestion: openKey, overseerOn: false });
     if (!sources.inbox.enabled()) return <View style={{ padding: 12 }}><Text style={{ color: c.foregroundMuted, fontSize: 12 }}>The Needs-you inbox is off. Turn it on in Follow-up's display settings.</Text></View>;
     return <View style={{ flex: 1 }}>
-      <HomeList model={model} results={filter.results} activeResult={filter.active} onResult={item => onSelect(item.key)} overseerInResults overseerActive={filter.overseerActive} theme={view.theme} dense touch={touch} selectedKey={selectedKey} onSelect={onSelect} menu={menu} overseer={overseer} stackOverseer
+      <HomeList model={model} results={filter.results} activeResult={filter.active} onResult={item => onSelect(item.key)} overseerInResults overseerActive={filter.overseerActive}
+        // The keyboard cursor in the results: a light tint, lighter than the open chat's fill, on the sidebar's background.
+        activeBg={withAlpha(c.foreground, 0.06)} theme={view.theme} dense touch={touch} selectedKey={selectedKey} onSelect={onSelect} menu={menu} overseer={overseer} stackOverseer
         arranged={arranged} view={display} facts={facts} filter={status}
         // Each open loads a chat and moves the main pane, so the keys move the focus and Enter opens.
         keys={{ mode: "focus", onOpen: onSelect }}
@@ -130,7 +132,7 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
           {!filter.results && <StatusBadges theme={view.theme} counts={counts} filter={status} onFilter={setStatus} touch={touch} />}
         </View>}
         // A search lists every workspace, archived ones and those Display's filters hide too, so the footer says so.
-        footer={filter.results ? <Text style={{ color: c.foregroundMuted, fontSize: touch ? 13 : 11, paddingHorizontal: touch ? 16 : 8, paddingTop: 10, paddingBottom: 32 }}>{searchFooter(homeViewFiltered(display), touch)}</Text> : undefined} />
+        footer={filter.results ? <Text style={{ color: c.foregroundMuted, fontSize: touch ? 13 : 11, paddingHorizontal: 8, paddingTop: 10, paddingBottom: 32 }}>{searchFooter(homeViewFiltered(display), touch)}</Text> : undefined} />
       <View style={{ position: "absolute", left: 8, right: 8, bottom: 8 }}><UndoBar store={sources.inbox} theme={view.theme} touch={touch} /></View>
       <RenameHost theme={view.theme} compact={touch} />
     </View>;
