@@ -21,6 +21,7 @@ import type { RowMenuItem, RowMenuSection } from "../shared/row-menu";
 import { homeGroupOpen, writeHomeGroupOpen } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
 import { usePeekLine } from "./turn-view";
+import { linePress } from "../shared/peek";
 import { DEFAULT_HOME_VIEW, rowTitle, type ArrangedHome, type HomeView } from "../shared/home-arrange";
 import type { PaseoWorkspaceLite } from "../shared/home";
 
@@ -417,7 +418,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
     // Every chip, even one a narrow row hides (row-chips-never-cover-the-time).
     ...s.badges.map(b => b.text), s.pr && prChipSpoken(s.pr), wake && `Later until ${wake}`, waited && (waited === "now" ? "just now" : `waiting ${waited}`)].filter(Boolean).join(". ");
   return <Pressable ref={trigger.ref} nativeID={rowDomId(s.key)} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={label} accessibilityHint={quickActionsHint(touch)}
-    {...peek} onPress={() => onSelect(s.key)} onLongPress={trigger.onLongPress} delayLongPress={450}
+    {...peek} onPress={linePress(peek?.onPress, () => onSelect(s.key))} onLongPress={trigger.onLongPress} delayLongPress={450}
     style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: dense ? "flex-start" : "center", gap: touch ? 10 : dense ? 8 : 10, minHeight: touch ? 56 : dense ? 36 : 38, paddingLeft: touch ? 14 : dense ? 8 : 16, paddingRight: touch ? 16 : dense ? 8 : 16, paddingVertical: touch ? 12 : dense ? 6 : 0,
       ...(touch ? { borderBottomWidth: 1, borderBottomColor: withAlpha(c.border, 0.6) } : {}),
       borderLeftWidth: 2, borderLeftColor: blocking ? withAlpha(color, 0.9) : "transparent",
