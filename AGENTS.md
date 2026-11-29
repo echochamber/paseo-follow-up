@@ -106,7 +106,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Resource governor, never waking agents, worker memory, usage meters | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts` | [resources](docs/resources.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list | `client/panel.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
-| UI | `index.client.tsx`, `client/`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts` | [client](docs/client.md) |
+| UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
@@ -2211,6 +2211,25 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    same), and where its card is narrow (a phone, a card under `NARROW_ASK_PX`) the age moves to a meta line under the
    title. 2026-11-29 polish audit (P2-3, P2-5): one Q1 read 39m, 34m and "Asked 40m ago", and its title
    "fail with card_declined retry" squeezed to three lines in the 320 panel. Guarded by `tests/one-age-per-ask.test.ts`.
+184. **Open work survives a view rebuild** (`open-work-survives-a-view-rebuild`). Paseo rebuilds Follow-up's view
+   whenever the window crosses its compact breakpoint (768 px: a phone or tablet rotated, a desktop window narrowed),
+   and every component under it mounts again. What the developer has open or typed comes back: an open PR, question,
+   spec or Later sheet and every draft on the workspace surfaces live in `useKept` (`client/kept.ts`), keyed by place
+   and thing, never in a component's `useState`. Back to its initial value (a sheet closed, a draft sent) an entry is
+   forgotten; memory only, so a reload starts clean. The reply box's draft keeps its own store (invariant 173).
+   2026-11-29 polish audit: a probe showed the view node replaced at 1440→390 and portrait→landscape, and the open PR
+   sheet gone with it. Guarded by `tests/kept-state.test.ts` (a remount reads the value back; any `useState` named like
+   a sheet or a draft fails unless exempt with why).
+185. **An image in text is never its link** (`an-image-in-text-is-never-its-link`). A `![alt](src)` in text Follow-up
+   shows (a message with an attached image, a tool's image, an agent's Markdown) is drawn by every RichText, Markdown
+   mode or not: a small thumbnail that opens the image viewer when the source loads here, else a quiet "Image" chip
+   (the alt text when it says more), never the raw link (`shared/markdown.ts` image spans, `client/text-image.tsx`). A
+   Paseo attachment loads through `follow.attachment-image`, the one read of it, which takes only Paseo's attachment
+   path shape (`attachmentImagePath`), requires the real path to sit directly in a `paseo-attachments[-x]` folder (or its
+   `user-<uid>/` folder) of the host's temp dir, checks the extension, the bytes and the 5 MB cap, and refuses
+   everything else; a remote image is
+   a chip that links out, never loaded in place. 2026-11-29, after #409: the Chat section showed a developer message's
+   attachment as `![Image](file:///tmp/paseo-attachments-…/<hash>.png)`. Guarded by `tests/image-in-text.test.ts`.
 ## Bugs
 
 Every bug is fixed for its whole class:

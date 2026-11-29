@@ -1,0 +1,2 @@
+- Your questions is more compact: Add image and Send are small icons inside the ask field, and the note about where answers land sits behind a ? beside the title.
+- More context matches: Add image is an icon inside its field, and its note about what happens while the agent answers sits behind a ? beside its title.

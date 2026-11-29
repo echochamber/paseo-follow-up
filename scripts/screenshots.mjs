@@ -50,7 +50,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["badges", "enter-send", "chat-section", "own-sort", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands"];
+const REVIEW_SHOTS = ["badges", "enter-send", "chat-section", "own-sort", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -921,6 +921,23 @@ const STEPS_MD_STATES = [
         "> Dana asked for the cap in review.",
       ].join("\n"))] },
 ];
+/**
+ * Images in agent text (`--only chat-images`, an-image-in-text-is-never-its-link): the developer's message carries an
+ * attached screenshot as Paseo writes it (`![Image](file://…/paseo-attachments-…/<sha256>.png)`, a real PNG the run
+ * writes where Paseo would, in the OS temp dir, and removes at the end: `writeAttachmentFixture`), and the agent's reply names a remote image and an attachment
+ * Paseo already cleared, so the shots show the thumbnail and both chips. `{{ATTACH}}` and `{{GONE}}` are filled in once
+ * the root exists. Fictional data only.
+ */
+const CHAT_IMG_STATES = [
+  { key: "img-msg", project: "app", title: "Checkout button overlap", minute: 164, prompt: "APP-231: the Pay button overlaps the total on narrow screens, see the screenshot.\n\n![Image]({{ATTACH}})",
+    steps: [rpc("follow.enroll", { goal: "APP-231 Pay button overlaps the total" }), bash("pnpm test checkout-layout", "pass 9"), msg([
+      "Fixed: the total now wraps above **Pay** below 380 px. Here is the design note it follows:",
+      "",
+      "![the checkout spacing spec](https://example.com/acme/checkout-spacing.png)",
+      "",
+      "The earlier screenshot from yesterday's run was cleared: ![Image]({{GONE}})",
+    ].join("\n"))] },
+];
 const PEEK_STATES = [
   { key: "pk-live", project: "app", title: "Retry cap", minute: 160, prompt: "APP-212: cap the gap between charge retries in example/app.", waitFor: "running",
     steps: [rpc("follow.enroll", { goal: "APP-212 Cap the retry gap" }), rpc("follow.sync", { summary: "Capping the gap.", milestone: { now: "Capping the retry gap", next: ["Verifying in staging"] } }),
@@ -1092,7 +1109,7 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : [])];
   // Keyboard shots need the answer workspace and the Home fixtures, without unrelated held repair turns.
   if ((only.includes("keyboard-room") || only.includes("enter-send"))) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
   if (only.includes("overseer-pane")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key)));
@@ -1796,7 +1813,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("feeds")) return checkFeeds({ seeded, call, cli, home });
   if (argv.includes("--whats-new-review")) return whatsNewReview({ shoot, seeded, plugin, home, cli, call });
   const billing = WORKSPACES.find(w => w.key === "billing");
-  // Review evidence for Report a bug… (invariant 154; not README images): the panel's ⋯ with the
+  // Review evidence for Report an issue… (invariant 154; not README images): the panel's ⋯ with the
   // entry, the row menu on a phone, the sheet already about the workspace; desktop and phone, light and dark. Each shot
   // fails on any horizontal overflow (bounded's own check).
   if (argv.includes("--report-panel-review")) {
@@ -1805,7 +1822,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
       await page.getByRole("button", { name: "More actions for this workspace" }).first().waitFor();
     };
-    const entry = page => page.getByRole("menuitem", { name: "Report a bug…" }).filter({ visible: true }).first();
+    const entry = page => page.getByRole("menuitem", { name: "Report an issue…" }).filter({ visible: true }).first();
     const noOverflow = async page => {
       const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (over > 0) throw new Error(`horizontal overflow: ${over}px`);
@@ -2883,6 +2900,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     for (let i = 0; ; i++) { try { await call("follow.inbox-list", {}); break; } catch { if (i > 240) throw new Error("the worker did not come back"); await new Promise(r => setTimeout(r, 250)); } }
   } });
   if (only.includes("steps-md")) await stepsMarkdownShots({ shoot });
+  if (only.includes("chat-images")) await chatImageShots({ shoot });
   if (only.includes("own-answer")) await ownAnswerShots({ shoot });
   if (only.includes("optimistic-answers")) await optimisticAnswerShots({ shoot });
   if (only.includes("keyboard-room")) await keyboardRoomShots({ shoot, call, home });
@@ -4547,7 +4565,7 @@ async function dictationShots({ shoot }) {
   const card = "fail with card_declined retry";
   const enter = async (page, size) => {
     await openHome(page); if (size === PHONE) await page.setViewportSize(PHONE);
-    await page.getByRole("button", { name: /^Catch up on \d+ things? that need you/ }).filter({ visible: true }).first().click();
+    await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
     await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor();
     for (let i = 0; !(await page.locator("[data-catch-up-card]").getByText(card).filter({ visible: true }).first().isVisible()); i++) {
       if (i > 30) throw new Error(`dictation: no card shows ${card}`);
@@ -4599,7 +4617,7 @@ async function dictationShots({ shoot }) {
  * deck parks the workspace and brings it back as the next card. Phone 390×844 and desktop, light and dark.
  */
 async function catchUpShots({ shoot, call, out }) {
-  const entry = /^Catch up on \d+ things? that need you/;
+  const entry = /^Catch up on \d+ asks? that need you/;
   const visible = (page, what) => page.getByText(what).filter({ visible: true }).first();
   const enter = async (page, size, find) => {
     await openHome(page); if (size === PHONE) await page.setViewportSize(PHONE);
@@ -5500,6 +5518,48 @@ async function panelFoldShots({ shoot }) {
     if ((await header(page, "Pull requests").getAttribute("aria-expanded")) !== "false") throw new Error("the Pull requests fold didn't survive a reload");
   });
 }
+/** Images in agent text (`--only chat-images`): Home's pane, the side panel and a phone, light and dark, then the viewer. */
+async function chatImageShots({ shoot }) {
+  const spec = CHAT_IMG_STATES[0];
+  const steps = page => page.getByRole("button", { name: /^Chat(,|$)/ }).filter({ visible: true }).first();
+  const ready = name => async page => {
+    await steps(page).waitFor({ timeout: 60_000 });
+    if ((await steps(page).getAttribute("aria-expanded")) === "false") await steps(page).click();
+    const view = page.locator('[data-testid^="follow-up-view-"]').filter({ visible: true }).first();
+    const thumb = view.getByRole("button", { name: "View image" }).filter({ visible: true }).first();
+    await thumb.waitFor({ timeout: 60_000 }); await thumb.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-testid^="follow-up-view-"] img')].some(i => i.complete && i.naturalWidth > 0), null, { timeout: 30_000 });
+    await page.waitForTimeout(600);
+    const raw = await view.getByText(/!\[|paseo-attachments|example\.com\/acme/).filter({ visible: true }).count();
+    if (raw) throw new Error(`${name}: a raw image link is still in the Chat section`);
+    if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) throw new Error(`${name} scrolls sideways`);
+    return thumb;
+  };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`chat-images-home-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await openHome(page); await (await homeRow(page, spec.title)).click(); await ready("chat-images-home")(page); });
+    await shoot(`chat-images-panel-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => {
+      await openChat(page, spec.title, spec.prompt.replace(/\n[\s\S]*/, ""));
+      await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+      await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+      await ready("chat-images-panel")(page);
+    });
+    await shoot(`chat-images-phone-${theme}`, PHONE, theme, async page => { await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, spec.title)).click(); await ready("chat-images-phone")(page); });
+    // The reply's chips, scrolled into view: the remote image's link and the cleared attachment's inert chip.
+    for (const [name, vp] of [["chips-panel", { ...DESKTOP, height: 1000 }], ["chips-phone", PHONE]]) {
+      await shoot(`chat-images-${name}-${theme}`, vp, theme, async page => {
+        await openHome(page); if (vp === PHONE) await page.setViewportSize(PHONE); await (await homeRow(page, spec.title)).click(); await ready(`chat-images-${name}`)(page);
+        const chip = page.locator('[aria-label*="no longer on this machine"]').filter({ visible: true }).last();
+        await chip.waitFor({ timeout: 30_000 }); await chip.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(500);
+        if (!(await page.getByRole("link", { name: "Open image: the checkout spacing spec" }).filter({ visible: true }).count())) throw new Error(`chat-images-${name}: the remote chip isn't a link`);
+      });
+    }
+    await shoot(`chat-images-viewer-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => {
+      await openHome(page); await (await homeRow(page, spec.title)).click();
+      const thumb = await ready("chat-images-viewer")(page); await thumb.click();
+      await page.getByRole("button", { name: "Close image" }).first().waitFor({ timeout: 15_000 }); await page.waitForTimeout(500);
+    });
+  }
+}
 /** The Chat section with Markdown (`--only steps-md`): Home's pane and the side panel, desktop and 390x844, light and dark. */
 async function stepsMarkdownShots({ shoot }) {
   const spec = STEPS_MD_STATES[0];
@@ -5822,7 +5882,7 @@ async function compassShots({ shoot, call, home, seeded }) {
   for (const [device, viewport, theme] of [["desktop", DESKTOP, "light"], ["phone", PHONE, "dark"]]) {
     await shoot(`compass-catchup-${device}-${theme}`, viewport, theme, async page => {
       await openHome(page); await page.setViewportSize(viewport);
-      await page.getByRole("button", { name: /^Catch up on \d+ things? that need you/ }).filter({ visible: true }).first().click();
+      await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
       const line = () => page.getByText(/^Compass · /).filter({ visible: true }).first();
       for (let i = 0; !(await line().isVisible()); i++) {
         if (i > 30) throw new Error("compass: no Catch up card shows a Compass line");
@@ -6395,6 +6455,21 @@ async function moreContextShots({ shoot, call }) {
   const each = async (state, then) => { for (const theme of ["light", "dark"]) for (const [where, [frame, open]] of Object.entries(surfaces)) await shoot(`mc-${state}-${where}-${theme}`, frame, theme, async page => { await open(page); await then(page); }); };
   await each("closed", async page => settle(page, await link(page)));
   await each("open", async page => { await (await link(page)).click(); await settle(page, visible(page.getByLabel("What do you want to know?"))); });
+  // What happens while the agent answers sits behind the ? beside the panel's title: hover on desktop, a tap on a phone.
+  // Home on a phone doesn't open the sheet in this harness (Home's phone pane doesn't scroll), so the hint's phone shot
+  // is the panel on a phone, the same card.
+  const hintSurfaces = { panel: surfaces.panel, home: surfaces.home, "panel-phone": [PHONE, async page => { await openChat(page, lone.title, lone.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); await page.setViewportSize(PHONE); await visible(page.getByText("Missing keys")).waitFor(); }] };
+  const eachHint = async then => { for (const theme of ["light", "dark"]) for (const [where, [frame, open]] of Object.entries(hintSurfaces)) await shoot(`mc-hint-${where}-${theme}`, frame, theme, async page => { await open(page); await then(page); }); };
+  await eachHint(async page => {
+    await (await link(page)).click(); await settle(page, visible(page.getByLabel("What do you want to know?")));
+    // A click pins it (a tap on a phone), so the bubble stays open for the shot; hover shows the same bubble.
+    page.keepFocus = true;
+    await visible(page.locator("[data-catch-up-more]").getByRole("button", { name: "About More context" })).click();
+    await visible(page.getByText(/^Keep going meanwhile/)).waitFor(); await page.waitForTimeout(300);
+    // The bubble sits over the ask chips under the title, never over the field it is about.
+    const bubble = await visible(page.getByText(/^Keep going meanwhile/)).boundingBox(), field = await visible(page.getByLabel("What do you want to know?")).boundingBox();
+    if (bubble && field && bubble.y + bubble.height > field.y) throw new Error("mc-hint: the bubble covers the ask field");
+  });
   // Asked once, from the panel: every surface shows it pending.
   await shoot("mc-ask-panel-dark", TALL, "dark", async page => {
     await surfaces.panel[1](page); await (await link(page)).click();
@@ -6451,6 +6526,15 @@ async function yourQuestionsShots({ shoot, call, seeded, home, cli }) {
   const visible = l => l.filter({ visible: true }).first();
   const card = page => visible(page.locator("[data-your-questions]"));
   const ready = async page => { await visible(page.getByText(/fixed 30 s gap keeps us/)).waitFor({ timeout: 60_000 }); };
+  const askField = page => visible(card(page).getByLabel("Ask the main agent", { exact: true }).and(page.locator("textarea, input")));
+  /** A fake alert screenshot drawn on a canvas in the page, as the file the chooser hands over (fictional names only). */
+  const alertShot = async page => ({ name: "retry-alert.png", mimeType: "image/png", buffer: Buffer.from(await page.evaluate(() => {
+    const c = document.createElement("canvas"); c.width = 640; c.height = 400; const g = c.getContext("2d");
+    g.fillStyle = "#f6f7f9"; g.fillRect(0, 0, 640, 400); g.fillStyle = "hsl(4 70% 46%)"; g.fillRect(0, 0, 640, 44);
+    g.fillStyle = "#fff"; g.font = "600 18px sans-serif"; g.fillText("acme · RetryWorkerStalled", 18, 28);
+    for (let b = 0; b < 14; b++) { const h = 20 + ((b * 41) % 160); g.fillStyle = `hsl(4 60% ${48 + (b % 3) * 8}%)`; g.fillRect(120 + b * 34, 356 - h, 22, h); }
+    return c.toDataURL("image/png").split(",")[1];
+  }), "base64") });
   const panel = async page => { await page.setViewportSize(TALL); await openChat(page, spec.title, spec.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); await ready(page); await card(page).scrollIntoViewIfNeeded(); };
   const panelPhone = async page => { await openChat(page, spec.title, spec.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); await page.setViewportSize(PHONE); await ready(page); await card(page).evaluate(el => el.scrollIntoView({ block: "start" })); };
   // `top`: Needs you's end above the card's start, so the pane's order shows (the workspace's own Needs you first).
@@ -6463,7 +6547,7 @@ async function yourQuestionsShots({ shoot, call, seeded, home, cli }) {
   const history = async page => { const row = visible(page.getByRole("button", { name: /^History, \d+ questions?/ })); await row.click(); await visible(page.getByLabel("Search questions and answers")).waitFor(); if (page.viewportSize().width > PHONE.width) await row.evaluate(el => el.scrollIntoView({ block: "start" })); await page.waitForTimeout(400); };
   const catchUp = async (page, vp) => {
     await openHome(page); if (vp === PHONE) await page.setViewportSize(PHONE);
-    await page.getByRole("button", { name: /^Catch up on \d+ things? that need you/ }).filter({ visible: true }).first().click();
+    await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
     await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor();
     for (let i = 0; !(await visible(page.locator("[data-catch-up-card]").getByText(/fixed 30 s gap keeps us/)).isVisible()); i++) {
       if (i > 40) throw new Error("your-questions: no Catch up card shows the answer");
@@ -6488,6 +6572,32 @@ async function yourQuestionsShots({ shoot, call, seeded, home, cli }) {
     await each("catchup-phone", PHONE, page => catchUp(page, PHONE));
     await each("chat-desktop", DESKTOP, page => chat(page, DESKTOP));
     await each("chat-phone", PHONE, page => chat(page, PHONE));
+    // The compact field (2026-11-27): Add image is an icon inside the field and the hint is behind the header's ?.
+    for (const [dev, vp, open] of [["desktop", TALL, panel], ["phone", PHONE, panelPhone]]) {
+      await each(`empty-${dev}`, vp, async page => { await open(page); await askField(page).evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(300); });
+      await each(`typing-${dev}`, vp, async page => { await open(page); page.keepFocus = true; await askField(page).fill("Does the retry worker log the gateway's request id?"); await page.waitForTimeout(500); });
+      await each(`image-${dev}`, vp, async page => {
+        await open(page); await askField(page).fill("Is this the alert you meant?");
+        const add = visible(card(page).getByRole("button", { name: "Add image" }));
+        const [chooser] = await Promise.all([page.waitForEvent("filechooser"), add.click()]);
+        await chooser.setFiles(await alertShot(page));
+        await visible(card(page).getByRole("button", { name: /^Remove .+\.png$/ })).waitFor();
+        await askField(page).evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400);
+      });
+      await each(`hint-${dev}`, vp, async page => {
+        await open(page);
+        const q = visible(card(page).getByRole("button", { name: "About Your questions" }));
+        await q.evaluate(el => el.scrollIntoView({ block: "center" }));
+        page.keepFocus = true; await q.click();
+        await visible(page.getByText(/^The answer lands here\./)).waitFor();
+        // Scrolled again after the tap: the card's header mid-screen, the bubble above it and the ask field below in view.
+        await q.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400);
+        const box = async l => (await l.boundingBox()) ?? { y: -1, height: 0 };
+        const vh = page.viewportSize().height, bubble = await box(visible(page.getByText(/^The answer lands here\./))), field = await box(askField(page));
+        if (bubble.y < 0 || field.y + field.height > vh) throw new Error(`yq-hint-${dev}: the bubble or the ask field is off screen`);
+        if (bubble.y + bubble.height > field.y) throw new Error(`yq-hint-${dev}: the bubble covers the ask field`);
+      });
+    }
   }
   // Last, since it changes the agent's state: the main agent mid-turn (a held turn), so Paseo's directory has the
   // workspace running and the still-queued question says why it waits.
@@ -6854,7 +6964,7 @@ async function dismissShots({ shoot, call }) {
     await restore();
     await shoot(`dx-catch-up-${theme}`, DESKTOP, theme, async page => {
       await openHome(page);
-      await page.getByRole("button", { name: /^Catch up on \d+ things? that need you/ }).filter({ visible: true }).first().click();
+      await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
       for (let i = 0; !(await page.locator("[data-catch-up-card]").getByText("#255 is approved").filter({ visible: true }).first().isVisible()); i++) {
         if (i > 40) throw new Error("dismiss: no Catch up card for #255");
         await page.getByRole("button", { name: /^Skip this (?!workspace)/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(250);
@@ -6863,7 +6973,7 @@ async function dismissShots({ shoot, call }) {
     });
     await shoot(`dx-catch-up-armed-${theme}`, DESKTOP, theme, async page => {
       await openHome(page);
-      await page.getByRole("button", { name: /^Catch up on \d+ things? that need you/ }).filter({ visible: true }).first().click();
+      await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
       for (let i = 0; !(await page.locator("[data-catch-up-card]").getByText("#255 is approved").filter({ visible: true }).first().isVisible()); i++) {
         if (i > 40) throw new Error("dismiss: no Catch up card for #255");
         await page.getByRole("button", { name: /^Skip this (?!workspace)/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(250);
@@ -7419,7 +7529,7 @@ async function galleryShots({ shoot, call, home, billing }) {
   // Catch up, on the question card.
   const catchUp = async (page, vp) => {
     await openHome(page); await narrow(page, vp);
-    await page.getByRole("button", { name: /^Catch up on \d+ things? that need you/ }).filter({ visible: true }).first().click();
+    await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
     await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor();
     const card = () => page.locator("[data-catch-up-card]").getByText("fail with card_declined retry").filter({ visible: true }).first();
     for (let i = 0; !(await card().isVisible()); i++) {
@@ -7595,6 +7705,36 @@ async function whatsNewChangelog() {
 const root = await fs.mkdtemp(join(tmpdir(), "follow-shots-"));
 const home = join(root, "home"); const plugin = join(root, "plugin"); const fixture = join(root, "fixture"); const bin = join(root, "bin");
 const clockFile = join(root, "clock-offset");
+const attachDir = only.includes("chat-images") ? await writeAttachmentFixture() : null;
+/**
+ * A real attached screenshot for `--only chat-images`, where Paseo keeps one: a `paseo-attachments-<random>` folder in
+ * the OS temp dir (follow.attachment-image reads nothing else), `<sha256>.png`
+ * (a small drawn PNG: a fictional checkout card whose Pay button overlaps its total), filled into CHAT_IMG_STATES.
+ */
+async function writeAttachmentFixture() {
+  const { deflateSync } = await import("node:zlib");
+  const W = 360, H = 220;
+  const px = Buffer.alloc((W * 4 + 1) * H);
+  const rect = (x0, y0, x1, y1, [r, g, b]) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const o = y * (W * 4 + 1) + 1 + x * 4; px[o] = r; px[o + 1] = g; px[o + 2] = b; px[o + 3] = 255; } };
+  rect(0, 0, W, H, [236, 239, 244]); rect(24, 20, W - 24, H - 20, [255, 255, 255]);
+  rect(44, 44, 220, 58, [60, 66, 80]); rect(44, 72, 160, 82, [170, 176, 188]); rect(44, 92, 190, 102, [170, 176, 188]);
+  rect(196, 132, 316, 150, [60, 66, 80]); rect(176, 140, 316, 180, [37, 99, 235]); rect(216, 154, 276, 166, [255, 255, 255]);
+  rect(170, 126, 322, 128, [220, 38, 38]); rect(170, 186, 322, 188, [220, 38, 38]); rect(170, 126, 172, 188, [220, 38, 38]); rect(320, 126, 322, 188, [220, 38, 38]);
+  const crc = b => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 6;
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(px)), chunk("IEND", Buffer.alloc(0))]);
+  const folder = await fs.mkdtemp(join(tmpdir(), "paseo-attachments-"));
+  await fs.chmod(folder, 0o700);
+  const file = join(folder, `${createHash("sha256").update(png).digest("hex")}.png`);
+  await fs.writeFile(file, png, { mode: 0o600 });
+  const gone = join(folder, `${createHash("sha256").update("cleared").digest("hex")}.png`);
+  for (const s of CHAT_IMG_STATES) {
+    s.prompt = s.prompt.replace("{{ATTACH}}", `file://${file}`);
+    for (const step of s.steps) if (step.item?.text) step.item.text = step.item.text.replace("{{GONE}}", `file://${gone}`);
+  }
+  return folder;
+}
 /**
  * An agent tool, planned then confirmed. The worker reads a moved clock up to a beat late under load, so a plan made on
  * the old time can already read as expired on the new one: plan again (a fresh dry run), at most three times.
@@ -7642,7 +7782,7 @@ const stopDaemon = async () => {
     if (daemon.exitCode === null) daemon.kill("SIGKILL");
   }
 };
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { void stopDaemon().finally(() => fs.rm(root, { recursive: true, force: true }).finally(() => process.exit(130))); });
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { void stopDaemon().finally(() => Promise.all([fs.rm(root, { recursive: true, force: true }), attachDir ? fs.rm(attachDir, { recursive: true, force: true }) : null]).finally(() => process.exit(130))); });
 
 const results = [];
 try {
@@ -7703,7 +7843,7 @@ try {
   // sending only: a fake cgroup at 10% of memory.high from the start (the governor finds its cgroup once), raised later.
   if (only.includes("sending") || only.includes("pr-stats-settings")) { process.env.FOLLOW_SHOTS_CGROUP = join(root, "cgroup.json"); await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 100 })); }
 
-  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...(variant && !variant.gh ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
+  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) || only.includes("your-questions") ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...(variant && !variant.gh ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
   // No gh at all: harnessEnv stubs it with an exit-127 script, and a stranger's host has none.
   if (variant && !variant.gh) await fs.rm(join(root, ".harness-stubs", "gh"), { force: true });
   // A plugin install builds the plugin, which takes minutes on a busy machine; everything else answers in seconds.
@@ -7803,6 +7943,7 @@ try {
   process.exitCode = 1;
 } finally {
   await stopDaemon();
+  if (attachDir) await fs.rm(attachDir, { recursive: true, force: true });
   if (process.exitCode) log(`kept ${root} for the daemon log`); else await fs.rm(root, { recursive: true, force: true });
 }
 // Something (a held fixture turn's socket, the fake GitHub server) can keep the loop alive after the daemon is gone.
@@ -7920,7 +8061,7 @@ async function menuBoundsShots({ shoot }) {
     });
     await shoot("menus-catch-up-dark", DESKTOP, "dark", async page => {
       await openHome(page);
-      await page.getByRole("button", { name: /^Catch up on \d+ things? that need you/ }).filter({ visible: true }).first().click();
+      await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
       await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor();
       await page.getByRole("button", { name: "More context", exact: true }).filter({ visible: true }).first().click();
       await bounded(page, page.getByRole("dialog", { name: "More context", exact: true }), "Catch up More context");
