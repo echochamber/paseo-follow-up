@@ -55,6 +55,13 @@ export function recommendColumn(columns: readonly string[], recommend: number | 
   const i = columns.findIndex(c => c.trim().toLowerCase() === recommend.trim().toLowerCase());
   return i >= 1 ? i : null;
 }
+/** A recommend that names a row instead (options laid out as rows): that row's index by its first cell, or null. */
+export function recommendRow(rows: readonly (readonly unknown[])[], recommend: number | string): number | null {
+  if (typeof recommend !== "string") return null;
+  const want = recommend.trim().toLowerCase();
+  const i = rows.findIndex(r => { const c = r[0]; const v = c && typeof c === "object" ? (c as { value?: unknown }).value : c; return String(v ?? "").trim().toLowerCase() === want; });
+  return i >= 0 ? i : null;
+}
 
 /** Blocks as the agent writes them. */
 export const blockInputSchema = z.discriminatedUnion("type", [
@@ -62,8 +69,7 @@ export const blockInputSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("media"), ...blockId, items: z.array(mediaItemInput).min(1).max(CARD_LIMITS.media), layout: z.enum(["pairs", "grid", "single"]).optional() }),
   z.strictObject({ type: z.literal("table"), ...blockId, columns: z.array(z.string().trim().max(60)).min(1).max(CARD_LIMITS.columns), rows: z.array(z.array(cellSchema).max(CARD_LIMITS.columns)).max(CARD_LIMITS.rows), highlight: z.number().int().min(0).optional(), recommend: z.union([z.number().int().min(1), z.string().trim().min(1).max(60)]).optional() })
     .refine(t => t.rows.every(r => r.length <= t.columns.length), "a row has more cells than columns")
-    .refine(t => t.columns.some(c => c !== ""), "a table needs at least one column header")
-    .refine(t => t.recommend === undefined || recommendColumn(t.columns, t.recommend) !== null, "recommend is an option column: its header (\"B\") or its number, 1 for the first column after the row labels"),
+    .refine(t => t.columns.some(c => c !== ""), "a table needs at least one column header"),
   z.strictObject({ type: z.literal("facts"), ...blockId, items: z.array(z.union([z.tuple([text(40), text(80)]), z.tuple([text(40), text(80), z.enum(TONES)])])).min(1).max(CARD_LIMITS.facts) }),
   z.strictObject({ type: z.literal("list"), ...blockId, items: z.array(listItem).min(1).max(CARD_LIMITS.list), ranked: z.boolean().optional() }),
   z.strictObject({ type: z.literal("chart"), ...blockId, kind: z.enum(["bars", "line"]), labels: z.array(text(40)).min(1).max(CARD_LIMITS.points), series: z.array(z.strictObject({ name: text(40), values: z.array(z.number().finite()).min(1).max(CARD_LIMITS.points) })).min(1).max(CARD_LIMITS.series), unit: optText(12), better: z.enum(["lower", "higher"]).optional() })

@@ -46,6 +46,13 @@ test("a card is created, replaced by id, and a block with an id replaces only th
   assert.equal(cardSummary(card!), "1 of 2 done · 1 failed");
   await cards.show("w1", author, { id: "pick", title: "Pick", blocks: [{ type: "table", columns: ["", "A", "B"], rows: [["Cost", 1, 2]], recommend: "B" }] });
   assert.equal(((await cards.list("w1")).cards.find(c => c.id === "pick")!.blocks[0] as { recommend?: number }).recommend, 2, "stored as the column number the view draws");
+  // Options as rows (a live Codex run): the recommended row is highlighted; a recommend naming nothing is dropped with a note.
+  await cards.show("w1", author, { id: "rows", title: "Rows", blocks: [{ type: "table", columns: ["Option", "Cost"], rows: [["Self-hosted", 1], ["Managed Redis", 2]], recommend: "managed redis" }] });
+  const rows = (await cards.list("w1")).cards.find(c => c.id === "rows")!.blocks[0] as { highlight?: number; recommend?: number };
+  assert.deepEqual({ highlight: rows.highlight, recommend: rows.recommend }, { highlight: 1, recommend: undefined });
+  const odd = await cards.show("w1", author, { id: "odd", title: "Odd", blocks: [{ type: "table", columns: ["", "A"], rows: [["x", 1]], recommend: "Z" }] });
+  assert.equal(odd.shown, true, "an unknown recommend never refuses the card");
+  assert.match(odd.notes.join(" "), /names no column header or row label/);
   assert.notEqual(card!.createdAt, card!.updatedAt);
 });
 
@@ -111,8 +118,6 @@ test("limits refuse with the limit named", () => {
   assert.equal(parse([{ type: "table", columns: ["a"], rows: Array.from({ length: 50 }, () => ["a"]) }]).success, true);
   // What agents wrote in the live scenarios: a blank row-label header, and the recommended column by its header.
   assert.equal(parse([{ type: "table", columns: ["", "A", "B"], rows: [["Cost", 1, 2]], recommend: "a" }]).success, true);
-  assert.equal(parse([{ type: "table", columns: ["", "A", "B"], rows: [], recommend: "C" }]).success, false, "recommend names an option column");
-  assert.equal(parse([{ type: "table", columns: ["", "A", "B"], rows: [], recommend: 3 }]).success, false, "1 and 2 are the option columns");
   assert.equal(parse([{ type: "table", columns: [""], rows: [] }]).success, false, "at least one header");
 });
 
