@@ -83,8 +83,9 @@ test("phones: the Summary row's footer is one meta line, and the Summary has no 
 
 test("phones: the pill sheet has one primary; Sign off steps back while the workspace has something to act on", async () => {
   const pill = await source("client/pill.tsx");
-  assert.match(pill, /const itemFirst = touch && !!w && \(asking \|\| items\.length > 0\)/);
-  assert.match(pill, /kind=\{itemFirst \? "secondary" : "primary"\} icon="Check" title="Sign off"/);
+  // an-ask-outranks-a-pr-flag: on every device, not only phones.
+  assert.match(pill, /const askFirst = flagged && !!w && \(asking \|\| items\.length > 0\)/);
+  assert.match(pill, /kind=\{askFirst \? "secondary" : "primary"\} icon="Check" title="Sign off"/);
   // An open question is the stepper's (its Send is the primary); the list only draws the other rows. The featured
   // question row is gone: the Needs you block's question card is the one place a question renders (an-open-question-renders-once-per-surface).
   assert.match(pill, /asking\s*\? <QuestionStepper[^]*?: <NeedsYouList /);

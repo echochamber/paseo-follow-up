@@ -106,7 +106,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Resource governor, never waking agents, worker memory, usage meters | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts` | [resources](docs/resources.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints | `client/panel.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `shared/workspace-layout.ts`, `client/large.tsx` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
-| UI | `index.client.tsx`, `client/`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts` | [client](docs/client.md) |
+| UI | `index.client.tsx`, `client/`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts` | [client](docs/client.md) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
@@ -2168,6 +2168,17 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    which still never calls `setPrompt`. The box grows with the words up to a cap, then scrolls; on desktop it also drags
    taller. 2026-11-29, the developer: "The text is not remembered here. I would like the text here to be the same as in
    the composer". Guarded by `tests/reply-draft.test.ts`.
+174. **An ask outranks a PR flag** (`an-ask-outranks-a-pr-flag`). A flag that only reports news (`FYI_KEYS`: a merged
+   or closed PR, a finish without an ask) never headlines while its row has an ask: the workspace's open question,
+   decision or unsent answer (`isAsk`), or the agent's own asking brief. One rule in `flagHeadline`
+   (`shared/headline.ts`) serves the pill, Home's row and the sidebar: the row's word is the ask's kind and the pill
+   reads "Question Q1". The pill's popover then leads with the ask (the question stepper above Sign off, which is
+   secondary on every device), and a question headline's line is left to the stepper, so Q1's title shows once.
+   2026-11-29 polish audit (P1-1): Billing retries had an open Q1 and read "Merged 34m" on the pill, "Merged" on
+   Home and the sidebar, with a filled Sign off over the question. **A row's word names who it waits on**
+   (`a-row-word-names-who-it-waits-on`): a person item's row reads "Reviewer" or "Person", never the generic "Blocked"
+   (`Headline.word`, read through `rowWord` on Home and the sidebar). Guarded by `tests/ask-outranks-pr-flag.test.ts` and
+   `INVARIANTS` (`askOutranksFlagViolations`).
 
 175. **One age per ask** (`one-age-per-ask`). An ask is as old as the ask: a row headlined by a question (Home, the
    sidebar, Catch up's meta line) carries the question's `askedAt` (`askedAt`, `shared/home.ts`), never the flag's or the
