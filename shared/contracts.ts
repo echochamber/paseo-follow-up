@@ -38,6 +38,7 @@ import { releaseNotesViewSchema } from "./changelog";
 import { SCALE } from "./scale";
 import { imageSupportSchema, imageTargetSchema, imageUploadsSchema } from "./images";
 import { actionPlanSchema, actionResultSchema, browserCommandSchema, browserExchangeSchema, browserPrSchema, browserStatusSchema, prActionKind } from "./pr-actions";
+import { agentCommandSchema, COMMAND_SOURCES } from "./agent-commands";
 /** Each workspace's first live Compass note as one line (shared/compass.ts noteLines). */
 const compassLinesSchema = z.record(z.string(), z.string().max(200));
 
@@ -81,6 +82,15 @@ export const agentStatusRpc = defineRpc({ name: "follow.agent-status", input: z.
  */
 export const agentTurnRpc = defineRpc({ name: "follow.agent-turn", input: z.strictObject({ agentId: idSchema, turns: z.number().int().min(1).max(8).optional() }),
   output: z.object({ turn: z.custom<Turn>(v => !!v && typeof v === "object" && Array.isArray((v as Turn).rows)).nullable(), at: z.string().nullable() }) });
+/**
+ * The reply box's `/` list: the agent's slash commands and skills (shared/agent-commands.ts). Asked of Paseo only while
+ * the agent is loaded (never waking it, invariant 1), else the last list it gave while loaded. `fresh` asks again even
+ * when the saved list is under five minutes old. Replies within COMMANDS_REPLY_MS: a slower Paseo answers `pending`.
+ */
+export const agentCommandsRpc = defineRpc({ name: "follow.agent-commands", input: z.strictObject({ agentId: idSchema, fresh: z.boolean().optional() }),
+  output: z.object({ commands: z.array(agentCommandSchema), at: z.string().nullable(), source: z.enum(COMMAND_SOURCES),
+    /** Paseo hasn't answered yet: read again shortly for its answer. */
+    pending: z.boolean().optional() }) });
 export const syncWorkspaceRpc = defineRpc({ name: "follow.sync", input: z.strictObject({ agentId: idSchema, summary: z.string().trim().min(1).max(1000),
   /** What the caller is working on toward the goal (shared/now.ts). Omitted keeps the last one; null clears it. */
   milestone: milestoneInputSchema.optional() }), output: z.object({ workspaceId: idSchema, synced: z.literal(true) }) });
@@ -202,7 +212,8 @@ export const dismissRpc = defineRpc({ name: "follow.dismiss", input: z.strictObj
   /** One Compass suggestion, by its note id (New's Remove, or a row Compass alone put in Needs you). */
   compass: z.string().min(1).max(80).optional(), undo: z.boolean().optional() })
   .refine(i => [!!i.agentId, !!(i.workspaceId && i.key), !!i.issue, !!i.compass].filter(Boolean).length === 1, "Give workspaceId and key for a Needs-you item, agentId for an agent's brief, issue for a Nobody's-on-it row, or compass for a Compass suggestion."),
-  output: z.object({ name: z.string() }) });
+  /** `owner`: an outside run's item was hidden in Follow-up only and its owner still shows it open ("Progress"). */
+  output: z.object({ name: z.string(), owner: z.string().optional() }) });
 /** `questionId`: Follow-up's "Q1", or an outside run's ask, "Progress Q1" (server/outside-answers.ts). */
 export const answerQuestionRpc = defineRpc({ name: "follow.answer-question", input: z.object({ workspaceId: idSchema, questionId: z.string().regex(QUESTION_REF), choice: z.string().trim().min(1).max(200), words: z.string().trim().max(2000).optional(), action: z.enum(["send", "copy", "chat", "resend"]),
   /** Pasted images (shared/images.ts): they ride the answer's message, on Send only. */

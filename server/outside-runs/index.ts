@@ -7,9 +7,19 @@ import { fitOutsideRun, type OutsideRun } from "../../shared/outside-run";
 import { ProgressReader } from "./progress";
 
 /** What Settings → Agents shows about the reader: the switch, whether a Progress file was seen, why it stopped. */
-export type OutsideRunsStatus = { enabled: boolean; seen: boolean; unknownFormat: string | null; answersUnknown: boolean; ownerQuestionMode: "stop" | "work-around" | "keep-building" };
+export type OutsideRunsStatus = { plugin: string; enabled: boolean; seen: boolean; unknownFormat: string | null; answersUnknown: boolean; ownerQuestionMode: "stop" | "work-around" | "keep-building" };
 
 type Holder = { id: string };
+/** Progress's plugin id in Paseo's plugin list. */
+export const PROGRESS_PLUGIN_ID = "progress";
+export const OWNER_READ_MS = 60_000;
+/** The owner's state from Paseo's plugin list rows; null when the list isn't there. */
+export function ownerFrom(rows: readonly { id: string; enabled?: boolean; status?: string }[] | null | undefined, id: string): "on" | "off" | "absent" | null {
+  if (!rows) return null;
+  const row = rows.find(r => r.id === id);
+  if (!row) return "absent";
+  return row.enabled === false || (row.status && !["running", "loaded", "ready"].includes(row.status)) ? "off" : "on";
+}
 export class OutsideRuns {
   /** The switch (absent in agents.json means on: unknown is not off). */
   enabled = true;
@@ -19,6 +29,23 @@ export class OutsideRuns {
   unknownFormat: string | null = null;
   /** answers.json has a shape this reader doesn't know: only "Answered in Progress" and its re-check are off. */
   answersUnknown = false;
+  /**
+   * The owner plugin in Paseo's plugin list (`ownerFrom`): "on" (installed and enabled, its own pill shows in chats),
+   * "off" (installed, disabled) or "absent" (uninstalled: its runs show nowhere). Null until read, or on a Paseo without
+   * the list: read as on, so nothing is dropped on a guess.
+   */
+  owner: "on" | "off" | "absent" | null = null;
+  /** Reads the owner's row from Paseo's plugin list; the worker sets it. At most once a minute (OWNER_READ_MS). */
+  listPlugins: (() => Promise<readonly { id: string; enabled?: boolean; status?: string }[] | null>) | null = null;
+  private ownerReadAt = -Infinity;
+  private ownerReading: Promise<void> | null = null;
+  /** Re-reads the owner's state when it's older than a minute; one read at a time, never throws. */
+  async refreshOwner(now = Date.now()): Promise<void> {
+    if (!this.listPlugins || now - this.ownerReadAt < OWNER_READ_MS) return this.ownerReading ?? undefined;
+    this.ownerReadAt = now;
+    this.ownerReading ??= this.listPlugins().then(rows => { this.owner = ownerFrom(rows, PROGRESS_PLUGIN_ID); }, () => undefined).finally(() => { this.ownerReading = null; });
+    return this.ownerReading;
+  }
   readonly progress: ProgressReader;
   /** The run file each workspace's run was read from, for the hook (scopes.json) and the stat a turn compares. */
   private files = new Map<string, string>();
@@ -41,6 +68,8 @@ export class OutsideRuns {
    */
   async read(w: Holder, cwds: readonly string[]): Promise<OutsideRun | null> {
     if (!this.enabled || this.unknownFormat) { this.setFile(w.id, null); return null; }
+    // Uninstalled: its runs show nowhere (a run file left behind isn't a run anyone keeps).
+    if (this.owner === "absent") { this.setFile(w.id, null); this.composed.delete(w.id); return null; }
     const found = await this.progress.read(w.id, cwds);
     if (!found || "missing" in found) {
       this.setFile(w.id, found ? found.missing : null);
@@ -52,11 +81,12 @@ export class OutsideRuns {
     if (!found.run) { this.composed.delete(w.id); return null; }
     const answers = found.run.asks.length ? await this.progress.answers() : [];
     this.answersUnknown = answers === "unknown";
+    const ownerOn = this.owner !== "off";
     const hit = this.composed.get(w.id);
-    if (hit && hit.base === found.run && hit.answers === answers) return hit.run;
+    if (hit && hit.base === found.run && hit.answers === answers && hit.run.ownerOn === ownerOn) return hit.run;
     const there = (askedAt: string, id: string) => answers === "unknown" ? null : answers.find(a => a.workspaceId === w.id && a.questionId === id && a.askedAt === askedAt) ?? null;
     const run: OutsideRun = fitOutsideRun({
-      plugin: "Progress", ...found.run,
+      plugin: "Progress", ...found.run, ownerOn,
       asks: found.run.asks.map(a => { const t = there(a.askedAt, a.id); return { ...a, answeredThere: t ? { state: t.state } : null }; }),
     });
     this.composed.set(w.id, { base: found.run, answers, run });
@@ -70,6 +100,6 @@ export class OutsideRuns {
     this.progress.keep(new Set(this.files.values()));
   }
   async status(): Promise<OutsideRunsStatus> {
-    return { enabled: this.enabled, seen: this.seen, unknownFormat: this.unknownFormat, answersUnknown: this.answersUnknown, ownerQuestionMode: await this.progress.questionMode() };
+    return { plugin: "Progress", enabled: this.enabled, seen: this.seen, unknownFormat: this.unknownFormat, answersUnknown: this.answersUnknown, ownerQuestionMode: await this.progress.questionMode() };
   }
 }
