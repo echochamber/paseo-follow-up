@@ -33,6 +33,7 @@ import { tmpdir } from "node:os";
 import { assertNoRealNames } from "./real-names.mjs";
 import { createServer } from "node:net";
 import { createRequire } from "node:module";
+import { tsImport } from "tsx/esm/api";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { createPaseoApi } from "@getpaseo/client";
 import { harness, spawnDaemon } from "./harness.mjs";
@@ -90,7 +91,9 @@ const paseo016 = /(^|\D)0\.1[6-9]\.\d+/.test(paseoVersion ?? "");
 if (only.includes("sidebar") && only.some(n => n !== "sidebar")) fail("shoot --only sidebar on its own, with HARNESS_PASEO=0.16");
 if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Paseo CLI 0.16.x (found ${paseoVersion ?? "none"}); run with HARNESS_PASEO=0.16`);
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
-const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? /(^|\D)0\.1[5-7]\.\d+/ : only.includes("badges") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+/** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
+const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
+const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -1571,8 +1574,15 @@ const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 /** Paseo 0.16+ draws Follow-up's settings categories as its own tabs, one screen each (client/settings-screens.ts). */
 const nativeSettingsTabs = !/(^|\D)0\.15\.\d+/.test(paseoVersion ?? "");
-const SETTINGS_SCREENS = { general: "projects", following: "following", reviewers: "reviewers", agents: "agents", new: "new", display: "display", brief: "brief" };
-const SETTINGS_TITLES = { general: "General", following: "Following", reviewers: "Reviewers", agents: "Agents", new: "New work", display: "Inbox & display", brief: "Compass" };
+/**
+ * The categories, their titles and order, read from the code that draws them (shared/settings-nav.ts), so a renamed or
+ * added tab can't leave the checks expecting the old set. Screen ids follow client/settings-screens.ts: General keeps
+ * the old "projects" id, every other category is its own id.
+ */
+const { SETTINGS_CATEGORIES } = await tsImport("../shared/settings-nav.ts", import.meta.url);
+const { NEW_NAME } = await tsImport("../shared/new-name.ts", import.meta.url);
+const SETTINGS_SCREENS = Object.fromEntries(SETTINGS_CATEGORIES.map(c => [c.id, c.id === "general" ? "projects" : c.id]));
+const SETTINGS_TITLES = Object.fromEntries(SETTINGS_CATEGORIES.map(c => [c.id, c.title]));
 /** Settings → Follow-up → a category, on either host: 0.16+ opens its screen; 0.15 picks Follow-up's own tab (phone: its row). */
 async function openSettingsAt(page, category, vp = page.viewportSize()) {
   if (nativeSettingsTabs) {
@@ -5520,26 +5530,51 @@ async function peekShots({ shoot }) {
     if (!await peek(page).isVisible()) throw new Error("the peek closed by itself while the pointer rested on its line");
   };
   const line = (page, text) => page.getByText(text).filter({ visible: true }).first();
-  const panel = async (page, spec) => { await openChat(page, spec.title, spec.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); };
+  // The side panel, beside the agent's chat. On Paseo 0.17+ the header's Follow-up button opens the Follow-up tab,
+  // whose agent card shows the turn and marks the agent on screen app-wide, so it rightly never peeks while that tab is
+  // open (shared/peek.ts timelineOnScreen). The side panel is its own ⌘K command there and marks nothing; open only it.
+  // Older hosts have no such command: their header button opens the side panel.
+  const sideView = page => page.locator('[data-testid="follow-up-view-panel"]').filter({ visible: true }).first();
+  const panel = async (page, spec) => {
+    await openChat(page, spec.title, spec.prompt);
+    await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+    const command = page.getByText("Follow-up: open in the side panel").first();
+    if (await command.waitFor({ timeout: 5000 }).then(() => true, () => false)) await page.keyboard.press("Enter");
+    else { await page.keyboard.press("Escape"); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); }
+    await sideView(page).waitFor({ timeout: 60_000 });
+  };
+  const sideLine = (page, text) => sideView(page).getByText(text).filter({ visible: true }).first();
   for (const theme of ["light", "dark"]) {
-    await shoot(`peek-panel-live-${theme}`, TALL, theme, async page => { await panel(page, PEEK_STATES[0]); await hoverOpen(page, line(page, "Capping the retry gap")); });
+    await shoot(`peek-panel-live-${theme}`, TALL, theme, async page => { await panel(page, PEEK_STATES[0]); await hoverOpen(page, sideLine(page, "Capping the retry gap")); });
     await shoot(`peek-panel-permission-${theme}`, TALL, theme, async page => {
-      await panel(page, PEEK_STATES[1]); await hoverOpen(page, line(page, "Rebuilding the bundle"));
+      await panel(page, PEEK_STATES[1]); await hoverOpen(page, sideLine(page, "Rebuilding the bundle"));
       await peek(page).getByText("Allow", { exact: true }).waitFor({ timeout: 30_000 });
     });
-    await shoot(`peek-panel-done-${theme}`, TALL, theme, async page => { await panel(page, PEEK_STATES[2]); await hoverOpen(page, line(page, "Fixing the flaky test")); });
+    await shoot(`peek-panel-done-${theme}`, TALL, theme, async page => { await panel(page, PEEK_STATES[2]); await hoverOpen(page, sideLine(page, "Fixing the flaky test")); });
     await shoot(`peek-home-${theme}`, DESKTOP, theme, async page => {
       await openHome(page);
       await hoverOpen(page, await homeRow(page, PEEK_STATES[0].title));
     });
     await shoot(`peek-panel-phone-${theme}`, PHONE, theme, async page => {
+      // A phone's tap on a side-panel line opens the peek as a sheet. On 0.17+ the side panel opened by command
+      // doesn't come along to the phone width: reopen it with Paseo's panel toggle (the Follow-up tab would show the
+      // turn itself, so no sheet there). 0.15/0.16: the side panel's larger view.
       await panel(page, PEEK_STATES[0]);
-      await page.getByRole("button", { name: "Open the larger view", exact: true }).last().click();
-      await page.setViewportSize(PHONE);
-      const target = line(page, "Capping the retry gap"); await target.waitFor({ timeout: 60_000 }); await target.click();
-      await page.getByRole("button", { name: "Open chat" }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      const larger = page.getByRole("button", { name: "Open the larger view", exact: true }).last();
+      if (await larger.isVisible()) await larger.click();
+      await page.setViewportSize(PHONE); await page.waitForTimeout(800);
+      const toggle = page.locator('[data-testid="workspace-explorer-toggle"]').filter({ visible: true }).first();
+      if (!await sideView(page).isVisible() && await toggle.isVisible()) await toggle.click();
+      const onPanel = await sideView(page).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+      const target = onPanel ? sideLine(page, "Capping the retry gap") : line(page, "Capping the retry gap");
+      await target.waitFor({ timeout: 60_000 }); await target.click();
+      // Only the sheet's Open chat counts: the chat header has a button of the same name.
+      const sheetOpen = page.locator('[role="dialog"]').filter({ visible: true }).getByRole("button", { name: "Open chat" });
+      // Fails while the agent card's row select wins over the phone peek tap (client/now-lines.tsx AgentLine:
+      // onPress={select ?? tap ?? ...}, and the agent card always passes onSelect): a real bug, kept visible here.
+      await sheetOpen.first().waitFor({ timeout: 30_000 }).catch(e => { throw new Error(`tapping the side panel's agent line opened no peek sheet (onPress: the card's select wins over the peek tap?): ${e.message}`); });
       await page.waitForTimeout(1200);
-      if (await page.getByRole("button", { name: "Open chat" }).filter({ visible: true }).count() !== 1) throw new Error("the phone sheet shows Open chat more than once");
+      if (await sheetOpen.count() !== 1) throw new Error("the phone sheet shows Open chat more than once");
     });
   }
   // Invariant 151 (an-open-peek-closes-when-the-pointer-is-away): open, then the pointer up to the Home title: closed within
@@ -6081,7 +6116,7 @@ async function settingsTabsShots({ shoot, out }) {
       await page.waitForTimeout(800);
       const got = await shape(page);
       if (nativeSettingsTabs) {
-        check(`${size} ${theme} ${category}: Paseo's tabs are the five categories in order`, JSON.stringify(got.native) === JSON.stringify(order), got);
+        check(`${size} ${theme} ${category}: Paseo's tabs are the ${order.length} categories in order`, JSON.stringify(got.native) === JSON.stringify(order), got);
         check(`${size} ${theme} ${category}: Follow-up draws no tabs of its own`, got.inner.length === 0, got);
       } else if (vp.width >= 768) check(`${size} ${theme} ${category}: 0.15 keeps Follow-up's own tabs`, JSON.stringify(got.inner) === JSON.stringify(order), got);
       check(`${size} ${theme} ${category}: no horizontal page scroll`, !got.overflowX, got);
@@ -7362,12 +7397,13 @@ async function galleryShots({ shoot, call, home, billing }) {
     await page.getByText("fail with card_declined retry").last().waitFor();
   });
   // The PR sheet for #142 (failed checks).
+  // Narrow before opening the sheet, as a phone does: a sheet opened at desktop width doesn't survive the window
+  // crossing the phone breakpoint, so opening it first and narrowing after shot the panel without it.
   await both("pr-sheet", async (page, vp) => {
-    await openPanel(page);
-    await page.getByRole("button", { name: /^Pull request 142: / }).first().click();
-    await page.getByText("Pull request #142").first().waitFor();
-    await narrow(page, vp); await page.waitForTimeout(400);
-    await page.getByText(/check.*failed.*test/i).first().waitFor();
+    await openPanel(page); await narrow(page, vp); await page.waitForTimeout(400);
+    await page.getByRole("button", { name: /^Pull request 142: / }).filter({ visible: true }).first().click();
+    await page.getByText("Pull request #142").filter({ visible: true }).first().waitFor();
+    await page.getByText(/check.*failed.*test/i).filter({ visible: true }).first().waitFor();
   });
   // Catch up, on the question card.
   const catchUp = async (page, vp) => {
@@ -7388,11 +7424,12 @@ async function galleryShots({ shoot, call, home, billing }) {
   if (F) await shoot("slide-catch-up", PHONE, "dark", page => catchUp(page, PHONE), { scale: 5 });
   // Settings → General.
   await both("settings", async (page, vp) => { await narrow(page, vp); await openSettingsAt(page, "general", vp); await page.waitForTimeout(600); });
-  // New, from Home: the Linear list and the first issue's preview.
+  // Dispatch, from Home: the Linear list and the first issue's preview. The button and dialog take their name from
+  // shared/new-name.ts, so a rename can't leave this drive clicking a button that's gone.
   await both("new", async (page, vp) => {
     await openHome(page); await narrow(page, vp);
-    await page.getByRole("button", { name: /^New( \(.+\))?$/ }).filter({ visible: true }).last().click();
-    const dialog = page.locator('[role="dialog"][aria-label="New"]').filter({ visible: true }).first();
+    await page.getByRole("button", { name: new RegExp(`^${NEW_NAME}( \\(.+\\))?$`) }).filter({ visible: true }).last().click();
+    const dialog = page.locator(`[role="dialog"][aria-label="${NEW_NAME}"]`).filter({ visible: true }).first();
     await dialog.waitFor();
     await dialog.getByRole("button", { name: /^WEB-31 Invoice/ }).filter({ visible: true }).first().waitFor();
     await page.waitForTimeout(600);
