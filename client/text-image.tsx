@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Image, Platform, View, useWindowDimensions, type StyleProp, type TextStyle } from "react-native";
+import { Image, Platform, View, type StyleProp, type TextStyle } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Pressable, Text } from "./text";
 import { withAlpha, type Colors } from "./theme";
-import { ImageViewer, refocus, useImageViewer, viewerInline, type ViewedImage } from "./image-viewer";
+import { ImageViewer, refocus, useImageViewer, type ViewedImage } from "./image-viewer";
 import { attachmentImageRpc } from "../shared/contracts";
 import { attachmentImagePath } from "../shared/images";
 
@@ -85,11 +85,11 @@ export function TextImage({ alt, src, colors, linkColor, open, style }: { alt: s
   const source = imageSource(src);
   const read = useRpc(attachmentImageRpc);
   const [shown, setShown] = useState<string | null | undefined>(source.kind === "data" ? source.src : source.kind === "attachment" ? undefined : null);
-  const [aspect, setAspect] = useState<number | null>(null);
+  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
+  const aspect = natural ? natural.width / natural.height : null;
   const [viewed, setViewed] = useState<ViewedImage | null>(null);
   const viewer = useImageViewer();
   const self = useRef<View>(null);
-  const win = useWindowDimensions();
   useEffect(() => {
     if (source.kind !== "attachment") return;
     let live = true;
@@ -109,7 +109,7 @@ export function TextImage({ alt, src, colors, linkColor, open, style }: { alt: s
   const frame = { width, height: THUMB_H, borderRadius: 6, borderWidth: 1, borderColor: c ? withAlpha(c.border, 0.9) : neutral, backgroundColor: c ? withAlpha(c.foregroundMuted, 0.08) : neutral, overflow: "hidden" as const };
   // Still reading: the frame alone, at the thumbnail's size, so nothing below moves when it lands.
   if (shown === undefined) return <View accessibilityLabel={label === "Image" ? "An image, loading" : `An image, loading: ${label}`} style={[frame, { alignSelf: "flex-start" }]} />;
-  const image: ViewedImage = { url: shown, label: label === "Image" ? "Image" : label, width: null, aspect: aspect ?? 4 / 3 };
+  const image: ViewedImage = { url: shown, label: label === "Image" ? "Image" : label, width: natural?.width ?? null, aspect: aspect ?? 4 / 3 };
   const show = () => { if (viewer) viewer(image, self.current); else setViewed(image); };
   return <>
     <Pressable ref={self} accessibilityRole="button" accessibilityLabel={label === "Image" ? "View image" : `View image: ${label}`} accessibilityHint="Shows the image larger"
@@ -119,9 +119,11 @@ export function TextImage({ alt, src, colors, linkColor, open, style }: { alt: s
       {state => <View style={[frame, (state as { hovered?: boolean }).hovered && c ? { borderColor: c.foregroundMuted } : null]}>
         <Image source={{ uri: shown }} accessibilityIgnoresInvertColors resizeMode="cover" style={{ width: "100%", height: "100%" }}
           onError={() => setShown(null)}
-          onLoad={e => { const s = (e?.nativeEvent as { source?: { width?: number; height?: number } } | undefined)?.source; if (s?.width && s?.height) setAspect(s.width / s.height); }} />
+          onLoad={e => { const s = (e?.nativeEvent as { source?: { width?: number; height?: number } } | undefined)?.source; if (s?.width && s?.height) setNatural({ width: s.width, height: s.height }); }} />
       </View>}
     </Pressable>
-    {viewed && <ImageViewer image={viewed} inline={viewerInline(win.width < 768)} onClose={() => { setViewed(null); refocus(self.current); }} />}
+    {/* Its own Modal everywhere: a chat row sits inside panes whose layout traps a fixed-position layer (2026-11-29 render:
+        the inline viewer drew inside the Chat card, clipped). A notes dialog's viewer (the context) stays its own. */}
+    {viewed && <ImageViewer image={viewed} inline={false} onClose={() => { setViewed(null); refocus(self.current); }} />}
   </>;
 }
