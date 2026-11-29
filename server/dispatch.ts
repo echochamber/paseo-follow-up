@@ -208,8 +208,8 @@ export class DispatchService {
     // agent's dry run alike, so the plan never blocks on a default it chose itself. An explicit worktree is still refused.
     const takesWorktree = !project || project.worktree;
     const workspace = pr ? "worktree" : input.workspace ?? (takesWorktree ? action?.workspace ?? "worktree" : "local");
-    if (workspace === "local" && !await this.d.multiplicity().catch(() => false)) blockers.push("This Paseo can't start another workspace in the project folder. Use a worktree.");
-    if (workspace === "worktree" && project && !project.worktree) blockers.push(`${project.name} isn't a Git repository, so it can't take a worktree. Use the project folder.`);
+    if (workspace === "local" && !await this.d.multiplicity().catch(() => false)) blockers.push("This Paseo can't start another workspace in Project directory. Use New worktree.");
+    if (workspace === "worktree" && project && !project.worktree) blockers.push(`${project.name} isn't a Git repository, so it can't take a worktree. Use Project directory.`);
     const savedBase = project ? file.bases[project.id] : undefined;
     const detected = project && !input.base && !savedBase ? await this.d.defaultBase(project.id).catch(() => null) : null;
     const base = workspace === "worktree" && !pr ? { name: input.base?.trim() || savedBase || detected || "main", reason: input.base ? "Your pick" : baseReason(!!savedBase, !!detected) } : null;
