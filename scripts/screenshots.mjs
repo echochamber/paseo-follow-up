@@ -1324,7 +1324,7 @@ async function noRealHost(page) {
 const failures = [];
 function makeShooter({ browser, port, out, scheme: forced, optimiser, results, crashed }) {
   /** Opens the web app in a fresh context, runs `drive`, and returns the PNG (optionally clipped to what drive returns). */
-  async function capture(name, viewport, theme, drive, { seen = null, scale = null, init = null, ws = null, mobile = false } = {}) {
+  async function capture(name, viewport, theme, drive, { seen = null, scale = null, init = null, ws = null, mobile = false, after = null } = {}) {
     const colorScheme = forced ?? theme;
     // Always open at desktop width: on a phone Paseo's sidebar is a drawer, so phone frames open Home first, then narrow.
     // `mobile`: Chromium as a phone browser, where text-size-adjust (search-wrap's large font) takes effect.
@@ -1349,7 +1349,10 @@ function makeShooter({ browser, port, out, scheme: forced, optimiser, results, c
       await settle(page);
       await noRealHost(page);
       // Spinners and other endless animations stop at their first frame, and the caret is hidden.
-      return { png: await page.screenshot({ ...(clip ? { clip } : {}), animations: "disabled", caret: "hide" }), colorScheme };
+      const png = await page.screenshot({ ...(clip ? { clip } : {}), animations: "disabled", caret: "hide" });
+      // Undo what the shot set that outlives its browser context (the cards' folds), after the frame is taken.
+      if (after) await after(page);
+      return { png, colorScheme };
     } catch (error) {
       const page = context.pages()[0];
       if (page) await page.screenshot({ path: join(out, `${name}-failed.png`) }).catch(() => {});
@@ -5594,17 +5597,17 @@ async function cardsShots({ shoot, call, seeded }) {
     // The tab: window less Paseo's sidebar (320): about 1000, 1440 and 1900 wide (two, two and three columns).
     for (const width of [1320, 1760, 2220]) {
       await shoot(`cards-tab-${width - 320}-${theme}`, { width, height: 1000 }, theme, async page => { await tab(page, width); await guard(`tab-${width - 320}-${theme}`)(page); });
-      await shoot(`cards-tab-${width - 320}-folded-${theme}`, { width, height: 1000 }, theme, async page => { await tab(page, width); await foldAll(page, false); await guard(`tab-${width - 320}-folded-${theme}`)(page); await foldAll(page, true); });
+      await shoot(`cards-tab-${width - 320}-folded-${theme}`, { width, height: 1000 }, theme, async page => { await tab(page, width); await foldAll(page, false); await toCard(page, "renders"); await guard(`tab-${width - 320}-folded-${theme}`)(page); }, { after: page => foldAll(page, true) });
     }
     for (const id of ["limits", "report", "findings"]) await shoot(`cards-tab-1000-${id}-${theme}`, { width: 1320, height: 1000 }, theme, async page => { await tab(page, 1320); await toCard(page, id); await guard(`tab-1000-${id}-${theme}`)(page); await stillFramed(page, id, `tab-1000-${id}-${theme}`); });
     await shoot(`cards-panel-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await sidePanel(page); await guard(`panel-${theme}`)(page); });
     for (const id of IDS) await shoot(`cards-panel-${id}-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await sidePanel(page); await toCard(page, id); await guard(`panel-${id}-${theme}`)(page); await stillFramed(page, id, `panel-${id}-${theme}`); });
-    await shoot(`cards-panel-folded-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await sidePanel(page); await foldAll(page, false); await guard(`panel-folded-${theme}`)(page); await foldAll(page, true); });
+    await shoot(`cards-panel-folded-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await sidePanel(page); await foldAll(page, false); await toCard(page, "renders"); await guard(`panel-folded-${theme}`)(page); }, { after: page => foldAll(page, true) });
     await shoot(`cards-home-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await openHome(page); await (await homeRow(page, spec.title)).click(); await card(page, "renders").waitFor({ timeout: 60_000 }); await guard(`home-${theme}`)(page); });
     for (const phone of [{ width: 360, height: 780 }, PHONE]) for (const id of IDS) {
       await shoot(`cards-phone-${phone.width}-${id}-${theme}`, phone, theme, async page => { await phoneHome(page, phone); await toCard(page, id); await guard(`phone-${phone.width}-${id}-${theme}`)(page); await stillFramed(page, id, `phone-${phone.width}-${id}-${theme}`); });
     }
-    await shoot(`cards-phone-360-folded-${theme}`, { width: 360, height: 780 }, theme, async page => { await phoneHome(page, { width: 360, height: 780 }); await foldAll(page, false); await toCard(page, "renders"); await guard(`phone-360-folded-${theme}`)(page); await foldAll(page, true); });
+    await shoot(`cards-phone-360-folded-${theme}`, { width: 360, height: 780 }, theme, async page => { await phoneHome(page, { width: 360, height: 780 }); await foldAll(page, false); await toCard(page, "renders"); await guard(`phone-360-folded-${theme}`)(page); }, { after: page => foldAll(page, true) });
     // The live matrix (green "live"), on the workspace whose agent is in a turn.
     await shoot(`cards-live-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => {
       await page.setViewportSize({ ...DESKTOP, height: 1000 });
