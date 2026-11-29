@@ -159,9 +159,14 @@ test("D-P2-1: on a phone, an unknown project is asked in the dock on the list sc
     if (name === "follow.dispatch-preview") { asked.push(input as Record<string, unknown>); return (input as { projectId?: string })?.projectId ? plan : ambiguous; }
     return before(name, input as never);
   };
+  // Words an earlier test typed are kept across mounts (useKept); this one opens on an empty field.
+  const { forgetKept } = await import("../client/kept");
+  forgetKept("dispatch:");
+  let r: Awaited<ReturnType<typeof render>>["r"] | undefined;
   try {
-    const { r, error } = await render(createElement(NewDialog, { request: {}, theme, layout: phone, onClose: () => {} }));
-    assert.equal(error, null);
+    const out = await render(createElement(NewDialog, { request: {}, theme, layout: phone, onClose: () => {} }));
+    r = out.r;
+    assert.equal(out.error, null);
     const texts = r.root.findAll(n => typeof n.type === "string" && typeof n.props.children === "string").map(n => n.props.children as string);
     assert.ok(texts.includes("Which project for ACME?"), "the dock asks the question on the list screen");
     assert.ok(!texts.includes("Pick a project first; the actions start there."), "never \"Pick a project first\" with no picker in view");
@@ -170,6 +175,5 @@ test("D-P2-1: on a phone, an unknown project is asked in the dock on the list sc
     await act(async () => { await new Promise(res => setTimeout(res, 200)); });
     assert.equal(asked.at(-1)?.projectId, "web", "the dock's chip picks the project for the preview");
     assert.ok(byLabel(r, /^ACME-142 Retry failed charges, .*→ acme\/web$/).length, "the selected row says the picked project at once");
-    r.unmount();
-  } finally { rpc.reply = before; }
+  } finally { rpc.reply = before; r?.unmount(); }
 });
