@@ -208,3 +208,34 @@ test("never wakes: an unloaded agent is read from its transcript, never its time
   assert.match(handler, /transcriptTurn\(/);
   assert.doesNotMatch(handler, /timeline|agents\.ref|daemon/i);
 });
+
+test("a-phone-tap-on-an-agent-line-opens-its-peek: the peek's tap wins over the line's own press", async () => {
+  const { linePress } = await import("../shared/peek");
+  const select = () => "select"; const tap = () => "peek";
+  // A phone: usePeekLine hands the line a tap; it opens the peek even where the line selects (the agent card).
+  assert.equal(linePress(tap, select)(), "peek");
+  // Desktop, or a line that doesn't peek: no tap, so the line keeps its own press (select, open the chat).
+  assert.equal(linePress(undefined, select)(), "select");
+});
+
+test("a-phone-tap-on-an-agent-line-opens-its-peek: every peeking line routes its press through linePress", async () => {
+  // A line that spreads its peek handlers and then sets onPress itself would drop the phone's tap (the agent card's
+  // rows did: onPress={select ?? tap ?? ...}). Each spread must be followed by an onPress built with linePress.
+  const { readdir } = await import("node:fs/promises");
+  const dir = new URL("../client/", import.meta.url);
+  const files = (await readdir(dir)).filter(f => f.endsWith(".tsx"));
+  let spreads = 0;
+  for (const f of files) {
+    const src = await readFile(new URL(f, dir), "utf8");
+    if (!src.includes("usePeekLine(")) continue;
+    const names = [...src.matchAll(/const (\w+) = usePeekLine\(/g)].map(m => m[1]);
+    for (const name of names) for (const m of src.matchAll(new RegExp(`\\{\\.\\.\\.${name}\\}`, "g"))) {
+      spreads++;
+      // The props written after the spread, up to the next spread or the tag's end line.
+      const after = src.slice(m.index! + m[0].length, m.index! + m[0].length + 400).split("\n")[0];
+      const press = /onPress=\{(.*)/.exec(after)?.[1] ?? "";
+      assert.match(press, new RegExp(`linePress\\(${name}\\?\\.onPress`), `${f}: {...${name}} sets onPress without linePress(${name}?.onPress, ...): "${press}"`);
+    }
+  }
+  assert.ok(spreads >= 2, `found ${spreads} peek spreads; the scan lost its targets`);
+});
