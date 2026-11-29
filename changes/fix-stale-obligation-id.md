@@ -1,0 +1,1 @@
+- Agents can update a task by the short start of its id, and a wrong id now lists the open tasks to pick from instead of a dead end.
