@@ -159,6 +159,8 @@ function StepsBody({ height, theme, compact, turn, error, waiting, empty, prs, t
   const m = useRef({ y: 0, view: 0, content: 0, pinned: true, anchor: null as null | { content: number; y: number } });
   const [fresh, setFresh] = useState(false);
   const [spin, setSpin] = useState(false);
+  // Scrolled off the top: a hairline marks the edge, so a line cut there reads as more above, not a glitch.
+  const [under, setUnder] = useState(false);
   useEffect(() => { if (!waiting) { setSpin(false); return; } const t = setTimeout(() => setSpin(true), SPINNER_DELAY_MS); return () => clearTimeout(t); }, [waiting]);
   // A read back lands as a new turn object with more rows; until then the control says it's reading.
   const [asked, setAsked] = useState<Turn | null>(null);
@@ -169,6 +171,7 @@ function StepsBody({ height, theme, compact, turn, error, waiting, empty, prs, t
     m.current.y = contentOffset.y; m.current.view = layoutMeasurement.height; m.current.content = contentSize.height;
     m.current.pinned = contentOffset.y + layoutMeasurement.height >= contentSize.height - PIN_SLACK;
     if (m.current.pinned && fresh) setFresh(false);
+    if ((contentOffset.y > 2) !== under) setUnder(contentOffset.y > 2);
   };
   const onContent = (_w: number, h: number) => {
     const before = m.current.content; m.current.content = h;
@@ -191,6 +194,7 @@ function StepsBody({ height, theme, compact, turn, error, waiting, empty, prs, t
       {more && <EarlierButton c={c} compact={compact} loading={loadingEarlier} onPress={earlier} />}
       <PrLinksProvider prs={prLinksByNumber(prs)}><TurnView turn={turn} theme={theme} compact={compact} full /></PrLinksProvider>
     </ScrollView>
+    {under && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: 1, backgroundColor: c.border }} />}
     {fresh && <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: 10, alignItems: "center" }}>
       <Pressable accessibilityRole="button" accessibilityLabel="Go to the latest steps" onPress={toEnd}
         style={state => ({ flexDirection: "row", alignItems: "center", gap: 5, minHeight: compact ? 36 : 28, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: c.border,
