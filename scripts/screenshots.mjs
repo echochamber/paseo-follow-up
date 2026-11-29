@@ -5387,7 +5387,17 @@ async function cardsShots({ shoot, call, seeded }) {
     if (!g.cards.length) throw new Error(`${name}: no card on screen`);
   };
   const card = (page, id) => page.locator(`[data-shown-card="${id}"]`).filter({ visible: true }).first();
-  const toCard = async (page, id) => { await card(page, id).waitFor({ timeout: 60_000 }); await card(page, id).evaluate(el => el.scrollIntoView({ block: "start" })); await page.waitForTimeout(500); };
+  // Scrolls the card to the top (as far as the page goes) and checks it stays in view: a card that settles late (the Chat card's turn loading) can
+  // pull the view back up after one scrollIntoView, and the shot would frame the wrong cards.
+  const toCard = async (page, id) => {
+    await card(page, id).waitFor({ timeout: 60_000 });
+    for (let i = 0; i < 6; i++) {
+      await card(page, id).evaluate(el => el.scrollIntoView({ block: "start" }));
+      await page.waitForTimeout(500);
+      if (await card(page, id).evaluate(el => { const r = el.getBoundingClientRect(); return r.top < innerHeight * 0.8 && r.bottom > 0; })) return;
+    }
+    fail(`cards: ${id} won't stay scrolled into view`);
+  };
   const foldAll = async (page, want) => {
     for (const b of await page.locator("[data-shown-card] [aria-expanded]").all()) if (await b.isVisible() && (await b.getAttribute("aria-expanded")) !== String(want)) { await b.click(); await page.waitForTimeout(80); }
   };
