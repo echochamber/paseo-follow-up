@@ -1,3 +1,4 @@
+import { allQuestions } from "../shared/outside-run";
 import { floatingScopes } from "../shared/floating";
 import { LinkWorkspaceProvider } from "./open-link";
 import { FloatingSurface } from "./floating-surface";
@@ -62,7 +63,7 @@ type Nav = { openAgent(a: { agentId: string }): void; openWorkspace(a: { workspa
 /** One card's label in the queue rail and in a More context ask: "Q1 · Retry declined cards?", "Merge #255". */
 export function cardLabel(card: DeckCard, w: ListWorkspace | undefined): string {
   if (card.kind === "permission") return "Permission";
-  if (card.kind === "question") { const q = w?.questions.find(x => x.id === card.questionId); return q ? `${q.id} · ${q.title}` : card.questionId ?? "Question"; }
+  if (card.kind === "question") { const q = (w ? allQuestions(w) : []).find(x => x.id === card.questionId); return q ? `${q.id} · ${q.title}` : card.questionId ?? "Question"; }
   if (card.kind === "item" && card.item) return card.item.title;
   if (card.kind === "brief") return card.s.line || card.s.word || "Ask";
   if (card.kind === "answer") return card.ask || "Your question";
@@ -80,13 +81,13 @@ function cardWord(card: DeckCard): string {
   if (card.kind === "brief") return card.s.word ?? "Ask";
   switch (card.item?.kind) {
     case "merge": return "Merge"; case "reviewers": return "Add reviewers"; case "send": return "Send"; case "answer": return "Your answer";
-    case "hold": return "Paused"; case "retry": case "capped": case "message": return "Retry"; case "check": return "Check"; case "decision": return "Blocked";
+    case "hold": return "Paused"; case "retry": case "capped": case "message": return "Retry"; case "check": return "Check"; case "decision": return "Blocked"; case "stuck": return "Stuck";
     case "person": return card.item.review ? "Re-review" : "Someone else";
     default: return card.s.word ?? "Needs you";
   }
 }
 const cardIcon = (card: DeckCard) => card.kind === "permission" ? "ShieldQuestion" : card.kind === "question" ? "MessageCircleQuestion" : card.kind === "answer" ? "MessageSquareReply"
-  : card.item?.kind === "merge" ? "GitMerge" : card.item?.kind === "reviewers" ? "UserPlus" : card.item?.kind === "person" ? "UserRound" : card.item?.kind === "send" ? "Send" : card.kind === "finished" ? "Flag" : card.s.icon;
+  : card.item?.kind === "stuck" ? "OctagonAlert" : card.item?.kind === "merge" ? "GitMerge" : card.item?.kind === "reviewers" ? "UserPlus" : card.item?.kind === "person" ? "UserRound" : card.item?.kind === "send" ? "Send" : card.kind === "finished" ? "Flag" : card.s.icon;
 /**
  * The card Skip names what it skips, so it never reads as the workspace (Tom, beta.3: "at first I thought it skips the
  * workspace"): the card's kind where one word says it, else "card", the deck's own word ("N skipped" counts cards).
@@ -394,17 +395,19 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
   const word = cardWord(card);
   const compassLine = s.compass ?? (s.priority?.source?.kind === "compass" ? s.priority.reason : null);
   const color = card.item?.kind === "merge" ? mergedColor(c) : card.kind === "finished" ? c.foregroundMuted : c.statusWarning;
-  const q = card.kind === "question" ? ws?.questions.find(x => x.id === card.questionId) ?? null : null;
+  const q = card.kind === "question" ? (ws ? allQuestions(ws) : []).find(x => x.id === card.questionId) ?? null : null;
   const nth = sameWorkspace.indexOf(card.key);
   const agentName = s.agent ?? "the agent";
   const noun = skipNoun(card);
+  const cardAt = q?.askedAt ?? s.at;
 
   const head = <View style={{ gap: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <Icon name={cardIcon(card)} size={14} color={color} />
       <Text numberOfLines={1} style={[t.meta, { flex: 1 }]}>
         <Text style={{ color, fontWeight: "600" }}>{word}</Text>
-        {[s.at ? agoText(age(s.at, Date.now())) : "", s.project].filter(Boolean).map(x => ` · ${x}`).join("")}
+        {/* one-age-per-ask: a question card is as old as its question, whatever its row's flag says. */}
+        {[cardAt ? agoText(age(cardAt, Date.now())) : "", s.project].filter(Boolean).map(x => ` · ${x}`).join("")}
         {sameWorkspace.length > 1 ? ` · ${nth + 1} of ${sameWorkspace.length} here` : ""}
       </Text>
     </View>

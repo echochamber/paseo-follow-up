@@ -1,0 +1,156 @@
+// Recent steps showed an agent's reply as raw Markdown (a literal `main` in backticks, ** around words). Agent replies
+// and the developer's bubbles now go through RichText's `markdown` mode (shared/markdown.ts): the Markdown agents
+// write, nothing dropped, never HTML. These check the parser, and the real RichText under the phone's rules.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { register } from "node:module";
+import { createElement as ce } from "react";
+import { looksLikeMarkdown, markdownPlain, parseInline, parseMarkdown, type MdBlock } from "../shared/markdown";
+
+// ---------- the parser ----------
+
+test("inline: code, bold, italic, both, strikethrough and links", () => {
+  assert.deepEqual(parseInline("Rebased onto `main` and **pushed**."), [
+    { text: "Rebased onto " }, { text: "main", code: true }, { text: " and " }, { text: "pushed", bold: true }, { text: "." }]);
+  assert.deepEqual(parseInline("*maybe* _later_ ***now*** ~~never~~"), [
+    { text: "maybe", italic: true }, { text: " " }, { text: "later", italic: true }, { text: " " },
+    { text: "now", bold: true, italic: true }, { text: " " }, { text: "never", strike: true }]);
+  assert.deepEqual(parseInline("See [the PR](https://github.com/example/app/pull/7)."), [
+    { text: "See " }, { text: "the PR", url: "https://github.com/example/app/pull/7" }, { text: "." }]);
+  assert.deepEqual(parseInline("**bold with `code` inside**"), [
+    { text: "bold with ", bold: true }, { text: "code", bold: true, code: true }, { text: " inside", bold: true }]);
+});
+
+test("inline: what isn't Markdown reads as typed", () => {
+  for (const s of ["2 * 3 * 4", "snake_case_name and __init__", "a lone ` backtick", "**unclosed", "[label](javascript:alert(1))", "~one~ tilde", "price: $5 * qty"]) {
+    assert.equal(parseInline(s).map(x => x.text).join(""), s.replace("__init__", "init"), s);
+  }
+  assert.deepEqual(parseInline("snake_case_name"), [{ text: "snake_case_name" }]);
+  assert.deepEqual(parseInline("**x** \\*not italic\\*"), [{ text: "x", bold: true }, { text: " *not italic*" }]);
+  assert.ok(parseInline("[label](javascript:alert(1))").every(s => !s.url), "only http(s) and mailto links");
+  assert.deepEqual(parseInline("`a **b** c`"), [{ text: "a **b** c", code: true }], "nothing inside code is Markdown");
+});
+
+test("blocks: paragraphs, headings, lists, fenced code, quotes and rules", () => {
+  const md = [
+    "## Done", "", "Rebased onto `main`.", "Pushed the fix.", "",
+    "- one", "- two with **bold**", "  - nested", "",
+    "1. first", "2) second", "",
+    "```ts", "const x = 1;", "", "  indented();", "```", "",
+    "> quoted *line*", "> more", "", "---", "after",
+  ].join("\n");
+  const kinds = parseMarkdown(md).map(b => b.kind);
+  assert.deepEqual(kinds, ["heading", "paragraph", "list", "list", "code", "quote", "rule", "paragraph"]);
+  const blocks = parseMarkdown(md);
+  const list = blocks[2] as Extract<MdBlock, { kind: "list" }>;
+  assert.deepEqual(list.items.map(i => [i.marker, i.depth]), [["•", 0], ["•", 0], ["•", 1]]);
+  assert.deepEqual((blocks[3] as Extract<MdBlock, { kind: "list" }>).items.map(i => i.marker), ["1.", "2."]);
+  assert.deepEqual(blocks[4], { kind: "code", text: "const x = 1;\n\n  indented();", lang: "ts" });
+  assert.equal((blocks[1] as Extract<MdBlock, { kind: "paragraph" }>).spans.map(s => s.text).join(""), "Rebased onto main.\nPushed the fix.");
+});
+
+test("a list right under a paragraph line starts a list; a mid-sentence number doesn't", () => {
+  assert.deepEqual(parseMarkdown("What changed:\n- one\n- two").map(b => b.kind), ["paragraph", "list"]);
+  assert.deepEqual(parseMarkdown("Steps:\n1. build\n2. ship").map(b => b.kind), ["paragraph", "list"]);
+  assert.deepEqual(parseMarkdown("We shipped in\n2026. Then more.").map(b => b.kind), ["paragraph"]);
+});
+
+test("an unclosed fence runs to the end; a wrapped list item joins its item", () => {
+  assert.deepEqual(parseMarkdown("```\nnpm test\nstill code"), [{ kind: "code", text: "npm test\nstill code", lang: "" }]);
+  const [list] = parseMarkdown("- a long item\n  that wraps") as Extract<MdBlock, { kind: "list" }>[];
+  assert.equal(list!.items.length, 1);
+  assert.equal(list!.items[0]!.spans.map(s => s.text).join(""), "a long item that wraps");
+});
+
+test("nothing dropped: every word of a realistic reply is in what's shown", () => {
+  const reply = [
+    "Rebased `feat/retry-cards` onto `main` and pushed. **Checks are green** on example/app#412.",
+    "",
+    "What changed:",
+    "- `RetryQueue` now backs off *exponentially* (1s, 2s, 4s)",
+    "- Added a test for the ~~old~~ new path: [retry.test.ts](https://github.com/example/app/blob/main/retry.test.ts)",
+    "",
+    "```sh",
+    "npm test -- retry <b>not html</b>",
+    "```",
+    "",
+    "> Dana asked for this in review.",
+    "",
+    "Next: wait for Dana's review. <script>alert(1)</script> stays text.",
+  ].join("\n");
+  const shown = markdownPlain(parseMarkdown(reply));
+  const words = reply.replace(/```\w*/g, "").replace(/\]\([^)]*\)/g, "]").replace(/[`*~[\]>#-]/g, " ").split(/\s+/).filter(Boolean);
+  for (const w of words) assert.ok(shown.includes(w), `dropped: ${w}`);
+});
+
+test("looksLikeMarkdown keeps plain text on RichText's one-<Text> path", () => {
+  assert.equal(looksLikeMarkdown("Pushed the fix, checks are running."), false);
+  assert.equal(looksLikeMarkdown("Rebased onto `main`."), true);
+  assert.equal(looksLikeMarkdown("- one\n- two"), true);
+  assert.equal(looksLikeMarkdown("## Done"), true);
+});
+
+// ---------- RichText markdown, rendered under the phone's rules ----------
+
+register("./support/native/hooks.mjs", import.meta.url);
+const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
+type Node = { type: unknown; props: Record<string, unknown>; children: (Node | string)[] };
+const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; toJSON(): unknown }; act: (f: () => Promise<void>) => Promise<void> };
+const { RichText } = await import("../client/rich-text");
+const colors = new Proxy({}, { get: () => "#888888" }) as never;
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+async function render(text: string, props: Record<string, unknown> = {}) {
+  let r: ReturnType<typeof create> | undefined; let error: unknown = null;
+  const orig = console.error; console.error = () => {};
+  try { await act(async () => { r = create(createElement(RichText, { markdown: colors, ...props }, text)); }); } catch (e) { error = e; } finally { console.error = orig; }
+  assert.equal(error, null, `crashed: ${(error as Error)?.message}`);
+  const strings: string[] = [];
+  const walk = (j: unknown) => { if (typeof j === "string") strings.push(j); else if (j && typeof j === "object") { const n = j as { children?: unknown[] }; for (const c of n.children ?? []) walk(c); if (Array.isArray(j)) for (const c of j) walk(c); } };
+  walk(r!.toJSON());
+  return { r: r!, text: strings.join("") };
+}
+
+test("RichText markdown: inline code and bold lose their markers, keep their words, and links go through the opener", async () => {
+  const { r, text } = await render("Rebased onto `main`, **pushed**, see [PR](https://github.com/example/app/pull/9) and https://example.com/x");
+  assert.equal(text, "Rebased onto main, pushed, see PR and https://example.com/x");
+  const links = r.root.findAll(n => n.props.accessibilityRole === "link" && typeof n.props.onPress === "function" && typeof n.type !== "string");
+  assert.ok(links.length >= 2, "the Markdown link and the bare URL are both links");
+});
+
+test("RichText markdown: blocks render under the phone's rules, and HTML stays literal text", async () => {
+  const md = "## Plan\n\n- one `a`\n- two\n\n```\n<img src=x onerror=alert(1)>\n```\n\n> <b>quoted</b>\n\n---\n\n<script>alert(1)</script>";
+  const { r, text } = await render(md);
+  assert.ok(text.includes("<img src=x onerror=alert(1)>"), "code keeps the tag as text");
+  assert.ok(text.includes("<b>quoted</b>") && text.includes("<script>alert(1)</script>"), "HTML is shown, never interpreted");
+  assert.equal(r.root.findAll(n => ["img", "script", "b"].includes(n.type as string)).length, 0, "no element from the text");
+  assert.equal(r.root.findAll(n => "dangerouslySetInnerHTML" in n.props).length, 0);
+});
+
+test("RichText markdown: numberOfLines bounds the whole reply", async () => {
+  const many = Array.from({ length: 30 }, (_, i) => `- item ${i}`).join("\n");
+  const { text } = await render(many, { numberOfLines: 8 });
+  assert.ok(text.includes("item 7") && !text.includes("item 8"), "eight lines of a list, no more");
+  assert.ok(text.endsWith("…"), "a cut between blocks ends in …");
+  const wrapping = Array.from({ length: 3 }, (_, i) => `- item ${i} ${"word ".repeat(20)}`).join("\n");
+  const two = (await render(wrapping, { numberOfLines: 3 })).text;
+  assert.ok(two.includes("item 1") && !two.includes("item 2"), "wrapping items spend their lines: two 2-line items fill a budget of 3");
+  const whole = (await render("Done:\n\n- one\n- two", { numberOfLines: 8 })).text;
+  assert.ok(!whole.includes("…"), "a reply that fits has no …");
+  const code = "```\n" + Array.from({ length: 20 }, (_, i) => `line ${i}`).join("\n") + "\n```";
+  const shown = (await render(code, { numberOfLines: 5 })).text;
+  assert.ok(shown.includes("line 4") && !shown.includes("line 5") && shown.includes("…"), "a cut code block says so");
+});
+
+test("the Chat section's agent replies and message bubbles render through RichText markdown, Show more included", async () => {
+  const src = await readFile(join(import.meta.dirname, "..", "client", "turn-view.tsx"), "utf8");
+  const row = (kind: string) => src.slice(src.indexOf(`case "${kind}":`), src.indexOf("case ", src.indexOf(`case "${kind}":`) + 6));
+  for (const kind of ["you", "message", "reply"]) {
+    assert.match(row(kind), /<RichText markdown=\{c\}/, `${kind}: the short form`);
+    assert.doesNotMatch(row(kind), /<Text\b[^>]*>\{r\.text\}<\/Text>/, `${kind}: no plain Text around the agent's words`);
+  }
+  const clamped = src.slice(src.indexOf("function Clamped"), src.indexOf("function RowView"));
+  assert.match(clamped, /<RichText markdown=\{c\}[^>]*>\{text\}<\/RichText>/, "Show more's text is Markdown too");
+});

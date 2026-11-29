@@ -321,9 +321,14 @@ export function checkoutRepo(path: string | null | undefined, ttlMs = 3_600_000)
   originCache.set(path, { at: Date.now(), value });
   return value;
 }
-/** A git project's GitHub repository: its remote key, else its checkout's origin (`checkoutRepo`); null otherwise. */
-export async function gitProjectRepo(p: { kind?: string; key: string; path?: string | null }): Promise<string | null> {
-  if (p.kind && p.kind !== "git") return null;
+/**
+ * A git project's GitHub repository: its remote key, else its checkout's origin (`checkoutRepo`); null otherwise. `kind`
+ * is Paseo's `projectKind` and is required: only a "git" project is read, so a directory project never spawns `git`.
+ * 2026-11-28 (#386) the PR workflow's callers passed Settings' project rows, which carry no kind, and the worker
+ * spawned one `git` per project on every cold start (140 on test:scale's seed, +15 MB of peak RSS on CI).
+ */
+export async function gitProjectRepo(p: { kind: string; key: string; path?: string | null }): Promise<string | null> {
+  if (p.kind !== "git") return null;
   return projectRepo(p.key)?.toLowerCase() ?? await checkoutRepo(p.path);
 }
 /** The agent whose session is opening, from the session_open request: Paseo doesn't list it until its first session is open. */
@@ -336,6 +341,7 @@ export class PaseoGateway implements Gateway {
   async outsideRun(w: Workspace): Promise<OutsideRun | null | undefined> {
     const reader = this.outsideRuns;
     if (!reader?.enabled || reader.unknownFormat) return undefined;
+    await reader.refreshOwner();
     const run = await reader.read(w, this.workspaceCwds.get(w.id) ?? []);
     return reader.unknownFormat ? undefined : run;
   }

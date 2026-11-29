@@ -148,8 +148,8 @@ matching is Follow-up's.
 **The guard.** The words are other people's, so extraction runs only where Follow-up can take every tool away: Claude
 under the job guard's empty grant (`server/job-guard.ts`), Codex in its read-only sandbox. With Summaries on any other
 provider, Compass reads nothing at all, not even the conversation, and the Compass card and `compass` say why in one
-line ("Compass doesn't read on Gemini: Follow-up can't take its tools away. Pick Claude or Codex for Summaries in
-Settings → Agents."). The general gap for other providers' jobs closes in a later release.
+line ("Compass is paused on Gemini. It reads other people's messages, so it runs only where Follow-up can keep the
+agent read-only. Pick Claude or Codex for Summaries in Settings → Agents."). The general gap for other providers' jobs closes in a later release.
 
 **Validation** (`validateExtraction`): a note stands only when its quote is a verbatim substring of the message
 (whitespace folded), its keys are written in the message or come from the glossary, its date comes from the words

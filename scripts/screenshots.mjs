@@ -22,7 +22,7 @@
 //
 // Needs PLAYWRIGHT_CORE (a playwright-core directory) and CHROMIUM (a Chromium or headless-shell binary), and the
 // Paseo CLI 0.15.x on PATH (harness-slot puts it first).
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { openSync, existsSync } from "node:fs";
 import * as fs from "node:fs/promises";
@@ -49,7 +49,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "slash-commands", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced"];
+const REVIEW_SHOTS = ["slash-commands", "enter-send", "chat-section", "own-sort", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -90,7 +90,7 @@ const paseo016 = /(^|\D)0\.1[6-9]\.\d+/.test(paseoVersion ?? "");
 if (only.includes("sidebar") && only.some(n => n !== "sidebar")) fail("shoot --only sidebar on its own, with HARNESS_PASEO=0.16");
 if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Paseo CLI 0.16.x (found ${paseoVersion ?? "none"}); run with HARNESS_PASEO=0.16`);
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
-const paseoOk = only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("peek") || only.includes("keyboard-room") || argv.includes("--parity-review") ? /(^|\D)0\.1[5-7]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? /(^|\D)0\.1[5-7]\.\d+/ : only.includes("own-sort") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -158,6 +158,8 @@ function pulls() {
     244: { title: "Read tax rates from the rates table", state: "OPEN", author: "dana", conflict: true, reviewers: ["ravi"], checks: [ok("test"), ok("lint")] },
     245: { title: "One coupon code per checkout", state: "OPEN", author: "dana", conflict: true, reviewers: ["ravi"], checks: [ok("test"), ok("lint")] },
     160: { title: "Welcome email template", state: "OPEN", author: "dana", conflict: true, threads: 2, reviewers: ["ravi"], checks: [ok("test"), ok("lint")] },
+    // progress only: Acme checkout coupons' PR, approved and green, so Follow-up's pill has its own item (Merge #260).
+    260: { title: "Show coupon errors at checkout", state: "OPEN", author: "alice", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] },
     170: { title: "APP-160: Sign webhook payloads", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [ok("test"), ok("lint")] },
     181: { repo: "example/web", title: "Dark mode color tokens", state: "MERGED", author: "dana", checks: [ok("test"), ok("lint")] },
     // The README lead shot's other groups (2.0.x): Waiting, Fixing, Later.
@@ -641,10 +643,281 @@ const NOW_LINE_STATES = [
 ];
 
 /**
+ * progress only (docs/progress.md): workspaces whose
+ * main agents keep a run in Progress (installed beside Follow-up; its file is written by seedProgress, in Progress's own
+ * format). Fictional data only (Acme shop).
+ */
+const PROGRESS_STATES = [
+  { key: "pg-coupons", project: "app", flag: false, title: "Acme checkout coupons", minute: 161, prompt: "Acme shop checkout: coupon codes at checkout. Keep the run in Progress.",
+    steps: [rpc("follow.enroll", { goal: "Acme shop checkout: coupon codes" }), rpc("follow.register-pr", { repo: "example/app", number: 260, stack: "Checkout coupons" }),
+      // A milestone left from before the run: the run's ticket and count win while the run is open (walk 11).
+      rpc("follow.sync", { summary: "Coupon model done.", milestone: { now: "Wiring the coupon API", done: ["Coupon model"], next: ["Checkout UI", "Emails"] } }),
+      msg("Tickets 01 and 02 are done and Ticket 03 is underway. Open in Progress: Q1, coupons on sale items; I'm holding the pricing part until you answer. Ticket 04 is blocked: the sandbox gateway rejects every test card.")] },
+  { key: "pg-emails", project: "app", flag: false, title: "Acme order emails", minute: 163, prompt: "Acme shop: order confirmation and receipt emails. Keep the run in Progress.", waitFor: "running",
+    steps: [rpc("follow.enroll", { goal: "Acme shop: order emails" }), think("Receipt template next: totals, tax lines, the coupon line."), bash("pnpm test emails", "pass 31"), { hold: true }] },
+  { key: "pg-search", project: "app", title: "Acme search filters", minute: 165, prompt: "Acme shop: search filters for size, color and price. Keep the run in Progress.",
+    steps: [rpc("follow.enroll", { goal: "Acme shop: search filters" }), msg("The Progress run is finished: all four tickets are done.")] },
+  { key: "pg-address", project: "app", flag: false, title: "Acme address book", minute: 167, prompt: "Acme shop: saved addresses for returning customers. Keep the run in Progress.",
+    steps: [rpc("follow.enroll", { goal: "Acme shop: saved addresses" }), msg("Open in Progress: Q1, which address autocomplete to use. I'm working on the address list meanwhile.")] },
+  { key: "pg-returns", project: "app", flag: false, title: "Acme returns", minute: 168, prompt: "Acme shop: returns and refunds. Keep the run in Progress.",
+    steps: [rpc("follow.enroll", { goal: "Acme shop: returns" }), msg("Open in Progress: Q1, who pays return shipping. I'm on the return labels meanwhile.")] },
+  { key: "pg-gift", project: "app", flag: false, title: "Acme gift cards", minute: 169, prompt: "Acme shop: gift cards at checkout. Keep the run in Progress.",
+    steps: [rpc("follow.enroll", { goal: "Acme shop: gift cards" }), msg("Four open questions in Progress, Q1 to Q4: gift card amounts for each region. Working on the balance page meanwhile.")] },
+];
+
+/**
+ * Progress's own lines (v1, stamped with the Paseo workspace like Progress 1.17), for the folder the fixture's app
+ * project shares. `write(key, ws)` adds a workspace's run right after it is created, before its agent's turn, as the
+ * agent's own progress_* calls would; `finish` writes Progress's answer queue and settings mirror.
+ */
+async function progressSeeder({ home, root }) {
+  const { createHash } = await import("node:crypto");
+  const real = await fs.realpath(root);
+  const state = join(home, ".local", "state", "paseo-progress");
+  const dir = join(state, `${real.split("/").pop()}-${createHash("sha1").update(real).digest("hex").slice(0, 8)}`);
+  await fs.mkdir(dir, { recursive: true });
+  const ids = {};
+  const out = async (key, minute, type, fields = {}) => { const w = ids[key]; await fs.appendFile(join(dir, "progress.jsonl"), JSON.stringify({ v: 1, ts: new Date(at(minute)).toISOString(), by: w.agentId, ws: w.workspaceId, type, ...fields }) + "\n"); };
+  const tickets = async (key, minute, list) => { for (const [i, [id, title, status, est = 45]] of list.entries()) await out(key, minute + i * 0.1, "ticket.add", { id, title, estimateMin: est, ...(status ? { status } : {}) }); };
+  const RUNS = {
+    // Acme checkout coupons: 6 tickets, 2 done, Ticket 03 working, Ticket 04 blocked, Q1 open, two deliverables.
+    "pg-coupons": async m => {
+      await out("pg-coupons", m, "run.start", { title: "Checkout coupons", subtitle: "Coupon codes, the coupon field, payment retries" });
+      await tickets("pg-coupons", m + 0.1, [["T01", "Ticket 01: Coupon model", "done"], ["T02", "Ticket 02: Coupon API", "done"], ["T03", "Ticket 03: Coupon field", "working"], ["T04", "Ticket 04: Payment retries", "working", 20], ["T05", "Ticket 05: Coupon emails"], ["T06", "Ticket 06: Accessibility pass"]]);
+      await out("pg-coupons", m + 0.8, "deliverable.add", { id: "D1", title: "Checkout report", path: "docs/checkout-report.md", ticket: "T02", kind: "report" });
+      await out("pg-coupons", m + 0.9, "deliverable.add", { id: "D2", title: "Coupon field mock", path: "docs/coupon-field.png", ticket: "T03", kind: "screenshot" });
+      await out("pg-coupons", m + 1, "ticket.update", { id: "T04", status: "blocked", note: "The sandbox payment gateway rejects every test card since this morning." });
+      await out("pg-coupons", m + 1.2, "question.ask", { id: "Q1", title: "Coupons on sale items", question: "Should a coupon apply to items that are already on sale?", mode: "work-around", ticket: "T03", recommend: "A",
+        options: [{ letter: "A", label: "Never stack", consequence: "Simplest; matches the coupon rules doc" }, { letter: "B", label: "Stack, capped at 30% off", consequence: "Needs a cap check at payment" }] });
+    },
+    // Acme order emails: 4 tickets, 1 done, Ticket 02 working, the agent mid-turn.
+    "pg-emails": async m => { await out("pg-emails", m, "run.start", { title: "Order emails" }); await tickets("pg-emails", m + 0.1, [["T01", "Ticket 01: Confirmation email", "done"], ["T02", "Ticket 02: Receipt template", "working"], ["T03", "Ticket 03: Shipping updates"], ["T04", "Ticket 04: Plain-text versions"]]); },
+    // Acme search filters: finished.
+    "pg-search": async m => {
+      await out("pg-search", m, "run.start", { title: "Search filters" });
+      await tickets("pg-search", m + 0.1, [["T01", "Ticket 01: Size filter", "done"], ["T02", "Ticket 02: Color filter", "done"], ["T03", "Ticket 03: Price range", "done"], ["T04", "Ticket 04: Filter chips", "done"]]);
+      await out("pg-search", m + 0.8, "run.finish", { outcome: "All four filters ship behind the search flag." });
+    },
+    // Acme address book: Q1, answered in Progress's own pill (finish writes answers.json).
+    "pg-address": async m => {
+      await out("pg-address", m, "run.start", { title: "Saved addresses" });
+      await tickets("pg-address", m + 0.1, [["T01", "Ticket 01: Address list", "working"], ["T02", "Ticket 02: Address autocomplete"], ["T03", "Ticket 03: Default address"]]);
+      await out("pg-address", m + 0.5, "question.ask", { id: "Q1", title: "Address autocomplete", question: "Which address autocomplete should saved addresses use?", mode: "work-around", ticket: "T02", recommend: "A",
+        options: [{ letter: "A", label: "Browser autofill only", consequence: "No new vendor; weaker on mobile" }, { letter: "B", label: "Acme Maps autocomplete", consequence: "Better entry; a new API key and cost" }] });
+    },
+    // Acme returns: one open Progress question and nothing else, so the chat's card names it.
+    "pg-returns": async m => {
+      await out("pg-returns", m, "run.start", { title: "Returns" });
+      await tickets("pg-returns", m + 0.1, [["T01", "Ticket 01: Return reasons", "done"], ["T02", "Ticket 02: Return labels", "working"], ["T03", "Ticket 03: Refund emails"]]);
+      await out("pg-returns", m + 0.5, "question.ask", { id: "Q1", title: "Who pays return shipping", question: "Who pays for return shipping on a change of mind?", mode: "work-around", ticket: "T02", recommend: "A",
+        options: [{ letter: "A", label: "The customer", consequence: "Deducted from the refund" }, { letter: "B", label: "The shop", consequence: "A free label in every return" }] });
+    },
+    // Acme gift cards: four open questions, one per answer-flow render.
+    "pg-gift": async m => {
+      await out("pg-gift", m, "run.start", { title: "Gift cards" });
+      await tickets("pg-gift", m + 0.1, [["T01", "Ticket 01: Gift card amounts", "working"], ["T02", "Ticket 02: Balance page"], ["T03", "Ticket 03: Redeem at checkout"]]);
+      for (const [i, region] of ["North America", "Europe", "Asia Pacific", "Latin America"].entries()) await out("pg-gift", m + 0.5 + i * 0.1, "question.ask", { id: `Q${i + 1}`, title: `Gift card amounts in ${region}`, question: `Which fixed amounts should gift cards offer in ${region}?`, mode: "work-around", ticket: "T01", recommend: "A",
+        options: [{ letter: "A", label: "Three amounts: 25, 50, 100", consequence: "Matches the store's current cards" }, { letter: "B", label: "Any amount from 10 to 500", consequence: "Needs an amount field and limits" }] });
+    },
+  };
+  return {
+    dir,
+    write: async (key, ws, minute) => { ids[key] = ws; await RUNS[key]?.(minute); },
+    append: (key, minute, type, fields) => out(key, minute, type, fields),
+    finish: async () => {
+      const address = ids["pg-address"];
+      await fs.writeFile(join(state, "answers.json"), JSON.stringify(address ? [{ root: real, workspaceId: address.workspaceId, questionId: "Q1", askedAt: new Date(at(PROGRESS_STATES.find(s => s.key === "pg-address").minute + 1)).toISOString(), answer: { choice: "A" }, state: "sent" }] : []) + "\n");
+      await fs.writeFile(join(state, "settings.json"), JSON.stringify({ questionMode: "work-around" }) + "\n");
+    },
+  };
+}
+
+/**
+ * The Progress renders (`--only progress`): every state of the design, desktop and 390x844, light and dark, named
+ * <state>-<desktop|phone>-<light|dark>. Each phone shot fails when the page scrolls sideways.
+ */
+async function progressShots({ shoot: shootAll, call, seeded, progress, cli }) {
+  // `--progress-from <state>`: skip the page work before that state (the server steps between still run), to re-shoot
+  // the scene's tail without its first 20 minutes.
+  let skipping = !!arg("--progress-from");
+  const startAt = state => { if (skipping && state === arg("--progress-from")) skipping = false; return !skipping; };
+  const shoot = (name, ...rest) => startAt(name.replace(/-(desktop|phone)-(light|dark)$/, "")) ? shootAll(name, ...rest) : undefined;
+  const TALL = { width: DESKTOP.width, height: 1000 };
+  const spec = key => PROGRESS_STATES.find(s => s.key === key);
+  const wsOf = key => seeded.workspaces.find(w => w.key === key);
+  const vis = (page, text) => page.getByText(text).filter({ visible: true }).first();
+  // A line that may sit below the fold: wait for it in the page, then scroll it to the middle.
+  const reveal = async (page, text, block = "center") => { const el = page.getByText(text).last(); await el.waitFor({ state: "attached", timeout: 60_000 }); await el.evaluate((n, b) => n.scrollIntoView({ block: b }), block); await page.waitForTimeout(400); };
+  const noSideways = async (page, name) => { const w = await page.evaluate(() => document.documentElement.scrollWidth); if (w > PHONE.width) throw new Error(`${name} scrolls sideways (${w}px)`); };
+  const each = async (state, drive, { tall = false } = {}) => {
+    if (!startAt(state)) return;
+    for (const theme of ["light", "dark"]) for (const device of ["desktop", "phone"]) {
+      const name = `${state}-${device}-${theme}`;
+      await shoot(name, device === "phone" ? PHONE : tall ? TALL : DESKTOP, theme, async page => {
+        await drive(page, device === "phone");
+        if (device === "phone") await noSideways(page, name);
+        await page.waitForTimeout(500);
+      });
+    }
+  };
+  const refresh = async () => { await call("follow.refresh", {}); await new Promise(r => setTimeout(r, 1500)); };
+  // The daemon's clock crawls (setDaemonClock), so time-gated reads (the owner's plugin row, once a minute) step it.
+  const stepClock = async ms => { const c = JSON.parse(await fs.readFile(clockFile, "utf8")); await setDaemonClock(Math.round(c.fake + (Date.now() - c.real) * c.rate) + ms); };
+  const home = async (page, phone) => { await openHome(page); if (phone) await page.setViewportSize(PHONE); };
+  const selectRow = async (page, phone, title) => {
+    await home(page, phone);
+    await (await homeRow(page, title)).click();
+    await page.waitForTimeout(800);
+  };
+  // The workspace view: on desktop the chat's Follow-up tab beside it; on a phone Home's row opens it.
+  const view = async (page, phone, key, wait) => {
+    if (phone) { await selectRow(page, true, spec(key).title); }
+    else { await page.setViewportSize(TALL); await openChat(page, spec(key).title, spec(key).prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); }
+    if (wait) await reveal(page, wait);
+  };
+  await refresh();
+
+  // The first time: Home's notice line, then Got it (once per host).
+  await each("notice", async (page, phone) => { await home(page, phone); await vis(page, /^Progress runs show here now/).waitFor({ timeout: 60_000 }); });
+  // Got it always runs (even under --progress-from), so later Home shots never carry the notice.
+  await shootAll("progress-gotit-scratch", DESKTOP, "light", async page => { await openHome(page); await vis(page, "Got it").click(); await vis(page, /^Progress runs show here now/).waitFor({ state: "hidden" }); });
+
+  // Home: every workspace's run on its agent line, Progress Q1 in Needs you.
+  await each("home", async (page, phone) => { await home(page, phone); await page.getByText(/Ticket 02: Receipt template/).first().waitFor({ state: "attached", timeout: 60_000 }); });
+  // An idle agent waiting on a Progress question, selected on Home.
+  await each("idle-waiting", async (page, phone) => { await selectRow(page, phone, spec("pg-coupons").title); await reveal(page, /waiting on your answer to Progress Q1/i, "nearest"); });
+  // The workspace view: agent line, Needs you with Progress Q1, the stuck item, the outputs card.
+  await each("workspace", async (page, phone) => { await view(page, phone, "pg-coupons", /Stuck · Ticket 04/); }, { tall: true });
+  // Catch up's Progress card.
+  await each("catch-up", async (page, phone) => {
+    await home(page, phone);
+    await page.getByRole("button", { name: /^Catch up on \d+ things? that need you/ }).filter({ visible: true }).first().click();
+    for (let i = 0; i < 20 && !await vis(page, /Should a coupon apply to items that are already on sale/).isVisible().catch(() => false); i++) { if (phone) await page.getByRole("button", { name: /^Skip (?!workspace)/ }).filter({ visible: true }).last().click(); else await page.keyboard.press("j"); await page.waitForTimeout(600); }
+    await vis(page, /Should a coupon apply to items that are already on sale/).waitFor({ timeout: 10_000 });
+  });
+  // Answered in Progress: Address book's Q1, out of the count.
+  await each("answered-in-progress", async (page, phone) => { await view(page, phone, "pg-address", /Q1 answered in Progress/); }, { tall: true });
+  // Settings → Agents: the switch and the Questions line.
+  await each("settings", async (page, phone) => { if (phone) await page.setViewportSize(PHONE); await openSettingsAt(page, "agents"); await vis(page, "Show Progress runs").waitFor({ timeout: 60_000 }); await vis(page, "Show Progress runs").evaluate(el => el.scrollIntoView({ block: "center" })); });
+  // The chat: both pills, Follow-up's not listing Progress Q1; the brief card says whose question it waits on.
+  await each("chat", async (page, phone) => {
+    await openChat(page, spec("pg-returns").title, spec("pg-returns").prompt);
+    if (phone) await page.setViewportSize(PHONE);
+    await reveal(page, /Waiting on your answer to Progress Q1/);
+    { const v = page.viewportSize(); await page.mouse.move(v.width - 4, Math.round(v.height / 2)); await page.waitForTimeout(600); }
+  });
+  await each("chat-pill", async (page, phone) => {
+    await openChat(page, spec("pg-coupons").title, spec("pg-coupons").prompt);
+    if (phone) await page.setViewportSize(PHONE);
+    await page.getByRole("button", { name: /^Follow-up · / }).filter({ visible: true }).first().click();
+    await page.waitForTimeout(1200);
+  });
+  // A finished run: "Progress run finished · 4 of 4 done" until the next turn; on Home's Finished row, said once.
+  await each("finished", async (page, phone) => { await selectRow(page, phone, spec("pg-search").title); await reveal(page, /Progress run finished/i); });
+  await each("finished-row", async (page, phone) => {
+    await home(page, phone); await vis(page, /Progress run · 4 of 4 done/).waitFor({ timeout: 60_000 });
+    if (await page.getByText(/^Progress run finished/).filter({ visible: true }).count()) throw new Error("Finished said twice on Home's row");
+  });
+  // Activity: the run's start and finish rows.
+  await each("activity", async (page, phone) => { await view(page, phone, "pg-search"); await reveal(page, /^Activity$/, "start"); const more = page.getByText(/^Show all \d+$/).filter({ visible: true }).last(); if (await more.isVisible().catch(() => false)) await more.click(); await reveal(page, /Progress: Search filters finished/); }, { tall: true });
+  // Remove on a stuck item: hidden in Follow-up only, and the toast says Progress still shows it open.
+  await shoot("remove-stuck-desktop-light", TALL, "light", async page => {
+    await view(page, false, "pg-coupons", /Stuck · Ticket 04/);
+    await vis(page, /Stuck · Ticket 04/).hover();
+    await page.getByRole("button", { name: /^Remove Stuck · Ticket 04/ }).filter({ visible: true }).first().click();
+    await page.getByText("Remove", { exact: true }).filter({ visible: true }).last().click();
+    await vis(page, /Progress still shows it open/).waitFor({ timeout: 20_000 });
+  });
+  await call("follow.dismiss", { workspaceId: wsOf("pg-coupons").workspaceId, key: "stuck:blocked:T04", undo: true }).catch(() => null);
+  // An answer sent from Follow-up that Progress still shows open after the agent's next turn comes back once.
+  await call("follow.answer-question", { workspaceId: wsOf("pg-returns").workspaceId, questionId: "Progress Q1", choice: "A", action: "send" });
+  let back = null;
+  for (let i = 0; i < 30 && !back?.comeback; i++) { await stepClock(5_000); await refresh(); back = (await call("follow.get", { workspaceId: wsOf("pg-returns").workspaceId }))?.workspace?.outsideAnswers?.[0] ?? null; }
+  if (back?.comeback) await each("comeback", async (page, phone) => { await view(page, phone, "pg-returns", /Progress still shows it open/); }, { tall: true });
+  else console.log(`[shots] comeback not shot: no comeback after the send (${JSON.stringify(back?.answer?.delivery ?? null)})`);
+  // Progress disabled: its own pill is gone from the chat, so Follow-up's pill lists Progress Q1 (read within a minute).
+  await cli("plugin", "disable", "progress");
+  await stepClock(61_000);
+  let ownerOn;
+  for (let i = 0; i < 20 && ownerOn !== false; i++) { await refresh(); ownerOn = (await call("follow.get", { workspaceId: wsOf("pg-coupons").workspaceId }))?.workspace?.outsideRun?.ownerOn; if (ownerOn !== false) await new Promise(r => setTimeout(r, 1500)); }
+  if (ownerOn !== false) throw new Error(`Progress disabled, but the run still reads ownerOn=${ownerOn}; plugin ls: ${JSON.stringify((await cli("plugin", "ls")))}`);
+  await each("chat-pill-owner-off", async (page, phone) => {
+    await openChat(page, spec("pg-coupons").title, spec("pg-coupons").prompt);
+    if (phone) await page.setViewportSize(PHONE);
+    await page.getByRole("button", { name: /^Follow-up · / }).filter({ visible: true }).first().click();
+    // The popover's own stepper (the brief card above also names Q1): its first option.
+    await vis(page, "Never stack").waitFor({ timeout: 30_000 });
+  });
+  await cli("plugin", "enable", "progress");
+  await stepClock(61_000); await refresh();
+
+  // Answering a Progress question in Follow-up: Sending (the toast; the row leaves Needs you at once), then gone for
+  // good once the agent records it in Progress. Each width sends its own question, so each shows the real Sending.
+  let n = 0;
+  for (const theme of ["light", "dark"]) for (const device of ["desktop", "phone"]) {
+    n++;
+    const q = `Gift card amounts in ${["North America", "Europe", "Asia Pacific", "Latin America"][n - 1]}`;
+    await shoot(`answer-sending-${device}-${theme}`, device === "phone" ? PHONE : TALL, theme, async page => {
+      await view(page, device === "phone", "pg-gift", q);
+      const opt = vis(page, "Three amounts: 25, 50, 100");
+      if (!(await opt.isVisible().catch(() => false))) { await vis(page, q).click(); await page.waitForTimeout(500); }
+      await opt.click();
+      await page.getByRole("button", { name: /^Send/ }).filter({ visible: true }).first().click();
+      await vis(page, /^Sending/).waitFor({ timeout: 20_000 });
+      if (device === "phone") await noSideways(page, "answer-sending");
+    });
+    // The agent records it the way Progress does (question.answer), and Follow-up's next read drops the ask.
+    await progress.append("pg-gift", 175 + n, "question.answer", { id: `Q${n}`, choice: "A" });
+    await refresh();
+    await shoot(`answer-gone-${device}-${theme}`, device === "phone" ? PHONE : TALL, theme, async page => {
+      await view(page, device === "phone", "pg-gift");
+      await page.waitForTimeout(1500);
+      if (await vis(page, q).isVisible().catch(() => false)) throw new Error(`${q} still shows after the agent recorded it`);
+      if (device === "phone") await noSideways(page, "answer-gone");
+    });
+  }
+
+  // Off: Settings → Agents → Show Progress runs off. Every Progress line and item leaves; Progress is untouched.
+  await call("follow.set-outside-runs", { progress: false });
+  await refresh(); await refresh();
+  await each("off", async (page, phone) => { await home(page, phone); await vis(page, "Acme checkout coupons").waitFor({ timeout: 60_000 }); await page.waitForTimeout(1000); if (await vis(page, /Ticket 03: Coupon field/).isVisible().catch(() => false)) throw new Error("off still shows the run"); });
+  await each("off-settings", async (page, phone) => { if (phone) await page.setViewportSize(PHONE); await openSettingsAt(page, "agents"); await vis(page, "Show Progress runs").waitFor({ timeout: 60_000 }); await vis(page, "Show Progress runs").evaluate(el => el.scrollIntoView({ block: "center" })); });
+  // Unknown format: a line from a newer Progress turns the reader off and says so (last: it latches for the worker).
+  await call("follow.set-outside-runs", { progress: true });
+  await progress.append("pg-coupons", 179, "ticker.set", { text: "x" });
+  await fs.appendFile(join(progress.dir, "progress.jsonl"), JSON.stringify({ v: 2, ts: new Date(at(179.5)).toISOString(), type: "run.start", title: "Newer format" }) + "\n");
+  await refresh(); await refresh();
+  await each("unknown-format", async (page, phone) => { if (phone) await page.setViewportSize(PHONE); await openSettingsAt(page, "agents"); await vis(page, /file format changed, so Follow-up stopped showing Progress runs/).waitFor({ timeout: 60_000 }); await vis(page, "Show Progress runs").evaluate(el => el.scrollIntoView({ block: "center" })); });
+  await each("unknown-format-notice", async (page, phone) => { await home(page, phone); await vis(page, /^Follow-up stopped showing Progress runs/).waitFor({ timeout: 60_000 }); });
+}
+
+/**
  * peek only (a-peek-is-bounded-and-never-wakes): agents whose turn the peek shows. A live run with a running step, a
  * waiting permission, and a finished turn with a failed step. Fictional repositories only.
  */
 const tool = (name, detail, status = "completed") => ({ item: { type: "tool_call", callId: `call-${name}-${JSON.stringify(detail).length}-${status}`, name, status, error: status === "failed" ? { message: "exit 1" } : null, detail } });
+/**
+ * Recent steps with Markdown (`--only steps-md`): an agent reply in the Markdown agents write (inline code, bold, a
+ * list, a link, a code block with a long line, a quote) and a developer message with inline code, so the shots show
+ * it formatted, wrapped inside the step and never wider than the view.
+ */
+const STEPS_MD_STATES = [
+  { key: "md-reply", project: "app", title: "Retry queue backoff", minute: 163, prompt: "APP-220: make `RetryQueue` back off **exponentially** and rebase on `main` when done.",
+    steps: [rpc("follow.enroll", { goal: "APP-220 Exponential backoff in the retry queue" }), rpc("follow.register-pr", { repo: "example/app", number: 271, stack: "Retry backoff" }),
+      bash("pnpm test retry-queue", "pass 18"), msg([
+        "Rebased `feat/retry-backoff` onto `main` and pushed. **Checks are green** on example/app#271.",
+        "",
+        "What changed:",
+        "- `RetryQueue` now backs off *exponentially*: 1 s, 2 s, 4 s, capped at `maxBackoffMs`",
+        "- New test for the cap: [retry-queue.test.ts](https://github.com/example/app/blob/main/src/billing/retry-queue.test.ts)",
+        "",
+        "```sh",
+        "pnpm test retry-queue --reporter=dot --runInBand --testNamePattern='caps the gap between retries at maxBackoffMs'",
+        "```",
+        "",
+        "> Dana asked for the cap in review.",
+      ].join("\n"))] },
+];
 const PEEK_STATES = [
   { key: "pk-live", project: "app", title: "Retry cap", minute: 160, prompt: "APP-212: cap the gap between charge retries in example/app.", waitFor: "running",
     steps: [rpc("follow.enroll", { goal: "APP-212 Cap the retry gap" }), rpc("follow.sync", { summary: "Capping the gap.", milestone: { now: "Capping the retry gap", next: ["Verifying in staging"] } }),
@@ -658,6 +931,24 @@ const PEEK_STATES = [
     steps: [rpc("follow.enroll", { goal: "APP-215 Fix the flaky invoice test" }), rpc("follow.sync", { summary: "Fixed.", milestone: { now: "Fixing the flaky test" } }),
       tool("Bash", { type: "shell", command: "pnpm test invoices" }, "failed"), think("The test races the timer."), tool("Edit", { type: "edit", filePath: "src/invoices/invoice.test.ts" }),
       bash("pnpm test invoices", "pass 31"), msg("Fixed: the test now waits for the timer instead of racing it. 31 tests pass.")] },
+];
+
+/**
+ * The Chat section (`--only chat-section`, invariant 135): one agent with an earlier turn and a long current one (a long
+ * message from the developer, fourteen steps, a long reply), for the body's steady height, scrolling, Show more and
+ * Show earlier messages. `earlier` turns are sent and finished first.
+ */
+const RS_LONG_ASK = "REF-88: the refunds export times out for acme-north on the first of the month.\n\nWhat I know so far: the export job pages through refunds 500 at a time, and each page re-reads the whole customer row, so a big account makes thousands of extra reads. Last month it took 41 minutes and the gateway cut it at 30. Support has asked twice.\n\nPlease: (1) make the page size a setting with 2,000 as the default, (2) read each customer once per export instead of once per page, (3) add a test that a 20,000-refund account finishes, and (4) don't change the CSV columns, finance imports them by position. If the gateway timeout itself needs raising, ask me first rather than changing it.";
+const RS_LONG_REPLY = "Done, the export no longer times out on big accounts.\n\nWhat changed:\n- The page size is now `export_page_size` in settings, default 2,000.\n- Each customer is read once per export and kept for the run, instead of once per page. On the acme-north fixture that is 12 reads instead of 9,400.\n- New test: a 20,000-refund account finishes in 38 s locally.\n- The CSV columns and their order are unchanged; I diffed a full export before and after and only the timestamps moved.\n\nI didn't touch the gateway timeout. With these changes the job fits well inside 30 minutes, so I don't think it needs raising.\n\nOne thing to check: the nightly reconciliation reads the same export. It still passes here, but it runs against staging data, so it is worth a look after the first real run on the 1st.";
+const RS_STATES = [
+  { key: "rs-long", project: "app", title: "Refund export", minute: 170, prompt: RS_LONG_ASK,
+    earlier: [{ prompt: "REF-87: look at why the refunds export is slow before we change anything.", steps: [rpc("follow.enroll", { goal: "REF-88 Refund export finishes" }),
+      tool("Read", { type: "read", filePath: "src/exports/refunds.ts" }), tool("Grep", { type: "search", query: "loadCustomer" }), msg("Each page re-reads the customer row: 9,400 reads for acme-north. Fix next.")] }],
+    steps: [rpc("follow.sync", { summary: "Fixing the export.", milestone: { now: "Fixing the refunds export" } }), think("Page size first, then the customer cache."),
+      tool("Read", { type: "read", filePath: "src/exports/refunds.ts" }), tool("Read", { type: "read", filePath: "src/settings/schema.ts" }), tool("Grep", { type: "search", query: "pageSize" }),
+      tool("Edit", { type: "edit", filePath: "src/settings/schema.ts" }), tool("Edit", { type: "edit", filePath: "src/exports/refunds.ts" }), bash("pnpm test exports", "pass 18"),
+      msg("Page size is a setting now. Next, read each customer once."), think("A per-run map keyed by customer id."), tool("Edit", { type: "edit", filePath: "src/exports/customer-cache.ts" }),
+      tool("Edit", { type: "edit", filePath: "src/exports/refunds.test.ts" }), bash("pnpm test exports --runInBand", "pass 19"), bash("pnpm export:diff acme-north", "columns identical"), msg(RS_LONG_REPLY)] },
 ];
 
 /** PR fallback review: own and other repositories, in review and checking (invariant 128). */
@@ -798,9 +1089,10 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || only.includes("keyboard-room") || only.includes("more-context") || only.includes("dismiss") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : [])];
   // Keyboard shots need the answer workspace and the Home fixtures, without unrelated held repair turns.
-  if (only.includes("keyboard-room")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
+  if ((only.includes("keyboard-room") || only.includes("enter-send"))) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
+  if (only.includes("overseer-pane")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key)));
   // Geometry checks need one question, one repair and one permission row, not the full README inventory.
   // optimistic-answers needs one lone question and one chat card; the clock only moves forward (pn-one sits before the last needs-you states).
   if (only.includes("optimistic-answers")) specs.splice(0, specs.length, ...specs.filter(w => !NEEDS_YOU_STATES.includes(w) && !PICK_NOTES.includes(w) || ["ny-lone", "pn-one"].includes(w.key)));
@@ -811,8 +1103,9 @@ async function seed({ call, home }) {
       { key: "smart", flag: false, project: "app", title: "Smart Session", minute: 0, prompt: "Keep the session working", steps: [rpc("follow.enroll", { goal: "Keep the session working" }), msg("Waiting for review.")] },
       { key: "invoice", flag: false, project: "app", title: "Invoice exports", minute: 1, prompt: "Export invoices", steps: [rpc("follow.enroll", { goal: "Export invoices" }), msg("Waiting for review.")] });
   }
-  await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(Object.fromEntries(specs.map(w => [w.prompt, w.steps]))));
+  await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(Object.fromEntries(specs.flatMap(w => [...(w.earlier ?? []).map(e => [e.prompt, e.steps]), [w.prompt, w.steps]]))));
   const workspaces = [];
+  const progress = only.includes("progress") ? await progressSeeder({ home, root: repos.app }) : null;
   for (const spec of specs) {
     await setDaemonClock(at(spec.minute));
     const w = await api.workspaces.create({ title: spec.title, source: { kind: "directory", path: repos[spec.project ?? "app"] } });
@@ -823,6 +1116,15 @@ async function seed({ call, home }) {
       catch (error) { if (tries >= 20 || !/no available main agent/.test(String(error?.message))) throw error; await new Promise(r => setTimeout(r, 1000)); }
     }
     await call("follow.control", { workspaceId: w.id, enable_auto_sends: false });
+    // Earlier turns (the Chat section's scroll-back): each sent and finished before the spec's own.
+    for (const [n, e] of (spec.earlier ?? []).entries()) {
+      await client.sendMessage(agent.id, e.prompt, { messageId: `shots-${spec.key}-earlier-${n}` });
+      const said = [...e.steps].reverse().find(s => s.item?.type === "assistant_message")?.item.text;
+      await until(`${spec.key} earlier turn ${n}`, async () => (await client.fetchAgent(agent.id)).agent?.status === "idle"
+        && (await client.fetchAgentTimeline(agent.id, { projection: "canonical", limit: 50 })).entries.some(x => x.item.type === "assistant_message" && x.item.text === said));
+    }
+    // progress: the agent's run is in Progress's file before its turn ends, as its own progress_* calls would put it.
+    if (progress && spec.key.startsWith("pg-")) await progress.write(spec.key, { workspaceId: w.id, agentId: agent.id }, spec.minute + 0.5);
     await client.sendMessage(agent.id, spec.prompt, { messageId: `shots-${spec.key}` });
     const last = [...spec.steps].reverse().find(s => s.item?.type === "assistant_message")?.item.text;
     // `worked`: the turn spans that many minutes of the clock (the chat's "Worked for"), held at its gate meanwhile.
@@ -912,9 +1214,10 @@ async function seed({ call, home }) {
   // needs-you-states: the developer answers, so the question and its brief leave every surface.
   for (const spec of specs.filter(s => s.answer)) await call("follow.answer-question", { workspaceId: workspaces.find(w => w.key === spec.key).workspaceId, ...spec.answer, action: "send" });
   await call("follow.refresh", {});
+  if (progress) { await progress.finish(); await call("follow.refresh", {}); }
   // The inbox loop folds PR, CI and review state into each brief; let it run on the snapshots before the clock moves.
   await inboxTicks(home, 2);
-  return { workspaces };
+  return { workspaces, progress };
 }
 
 /**
@@ -1852,6 +2155,37 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       });
     }
   }
+  // Each surface keeps its own sort (--only own-sort, Paseo 0.16+: HARNESS_PASEO=0.16): the sidebar view's Sort set to
+  // Recent from its own Display menu while Home stays on Priority, one desktop frame with both, dark and light. Checks
+  // both menus' labels, that Home's order didn't move, and that a reload keeps both (they are host settings).
+  if (only.includes("own-sort")) {
+    const label = async loc => (await loc.getByRole("button", { name: /^Display: / }).first().getAttribute("aria-label")) ?? "";
+    let set = false;
+    for (const scheme of ["dark", "light"]) await shoot(`own-sort-${scheme}`, DESKTOP, scheme, async page => {
+      await page.goto(`${ORIGIN}/settings/sidebar`);
+      await page.getByText("Default view", { exact: true }).first().click();
+      await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+      await openHome(page);
+      const view = page.getByTestId("plugin-sidebar-view");
+      await view.getByRole("button", { name: /^Billing retries/ }).first().waitFor({ timeout: 60000 });
+      const homeOrder = async () => { for (const b of await page.getByRole("button", { name: /^Display: / }).all()) if (!await b.evaluate(e => !!e.closest('[data-testid="plugin-sidebar-view"]'))) return (await b.getAttribute("aria-label")) ?? ""; return ""; };
+      if (!set) {
+        const before = await homeOrder();
+        await view.getByRole("button", { name: /^Display: / }).first().click();
+        await page.getByRole("menuitem", { name: /^Sort/ }).first().click();
+        await page.getByRole("menuitem", { name: /^Recent/ }).first().click();
+        await page.keyboard.press("Escape").catch(() => {});
+        await view.getByRole("button", { name: /^Display: .*sort Recent/ }).first().waitFor({ timeout: 15000 });
+        if (await homeOrder() !== before) throw new Error(`Home's order moved with the sidebar's: ${before} -> ${await homeOrder()}`);
+        set = true;
+        await page.reload();
+        await view.getByRole("button", { name: /^Display: .*sort Recent/ }).first().waitFor({ timeout: 60000 });
+      }
+      const side = await label(view), home = await homeOrder();
+      log(`own-sort: sidebar "${side}", Home "${home}"`);
+      if (!/sort Recent/.test(side) || !/sort Priority/.test(home)) throw new Error(`expected the sidebar on Recent and Home on Priority: "${side}" / "${home}"`);
+    });
+  }
   // Review evidence for the Overseer row in the sidebar view (Paseo 0.16+, HARNESS_PASEO=0.16): real states, set up
   // the way a developer gets them. Start is the fixture's own (on, never started); asks is the started Overseer asking a
   // decision (its fixture script calls needs_you); error is a restart that failed (overseer.json's error, as
@@ -2443,7 +2777,9 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   }
   if (only.includes("scheduled-tasks")) await scheduledShots({ shoot, seeded, call, cli });
   if (only.includes("now-line")) await nowLineShots({ shoot });
+  if (only.includes("progress")) await progressShots({ shoot, call, seeded, progress: seeded.progress, cli });
   if (only.includes("peek")) await peekShots({ shoot });
+  if (only.includes("chat-section")) await chatSectionShots({ shoot });
   if (only.includes("pr-now")) await prNowShots({ shoot, call, seeded });
   if (only.includes("panel-folds")) await panelFoldShots({ shoot });
   if (only.includes("question-links")) await questionLinksShots({ shoot, call, seeded, home });
@@ -2456,13 +2792,17 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     await respawnDaemon();
     for (let i = 0; ; i++) { try { await call("follow.inbox-list", {}); break; } catch { if (i > 240) throw new Error("the worker did not come back"); await new Promise(r => setTimeout(r, 250)); } }
   } });
+  if (only.includes("steps-md")) await stepsMarkdownShots({ shoot });
   if (only.includes("own-answer")) await ownAnswerShots({ shoot });
   if (only.includes("optimistic-answers")) await optimisticAnswerShots({ shoot });
   if (only.includes("keyboard-room")) await keyboardRoomShots({ shoot, call, home });
+  if (only.includes("enter-send")) await enterSendShots({ shoot, call, home, out });
+  if (only.includes("overseer-pane")) await overseerPaneShots({ shoot, call, home });
   if (only.includes("search-wrap")) await searchWrapShots({ shoot, out });
   if (only.includes("strip-wrap")) await stripWrapShots({ shoot, out });
   if (only.includes("more-context")) await moreContextShots({ shoot, call });
   if (only.includes("your-questions")) await yourQuestionsShots({ shoot, call, seeded, home, cli });
+  if (only.includes("chat-questions")) await chatQuestionsShots({ shoot, call, seeded, home, cli });
   if (only.includes("paste-images")) await pasteImagesShots({ shoot, call });
   if (only.includes("attach-images")) await attachImagesShots({ shoot, call });
   if (only.includes("dismiss")) await dismissShots({ shoot, call });
@@ -4505,7 +4845,7 @@ async function advancedShots({ shoot }) {
  * to the agent, then Activity) and Home's detail (Needs you), desktop light and 390 dark.
  * a. churn: the agent answered the review blocked, then Sam added two threads and replied on one; the answer is kept
  *    (moved on: changed) and the next message, queued, says what moved.
- * b. on it: that message went out and the agent answered in_progress while it keeps working ("Sent · … is on it"); #271
+ * b. on it: that message went out and the agent answered in_progress while it keeps working ("Sent to … · already on it" on the strip, "Sent" on each row); #271
  *    got a conflict, so a repair on another PR waits.
  * c. healed: records an older release left (a changed review cancelled "No longer needed", an answer a Retry rewrote as
  *    cancelled) are healed at start-up: the plugin is disabled, they are written to state.json, and it is enabled again.
@@ -4621,7 +4961,7 @@ async function batchChurnShots({ shoot, seeded, call, home, cli }) {
   // a-running-agent-is-not-finished: the agent is on a new turn, so its last finish (no ask) leaves Needs you. The inbox
   // reads Paseo's agent list through a cache timed on the crawling clock, so step the clock past it first.
   await runningNotFinished("on-it");
-  await state("on-it", { panel: /is on it/, activity: /already on/, home: spec.title });
+  await state("on-it", { panel: /already on it/, activity: /already on/, home: spec.title });
 
   // c. Records an older release left, healed at start-up.
   await cli("plugin", "disable", "follow-up");
@@ -4797,7 +5137,7 @@ async function nowLineShots({ shoot }) {
  * The workspace view (`--only workspace-view`, one-workspace-view): one view in Home's pane, the side panel and the main
  * tab, every width tier (Home's pane at 430, 600, 820 and 1280; the tab at about 850, 1000, 1250 and 1900; the side
  * panel), light and dark, and the phone. Each shot reads the view's own width and fails when its tier's column count
- * or Recent steps are missing, or the page scrolls sideways.
+ * or the Chat section are missing, or the page scrolls sideways.
  */
 async function workspaceViewShots({ shoot, call, seeded }) {
   const spec = WORKSPACES.find(w => w.key === "billing");
@@ -4805,7 +5145,9 @@ async function workspaceViewShots({ shoot, call, seeded }) {
   const view = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true }).first();
   const check = (name, place) => async page => {
     const v = view(page, place); await v.waitFor({ timeout: 60_000 });
-    await page.getByRole("button", { name: /^Recent steps/ }).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+    // Beside the main agent's own chat the side panel leaves Chat out (a-chat-beside-isn-t-repeated).
+    if (place === "panel") { await page.waitForTimeout(1500); if (await v.getByRole("button", { name: /^Chat(,|$)/ }).filter({ visible: true }).count()) throw new Error(`${name}: Chat shows beside its own agent's chat`); }
+    else await page.getByRole("button", { name: /^Chat(,|$)/ }).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
     await page.waitForTimeout(800);
     const width = Math.round((await v.boundingBox()).width);
     console.log(`${name}: ${place} view ${width}px wide`);
@@ -5007,6 +5349,77 @@ async function panelFoldShots({ shoot }) {
     await header(page, "Pull requests").waitFor({ timeout: 60_000 });
     if ((await header(page, "Pull requests").getAttribute("aria-expanded")) !== "false") throw new Error("the Pull requests fold didn't survive a reload");
   });
+}
+/** The Chat section with Markdown (`--only steps-md`): Home's pane and the side panel, desktop and 390x844, light and dark. */
+async function stepsMarkdownShots({ shoot }) {
+  const spec = STEPS_MD_STATES[0];
+  const steps = page => page.getByRole("button", { name: /^Chat(,|$)/ }).filter({ visible: true }).first();
+  const ready = name => async page => {
+    await steps(page).waitFor({ timeout: 60_000 });
+    if ((await steps(page).getAttribute("aria-expanded")) === "false") await steps(page).click();
+    await page.getByText("Rebased", { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+    const more = page.getByRole("button", { name: "Show the whole message" }).filter({ visible: true }).last();
+    if (await more.count()) await more.click();
+    const code = page.getByText("caps the gap between retries", { exact: false }).filter({ visible: true }).first();
+    await code.waitFor({ timeout: 60_000 }); await code.scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
+    // Only Follow-up's view: Paseo's own chat shows the developer's prompt as typed.
+    if (await page.locator('[data-testid^="follow-up-view-"]').getByText("`main`", { exact: false }).filter({ visible: true }).count()) throw new Error(`${name}: a backtick is still in the Chat section`);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    if (over) throw new Error(`${name} scrolls sideways`);
+  };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`steps-md-home-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await openHome(page); await (await homeRow(page, spec.title)).click(); await ready("steps-md-home")(page); });
+    await shoot(`steps-md-panel-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => {
+      await openChat(page, spec.title, spec.prompt);
+      await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+      await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+      await ready("steps-md-panel")(page);
+    });
+    await shoot(`steps-md-phone-${theme}`, PHONE, theme, async page => { await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, spec.title)).click(); await ready("steps-md-phone")(page); });
+  }
+}
+/**
+ * The Chat section (`--only chat-section`, invariant 135): the body at its steady height in the main tab and on a phone's
+ * Home, at the newest step; the developer's long message opened with Show more; and one turn read back with Show earlier
+ * messages. Light and dark. A shot fails when the steps' box changes height between them or the page scrolls sideways.
+ */
+async function chatSectionShots({ shoot }) {
+  const spec = RS_STATES[0];
+  const TAB = { width: 1320, height: 1000 };
+  const steps = page => page.getByRole("button", { name: /^Chat(,|$)/ }).filter({ visible: true }).first();
+  const box = page => page.locator("[data-follow-steps]").filter({ visible: true }).first();
+  const heights = {};
+  const settle = name => async page => {
+    await steps(page).waitFor({ timeout: 60_000 });
+    if ((await steps(page).getAttribute("aria-expanded")) === "false") await steps(page).click();
+    await page.getByText("Done, the export no longer times out", { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 60_000 }).catch(() => undefined);
+    await page.waitForTimeout(900);
+    const b = await box(page).boundingBox().catch(() => null);
+    if (b) { const key = name.replace(/-(light|dark)$/, "").replace(/-(more|earlier)$/, ""); heights[key] ??= Math.round(b.height); if (Math.abs(heights[key] - Math.round(b.height)) > 1) throw new Error(`${name}: the steps' box is ${Math.round(b.height)} px, was ${heights[key]}`); console.log(`${name}: steps box ${Math.round(b.height)} px`); }
+    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`);
+  };
+  const tab = async page => { await page.setViewportSize(TAB); await openChat(page, spec.title, spec.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); };
+  const home = async page => { await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, spec.title)).click(); };
+  const toTop = async page => { await box(page).evaluate(el => { const sc = [el, ...el.querySelectorAll("*")].find(n => n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)); if (sc) sc.scrollTop = 0; }); await page.waitForTimeout(400); };
+  const more = async page => { await toTop(page); const b = box(page).getByRole("button", { name: "Show the whole message" }).first(); if (await b.count()) { await b.click(); await page.waitForTimeout(400); } await toTop(page); };
+  const earlier = async page => { await toTop(page); const b = box(page).getByRole("button", { name: "Show earlier messages" }).first(); await b.click(); await page.waitForTimeout(1500); await toTop(page); };
+  const opener = async (page, name) => { if (!await page.getByRole("button", { name: /^Open .*'s chat$/ }).filter({ visible: true }).count()) throw new Error(`${name}: no Open chat button in Chat's header`); };
+  const panelBeside = async page => {
+    await page.setViewportSize(TAB); await openChat(page, spec.title, spec.prompt);
+    await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+    await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+    const v = page.locator('[data-testid="follow-up-view-panel"]').filter({ visible: true }).first(); await v.waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(1500);
+    if (await v.getByRole("button", { name: /^Chat(,|$)/ }).filter({ visible: true }).count()) throw new Error("chat-panel-beside: Chat shows beside its own agent's chat");
+  };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`chat-panel-beside-${theme}`, TAB, theme, panelBeside);
+    await shoot(`chat-tab-${theme}`, TAB, theme, async page => { await tab(page); await settle(`chat-tab-${theme}`)(page); await opener(page, `chat-tab-${theme}`); });
+    await shoot(`chat-tab-more-${theme}`, TAB, theme, async page => { await tab(page); await settle(`chat-tab-more-${theme}`)(page); await more(page); });
+    await shoot(`chat-tab-earlier-${theme}`, TAB, theme, async page => { await tab(page); await settle(`chat-tab-earlier-${theme}`)(page); await earlier(page); });
+    await shoot(`chat-phone-${theme}`, PHONE, theme, async page => { await home(page); await settle(`chat-phone-${theme}`)(page); await opener(page, `chat-phone-${theme}`); await box(page).evaluate(el => el.scrollIntoView({ block: "center" })); });
+    await shoot(`chat-phone-more-${theme}`, PHONE, theme, async page => { await home(page); await settle(`chat-phone-more-${theme}`)(page); await box(page).evaluate(el => el.scrollIntoView({ block: "center" })); await more(page); });
+  }
 }
 /**
  * The agent peek (`--only peek`, invariant 137): the panel's agent line and Home's row, hovered for the 350 ms intent,
@@ -5916,6 +6329,103 @@ async function yourQuestionsShots({ shoot, call, seeded, home, cli }) {
 }
 
 /**
+ * chat-questions (docs/needs-you.md#your-questions, "Asked in chat"): the developer asks the billing agent something in
+ * its chat; the fixture agent calls note_question first (the RPC as that agent, and the tool call in its timeline),
+ * holds its turn at a gate (Asking), then answers and ends the turn (turn-end capture: "Answered · in chat"). The chat's
+ * "Added to Your questions" row and the Your questions card, desktop and 390×844, light and dark, each state.
+ */
+async function chatQuestionsShots({ shoot, call, seeded, home, cli }) {
+  const billing = seeded.workspaces.find(w => w.key === "billing");
+  const spec = WORKSPACES.find(w => w.key === "billing");
+  const TALL = { width: DESKTOP.width, height: 1100 };
+  const ASK = "How do you think we should handle hotfixes for billing? How do the other example repos do it? What do you think?";
+  const NOTED = "How do you think we should handle hotfixes for billing? How do the other example repos do it?";
+  const ANSWER = "The other two repos cut a `hotfix/*` branch from the deployed tag, merge it to main after the deploy, and skip the release train. I'd do the same here, with one change: require the on-call reviewer, since billing touches money.\n\nThe tag matters: main may already hold work that isn't ready, and a hotfix cut from main would ship it.\n\nSo: branch from the tag, one reviewer, deploy, then merge back.";
+  // The second question is answered while its chat is on screen, so it counts as read at once (client/chat-seen.tsx).
+  const ASK2 = "Why does billing retry for 60 seconds?";
+  const ANSWER2 = "Because the payment gateway retries for 60 s itself; a shorter wait would double-charge.";
+  const scriptsFile = join(home, "fixture-scripts.json");
+  const scripts = JSON.parse(await fs.readFile(scriptsFile, "utf8").catch(() => "{}"));
+  scripts[ASK] = [
+    rpc("follow.note-question", { question: NOTED }),
+    tool("mcp__paseo__follow_note_question", { type: "unknown", input: { question: NOTED }, output: { content: [{ type: "text", text: JSON.stringify({ requestId: "ctx-0c4f1a2e", already: false }) }] } }),
+    tool("Read", { type: "read", filePath: "docs/release.md" }),
+    { gate: "cq" },
+    { item: { type: "assistant_message", text: ANSWER } },
+  ];
+  scripts[ASK2] = [
+    rpc("follow.note-question", { question: ASK2 }),
+    tool("mcp__paseo__follow_note_question", { type: "unknown", input: { question: ASK2 }, output: { content: [{ type: "text", text: JSON.stringify({ requestId: "ctx-5e7d2b19", already: false }) }] } }),
+    { gate: "cq2" },
+    { item: { type: "assistant_message", text: ANSWER2 } },
+  ];
+  await fs.writeFile(scriptsFile, JSON.stringify(scripts));
+  const askFile = join(home, "cq-ask.txt");
+  await fs.writeFile(askFile, ASK);
+  await cli("send", billing.agentId, "--prompt-file", askFile, "--no-wait");
+  await until("chat question at its gate", () => fs.access(join(home, "fixture-gated-cq")).then(() => true, () => false));
+  const rows = async () => (await call("follow.context-list", { workspaceId: billing.workspaceId })).requests.filter(r => r.via === "chat");
+  const row = async () => (await rows()).find(r => r.ask === NOTED);
+  await until("chat question recorded", async () => (await row())?.state === "asking");
+  const visible = l => l.filter({ visible: true }).first();
+  const card = page => visible(page.locator("[data-your-questions]"));
+  const noOverflow = async (page, name) => { const o = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); if (o > 1) throw new Error(`${name} scrolls sideways (${o}px)`); };
+  // A finished turn folds its steps ("Read 1 file") like every step, so the answered shot opens the fold.
+  const chat = async (page, vp, folded = false) => { await openChat(page, spec.title, spec.prompt); if (vp === PHONE) await page.setViewportSize(PHONE); if (folded) await visible(page.getByText(/^Read 1 file$/)).click(); const line = visible(page.getByText("Added to Your questions", { exact: true })); await line.waitFor({ timeout: 60_000 }); await line.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400); };
+  const panel = async (page, vp, text) => {
+    if (vp !== PHONE) await page.setViewportSize(TALL);
+    await openChat(page, spec.title, spec.prompt);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    if (vp === PHONE) await page.setViewportSize(PHONE);
+    const line = visible(card(page).getByText(text));
+    await line.waitFor({ timeout: 60_000 });
+    await line.evaluate(el => el.scrollIntoView({ block: "center" }));
+    await page.waitForTimeout(400);
+  };
+  const states = [["asking", /^Asking · in chat · /], ["answered", /^Answered · in chat · /]];
+  for (const [state, line] of states) {
+    if (state === "answered") {
+      await fs.writeFile(join(home, "fixture-gate-cq"), "");
+      await until("chat question answered", async () => (await row())?.state === "chat" && !!(await row())?.answer);
+    }
+    for (const theme of ["light", "dark"]) {
+      const each = async (name, vp, drive) => shoot(`cq-${state}-${name}-${theme}`, vp, theme, async page => { await drive(page); await noOverflow(page, name); });
+      await each("chat-desktop", DESKTOP, page => chat(page, DESKTOP, state === "answered"));
+      await each("chat-phone", PHONE, page => chat(page, PHONE, state === "answered"));
+      await each("panel-desktop", TALL, page => panel(page, TALL, line));
+      await each("panel-phone", PHONE, page => panel(page, PHONE, line));
+      // The kept answer clamps to 3 lines; Read all opens the rest in place.
+      if (state === "answered") for (const [name, vp] of [["readall-desktop", TALL], ["readall-phone", PHONE]]) await each(name, vp, async page => {
+        await panel(page, vp, line);
+        const more = visible(card(page).getByRole("button", { name: "Read all of the answer" }));
+        await more.waitFor({ timeout: 10_000 });
+        await more.click();
+        await visible(card(page).getByRole("button", { name: "Show less of the answer" })).waitFor({ timeout: 10_000 });
+        await page.waitForTimeout(300);
+      });
+    }
+  }
+  // The first answer landed with no chat on screen: it stays unread (D3) until the developer writes in that chat again.
+  if ((await row())?.readAt) throw new Error("chat-questions: the first answer, which landed with no chat on screen, was read");
+  // Seen: the chat stays on screen while the second question's answer lands, so it is read at once. Paseo 0.15 has no
+  // composers, so its client can't tell which chat is on screen and skips this (HARNESS_PASEO=0.16 runs it).
+  const paseoVersion = execFileSync("paseo", ["--version"], { encoding: "utf8" }).match(/\d+\.\d+/)?.[0] ?? "0.0";
+  if (Number(paseoVersion.split(".")[1]) < 16 && paseoVersion.startsWith("0.")) { log(`chat-questions: seen check skipped on Paseo ${paseoVersion} (no composers)`); return; }
+  await shoot("cq-seen-chat-desktop-light", DESKTOP, "light", async page => {
+    await openChat(page, spec.title, spec.prompt);
+    await fs.writeFile(askFile, ASK2);
+    await cli("send", billing.agentId, "--prompt-file", askFile, "--no-wait");
+    await until("second chat question asking", async () => (await rows()).find(r => r.ask === ASK2)?.state === "asking");
+    await page.waitForTimeout(1500);
+    await fs.writeFile(join(home, "fixture-gate-cq2"), "");
+    await until("second chat answer read while its chat is on screen", async () => !!(await rows()).find(r => r.ask === ASK2)?.readAt);
+    await visible(page.getByText(ANSWER2, { exact: true })).waitFor({ timeout: 30_000 });
+  });
+  const settled = await row();
+  if (settled.answer?.startsWith("The other two repos") !== true) throw new Error(`chat-questions: capture kept ${JSON.stringify(settled.answer?.slice(0, 80))}`);
+}
+
+/**
  * paste-images (every-agent-field-takes-images, docs/client.md#pasted-images): New with two pasted images, the
  * Overseer's reply box with one, a question's own answer with one, and the refusal past the cap (seven at once), desktop
  * and 390x844, light and dark. The images are fake app screenshots drawn on a canvas in the page, never anything from
@@ -6358,6 +6868,173 @@ async function keyboardRoomShots({ shoot, call, home }) {
     await shoot(name(`overseer-${theme}`), PHONE, theme, overseer);
     await shoot(name(`view-${theme}`), PHONE, theme, view);
   }
+}
+
+/**
+ * enter-send (docs/client.md#keyboard-send): Enter in Follow-up's message boxes behaves like Paseo's composer. On the
+ * Overseer's reply box (a ReplyBox, as under Recent steps) and a question's Something else field: on desktop, Enter
+ * sends and Shift+Enter adds a line; with Paseo's stored "Send with" set to ⌘↵ (`@paseo:app-settings` sendShortcut
+ * "mod-enter", written into localStorage as Paseo 0.17+ does, read on the next press with no reload) Enter adds a line
+ * and Ctrl+Enter sends; an unreadable value falls back to Enter; Enter with nothing typed and an IME composition's
+ * Enter never send; on a phone Enter adds a line. Renders the reply box with a two-line message, light and dark.
+ * Writes `enter-send.json`; a failed check fails the run.
+ */
+async function enterSendShots({ shoot, call, home, out }) {
+  const checks = [];
+  const check = (name, okay, detail = {}) => { checks.push({ name, ok: !!okay, ...detail }); if (!okay) failures.push(`enter-send: ${name}`); log(`enter-send check ${okay ? "ok" : "FAILED"}: ${name} ${JSON.stringify(detail)}`); };
+  const visible = l => l.filter({ visible: true }).first();
+  const settle = async (page, ok) => { for (let i = 0; i < 30; i++) { if (await ok()) return true; await page.waitForTimeout(150); } return false; };
+  const KEY = "@paseo:app-settings";
+  const setting = (page, value) => page.evaluate(([key, value]) => {
+    if (value === undefined) { localStorage.removeItem(key); return; }
+    if (value === "garbage") { localStorage.setItem(key, "{not json"); return; }
+    let cur = {}; try { cur = JSON.parse(localStorage.getItem(key) ?? "{}") ?? {}; } catch { /* replaced below */ }
+    localStorage.setItem(key, JSON.stringify({ ...cur, sendShortcut: value }));
+  }, [KEY, value]);
+  const started = await call("follow.overseer-start", {});
+  const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8").catch(() => "{}"));
+  scripts[`agent:${started.agentId}`] = [{ item: { type: "assistant_message", text: "Two workspaces wait on review. Billing retries needs a fix first; Onboarding email has a merge conflict." } }];
+  await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
+  let asked = false;
+  const overseer = async (page, vp = DESKTOP) => {
+    await openHome(page); await page.setViewportSize(vp);
+    if (!asked) {
+      const search = visible(page.getByPlaceholder(/^Search/));
+      await search.click(); await search.fill("What's blocked on review?");
+      await visible(page.getByRole("button", { name: "Ask the Overseer: What's blocked on review?" })).click();
+      asked = true;
+    } else await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
+    await visible(page.getByText(/^Two workspaces wait on review/)).waitFor({ timeout: 60000 });
+    return visible(page.getByLabel(/^Reply to /));
+  };
+  // After a send, wait out SubmitScope's double-press guard (600 ms) so the next press is a new one.
+  const sent = async (page, box) => { const ok = await settle(page, async () => await box.inputValue() === ""); await page.waitForTimeout(700); return ok; };
+  const kept = async (page, box, want) => { await page.waitForTimeout(700); return await box.inputValue() === want; };
+  await shoot("enter-send-check", DESKTOP, "dark", async page => {
+    const box = await overseer(page);
+    // Paseo's default (nothing stored): Enter sends, Shift+Enter adds a line.
+    await setting(page, undefined);
+    await box.click(); await box.fill("");
+    await page.keyboard.press("Enter");
+    check("empty box: Enter sends nothing and stays a new line", await kept(page, box, "\n"), { value: await box.inputValue() });
+    await box.fill("Which one first?");
+    await page.keyboard.press("Shift+Enter");
+    check("Shift+Enter adds a line", await kept(page, box, "Which one first?\n"), { value: await box.inputValue() });
+    await page.keyboard.type("Billing or onboarding?");
+    await page.keyboard.press("Enter");
+    check("setting missing: Enter sends", await sent(page, box), { value: await box.inputValue() });
+    await visible(page.getByText("Billing or onboarding?")).waitFor({ timeout: 20000 }).then(() => true, () => false)
+      .then(ok => check("the sent words reach the Overseer's chat, both lines", ok));
+    // IME: a composition's Enter (isComposing, and Safari's keyCode 229) never sends.
+    await box.fill("にほんご");
+    await box.evaluate(el => { el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true })); el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true })); });
+    check("IME composition's Enter doesn't send", await kept(page, box, "にほんご"), { value: await box.inputValue() });
+    // Paseo set to ⌘↵, read on the next press with no reload.
+    await setting(page, "mod-enter");
+    await box.fill("Second");
+    await page.keyboard.press("Enter");
+    check("setting mod-enter: Enter adds a line, no reload", await kept(page, box, "Second\n"), { value: await box.inputValue() });
+    await page.keyboard.press("Control+Enter");
+    check("setting mod-enter: Ctrl+Enter sends", await sent(page, box), { value: await box.inputValue() });
+    // Back to Enter, then an unreadable blob: Enter (the default).
+    await setting(page, "enter");
+    await box.fill("Third"); await page.keyboard.press("Enter");
+    check("setting enter: Enter sends", await sent(page, box), { value: await box.inputValue() });
+    await setting(page, "garbage");
+    await box.fill("Fourth"); await page.keyboard.press("Enter");
+    check("setting unreadable: falls back to Enter sends", await sent(page, box), { value: await box.inputValue() });
+    await setting(page, undefined);
+    // A question's Something else answer (questions.tsx): Enter sends the answer.
+    const lone = pick("ny-lone");
+    await openChat(page, lone.title, lone.prompt);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    await visible(page.getByText("Missing keys")).waitFor();
+    await visible(page.getByRole("radio", { name: /^Something else/ })).click();
+    const answer = visible(page.getByLabel("Your answer to Q1, required"));
+    await answer.fill("Show the key itself");
+    await page.keyboard.press("Shift+Enter"); await page.keyboard.type("and log it.");
+    check("Something else: Shift+Enter adds a line", await answer.inputValue() === "Show the key itself\nand log it.", { value: await answer.inputValue() });
+    await page.keyboard.press("Enter");
+    const gone = await settle(page, async () => await page.getByLabel("Your answer to Q1, required").filter({ visible: true }).count() === 0);
+    const q = gone ? null : await answer.inputValue().catch(() => null);
+    check("Something else: Enter sends the answer", gone, { value: q });
+  });
+  // Phone: Enter is a new line whatever the setting.
+  await shoot("enter-send-phone-check", PHONE, "light", async page => {
+    const box = await overseer(page, PHONE);
+    await setting(page, "enter");
+    await box.click(); await box.fill("On a phone");
+    await page.keyboard.press("Enter");
+    check("phone: Enter adds a line", await kept(page, box, "On a phone\n"), { value: await box.inputValue() });
+  });
+  for (const theme of ["light", "dark"]) await shoot(`enter-send-reply-${theme}`, DESKTOP, theme, async page => {
+    const box = await overseer(page);
+    await box.click(); await box.fill("Which one should I review first?");
+    await page.keyboard.press("Shift+Enter"); await page.keyboard.type("Billing or onboarding?");
+  });
+  await fs.writeFile(join(out, "enter-send.json"), JSON.stringify(checks, null, 2));
+}
+
+/**
+ * The Overseer's pane on Home (`--only overseer-pane`, invariant 1): Recent steps' read, never a Load button. Empty (just
+ * started), running (a turn held at a fixture gate), loaded (its answer, live) and unloaded (after a daemon restart, its
+ * saved transcript on disk), desktop and 390×844, light and dark. Fails if any state offers to load the conversation,
+ * or if the unloaded pane isn't drawn from the saved transcript. Fictional names only.
+ */
+async function overseerPaneShots({ shoot, call, home }) {
+  const visible = l => l.filter({ visible: true }).first();
+  const ask = "What's blocked on review?";
+  const answer = "Two workspaces wait on review. Billing retries needs a fix first; Onboarding email has a merge conflict.";
+  const started = await call("follow.overseer-start", {});
+  const id = started.agentId;
+  const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8").catch(() => "{}"));
+  scripts[`agent:${id}`] = [bash("gh pr list --search review-requested:@me", "#41 Billing retries\n#44 Onboarding email"), { gate: "overseer-pane" }, { item: { type: "assistant_message", text: answer } }];
+  await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
+  const open = (wait, size) => async page => {
+    await openHome(page); if (size) await page.setViewportSize(size);
+    await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
+    await visible(wait(page)).waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(800);
+    if (await page.getByText(/Load (recent steps|the conversation)/i).count()) throw new Error("the Overseer pane offers to load its conversation");
+    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error("the Overseer pane scrolls sideways");
+  };
+  const all = async (state, wait) => {
+    for (const theme of ["light", "dark"]) {
+      await shoot(`overseer-pane-${state}-${theme}`, DESKTOP, theme, open(wait));
+      await shoot(`overseer-pane-${state}-phone-${theme}`, PHONE, theme, open(wait, PHONE));
+    }
+  };
+  await all("empty", page => page.getByText(/^Nothing yet\. Ask it what needs you/));
+  await call("follow.overseer-ask", { text: ask });
+  for (let i = 0; !(await fs.stat(join(home, "fixture-gated-overseer-pane")).then(() => true, () => false)); i++) { if (i > 240) throw new Error("the Overseer's turn never reached its gate"); await new Promise(r => setTimeout(r, 250)); }
+  await all("running", page => page.getByText("gh pr list --search review-requested:@me"));
+  await fs.writeFile(join(home, "fixture-gate-overseer-pane"), "");
+  await all("loaded", page => page.getByText(answer));
+  // Unloaded: a daemon restart leaves the Overseer closed (not loaded). Its record points at a Claude transcript on disk,
+  // which is what an unloaded Claude Overseer reads (server/transcript.ts); the pane must draw it, never load the agent.
+  daemon.kill("SIGTERM");
+  for (let i = 0; i < 100 && daemon.exitCode === null; i++) await new Promise(r => setTimeout(r, 100));
+  if (daemon.exitCode === null) daemon.kill("SIGKILL");
+  const agents = join(home, "agents");
+  let record = null;
+  for (const d of await fs.readdir(agents)) { const f = join(agents, d, `${id}.json`); if (await fs.stat(f).then(() => true, () => false)) record = f; }
+  if (!record) throw new Error("no record for the Overseer");
+  const raw = JSON.parse(await fs.readFile(record, "utf8"));
+  const sessionId = "overseer-pane-saved";
+  await fs.writeFile(record, JSON.stringify({ ...raw, provider: "claude", persistence: { ...(raw.persistence ?? {}), sessionId, nativeHandle: sessionId } }));
+  const dir = join(home, ".claude", "projects", "overseer-pane");
+  await fs.mkdir(dir, { recursive: true });
+  const at = new Date(BASE + VIEW - 2 * 3600_000).toISOString();
+  const lines = [
+    { type: "user", timestamp: at, message: { role: "user", content: "Which PRs are waiting on me?" } },
+    { type: "assistant", timestamp: at, message: { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "gh pr list --search review-requested:@me" } }] } },
+    { type: "user", timestamp: at, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "#41 Billing retries\n#44 Onboarding email" }] } },
+    { type: "assistant", timestamp: at, message: { role: "assistant", content: [{ type: "text", text: "Two: Billing retries (#41) and Onboarding email (#44). Billing retries is smaller; review it first." }] } },
+  ];
+  await fs.writeFile(join(dir, `${sessionId}.jsonl`), lines.map(l => JSON.stringify(l)).join("\n") + "\n");
+  await respawnDaemon();
+  for (let i = 0; ; i++) { try { await call("follow.inbox-list", {}); break; } catch { if (i > 240) throw new Error("the worker did not come back"); await new Promise(r => setTimeout(r, 250)); } }
+  await all("unloaded", page => page.getByText(/^Saved chat/));
 }
 
 function pick(key) { const w = [...NEEDS_YOU_STATES, ...PICK_NOTES, ...MERGE_CLICK_STATES].find(x => x.key === key); return { title: w.title, prompt: w.prompt }; }
@@ -6849,7 +7526,7 @@ try {
   // sending only: a fake cgroup at 10% of memory.high from the start (the governor finds its cgroup once), raised later.
   if (only.includes("sending") || only.includes("pr-stats-settings")) { process.env.FOLLOW_SHOTS_CGROUP = join(root, "cgroup.json"); await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 100 })); }
 
-  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...(variant && !variant.gh ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
+  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...(variant && !variant.gh ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
   // No gh at all: harnessEnv stubs it with an exit-127 script, and a stranger's host has none.
   if (variant && !variant.gh) await fs.rm(join(root, ".harness-stubs", "gh"), { force: true });
   // A plugin install builds the plugin, which takes minutes on a busy machine; everything else answers in seconds.
@@ -6871,6 +7548,9 @@ try {
   }
   if (!variant || variant.providers.includes("fixture")) await cli("plugin", "install", fixture);
   await cli("plugin", "install", plugin);
+  // progress: Progress 1.17.1 beside Follow-up (packed with --ignore-scripts; its scripts never run).
+  // progress: Progress beside Follow-up, from an unpacked package directory you give (its scripts never run).
+  if (only.includes("progress")) { const pkg = arg("--progress-pkg", null); if (!pkg) fail("--only progress needs --progress-pkg <unpacked Progress package directory>"); await cli("plugin", "install", pkg); }
   daemonUrl = url; await connect();
   // A plugin reload (What's new) can drop the connection too: Follow-up RPCs reconnect once.
   const call = async (method, input) => {

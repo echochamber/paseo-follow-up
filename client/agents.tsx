@@ -1,7 +1,10 @@
 import { ActivityIndicator, View } from "react-native";
-import { Text } from "./text";
+import { Pressable, Text } from "./text";
+import { OUTSIDE_RUNS_GUIDE, runsSettingsCopy } from "../shared/outside-run";
+import { outsideRunsKey, useOutsideRuns } from "./updates";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
+import { openLink } from "./open-link";
 import { SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { agentSettingsRpc, setAgentSettingRpc, setOutsideRunsRpc, setWaitRpc } from "../shared/contracts";
@@ -71,7 +74,8 @@ export function WaitSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
     {wait && <SettingsCard>
       {/* Paseo 0.16 (reason "host"): what the host does comes first and stays whether the switch is on or off; it's
           information, not a problem, so no alert. */}
-      {wait.host && <Text style={[t.body, { color: c.foreground, paddingHorizontal: 16, paddingVertical: 14 }]}>{WAIT_HOST_NOTE}</Text>}
+      {/* A note, not a setting (P3-21): muted meta text, the card's switch below is the setting. */}
+      {wait.host && <Text style={[t.meta, { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }]}>{WAIT_HOST_NOTE}</Text>}
       <SettingsSwitch label={copy.title} hint={copy.hint} value={wait.enable_wait} disabled={change.isPending} onValueChange={value => change.mutate(value)} />
       {note && wait.enable_wait && wait.reason !== "host" && <Text accessibilityRole="alert" style={[t.meta, { color: c.statusWarning, paddingHorizontal: 16, paddingBottom: 12 }]}>{`${WAIT_NOT_ATTACHED} ${note}`}</Text>}
     </SettingsCard>}
@@ -79,23 +83,42 @@ export function WaitSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
 }
 
 /**
- * Settings → Agents → Show Progress runs (docs/outside-runs.md): one switch, on by default, shown only once a Progress
- * file was seen on this host. Shares the Agents screen's query. An unknown format says Follow-up stopped reading it.
+ * Settings → Agents → "Show <plugin> runs" (docs/outside-runs.md, docs/progress.md): one switch, on by default, shown only
+ * once a run file was seen on this host. Off: Follow-up stops reading it and drops every item and agent line from it; the
+ * owner is untouched either way. An unknown format turns the switch off and disabled, and its hint says why. The hint's
+ * link opens the guide page. Every word comes from the owner's name (runsSettingsCopy).
  */
-export function OutsideRunsSettings() {
+export function OutsideRunsSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
+  const c = theme.colors; const t = text(c);
   const read = useRpc(agentSettingsRpc); const write = useRpc(setOutsideRunsRpc); const cache = useQueryClient(); const toast = useToast();
   const query = useQuery({ queryKey: key, queryFn: () => read({ catalog: true }), staleTime: 5 * 60_000 });
   const change = useMutation({
     mutationFn: (progress: boolean) => write({ progress }),
-    onSuccess: value => { cache.setQueryData(key, value); toast.show(`Show Progress runs: ${value.outsideRuns?.enabled ? "on" : "off"}`, { variant: "success" }); },
+    onSuccess: value => { cache.setQueryData(key, value); cache.setQueryData(outsideRunsKey, value.outsideRuns ?? null);
+      if (value.outsideRuns) toast.show(`${runsSettingsCopy(value.outsideRuns).label}: ${value.outsideRuns.enabled ? "on" : "off"}`, { variant: "success" }); },
     onError: error => toast.error(errorText(error)),
   });
   const status = query.data?.outsideRuns;
   if (!status?.seen) return null;
-  const hint = status.unknownFormat ? "Progress's file format changed, so Follow-up stopped reading it." : "Progress's tickets, questions and stuck items on the agent line and in Needs you. Progress itself is never changed.";
+  const copy = runsSettingsCopy(status);
   return <SettingsSection title="Other plugins">
-    <SettingsCard><SettingsSwitch label="Show Progress runs" hint={hint} value={status.enabled} disabled={change.isPending} onValueChange={value => change.mutate(value)} /></SettingsCard>
+    <SettingsCard>
+      <SettingsSwitch label={copy.label} hint={copy.hint} value={status.enabled && !status.unknownFormat} disabled={change.isPending || !!status.unknownFormat} onValueChange={value => change.mutate(value)} />
+      <Pressable accessibilityRole="link" accessibilityLabel={`${copy.guide} (opens the guide)`} hitSlop={6} onPress={() => void openLink(OUTSIDE_RUNS_GUIDE).catch(() => toast.error("Couldn't open the link here"))}
+        style={{ alignSelf: "flex-start", minHeight: 44, justifyContent: "center", paddingHorizontal: 16, paddingBottom: 4 }}>
+        <Text style={[t.small, { color: c.accent }]}>{copy.guide}</Text>
+      </Pressable>
+    </SettingsCard>
   </SettingsSection>;
+}
+
+/** Under Questions while another plugin's runs show: each plugin's mode governs its own questions, and this says whose. */
+export function OwnerQuestionLine({ theme }: Pick<PluginSurfaceProps, "theme">) {
+  const t = text(theme.colors);
+  const line = useOutsideRuns().data;
+  const said = line ? runsSettingsCopy(line).questionLine : null;
+  if (!said) return null;
+  return <Text style={[t.meta, { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12 }]}>{said}</Text>;
 }
 
 /** A row's More in Settings: permissions (Paseo agents), limits and schedule (jobs), and Reset to defaults. */

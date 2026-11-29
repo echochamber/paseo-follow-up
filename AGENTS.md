@@ -85,7 +85,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
-| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts` | [needs-you](docs/needs-you.md) |
+| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx` | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
@@ -96,7 +96,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
 | PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo | `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts` | [prs](docs/prs.md) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
-| Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md) |
+| Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity | `server/mcp.mjs`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
 | Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision | `server/agent-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
@@ -105,7 +105,8 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts` | [resources](docs/resources.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list | `client/panel.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
-| UI | `index.client.tsx`, `client/`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts` | [client](docs/client.md) |
+| The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
+| UI | `index.client.tsx`, `client/`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts` | [client](docs/client.md) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
@@ -127,9 +128,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    invariant 133 paces the rest. A message the agent requested (a time trigger or `wait_for_checks` verdict) resumes an
    unloaded agent too, including status `closed` (Paseo's idle runtime cleanup, shutdown or provider retirement),
    outside the window and the limit. It waits for a running turn and cancels only for an archived workspace, an
-   archived agent or a gone agent. Recent steps in the workspace view (invariant 135) never loads an agent: it reads
-   live while the agent is loaded and its saved transcript otherwise (`follow.agent-turn`); Home's item pane has no
-   Load button any more. Guarded by `tests/never-wake.test.ts`, `tests/auto-send-limit.test.ts`,
+   archived agent or a gone agent. The Chat section in the workspace view (invariant 135) never loads an agent: it reads
+   live while the agent is loaded and its saved transcript otherwise (`follow.agent-turn`); Home's item pane and its
+   Overseer pane read the same way (`useTurn`) and no pane offers a Load button. Guarded by `tests/never-wake.test.ts`, `tests/workspace-view.test.ts`, `tests/auto-send-limit.test.ts`,
    `tests/daemon-load.test.ts` and `npm run test:scale`. See [docs/resources.md](docs/resources.md).
 2. **Stay inside resource budgets.**
    - One worker process, and no process per agent or per job.
@@ -369,8 +370,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    a match in a field the row doesn't show replaces line 2 with "<Field> · excerpt", so a result is exactly as tall as
    its row. An archived hit is that Row, muted, with the Archive glyph and "Archived". The sidebar view's "Filter
    workspaces" narrows its list in place with the same matcher (`filterHome` in `shared/search.ts`,
-   `sidebar-filter-uses-home-search`). Home's order is one Display setting, `home_sort`, for Home and the sidebar view
-   on every device, so `set_display` covers it. Guarded by `tests/search-row.test.ts`, `tests/home-beta2.test.ts` and
+   `sidebar-filter-uses-home-search`). Home's order is the Display setting `home_sort` and the sidebar view's is
+   `sidebar_sort` (2.6, seeded once from `home_sort`), each on every device; each surface's Sort writes only its own,
+   and `set_display` covers both (`home_sort` alone sets both). The sidebar's order is the shared model re-sorted
+   (`resortHome`), never a second build (invariant 141). Guarded by `tests/search-row.test.ts`, `tests/home-beta2.test.ts` and
    `tests/home-sort.test.ts`.
 16. **Auto-send says the truth and keeps moving** (`the-send-line-matches-the-send-decision`,
    `message-rows-say-it-once`, `a-capped-task-never-holds-the-queue`). One pure `sendDecision`
@@ -435,7 +438,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    settings category, settings folds, Home group folds and What's new "seen" live in the device settings document
    `follow-up-view` on Paseo 0.16 (`client/view-store.ts`), with localStorage kept as the first-paint cache for one
    release; on 0.15 they stay in localStorage. Anything an agent can set stays host-scoped, so the worker and its
-   tools reach it: `home_sort` and `home_view` are Display fields, never device-scoped. Reads paint the cache first and the document
+   tools reach it: `home_sort`, `sidebar_sort` and `home_view` are Display fields, never device-scoped. Reads paint the cache first and the document
    when it loads, never the default in between; a write made while the document loads is replayed into it when it
    arrives (`writes-while-loading-reach-the-document`), so a tab opened at start-up isn't forgotten. Needs you opens on
    every mount. Guarded by
@@ -444,7 +447,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 23. **A row that names a PR opens it in one click** (`a-row-that-names-a-pr-opens-it-in-one-click`). Every Needs-you
    item about one PR carries `pr` (`prLink` in `shared/presentation.ts`: Graphite when the PR ships through Graphite,
    else GitHub, the PR sheet's rule), and its row draws that link beside its action, never instead of it. Every "#N"
-   that a Needs-you row, a brief or Home's Recent steps name, and the workspace tracks, links that PR (`PrLinksProvider`,
+   that a Needs-you row, a brief or Home's Chat section name, and the workspace tracks, links that PR (`PrLinksProvider`,
    `client/rich-text.tsx`); a brief about a PR has Open PR; `inbox_list` gives agents each row's PR urls. Guarded by
    `tests/pr-open-link.test.ts` and `INVARIANTS`.
 24. **Public code carries no host identifiers** (`public-code-carries-no-host-identifiers`). The repository is public:
@@ -1685,16 +1688,26 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    by `tests/setup-popup.test.ts` and `scripts/screenshots.mjs --only setup-popup` (welcome, two steps, the tour, done;
    desktop and 390×844, light and dark).
 124. **Your question always gets its answer** (`your-question-always-gets-its-answer`). A question the developer asks an
-   agent (Your questions' field, `/ask` in its chat, More context, or an agent's `ask_context`) goes only to an agent
+   agent (Your questions' field, `/ask` in its chat, More context, an agent's `ask_context`, or typed in the agent's own
+   chat and recorded by it with `note_question`, `via: "chat"`) goes only to an agent
    that can answer it (`questionRecipient`, `contextRecipient`: a tracked workspace's main agent or a contributor, never
-   the caller) and always ends: `context_reply`, else the first turn end after delivery captures the agent's last
-   message after the question from the turn read the worker already makes (`capturedAnswer`; `agent.turn_ended`, any
+   the caller) and always ends: `context_reply`, else the first turn end after delivery captures the agent's final
+   message (`finalMessage`: its last message with the Codex pieces right before it, each without Paseo's
+   `---` boundary) after the question from the turn read the worker already makes (`capturedAnswer`; `agent.turn_ended`, any
    provider, no hook and no read of its own), marked "from its chat"; without that read it is "answered in its chat"
    with Open chat; a turn that only compacted (`compactionOnly`, invariant 130) settles nothing; a send that fails for
-   good fails it; Withdraw settles it. Kept 30 days, at most 200 per workspace.
+   good fails it; Withdraw settles it. Kept 30 days, at most 200 per workspace. A chat question is the agent's to record:
+   before answering it calls `note_question` with the developer's words (tool text plus one workspace-text line, ≈194
+   tokens a session, no classifier), one row per message and never a double of a delivered `/ask` (`ContextRequests.note`); its
+   tool's reply asks for `context_reply` with just the answer before the turn ends (`noteQuestionNext`), capture
+   anchors on the developer's message before that call (`capturedChatAnswer`), and its answer counts as read at once when it
+   lands while that agent's chat is on screen (`landedOnScreen`, `client/chat-seen.tsx`), else when the developer writes
+   in that chat again. On the card it clamps to 3 lines behind Read all (`clampsAnswer`). 2026-11-28, the developer: questions asked in chat should "appear naturally" there (reverses
+   Q172 B=a).
    2026-11-26, the developer (Q172): "I ask an agent something, and the answer gets lost in the chat"; More context
    answered only on a card, for 24 h, and an answer without `context_reply` said only "read its chat". Guarded by
-   `tests/your-questions.test.ts`, `tests/context-requests.test.ts` and `tests/context-recipient.test.ts`.
+   `tests/your-questions.test.ts`, `tests/context-requests.test.ts`, `tests/context-recipient.test.ts` and
+   `tests/chat-questions.test.ts`.
 125. **An unread answer is Needs you's lowest tier** (`an-unread-answer-is-needs-you-s-lowest-tier`). An answer to the
    developer's question that they haven't read (Done, Reply or Make a task by the developer) puts its workspace's row
    in Needs you at `ANSWER_TIER`, below finished turns, and is one Catch up card, last in its workstream; a question
@@ -1800,8 +1813,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`layoutFor`, `shared/workspace-layout.ts`: one dense column under 560, one roomy under 760, two under 1400, then
    three), never from where it is mounted. In more than one column the left (wide) column is Needs you's while
    anything waits on the developer, else the agent card's. Only the head's controls and the reply box differ by place: the side panel
-   never draws the reply box and its Recent steps start folded (the developer's fold wins, invariant 132). The agent
-   card puts Recent steps (the peek's `TurnView` rows) and the reply box together, reading the saved transcript for an
+   never draws the reply box and its Chat section starts folded (the developer's fold wins, invariant 132). The agent
+   card puts the Chat section (the peek's `TurnView` rows) and the reply box together, reading the saved transcript for an
    unloaded agent (invariant 1). Amber is Needs you's alone; permissions sit in it. Opening a workspace from the
    sidebar list or Home's Open follows `open_workspace_on` (`view` by default; Cmd/Ctrl opens the other). The larger
    view (`LARGE_SCREEN`) is retired: its id only redirects to the tab. 2026-11-27, the developer: one view instead of
@@ -2128,7 +2141,69 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (at most 8, then a count), or each task an ambiguous prefix matches, so the next call is right. 2026-11-29 live audit:
    8 calls in an hour failed with "Obligation does not exist" because a context-compaction summary had shortened every
    task id to its first group and the agent kept using it. Guarded by `tests/task-id.test.ts`.
+167. **The pill leaves an owner's asks to its own pill** (`the-pill-leaves-an-owners-asks-to-its-own-pill`). While
+   another plugin that keeps a run is installed and enabled on the host (Paseo's plugin list, read at most once a minute
+   on the tick: `OutsideRuns.refreshOwner`, `OutsideRun.ownerOn`), its own pill lists the run's asks and stuck items in
+   each chat, so Follow-up's pill (its label, count, stepper and rows) leaves them out (`withoutOwnerItems`,
+   `ownerPillShows`, `shared/outside-run.ts`); with the owner disabled it lists them, since nothing else in the chat
+   would, and an uninstalled owner's runs show nowhere. Unknown owner state reads as on. Every other surface (Home,
+   Needs you, Catch up, the phone) lists them as "Progress Q1". Guarded by `tests/outside-run-ui.test.ts`.
+168. **An outside string never reads as a state** (`an-outside-string-never-reads-as-a-state`). Every word Follow-up
+   shows about another plugin's run comes from the run's plugin name, never a hard-coded "Progress", and none puts a
+   state word before "in <plugin>" ("Stuck in Progress" reads as "stuck while in progress"): a stuck item is
+   "Stuck · Ticket 04" with "From Progress · …" under it, Remove says "Progress still shows it open", and the
+   unknown-format notice says "Follow-up stopped showing Progress runs". "Q1 answered in Progress" stays, since answered
+   can't be read as a state of being in progress. A finished run is said once on a Finished row ("Finished · Progress
+   run · 4 of 4 done"). Copy and Put in chat give the owner's own text (`answerTextOf`), and Home's one-time notice shows
+   once per host (Display `notices_seen`, merged by `set_display`). Guarded by `tests/outside-run-ui.test.ts` (every
+   string over a second plugin's name) and `tests/native-render.test.ts` (the notice and a stuck item on a phone).
+172. **The Chat section keeps what it read** (`a-chat-section-keeps-what-it-read`). The Chat section's body has one steady
+   height from the layout tier (`stepsHeight`), whatever it holds, and scrolls inside: it opens at the newest step and
+   stays pinned there unless the developer scrolled up (then Latest takes them down). What it read is kept per agent
+   for the app session (`useTurn`, `TURN_CACHE`), so a fold, an unfold, a remount (the agent card moving column when
+   Needs you appears) or a switch back paints at once and refreshes in place, never passing through a spinner; a first
+   read shows one only after 300 ms, and a failed refresh keeps the rows. Show earlier messages reads one more turn back
+   (`follow.agent-turn` `turns`, at most `MAX_TURNS`, never waking the agent, invariant 1) and keeps the view where it
+   was. Every message reads in full: Show more opens a long one in place, never a dead "…". Its header has one button that opens the agent's own
+   chat tab through the surface's `openAgent` (never a second way to navigate). **Beside that same agent's chat it isn't
+   repeated** (`a-chat-beside-isn-t-repeated`): the side panel next to Paseo's view of the agent the card shows leaves
+   Chat (and its reply box) out and keeps the agent rows; another agent's Chat, Home, the tab and phones still show it.
+   A workspace panel isn't told which agent is beside it, so the signal is Paseo's public composers: the focused
+   composer is that agent's (`useChatBeside`, `client/composers.ts`; never hidden on a host without them). 2026-11-29, the developer:
+   "It's a bit jittery, sometimes just collapses and loads, when collapsed and opened it loads again"; `useTurn` reset
+   to nothing on every fold and the card remounted when it changed column. Guarded by `tests/chat-keeps.test.ts`
+   (fails on 2.6's `useTurn`), `tests/turn-fold-full.test.ts` and `scripts/screenshots.mjs --only chat-section` (the
+   steps' box the same height in every shot).
+173. **The reply draft is kept** (`a-reply-draft-is-kept`, `the-box-grows-with-the-words`). The reply box under Chat
+   keeps a draft per agent through a fold, leaving, a remount and a reload; Send clears it on both sides. Its
+   words are the agent's own composer draft through Paseo's public `useComposers` (`prompt`, `setPrompt`; 0.16+), so the
+   box and the chat show one text, both ways, without a reload; where Paseo can't give that composer they are kept on
+   the device instead (localStorage). A keystroke is never lost to the composer's late echo of an older write
+   (`DraftSync`). Images stay in Follow-up's own draft (IndexedDB on the web): a plugin can't read or add the
+   composer's images, and the box says so in one line when it shares the words. This is not Put in chat (invariant 20),
+   which still never calls `setPrompt`. The box grows with the words up to a cap, then scrolls; on desktop it also drags
+   taller. 2026-11-29, the developer: "The text is not remembered here. I would like the text here to be the same as in
+   the composer". Guarded by `tests/reply-draft.test.ts`.
+174. **An ask outranks a PR flag** (`an-ask-outranks-a-pr-flag`). A flag that only reports news (`FYI_KEYS`: a merged
+   or closed PR, a finish without an ask) never headlines while its row has an ask: the workspace's open question,
+   decision or unsent answer (`isAsk`), or the agent's own asking brief. One rule in `flagHeadline`
+   (`shared/headline.ts`) serves the pill, Home's row and the sidebar: the row's word is the ask's kind and the pill
+   reads "Question Q1". The pill's popover then leads with the ask (the question stepper above Sign off, which is
+   secondary on every device), and a question headline's line is left to the stepper, so Q1's title shows once.
+   2026-11-29 polish audit (P1-1): Billing retries had an open Q1 and read "Merged 34m" on the pill, "Merged" on
+   Home and the sidebar, with a filled Sign off over the question. **A row's word names who it waits on**
+   (`a-row-word-names-who-it-waits-on`): a person item's row reads "Reviewer" or "Person", never the generic "Blocked"
+   (`Headline.word`, read through `rowWord` on Home and the sidebar). Guarded by `tests/ask-outranks-pr-flag.test.ts` and
+   `INVARIANTS` (`askOutranksFlagViolations`).
 
+175. **One age per ask** (`one-age-per-ask`). An ask is as old as the ask: a row headlined by a question (Home, the
+   sidebar, Catch up's meta line) carries the question's `askedAt` (`askedAt`, `shared/home.ts`), never the flag's or the
+   workspace's time, and every age counts the same whole minutes, floored (`age` in `shared/inbox.ts`, `ago` in
+   `shared/attention.ts`), so "39m" and "Asked 39m ago" agree. A question's title starts with a capital wherever it is
+   shown (`questionTitle`, `shared/questions.ts`: applied when asked and by `questionSchema`, so stored titles read the
+   same), and where its card is narrow (a phone, a card under `NARROW_ASK_PX`) the age moves to a meta line under the
+   title. 2026-11-29 polish audit (P2-3, P2-5): one Q1 read 39m, 34m and "Asked 40m ago", and its title
+   "fail with card_declined retry" squeezed to three lines in the 320 panel. Guarded by `tests/one-age-per-ask.test.ts`.
 ## Bugs
 
 Every bug is fixed for its whole class:

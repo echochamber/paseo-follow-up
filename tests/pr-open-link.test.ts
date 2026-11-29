@@ -74,7 +74,7 @@ test("pr-open-link: every surface that draws Needs-you rows renders the link bes
   const brief = await readFile(join(import.meta.dirname, "../client/brief.tsx"), "utf8");
   assert.match(brief, /<PrLinksProvider prs=\{prs\}><BriefCardBody/, "brief cards (the done brief too) link the PRs they name");
   const card = await readFile(join(import.meta.dirname, "../client/agent-card.tsx"), "utf8");
-  assert.match(card, /<PrLinksProvider prs=\{prLinksByNumber\(prs\)\}><TurnView /, "Recent steps link the PRs the agent names");
+  assert.match(card, /<PrLinksProvider prs=\{prLinksByNumber\(prs\)\}><TurnView /, "the Chat section links the PRs the agent names");
   const questions = await readFile(join(import.meta.dirname, "../client/question-context.tsx"), "utf8");
   assert.match(questions, /<PrLinksProvider prs=\{prLinksByNumber\(\[pr\]\)\}><RichText[^>]*>\{`About #\$\{pr\.number\}/, "a question's \"About #142\" links #142");
 });

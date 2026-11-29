@@ -32,8 +32,8 @@ is missing from AGENTS.md or docs/, so add a line here when you add one.
 | Session | Lists | May also run (through `run_action`) |
 | --- | --- | --- |
 | Tracked main agent | Core tools (below), `needs_you` while the inbox is on, `make_main_agent`, `find_action`, `run_action`. About 5.8k tokens of schema. | Every action. |
-| Contributor (another root agent of a tracked workspace) | `workspace_status`, `workspace_now`, `register_pr`, `sync_workspace`, `link_item`, `unlink_item`, `context_reply`, `wait_for_checks`, `make_main_agent` (its claim rules apply), `find_action`, `run_action`. | `report_issue`. |
-| Recovery agent | Core tools except `declare_done`, `sync_workspace`, the question tools, `set_spec`, `link_item`, `unlink_item`, `context_reply` and `wait_for_checks`. | Nothing. |
+| Contributor (another root agent of a tracked workspace) | `workspace_status`, `workspace_now`, `register_pr`, `sync_workspace`, `link_item`, `unlink_item`, `note_question`, `context_reply`, `wait_for_checks`, `make_main_agent` (its claim rules apply), `find_action`, `run_action`. | `report_issue`. |
+| Recovery agent | Core tools except `declare_done`, `sync_workspace`, the question tools, `set_spec`, `link_item`, `unlink_item`, `note_question`, `context_reply` and `wait_for_checks`. | Nothing. |
 | Untracked root agent | `wait_for_checks` (it names where else to wait), `make_main_agent`, `find_action`, `run_action`, and `needs_you` while the inbox is on. | Every action. |
 | Overseer | The untracked root agent's list and the Overseer tools. | Every action. |
 | Subagents | None (Wait still applies: [wait.md](wait.md)). |
@@ -67,6 +67,7 @@ error), the inbox off (`needs_you` errors), a dismissed ask restated (`needs_you
 | `needs_you` | `follow.needs-you` | The end-of-turn brief: what the developer must do next. From a workspace Follow-up read as archived it reopens the workspace when Paseo shows it live, else the ask still reaches Needs you and the reply's `note` says the workspace is archived (invariant 111). |
 | `declare_done` | `follow.done` | Declares the goal fulfilled and returns any blockers. |
 | `wait_for_checks` | `follow.wait-for-checks` | Waits for a PR's checks without polling: answers at once from the caller's own workspace read, then sends one message after the turn when the checks on the current head finish (or it merges, closes or conflicts). Every root agent (main, contributors, untracked); not recovery. PRs Follow-up can't see get the way on (Paseo's `subscribe_change_request` on 0.17+) ([wait-for-checks.md](wait-for-checks.md)). |
+| `note_question` | `follow.note-question` | Records the developer's question typed in this agent's chat on Your questions (`via: "chat"`), the developer's words; returns `{ requestId, already, next }` (`next`: send `context_reply` with just the answer before the turn ends). Main agents and contributors of a tracked workspace ([needs-you.md](needs-you.md#your-questions)). |
 | `context_reply` | `follow.context-reply` | Answers the developer's question (Your questions, More context) with the `requestId` the ask carried; only the agent it was asked of may answer ([needs-you.md](needs-you.md#your-questions)). Main agents and contributors get it (`/ask` can ask a contributor); recovery sessions don't. |
 
 ## The action lookup (find_action, run_action)
@@ -97,7 +98,7 @@ bridge (`context.actor`); a call without one came from the app. Handlers read `a
 inbox ledger (`by: "agent:<id>"`, never `"developer"`), a brief's `answeredBy`/`answeredByTitle`, a question's answer
 (`by: "agent"`, `agentId`), the spec link (`source: "agent"`), linked items (`by`), and `inbox_act` notes each row it
 touched. A card answer an agent sends carries "Answered by <agent> (agent <id>) for the developer." so the receiving
-agent, its chat card ("<agent>'s answer"), Recent steps ("Answer from <agent>") and the classifier never read it as
+agent, its chat card ("<agent>'s answer"), the Chat section ("Answer from <agent>") and the classifier never read it as
 the developer's; it never clears a Needs-you flag and never passes the Overseer's new-workspace gate. Invariant
 `only-developer-acts-as-developer` (`actorViolations`, `tests/agent-actor.test.ts`).
 
@@ -115,7 +116,7 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `run_recovery` | `follow.recover` | planned |
 | `workspace_about` | `follow.workspace-about` | read (writes a Summary when none is cached) |
 | `agent_settings`, `set_agent_setting`, `set_wait_for_jobs`, `set_outside_runs` | `follow.agent-settings`, `follow.set-agent-setting`, `follow.set-wait`, `follow.set-outside-runs`, `follow.set-outside-runs` | read / planned |
-| `display_settings`, `set_display` | the host's `settings.display` document, Home's order (`home_sort`), how its list is arranged (`home_view`: grouping, title, show, filters), Home's right pane width (`home_detail_fraction`), Catch up's queue rail width (`catch_up_rail_fraction`) and the search-from-anywhere key (`search_shortcut`) among it | read / planned |
+| `display_settings`, `set_display` | the host's `settings.display` document, Home's order (`home_sort`; alone it sets the sidebar's too) and the sidebar view's (`sidebar_sort`), how its list is arranged (`home_view`: grouping, title, show, filters), Home's right pane width (`home_detail_fraction`), Catch up's queue rail width (`catch_up_rail_fraction`) and the search-from-anywhere key (`search_shortcut`) among it | read / planned |
 | `follow_settings`, `set_follow_settings` | `follow.follow-settings`, `follow.set-follow-settings` | read / planned |
 | `project_settings`, `set_project_tracking` | `follow.project-settings`, `follow.set-project-tracking` | read / planned |
 | `pr_workflow`, `set_pr_workflow` | `follow.pr-workflow`, `follow.set-pr-workflow` | read / planned |
@@ -166,7 +167,7 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `workspace_status` | `follow.created-items` | read. The chat's created-agent / created-workspace cards: live states from the engine's cached directory rows and Follow-up's line for the workspace ([client.md](client.md#created-agent-and-workspace-cards)). |
 | `trust_bypass_status` | `follow.trust-bypass` | read |
 | `catch_up_deck` | `follow.catch-up-deck` | read. Catch up's deck as Home would deal it (one card per ask, Home's Needs-you order and `home_sort`), each card with its More context ask. Built when read from the worker's own state; the client deals the same deck from Home's model ([needs-you.md](needs-you.md#catch-up)). |
-| `context_requests`, `ask_context`, `question_action` | `follow.context-list`, `follow.context-ask`, `follow.question-action` | read / planned / planned. Your questions and More context: `ask_context` asks a workspace's main agent, a named agent (main or contributor of a tracked workspace) or, with `cardKey`, More context about a card (a queued message; it may wake, since the developer asked); never the caller. `context_requests` filters by `state` (all, open, tasks) and `query`. `question_action` is Done, Reply, Make a task or Withdraw, recorded as `agent:<id>`; it never reads an answer for the developer, and the asked agent can't act on its own question. |
+| `context_requests`, `ask_context`, `question_action` | `follow.context-list`, `follow.context-ask`, `follow.question-action` | read / planned / planned. Your questions and More context: `ask_context` asks a workspace's main agent, a named agent (main or contributor of a tracked workspace) or, with `cardKey`, More context about a card (a queued message; it may wake, since the developer asked); never the caller. `context_requests` filters by `state` (all, open, tasks) and `query`. `question_action` is Done, Reply, Make a task or Withdraw, recorded as `agent:<id>`; it never reads an answer for the developer, and the asked agent can't act on its own question. The RPC's `seen` (a chat question's answer landed while its chat was on screen) is the client's alone and has no tool: an agent can't see the developer's screen, so parity has nothing to mirror. |
 
 Features that change only one person's view (no RPC) are listed in `VIEW_PARITY` with the tools that read the
 same data: section search in the panel reads what `workspace_status` and `list_prs` return; Catch up's Skip and Back
@@ -290,7 +291,7 @@ nothing. On 0.15 there is no `client.subscribe`, and the client polls the RPCs a
 | Getting started | `follow.onboarding`, `follow.set-onboarding`, `follow.onboarding-checks` |
 | Chat: created agent and workspace cards | `follow.created-items` |
 | Reply box `/` list | `follow.agent-commands` (an agent's slash commands and skills, asked of Paseo only while the agent is loaded, else its last list from `commands.json`; `server/agent-commands.ts`) |
-| Agent peek (panel lines, Home rows) | `follow.agent-turn` (an unloaded agent's current turn from its saved transcript, never the daemon; a loaded agent is read through Paseo's own timeline) |
+| Agent peek (panel lines, Home rows), the Chat section | `follow.agent-turn` (an unloaded agent's current turn from its saved transcript, never the daemon; a loaded agent is read through Paseo's own timeline). `turns` (the Chat section's Show earlier messages, at most 8): that many turns back, every row and full-length text |
 | Report a bug (Settings → General → Help, ⌘K, `/report-issue`, error toasts, the row menu's Report a bug…) | `follow.report-issue-targets`, `follow.report-issue-send`, `follow.report-issue-link` |
 | Release notes and updates | `follow.release-notes`, `follow.whats-new-seen`, `follow.updates`, `follow.set-updates`, `follow.install-update`, `follow.retry-move`, `follow.dismiss-update-notice` |
 
