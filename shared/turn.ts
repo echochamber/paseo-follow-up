@@ -1,6 +1,8 @@
 import { userStep } from "./home";
 import { workItems } from "./message-sender";
 import { ago } from "./attention";
+import { followToolName, toolRow, FOLLOW_TOOL_ICON } from "./chat";
+import { toolResult } from "./tool-result";
 
 /**
  * The agent's current turn as its chat draws it, condensed (the peek, and later the workspace view's Recent steps).
@@ -79,6 +81,13 @@ export function stepOf(item: TurnItem): TurnStep {
     case "worktree_setup": return { icon: "GitBranch", verb: tense(running, "Setting up worktree", "Set up worktree"), status };
   }
   if (/^thinking$/i.test(name)) return { icon: "Brain", verb: tense(running, "Thinking", "Thought"), status };
+  // Follow-up's own tools read as their chat row does ("Added to Your questions"), never the raw name.
+  const follow = followToolName(name);
+  if (follow) {
+    const input = d.input && typeof d.input === "object" && !Array.isArray(d.input) ? d.input as Record<string, unknown> : {};
+    const row = toolRow(follow, status === "running" ? "running" : status === "failed" ? "failed" : status === "canceled" ? "canceled" : "completed", input, "output" in d ? toolResult(d.output).text : undefined, item.error ? String((item.error as { message?: unknown }).message ?? item.error) : undefined);
+    return { icon: FOLLOW_TOOL_ICON[follow] ?? "Blocks", verb: row.line, status };
+  }
   const mcp = mcpName(name);
   if (mcp) return { icon: "Blocks", verb: tense(running, "Calling", "Called"), target: mcp, status };
   if (/^(bash|shell|exec_command|local_shell)$/i.test(name)) return { icon: "SquareTerminal", verb: tense(running, "Running", "Ran"), target: firstLine(str(d.command) ?? ""), mono: true, status };

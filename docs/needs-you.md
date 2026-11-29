@@ -254,8 +254,9 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
     above a match inside a word), then linked items, branch and PR, then the rest of the row. Search breaks a tie by
     score; the filter keeps the list's own order for a tie, inside each group.
   - `shared/sort.ts`: Priority, Recent, Oldest waiting, Name. Sorting applies within each group or project. The
-    chosen order is the Display setting `home_sort` (`shared/display.ts`), one for Home and the sidebar view on every
-    device; `homeSortSync` reads it, and the first client to load moves its old per-device choice there once.
+    chosen order is the Display setting `home_sort` (`shared/display.ts`) for Home and `sidebar_sort` for the sidebar
+    view, each on every device; `homeSortSync` reads both, and the first client to load moves its old per-device choice
+    there once. The sidebar re-sorts the shared model (`resortHome`, `shared/home.ts`), never builds its own.
   - `shared/home-arrange.ts`: the Display field `home_view` and `arrangeHome`, which lays Home's model out for Home
     and the sidebar view: the Project, Labels and background filters, Paseo's pins lifted into Pinned (newest pin
     first; a pinned Needs-you row keeps its mark and still counts in Needs you), then Grouping by status (the groups
@@ -370,8 +371,36 @@ about a card (`cardKey`), a free question has `cardKey: null`. Design: `DESIGN.m
   that chat too (`agentQuestionPrompt`): one line, `Your question (ctx-3f9a2b1c) · answer with context_reply:`, then the
   question as typed. How to answer (plain words, short, a question is not a task) is `context_reply`'s description, in
   every session already. Ids are `ctx-` and 8 hex, unique in the file (`newQuestionId`); older long ids keep working,
-  and capture matches an id only as a whole word. The chat keeps it as a plain user message, so it starts its own turn (Paseo groups a chat into turns only at real user messages: a plugin card in its place folds into the turn before and, under "Collapse turns", out of sight). A plain
-  question typed in the chat is not tracked (Q172 B=a).
+  and capture matches an id only as a whole word. The chat keeps it as a plain user message, so it starts its own turn (Paseo groups a chat into turns only at real user messages: a plugin card in its place folds into the turn before and, under "Collapse turns", out of sight).
+- **Asked in chat** (`via: "chat"`, `note_question`, `follow.note-question`; reverses Q172 B=a, 2026-11-28): a question
+  the developer types in a tracked agent's chat lands here too, recorded by the agent itself, the way it calls
+  `needs_you`: not a classifier. Before it answers, it calls `note_question {question}` with the developer's own words (filler
+  dropped, never paraphrased), one call per message; not for commands, rhetorical questions, status pings or a message
+  with a `ctx-` id. The tool text says when, plus one line in the workspace text (`workspaceParagraphs`, main and
+  contributor, every provider), ≈194 tokens a session (tool 151, line 43; `tests/tool-budget.test.ts`). Main agents
+  and contributors list it; untracked roots and recovery sessions have no board and don't. The row is delivered at
+  once (it is in that chat) and owed by the caller, so the turn's end settles it. No doubles (`ContextRequests.note`):
+  a question delivered to the agent and still asking (`/ask`, the field, More context) is returned instead
+  (`already: true`), and a second call in the turn returns the first, with sharper words if given. The chat shows one
+  quiet moment row, "Added to Your questions" (`TOOL_PRESENTATION`, the recorded words on expand); a refusal stays
+  Paseo's failed tool call. The card reads "Asking · in chat · just now", then "Answered · in chat · just now"
+  (`askingLine`, `answerMeta`), and offers **Remove** instead of Withdraw: it takes the row off the board and never
+  stops the turn. The answer: `note_question`'s reply tells the agent to send `context_reply` with just the answer before
+  the turn ends (`noteQuestionNext`, ≈45 tokens a question and none a session; with that rule only in the tool text,
+  the harness kept a status report around the answer in 3/3 mixed turns, and once a closer pointing back at it); else
+  turn-end capture anchors on the developer's message before
+  the `note_question` call (`capturedChatAnswer`; the turn's last developer message when the call isn't in the items).
+  An answer that lands while that agent's chat is on screen counts as read at once (`landedOnScreen`,
+  `client/chat-seen.tsx`, `question-action` `seen`, the client's alone): the client saw the row asking and now sees it
+  answered while that chat is Paseo's focused one (the `{ focused: true }` composer is the same object as that agent's)
+  and the window is visible. The watcher rides the workspace header's Follow-up icon, on screen whenever that
+  workspace's chats are. On Paseo 0.15 (no composers) the client can't tell, and so can't an answer that landed while
+  the app was closed. Otherwise an unread chat answer clears when the developer writes in that chat again: a later turn
+  end whose items hold a developer message (`developerWrote`; Follow-up's own messages don't count) reads answers
+  settled before the previous turn end (memory only; after a restart the next turn starts the count). On the card a
+  chat answer shows its first 3 lines (`ANSWER_LINES`, `clampsAnswer`) and Read all opens the rest in place, Show less
+  folds it; the link shows only when the text is clipped (measured, not guessed). No backstop guesses unrecorded
+  questions (the harness measures recall, docs/testing.md).
 - **The answer, reliably** (`your-question-always-gets-its-answer`): `context_reply {requestId, text}` first (≤4000
   chars, a corrected reply wins). Else **turn-end capture**: the first turn end after delivery takes the agent's last
   assistant message after the question's own message in that turn (`capturedAnswer`), from the items the worker already

@@ -85,7 +85,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
-| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts` | [needs-you](docs/needs-you.md) |
+| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx` | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
@@ -369,8 +369,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    a match in a field the row doesn't show replaces line 2 with "<Field> · excerpt", so a result is exactly as tall as
    its row. An archived hit is that Row, muted, with the Archive glyph and "Archived". The sidebar view's "Filter
    workspaces" narrows its list in place with the same matcher (`filterHome` in `shared/search.ts`,
-   `sidebar-filter-uses-home-search`). Home's order is one Display setting, `home_sort`, for Home and the sidebar view
-   on every device, so `set_display` covers it. Guarded by `tests/search-row.test.ts`, `tests/home-beta2.test.ts` and
+   `sidebar-filter-uses-home-search`). Home's order is the Display setting `home_sort` and the sidebar view's is
+   `sidebar_sort` (2.6, seeded once from `home_sort`), each on every device; each surface's Sort writes only its own,
+   and `set_display` covers both (`home_sort` alone sets both). The sidebar's order is the shared model re-sorted
+   (`resortHome`), never a second build (invariant 141). Guarded by `tests/search-row.test.ts`, `tests/home-beta2.test.ts` and
    `tests/home-sort.test.ts`.
 16. **Auto-send says the truth and keeps moving** (`the-send-line-matches-the-send-decision`,
    `message-rows-say-it-once`, `a-capped-task-never-holds-the-queue`). One pure `sendDecision`
@@ -435,7 +437,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    settings category, settings folds, Home group folds and What's new "seen" live in the device settings document
    `follow-up-view` on Paseo 0.16 (`client/view-store.ts`), with localStorage kept as the first-paint cache for one
    release; on 0.15 they stay in localStorage. Anything an agent can set stays host-scoped, so the worker and its
-   tools reach it: `home_sort` and `home_view` are Display fields, never device-scoped. Reads paint the cache first and the document
+   tools reach it: `home_sort`, `sidebar_sort` and `home_view` are Display fields, never device-scoped. Reads paint the cache first and the document
    when it loads, never the default in between; a write made while the document loads is replayed into it when it
    arrives (`writes-while-loading-reach-the-document`), so a tab opened at start-up isn't forgotten. Needs you opens on
    every mount. Guarded by
@@ -1685,16 +1687,25 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    by `tests/setup-popup.test.ts` and `scripts/screenshots.mjs --only setup-popup` (welcome, two steps, the tour, done;
    desktop and 390×844, light and dark).
 124. **Your question always gets its answer** (`your-question-always-gets-its-answer`). A question the developer asks an
-   agent (Your questions' field, `/ask` in its chat, More context, or an agent's `ask_context`) goes only to an agent
+   agent (Your questions' field, `/ask` in its chat, More context, an agent's `ask_context`, or typed in the agent's own
+   chat and recorded by it with `note_question`, `via: "chat"`) goes only to an agent
    that can answer it (`questionRecipient`, `contextRecipient`: a tracked workspace's main agent or a contributor, never
    the caller) and always ends: `context_reply`, else the first turn end after delivery captures the agent's last
    message after the question from the turn read the worker already makes (`capturedAnswer`; `agent.turn_ended`, any
    provider, no hook and no read of its own), marked "from its chat"; without that read it is "answered in its chat"
    with Open chat; a turn that only compacted (`compactionOnly`, invariant 130) settles nothing; a send that fails for
-   good fails it; Withdraw settles it. Kept 30 days, at most 200 per workspace.
+   good fails it; Withdraw settles it. Kept 30 days, at most 200 per workspace. A chat question is the agent's to record:
+   before answering it calls `note_question` with the developer's words (tool text plus one workspace-text line, ≈194
+   tokens a session, no classifier), one row per message and never a double of a delivered `/ask` (`ContextRequests.note`); its
+   tool's reply asks for `context_reply` with just the answer before the turn ends (`noteQuestionNext`), capture
+   anchors on the developer's message before that call (`capturedChatAnswer`), and its answer counts as read at once when it
+   lands while that agent's chat is on screen (`landedOnScreen`, `client/chat-seen.tsx`), else when the developer writes
+   in that chat again. On the card it clamps to 3 lines behind Read all (`clampsAnswer`). 2026-11-28, the developer: questions asked in chat should "appear naturally" there (reverses
+   Q172 B=a).
    2026-11-26, the developer (Q172): "I ask an agent something, and the answer gets lost in the chat"; More context
    answered only on a card, for 24 h, and an answer without `context_reply` said only "read its chat". Guarded by
-   `tests/your-questions.test.ts`, `tests/context-requests.test.ts` and `tests/context-recipient.test.ts`.
+   `tests/your-questions.test.ts`, `tests/context-requests.test.ts`, `tests/context-recipient.test.ts` and
+   `tests/chat-questions.test.ts`.
 125. **An unread answer is Needs you's lowest tier** (`an-unread-answer-is-needs-you-s-lowest-tier`). An answer to the
    developer's question that they haven't read (Done, Reply or Make a task by the developer) puts its workspace's row
    in Needs you at `ANSWER_TIER`, below finished turns, and is one Catch up card, last in its workstream; a question

@@ -31,6 +31,8 @@ import type { ContextRequest } from "../shared/catch-up";
  * the list opens in the right order before the setting arrives, and as the value the first device migrates.
  */
 const SORT_KEY = "follow-up.home.sort";
+/** This device's copy of the sidebar view's order (`sidebar_sort`); absent, it starts as Home's. */
+const SIDEBAR_SORT_KEY = "follow-up.sidebar.sort";
 /** This device's copy of the Display setting `home_view`, so the list opens arranged before the setting arrives. */
 const VIEW_KEY = "follow-up.home.view";
 const PRIORITY_POLL_MS = 60_000;
@@ -48,7 +50,10 @@ export function createHomeExtras(client: PluginClientContext) {
   let sort: SortMode = isSortMode(saved) ? saved : DEFAULT_SORT;
   let view: HomeView = (() => { try { const v = storage.get(VIEW_KEY); return v ? parseHomeView(JSON.parse(v)) : DEFAULT_HOME_VIEW; } catch { return DEFAULT_HOME_VIEW; } })();
   const keepView = (next: HomeView) => { view = next; storage.set(VIEW_KEY, JSON.stringify(next)); };
-  const sync = homeSortSync(client, () => sort, next => { sort = next; storage.set(SORT_KEY, next); }, { current: () => view, adopt: keepView });
+  const savedSidebar = storage.get(SIDEBAR_SORT_KEY);
+  let sidebarSort: SortMode = isSortMode(savedSidebar) ? savedSidebar : sort;
+  const sync = homeSortSync(client, () => sort, next => { sort = next; storage.set(SORT_KEY, next); }, { current: () => view, adopt: keepView },
+    { current: () => sidebarSort, adopt: next => { sidebarSort = next; storage.set(SIDEBAR_SORT_KEY, next); } });
   // The order's read joins the other modules' Display read at mount (sharedRead); a write never goes through it.
   const writeSort = sync.write, readSort = () => sharedRead("settings.display.read", () => client.rpc(displayRpc.read, {})).then(doc => sync.apply(doc as { status: string; values?: unknown }));
   // Ranker runs this client started ("Re-rank now"), resolved when the feed says the run is over.
@@ -231,8 +236,11 @@ export function createHomeExtras(client: PluginClientContext) {
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     version: () => version,
     sort: () => sort,
-    /** Home's and the sidebar view's order: shown at once, saved as the Display setting `home_sort`. */
+    /** Home's order: shown at once, saved as the Display setting `home_sort`. The sidebar view keeps its own. */
     setSort(next: SortMode) { if (next === sort) return; sort = next; storage.set(SORT_KEY, next); emit(); void writeSort(next).catch(() => undefined); },
+    sidebarSort: () => sidebarSort,
+    /** The sidebar view's order: shown at once, saved as the Display setting `sidebar_sort`. Home's stays as it is. */
+    setSidebarSort(next: SortMode) { if (next === sidebarSort) return; sidebarSort = next; storage.set(SIDEBAR_SORT_KEY, next); emit(); void sync.writeSidebar(next).catch(() => undefined); },
     /** Grouping, Title, Show, the filters and Show background (shared/home-arrange.ts), for Home and the sidebar view. */
     view: () => view,
     /** Shown at once, saved as the Display setting `home_view`. */
