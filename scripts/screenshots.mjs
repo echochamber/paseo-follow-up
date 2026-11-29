@@ -4900,6 +4900,8 @@ async function writeCardFixtures(dir) {
 }
 
 const LONG_WORD = "unbrokenidentifierthatkeepsgoingwithoutanyspaceorhyphenatall_".repeat(2);
+/** A facts value at its limit (200 characters) in words: it wraps under its label, never truncates or runs past the card. */
+const FACT_200 = "Held at 1,800 checkouts a minute for 20 minutes from three regions; p95 stayed under 400 ms, the coupon service saturated near 2,100 a minute, and no request failed during the ramp or the peak window.".padEnd(200, ".").slice(0, 200);
 const cardSpecs = () => {
   const slides = ["Cover", "Answer in seconds", "The overview", "Repairs", "It keeps going", "Catch up"];
   const st = s => ({ state: s });
@@ -4937,7 +4939,7 @@ const cardSpecs = () => {
       { type: "media", layout: "pairs", items: Array.from({ length: 12 }, (_, i) => ({ src: `ui/after-${i + 1}.png`, before: `ui/before-${i + 1}.png`, label: `Pair ${i + 1} ${i === 3 ? LONG_WORD : ""}`.trim().slice(0, 80) })) },
       { type: "media", layout: "grid", items: [{ src: "ui/tall.png", label: "A tall screenshot" }, { src: "ui/wide.png", label: "A wide banner" }, { src: "ui/tiny.png", label: "A tiny icon" }, { src: "ui/missing.png", label: "Moved since" }, ...Array.from({ length: 8 }, (_, i) => ({ src: `ui/after-${i + 1}.png`, label: `Screen ${i + 1}` }))] },
       { type: "table", columns: ["Row", ...Array.from({ length: 7 }, (_, j) => `Option ${j + 1} with a longer header`)], rows: Array.from({ length: 50 }, (_, i) => [`Row ${i + 1} ${i === 2 ? LONG_WORD : ""}`.trim(), ...Array.from({ length: 7 }, (_, j) => j === 2 ? { state: ["done", "failed", "running", "todo", "skipped", "warning"][i % 6] } : j === 5 ? (i * 37.5).toFixed(1) + " ms" : `cell ${i}.${j}`)]) },
-      { type: "facts", items: Array.from({ length: 12 }, (_, i) => [`Fact ${i + 1}${i === 4 ? ` ${LONG_WORD}` : ""}`.slice(0, 40), i === 2 ? LONG_WORD.slice(0, 80) : `${(i + 1) * 1234} rows`, i % 4 === 0 ? "good" : i % 4 === 1 ? "bad" : undefined].filter(Boolean)) },
+      { type: "facts", items: Array.from({ length: 12 }, (_, i) => [`Fact ${i + 1}${i === 4 ? ` ${LONG_WORD}` : ""}`.slice(0, 40), i === 2 ? LONG_WORD.repeat(2).slice(0, 200) : i === 3 ? FACT_200 : `${(i + 1) * 1234} rows`, i % 4 === 0 ? "good" : i % 4 === 1 ? "bad" : undefined].filter(Boolean)) },
       { type: "list", items: Array.from({ length: 30 }, (_, i) => ({ text: `Step ${i + 1}${i === 1 ? ` ${LONG_WORD}` : ""}`.slice(0, 300), state: ["done", "running", "failed", "warning", "todo", "skipped"][i % 6], detail: i % 3 ? undefined : "Some detail about the step.", refs: i === 1 ? [`src/${LONG_WORD}.ts:12`, "https://example.com/acme/a/very/long/path/that/keeps/going/on/and/on"] : undefined, tag: i === 0 ? "tag" : undefined, at: i % 2 ? "09:0" + (i % 10) : undefined })) },
       { type: "chart", kind: "line", labels: Array.from({ length: 60 }, (_, i) => `t${i}`), series: [{ name: "Rows", values: Array.from({ length: 60 }, (_, i) => Math.round(1000 * Math.sin(i / 8) ** 2 + i * 20)) }], unit: "rows" },
       { type: "code", ref: "src/long.ts:1-60", lang: "ts", diff: true, mark: [5], text: Array.from({ length: 60 }, (_, i) => i === 3 ? `+ const ${LONG_WORD} = ${LONG_WORD}` : i % 7 === 0 ? `- old line ${i}` : `  line ${i} of the excerpt`).join("\n") },

@@ -7,6 +7,8 @@ import { CARD_LIMITS, ago, type Cell, type ItemState } from "./cards";
  * column of the tab's, Home's pane's and a phone's.
  */
 export const CARD_VIEW = {
+  /** A facts value longer than this (they may run to 200 characters) takes the whole row, never a 140 px cell 15 lines tall. */
+  factShort: 40,
   /** Before | After side by side from here; under it, a two-up grid of the After images with one Before/After switch. */
   pairsSideBySide: 520,
   /** Under this the freshness moves from the header to the subtitle line, so the title keeps the row. */
@@ -263,4 +265,9 @@ export function freshLabel(kind: "live" | "updated" | "stale" | "old", serverLab
   if (kind === "updated") return recent ? "Updated just now" : `Updated ${ago(since)} ago`;
   if (kind === "old") return `${ago(since)} ago`;
   return serverLabel.replace(/· \d+ s$/, "· just now");
+}
+
+/** Facts cells: a short value takes one grid cell, a long one (a sentence) the whole row so it reads as a line, not a column. */
+export function factWidth(value: string, cell: number, inner: number): number {
+  return value.length > CARD_VIEW.factShort ? inner : cell;
 }

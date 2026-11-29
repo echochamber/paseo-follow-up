@@ -4,7 +4,7 @@
 // never cropped or blown up, a folded card has a height budget.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CARD_VIEW, cardMode, cellWidth, fitInto, foldedBudget, freshLabel, isNumeric, legendItems, linePoints, pointedCards, singleBox, stableOrder, tableLayout, textClips, thumbBox, barFractions, codeLines, diffTone, fileKind, shownAddress, bytesLabel } from "../shared/card-view";
+import { CARD_VIEW, cardMode, factWidth, cellWidth, fitInto, foldedBudget, freshLabel, isNumeric, legendItems, linePoints, pointedCards, singleBox, stableOrder, tableLayout, textClips, thumbBox, barFractions, codeLines, diffTone, fileKind, shownAddress, bytesLabel } from "../shared/card-view";
 import { parseMd, inline } from "../shared/card-md";
 import { CARD_LIMITS, freshness, type Cell } from "../shared/cards";
 
@@ -123,4 +123,12 @@ test("card freshness: a running agent's card keeps its running cells live, never
   assert.equal(freshness(card, { running: true, since: Date.parse("2026-03-04T09:30:00Z") }, now).kind, "updated");
   assert.equal(freshness(card, { running: false, since: Date.parse("2026-03-04T09:30:00Z") }, now).kind, "stale");
   assert.equal(freshness(card, null, now).label, "agent gone");
+});
+
+test("cards-facts-long-value: a facts value up to 200 characters takes the whole row; a short one keeps its grid cell", () => {
+  const value = "x ".repeat(100).trim().padEnd(200, "x");
+  assert.equal(value.length, 200);
+  assert.equal(factWidth(value, 140, 328), 328, "a 200-character value spans the card's inside");
+  assert.equal(factWidth("1,800 / min", 140, 328), 140, "a short value stays in its cell");
+  assert.equal(factWidth("x".repeat(CARD_VIEW.factShort), 140, 328), 140, "the threshold itself still fits a cell");
 });

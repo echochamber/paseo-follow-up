@@ -12,7 +12,7 @@ import { cardMediaRpc } from "../shared/contracts";
 import { isVideo, type Block, type Cell, type ItemState, type MediaSource, type Tone } from "../shared/cards";
 import { parseMd, type Run } from "../shared/card-md";
 import {
-  CARD_VIEW, barFractions, baseName, bytesLabel, cardMode, cellState, cellText, cellWidth, codeLines, diffTone, fileKind, fitInto, isNumeric, legendItems,
+  CARD_VIEW, barFractions, baseName, factWidth, bytesLabel, cardMode, cellState, cellText, cellWidth, codeLines, diffTone, fileKind, fitInto, isNumeric, legendItems,
   linePoints, shortNumber, shownAddress, singleBox, tableLayout, textClips, thumbBox, wordCount, type FileKind,
 } from "../shared/card-view";
 import { readVideo, useMediaData } from "./card-data";
@@ -402,7 +402,7 @@ function FactsBlock({ items, ctx }: { items: [string, string, Tone?][]; ctx: Blo
   const cols = Math.max(2, Math.min(4, Math.floor((inner + 16) / (ctx.compact ? 140 : 150))));
   const w = cellWidth(inner, cols, 16);
   return <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 8 }}>
-    {items.map(([label, value, tone], i) => <View key={i} style={{ width: w }}>
+    {items.map(([label, value, tone], i) => <View key={i} style={{ width: factWidth(value, w, inner) }}>
       <Text style={[t.small, wrapAnywhere]}>{label}</Text>
       <Text selectable style={[t.label, { color: toneColor(tone, c) ?? c.foreground, fontVariant: ["tabular-nums"] }, wrapAnywhere]}>{value}</Text>
     </View>)}
