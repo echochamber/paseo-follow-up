@@ -4,7 +4,7 @@ import { timelineOnScreen } from "../shared/peek";
 /**
  * Which agents' turns are already drawn on screen, so nothing peeks at them again (shared/peek.ts `timelineOnScreen`,
  * Q180 A). A surface that draws an agent's turn marks it while it does: Home's detail pane for its selected row (its
- * Recent steps), and the workspace view for its selected agent. Counted, so two surfaces marking one agent both hold it.
+ * The Chat section), and the workspace view for its selected agent. Counted, so two surfaces marking one agent both hold it.
  * One registry per client: the panel and Home run in one app.
  */
 const marks = new Map<string, number>();
