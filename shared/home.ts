@@ -57,7 +57,10 @@ export const blocksOn = (s: Pick<Workstream, "group" | "tier">): boolean => s.gr
  * it doesn't use; a long one keeps 40 characters, then grows into whatever the rail leaves.
  */
 export const LINE_KEEPS = 260;
-export const lineBasis = (text: string): number => Math.min(LINE_KEEPS, Math.ceil(text.length * 5.6));
+const CHAR_PX = 5.6;
+export const lineBasis = (text: string): number => Math.min(LINE_KEEPS, Math.ceil(text.length * CHAR_PX));
+/** The most a line grows to: its whole text (plus a character of slack), so leftover room goes to the chip rail. */
+export const lineWidth = (text: string): number => Math.ceil((text.length + 1) * CHAR_PX);
 export type BadgeTone = "warning" | "danger" | "success" | "merged" | "muted";
 export type Badge = { text: string; tone: BadgeTone };
 /**
@@ -213,11 +216,13 @@ const TONE_RANK: Record<BadgeTone, number> = { danger: 0, warning: 1, success: 2
 /**
  * row-chips-never-cover-the-time: a row's chips in the order they keep their place when the row is narrow (the last
  * drops first). Red before amber before green before grey, so a failing check or a conflict outlasts "Approved"; the PR
- * chip ranks by its checks, and ties keep the badges' own order with the PR chip after them.
+ * chip ranks by its checks (unknown or muted: just ahead of green) and goes before a badge of the same tone.
  */
 export function railChips(s: Pick<Workstream, "badges" | "pr">): RailChip[] {
   const chips: RailChip[] = [...s.badges.map(badge => ({ kind: "badge" as const, badge })), ...(s.pr ? [{ kind: "pr" as const, pr: s.pr }] : [])];
-  const rank = (c: RailChip) => c.kind === "badge" ? TONE_RANK[c.badge.tone] : c.pr.checks && c.pr.checks.tone !== "muted" ? TONE_RANK[c.pr.checks.tone] : 2;
+  // The PR chip is the row's link and identity: on a tie it keeps its place ahead of a badge of the same tone, and a
+  // muted badge never outlasts it (2026-11-29 critique: "Merge ready" stayed while "#151 ✓" dropped).
+  const rank = (c: RailChip) => c.kind === "badge" ? TONE_RANK[c.badge.tone] : c.pr.checks && c.pr.checks.tone !== "muted" ? TONE_RANK[c.pr.checks.tone] - 0.5 : 1.5;
   return chips.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map(x => x.c);
 }
 

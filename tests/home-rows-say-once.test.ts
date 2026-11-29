@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { badges, blocksOn, lineBasis, LINE_KEEPS, wordSays, type Workstream } from "../shared/home";
+import { badges, blocksOn, lineBasis, lineWidth, LINE_KEEPS, wordSays, type Workstream } from "../shared/home";
 import type { Headline, HeadlineKey } from "../shared/headline";
 import { HEADLINE_KEYS } from "../shared/headline";
 import { activity } from "../shared/activity";
@@ -41,7 +41,8 @@ test("the-line-wins-the-width: the line holds its own width (up to about 46 char
   const row = block(await src("client/home-list.tsx"), "const Row = memo(");
   const desktop = row.slice(row.indexOf("</View> : <View style={{ flex: 1"));
   const line = desktop.slice(desktop.indexOf("the-line-wins-the-width"), desktop.indexOf("<ChipRail"));
-  assert.match(line, /flexGrow: 1, flexShrink: 1, flexBasis: lineBasis\(lineText\(s, hit\)\), minWidth: 0/);
+  assert.match(line, /flexGrow: 1, flexShrink: 1, flexBasis: lineBasis\(lineText\(s, hit\)\), maxWidth: lineWidth\(lineText\(s, hit\)\), minWidth: 0/);
+  assert.ok(lineWidth("x".repeat(200)) > LINE_KEEPS, "with room a long line grows past what it keeps; only its own text caps it");
   assert.doesNotMatch(line, /\{\{ flex: 1\b/, "flex: 1 is a 0 basis: the chips keep their width and the line gets the rest");
   // row-chips-never-cover-the-time still holds: the rail yields first and the time never shrinks.
   assert.match(block(await src("client/home-list.tsx"), "function ChipRail("), /flexShrink: 1000/);

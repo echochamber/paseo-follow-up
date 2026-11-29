@@ -563,7 +563,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    sit in one rail (`ChipRail`, `client/home-list.tsx`) that yields before the time column moves: the rail shrinks
    first, a chip that no longer fits wraps onto a second line the rail clips (so the last chip drops first), and a lone
    chip truncates. `railChips` (`shared/home.ts`) orders them red, amber, green, grey, so a failing check or a conflict
-   outlasts "Approved". A Needs-you row's word, the PR number and the time column never shrink, and the row's
+   outlasts "Approved"; the PR chip goes before a badge of its tone. A Needs-you row's word, the PR number and the time column never shrink, and the row's
    accessibility label names every chip, shown or not. 2026-11-16: in a 1024 px window the
    list is about 400 px and a row's chips were drawn over its age. Guarded by `tests/row-chips.test.ts` and
    `scripts/screenshots.mjs --only rowchips` (CDP box models at list widths 320, 360 and 400; writes
@@ -2133,7 +2133,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    too, and `SAID_BY_WORD` (`wordSays`, `shared/home.ts`) drops what a word already covers ("Merge ready" on Merge, "No
    reviewers" on Add reviewers, "Approved" beside Merged or PR closed, which read as a contradiction). The desktop line
    starts at its own width (5.6 px a character, measured) up to `LINE_KEEPS` (`lineBasis`), never `flex: 1`'s zero basis, so in a narrow column the
-   chip rail yields before the line is cut to a word; invariant 34 still holds. 2026-11-29 polish audit (P2-2): rows
+   chip rail yields before the line is cut to a word; with room the line grows only to its own text (`lineWidth`) and the
+   rail takes the rest, so no chip drops beside blank line. Invariant 34 still holds. 2026-11-29 polish audit (P2-2): rows
    read "Permission · Acce… [Needs approval] [Merge ready]" and "Merged … [Approved]". Guarded by
    `tests/home-rows-say-once.test.ts` and `tests/row-chips.test.ts`.
 169. **The blocking bar is per row** (`the-blocking-bar-is-per-row`). The amber edge marks exactly the rows `blocksOn`

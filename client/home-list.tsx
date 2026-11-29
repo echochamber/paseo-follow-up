@@ -3,7 +3,7 @@ import { NEW_NAME } from "../shared/new-name";
 import { View, type FlatList as NativeFlatList } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, FlatList } from "@getpaseo/plugin/client/ui";
-import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, lineBasis, prChipSpoken, railChips } from "../shared/home";
+import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, lineBasis, lineWidth, prChipSpoken, railChips } from "../shared/home";
 import { ASK_KEY, excerpt, FIELD_LABEL, type OmniboxItem, type Range, type RowHit, type SearchHit, sameHit } from "../shared/search";
 import { AskRow, PriorityLine } from "./home-chrome";
 import { age, wakeLabel, wakeShort } from "../shared/inbox";
@@ -341,7 +341,7 @@ const ChipRail = memo(function ChipRail({ s, c, dim = false }: { s: Workstream; 
   chipRails++;
   const chips = railChips(s);
   if (chips.length === 0) return null;
-  return <View testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexShrink: 1000, minWidth: 0, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
+  return <View testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 1000, minWidth: 0, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
     {chips.map(ch => ch.kind === "badge" ? <BadgeView key={ch.badge.text} b={ch.badge} c={c} /> : <PrChipView key="pr" s={s} c={c} />)}
   </View>;
   // Show › Pull request off hands the rail a copy without the PR and the same sig, so the PR's presence counts too.
@@ -476,8 +476,9 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       {/* -10 takes back the row gap and the separator opens with a no-break space (a leading plain space is trimmed), so
           "Permission · Accept…" reads as one line, and the dot goes with the line when there's no room for it. */}
       {/* the-line-wins-the-width: the line starts at its own width up to LINE_KEEPS (never flex: 1's 0), so in a narrow
-          column the rail (flexShrink 1000) gives up its chips before the line is cut to a word; with room it grows. */}
-      <Text numberOfLines={1} style={{ flexGrow: 1, flexShrink: 1, flexBasis: lineBasis(lineText(s, hit)), minWidth: 0, color: c.foregroundMuted, fontSize: 12, marginLeft: !via && s.word && s.group === "needs" ? -10 : 0 }}>
+          column the rail (flexShrink 1000) gives up its chips before the line is cut to a word. With room it grows, but
+          never past its own text: the rest goes to the rail (flexGrow 1), so a chip never drops beside blank line. */}
+      <Text numberOfLines={1} style={{ flexGrow: 1, flexShrink: 1, flexBasis: lineBasis(lineText(s, hit)), maxWidth: lineWidth(lineText(s, hit)), minWidth: 0, color: c.foregroundMuted, fontSize: 12, marginLeft: !via && s.word && s.group === "needs" ? -10 : 0 }}>
         {via ?? <>{s.word && s.group === "needs" && s.line ? "\u00a0· " : ""}{line}</>}
       </Text>
       <ChipRail s={rail} c={c} dim={older} />
