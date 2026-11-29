@@ -11,7 +11,7 @@ import * as agentText from "../shared/agent-text.mjs";
 import type { AgentToolDefinition } from "@getpaseo/plugin/server";
 
 /**
- * Invariant 167, a-hook-codex-doesnt-run-falls-back. Codex runs a hook only after the developer reviews it in Codex's
+ * Invariant 176, a-hook-codex-doesnt-run-falls-back. Codex runs a hook only after the developer reviews it in Codex's
  * /hooks: an unreviewed or changed hook is skipped, silently. 2026-11-29 harness run (Codex 0.167, a fresh login): none
  * of Follow-up's four hooks ran, so a Codex agent's turn ended with no sync reminder, no needs_you nudge and no due
  * tasks, while the turn-end event path skipped it because Codex "has the hook".
