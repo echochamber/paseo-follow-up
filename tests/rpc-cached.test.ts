@@ -9,7 +9,7 @@ import { UsageReader } from "../server/usage";
 import { AboutService, AboutStore, type AboutContext } from "../server/about";
 import { pendingPollMs } from "../shared/about";
 import { AiJobs } from "../server/ai-jobs";
-import { RpcTiming } from "../server/rpc-timing";
+import { RpcTiming, rpcLabel } from "../server/rpc-timing";
 import { newEntry, reduce } from "../shared/inbox";
 import { settleTime } from "./support/hanging-host";
 import { workspace } from "./fixtures";
@@ -33,6 +33,18 @@ test("slow rpc logging: a call slower than the ack budget logs, a fast one doesn
   await timing.timed("follow.slow", () => new Promise(r => setTimeout(r, ACK_MS + 50)))();
   assert.equal(lines.length, 1, lines.join("\n"));
   assert.match(lines[0], /^\[follow-up\] slow rpc follow\.slow \d+ ms/);
+});
+
+test("slow rpc logging names the tool or action a dispatching RPC ran (all 27 live lines read follow.agent-act)", async () => {
+  const lines: string[] = [];
+  const timing = new RpcTiming(0, line => lines.push(line));
+  await timing.timed("follow.agent-act", async (_input: unknown) => undefined)({ agentId: "a1", tool: "link_item", args: {} });
+  await timing.timed("follow.brief-action", async (_input: unknown) => undefined)({ action: "sign_off" });
+  await timing.timed("follow.inbox-list", async (_input: unknown) => undefined)({ etag: "x" });
+  assert.match(lines[0], /slow rpc follow\.agent-act\(link_item\) \d+ ms/);
+  assert.match(lines[1], /slow rpc follow\.brief-action\(sign_off\) \d+ ms/);
+  assert.match(lines[2], /slow rpc follow\.inbox-list \d+ ms/);
+  assert.equal(rpcLabel("follow.agent-act", { tool: "x y\nfake line" }), "follow.agent-act", "a value that isn't a name never reaches the log");
 });
 
 test("usage answers from its last reading while Smart Session hangs, and refreshes after", async () => {

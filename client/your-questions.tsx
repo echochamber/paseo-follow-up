@@ -4,12 +4,12 @@
 // questions (Home's extras, kept current by the home feed; client/more-context.tsx), so nothing polls, and every act is
 // one request (`follow.question-action`, which the agent tool `question_action` also makes).
 import { PagedRows } from "./paged-list";
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Platform, View, type StyleProp, type TextStyle } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, Modal, copyText } from "@getpaseo/plugin/client/ui";
 import type { ContextRequest } from "../shared/catch-up";
-import { HISTORY_FILTERS, askingNow, questionCounts, questionHistory, questionOutcome, questionSource, unreadAnswer, type HistoryFilter, type QuestionAction } from "../shared/your-questions";
+import { ANSWER_LINES, HISTORY_FILTERS, askingLine, clampsAnswer, askingNow, questionCounts, questionHistory, questionOutcome, questionSource, unreadAnswer, type HistoryFilter, type QuestionAction } from "../shared/your-questions";
 import { ago } from "../shared/attention";
 import { errorText } from "../shared/errors";
 import { Button, IconButton, SubmitScope, text, useNow, type Theme } from "./kit";
@@ -26,7 +26,7 @@ import { notice } from "./toast-store";
 import type { PaseoWorkspaces } from "./home-data";
 import { Field } from "./field";
 
-export const ASK_HINT = "The answer lands here. In a chat, /ask does the same.";
+export const ASK_HINT = "The answer lands here. Questions you ask in a chat do too.";
 const FILTER_LABEL: Record<HistoryFilter, string> = { all: "All", open: "Open", tasks: "Tasks" };
 
 /** This workspace's questions from the one store: unread answers and asking ones newest first, and the whole history. */
@@ -58,22 +58,59 @@ export function useQuestionActs() {
 
 /** The answer's state line: "Answered · 4m ago · main agent", "Answered · from its chat", "Couldn't ask". */
 export function answerMeta(r: ContextRequest, now: number, mainAgentId?: string | null): string {
+  // A chat question: "Answered · in chat · just now", the asking line's order; who answered is the chat it's from.
+  if (r.via === "chat") return r.state === "chat" && !r.answer ? `Answered in its chat · ${ago(r.settledAt ?? r.askedAt, now)}` : [r.state === "failed" ? "Couldn't ask" : "Answered", "in chat", ago(r.settledAt ?? r.askedAt, now)].join(" · ");
   const who = !r.askedOf ? "" : r.askedOf === mainAgentId ? "main agent" : "another agent";
   const how = r.state === "failed" ? "Couldn't ask" : r.state === "chat" ? r.answer ? "Answered · from its chat" : "Answered in its chat" : "Answered";
   return [how, ago(r.settledAt ?? r.askedAt, now), who].filter(Boolean).join(" · ");
 }
 
 /** An answer's words: `code` spans in the mono face on a quiet tint (no literal backticks); the rest stays RichText (links). */
-function AnswerText({ children, style, theme }: { children: string; style: StyleProp<TextStyle>; theme: Theme }) {
-  // Paragraphs a half line apart, not a whole blank line.
+function AnswerText({ children, style, theme, lines }: { children: string; style: StyleProp<TextStyle>; theme: Theme; /** Clamped to this many lines, as one block. */ lines?: number; selectable?: boolean }) {
+  // Paragraphs a half line apart, not a whole blank line; a clamped answer is one block, its paragraphs a line apart.
   const paras = children.split(/\n\s*\n/).filter(p => p.trim());
-  if (paras.length > 1) return <View style={{ gap: 8 }}>{paras.map((p, i) => <AnswerText key={i} style={style} theme={theme}>{p}</AnswerText>)}</View>;
+  if (lines) children = paras.join("\n");
+  else if (paras.length > 1) return <View style={{ gap: 8 }}>{paras.map((p, i) => <AnswerText key={i} style={style} theme={theme}>{p}</AnswerText>)}</View>;
   const parts = children.split(/`([^`\n]+)`/);
-  if (parts.length === 1) return <RichText selectable style={style}>{children}</RichText>;
+  if (parts.length === 1) return <RichText selectable numberOfLines={lines} style={style}>{children}</RichText>;
   const c = theme.colors;
-  return <Text selectable style={style}>{parts.map((p, i) => i % 2
+  return <Text selectable numberOfLines={lines} style={style}>{parts.map((p, i) => i % 2
     ? <Text key={i} style={{ fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 13, backgroundColor: c.surface2, borderRadius: 3, ...(Platform.OS === "web" && p.length <= 40 ? { whiteSpace: "nowrap" } as object : {}) }}>{p}</Text>
     : <RichText key={i} selectable>{p}</RichText>)}</Text>;
+}
+
+/**
+ * A chat question's kept answer: its first ANSWER_LINES lines, then "Read all" in place when there is more (its chat has
+ * the whole reply). Whether it clips is measured, never guessed: an unclamped copy, hidden, out of the layout and out of
+ * selection, gives the full height, so a short answer shows no link. One toggle stays mounted under the text (focus
+ * stays on it, and it says whether the answer is open); its 44 pt target comes from hitSlop, so it sits right under the
+ * last line. Show less brings the answer's top back into view on web, so the card doesn't leave you below it.
+ */
+function ClampedAnswer({ children, style, theme, compact }: { children: string; style: StyleProp<TextStyle>; theme: Theme; compact: boolean }) {
+  const c = theme.colors; const t = text(c, compact);
+  const [open, setOpen] = useState(false);
+  const [full, setFull] = useState(0);
+  const [shown, setShown] = useState(0);
+  const top = useRef<View>(null);
+  const clips = full > shown + 1;
+  const toggle = () => {
+    setOpen(o => !o);
+    if (open && Platform.OS === "web") requestAnimationFrame(() => (top.current as unknown as { scrollIntoView?(o: object): void } | null)?.scrollIntoView?.({ block: "nearest" }));
+  };
+  return <View ref={top} style={{ gap: 4 }}>
+    {open ? <AnswerText theme={theme} style={style}>{children}</AnswerText> : <>
+      <View onLayout={e => setShown(e.nativeEvent.layout.height)}><AnswerText theme={theme} lines={ANSWER_LINES} style={style}>{children}</AnswerText></View>
+      <View aria-hidden importantForAccessibility="no-hide-descendants" pointerEvents="none" {...(Platform.OS === "web" ? { inert: true } as object : {})}
+        style={[{ position: "absolute", left: 0, right: 0, top: 0, opacity: 0 }, Platform.OS === "web" ? { userSelect: "none" } as object : null]} onLayout={e => setFull(e.nativeEvent.layout.height)}>
+        <AnswerText theme={theme} lines={10_000} style={style}>{children}</AnswerText>
+      </View>
+    </>}
+    {(open || clips) && <Pressable accessibilityRole="button" aria-expanded={open} accessibilityState={{ expanded: open }} accessibilityLabel={open ? "Show less of the answer" : "Read all of the answer"}
+      onPress={toggle} hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }} style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4 }}>
+      <Text style={[t.meta, { color: c.foreground, fontWeight: "600" }]}>{open ? "Show less" : "Read all"}</Text>
+      <Icon name={open ? "ChevronUp" : "ChevronDown"} size={12} color={c.foregroundMuted} />
+    </Pressable>}
+  </View>;
 }
 
 /** The question, then its answer quoted (or why there's none). The same on the card, Catch up's card and the history. */
@@ -87,7 +124,8 @@ export function AnswerView({ r, theme, compact, now, mainAgentId, meta = true, b
     </View>}
     <RichText selectable style={big ? [t.title, compact ? {} : { fontSize: 17, lineHeight: 24, fontWeight: "500" }] : [t.body, { fontSize: compact ? 15 : 14, lineHeight: compact ? 22 : 20 }]}>{r.ask}</RichText>
     {r.answer ? <View style={{ borderLeftWidth: 2, borderLeftColor: withAlpha(c.foregroundMuted, 0.4), paddingLeft: 12 }}>
-      <AnswerText theme={theme} style={[t.body, { fontSize: compact ? 15 : 14, lineHeight: compact ? 23 : 21 }]}>{r.answer}</AnswerText>
+      {clampsAnswer(r) ? <ClampedAnswer theme={theme} compact={compact} style={[t.body, { fontSize: compact ? 15 : 14, lineHeight: compact ? 23 : 21 }]}>{r.answer}</ClampedAnswer>
+        : <AnswerText theme={theme} style={[t.body, { fontSize: compact ? 15 : 14, lineHeight: compact ? 23 : 21 }]}>{r.answer}</AnswerText>}
     </View>
       : r.state === "chat" ? <Text style={t.meta}>The agent ended its turn without answering here. Its answer is in its chat.</Text>
       : r.state === "failed" ? <Text style={[t.meta, { color: c.statusDanger }]}>{r.error ?? "The question didn't reach the agent."}</Text>
@@ -132,7 +170,8 @@ export function AnswerActions({ r, theme, compact, onDone, onReply, onTask, onAs
       <IconButton theme={theme} compact={compact} icon="Ellipsis" label={more ? "Fewer actions" : "More actions"} tooltip={!compact} onPress={() => setMore(v => !v)} />
     </View>
     {menu}
-    {!!r.answer && r.state === "chat" && <Text style={t.small}>Taken from its chat: the agent ended its turn without answering here.</Text>}
+    {/* A question asked in the chat was meant to be answered there: no note that it came from the chat. */}
+    {!!r.answer && r.state === "chat" && r.via !== "chat" && <Text style={t.small}>Taken from its chat: the agent ended its turn without answering here.</Text>}
   </View>;
 }
 
@@ -209,20 +248,22 @@ function AskingItem({ r, theme, compact, now, busyAgent }: { r: ContextRequest; 
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const withdraw = () => { setBusy(true); setError(null); acts.act(r.id, "withdraw").then(() => notice("Withdrawn · in History"), e => setError(errorText(e))).finally(() => { setBusy(false); setConfirm(false); }); };
-  const line = `Asking · ${r.deliveredAt ? `sent ${ago(r.deliveredAt, now)}` : `queued ${ago(r.askedAt, now)}`}${busyAgent ? " · the agent is mid-turn" : ""}`;
+  const withdraw = () => { setBusy(true); setError(null); acts.act(r.id, "withdraw").then(() => notice(r.via === "chat" ? "Removed · in History" : "Withdrawn · in History"), e => setError(errorText(e))).finally(() => { setBusy(false); setConfirm(false); }); };
+  const line = askingLine(r, now, busyAgent);
+  // A chat question is in the agent's own chat: Remove takes it off the board and never stops the turn.
+  const word = r.via === "chat" ? "Remove" : "Withdraw";
   return <View {...({ dataSet: { yourQuestion: r.id } } as object)} style={{ gap: 6, paddingHorizontal: compact ? 14 : 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: c.border }}>
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
       <Spinner color={c.foregroundMuted} size={12} label="Asking" />
       <Text style={[t.meta, { flex: 1 }]}>{line}</Text>
-      {/* Two presses, like every other removal in Needs you: Withdraw, then Withdraw it or Keep. */}
+      {/* Two presses, like every other removal in Needs you: Withdraw (Remove), then Withdraw it (Remove it) or Keep. */}
       {confirm ? <View style={{ flexDirection: "row", gap: 6 }}>
         <Button theme={theme} compact={compact} kind="ghost" title="Keep" disabled={busy} onPress={() => setConfirm(false)} />
-        <Button theme={theme} compact={compact} kind="danger" title="Withdraw it" accessibilityLabel={`Withdraw it: ${r.ask.slice(0, 60)}`} accessibilityHint="Takes the question back; a message still queued isn't sent" loading={busy} disabled={busy} onPress={withdraw} />
+        <Button theme={theme} compact={compact} kind="danger" title={`${word} it`} accessibilityLabel={`${word} it: ${r.ask.slice(0, 60)}`} accessibilityHint={r.via === "chat" ? "Takes it off Your questions; the agent keeps answering in its chat" : "Takes the question back; a message still queued isn't sent"} loading={busy} disabled={busy} onPress={withdraw} />
       </View>
-        : <Pressable accessibilityRole="button" accessibilityLabel={`Withdraw: ${r.ask.slice(0, 60)}`} hitSlop={compact ? 12 : 6} onPress={() => setConfirm(true)}
+        : <Pressable accessibilityRole="button" accessibilityLabel={`${word}: ${r.ask.slice(0, 60)}`} hitSlop={compact ? 12 : 6} onPress={() => setConfirm(true)}
           style={state => ({ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: (state as { hovered?: boolean }).hovered || state.pressed ? c.surface1 : "transparent" })}>
-          <Text style={t.meta}>Withdraw</Text>
+          <Text style={t.meta}>{word}</Text>
         </Pressable>}
     </View>
     <RichText selectable style={[t.body, { fontSize: compact ? 15 : 14, lineHeight: compact ? 22 : 20 }]}>{r.ask}</RichText>

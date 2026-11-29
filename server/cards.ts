@@ -3,7 +3,7 @@ import { lstat, mkdir, open, readdir, realpath, rm, stat, writeFile } from "node
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { sniffImageType } from "../shared/images";
 import {
-  CARD_LIMITS, MEDIA_EXTENSIONS, cardsFileSchema, changedRows, capRefusal, emptyCardsFile, isVideo, mediaPaths, recommendColumn, showInputSchema, workspaceCardsSchema,
+  CARD_LIMITS, MEDIA_EXTENSIONS, cardsFileSchema, changedRows, capRefusal, emptyCardsFile, isVideo, mediaPaths, recommendColumn, recommendRow, showInputSchema, workspaceCardsSchema,
   type Block, type BlockInput, type Card, type CardsFile, type MediaRef, type MediaSource, type MediaType, type ShowInput, type WorkspaceCards,
 } from "../shared/cards";
 import { JsonFileStore } from "./json-file-store";
@@ -131,7 +131,14 @@ export class Cards {
           items.push({ path: i.path!, ...(i.label ? { label: i.label } : {}), ...(i.note ? { note: i.note } : {}), ...(found.ok ? { bytes: found.bytes } : { gone: true }), ...(media ? { media } : {}) });
         }
         out.push({ type: "files", id, items });
-      } else if (b.type === "table" && b.recommend !== undefined) out.push({ ...b, id, recommend: recommendColumn(b.columns, b.recommend)! } as Block);
+      } else if (b.type === "table" && b.recommend !== undefined) {
+        // A recommended option column by its header or number; options laid out as rows mark that row instead; a
+        // recommend that names neither is dropped with a note, never a refusal (the agent would drop it anyway).
+        const { recommend, ...table } = b;
+        const column = recommendColumn(b.columns, recommend), row = column === null ? recommendRow(b.rows, recommend) : null;
+        if (column === null && row === null) notes.push(`recommend ${JSON.stringify(recommend)} names no column header or row label; shown without it.`);
+        out.push({ ...table, id, ...(column !== null ? { recommend: column } : row !== null ? { highlight: row } : {}) } as Block);
+      }
       else out.push({ ...b, id } as Block);
     }
     void previous;

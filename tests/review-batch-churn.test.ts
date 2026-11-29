@@ -12,7 +12,7 @@ import { needsYou, type NeedItem } from "../shared/attention";
 import { flagHeadline } from "../shared/headline";
 import { activity } from "../shared/activity";
 import { violations, INVARIANTS } from "../shared/status-invariants";
-import { repairRows } from "../shared/task-rows";
+import { ALREADY_ON_IT, messageStrip, repairRows } from "../shared/task-rows";
 import { backgroundCount, isLive } from "../shared/agent-load";
 import { IN_PROGRESS_MAX_MS, sendDecision } from "../shared/send-decision";
 import { clock, workspace, pr, snapshot } from "./fixtures";
@@ -121,7 +121,9 @@ test("in_progress: the same items aren't sent again while the agent's work runs;
   assert.equal(f.sends.length, 1, "an hour of the subagent working sends nothing again");
   assert.ok(!w.batches.some(b => b.state === "pending"), "nothing queued for the same items");
   assert.ok(!needsYou(w, f.now()).length, `not a failure, got ${needsYou(w, f.now()).map(i => i.kind)}`);
-  assert.match(repairRows(w, 20, f.now()).open[0]?.text ?? "", /is on it/);
+  // message-rows-say-it-once: the row says Sent; the strip above it says the agent is already on it, once.
+  assert.equal(repairRows(w, 20, f.now()).open[0]?.text, "Sent");
+  assert.equal(messageStrip(w, f.now())?.reason, ALREADY_ON_IT);
   assert.deepEqual(violations(w, f.now()), []);
   // The work ends and GitHub still shows the same review: it goes out again, toward the usual cap.
   f.runtime.busy = false; f.runtime.backgroundBusy = false;
@@ -288,6 +290,7 @@ test("a-person-part-is-a-person-item: 'already on it' keeps the part, the agent'
   const row = { needs: { reasons: [{ reason: "review", at: new Date(f.now()).toISOString(), detail: "#12", dedupeKey: "r" }], since: new Date(f.now()).toISOString() }, snooze: null, brief: null } as never;
   const h = flagHeadline(row, f.now(), [person!, send]);
   assert.equal(h?.label, "Waits on reviewer");
-  assert.equal(h?.line, person!.title);
+  // say-it-once: the label says whom it waits on, the line says what.
+  assert.equal(h?.line, "Part of the review feedback on #12");
   assert.equal(flagHeadline(row, f.now(), [send, person!])?.key, "repairs", "an item ahead of it still leads");
 });

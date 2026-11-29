@@ -98,7 +98,7 @@ export const PANEL_FOLDS = {
   tasks: "panel.tasks",
   activity: "panel.activity",
   workspace: "panel.workspace",
-  /** The agent card's Recent steps (and its reply box): open by default, folded by default in the side panel. */
+  /** The agent card's Chat section (and its reply box): open by default, folded by default in the side panel. */
   steps: "panel.steps",
   /** What an agent shows (client/shown-cards.tsx): one fold per card, `panel.card.<id>`; a card a week old starts folded. */
   cards: "panel.card",

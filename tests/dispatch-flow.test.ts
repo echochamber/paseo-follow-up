@@ -381,7 +381,9 @@ test("a project's repository is its remote key, else its checkout's origin", asy
   execFileSync("git", ["-C", dir, "remote", "add", "origin", "git@github.com:Example/App.git"]);
   assert.equal(await gitProjectRepo({ kind: "git", key: "remote:github.com/acme/web", path: dir }), "acme/web", "the remote key first");
   assert.equal(await gitProjectRepo({ kind: "git", key: dir, path: dir }), "example/app", "a path key reads the checkout's origin");
+  // Only a git project is read (#386 spawned `git` for every directory project): these have a GitHub origin and still read null.
   assert.equal(await gitProjectRepo({ kind: "non_git", key: dir, path: dir }), null);
+  assert.equal(await gitProjectRepo({ kind: "directory", key: dir, path: dir }), null);
   assert.equal(await checkoutRepo(join(dir, "missing"), 0), null, "no checkout, no repository");
 });
 
@@ -402,4 +404,6 @@ test("only gitProjectRepo reads a project's repository: no other production modu
   }
   const worker = await readFile(join(root, "index.server.ts"), "utf8");
   assert.equal(worker.match(/await gitProjectRepo\(/g)?.length, 3, "Dispatch's projects, the PR workflow's paths and its repositories");
+  // Every caller passes Paseo's projectKind: Settings' project rows carry none (2026-11-28, a git spawn per project).
+  assert.equal(worker.match(/await gitProjectRepo\(\{ kind: p\.projectKind,/g)?.length, 3, "each call names the project's kind");
 });

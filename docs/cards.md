@@ -21,7 +21,7 @@ with the evidence for the feature PRs.
 
 Eight types, data only: `text` (Markdown without raw HTML, ≤ 4,000 chars), `media` (≤ 12 items, `src` and optional
 `before`, layout `pairs`, `grid` or `single`; PNG, JPEG, GIF, WebP, MP4, WebM by their bytes), `table` (≤ 8 columns,
-≤ 50 rows; a cell is text, a number, or `{value?, state?, tone?}`; `recommend` marks an option column), `facts`
+≤ 50 rows; a cell is text, a number, or `{value?, state?, tone?}`; `recommend` names the recommended option: a column header or number marks that column, a row label marks that row, and anything else is dropped with a note, never refused), `facts`
 (≤ 12 `[label, value, tone?]`), `list` (≤ 30 items with `state`, `detail`, `tag`, `refs`, `at`; `ranked`), `chart`
 (`bars` with one or two series, or `line` with one; ≤ 60 points), `files` (≤ 20 rows, a workspace path or an
 http(s) URL; an interactive page goes here) and `code` (≤ 60 lines, `ref`, `diff`, `mark`). A card is a title

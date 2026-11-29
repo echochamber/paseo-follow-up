@@ -12,7 +12,7 @@ import { DisplayMenu, FilterField, FilterLine, LayoutNotice, useListFilter } fro
 import { useArranged, useHomeModel, type HomeSources } from "./home-data";
 import { useRowMenu } from "./row-actions";
 import { RenameHost } from "./rename";
-import type { Workstream } from "../shared/home";
+import { resortHome, type Workstream } from "../shared/home";
 import { listOverseerRow, overseerRowTarget } from "../shared/overseer";
 
 /**
@@ -56,8 +56,11 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
   return function NeedsYouSidebar(view: SidebarViewProps) {
     const refs = sdk as unknown as RefSdk;
     useSidebarViewMounted();
-    const full = useHomeModel(sources);
-    // "Filter workspaces" narrows this list in place with Home search's matcher; the sort is Home's own setting.
+    // The sidebar keeps its own order (`sidebar_sort`): the shared model re-sorted, never rebuilt (resortHome).
+    const sidebarSort = useSyncExternalStore(sources.extras.subscribe, sources.extras.sidebarSort, sources.extras.sidebarSort);
+    const home = useHomeModel(sources);
+    const full = useMemo(() => resortHome(home, sidebarSort), [home, sidebarSort]);
+    // "Filter workspaces" narrows this list in place with Home search's matcher.
     const filter = useListFilter(full, sources);
     const model = filter.model;
     // Display's Pinned (Paseo's own pins), grouping and filters, the same arrangement as Home (shared/home-arrange.ts).
@@ -110,7 +113,7 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
         // sort menu above the list on web, where every View is its own stacking context.
         top={<View style={{ zIndex: 10, paddingHorizontal: touch ? 12 : 8, paddingVertical: touch ? 8 : 6, borderBottomWidth: 1, borderBottomColor: c.border }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: touch ? 8 : 4 }}><FilterField theme={view.theme} filter={filter} dense={touch} />
-          <DisplayMenu theme={view.theme} mode={full.sort} onSort={sources.extras.setSort} view={display} onView={sources.extras.setView} projects={arranged.projects} labels={arranged.labels} rankedAt={full.rankedAt} touch={touch} rank={rank} onRerank={sources.extras.rankNow} /></View>
+          <DisplayMenu theme={view.theme} mode={full.sort} onSort={sources.extras.setSidebarSort} view={display} onView={sources.extras.setView} projects={arranged.projects} labels={arranged.labels} rankedAt={full.rankedAt} touch={touch} rank={rank} onRerank={sources.extras.rankNow} /></View>
           <FilterLine theme={view.theme} view={display} onView={sources.extras.setView} touch={touch} />
           <LayoutNotice theme={view.theme} query={filter.layoutHint} dense={touch} />
         </View>}

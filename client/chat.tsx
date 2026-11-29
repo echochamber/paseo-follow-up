@@ -3,7 +3,7 @@ import { Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
 import type { PluginClientContext, PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
-import { answerCardSchema, answerCardWhose, batchCardSchema, createMomentLedger, followTimelineItem, parseBatchPrompt, toolRowSchema, type AnswerCard, type BatchCard, type ToolRow } from "../shared/chat";
+import { FOLLOW_TOOL_ICON, answerCardSchema, answerCardWhose, batchCardSchema, createMomentLedger, followTimelineItem, parseBatchPrompt, toolRowSchema, type AnswerCard, type BatchCard, type ToolRow } from "../shared/chat";
 import { parseAnswerMessage, parseAnswersMessage } from "../shared/questions";
 import { envelopeParts } from "../shared/queue";
 import { CREATED_KIND, CREATED_VERSION, createdCard } from "../shared/created";
@@ -17,7 +17,7 @@ const mono = () => (Platform.OS === "ios" ? "Menlo" : "monospace");
 const TOOL_KIND = "tool-row";
 const BATCH_KIND = "batch-card";
 const ANSWER_KIND = "answer-card";
-const TOOL_ICON: Partial<Record<ToolRow["tool"], string>> = { ask_question: "MessageCircleQuestion" };
+const TOOL_ICON = FOLLOW_TOOL_ICON;
 
 /** Expandable full text below a row, scrolling on its own so long output never moves the chat. */
 function Expanded({ text, color, border }: { text: string; color: string; border: string }) {
