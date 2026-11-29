@@ -51,10 +51,14 @@ export const displayPreferences = defineSettings({
     // Trust bypass agents: a plain tool permission from an agent whose current mode is bypassPermissions (Claude) or
     // full-access (Codex) is approved automatically. Off restores the prompt.
     enable_trust_bypass: z.boolean().default(true),
-    // 2.1: Home's and the sidebar view's order, one setting for both, on the host so it follows the developer across
+    // 2.1: Home's order (the sidebar view's too until 2.6, which gave it sidebar_sort), on the host so it follows the developer across
     // devices and set_display covers it. Absent until first chosen: the first client to load writes the order it kept
     // per device before (client/home-view.ts), then everyone reads it from here.
     home_sort: z.enum(SORT_MODES).optional(),
+    // 2.6: the sidebar view's own order, so the sidebar can read Recent while Home reads Priority. Absent until the
+    // first client reads it: that read copies home_sort into it once (`homeSortSync`), so nothing changes until the
+    // developer changes one. Each surface's sort control writes only its own key.
+    sidebar_sort: z.enum(SORT_MODES).optional(),
     // 2.6: one-time notices closed with Got it, once per host (Home's notice slot, shared/outside-run.ts runNotice):
     // notice key → when. set_display merges it, so an agent's Got it keeps the others.
     notices_seen: z.record(z.string().min(1).max(60), z.string().max(40)).optional(),
@@ -104,46 +108,75 @@ export type DisplayClient = { rpc: (contract: never, input: never) => Promise<un
  * of a Display field goes through here (Home's order, Home's pane width), so one never drops another's field.
  * True when it saved.
  */
-export async function writeDisplay(client: DisplayClient, patch: Record<string, unknown>): Promise<boolean> {
+export async function writeDisplay(client: DisplayClient, patch: Record<string, unknown> | ((values: Record<string, unknown>) => Record<string, unknown>)): Promise<boolean> {
   const call = (contract: unknown, input: unknown) => client.rpc(contract as never, input as never);
   for (let attempt = 0; attempt < 2; attempt++) {
     const doc = await call(displayRpc.read, {}) as { status: string; revision: string; values: unknown };
     if (doc.status !== "ready") return false;
-    const out = await call(displayRpc.write, { revision: doc.revision, values: { ...(doc.values as Record<string, unknown>), ...patch } }) as { status: string };
+    const values = (doc.values ?? {}) as Record<string, unknown>;
+    const out = await call(displayRpc.write, { revision: doc.revision, values: { ...values, ...(typeof patch === "function" ? patch(values) : patch) } }) as { status: string };
     if (out.status !== "conflict") return out.status === "saved";
   }
   return false;
 }
+/** Each surface's saved order: Home's `home_sort`, the sidebar view's `sidebar_sort` (until set, Home's). */
+export function surfaceSorts(values: { home_sort?: unknown; sidebar_sort?: unknown }): { home: SortMode | null; sidebar: SortMode | null } {
+  const home = isSortMode(values.home_sort) ? values.home_sort : null;
+  return { home, sidebar: isSortMode(values.sidebar_sort) ? values.sidebar_sort : home };
+}
+
 /**
- * Home's order against the Display setting `home_sort`. `read` takes the host's order (true when it changed this
- * device's); with none stored yet, this device's old per-device choice becomes everyone's, once. `write` saves an
- * order, re-reading once when another write got there first.
+ * The patch that saves one surface's order and leaves the other's where the developer sees it: the other key is
+ * written too when it isn't stored yet (with what that surface shows now), so a change on Home never moves a sidebar
+ * still reading Home's order, and the other way round.
  */
-export function homeSortSync(client: DisplayClient, current: () => SortMode, adopt: (sort: SortMode) => void, view?: { current: () => HomeView; adopt: (v: HomeView) => void }) {
+export function sortPatch(surface: "home" | "sidebar", next: SortMode, shown: { home: SortMode; sidebar: SortMode }) {
+  return (values: Record<string, unknown>): Record<string, unknown> => surface === "home"
+    ? { home_sort: next, ...(isSortMode(values.sidebar_sort) ? {} : { sidebar_sort: shown.sidebar }) }
+    : { sidebar_sort: next, ...(isSortMode(values.home_sort) ? {} : { home_sort: shown.home }) };
+}
+
+type SortSlot = { current: () => SortMode; adopt: (sort: SortMode) => void };
+/**
+ * Home's and the sidebar view's orders against the Display settings `home_sort` and `sidebar_sort`. `read` takes the
+ * host's orders (true when it changed this device's); with no `home_sort` stored yet, this device's old per-device
+ * choice becomes everyone's, once; with `home_sort` and no `sidebar_sort`, the sidebar's is seeded from Home's, once
+ * (2.6: nothing changes until the developer changes one). `write` saves Home's order, `writeSidebar` the sidebar's,
+ * each re-reading once when another write got there first.
+ */
+export function homeSortSync(client: DisplayClient, current: () => SortMode, adopt: (sort: SortMode) => void, view?: { current: () => HomeView; adopt: (v: HomeView) => void }, sidebar?: SortSlot) {
   const call = (contract: unknown, input: unknown) => client.rpc(contract as never, input as never);
-  const write = async (next: SortMode) => { await writeDisplay(client, { home_sort: next }); };
-  /** Applies a Display document (read, or pushed by follow.display-feed): true when this device's order or view changed. */
+  const shown = () => ({ home: current(), sidebar: sidebar?.current() ?? current() });
+  const write = async (next: SortMode) => { await writeDisplay(client, sortPatch("home", next, shown())); };
+  const writeSidebar = async (next: SortMode) => { await writeDisplay(client, sortPatch("sidebar", next, shown())); };
+  /** Applies a Display document (read, or pushed by follow.display-feed): true when this device's orders or view changed. */
   const apply = async (doc: { status: string; values?: unknown }): Promise<boolean> => {
     if (doc.status !== "ready") return false;
-    const values = doc.values as { home_sort?: unknown; home_view?: unknown };
-    let stored = values.home_sort;
+    const values = doc.values as { home_sort?: unknown; sidebar_sort?: unknown; home_view?: unknown };
+    let stored = values.home_sort, storedSidebar = values.sidebar_sort;
     let storedView = values.home_view === undefined ? undefined : parseHomeView(values.home_view);
     // "By project" was a sort until 2.5; it is Grouping › Project now, with Priority inside each project.
     const legacy = legacyProjectSort(values);
-    if (legacy) { stored = legacy.home_sort; storedView = legacy.home_view; await writeDisplay(client, legacy); }
+    if (legacy) { stored = legacy.home_sort; storedSidebar = legacy.sidebar_sort ?? storedSidebar; storedView = legacy.home_view; await writeDisplay(client, legacy); }
     let changed = false;
     if (view && storedView && JSON.stringify(storedView) !== JSON.stringify(view.current())) { view.adopt(storedView); changed = true; }
-    if (!isSortMode(stored)) { if (current() !== DEFAULT_SORT) await write(current()); return changed; }
+    if (!isSortMode(stored)) {
+      if (current() !== DEFAULT_SORT) await writeDisplay(client, { home_sort: current(), sidebar_sort: current() });
+      return changed;
+    }
+    // 2.6's one-time seed: the sidebar keeps reading what it read before, now as its own setting.
+    if (!isSortMode(storedSidebar)) { storedSidebar = stored; await writeDisplay(client, values => isSortMode(values.sidebar_sort) ? {} : { sidebar_sort: isSortMode(values.home_sort) ? values.home_sort : stored }); }
     changed = changed || stored !== current();
     adopt(stored);
+    if (sidebar && isSortMode(storedSidebar)) { changed = changed || storedSidebar !== sidebar.current(); sidebar.adopt(storedSidebar); }
     return changed;
   };
   const read = async (): Promise<boolean> => apply(await call(displayRpc.read, {}) as { status: string; values: unknown });
-  return { read, write, apply };
+  return { read, write, writeSidebar, apply };
 }
 
 /** A saved `home_sort: "project"` (before 2.5) as the patch that replaces it: Grouping › Project, Priority inside. */
-export function legacyProjectSort(values: { home_sort?: unknown; home_view?: unknown }): { home_sort: SortMode; home_view: HomeView } | null {
+export function legacyProjectSort(values: { home_sort?: unknown; sidebar_sort?: unknown; home_view?: unknown }): { home_sort: SortMode; sidebar_sort?: SortMode; home_view: HomeView } | null {
   if (values.home_sort !== "project") return null;
-  return { home_sort: DEFAULT_SORT, home_view: { ...parseHomeView(values.home_view), grouping: "project" } };
+  return { home_sort: DEFAULT_SORT, ...(values.sidebar_sort === "project" ? { sidebar_sort: DEFAULT_SORT } : {}), home_view: { ...parseHomeView(values.home_view), grouping: "project" } };
 }
