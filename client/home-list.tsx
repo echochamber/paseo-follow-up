@@ -478,8 +478,9 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       {/* the-line-wins-the-width: the line starts at its own width up to LINE_KEEPS (never flex: 1's 0), so in a narrow
           column the rail (flexShrink 1000) gives up its chips before the line is cut to a word. With room it grows, but
           never past its own text: the rest goes to the rail (flexGrow 1), so a chip never drops beside blank line. Its
-          reserve leaves room for the rail's first chip (the-rail-keeps-its-first-chip), so a failing check stays read. */}
-      <Text numberOfLines={1} style={{ flexGrow: 1, flexShrink: 1, flexBasis: lineBasis(lineText(s, hit), railKeeps(rail)), maxWidth: lineWidth(lineText(s, hit)), minWidth: 0, color: c.foregroundMuted, fontSize: 12, marginLeft: !via && s.word && s.group === "needs" ? -10 : 0 }}>
+          reserve leaves room for the rail's first chip (the-rail-keeps-its-first-chip), so a failing check stays read;
+          spare room goes to the line first (flexGrow 1000), so a line is never cut beside an empty rail. */}
+      <Text numberOfLines={1} style={{ flexGrow: 1000, flexShrink: 1, flexBasis: lineBasis(lineText(s, hit), railKeeps(rail)), maxWidth: lineWidth(lineText(s, hit)), minWidth: 0, color: c.foregroundMuted, fontSize: 12, marginLeft: !via && s.word && s.group === "needs" ? -10 : 0 }}>
         {via ?? <>{s.word && s.group === "needs" && s.line ? "\u00a0· " : ""}{line}</>}
       </Text>
       <ChipRail s={rail} c={c} dim={older} />

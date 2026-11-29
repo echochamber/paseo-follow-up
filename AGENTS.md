@@ -2212,7 +2212,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    chip rail yields before the line is cut to a word; with room the line grows only to its own text (`lineWidth`) and the
    rail takes the rest, so no chip drops beside blank line. Invariant 34 still holds. The line's reserve leaves room for the rail's first, most telling
    chip (`railKeeps`, up to `RAIL_KEEPS`; `the-rail-keeps-its-first-chip`), so a long line never cuts a failing
-   check: a question row whose line is the whole question read "#142+1" with its "✗ 1" cut at 1280. 2026-11-29 polish audit (P2-2): rows
+   check: a question row whose line is the whole question read "#142+1" with its "✗ 1" cut at 1280. Spare room goes to the line
+   first (it grows a thousand times faster than the rail, up to `lineWidth`), so a line is never cut beside an empty rail. 2026-11-29 polish audit (P2-2): rows
    read "Permission · Acce… [Needs approval] [Merge ready]" and "Merged … [Approved]". Guarded by
    `tests/home-rows-say-once.test.ts` and `tests/row-chips.test.ts`.
 177. **The blocking bar is per row** (`the-blocking-bar-is-per-row`). The amber edge marks exactly the rows `blocksOn`
