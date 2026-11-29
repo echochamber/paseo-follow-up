@@ -133,6 +133,12 @@ test("RichText markdown: numberOfLines bounds the whole reply", async () => {
   const many = Array.from({ length: 30 }, (_, i) => `- item ${i}`).join("\n");
   const { text } = await render(many, { numberOfLines: 8 });
   assert.ok(text.includes("item 7") && !text.includes("item 8"), "eight lines of a list, no more");
+  assert.ok(text.endsWith("…"), "a cut between blocks ends in …");
+  const wrapping = Array.from({ length: 3 }, (_, i) => `- item ${i} ${"word ".repeat(20)}`).join("\n");
+  const two = (await render(wrapping, { numberOfLines: 3 })).text;
+  assert.ok(two.includes("item 1") && !two.includes("item 2"), "wrapping items spend their lines: two 2-line items fill a budget of 3");
+  const whole = (await render("Done:\n\n- one\n- two", { numberOfLines: 8 })).text;
+  assert.ok(!whole.includes("…"), "a reply that fits has no …");
   const code = "```\n" + Array.from({ length: 20 }, (_, i) => `line ${i}`).join("\n") + "\n```";
   const shown = (await render(code, { numberOfLines: 5 })).text;
   assert.ok(shown.includes("line 4") && !shown.includes("line 5") && shown.includes("…"), "a cut code block says so");

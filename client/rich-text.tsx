@@ -80,11 +80,13 @@ export function RichText({ children, style, linkColor, numberOfLines, selectable
 
 // ---------- Markdown ----------
 
-const monoFamily = Platform.OS === "ios" ? "Menlo" : Platform.OS === "android" ? "monospace" : "ui-monospace, SFMono-Regular, Menlo, monospace";
+/** The code font for inline code and code blocks in agent text. */
+export const monoFamily = Platform.OS === "ios" ? "Menlo" : Platform.OS === "android" ? "monospace" : "ui-monospace, SFMono-Regular, Menlo, monospace";
+
 // Web: a code block keeps its line breaks and indentation, and a long line wraps inside the step instead of pushing it wider.
 const preWrap: TextStyle = Platform.OS === "web" ? { whiteSpace: "pre-wrap", overflowWrap: "anywhere", wordBreak: "break-word" } as unknown as TextStyle : {};
 /** Roughly how many lines a paragraph takes, to spend `numberOfLines` across blocks (a guess; the last block clamps exactly). */
-const CHARS_PER_LINE = 70;
+const CHARS_PER_LINE = 60; // shared/turn-clamp.ts overflows() counts the same, so Show more and the cut agree
 
 type MdProps = { style?: StyleProp<TextStyle>; linkColor?: string; selectable?: boolean; colors: Colors; prs: ReadonlyMap<number, NumberedPr> | undefined; open: (url: string) => void };
 
@@ -110,46 +112,68 @@ function MarkdownText({ source, numberOfLines, ...p }: { source: string; numberO
   if (blocks.length === 1 && blocks[0]!.kind === "paragraph") {
     return <Text style={[p.style, wrap]} numberOfLines={numberOfLines} selectable={p.selectable}><Spans spans={blocks[0]!.spans} {...p} /></Text>;
   }
-  return <View style={{ gap: 6, minWidth: 0, alignSelf: "stretch" }}>{renderBlocks(blocks, numberOfLines ?? Infinity, p)}</View>;
+  return <View style={{ gap: 6, minWidth: 0, alignSelf: "stretch" }}>{renderBlocks(blocks, numberOfLines ?? Infinity, p).nodes}</View>;
 }
 
-/** Blocks until `budget` lines are spent; a block that would pass it is cut to what's left. */
-function renderBlocks(blocks: MdBlock[], budget: number, p: MdProps, muted = false): ReactNode[] {
+const lines = (t: string) => t.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / CHARS_PER_LINE)), 0);
+const spanText = (spans: MdSpan[]) => spans.map(s => s.text).join("");
+
+/**
+ * Blocks until `budget` lines are spent (estimated, CHARS_PER_LINE); a block that would pass it is cut to what's left
+ * and ends in "…", so a reply cut between blocks says so. Returns the lines used, for a quote inside a quote.
+ */
+function renderBlocks(blocks: MdBlock[], budget: number, p: MdProps, muted = false): { nodes: ReactNode[]; used: number; cut: boolean } {
   const c = p.colors;
   const base: StyleProp<TextStyle> = [p.style, wrap, muted ? { color: c.foregroundMuted } : null];
   const out: ReactNode[] = [];
+  const bounded = Number.isFinite(budget);
   let left = budget;
-  for (let i = 0; i < blocks.length && left > 0; i++) {
+  let cut = false;
+  for (let i = 0; i < blocks.length; i++) {
+    if (left <= 0) { cut = true; break; }
     const b = blocks[i]!;
-    const lines = (t: string) => Math.max(1, t.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / CHARS_PER_LINE)), 0));
     switch (b.kind) {
       case "paragraph": case "heading": {
-        const n = Math.min(left, lines(b.spans.map(s => s.text).join("")));
-        out.push(<Text key={i} accessibilityRole={b.kind === "heading" ? "header" : undefined} style={[base, b.kind === "heading" ? { fontWeight: "600" } : null]} numberOfLines={Number.isFinite(left) ? left : undefined} selectable={p.selectable}><Spans spans={b.spans} {...p} /></Text>);
+        const n = lines(spanText(b.spans));
+        out.push(<Text key={i} accessibilityRole={b.kind === "heading" ? "header" : undefined} style={[base, b.kind === "heading" ? { fontWeight: "600" } : null]} numberOfLines={bounded ? left : undefined} selectable={p.selectable}><Spans spans={b.spans} {...p} /></Text>);
+        if (n > left) cut = true;
         left -= n; break;
       }
       case "list": {
-        const items = b.items.slice(0, Number.isFinite(left) ? left : undefined);
-        out.push(<View key={i} style={{ gap: 2, minWidth: 0 }}>{items.map((it, j) => <View key={j} style={{ flexDirection: "row", gap: 6, paddingLeft: it.depth * 14, minWidth: 0 }}>
-          <Text style={[base, { flexShrink: 0, minWidth: b.ordered ? 18 : 10, color: c.foregroundMuted }]}>{it.marker}</Text>
-          <Text style={[base, { flex: 1, minWidth: 0 }]} numberOfLines={Number.isFinite(left) ? Math.max(1, left - j) : undefined} selectable={p.selectable}><Spans spans={it.spans} {...p} /></Text>
-        </View>)}</View>);
-        left -= items.reduce((n, it) => n + lines(it.spans.map(s => s.text).join("")), 0); break;
+        const rows: ReactNode[] = [];
+        for (let j = 0; j < b.items.length; j++) {
+          if (left <= 0) { cut = true; break; }
+          const it = b.items[j]!;
+          const n = lines(spanText(it.spans));
+          rows.push(<View key={j} style={{ flexDirection: "row", gap: 6, paddingLeft: it.depth * 14, minWidth: 0 }}>
+            <Text style={[base, { flexShrink: 0, minWidth: b.ordered ? 18 : 10, color: c.foregroundMuted }]}>{it.marker}</Text>
+            <Text style={[base, { flex: 1, minWidth: 0 }]} numberOfLines={bounded ? left : undefined} selectable={p.selectable}><Spans spans={it.spans} {...p} /></Text>
+          </View>);
+          if (n > left) cut = true;
+          left -= n;
+        }
+        out.push(<View key={i} accessibilityRole="list" style={{ gap: 2, minWidth: 0 }}>{rows}</View>);
+        break;
       }
       case "code": {
         const all = b.text.split("\n");
-        const shown = Number.isFinite(left) ? all.slice(0, Math.max(1, left)) : all;
+        const shown = bounded ? all.slice(0, Math.max(1, left)) : all;
         out.push(<View key={i} style={{ minWidth: 0, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: withAlpha(c.foregroundMuted, 0.1), borderWidth: 1, borderColor: withAlpha(c.border, 0.8) }}>
           <Text selectable style={[{ color: c.foreground, fontFamily: monoFamily, fontSize: 12, lineHeight: 17 }, preWrap]}>{shown.join("\n") + (shown.length < all.length ? "\n…" : "")}</Text>
         </View>);
-        left -= shown.length; break;
+        if (shown.length < all.length) return { nodes: out, used: budget, cut: false }; // the block already says "…"
+        left -= lines(b.text); break;
       }
       case "quote": {
-        out.push(<View key={i} style={{ minWidth: 0, borderLeftWidth: 2, borderLeftColor: withAlpha(c.foregroundMuted, 0.4), paddingLeft: 8, gap: 4 }}>{renderBlocks(b.blocks, left, p, true)}</View>);
-        left -= b.blocks.length; break;
+        const inner = renderBlocks(b.blocks, left, p, true);
+        out.push(<View key={i} style={{ minWidth: 0, borderLeftWidth: 2, borderLeftColor: withAlpha(c.foregroundMuted, 0.4), paddingLeft: 8, gap: 4 }}>{inner.nodes}</View>);
+        if (inner.cut) return { nodes: out, used: budget, cut: false };
+        left -= inner.used; break;
       }
-      case "rule": out.push(<View key={i} style={{ height: 1, backgroundColor: withAlpha(c.border, 0.8), marginVertical: 2 }} />); break;
+      case "rule": out.push(<View key={i} style={{ height: 1, backgroundColor: withAlpha(c.border, 0.8), marginVertical: 2 }} />); left -= 1; break;
     }
   }
-  return out;
+  // Cut between blocks (or a block cut short): one muted "…" so the reply doesn't look complete.
+  if (cut && !muted) out.push(<Text key="more" accessibilityLabel="More below" style={[base, { color: c.foregroundMuted }]}>…</Text>);
+  return { nodes: out, used: budget - Math.max(0, left), cut };
 }

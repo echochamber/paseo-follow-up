@@ -5030,7 +5030,8 @@ async function stepsMarkdownShots({ shoot }) {
     if (await more.count()) await more.click();
     const code = page.getByText("caps the gap between retries", { exact: false }).filter({ visible: true }).first();
     await code.waitFor({ timeout: 60_000 }); await code.scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
-    if (await page.getByText("`main`", { exact: false }).filter({ visible: true }).count()) throw new Error(`${name}: a backtick is still on screen`);
+    // Only Follow-up's view: Paseo's own chat shows the developer's prompt as typed.
+    if (await page.locator('[data-testid^="follow-up-view-"]').getByText("`main`", { exact: false }).filter({ visible: true }).count()) throw new Error(`${name}: a backtick is still in the Chat section`);
     const over = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     if (over) throw new Error(`${name} scrolls sideways`);
   };
