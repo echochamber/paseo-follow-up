@@ -1,3 +1,4 @@
-- Dispatch on a phone asks which project right above the actions, with the choices.
-- Dispatch's disabled actions look disabled; rows' "which project?" is muted.
-- An issue's suggested project no longer changes minutes after Paseo starts.
+- Dispatch on a phone asks for the project above the actions.
+- Disabled actions look disabled; "which project?" is muted.
+- A suggested project no longer flips after Paseo starts.
+- A project that isn't a Git repo starts in its folder.
