@@ -3,6 +3,7 @@ import { DEVELOPER, actorBy, type Actor } from "../shared/actor";
 import { randomUUID } from "node:crypto";
 import { blockedOnDeveloper, type Workspace } from "../shared/model";
 import { followUpObligations } from "../shared/follow-up";
+import { resolveTask } from "../shared/task-dup";
 import { DISMISS_REASON, OTHER, TASK_DONE, currentQuestion, findTaskCover, taskCardsFor, taskNeed, OTHER_LABEL, QUESTION_MODE_RULES, choiceError, findDismissedMatch, findOpenMatch, isDismissed, isOpen, isOther, nextQuestionId, validChoice, type Question, type QuestionMode } from "../shared/questions";
 
 /** "other" and its label both mean Something else, so an agent recording "Something else" lands on the same answer. */
@@ -49,7 +50,7 @@ export function askQuestion(w: Workspace, agentId: string, input: AskInput, mode
   const recommend = input.recommend?.trim() || null;
   if (options.length && !recommend) throw new Error("Recommend one option with recommend=<letter>.");
   if (options.length && recommend && !letters.includes(recommend)) throw new Error(`recommend must be one of ${letters.join(", ")}.`);
-  if (input.task && !w.obligations.some(o => o.id === input.task)) throw new Error("No task with that id in this workspace. Read workspace_status for task ids.");
+  const taskId = input.task ? resolveTask(w, input.task).id : null;
   for (const link of input.links ?? []) if ([link.url, link.path, link.card].filter(Boolean).length !== 1) throw new Error("Each link needs a url or a path or a card (a show_card id), just one.");
   const shape = { title: input.title.trim(), question: input.question.trim(), options };
   let replace: Question | null = null;
@@ -74,7 +75,7 @@ export function askQuestion(w: Workspace, agentId: string, input: AskInput, mode
   const question: Question = {
     id: nextQuestionId(w.questions), title: input.title.trim(), question: input.question.trim(), options, recommend,
     big: input.big?.trim() || null, background: input.background?.trim() || null, links: input.links ?? [],
-    prKey: input.pr ? resolvePr(w, input.pr) : null, taskId: input.task ?? null, taskRevision: null,
+    prKey: input.pr ? resolvePr(w, input.pr) : null, taskId, taskRevision: null,
     askedBy: agentId, askedAt: new Date(now).toISOString(), mode, answer: null, closed: null, via: opts.via ?? "ask",
   };
   w.questions.push(question);
