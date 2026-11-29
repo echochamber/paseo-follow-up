@@ -169,6 +169,7 @@ test("D-P2-1: on a phone, an unknown project is asked in the dock on the list sc
     await press(byLabel(r, "Start in acme/web")[0]);
     await act(async () => { await new Promise(res => setTimeout(res, 200)); });
     assert.equal(asked.at(-1)?.projectId, "web", "the dock's chip picks the project for the preview");
+    assert.ok(byLabel(r, /^ACME-142 Retry failed charges, .*→ acme\/web$/).length, "the selected row says the picked project at once");
     r.unmount();
   } finally { rpc.reply = before; }
 });

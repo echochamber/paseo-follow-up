@@ -34,8 +34,9 @@ export const focusRing = (c: Colors, focused: boolean | undefined) => focused &&
 
 /**
  * One bar button. Filled when primary. Disabled (D-P2-2), nothing about it reads as live: a primary takes the one
- * disabled-primary token (`disabledPrimary`, theme.ts: a faint accent tint, muted label, no border), an outlined one
- * goes flat (no fill, a lighter border, a muted regular-weight label), and neither shows its key hint, since the key
+ * disabled-primary token (`disabledPrimary`, theme.ts: a faint accent tint and a muted label) inside the same light
+ * hairline the outlined ones get, so a dark theme's tint never reads as a live green button; an outlined one goes flat
+ * (no fill, the light hairline); every disabled label drops to regular weight, and neither shows its key hint, since the key
  * does nothing then. `trailing` draws its icon after the label (More ▾).
  */
 /** `small`: a desktop row's own action (32px, DESIGN's desktop control), not a dialog's bar. Phones stay 44. */
@@ -49,12 +50,12 @@ export function BarBtn({ b, primary, c, compact, disabled, onPress, grow, traili
       // A grown button takes the free width but never less than its name: the row wraps instead (an action's name is never cut).
       ...(grow ? { flexGrow: 1 } : {}),
       ...(filled ? { backgroundColor: s.pressed ? withAlpha(c.accent, 0.85) : s.hovered ? withAlpha(c.accent, 0.92) : c.accent }
-        : off ? { backgroundColor: off.fill }
+        : off ? { backgroundColor: off.fill, borderWidth: 1, borderColor: withAlpha(c.border, 0.6) }
         : disabled ? { borderWidth: 1, borderColor: withAlpha(c.border, 0.6), backgroundColor: "transparent" }
         : { borderWidth: 1, borderColor: c.border, backgroundColor: s.pressed ? c.surface2 : s.hovered ? c.surface1 : c.surface0 }),
       ...focusRing(c, s.focused) })}>
     {!trailing && icon}
-    <Text numberOfLines={1} style={{ color: fg, fontSize: compact ? 15 : small ? 12 : 13, fontWeight: disabled && !off ? "500" : "600", flexShrink: 0 }}>{b.name}</Text>
+    <Text numberOfLines={1} style={{ color: fg, fontSize: compact ? 15 : small ? 12 : 13, fontWeight: disabled ? "500" : "600", flexShrink: 0 }}>{b.name}</Text>
     {trailing && icon}
     {b.key && !disabled && !compact && Platform.OS === "web" && <Text style={{ color: fg, opacity: 0.75, fontSize: 12 }}>{b.key === "⌥↵" && !isMac() ? "Alt ↵" : b.key}</Text>}
   </Pressable>;

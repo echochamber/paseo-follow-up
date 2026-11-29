@@ -138,7 +138,8 @@ function SourceCard({ plan, c, compact, images = 0 }: { plan: DispatchPlan; c: C
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
       <Icon name={kindIcon(s.kind)} size={14} color={c.foregroundMuted} />
       <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{sourceLine(s)}{images ? ` · ${imagesWord(images)}` : ""}</Text>
-      {s.state && <View style={{ paddingHorizontal: 6, borderRadius: 4, backgroundColor: tint(c.statusWarning, c) }}><Text style={{ color: c.foreground, fontSize: 12 }}>{s.state}</Text></View>}
+      {/* Linear's state is a fact, not an ask: neutral like the team tag (amber is the project card's alone). */}
+      {s.state && <View style={{ paddingHorizontal: 6, borderRadius: 4, backgroundColor: c.surface2 }}><Text style={{ color: c.foreground, fontSize: 12 }}>{s.state}</Text></View>}
       {s.team && <View style={{ paddingHorizontal: 6, borderRadius: 4, backgroundColor: c.surface2 }}><Text style={{ color: c.foregroundMuted, fontSize: 12 }}>Team {s.team}</Text></View>}
     </View>
     <Text accessibilityRole="header" numberOfLines={3} style={{ color: c.foreground, fontSize: compact ? 16 : 15, lineHeight: compact ? 22 : 21, fontWeight: "600" }}>{s.kind === "text" ? s.body || s.title : s.title}</Text>
@@ -283,7 +284,8 @@ function RecordPane({ record, c, compact, now }: { record: DispatchRecord; c: Co
 
 // ---------- the list ----------
 
-function ListRow({ row, selected, c, compact, onPress, chevron }: { row: NewRow; selected: boolean; c: Colors; compact: boolean; onPress: () => void; chevron: boolean }) {
+/** `picked`: the project picked for the selected row in this dialog ("→ web"), which its route line shows at once. */
+function ListRow({ row, selected, c, compact, onPress, chevron, picked }: { row: NewRow; selected: boolean; c: Colors; compact: boolean; onPress: () => void; chevron: boolean; picked?: string | null }) {
   const base = (s: Hover): ViewStyle => ({ flexDirection: "row", alignItems: "flex-start", gap: 10, paddingVertical: compact ? 12 : 9, paddingHorizontal: compact ? 16 : 12, borderLeftWidth: 2,
     borderLeftColor: selected ? c.foreground : "transparent", backgroundColor: selected ? c.surface2 : s.hovered ? c.surface1 : "transparent", borderRadius: compact ? 0 : 6, minHeight: compact ? 56 : 0 });
   if (row.kind === "search") return <Pressable accessibilityRole="button" accessibilityLabel={`Search all of Linear for ${row.query}`} onPress={onPress} style={base}>
@@ -313,20 +315,21 @@ function ListRow({ row, selected, c, compact, onPress, chevron }: { row: NewRow;
     <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: compact ? 14 : 12, flex: 1 }}>{row.title}</Text>
   </Pressable>;
   // D-P3-3: "→ which project?" stays muted like any route; the amber ask is the preview's card, said once.
-  const routeColor = row.route.tone === "open" && !row.taken ? c.foreground : c.foregroundMuted;
+  const route = selected && picked && !row.taken ? { text: picked, tone: "plain" as const } : row.route;
+  const routeColor = route.tone === "open" && !row.taken ? c.foreground : c.foregroundMuted;
   // A taken issue (inside the open fold) is muted: it's somebody's work already, and ↵ opens its workspace.
   const ink = row.taken && !selected ? c.foregroundMuted : c.foreground;
   const meta = [row.state, row.age].filter(Boolean).join(" · ");
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`${row.key} ${row.title}, ${row.reason ? `${row.reason}, from Compass, ` : ""}${row.state ? `${row.state}, ` : ""}${row.taken ? `already in ${row.route.text}` : row.route.text}`} onPress={onPress} style={base}>
-    <View style={{ paddingTop: 2 }}><Icon name={row.icon} size={15} color={row.icon === "Contrast" && !row.taken ? c.statusWarning : c.foregroundMuted} /></View>
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`${row.key} ${row.title}, ${row.reason ? `${row.reason}, from Compass, ` : ""}${row.state ? `${row.state}, ` : ""}${row.taken ? `already in ${route.text}` : route.text}`} onPress={onPress} style={base}>
+    <View style={{ paddingTop: 2 }}><Icon name={row.icon} size={15} color={c.foregroundMuted} /></View>
     <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
       <Text numberOfLines={compact ? 2 : 1} style={{ color: ink, fontSize: compact ? 15 : 13 }}><Text style={{ color: c.foregroundMuted }}>{row.key}  </Text>{row.title}</Text>
       {/* A Compass suggestion says why it's on top, as Home's rows do (the reason line with its source). */}
       {!!row.reason && <PriorityLine reason={row.reason} source={{ kind: "compass", label: "Compass" }} c={c} size={12} lines={compact ? 2 : 1} />}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
         {!!meta && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{meta} · </Text>}
-        {row.route.tone === "open" && <Icon name="ExternalLink" size={12} color={routeColor} />}
-        <Text numberOfLines={1} style={{ color: routeColor, fontSize: 12, flexShrink: 1 }}>{row.route.text}</Text>
+        {route.tone === "open" && <Icon name="ExternalLink" size={12} color={routeColor} />}
+        <Text numberOfLines={1} style={{ color: routeColor, fontSize: 12, flexShrink: 1 }}>{route.text}</Text>
         {row.tag && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}> · {row.tag}</Text>}
       </View>
     </View>
@@ -368,7 +371,9 @@ function TaskField({ query, setQuery, img, c, compact }: { query: string; setQue
   </ImageField>;
 }
 
-function SourcesPane({ sources, rows, selected, query, setQuery, onRow, onRefresh, c, compact, error, searching, chevrons, empty, img, field = true }: {
+function SourcesPane({ sources, rows, selected, query, setQuery, onRow, onRefresh, c, compact, error, searching, chevrons, empty, img, field = true, picked }: {
+  /** The selected row's project picked in this dialog, as its route line ("→ web"). */
+  picked?: string | null;
   /** False on desktop, where the task field sits across the top of the dialog instead. */
   field?: boolean;
   /** The dialog's pasted images: a paste or drop on the task field adds them; their thumbnails show under it. */
@@ -399,7 +404,7 @@ function SourcesPane({ sources, rows, selected, query, setQuery, onRow, onRefres
         </View>}
         {!!empty && <Text style={{ color: c.foreground, fontSize: 13, paddingHorizontal: compact ? 16 : 12, paddingTop: 4, paddingBottom: 8 }}>{empty}</Text>}
         {rows.map((row, i) => <View key={row.id} style={compact && i ? { borderTopWidth: 1, borderTopColor: c.border, marginHorizontal: 16 } : undefined}>
-          <View style={compact && i ? { marginHorizontal: -16 } : undefined}><ListRow row={row} selected={row.id === selected} c={c} compact={compact} chevron={chevrons} onPress={() => onRow(row)} /></View>
+          <View style={compact && i ? { marginHorizontal: -16 } : undefined}><ListRow row={row} selected={row.id === selected} c={c} compact={compact} chevron={chevrons} picked={picked} onPress={() => onRow(row)} /></View>
         </View>)}
         {status === "ok" && !rows.length && !query && <Text style={{ color: c.foregroundMuted, fontSize: 12, paddingHorizontal: 16, paddingVertical: 8 }}>No issues in progress or todo. Describe the task, or paste a link.</Text>}
         {!!sources?.recent.length && !query && <View style={{ paddingHorizontal: compact ? 16 : 8, paddingTop: 14, gap: 4 }}>
@@ -509,6 +514,8 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
   // The preview on screen is the selected row's: another row's shows nothing until its own arrives, and the same row
   // keeps its last preview while the next one loads (typing never blanks it, preview-stays-while-typing).
   const planNow = steadyPlan(planFor, source, rowId);
+  // A project picked here shows on the selected row at once, not only in the preview (the list's routes are the server's).
+  const pickedRoute = overrides.projectId && planNow?.where.projectName ? `→ ${planNow.where.projectName}` : null;
   // Pasted images (every-agent-field-takes-images), one model for the task field and the note: they go with the new
   // agent's first message. Who takes them is the agent this dispatch starts (the Agent chip, else the action's).
   const imageProvider = overrides.agent?.provider ?? planNow?.agentPick.picked?.provider ?? null;
@@ -555,6 +562,8 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
   const failed = phase.kind === "record" && record?.state === "failed";
   const remedy = failed && record ? failureRemedy(record) : null;
   const busy = phase.kind !== "edit";
+  // Say it once: while the project is asked (the preview's card, or the phone's dock), the bar adds no "Pick a project first".
+  const asking = planNow?.where.how === "ambiguous";
 
   // Desktop keys: one capture listener while the dialog is open (web).
   const live = useRef({ rows, selected, bar, created, row, busy });
@@ -635,7 +644,7 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
         <Pressable accessibilityRole="button" accessibilityLabel={`Close ${NEW_NAME}`} onPress={onClose} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><Icon name="X" size={20} color={c.foreground} /></Pressable>
       </View>
       {onPreview ? <ScrollView ref={pane as never} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">{right}{errorLine}</ScrollView>
-        : <SourcesPane sources={shown} rows={rows} selected={selected} query={query} setQuery={setQuery} onRow={onRow} onRefresh={() => load(true)} c={c} compact error={listError} searching={searched && searched.query === query.trim() ? searched.query : null} chevrons empty={empty} img={img} />}
+        : <SourcesPane sources={shown} rows={rows} selected={selected} query={query} setQuery={setQuery} onRow={onRow} onRefresh={() => load(true)} c={c} compact error={listError} searching={searched && searched.query === query.trim() ? searched.query : null} chevrons empty={empty} img={img} picked={pickedRoute} />}
       {(recordBar || planNow || planError) && <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface1, padding: 16, paddingBottom: Platform.OS === "ios" ? 34 : 16, gap: 8 }}>
         {recordBar ?? <>
           {/* D-P2-1: "Pick a project first" never shows without a way to pick one. On the list screen the preview's
@@ -646,7 +655,7 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
             <Text numberOfLines={2} style={{ color: c.foregroundMuted, fontSize: 13, flex: 1 }}>{[targetLine(planNow), img.images.length ? imagesWord(img.images.length) : ""].filter(Boolean).join(" · ")}</Text>
           </View>}
           {!onPreview && errorLine}
-          {planNow ? <ActionRow bar={bar} c={c} compact reason={!askInDock} onAction={id => void start(id)} onOpen={openWorkspace} more={more} setMore={setMore} /> : null}
+          {planNow ? <ActionRow bar={bar} c={c} compact reason={!asking} onAction={id => void start(id)} onOpen={openWorkspace} more={more} setMore={setMore} /> : null}
         </>}
       </View>}
     </View>;
@@ -668,12 +677,12 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
     </View>
     <View style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
       <View style={{ width: 360, borderRightWidth: 1, borderRightColor: c.border, opacity: busy ? 0.55 : 1 }} pointerEvents={busy ? "none" : "auto"}>
-        <SourcesPane field={false} sources={shown} rows={rows} selected={selected} query={query} setQuery={setQuery} onRow={onRow} onRefresh={() => load(true)} c={c} compact={false} error={listError} searching={searched && searched.query === query.trim() ? searched.query : null} chevrons={false} empty={empty} img={img} />
+        <SourcesPane field={false} sources={shown} rows={rows} selected={selected} query={query} setQuery={setQuery} onRow={onRow} onRefresh={() => load(true)} c={c} compact={false} error={listError} searching={searched && searched.query === query.trim() ? searched.query : null} chevrons={false} empty={empty} img={img} picked={pickedRoute} />
       </View>
       <ScrollView ref={pane as never} style={{ flex: 1 }} contentContainerStyle={{ padding: 20, gap: 12 }} keyboardShouldPersistTaps="handled">{right}{errorLine}</ScrollView>
     </View>
     <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: c.border }}>
-      <View style={{ flex: 1 }}>{recordBar ?? (planNow ? <ActionRow bar={bar} c={c} compact={false} onAction={id => void start(id)} onOpen={openWorkspace} more={more} setMore={setMore} /> : null)}</View>
+      <View style={{ flex: 1 }}>{recordBar ?? (planNow ? <ActionRow bar={bar} c={c} compact={false} reason={!asking} onAction={id => void start(id)} onOpen={openWorkspace} more={more} setMore={setMore} /> : null)}</View>
       {!recordBar && Platform.OS === "web" && <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingBottom: 8 }}>
         <Kbd c={c} label="↑" /><Kbd c={c} label="↓" /><Text style={{ color: c.foregroundMuted, fontSize: 12, marginRight: 8 }}>move</Text>
         <Kbd c={c} label="esc" /><Text style={{ color: c.foregroundMuted, fontSize: 12 }}>close</Text>

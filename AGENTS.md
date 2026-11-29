@@ -1293,7 +1293,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    project?") and saves the answer as the team's rule; a rule naming a project that is gone asks again. The answer
    doesn't change behind the developer's back: learned counts a workspace from what its own record names, not once a
    background loop confirms it (`learnedTeams`). Rows say "→ which project?" muted; the amber ask is said once (the
-   preview's card, or the phone's dock on the list screen, which never says "Pick a project first" without the chips).
+   preview's card, or the phone's dock on the list screen), and the action bar doesn't repeat it; a project picked
+   there shows on the selected row at once.
    Guarded by `tests/dispatch-core.test.ts`, `tests/new-view.test.ts` and `tests/new-dialog.test.ts`.
 93. **A failed dispatch leaves nothing behind** (`a-failed-dispatch-leaves-nothing-behind`). A workspace Paseo refused
    is not retried; an agent that can't start archives the workspace just created, and the record says what was left (or
