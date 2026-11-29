@@ -317,6 +317,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.linear-queue": { tools: ["linear_queue"], note: "The brief's Since block, the queue screen and its raised Needs-you items. Only the developer's brief pane passes open (it marks the read \"since\" stands on), so linear_queue never moves it." },
   "follow.sweep-queue": { tools: ["sweep_queue"], note: "The queue screen's Sweep now." },
   // The peek (client/turn-view.tsx): read-only, draws what an agent's chat already shows.
+  "follow.agent-commands": { exempt: "The reply box's `/` list reads an agent's own slash commands; it changes nothing. An agent has its own commands in its session." },
   "follow.agent-turn": { exempt: "The peek draws an unloaded agent's last turn from its transcript on disk; it changes nothing. An agent reads another agent's activity with Paseo's own get_agent_activity, and what it is on with workspace_now." },
 };
 

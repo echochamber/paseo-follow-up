@@ -1,11 +1,12 @@
 import { FloatingSurface } from "./floating-surface";
+import { useKept } from "./kept";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Platform, View, type TextInput } from "react-native";
 import { AttachImageButton, ImageField, useImageAttachments, type ImageAttachments } from "./image-attach";
 import { OVERSEER_ASK_KEY } from "./unsent-images";
 import { Pressable, Text } from "./text";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
-import { homeCounts, type HomeGroupId, type HomeModel } from "../shared/home";
+import { HOME_GROUPS, homeCounts, type HomeCounts, type HomeGroupId, type HomeModel } from "../shared/home";
 import { layoutHint, filterHome, homeSearchDocs, indexDocs, defaultActive, omniboxResults, overseerProvider, workspaceProvider, type OmniboxItem, type OmniboxProvider } from "../shared/search";
 import { LayoutCapture, type LayoutKey } from "../shared/layout-swap";
 import { fullPlaceholder, type Placeholder } from "../shared/placeholder-fit";
@@ -19,7 +20,7 @@ import type { HomeSources } from "./home-data";
 import { useMinute } from "./home-data";
 import { Spinner } from "./motion";
 import { withAlpha, type Colors } from "./theme";
-import { text, type Theme } from "./kit";
+import { focusRing, text, type Theme } from "./kit";
 import { MenuItemContent, menuGlyph, menuItemRow } from "./menu-item";
 import { useSearchFocusField } from "./search-focus";
 import { useLinkedIndex } from "./linked";
@@ -62,7 +63,7 @@ export type Omnibox = {
  * The Overseer's "Ask the Overseer: <query>" row comes last while the Overseer is on; `extraProviders` go between.
  */
 export function useOmnibox(model: HomeModel, sources: HomeSources, extraProviders: readonly OmniboxProvider[] = []): Omnibox {
-  const [query, setQueryState] = useState("");
+  const [query, setQueryState] = useKept("home:search", "");
   const [physical, setPhysical] = useState<string | null>(null);
   // null: the default row. -1: none, so Enter does nothing.
   const [active, setActive] = useState<number | null>(null);
@@ -237,7 +238,7 @@ export function SearchField({ theme, omnibox, dense, onEnter, anywhereKey }: { t
 export type ListFilter = { setPhysical?: (q: string | null) => void; layoutHint?: string | null; query: string; setQuery: (q: string) => void; model: HomeModel; hits: ReturnType<typeof filterHome>["hits"]; inputRef: { current: TextInput | null } };
 export function useListFilter(model: HomeModel, sources: HomeSources): ListFilter {
   const [physical, setPhysical] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKept("sidebar:filter", "");
   const inputRef = useRef<TextInput | null>(null);
   const live = useSyncExternalStore(sources.live.subscribe, sources.live.version, sources.live.version);
   const paseo = useSyncExternalStore(sources.paseo.subscribe, sources.paseo.version, sources.paseo.version);
@@ -381,9 +382,11 @@ const STRIP: { id: HomeGroupId; label: string }[] = [
  * Counts for each group, always visible. A count filters the list to its group; the active one shows an × and
  * tapping it (or "All") goes back. Zero counts are muted, never hidden, so the line doesn't jump.
  */
-export function StatusStrip({ theme, model, filter, onFilter, touch, dense }: { theme: Theme; model: HomeModel; filter: HomeGroupId | null; onFilter: (g: HomeGroupId | null) => void; touch: boolean; dense: boolean }) {
+export function StatusStrip({ theme, model, counts: given, filter, onFilter, touch, dense }: { theme: Theme; model: HomeModel;
+  /** The counts as the list shows them (`arrangedCounts`); absent: the model's own. */ counts?: HomeCounts;
+  filter: HomeGroupId | null; onFilter: (g: HomeGroupId | null) => void; touch: boolean; dense: boolean }) {
   const c = theme.colors;
-  const counts = homeCounts(model);
+  const counts = given ?? homeCounts(model);
   const chip = (key: string, label: string, n: number | null, selected: boolean, onPress: () => void, tone?: string) => {
     const muted = n === 0;
     const color = selected ? c.foreground : muted ? withAlpha(c.foregroundMuted, 0.6) : tone ?? c.foreground;
@@ -417,6 +420,48 @@ export function StatusStrip({ theme, model, filter, onFilter, touch, dense }: { 
     style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, paddingHorizontal: 12, paddingVertical: 2 }}>{chips}</View>;
   return <View accessibilityRole="toolbar" accessibilityLabel="Status" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: dense ? 0 : 2, rowGap: 2, paddingHorizontal: dense ? 4 : 10 }}>
     {chips}
+  </View>;
+}
+
+/** The badges' words: the strip's, plus Older (the sidebar lists every group it draws). */
+const BADGE_LABEL: Record<HomeGroupId, string> = { needs: "Needs you", older: "Older", sending: "Sending", running: "Working", waiting: "Waiting", later: "Later", quiet: "Quiet" };
+
+/**
+ * The sidebar view's status badges: one small badge per status group the list holds ("12 Needs you", "4 Working"), in
+ * the list's group order, under the filter bar. A tap is the same one-group filter Home's strip sets (HomeList's
+ * `filter`); the badge on shows an × and a second tap shows everything again. Counts are `arrangedCounts`, so each
+ * equals the rows its tap lists. Zero counts don't show (the filtered one stays, so it can be cleared). It wraps
+ * rather than scrolls, so no badge hides past the sidebar's edge.
+ */
+export function StatusBadges({ theme, counts, filter, onFilter, touch }: { theme: Theme; counts: HomeCounts; filter: HomeGroupId | null; onFilter: (g: HomeGroupId | null) => void; touch: boolean }) {
+  const c = theme.colors;
+  const shown = HOME_GROUPS.filter(g => counts[g] > 0 || filter === g);
+  if (!shown.length) return null;
+  const size = touch ? 13 : 11;
+  type St = { hovered?: boolean; pressed?: boolean; focused?: boolean };
+  return <View testID="follow-up-status-badges" accessibilityRole="toolbar" accessibilityLabel="Filter by status"
+    // Phones: each badge sits in a 44 touch box (react-native-web ignores hitSlop), 8 apart; the boxes' padding spaces the lines.
+    style={{ flexDirection: "row", flexWrap: "wrap", columnGap: touch ? 8 : 4, rowGap: touch ? 0 : 4, paddingTop: touch ? 0 : 6 }}>
+    {shown.map(g => {
+      const n = counts[g], on = filter === g, needs = g === "needs" && n > 0;
+      const pill = (st: St) => ({ flexDirection: "row" as const, alignItems: "center" as const, gap: 4, height: touch ? 28 : 20, paddingHorizontal: touch ? 10 : 7, borderRadius: 999, borderWidth: 1,
+        // The badge on is the one filled chip (inverted), so which filter is on reads at a glance; Needs you at rest keeps
+        // only its amber number and a faint amber edge, quieter than the badge on.
+        borderColor: on ? c.foreground : needs ? withAlpha(c.statusWarning, 0.3) : c.border,
+        backgroundColor: on ? (st.hovered || st.pressed ? withAlpha(c.foreground, 0.85) : c.foreground) : st.pressed ? c.surface2 : st.hovered ? c.surface1 : "transparent",
+        ...focusRing(st.focused, c) });
+      const inner = <>
+        <Text style={{ color: on ? c.surface0 : needs ? c.statusWarning : c.foreground, fontSize: size, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{n}</Text>
+        <Text numberOfLines={1} style={{ color: on ? c.surface0 : c.foregroundMuted, fontSize: size, fontWeight: on ? "500" : undefined }}>{BADGE_LABEL[g]}</Text>
+        {on && <Icon name="X" size={touch ? 12 : 10} color={c.surface0} />}
+      </>;
+      return <Pressable key={g} testID={`follow-up-status-badge-${g}`} accessibilityRole="button" accessibilityState={{ selected: on }}
+        accessibilityLabel={`${n} ${BADGE_LABEL[g]}${on ? ". Showing only these; press to show all" : ". Show only these"}`}
+        onPress={() => onFilter(on ? null : g)} hitSlop={touch ? undefined : 2}
+        style={touch ? { paddingVertical: 8 } : (st: St) => pill(st)}>
+        {(st: St) => touch ? <View style={pill(st)}>{inner}</View> : inner}
+      </Pressable>;
+    })}
   </View>;
 }
 

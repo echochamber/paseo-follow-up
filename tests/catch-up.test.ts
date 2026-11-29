@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { CATCH_UP_KEYS, CONTEXT_ASKS, MODE, askHeadline, plainAnswer, agentContextPrompt, contextRequestSchema, deckCards, groupOf, nextPos, openInWorkspace, applySwipe, park, prevPos, pruneContext, settle, skipWorkspace, swipeLock, swipeOutcome, startSession, statsOf, sync, type ContextRequest, type DeckCard, type Session } from "../shared/catch-up";
 import type { NeedItem } from "../shared/attention";
 import type { Workstream } from "../shared/home";
@@ -188,8 +189,12 @@ test("groupOf keeps a workstream's cards together", () => {
 });
 
 test("the mode's words: Catch up, counts cards, All caught up", () => {
-  assert.equal(MODE.button(17), "Catch up · 17");
-  assert.match(MODE.buttonLabel(17), /17 things/);
+  // P2-7: the button says what it counts, since Needs you's number (workspaces) sits right above it on a phone.
+  assert.equal(MODE.button(17), "Catch up · 17 asks");
+  assert.equal(MODE.button(1), "Catch up · 1 ask");
+  assert.match(MODE.buttonLabel(17), /17 asks that need you/);
+  // P3-17: the head's hint is one key, S, not a run of five.
+  assert.equal(MODE.keysHint(false), "S keys");
   assert.equal(MODE.command, "Follow-up: Catch up on what needs you");
   assert.equal(MODE.progress(3, 17), "Catch up 3 of 17");
   assert.equal(MODE.finished, "All caught up");
@@ -231,4 +236,13 @@ test("a context answer shows as plain words, and the card quotes the ask's first
   assert.equal(plainAnswer("## Short version\n**Update** keeps one contact; __skip__ drops the row. See https://example.com/a**b"), "Short version\nUpdate keeps one contact; skip drops the row. See https://example.com/a**b");
   assert.equal(askHeadline(CONTEXT_ASKS[0].text), "I don't get it.");
   assert.equal(askHeadline("why"), "why");
+});
+
+test("P2-7 / P2-8: phone dock moves carry their names, and Later is named at every width", async () => {
+  const src = await readFile("client/catch-up.tsx", "utf8");
+  for (const caption of ["Back", "Context", "Later", "Chat"]) assert.match(src, new RegExp(`<DockMove [^>]*caption="${caption}"`), `Catch up's ${caption} has a caption on phones`);
+  assert.doesNotMatch(src, /<IconButton theme=\{theme\} compact(=\{compact\})? icon="(ChevronLeft|Sparkles|AlarmClock|MessageSquare)"/, "no bare icon move on the phone's bar");
+  const home = await readFile("client/home.tsx", "utf8");
+  assert.doesNotMatch(home, /<IconButton[^>]*label="Later…"/, "Home's Later is never a bare alarm icon");
+  assert.doesNotMatch(home, /l\.dense \? <IconButton/, "the pane head keeps its moves' names in the dense tier");
 });

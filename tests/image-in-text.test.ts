@@ -1,4 +1,4 @@
-// an-image-in-text-is-never-its-link (AGENTS.md invariant 176). 2026-11-29, after #409: a developer message that carried
+// an-image-in-text-is-never-its-link (AGENTS.md invariant 185). 2026-11-29, after #409: a developer message that carried
 // an attached image showed `![Image](file:///tmp/paseo-attachments-<random>/<hash>.png)` as raw text in the Chat
 // section, because shared/markdown.ts had no image syntax: the link rule refused the file:// source and left it all
 // literal, and plain RichText printed it raw too. These check the parser, RichText (markdown mode and not) under the
