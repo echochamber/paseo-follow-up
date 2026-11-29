@@ -277,7 +277,7 @@ test("the question card shows Not sent · Retry and the pill steps past an answe
   assert.match(source, /Not sent · \{unsent\.error\}/);
   assert.match(source, /accessibilityLabel=\{`Retry sending your \$\{q\.id\} answer`\}/);
   // The pill reads the overlaid workspace (answering-is-optimistic): an answer on its way is not open, a failed one is.
-  assert.match(source, /const open = w\.questions\.filter\(q => isOpen\(q\)\)/);
+  assert.match(source, /const open = allQuestions\(w\)\.filter\(q => isOpen\(q\) && !q\.outside\?\.answeredThere\)/);
 });
 
 // Harness (2026-11-10): the Needs-you row read "No question Q999 in this workspace.. Open it to retry". Reasons arrive as

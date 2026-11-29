@@ -105,6 +105,7 @@ import { ACTIVE_SCOPE_MIGRATION, PRUNE_MIGRATION, autoSendsByDefault, FOLLOW_EVE
 import { Overseer, OVERSEER_TOOLS, type OverseerPaseo, type OverseerTool, providerModel } from "./server/overseer";
 import { OVERSEER_LABEL, isOverseerAgent } from "./shared/overseer";
 import { withDaemon } from "./server/daemon";
+import { AgentCommands, CommandsStore } from "./server/agent-commands";
 import { RenameService, RenameStore, renameDaemon } from "./server/rename";
 import { DispatchService, DispatchStore, type ActionChange, type DispatchPaseo, type DispatchProject } from "./server/dispatch";
 import { LinearIssues } from "./server/linear-issues";
@@ -249,6 +250,9 @@ export default function contribute(server: PluginServerContext) {
   let scopesSoon: ReturnType<typeof setTimeout> | null = null;
   outsideRuns.onFileChanged = () => { scopesSoon ??= setTimeout(() => { scopesSoon = null; void store.snapshot().then(writeScopes).catch(() => undefined); }, 50); };
   void agentSettings.outsideRunsEnabled().then(v => { outsideRuns.enabled = v; }, () => undefined);
+  // Whether the owner is installed and enabled (Paseo's plugin list, at most once a minute on the tick): its own pill
+  // decides what Follow-up's pill leaves out, and an uninstalled owner's runs show nowhere.
+  outsideRuns.listPlugins = () => withDaemon(async c => c.listPlugins ? await c.listPlugins() as { id: string; enabled?: boolean; status?: string }[] : null);
   gateway.recoveryRole = () => agentSettings.role("recovery");
   // The main agent's own background job holds its repairs only while Wait for background jobs is on (Q96 = A).
   gateway.waitForJobs = () => agentSettings.waitEnabled();
@@ -836,6 +840,21 @@ export default function contribute(server: PluginServerContext) {
   });
   // The peek of an agent that isn't loaded (shared/turn.ts): its transcript on disk, never the daemon (invariant 1).
   handle(rpc.agentTurnRpc, async ({ agentId, turns }) => { const read = await transcriptTurn(paseoHome, agentId, undefined, turns); return { turn: read?.turn ?? null, at: read?.at ?? null }; });
+  // The reply box's `/` list (server/agent-commands.ts): asked of Paseo only while the agent is loaded, since its
+  // list_commands loads an unloaded agent to answer (invariant 1); otherwise the last list it gave.
+  const agentCommands = new AgentCommands({
+    store: new CommandsStore(directory),
+    loaded: async id => {
+      const a = gateway.directory.cached(id) ?? (await gateway.directory.read({ fresh: "agents" })).agents.find(r => r.agent.id === id)?.agent;
+      if (!a || a.archivedAt) return false;
+      return withDaemon(async client => !!await gateway.directory.confirmLoaded(client, a));
+    },
+    list: id => withDaemon(async client => {
+      if (!client.listCommands) throw new Error("This Paseo can't list an agent's commands");
+      return client.listCommands({ agentId: id });
+    }),
+  });
+  handle(rpc.agentCommandsRpc, ({ agentId, fresh }) => agentCommands.answer(agentId, { fresh }));
   handle(rpc.prOwnerRpc, async ({ repo, number }, { paseo }) => {
     await requireReady();
     const owner = prOwner(await store.snapshot(), repo, number);
