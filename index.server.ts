@@ -258,7 +258,7 @@ export default function contribute(server: PluginServerContext) {
     const paths = new Map<string, string[]>();
     const add = (repo: string, path: string) => { const key = repoKey(repo); paths.set(key, [...(paths.get(key) ?? []), path]); };
     const state = await store.snapshot();
-    for (const p of await gateway.projects(state)) { const repo = await gitProjectRepo(p); if (repo && p.path) add(repo, p.path); }
+    for (const p of await gateway.directory.projects(60_000)) { const repo = await gitProjectRepo({ kind: p.projectKind, key: p.projectKey, path: p.projectRootPath }); if (repo && p.projectRootPath) add(repo, p.projectRootPath); }
     // Fallback: where tracked workspaces' agents work on that repository's PRs.
     for (const w of state.workspaces) for (const repo of new Set([...w.prs.map(p => p.repo), ...(workspaceRepos.get(w.id) ? [workspaceRepos.get(w.id)!] : [])])) for (const cwd of gateway.workspaceCwds.get(w.id) ?? []) add(repo, cwd);
     return paths;
@@ -1165,7 +1165,7 @@ export default function contribute(server: PluginServerContext) {
   };
   const prWorkflowRepos = async () => {
     const repos = new Set((await reviewerSettings()).repos);
-    for (const p of await gateway.projects(await store.snapshot()).catch(() => [])) { const repo = await gitProjectRepo(p); if (repo) repos.add(repoKey(repo)); }
+    for (const p of await gateway.directory.projects(60_000).catch(() => [])) { const repo = await gitProjectRepo({ kind: p.projectKind, key: p.projectKey, path: p.projectRootPath }); if (repo) repos.add(repoKey(repo)); }
     for (const repo of Object.keys(prWorkflow.current().repos)) repos.add(repo);
     return repos;
   };
