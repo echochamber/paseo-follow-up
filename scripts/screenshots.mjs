@@ -5735,7 +5735,11 @@ async function moreContextShots({ shoot, call }) {
   await each("closed", async page => settle(page, await link(page)));
   await each("open", async page => { await (await link(page)).click(); await settle(page, visible(page.getByLabel("What do you want to know?"))); });
   // What happens while the agent answers sits behind the ? beside the panel's title: hover on desktop, a tap on a phone.
-  await each("hint", async page => {
+  // Home on a phone doesn't open the sheet in this harness (Home's phone pane doesn't scroll), so the hint's phone shot
+  // is the panel on a phone, the same card.
+  const hintSurfaces = { panel: surfaces.panel, home: surfaces.home, "panel-phone": [PHONE, async page => { await openChat(page, lone.title, lone.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); await page.setViewportSize(PHONE); await visible(page.getByText("Missing keys")).waitFor(); }] };
+  const eachHint = async then => { for (const theme of ["light", "dark"]) for (const [where, [frame, open]] of Object.entries(hintSurfaces)) await shoot(`mc-hint-${where}-${theme}`, frame, theme, async page => { await open(page); await then(page); }); };
+  await eachHint(async page => {
     await (await link(page)).click(); await settle(page, visible(page.getByLabel("What do you want to know?")));
     // A click pins it (a tap on a phone), so the bubble stays open for the shot; hover shows the same bubble.
     page.keepFocus = true;
