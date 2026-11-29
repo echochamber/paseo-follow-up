@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { useKept } from "./kept";
 import { openLink } from "./open-link";
 import { Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
@@ -76,9 +77,9 @@ type Phase = { kind: "edit" } | { kind: "sending" } | { kind: "sent"; agentId: s
 export function ReportSheet({ request, theme, layout, openAgent, onClose }: { request: ReportRequest; theme: Theme; layout: PluginHostProps["layout"]; openAgent?: (agentId: string) => void; onClose: () => void }) {
   const c = theme.colors; const compact = layout.compact; const t = text(c, compact);
   const [kind, setKind] = useState<ReportKind>(request.kind ?? "bug");
-  const [words, setWords] = useState("");
+  const [words, setWords] = useKept("report:words", "");
   const [error, setError] = useState<string | null>(request.error ?? null);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useKept<string | null>("report:picked", null);
   const [choosing, setChoosing] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: "edit" });
   const [targets, setTargets] = useState<SendTargets | null>(null);
@@ -102,7 +103,7 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
     setPhase({ kind: "sending" });
     try {
       const r = await send({ kind, text: words, error, ...(about ? { workspaceId: about } : {}), ...(chosen === NEW_AGENT ? { newAgentWorkspaceId: targets!.newAgentWorkspace!.id } : chosen === NEW_WORKSPACE ? { newWorkspaceProjectId: targets!.newWorkspace!.projectId } : { agentId: chosen }) });
-      setPhase({ kind: "sent", ...r });
+      setPhase({ kind: "sent", ...r }); setWords(""); setPicked(null);
     } catch (e) { setPhase({ kind: "failed", message: errorText(e) }); }
   };
   const openGithub = async () => { try { const { url } = await link({ kind, text: [words, error ? `Error: ${error}` : ""].filter(Boolean).join("\n\n") }); await openLink(url); onClose(); } catch (e) { setPhase({ kind: "failed", message: errorText(e) }); } };

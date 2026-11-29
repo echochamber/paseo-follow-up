@@ -2,7 +2,7 @@
 // catch up mode to dictate my answer". The mic uses Paseo's own dictation (usePaseoDictation, a Paseo plugin API) when
 // the host has it, and is absent otherwise. Dictated words land in the answer field's own words (invariant 53), at the
 // caret, editable, and nothing is sent until Send. These render the real QuestionBody under the native stand-in.
-import test from "node:test";
+import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { createElement as ce, useState } from "react";
@@ -17,6 +17,9 @@ register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, any> };
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
 const { QuestionBody } = await import("../client/questions");
+// Each case renders the same question: start each with nothing kept from the last (open-work-survives-a-view-rebuild).
+const { forgetKept } = await import("../client/kept");
+beforeEach(() => forgetKept());
 const { rpcCalls, dictationHost } = await import("./support/native/plugin-client.mjs" as string) as {
   rpcCalls: { name: string; input: Record<string, unknown> }[];
   dictationHost: { set(hook: unknown): void };

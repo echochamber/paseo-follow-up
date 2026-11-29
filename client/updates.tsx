@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useKept } from "./kept";
 import { openLinkQuietly } from "./open-link";
 import { View } from "react-native";
 import { Pressable, Text } from "./text";
@@ -194,7 +195,7 @@ export function UpdatesSections({ theme, compact }: { theme: Theme; compact: boo
   const query = useUpdates("settings");
   const write = useRpc(setUpdatesRpc); const cache = useQueryClient(); const toast = useToast();
   // What's new: every version in one scroll, opened at the newest, from the status card or Release notes.
-  const [sheet, setSheet] = useState(false);
+  const [sheet, setSheet] = useKept("updates:whats-new", false);
   // The What's new gate reads the switch from the release notes view, so a change refreshes that too.
   const save = useMutation({ mutationFn: (input: UpdatesChange) => write(input), onSuccess: (v, input) => { cache.setQueryData(updatesKey, v); if (input.enable_whats_new != null) void cache.invalidateQueries({ queryKey: releaseNotesKey }); }, onError: e => toast.error(errorText(e)) });
   const view = query.data;
