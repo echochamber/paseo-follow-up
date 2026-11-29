@@ -228,8 +228,8 @@ export function rowMenu(input: RowMenuInput): RowMenuSection[] {
     !archiveFirst && archiveItem,
   ]);
 
-  // 6. Report a bug about this workspace (invariant 154): the Report sheet, already about it. Last, out of the way.
-  add("report", [!!s.workspaceId && { key: "report", action: "report", label: "Report a bug…", icon: "Bug" }]);
+  // 6. Report an issue about this workspace (invariant 154): the Report sheet, already about it. Last, out of the way.
+  add("report", [!!s.workspaceId && { key: "report", action: "report", label: "Report an issue…", icon: "Bug" }]);
   return sections;
 }
 

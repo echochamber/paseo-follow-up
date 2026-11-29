@@ -220,9 +220,9 @@ function GeneralCategory({ theme, compact, setup, openReport }: { theme: Theme; 
       <SettingsCard><SettingsAction label={setup.entry.label} hint={setup.entry.hint} actionLabel={setup.entry.action} onPress={setup.open} /></SettingsCard>
     </SettingsSection>}
     <UpdatesSections theme={theme} compact={compact} />
-    {/* Report a bug (docs/report-issue.md): findable where people look for it, next to the version and release notes. */}
+    {/* Report an issue (docs/report-issue.md): findable where people look for it, next to the version and release notes. */}
     {openReport && <SettingsSection title="Help">
-      <SettingsCard><SettingsAction label="Report a bug" hint={REPORT_HINT} actionLabel="Report" onPress={openReport} /></SettingsCard>
+      <SettingsCard><SettingsAction label="Report an issue" hint={REPORT_HINT} actionLabel="Report" onPress={openReport} /></SettingsCard>
     </SettingsSection>}
   </>;
 }
@@ -268,7 +268,7 @@ function useSummaries(): Partial<Record<SettingsCategory, string | null>> {
  */
 const REVIEWERS_INFO = "Who Add reviewers asks on a PR: a list per repository, or the default for every repository without one. A login is a GitHub user (octocat) or a team (org/team). Teammates each keep their own lists.";
 
-/** Settings → General → Help → Report a bug. */
+/** Settings → General → Help → Report an issue. */
 export const REPORT_HINT = "Or an idea or feedback. An agent writes it up and shows you the issue before filing it.";
 
 export function FollowSettings({ theme, layout, openSetup, openReport, openSettings, category: only }: PluginSurfaceProps & { openSetup?: (resume?: boolean) => void; openReport?: () => void; openSettings?: (category: SettingsCategory) => void;

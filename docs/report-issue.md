@@ -3,7 +3,7 @@
 A developer asks an agent to "report an issue about Follow-up" (a bug, a feature request or feedback), and the agent
 files a detailed issue in [tomgrin10/paseo-follow-up](https://github.com/tomgrin10/paseo-follow-up) through the
 developer's own GitHub sign-in. The agent interviews them, inspects or reproduces the problem, dry-runs, shows the
-exact issue, and files only after an explicit yes. A **Report a bug** button finds the same path for people looking
+exact issue, and files only after an explicit yes. A **Report an issue** button finds the same path for people looking
 for one: it doesn't file anything itself, it hands the developer's words to an agent.
 
 ## The shared module: `server/report-issue/`
@@ -121,13 +121,13 @@ directly; it doesn't need to hand a prompt to itself), `follow.report-issue-link
 
 ## The UI: `client/report-issue.tsx`
 
-- **Settings → General → Help:** a **Report a bug** row ("Or an idea or feedback…") with Report.
-- **Command Center:** "Follow-up: Report a bug, idea or feedback" (keywords bug, issue, feature request, feedback,
+- **Settings → General → Help:** a **Report an issue** row ("Or an idea or feedback…") with Report.
+- **Command Center:** "Follow-up: Report an issue (bug, idea or feedback)" (keywords bug, issue, feature request, feedback,
   GitHub).
 - **`/report-issue`** in an agent's composer: with words, they go straight to that agent; without, the sheet opens
   with that agent picked.
 - **Error toasts:** every Follow-up error toast gets **Report this**, which opens the sheet with the error attached.
-- **The row menu:** **Report a bug…**, last in the menu the panel's ⋯, Home rows and the sidebar
+- **The row menu:** **Report an issue…**, last in the menu the panel's ⋯, Home rows and the sidebar
   share. The sheet opens as a bug, already about that workspace ([About a workspace](#about-a-workspace)).
 - **The sheet** (`ReportSheet`, a Paseo Modal: a dialog on desktop, a bottom sheet on phones): Bug / Idea / Feedback,
   one text box, **Send to**, the trust line, then Send. Sent shows who got it ("Started <title>" for a new agent or
