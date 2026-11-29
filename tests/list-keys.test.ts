@@ -80,7 +80,7 @@ test("the walk is the rows as drawn: brief, Overseer, open groups; a collapsed g
 });
 
 test("with the filter on only the matches are stops, and the arrows from the filter enter at the first match", () => {
-  // The filter narrows the model (filterHome) and opens every group and fold holding a match.
+  // Hits on a grouped list open every group and fold holding a match.
   const filtered = { ...input().model, groups: [{ id: "needs", title: "NEEDS YOU", items: [ws("ws:contact", "needs")] }, { id: "quiet", title: "QUIET", items: [ws("ws:api-b", "quiet", "api")] }] } as never;
   const order = walkOrder(listEntries(input({ model: filtered, briefLine: undefined, overseer: false, hits: new Map([["ws:contact", { titleRanges: [], via: null } as never], ["ws:api-b", { titleRanges: [], via: null } as never]]) })));
   assert.deepEqual(order, ["ws:contact", "ws:api-b"]);
