@@ -56,8 +56,31 @@ test("the side panel never draws the reply box, and its Chat section starts fold
   assert.match(card, /useMarkTimelineOnScreen\(place !== "panel" && open \? agentId : null\)/, "the panel reads, never marks");
   const panel = await src("client/panel.tsx");
   assert.match(panel, /reply=\{place !== "panel" && !dock\}/);
+});
+
+test("no pane offers to load an agent's chat: the Overseer's reads the Chat section's way, never loading it (invariant 1)", async () => {
+  const { readdir } = await import("node:fs/promises");
+  const dir = join(import.meta.dirname, "..", "client");
+  for (const f of await readdir(dir, { recursive: true })) {
+    if (!/\.tsx?$/.test(f)) continue;
+    const code = await readFile(join(dir, f), "utf8");
+    assert.doesNotMatch(code, /Load recent steps|Load the conversation|Load the Chat section/i, `${f} offers to load (wake) an agent to read its steps`);
+    assert.doesNotMatch(code, /\buseTail\(/, `${f} reads a tail outside useTurn`);
+  }
   const home = await src("client/home.tsx");
-  assert.equal((home.match(/= useTail\(/g) ?? []).length, 1, "only the Overseer's pane still reads its tail; an item's pane never loads (wakes) its agent");
+  const pane = home.slice(home.indexOf("function OverseerPane("), home.indexOf("const short = "));
+  assert.match(pane, /= useTurn\(agentId, true, 1, /, "the Overseer pane reads through useTurn (live when loaded, else its saved transcript)");
+  assert.match(pane, /<TurnView turn=\{shown\} theme=\{theme\} compact=\{compact\} full \/>/, "and draws the Chat section's rows");
+  assert.doesNotMatch(pane, /timeline\.(refetch|fetch)/, "never reads the daemon's timeline itself");
+});
+
+test("the Overseer pane's ask echo shows until the turn has it, capped rows included", async () => {
+  const { echoed } = await import("../shared/turn");
+  const turn = (text: string) => ({ rows: [{ kind: "you" as const, text }], empty: false });
+  assert.equal(echoed(turn("assign reviewers"), " assign reviewers "), true);
+  assert.equal(echoed(turn("assign reviewers on all…"), "assign reviewers on all ready PRs"), true);
+  assert.equal(echoed(turn("something else"), "assign reviewers"), false);
+  assert.equal(echoed({ rows: [], empty: true }, "assign reviewers"), false);
 });
 
 test("while anything waits on the developer, Needs you takes the left (wide) column and the agent card moves over", async () => {
