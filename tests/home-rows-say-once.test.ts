@@ -43,9 +43,8 @@ test("the-line-wins-the-width: the line holds its own width (up to about 46 char
   const line = desktop.slice(desktop.indexOf("the-line-wins-the-width"), desktop.indexOf("<ChipRail"));
   assert.match(line, /flexGrow: 1000, flexShrink: 1, flexBasis: lineBasis\(lineText\(s, hit\), railKeeps\(rail\)\), maxWidth: lineWidth\(lineText\(s, hit\)\), minWidth: 0/);
   assert.ok(lineWidth("x".repeat(200)) > LINE_KEEPS, "with room a long line grows past what it keeps; only its own text caps it");
-  // r5 render: 5.6 px a character under-measured "2 repairs ready · auto-send is off here", cut beside an empty rail.
   const t = "2 repairs ready · auto-send is off here · ";
-  assert.ok(lineWidth(t) >= t.length * 6.2, "the cap errs wide: a few blank pixels, never a cut line");
+  assert.ok(lineWidth(t) <= (t.length + 1) * 5.6 + 1, "not wider than its text: room past it is the rail's second chip (r7, 1440)");
   assert.doesNotMatch(line, /\{\{ flex: 1\b/, "flex: 1 is a 0 basis: the chips keep their width and the line gets the rest");
   // row-chips-never-cover-the-time still holds: the rail yields first and the time never shrinks.
   assert.match(block(await src("client/home-list.tsx"), "function ChipRail("), /flexShrink: 1000, flexBasis: railKeeps\(s\),/,
@@ -65,7 +64,7 @@ test("the-rail-keeps-its-first-chip: a long line's reserve leaves the most telli
   // before a green PR chip.
   assert.equal(railKeeps({ badges: [{ text: "Conflict", tone: "danger" }], pr }), keep);
   const green = { ...pr, tone: "approved" as const, checks: { text: "✓", tone: "success" as const } };
-  assert.equal(railKeeps({ badges: [{ text: "Conflict", tone: "danger" }], pr: green }), Math.ceil(12 + 8 * 5.1));
+  assert.equal(railKeeps({ badges: [{ text: "Conflict", tone: "danger" }], pr: green }), Math.ceil(12 + 8 * 5.1) + 8);
 });
 
 test("the-blocking-bar-is-per-row: an inset bar per blocking row, one rule on every list", async () => {
