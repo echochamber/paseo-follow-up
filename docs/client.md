@@ -141,6 +141,7 @@ Nothing polls while the app is hidden.
 | `client/scroll-allowlist.ts` | The React Native ScrollView/FlatList imports allowed to stay native, each with why it never renders inside a host sheet or popover; every other scroll view is the kit's (invariant `sheet-content-scrolls-with-the-sheet`, `tests/sheet-scroll.test.ts`). |
 | `client/kit.tsx`, `client/motion.tsx`, `shared/motion.ts`, `client/theme.ts`, `client/keys.ts` | The type scale, motion (and the first-render reduced-motion read), theme helpers and query keys. |
 | `client/rich-text.tsx`, `shared/links.ts`, `shared/markdown.ts` | The one renderer for agent-written text, the linkifier behind it, and its Markdown parser. |
+| `client/text-image.tsx` | An image in agent text ([Images in agent text](#images-in-agent-text)): `TextImage` (a thumbnail, or the chip) and `ImageChip`. |
 | `client/text.tsx`, `client/text-rules.ts` | Follow-up's own `Text` and `Pressable`: text is selectable on web and desktop, except a control's label (a Pressable with a button, link, tab or option role). Surfaces never import react-native's. |
 | `client/toasts.tsx`, `client/toast-store.ts`, `client/pending-answers.ts` | The toast host, `runAction` for quick actions, and answers kept until the server has them. |
 
@@ -512,6 +513,34 @@ group no longer counts it, the same as the Done card (a transform can only repla
   text has Paseo's `<key>_count=` summary in front of the JSON (the object is in `structuredContent`). Tests run every
   reader over the real shapes in `tests/fixtures/paseo-tool-results.ts` (`tests/tool-result.test.ts`).
 
+
+## Images in agent text
+
+A message can carry an image as Markdown, `![alt](src)`: Paseo writes an image the developer attached, or one a tool
+made, as `![Image](<path>)` to a content-hashed file in its private temp folder. Invariant 185
+(`an-image-in-text-is-never-its-link`): every RichText, Markdown mode or not, draws it, never the raw link. The parser
+(`shared/markdown.ts`) makes it an image span for any source; `client/text-image.tsx` draws it:
+
+- **A thumbnail** (96 px tall, its own shape, on its own line; a click or tap opens the image viewer,
+  `client/image-viewer.tsx`) when the text has room (not `plain`, and no clamp under 4 lines) and the source loads here:
+  a Paseo attachment, read on the host through `follow.attachment-image` (only Paseo's attachment path shape,
+  `attachmentImagePath` in `shared/images.ts`; the real path, symlinks resolved, must sit directly in a
+  `paseo-attachments` or `paseo-attachments-<x>` folder, or its `user-<uid>/` folder, of the host's temp dir; then a
+  regular file, an image by its bytes that matches its extension, at most 5 MB), or a `data:image/...` URI. While it reads, the frame
+  holds the thumbnail's place. Reads are cached per source in the client (24 MB at most).
+- **A quiet "Image" chip** (inline, muted, an image glyph before its words; the alt text, up to 40 characters, when it
+  says more) otherwise: a clamped or inert line, a read the host refused (Paseo clears its temp folder when it
+  restarts), bytes that don't draw, another local path. It says why on hover and to screen readers ("This image is no
+  longer on this machine." for an attachment, else "Can't show this image here.").
+- **A remote http(s) image** is a chip that opens it in the browser (the link colour, an external-link glyph after its
+  words, no fill), never loaded in place: loading it on render would tell whatever host the text names (an agent
+  quoting a PR, an issue or a thread) that the developer looked, and when, with no click from them. On its own line a
+  chip gets a phone's tap height.
+- A thumbnail is drawn outside a clamp's line budget, whole, and the clamp's estimate (`overflows`,
+  `shared/turn-clamp.ts`) reads an image as its alt words, so a short message with an image has no "…" or Show more.
+
+The words around an image stay as written. A one-line string RichText doesn't draw (a title, a label) reads an image as
+its alt words (`imagesAsWords`).
 
 ## Pasted images
 

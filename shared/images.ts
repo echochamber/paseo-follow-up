@@ -93,3 +93,28 @@ export const cantTakeImages = (provider: string) => `${provider} can't take imag
 
 /** The plan line an agent tool's dry run shows for its images: names and sizes. */
 export const imagesPlanLine = (images: readonly { name: string; bytes: number }[]) => images.length ? `With ${images.length === 1 ? "an image" : `${images.length} images`}: ${images.map(i => `${i.name} (${mb(i.bytes)})`).join(", ")}.` : "";
+
+/**
+ * Images in agent text (docs/client.md#images-in-agent-text). Paseo writes an attached or tool-made image into a
+ * message as `![Image](<path>)`, the path a content-hashed file in its private temp folder: `paseo-attachments/` or
+ * `paseo-attachments-<random>/` (sometimes one folder deeper, `user-<uid>/`), the name `<64 hex>.<ext>`, as a file://
+ * URI or a plain (POSIX or Windows) path. This is the one shape `follow.attachment-image` reads; nothing else on disk is
+ * readable through it.
+ */
+const ATTACHMENT_PATH = /^(?:\/|[A-Za-z]:[\\/])(?:[^\\/\0]+[\\/])*?paseo-attachments(?:-[A-Za-z0-9_]{1,40})?[\\/](?:user-\d{1,10}[\\/])?[0-9a-f]{64}\.(?:png|jpe?g|gif|webp)$/;
+export const NOT_AN_ATTACHMENT = "Only an image Paseo attached to a message can be shown.";
+
+/** The local path a Paseo attachment image source stands for (a file:// URI decoded), or null for any other source. */
+export function attachmentImagePath(src: string): string | null {
+  if (typeof src !== "string" || src.length > 4096 || src.includes("\0")) return null;
+  let path = src.trim();
+  if (/^file:/i.test(path)) {
+    const m = /^file:\/\/(\/[^?#]*)$/i.exec(path);
+    if (!m) return null; // file://host/... (a network share) or a query: not Paseo's form
+    try { path = decodeURIComponent(m[1]!); } catch { return null; }
+    if (/^\/[A-Za-z]:\//.test(path)) path = path.slice(1); // file:///C:/Users/... is C:/Users/...
+    if (path.includes("\0")) return null;
+  }
+  if (path.split(/[\\/]/).some(seg => seg === ".." || seg === ".")) return null;
+  return ATTACHMENT_PATH.test(path) ? path : null;
+}

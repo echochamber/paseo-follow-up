@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { base64Bytes, IMAGE_EXTENSIONS, imageUploadsSchema, MAX_IMAGE_BYTES, sniffImageType, WRONG_TYPE, type ImageRef, type ImageUpload } from "../shared/images";
+import { tmpdir } from "node:os";
+import { attachmentImagePath, base64Bytes, IMAGE_EXTENSIONS, NOT_AN_ATTACHMENT, imageUploadsSchema, MAX_IMAGE_BYTES, sniffImageType, WRONG_TYPE, type ImageRef, type ImageUpload } from "../shared/images";
 
 /**
  * Pasted images on disk (every-agent-field-takes-images): `plugin-data/follow-up/images/<id>.<ext>`, files 0600. A
@@ -97,4 +98,36 @@ export async function readImageFiles(paths: unknown): Promise<ImageUpload[] | un
   const list = [];
   for (const p of paths) list.push(await readImageFile(String(p)));
   return imageUploadsSchema.parse(list);
+}
+
+/**
+ * An image Paseo attached to a message (follow.attachment-image, images in agent text). Read only when the source has
+ * Paseo's attachment shape (shared/images.ts attachmentImagePath) and its real path, symlinks resolved, sits directly in
+ * a `paseo-attachments` or `paseo-attachments-<x>` folder (or its `user-<uid>/` folder) of the OS temp dir, where Paseo
+ * writes them; then the same checks as an agent tool's image (a regular file, an image by its bytes, its extension's
+ * type, at most 5 MB). Anything else is refused with the reason, before a byte is read. `tempRoot` is for tests.
+ */
+export async function readAttachmentImage(src: string, tempRoot: string = tmpdir()): Promise<{ mimeType: ImageUpload["mimeType"]; data: string }> {
+  const path = attachmentImagePath(src);
+  if (!path) throw new Error(NOT_AN_ATTACHMENT);
+  let real: string; let temp: string;
+  try { real = await realpath(path); } catch { throw new Error("That image is gone (Paseo clears its attachments when it restarts)."); }
+  try { temp = await realpath(tempRoot); } catch { throw new Error(NOT_AN_ATTACHMENT); }
+  if (!inAttachmentFolder(real, temp)) throw new Error(NOT_AN_ATTACHMENT);
+  const image = await readImageFile(real);
+  const ext = real.slice(real.lastIndexOf(".") + 1).toLowerCase().replace("jpeg", "jpg");
+  if (IMAGE_EXTENSIONS[image.mimeType] !== ext) throw new Error(NOT_AN_ATTACHMENT);
+  return { mimeType: image.mimeType, data: image.data };
+}
+
+/** `real` is `<temp>/paseo-attachments[-x]/[user-<uid>/]<64 hex>.<ext>`, nothing between or above. */
+function inAttachmentFolder(real: string, temp: string): boolean {
+  const sep = /[\\/]+$/;
+  const root = temp.replace(sep, "");
+  if (!real.startsWith(root) || !/^[\\/]/.test(real.slice(root.length))) return false;
+  const rest = real.slice(root.length + 1).split(/[\\/]/);
+  if (rest.length !== 2 && rest.length !== 3) return false;
+  if (!/^paseo-attachments(?:-[A-Za-z0-9_]{1,40})?$/.test(rest[0]!)) return false;
+  if (rest.length === 3 && !/^user-\d{1,10}$/.test(rest[1]!)) return false;
+  return /^[0-9a-f]{64}\.(?:png|jpe?g|gif|webp)$/.test(rest[rest.length - 1]!) && attachmentImagePath(real) === real;
 }
