@@ -2207,6 +2207,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    same), and where its card is narrow (a phone, a card under `NARROW_ASK_PX`) the age moves to a meta line under the
    title. 2026-11-29 polish audit (P2-3, P2-5): one Q1 read 39m, 34m and "Asked 40m ago", and its title
    "fail with card_declined retry" squeezed to three lines in the 320 panel. Guarded by `tests/one-age-per-ask.test.ts`.
+184. **Open work survives a view rebuild** (`open-work-survives-a-view-rebuild`). Paseo rebuilds Follow-up's view
+   whenever the window crosses its compact breakpoint (768 px: a phone or tablet rotated, a desktop window narrowed),
+   and every component under it mounts again. What the developer has open or typed comes back: an open PR, question,
+   spec or Later sheet and every draft on the workspace surfaces live in `useKept` (`client/kept.ts`), keyed by place
+   and thing, never in a component's `useState`. Back to its initial value (a sheet closed, a draft sent) an entry is
+   forgotten; memory only, so a reload starts clean. The reply box's draft keeps its own store (invariant 173).
+   2026-11-29 polish audit: a probe showed the view node replaced at 1440→390 and portrait→landscape, and the open PR
+   sheet gone with it. Guarded by `tests/kept-state.test.ts` (a remount reads the value back; any `useState` named like
+   a sheet or a draft fails unless exempt with why).
 ## Bugs
 
 Every bug is fixed for its whole class:
