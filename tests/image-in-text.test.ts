@@ -46,7 +46,7 @@ test("the attachment shape: Paseo's forms only", () => {
   for (const f of PASEO_FORMS) assert.ok(attachmentImagePath(f), f);
   for (const bad of [
     "/etc/passwd", "/home/user/.ssh/id_rsa", `/tmp/paseo-attachments/${HASH}.svg`, `/tmp/paseo-attachments/notes.png`,
-    `/tmp/paseo-attachments/../../etc/${HASH}.png`, `/tmp/paseo-attachments/a/b/${HASH}.png`, `./paseo-attachments/${HASH}.png`,
+    `/tmp/paseo-attachments/../../etc/${HASH}.png`, `/tmp/paseo-attachments/a/b/${HASH}.png`, `/tmp/paseo-attachments/cache/${HASH}.png`, `./paseo-attachments/${HASH}.png`,
     `/tmp/not-paseo-attachments/${HASH}.png`, `file://host/share/paseo-attachments/${HASH}.png`, `https://example.com/paseo-attachments/${HASH}.png`,
     `/tmp/paseo-attachments/${HASH}.png\0.txt`, `file:///tmp/paseo-attachments/%2e%2e/${HASH}.png`,
   ]) assert.equal(attachmentImagePath(bad), null, bad);
@@ -56,34 +56,94 @@ test("the attachment shape: Paseo's forms only", () => {
 
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082", "hex");
 
-test("follow.attachment-image reads a Paseo attachment and refuses everything else before reading", async () => {
-  const root = await mkdtemp(join(tmpdir(), "fu-attach-"));
-  try {
-    const dir = join(root, "paseo-attachments-t3st01");
-    await mkdir(dir);
-    const good = join(dir, `${HASH}.png`);
-    await writeFile(good, PNG);
-    const out = await readAttachmentImage(`file://${good}`);
-    assert.equal(out.mimeType, "image/png");
-    assert.equal(Buffer.from(out.data, "base64").compare(PNG), 0);
-    // Outside the shape: refused by the shape, whatever the file is.
-    const secret = join(root, "secret.png"); await writeFile(secret, PNG);
-    await assert.rejects(readAttachmentImage(secret), { message: NOT_AN_ATTACHMENT });
-    await assert.rejects(readAttachmentImage("/etc/passwd"), { message: NOT_AN_ATTACHMENT });
-    await assert.rejects(readAttachmentImage(`${dir}/../secret.png`), { message: NOT_AN_ATTACHMENT });
-    // The right name on bytes that aren't that image.
-    const text = join(dir, `${"b".repeat(64)}.png`); await writeFile(text, "not an image");
-    await assert.rejects(readAttachmentImage(text), /Only PNG, JPEG, GIF and WebP images/);
-    const lie = join(dir, `${"c".repeat(64)}.gif`); await writeFile(lie, PNG);
-    await assert.rejects(readAttachmentImage(lie), { message: NOT_AN_ATTACHMENT });
-    // A symlink with the shape that points elsewhere: its real path isn't an attachment.
-    const link = join(dir, `${"d".repeat(64)}.png`); await symlink(secret, link);
-    await assert.rejects(readAttachmentImage(link), { message: NOT_AN_ATTACHMENT });
-    const linkedDir = join(root, "paseo-attachments-linked"); await symlink(root, linkedDir);
-    await assert.rejects(readAttachmentImage(join(linkedDir, "secret.png")), { message: NOT_AN_ATTACHMENT });
-    // Gone (Paseo cleared its temp folder): a plain reason.
-    await assert.rejects(readAttachmentImage(join(dir, `${"e".repeat(64)}.png`)), /gone/);
-  } finally { await rm(root, { recursive: true, force: true }); }
+// Each case gets its own temp root (`readAttachmentImage`'s `tempRoot`, the OS temp dir in production).
+async function inTemp(run: (temp: string, folder: string) => Promise<void>) {
+  const temp = await mkdtemp(join(tmpdir(), "fu-temp-"));
+  try { const folder = join(temp, "paseo-attachments-t3st01"); await mkdir(folder); await run(temp, folder); }
+  finally { await rm(temp, { recursive: true, force: true }); }
+}
+
+test("follow.attachment-image reads Paseo's attachment forms in the temp dir: a file URI, a path, the user-<uid> folder", async () => {
+  await inTemp(async (temp, folder) => {
+    const good = join(folder, `${HASH}.png`); await writeFile(good, PNG);
+    for (const src of [`file://${good}`, good]) {
+      const out = await readAttachmentImage(src, temp);
+      assert.equal(out.mimeType, "image/png");
+      assert.equal(Buffer.from(out.data, "base64").compare(PNG), 0);
+    }
+    await mkdir(join(temp, "paseo-attachments", "user-1000"), { recursive: true });
+    const user = join(temp, "paseo-attachments", "user-1000", `${HASH}.png`); await writeFile(user, PNG);
+    assert.equal((await readAttachmentImage(user, temp)).mimeType, "image/png");
+  });
+});
+
+test("refused: traversal", async () => {
+  await inTemp(async (temp, folder) => {
+    await writeFile(join(temp, `${HASH}.png`), PNG);
+    await assert.rejects(readAttachmentImage(`${folder}/../${HASH}.png`, temp), { message: NOT_AN_ATTACHMENT });
+    await assert.rejects(readAttachmentImage(`file://${folder}/%2e%2e/${HASH}.png`, temp), { message: NOT_AN_ATTACHMENT });
+  });
+});
+
+test("refused: a symlink that resolves outside an attachment folder (the file or the folder)", async () => {
+  await inTemp(async (temp, folder) => {
+    const outside = await mkdtemp(join(tmpdir(), "fu-out-"));
+    try {
+      const secret = join(outside, `${HASH}.png`); await writeFile(secret, PNG);
+      await symlink(secret, join(folder, `${"d".repeat(64)}.png`));
+      await assert.rejects(readAttachmentImage(join(folder, `${"d".repeat(64)}.png`), temp), { message: NOT_AN_ATTACHMENT });
+      await symlink(outside, join(temp, "paseo-attachments-linked"));
+      await assert.rejects(readAttachmentImage(join(temp, "paseo-attachments-linked", `${HASH}.png`), temp), { message: NOT_AN_ATTACHMENT });
+    } finally { await rm(outside, { recursive: true, force: true }); }
+  });
+});
+
+test("refused: the wrong folder (outside the temp dir, nested deeper, another subfolder, another name)", async () => {
+  await inTemp(async (temp) => {
+    for (const dir of [join(temp, "deeper", "paseo-attachments-x1"), join(temp, "paseo-attachments", "cache"), join(temp, "not-paseo-attachments")]) {
+      await mkdir(dir, { recursive: true });
+      const f = join(dir, `${HASH}.png`); await writeFile(f, PNG);
+      await assert.rejects(readAttachmentImage(f, temp), { message: NOT_AN_ATTACHMENT }, dir);
+    }
+    const other = await mkdtemp(join(tmpdir(), "fu-elsewhere-"));
+    try {
+      await mkdir(join(other, "paseo-attachments-x2"));
+      const f = join(other, "paseo-attachments-x2", `${HASH}.png`); await writeFile(f, PNG);
+      await assert.rejects(readAttachmentImage(f, temp), { message: NOT_AN_ATTACHMENT }, "a Paseo-shaped folder outside the temp dir");
+    } finally { await rm(other, { recursive: true, force: true }); }
+    await assert.rejects(readAttachmentImage("/etc/passwd", temp), { message: NOT_AN_ATTACHMENT });
+  });
+});
+
+test("refused: the wrong extension (not an image type, or not the bytes' type)", async () => {
+  await inTemp(async (temp, folder) => {
+    for (const name of [`${HASH}.svg`, `${HASH}.txt`, `${HASH}`]) {
+      await writeFile(join(folder, name), PNG);
+      await assert.rejects(readAttachmentImage(join(folder, name), temp), { message: NOT_AN_ATTACHMENT }, name);
+    }
+    await writeFile(join(folder, `${HASH}.gif`), PNG);
+    await assert.rejects(readAttachmentImage(join(folder, `${HASH}.gif`), temp), { message: NOT_AN_ATTACHMENT }, "PNG bytes named .gif");
+  });
+});
+
+test("refused: bytes that aren't an image", async () => {
+  await inTemp(async (temp, folder) => {
+    await writeFile(join(folder, `${HASH}.png`), "#!/bin/sh\necho not an image\n");
+    await assert.rejects(readAttachmentImage(join(folder, `${HASH}.png`), temp), /Only PNG, JPEG, GIF and WebP images/);
+  });
+});
+
+test("refused: over 5 MB", async () => {
+  await inTemp(async (temp, folder) => {
+    await writeFile(join(folder, `${HASH}.png`), Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)]));
+    await assert.rejects(readAttachmentImage(join(folder, `${HASH}.png`), temp), /the most is 5 MB/);
+  });
+});
+
+test("a cleared attachment says it's gone", async () => {
+  await inTemp(async (temp, folder) => {
+    await assert.rejects(readAttachmentImage(join(folder, `${"e".repeat(64)}.png`), temp), /gone/);
+  });
 });
 
 test("follow.attachment-image is wired: a contract, a handler, a parity exemption", async () => {

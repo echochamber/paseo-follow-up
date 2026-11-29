@@ -921,7 +921,7 @@ const STEPS_MD_STATES = [
 /**
  * Images in agent text (`--only chat-images`, an-image-in-text-is-never-its-link): the developer's message carries an
  * attached screenshot as Paseo writes it (`![Image](file://…/paseo-attachments-…/<sha256>.png)`, a real PNG the run
- * writes under its own root, `writeAttachmentFixture`), and the agent's reply names a remote image and an attachment
+ * writes where Paseo would, in the OS temp dir, and removes at the end: `writeAttachmentFixture`), and the agent's reply names a remote image and an attachment
  * Paseo already cleared, so the shots show the thumbnail and both chips. `{{ATTACH}}` and `{{GONE}}` are filled in once
  * the root exists. Fictional data only.
  */
@@ -7396,12 +7396,13 @@ async function whatsNewChangelog() {
 const root = await fs.mkdtemp(join(tmpdir(), "follow-shots-"));
 const home = join(root, "home"); const plugin = join(root, "plugin"); const fixture = join(root, "fixture"); const bin = join(root, "bin");
 const clockFile = join(root, "clock-offset");
-if (only.includes("chat-images")) await writeAttachmentFixture(root);
+const attachDir = only.includes("chat-images") ? await writeAttachmentFixture() : null;
 /**
- * A real attached screenshot for `--only chat-images`, where Paseo keeps one: `<root>/paseo-attachments-acme01/<sha256>.png`
+ * A real attached screenshot for `--only chat-images`, where Paseo keeps one: a `paseo-attachments-<random>` folder in
+ * the OS temp dir (follow.attachment-image reads nothing else), `<sha256>.png`
  * (a small drawn PNG: a fictional checkout card whose Pay button overlaps its total), filled into CHAT_IMG_STATES.
  */
-async function writeAttachmentFixture(dir) {
+async function writeAttachmentFixture() {
   const { deflateSync } = await import("node:zlib");
   const W = 360, H = 220;
   const px = Buffer.alloc((W * 4 + 1) * H);
@@ -7414,8 +7415,8 @@ async function writeAttachmentFixture(dir) {
   const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 6;
   const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(px)), chunk("IEND", Buffer.alloc(0))]);
-  const folder = join(dir, "paseo-attachments-acme01");
-  await fs.mkdir(folder, { recursive: true, mode: 0o700 });
+  const folder = await fs.mkdtemp(join(tmpdir(), "paseo-attachments-"));
+  await fs.chmod(folder, 0o700);
   const file = join(folder, `${createHash("sha256").update(png).digest("hex")}.png`);
   await fs.writeFile(file, png, { mode: 0o600 });
   const gone = join(folder, `${createHash("sha256").update("cleared").digest("hex")}.png`);
@@ -7423,6 +7424,7 @@ async function writeAttachmentFixture(dir) {
     s.prompt = s.prompt.replace("{{ATTACH}}", `file://${file}`);
     for (const step of s.steps) if (step.item?.text) step.item.text = step.item.text.replace("{{GONE}}", `file://${gone}`);
   }
+  return folder;
 }
 /**
  * An agent tool, planned then confirmed. The worker reads a moved clock up to a beat late under load, so a plan made on
@@ -7471,7 +7473,7 @@ const stopDaemon = async () => {
     if (daemon.exitCode === null) daemon.kill("SIGKILL");
   }
 };
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { void stopDaemon().finally(() => fs.rm(root, { recursive: true, force: true }).finally(() => process.exit(130))); });
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { void stopDaemon().finally(() => Promise.all([fs.rm(root, { recursive: true, force: true }), attachDir ? fs.rm(attachDir, { recursive: true, force: true }) : null]).finally(() => process.exit(130))); });
 
 const results = [];
 try {
@@ -7632,6 +7634,7 @@ try {
   process.exitCode = 1;
 } finally {
   await stopDaemon();
+  if (attachDir) await fs.rm(attachDir, { recursive: true, force: true });
   if (process.exitCode) log(`kept ${root} for the daemon log`); else await fs.rm(root, { recursive: true, force: true });
 }
 // Something (a held fixture turn's socket, the fake GitHub server) can keep the loop alive after the daemon is gone.

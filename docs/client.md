@@ -502,8 +502,9 @@ made, as `![Image](<path>)` to a content-hashed file in its private temp folder.
 - **A thumbnail** (96 px tall, its own shape, on its own line; a click or tap opens the image viewer,
   `client/image-viewer.tsx`) when the text has room (not `plain`, and no clamp under 4 lines) and the source loads here:
   a Paseo attachment, read on the host through `follow.attachment-image` (only Paseo's attachment path shape,
-  `attachmentImagePath` in `shared/images.ts`; the real path, symlinks resolved, must have it too; then a regular file,
-  an image by its bytes that matches its name, at most 5 MB), or a `data:image/...` URI. While it reads, the frame
+  `attachmentImagePath` in `shared/images.ts`; the real path, symlinks resolved, must sit directly in a
+  `paseo-attachments` or `paseo-attachments-<x>` folder, or its `user-<uid>/` folder, of the host's temp dir; then a
+  regular file, an image by its bytes that matches its extension, at most 5 MB), or a `data:image/...` URI. While it reads, the frame
   holds the thumbnail's place. Reads are cached per source in the client (24 MB at most).
 - **A quiet "Image" chip** (inline, muted; the alt text when it says more) otherwise: a clamped or inert line, a read
   the host refused (Paseo clears its temp folder when it restarts), bytes that don't draw, another local path.
