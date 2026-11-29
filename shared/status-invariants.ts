@@ -8,7 +8,7 @@ import { BATCH_PREFIXES, RECOVERY_TITLES } from "./legacy";
 import type { ListWorkspace as Workspace } from "./list";
 import { answerMessage, awaitingSend, duplicateOpenQuestions, findTaskCover, isOpen, isOther, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
 import { briefAnswer, briefAnswers, briefAsks, briefStep, reviewersBriefPr, shouldReopen, type Brief } from "./brief";
-import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD } from "./headline";
+import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { finishOutlived, flagFate, newEntry, prEndEvent, REASONS, reduce, type InboxRow } from "./inbox";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
 import { liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
@@ -453,6 +453,20 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
+    id: "an-ask-outranks-a-pr-flag",
+    why: "2026-11-29 polish audit (P1-1): Billing retries had an open Q1, but its Home and sidebar row read \"Merged\", the pill \"Merged 34m\", and the popover led with Sign off over the question. A flag that only reports news (a merged or closed PR, a finish) never headlines over an ask: an open question, a decision, an answer not sent, or the agent's own asking brief (askOutranksFlagViolations).",
+    check(w, now) {
+      const items = needsYou(w, now);
+      const at = new Date(now).toISOString();
+      for (const reason of ["pr_merged", "pr_closed", "finished"] as const) {
+        const row = { agentId: w.mainAgentId ?? "main", needs: { reasons: [{ reason, at, detail: reason === "finished" ? "Finished" : "#1 merged", dedupeKey: reason }], since: at }, snooze: null, brief: null };
+        const v = askOutranksFlagViolations(row, items, now)[0];
+        if (v) return `${reason}: ${v.detail}`;
+      }
+      return null;
+    },
+  },
+  {
     id: "say-it-once",
     why: "2026-11-12: Home's row read \"Merged · #240 merged\" beside a \"#240 merged\" PR chip, and a two-decision card was titled with its first question, which then repeated as item 1. A flag's headline line never repeats its word, its pill label or the PR chip (a merged or closed PR's flag names the PR by title), and a brief over several open questions keeps the agent's own ask (foldedAsk).",
     check(w, now) {
@@ -468,7 +482,7 @@ export const INVARIANTS: Invariant[] = [
       }
       // a-headline-says-only-what-is-new: not even part of it. Every headline Follow-up composes, against its own label
       // (the pill) and, as Home shows it, against the word and the PR chip. A question or decision's line is the
-      // agent's own words, said once already, and isn't Follow-up's to reword. The chip is read only for a line that
+      // agent's own words, said once already, and isn't Follow-up's to reword; so is a PR's own title. The chip is read only for a line that
       // names a PR ("#N"), since only such a line can repeat it; building it re-orders the stacks
       // (a-check-costs-linear-in-its-workspace).
       let chip: ReturnType<typeof prChip> | undefined;
@@ -476,6 +490,9 @@ export const INVARIANTS: Invariant[] = [
       for (const i of needsYou(w, now)) {
         if (i.kind === "question" || i.kind === "decision") continue;
         const h = workspaceHeadline([i]); if (!h || h.line === HEADLINE_WORD[h.key]) continue;
+        // A merge or reviewers line that is the PR's own title is outside text too ("APP-7: Merge the two settings pages"
+        // under "Merge #15"): the developer's words, not Follow-up's to reword.
+        if ((i.kind === "merge" || i.kind === "reviewers") && h.line === i.detail) continue;
         const shown = h.line.includes("#") ? chipOf() : null;
         const home = sayNew(h.line, { chip: shown?.label });
         const chipText = shown && [shown.label, shown.checks?.text].filter(Boolean).join(" ");
@@ -679,7 +696,7 @@ export function briefViolations(current: Pick<Brief, "id" | "state" | "outcome" 
 }
 
 /**
- * Conversation surfaces (Recent steps, the Overseer's digest and handoff, Summary inputs): what Follow-up shows or
+ * Conversation surfaces (the Chat section, the Overseer's digest and handoff, Summary inputs): what Follow-up shows or
  * feeds a model from a conversation never carries Paseo's raw envelope. Its sender is classified first
  * (shared/message-sender.ts), so another agent's words read "From <agent>" and never as the developer's.
  * `no-raw-paseo-envelope`; the attribution half, `only-developer-is-developer`, is driven per call site in
@@ -690,7 +707,7 @@ export function senderViolations(texts: readonly string[]): { id: string; detail
 }
 
 /**
- * `no-follow-up-text-as-work`: Summary inputs, the Finished reason and Recent steps never carry Follow-up's own words as
+ * `no-follow-up-text-as-work`: Summary inputs, the Finished reason and the Chat section never carry Follow-up's own words as
  * the agent's or the developer's work: its hook feedback (the Stop-hook bookkeeping nudge and the other hook texts),
  * batch headers or recovery prompts. A Recent-steps row labelled as Follow-up's own is exempt (pass only unlabelled text).
  */
@@ -916,4 +933,18 @@ export function doneBriefViolations(row: Pick<InboxRow, "agentId" | "needs" | "s
   const h = flagHeadline(row, now, items);
   if (h && h.key !== "finished" && b.source !== "none" && h.line === b.ask) out.push({ id, detail: `${row.agentId}'s ${h.label} headline reads the done brief's "${b.ask.slice(0, 40)}"` });
   return out;
+}
+
+/**
+ * `an-ask-outranks-a-pr-flag` (2026-11-29 polish audit, P1-1): a flag that only reports news (FYI_KEYS: a merged or
+ * closed PR, a finish without an ask) never headlines while the row has an ask: the workspace's open question,
+ * decision or unsent answer, or the agent's own asking brief. The pill, Home's row and the sidebar read the ask.
+ */
+export function askOutranksFlagViolations(row: Pick<InboxRow, "agentId" | "needs" | "snooze" | "brief">, items: NeedItem[], now: number): { id: string; detail: string }[] {
+  const h = flagHeadline(row, now, items);
+  if (!h || !FYI_KEYS.has(h.key)) return [];
+  const asks = items.filter(isAsk);
+  if (asks.length) return [{ id: "an-ask-outranks-a-pr-flag", detail: `${row.agentId} reads "${h.label}" over ${asks[0]!.title}` }];
+  if (row.brief && briefAsks(row.brief, row)) return [{ id: "an-ask-outranks-a-pr-flag", detail: `${row.agentId} reads "${h.label}" over its ${row.brief.kind} brief` }];
+  return [];
 }

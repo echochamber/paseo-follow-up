@@ -1,3 +1,4 @@
+import { allQuestions } from "../shared/outside-run";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePagedList } from "./paged-list";
 import { browserKey } from "./keys";
@@ -5,6 +6,10 @@ import { Platform, useWindowDimensions, View, type TextInput } from "react-nativ
 import { AttachImageButton, ImageAttachmentsRow, ImageField, useImageAttachments } from "./image-attach";
 import { imageTargetKey, type ImageTarget } from "../shared/images";
 import { dropUnsent, keepUnsent, OVERSEER_ASK_KEY, unsent } from "./unsent-images";
+import { useDraftText } from "./draft-text";
+import { clearDraft } from "./reply-draft";
+import { useGrowHeight } from "./grow";
+import { REPLY_LINES } from "../shared/grow";
 import { Pressable, Text } from "./text";
 import { usePaseo, useRpc, useSettings, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
@@ -13,16 +18,15 @@ import { useQuery } from "@tanstack/react-query";
 import { browserStatusRpc, controlRpc, inboxBriefRpc, sendRpc } from "../shared/contracts";
 import { needsYou, workspaceSnoozed } from "../shared/attention";
 import { briefAsks, briefCardShown, liveBrief } from "../shared/brief";
-import { briefPane, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, prChipSpoken, sameText, sinceLabel, tailSteps, type HomeGroupId, type HomeModel, type LogLine, type TailStep, type Workstream } from "../shared/home";
+import { briefPane, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, prChipSpoken, sameText, sinceLabel, type HomeGroupId, type HomeModel, type LogLine, type Workstream } from "../shared/home";
 import { age, backLabel, snoozeUntil, type InboxRow } from "../shared/inbox";
 import { errorText } from "../shared/errors";
-import { isLoaded, type LoadSignals } from "../shared/agent-load";
 import { prLinksByNumber } from "../shared/presentation";
 import { BriefCard, type BriefDeps } from "./brief";
 import { SummaryLine } from "./about";
 import { ReferencesLine } from "./linked";
 import { WhyItMatters } from "./why-it-matters";
-import { bottomGap, bottomInset, Button, focusSoon, IconButton, space, text, type Theme } from "./kit";
+import { bottomGap, bottomInset, Button, focusSoon, IconButton, space, SubmitScope, text, type Theme } from "./kit";
 import { DispatchRows, NewHost, openNew, useNewOpen } from "./new";
 import { NobodyRows, QueueScreen, SinceBlock } from "./brief-since";
 import type { NewKey } from "./search-key";
@@ -37,7 +41,8 @@ import { QuestionSheet } from "./questions";
 import { isDoneOnly } from "../shared/questions";
 import { DismissReveal } from "./dismiss";
 import { Age, BadgeView, BRIEF_KEY, glyphColor, HomeList, OVERSEER_KEY, PrChipView, PrSummaryText, type OverseerRowState } from "./home-list";
-import { answerLine, overseerRowState } from "../shared/overseer";
+import { overseerRowState } from "../shared/overseer";
+import { echoed, turnSource } from "../shared/turn";
 import type { OmniboxItem } from "../shared/search";
 import { DisplayMenu, FilterLine, LayoutNotice, ListTop, SearchField, StatusStrip, UsageMeters, useOmnibox, useSlashToFocus } from "./home-chrome";
 import { homeViewFiltered } from "../shared/home-arrange";
@@ -50,7 +55,7 @@ import { reopenSetup, setupClosed } from "./setup-ui";
 import { finishSetupLine } from "../shared/setup-popup";
 import type { OnboardingView } from "../shared/onboarding";
 import { withAlpha, isLight, mergedColor, type Colors } from "./theme";
-import { UpdateNotice, VersionMark } from "./updates";
+import { OutsideRunsNotice, UpdateNotice, VersionMark } from "./updates";
 import { WhatsNewGate } from "./release-notes";
 import { ViewSync, useViewVersion } from "./view-store";
 import { CatchUp, CatchUpButton, KeysSheet } from "./catch-up";
@@ -59,7 +64,7 @@ import { HOME_KEYS } from "../shared/home-keys";
 import { deckCards } from "../shared/catch-up";
 import { questionsByWorkspace } from "../shared/your-questions";
 import { ResizableSplit } from "./split";
-import { PeekHost } from "./turn-view";
+import { PeekHost, TurnView, useTurn } from "./turn-view";
 import { useMarkTimelineOnScreen } from "./on-screen";
 import { WorkspaceView, useSessionFolds } from "./panel";
 import { RecentSteps } from "./agent-card";
@@ -264,7 +269,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     setSelected(next?.key ?? null);
   }, [inbox, model]);
 
-  const updateNotice = <UpdateNotice theme={theme} compact={compact} openSettings={deps.openSettings} />;
+  const updateNotice = <><UpdateNotice theme={theme} compact={compact} openSettings={deps.openSettings} /><OutsideRunsNotice theme={theme} compact={compact} openSettings={deps.openSettings} /></>;
   const updateSheets = <>
     <ViewSync />
     <WhatsNewGate surface="home" theme={theme} compact={compact} />
@@ -447,48 +452,8 @@ export function useAgentLive(agentId: string | null) {
   return { handle, permissions: (handle?.pendingPermissions ?? []) as unknown as Permission[], status: handle?.status ?? null };
 }
 
-/** The last steps Home read per agent this session, and when, shown while the agent isn't loaded. */
 /** Home is a screen: the workspace view's host props it doesn't use. */
 const NO_HOST = { id: "", label: "" };
-const seenSteps = new Map<string, { steps: TailStep[]; at: number }>();
-/**
- * "Recent · last N steps", read only for the selected agent, refreshed when its status or flag changes.
- * Reading a timeline loads an unloaded agent for an hour (see shared/agent-load.ts), so an agent that isn't loaded
- * shows the steps Home saw last (marked with when) and waits for an explicit "Load recent steps".
- */
-function useTail(handle: ReturnType<typeof useAgentLive>["handle"], key: string, n = 6) {
-  const [steps, setSteps] = useState<TailStep[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [seenAt, setSeenAt] = useState<number | null>(null);
-  const [wake, setWake] = useState(0);
-  const [asleep, setAsleep] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [unknown, setUnknown] = useState(false);
-  useEffect(() => { setWake(0); setUnknown(false); }, [handle]);
-  // A snapshot that never arrives counts as not loaded instead of spinning forever.
-  useEffect(() => { if (!handle) return; const id = setTimeout(() => setUnknown(true), 5_000); return () => clearTimeout(id); }, [handle]);
-  useEffect(() => {
-    if (!handle) { setSteps([]); return; }
-    const current = handle.current();
-    if (!current && !unknown) return;
-    const loaded = !!current && isLoaded(current as unknown as LoadSignals);
-    if (!loaded && !wake) {
-      const seen = seenSteps.get(handle.id);
-      setAsleep(true); setSteps(seen?.steps ?? []); setSeenAt(seen?.at ?? null); setError(null); return;
-    }
-    setAsleep(false);
-    let live = true; setLoading(true);
-    handle.timeline.refetch({ direction: "tail", limit: 40 }).then(page => {
-      if (!live) return;
-      const entries = [...(page as unknown as { entries: { seqStart: number; item: Parameters<typeof tailSteps>[0][number] }[] }).entries].sort((a, b) => a.seqStart - b.seqStart);
-      const next = tailSteps(entries.map(e => e.item), n);
-      seenSteps.set(handle.id, { steps: next, at: Date.now() }); setSteps(next); setSeenAt(null); setError(null);
-    }).catch(e => { if (live) { setError(errorText(e)); setSteps(s => s ?? []); } })
-      .finally(() => { if (live) setLoading(false); });
-    return () => { live = false; };
-  }, [handle, key, wake, unknown, n]);
-  return { steps, error, seenAt, asleep, loading, woken: wake > 0, load: () => setWake(n => n + 1) };
-}
 
 /**
  * Send now under a queued message's line in the detail pane: phones list Sending rows without it (dense rows), so this
@@ -534,7 +499,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   const listed = useSyncExternalStore(live.subscribe, () => s.workspaceId ? live.get(s.workspaceId) : undefined, () => undefined);
   const w: ListWorkspace | undefined = openRowCopy<ListWorkspace>(listed, full);
   const agent = useAgentLive(s.agentId);
-  // This pane draws the agent's Recent steps, so its row doesn't peek (shared/peek.ts timelineOnScreen).
+  // This pane draws the agent's Chat section, so its row doesn't peek (shared/peek.ts timelineOnScreen).
   useMarkTimelineOnScreen(s.agentId);
   const readBrief = useRpc(inboxBriefRpc);
   const control = useRpc(controlRpc);
@@ -561,7 +526,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   const flagged = !!row?.needs;
   // one-done-button: while an action card waits here, Done tells the agent and Sign off doesn't, so Sign off yields:
   // never the primary, and the row's ✕ instead of a ✓ that would read as Done.
-  const actionOpen = !!w && asks.some(i => i.kind === "question" && w.questions.some(q => q.id === i.questionId && isDoneOnly(q)));
+  const actionOpen = !!w && asks.some(i => i.kind === "question" && allQuestions(w).some(q => q.id === i.questionId && isDoneOnly(q)));
   const signOffIcon = actionOpen ? "X" : "Check";
   const planned = paneButtons({ permissions: agent.permissions.length, decisions: !!b?.decisions.some(d => d.options.length), items, flagged, hasAgent: !!s.agentId });
   const plan = actionOpen && planned.primary === "sign_off" ? { ...planned, primary: "item" as const } : planned;
@@ -672,10 +637,10 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
     </Modal.Content>
   </Modal>;
 
-  // Recent steps for a row without a workspace (an untracked agent): read live or from the saved transcript, never
+  // The Chat section for a row without a workspace (an untracked agent): read live or from the saved transcript, never
   // woken (invariant 1). The dock below holds its reply box. A workspace row draws the workspace view instead.
   const steps = s.agentId && <View style={{ marginHorizontal: compact ? -16 : -20 }}>
-    <RecentSteps agentId={s.agentId} name={s.title} theme={theme} compact={compact} steps={compact ? 5 : 6} place="home" reply={false} prs={w?.prs as Workspace["prs"] | undefined} />
+    <RecentSteps agentId={s.agentId} name={s.title} theme={theme} compact={compact} steps={compact ? 5 : 6} place="home" reply={false} prs={w?.prs as Workspace["prs"] | undefined} openAgent={openAgent} />
   </View>;
   // "No ask stated" only repeats the chat; the panel already hides it, and on a phone it's dead weight above the ask.
   // Nor beside a drawn Needs-you item (shared briefCardShown, a-brief-without-an-ask-never-sits-beside-needs-you).
@@ -761,7 +726,8 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
 }
 
 /**
- * The Overseer's conversation on Home (1.4.0-beta.0): the tail and a reply box, like any agent's detail pane, plus its
+ * The Overseer's conversation on Home (1.4.0-beta.0): the Chat section's rows (useTurn: live while loaded, its saved
+ * transcript otherwise, never loading it) and a reply box, like any agent's detail pane, plus its
  * decision card when it asks which agent should get a task. Before the first start, one Start button.
  */
 function OverseerPane({ theme, compact, o, focus = 0, pending = null, agentId, model, restartWith, configured, deps, navigation, onBack }: { theme: Theme; compact: boolean; o: OverseerRowState; focus?: number; pending?: string | null; agentId: string | null; model: string | null; restartWith: string | null; configured: string | null; deps: HomeDeps; navigation: PluginScreenProps["navigation"]; onBack?: () => void }) {
@@ -771,7 +737,13 @@ function OverseerPane({ theme, compact, o, focus = 0, pending = null, agentId, m
   const row = useInbox(inbox, () => inbox.overseer());
   const agent = useAgentLive(agentId);
   useMarkTimelineOnScreen(agentId);
-  const tail = useTail(agent.handle, `${row?.seq ?? 0}:${agent.status ?? ""}`, 8);
+  // The Chat section's read (invariant 1): live while the Overseer is loaded, its saved transcript otherwise, never
+  // loading it; its current turn in full (Show more on long messages). A new inbox seq or status, or Try again, reads again.
+  const [retry, setRetry] = useState(0);
+  const turn = useTurn(agentId, true, 1, `${row?.seq ?? 0}:${agent.status ?? ""}:${retry}`);
+  const echo = pending && !(turn.turn && echoed(turn.turn, pending)) ? pending : null;
+  const shown = turn.turn && echo ? { rows: [...turn.turn.rows, { kind: "you" as const, text: echo }], empty: false } : turn.turn ?? (echo ? { rows: [{ kind: "you" as const, text: echo }], empty: false } : null);
+  const saved = turnSource(turn);
   const readBrief = useRpc(inboxBriefRpc);
   const brief = useQuery({ queryKey: ["follow-up", "overseer-brief", agentId, row?.seq ?? 0], queryFn: () => readBrief({ agentId: agentId! }), enabled: !!agentId && !!row?.brief });
   const b = liveBrief(brief.data?.brief);
@@ -830,12 +802,16 @@ function OverseerPane({ theme, compact, o, focus = 0, pending = null, agentId, m
         onSend={async (message, images) => { await agent.handle!.send(message, images?.length ? { images } : undefined); inbox.refresh(); }} />
     </View>}>
       {o.state === "error" && <Text accessibilityRole="alert" style={[t.body, { color: c.statusDanger }]}>{o.line}</Text>}
-      {tail.steps === null ? <Spinner color={c.foregroundMuted} size={12} label="Loading the conversation" />
-        : tail.steps.length === 0 ? <Text style={t.meta}>{tail.error ? `Couldn't load the conversation: ${tail.error}` : "Nothing yet. Ask it what needs you, or give it a task for one of your agents."}</Text>
-        : tail.steps.map((step, i) => <Step key={i} step={step} c={c} last={i === tail.steps!.length - 1} />)}
-      {/* An ask just sent from the omnibox, until the conversation shows it. */}
-      {pending && tail.steps && !tail.steps.some(x => x.kind === "you" && x.text.trim() === pending) && <Step step={{ kind: "you", text: pending }} c={c} last={false} />}
-      {(o.state === "running" || pending && tail.steps && !tail.steps.some(x => x.kind === "you" && x.text.trim() === pending)) && <Spinner color={c.foregroundMuted} size={12} label="The Overseer is working" />}
+      {!!saved && <Text style={t.meta}>{saved}</Text>}
+      {turn.error && !shown ? <View style={{ gap: 8, alignItems: "flex-start" }}>
+        <Text style={t.meta} accessibilityLabel={`Couldn't read the conversation: ${turn.error}`}>Couldn't read the conversation.</Text>
+        <Button theme={theme} compact={compact} icon="RefreshCw" title="Try again" onPress={() => setRetry(n => n + 1)} />
+      </View>
+        : !shown ? <Spinner color={c.foregroundMuted} size={12} label="Reading the conversation" />
+        : shown.empty ? <Text style={t.meta}>Nothing yet. Ask it what needs you, or give it a task for one of your agents.</Text>
+        // An ask just sent from the omnibox shows as the last "You" row until the conversation has it.
+        : <TurnView turn={shown} theme={theme} compact={compact} full />}
+      {(o.state === "running" || echo) && !turn.running && <Spinner color={c.foregroundMuted} size={12} label="The Overseer is working" />}
       {/* Its open ask, after the conversation that led to it. Only something Tom can act on; never "No ask stated". */}
       {b && agentId && (b.kind === "decision" && b.decisions.some(d => d.options.length) || b.kind === "action") ? <BriefCard {...({ embedded: true, item: { data: b }, theme, layout: { compact }, agentId, deps: deps.briefDeps } as unknown as Parameters<typeof BriefCard>[0])} /> : null}
   </DockedPane>;
@@ -843,24 +819,6 @@ function OverseerPane({ theme, compact, o, focus = 0, pending = null, agentId, m
 
 /** "Codex · GPT-6-Luna · low" → "GPT-6-Luna · low": the button already says it's the Overseer's provider change. */
 const short = (summary: string) => summary.split(" · ").slice(1).join(" · ") || summary;
-
-function Step({ step, c, last }: { step: TailStep; c: Colors; last: boolean }) {
-  const t = text(c);
-  if (step.kind === "tool") return <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-    <Icon name="Terminal" size={13} color={step.failed ? c.statusDanger : c.foregroundMuted} />
-    <RichText plain numberOfLines={1} style={[t.meta, { flex: 1, fontFamily: mono }]}>{step.text}</RichText>
-  </View>;
-  if (step.kind === "you") return <View style={{ padding: 10, borderRadius: 8, backgroundColor: c.surface1, gap: 3 }}>
-    <Text style={t.small}>You</Text><RichText numberOfLines={3} style={t.body}>{answerLine(step.text) ?? step.text}</RichText>
-  </View>;
-  // Anyone but the developer (another agent, a child's finish, Follow-up's own send, an Overseer forward): outlined,
-  // labelled by sender, never "You" and never the raw envelope (shared/message-sender.ts).
-  if (step.kind === "message") return <View style={{ padding: 10, borderRadius: 8, borderWidth: 1, borderColor: c.border, gap: 3 }}>
-    <Text numberOfLines={1} style={t.small}>{step.from}</Text><RichText numberOfLines={3} style={t.body}>{answerLine(step.text) ?? step.text}</RichText>
-  </View>;
-  if (step.kind === "error") return <RichText numberOfLines={4} style={[t.body, { color: c.statusDanger }]}>{step.text}</RichText>;
-  return <RichText selectable numberOfLines={last ? 40 : 4} style={[t.body, { lineHeight: 19 }]}>{step.text.replace(/\*\*/g, "")}</RichText>;
-}
 
 function permissionText(p: Permission): string {
   const d = p.detail ?? {};
@@ -898,16 +856,19 @@ export function PermissionBlock({ p, theme, compact, busy, primary, onRespond, n
 
 /** The reply box. Sending is the developer writing to the agent, which clears Needs you (binding rule). */
 const REPLY_HINT = "Sending clears Needs you. Sign off & next moves on without a reply.";
-export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Answer in your own words", hint = REPLY_HINT, focus = 0, onFocusChange, docked = true, target }: { theme: Theme; compact: boolean; agentName: string;
+export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Answer in your own words", hint = REPLY_HINT, focus = 0, onFocusChange, docked = true, target, draft }: { theme: Theme; compact: boolean; agentName: string;
   /** `images`: the pasted images (every-agent-field-takes-images), sent with the words through Paseo's own send. */
   onSend: (text: string, images?: { data: string; mimeType: string }[]) => Promise<void>; placeholder?: string; hint?: string | null; focus?: number; onFocusChange?: (focused: boolean) => void; docked?: boolean;
   /** Who reads it, so a recipient that can't take images says so before Send. */
-  target: ImageTarget | null }) {
+  target: ImageTarget | null;
+  /** An agent whose draft this box keeps (client/reply-draft.ts): its words shared with the agent's composer where
+   * Paseo allows, its images kept here, both surviving a fold, leaving and a reload, cleared on Send. */
+  draft?: string }) {
   const c = theme.colors;
   // A send under way keeps its words and images under the recipient's key until Paseo takes it (client/unsent-images.ts):
   // after a failure the box shows them again, even if it was closed and opened again, and Send sends them again.
   const keep = target ? `reply:${imageTargetKey(target)}` : undefined;
-  const img = useImageAttachments({ target, keep });
+  const img = useImageAttachments({ target, keep, draft });
   const inputRef = useRef<TextInput | null>(null);
   // Focus when asked to (⌘K), never on a plain mount. The closing command palette hands focus back to where it was,
   // after us, so keep claiming it for a moment until it sticks.
@@ -921,7 +882,13 @@ export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Ans
     return () => timers.forEach(clearTimeout);
   }, [focus]);
   const toast = useToast();
-  const [value, setValue] = useState(() => (keep && unsent(keep)?.text) || "");
+  const [own, setOwn] = useState(() => (keep && unsent(keep)?.text) || "");
+  const kept = useDraftText(draft ?? null);
+  // A kept draft holds the words until Send lands, so a failed send keeps them there too.
+  const value = draft ? kept.value : own;
+  const setValue = draft ? kept.set : setOwn;
+  const size = compact ? REPLY_LINES.phone : REPLY_LINES.desktop;
+  const grow = useGrowHeight(value, { min: size.min, max: size.max, pad: compact ? 26 : 12, resizable: !compact, remember: "reply" });
   const [sending, setSending] = useState(false);
   const send = async () => {
     const text = value.trim();
@@ -930,30 +897,34 @@ export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Ans
     const uploads = img.uploads();
     if (keep) keepUnsent(keep, uploads, value);
     const images = uploads?.map(i => ({ data: i.data, mimeType: i.mimeType }));
-    try { await onSend(text, images); if (keep) dropUnsent(keep); setValue(""); img.clear(); toast.show("Sent", { variant: "success" }); }
+    try { await onSend(text, images); if (keep) dropUnsent(keep); setValue(""); img.clear(); if (draft) clearDraft(draft); toast.show("Sent", { variant: "success" }); }
     catch (e) { toast.error(`${errorText(e)}${images?.length ? ` Your ${images.length === 1 ? "image is" : "images are"} still attached.` : ""}`); } finally { setSending(false); }
   };
   // Phones: a 48-tall box (46 + hairline) with the placeholder on one centred line; it grows as you type.
   // In a dock (the detail pane), the dock draws the hairline; on its own it draws one. Phones keep the hint as the
   // input's accessibility hint instead of small print under it, where it collided with the gesture bar.
-  return <View style={{ padding: compact ? 12 : 14, gap: 6, ...(docked ? {} : { borderTopWidth: 1, borderTopColor: c.border }) }}>
+  // Enter follows Paseo's composer (SubmitScope `message`): on desktop web it sends unless Paseo's "Send with" is ⌘↵.
+  return <SubmitScope message compact={compact} enabled={!!value.trim() && !sending && !img.blocked} onSubmit={() => void send()} style={{ padding: compact ? 12 : 14, gap: 6, ...(docked ? {} : { borderTopWidth: 1, borderTopColor: c.border }) }}>
     {/* The images sit inside the composer, above the words, so they read as part of the message Send sends. */}
     <ImageField model={img} theme={theme} compact={compact} row={false} attach="inline">
     <View style={{ borderRadius: compact ? 12 : 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
     {(!!img.images.length || !!img.refusal) && <View style={{ paddingHorizontal: 12, paddingTop: 10 }}><ImageAttachmentsRow model={img} theme={theme} compact={compact} /></View>}
     <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, paddingLeft: 12, paddingRight: compact ? 1 : 6, paddingVertical: compact ? 0 : 6 }}>
-      <Field ref={inputRef} accessibilityLabel={`Reply to ${agentName}`} accessibilityHint={compact && hint ? hint : undefined} onFocus={() => onFocusChange?.(true)} onBlur={() => onFocusChange?.(false)} value={value} onChangeText={setValue} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} multiline
+      <Field ref={r => { inputRef.current = r; grow.ref.current = r; }} onContentSizeChange={grow.onContentSizeChange} accessibilityLabel={`Reply to ${agentName}`} accessibilityHint={compact && hint ? hint : undefined} onFocus={() => onFocusChange?.(true)} onBlur={() => onFocusChange?.(false)} value={value} onChangeText={setValue} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} multiline
         numberOfLines={compact ? 1 : undefined}
-        onKeyPress={e => { const k = e.nativeEvent as unknown as { key: string; metaKey?: boolean; ctrlKey?: boolean }; if (k.key === "Enter" && (k.metaKey || k.ctrlKey)) void send(); }}
-        style={{ flex: 1, minHeight: compact ? 46 : 36, maxHeight: 140, color: c.foreground, fontSize: 14, lineHeight: 20, paddingVertical: compact ? 13 : 6, ...(Platform.OS === "web" ? { outlineStyle: "none" } as object : {}) }} />
+        style={{ flex: 1, height: grow.height, color: c.foreground, fontSize: 14, lineHeight: 20, paddingVertical: compact ? 13 : 6, textAlignVertical: "top", ...grow.resizeStyle, ...(Platform.OS === "web" ? { outlineStyle: "none" } as object : {}) }} />
       <AttachImageButton model={img} theme={theme} compact={compact} />
       <IconButton theme={theme} compact={compact} icon="ArrowUp" label="Send" disabled={!value.trim() || sending || !!img.blocked} spinning={sending} onPress={() => void send()} color={value.trim() && !img.blocked ? c.foreground : undefined} />
     </View>
     </View>
     </ImageField>
+    {draft && kept.shared && img.images.length > 0 && <Text style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15 }}>{IMAGES_STAY_HERE}</Text>}
     {!!hint && !compact && <Text style={{ color: c.foregroundMuted, fontSize: 11, lineHeight: 15 }}>{hint}</Text>}
-  </View>;
+  </SubmitScope>;
 }
+
+/** Under a shared draft with images: the chat's own box can't show images a plugin keeps (Paseo's API takes text only). */
+export const IMAGES_STAY_HERE = "Images stay in this box; the chat's box shows only the words.";
 
 // ---------- brief pane ----------
 

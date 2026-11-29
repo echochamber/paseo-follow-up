@@ -76,9 +76,10 @@ export const agentStatusRpc = defineRpc({ name: "follow.agent-status", input: z.
 /**
  * The peek's turn for an agent that isn't loaded: its last turn read from the transcript on disk (shared/turn.ts), never
  * through the daemon, so it never wakes the agent (invariant 1). A loaded agent's peek reads its live timeline itself.
- * `at`: when the transcript was last written. Null turn: no readable transcript.
+ * `at`: when the transcript was last written. Null turn: no readable transcript. `turns` (the Chat section): read back that
+ * many turns, with full-length text and every row (shared/turn.ts `full`); omitted, the peek's one bounded turn.
  */
-export const agentTurnRpc = defineRpc({ name: "follow.agent-turn", input: z.strictObject({ agentId: idSchema }),
+export const agentTurnRpc = defineRpc({ name: "follow.agent-turn", input: z.strictObject({ agentId: idSchema, turns: z.number().int().min(1).max(8).optional() }),
   output: z.object({ turn: z.custom<Turn>(v => !!v && typeof v === "object" && Array.isArray((v as Turn).rows)).nullable(), at: z.string().nullable() }) });
 export const syncWorkspaceRpc = defineRpc({ name: "follow.sync", input: z.strictObject({ agentId: idSchema, summary: z.string().trim().min(1).max(1000),
   /** What the caller is working on toward the goal (shared/now.ts). Omitted keeps the last one; null clears it. */
@@ -201,7 +202,8 @@ export const dismissRpc = defineRpc({ name: "follow.dismiss", input: z.strictObj
   /** One Compass suggestion, by its note id (New's Remove, or a row Compass alone put in Needs you). */
   compass: z.string().min(1).max(80).optional(), undo: z.boolean().optional() })
   .refine(i => [!!i.agentId, !!(i.workspaceId && i.key), !!i.issue, !!i.compass].filter(Boolean).length === 1, "Give workspaceId and key for a Needs-you item, agentId for an agent's brief, issue for a Nobody's-on-it row, or compass for a Compass suggestion."),
-  output: z.object({ name: z.string() }) });
+  /** `owner`: an outside run's item was hidden in Follow-up only and its owner still shows it open ("Progress"). */
+  output: z.object({ name: z.string(), owner: z.string().optional() }) });
 /** `questionId`: Follow-up's "Q1", or an outside run's ask, "Progress Q1" (server/outside-answers.ts). */
 export const answerQuestionRpc = defineRpc({ name: "follow.answer-question", input: z.object({ workspaceId: idSchema, questionId: z.string().regex(QUESTION_REF), choice: z.string().trim().min(1).max(200), words: z.string().trim().max(2000).optional(), action: z.enum(["send", "copy", "chat", "resend"]),
   /** Pasted images (shared/images.ts): they ride the answer's message, on Send only. */
@@ -314,9 +316,9 @@ export const contextListRpc = defineRpc({ name: "follow.context-list", input: z.
  * What to do with a question (Your questions): Done (read; stays in history), Reply (a follow-up question in the same
  * thread, to the same agent), Make a task (an obligation owned by the agent that answered, the Q&A as its note),
  * Withdraw (while asking; a queued message is dropped). An agent's act is recorded as `agent:<id>` and never reads the
- * answer for the developer.
+ * answer for the developer. `seen` is the client's alone: a chat question's answer landed while its chat was on screen.
  */
-export const questionActionRpc = defineRpc({ name: "follow.question-action", input: z.strictObject({ id: z.string().min(1).max(80), action: z.enum(QUESTION_ACTIONS),
+export const questionActionRpc = defineRpc({ name: "follow.question-action", input: z.strictObject({ id: z.string().min(1).max(80), action: z.enum([...QUESTION_ACTIONS, "seen"]),
   text: z.string().trim().min(1).max(2000).optional(), images: imageUploadsSchema.optional() }),
   output: z.object({ request: contextRequestSchema, reply: contextRequestSchema.optional(), taskId: z.string().optional() }) });
 /** Catch up's deck as the developer's Home would deal it (agent parity: an agent sees what the developer goes through). */
@@ -329,6 +331,8 @@ export const catchUpDeckRpc = defineRpc({ name: "follow.catch-up-deck", input: z
  */
 export const waitForChecksRpc = defineRpc({ name: "follow.wait-for-checks", input: z.strictObject({ agentId: z.string().min(1).max(200), prs: z.array(z.string().trim().min(1).max(2000)).max(SCALE.perWorkspace).optional(), minutes: z.number().int().min(1).max(720).optional(), cancel: z.boolean().optional() }),
   output: z.object({ text: z.string(), waiting: z.array(z.string()), done: z.array(z.object({ pr: z.string(), result: z.string(), text: z.string() })), notFollowed: z.array(z.string()) }) });
+/** note_question: the developer's question typed in this agent's chat, recorded by that agent (docs/needs-you.md#your-questions). */
+export const noteQuestionRpc = defineRpc({ name: "follow.note-question", input: z.strictObject({ agentId: z.string().min(1).max(200), question: z.string().trim().min(1).max(2000) }), output: z.object({ requestId: z.string(), already: z.boolean(), next: z.string() }) });
 export const contextReplyRpc = defineRpc({ name: "follow.context-reply", input: z.strictObject({ agentId: z.string().min(1).max(200), requestId: z.string().min(1).max(80), text: z.string().trim().min(1).max(CONTEXT_ANSWER_MAX) }), output: z.object({ ok: z.boolean() }) });
 export const rankStatusSchema = z.object({ enabled: z.boolean(), running: z.boolean(), lastRunAt: z.string().nullable(), healthLine: z.string(), error: z.string().nullable(), costUsd: z.number().nullable(), notStarted: z.number().int(),
   last: z.object({ ok: z.boolean(), skipped: z.string().nullable(), top: z.string().nullable(), provider: z.string().nullable(), inputTokens: z.number().nullable(), outputTokens: z.number().nullable() }).nullable() });

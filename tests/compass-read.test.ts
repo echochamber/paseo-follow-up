@@ -74,7 +74,7 @@ test("on a provider with no guard Compass reads nothing at all and says why in o
     assert.equal(t.mcp.calls.filter(c => c.sub === "tool-read").length, 0, "no conversation was read");
     assert.equal(t.model.prompts.length, 0, "no model call");
     assert.equal(r!.ok, false);
-    assert.match(r!.error!, /^Compass doesn't read on Gemini: Follow-up can't take its tools away\./);
+    assert.match(r!.error!, /^Compass is paused on Gemini\. It reads other people's messages, so it runs only where Follow-up can keep the agent read-only\./);
     assert.equal((await t.compass.view()).blocked, r!.error);
   } finally { await rm(t.dir, { recursive: true, force: true }); }
 });

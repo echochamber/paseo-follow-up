@@ -2,10 +2,12 @@ import { useState } from "react";
 import { openLinkQuietly } from "./open-link";
 import { View } from "react-native";
 import { Pressable, Text } from "./text";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRpc, useSettings } from "@getpaseo/plugin/client";
+import { displayPreferences } from "../shared/display";
+import { OUTSIDE_RUNS_GUIDE, runNotice } from "../shared/outside-run";
 import { Icon, SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { dismissUpdateNoticeRpc, installUpdateRpc, retryMoveRpc, setUpdatesRpc, updatesRpc } from "../shared/contracts";
+import { agentSettingsRpc, dismissUpdateNoticeRpc, installUpdateRpc, retryMoveRpc, setUpdatesRpc, updatesRpc } from "../shared/contracts";
 import { moveLine } from "../shared/plugin-move";
 import { MODE_HINT, MODE_LABEL, UPDATE_MODES, WHATS_NEW_LABEL, channelHint, checkedText, copyCommand, statusCopy, versionMark, whatsNewHint, type StatusAction, type UpdateMode, type UpdatesChange, type UpdatesView } from "../shared/updates";
 import type { SettingsCategory } from "../shared/settings-nav";
@@ -59,6 +61,56 @@ export function UpdateNotice({ theme, compact, openSettings }: { theme: Theme; c
           <Button title="Install now" theme={theme} compact={compact} loading={run.isPending} onPress={() => run.mutate(() => install({ version: n.version, anyway: true }))} />
           <Button title="Cancel" kind="ghost" theme={theme} compact={compact} onPress={() => setConfirm(false)} />
         </> : <Button title="Install" theme={theme} compact={compact} loading={run.isPending} onPress={() => run.mutate(async () => { const v = await install({ version: n.version }); if (v.phase.kind === "waiting" && v.phase.busy) setConfirm(true); return v; })} />}
+    </View>
+  </View>;
+}
+
+/** The reader's status alone (no provider catalog): Home's notice reads it without the Agents screen's heavier read. */
+export const outsideRunsKey = ["follow-up", "outside-runs"];
+export function useOutsideRuns() {
+  const read = useRpc(agentSettingsRpc);
+  return useQuery({ queryKey: outsideRunsKey, queryFn: async () => (await read({ catalog: false })).outsideRuns ?? null, staleTime: 5 * 60_000 });
+}
+
+/**
+ * Home's one-time notice about another plugin's runs (shared/outside-run.ts runNotice): once per host, the first time
+ * a run shows, and once when an unknown format stopped the reader. One notice slot: an update notice holds it first.
+ * Settings opens Settings → Agents at the switch; Got it writes Display `notices_seen` (set_display covers it).
+ */
+export function OutsideRunsNotice({ theme, compact, openSettings }: { theme: Theme; compact: boolean; openSettings: (category?: SettingsCategory) => void }) {
+  const status = useOutsideRuns(); const updates = useUpdates(); const toast = useToast();
+  const display = useSettings(displayPreferences);
+  const [closed, setClosed] = useState<string | null>(null);
+  if (updates.data?.notice || display.status !== "ready") return null;
+  const n = runNotice(status.data ?? undefined, display.values.notices_seen);
+  if (!n || closed === n.key) return null;
+  const gotIt = () => {
+    setClosed(n.key);
+    void Promise.resolve(display.save({ ...display.values, notices_seen: { ...display.values.notices_seen, [n.key]: new Date().toISOString().slice(0, 10) } }, display.revision))
+      .catch(error => { setClosed(null); toast.error(`Couldn't save that: ${errorText(error)}`); });
+  };
+  return <RunNoticeView notice={n} theme={theme} compact={compact} onSettings={() => openSettings("agents")} onGotIt={gotIt} />;
+}
+
+/** The notice itself, from its words alone (the phone's native stand-in renders it: tests/native-render.test.ts). */
+export function RunNoticeView({ notice: n, theme, compact, onSettings, onGotIt }: { notice: NonNullable<ReturnType<typeof runNotice>>; theme: Theme; compact: boolean; onSettings: () => void; onGotIt: () => void }) {
+  const c = theme.colors; const t = text(c);
+  const warn = n.tone === "warning";
+  return <View accessibilityRole="summary" style={{ marginHorizontal: compact ? space(true).gutter : 24, marginTop: 8, marginBottom: 4, borderRadius: 8, borderWidth: 1,
+    borderColor: warn ? withAlpha(c.statusWarning, 0.6) : c.border, backgroundColor: c.surface1, paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}>
+    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
+      <View style={{ paddingTop: 2 }}><Icon name={warn ? "CircleAlert" : "ListChecks"} size={15} color={warn ? c.statusWarning : c.foregroundMuted} /></View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text style={t.label}>{n.title}</Text>
+        <Text style={t.meta}>{n.detail}</Text>
+      </View>
+    </View>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingLeft: 25 }}>
+      {/* The format notice's switch is off and can't be turned on, so it points at the guide instead of Settings. */}
+      {n.action === "guide"
+        ? <Button title="How it works" theme={theme} compact={compact} accessibilityLabel={`How it works (opens the guide): ${n.title}`} onPress={() => openLinkQuietly(OUTSIDE_RUNS_GUIDE)} />
+        : <Button title="Settings" theme={theme} compact={compact} accessibilityLabel={`Open Settings → Agents: ${n.title}`} onPress={onSettings} />}
+      <Button title="Got it" kind="ghost" theme={theme} compact={compact} accessibilityLabel={`Got it: ${n.title}`} onPress={onGotIt} />
     </View>
   </View>;
 }

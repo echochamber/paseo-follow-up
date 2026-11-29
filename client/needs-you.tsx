@@ -1,3 +1,4 @@
+import { allQuestions } from "../shared/outside-run";
 import { PagedRows } from "./paged-list";
 import { LinkWorkspaceProvider, openLinkQuietly } from "./open-link";
 import { sendButton } from "../shared/send-words";
@@ -42,7 +43,7 @@ function glyph(item: NeedItem, colors: Colors): { name: string; color: string } 
     case "person": return { name: "UserRound", color: colors.statusWarning };
     case "check": return { name: "CircleHelp", color: colors.statusWarning };
     case "message": return { name: "MessageSquareWarning", color: colors.statusWarning };
-    case "stuck": return { name: "CircleAlert", color: colors.statusWarning };
+    case "stuck": return { name: "OctagonAlert", color: colors.statusWarning };
     case "decision": return { name: "MessageCircleQuestion", color: colors.statusWarning };
     case "question": return { name: item.state === "stopped" ? "CirclePause" : "MessageCircleQuestion", color: colors.statusWarning };
     case "answer": return item.waiting ? { name: item.waiting === "in-chat" ? "MessageSquareText" : "Copy", color: colors.statusWarning } : { name: "TriangleAlert", color: colors.statusWarning };
@@ -84,7 +85,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
   // in one click, then reads like any other Send (sent, queued for the agent, or unconfirmed).
   // answering-is-optimistic: the row reads as sending (and leaves Needs you) the moment Send is pressed; a failure puts it back.
   const sendAnswer = useMutation({ mutationFn: async (questionId: string) => {
-    const a = w.questions.find(q => q.id === questionId)?.answer;
+    const a = allQuestions(w).find(q => q.id === questionId)?.answer;
     if (!a) throw new Error(`${questionId} has no recorded answer`);
     setPendingAnswer(w.id, questionId, { choice: a.choice, words: a.words ?? undefined }); markSentHere(w.id, questionId);
     try { const out = await answer({ workspaceId: w.id, questionId, choice: a.choice, words: a.words ?? undefined, action: "send" }); confirmPendingAnswer(w.id, questionId); return out; }
@@ -98,7 +99,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
   }, onError: fail });
   // Retry on a failed answer: the developer checked the chat, so the queue resends it now (shared/queue.ts).
   const resendAnswer = useMutation({ mutationFn: (questionId: string) => {
-    const a = w.questions.find(q => q.id === questionId)?.answer;
+    const a = allQuestions(w).find(q => q.id === questionId)?.answer;
     if (!a) throw new Error(`${questionId} has no recorded answer`);
     return answer({ workspaceId: w.id, questionId, choice: a.choice, words: a.words ?? undefined, action: "resend" });
   }, onSuccess: (_result, questionId) => { toast.show(`Sending your ${questionId} answer again`, { variant: "info" }); refresh(); actions.after?.(); }, onError: fail });
@@ -143,6 +144,9 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
         <Button theme={theme} compact={compact} kind="ghost" icon="X" title="Cancel" accessibilityLabel={`Don't send it: ${item.title}`} loading={queueAct.isPending && queueAct.variables?.action === "cancel"} disabled={busy} onPress={() => queueAct.mutate({ itemId: item.itemId, action: "cancel" })} />
       </>;
       case "decision": return openMain && <Button theme={theme} compact={compact} icon="MessageSquare" title="Answer in chat" onPress={openMain} />;
+      // The run's own agent (who keeps it moving), named for screen readers when several rows are stuck.
+      case "stuck": { const to = w.outsideRun?.agentId ?? w.mainAgentId;
+        return actions.openAgent && <Button theme={theme} compact={compact} icon="MessageSquare" title="Open chat" accessibilityLabel={`Open the agent's chat: ${item.title}`} onPress={() => actions.openAgent!(to)} />; }
       case "question": return actions.openQuestion && <Button theme={theme} compact={compact} icon="MessageCircleReply" title="Answer" accessibilityLabel={`Answer ${item.title}`} onPress={() => actions.openQuestion!(item.questionId)} />;
       case "answer": return item.waiting
         ? <>
@@ -151,7 +155,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
         </>
         : <>
           <Button theme={theme} compact={compact} kind="primary" icon="RotateCcw" title="Retry" accessibilityLabel={`Send your ${item.questionId} answer again`} loading={resendAnswer.isPending} disabled={busy} onPress={() => resendAnswer.mutate(item.questionId)} />
-          {actions.openAgent && <Button theme={theme} compact={compact} kind="ghost" icon="MessageSquare" title="Open agent" accessibilityLabel={`Open the agent's chat to check for your ${item.questionId} answer`} onPress={() => { const q = w.questions.find(x => x.id === item.questionId); actions.openAgent!(q?.askedBy ?? w.mainAgentId); }} />}
+          {actions.openAgent && <Button theme={theme} compact={compact} kind="ghost" icon="MessageSquare" title="Open agent" accessibilityLabel={`Open the agent's chat to check for your ${item.questionId} answer`} onPress={() => { const q = allQuestions(w).find(x => x.id === item.questionId); actions.openAgent!(q?.askedBy ?? w.mainAgentId); }} />}
         </>;
       case "send": return <Button theme={theme} compact={compact} kind="primary" icon="Send" title={item.finish ? "Ask to finish" : sendButton(item.what)} accessibilityLabel={item.finish ? `Ask to finish: ${FINISH_ASK}` : `Send ${item.what} to ${agentName(w)}`} accessibilityHint={item.blocker ?? undefined} loading={deliver.isPending} disabled={busy || !!item.blocker} onPress={() => deliver.mutate(item.batchId)} />;
       // One click merges what the button names (a-click-on-merge-merges); the sheet's confirm only when the scope can't be known.
@@ -193,7 +197,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
       // (the primary, with its task list) and Retry's pair keep their buttons full width under the row.
       // A stack's scope line and a blocker need the row's full width, so those rows put their button under the text.
       // So does a reviewers row: its one click asks the people its title names, so the title shows them in full.
-      const inline = compact && button && item.kind !== "send" && !(item.kind === "retry" && !item.exhausted) && item.kind !== "person" && item.kind !== "reviewers" && !scopeLine && !notice;
+      const inline = compact && button && item.kind !== "send" && !(item.kind === "retry" && !item.exhausted) && item.kind !== "person" && item.kind !== "reviewers" && item.kind !== "stuck" && !scopeLine && !notice;
       if (inline) return <CardRow key={item.key} theme={theme} compact first={index === 0 && flush} style={flush ? { paddingHorizontal: 0 } : undefined}>
         <RevealScope style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <View><Icon name={g.name} size={16} color={g.color} /></View>
@@ -232,7 +236,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
 function QuestionState({ workspace: w, questionId, theme }: { workspace: Workspace; questionId: string; theme: Theme }) {
   const c = theme.colors;
   const pending = usePendingAnswer(w.id, questionId);
-  const q = w.questions.find(x => x.id === questionId);
+  const q = allQuestions(w).find(x => x.id === questionId);
   if (!q) return null;
   const state = meanwhile(w, q, pending);
   return <View style={{ flexDirection: "row", gap: 5 }}>
@@ -260,7 +264,7 @@ export function NeedsYouBlock({ workspace: w, theme, compact, actions, now, brie
   // Held before grouping: a clicked reviewers row keeps its place, and the brief it folds stays folded.
   const live = needsYou(w, now);
   const all = useHeldNeeds(w.id, live);
-  const block = needsYouBlock(all, brief && briefCard ? brief : null, w.questions);
+  const block = needsYouBlock(all, brief && briefCard ? brief : null, allQuestions(w));
   // The count is the rows still open or still in flight; a held row whose request is done is drawn as a receipt, not
   // counted. Mid-run the number matches the rows on screen; once every held row is done the card says so.
   const held = all.filter(i => !live.includes(i));
@@ -287,7 +291,7 @@ export function NeedsYouBlock({ workspace: w, theme, compact, actions, now, brie
 /** Folded, the header names what is first in the block: its first question or row, in the rows' own words. */
 function firstAsk(block: ReturnType<typeof needsYouBlock>, w: Workspace): string | null {
   const first = block.cards[0];
-  if (first?.kind === "question") return w.questions.find(q => q.id === first.questionId)?.title ?? null;
+  if (first?.kind === "question") return allQuestions(w).find(q => q.id === first.questionId)?.title ?? null;
   if (first) return null; // the brief's card: the count says it
   return block.rows[0]?.title ?? null;
 }
@@ -297,22 +301,33 @@ function firstAsk(block: ReturnType<typeof needsYouBlock>, w: Workspace): string
  * pointed its brief at it, under what the agent does meanwhile; then the options with Send. Collapsed: the
  * header alone, which opens it in place.
  */
+/** Below this card width a question's age moves under its title (one-age-per-ask, P2-5). */
+export const NARROW_ASK_PX = 400;
+
 function QuestionAsk({ workspace: w, questionId, context, theme, compact, now, open, onToggle, openAgent }: { workspace: Workspace; questionId: string; context: string | null; theme: Theme; compact: boolean; now: number; open: boolean; onToggle: () => void; openAgent?: (agentId: string) => void }) {
   const c = theme.colors; const t = text(c, compact);
   const pending = usePendingAnswer(w.id, questionId);
   const dismiss = useDismiss();
-  const q = w.questions.find(x => x.id === questionId);
+  const [width, setWidth] = useState(0);
+  const q = allQuestions(w).find(x => x.id === questionId);
   if (!q) return null;
   // The open card's body says a failed send itself (Not sent · Retry, by the answer): the line above it stays on what
   // the agent does, so the failure is said once (answering-is-optimistic renders).
   const state = meanwhile(w, q, pending?.error ? null : pending);
-  // "Q1 · title" (DESIGN.md): the chip leads so a long title wraps under itself, and the age stays on the right.
-  const header = <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+  // "Q1 · title" (DESIGN.md): the chip leads so a long title wraps under itself. The age stays on the right, except where
+  // the card is narrow (a phone, the 320 panel): there it moves to a meta line under the title, so the title keeps the
+  // width instead of squeezing to 2-3 lines beside chip, age, chevron and x (2026-11-29 polish audit P2-5).
+  const narrow = compact || (width > 0 && width < NARROW_ASK_PX);
+  const ageText = age(q.askedAt, now);
+  const header = <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
     <View style={{ paddingTop: 2 }}><Icon name={questionState(q) === "stopped" ? "CirclePause" : q.need === "action" ? "Hand" : "MessageCircleQuestion"} size={compact ? 16 : 14} color={c.statusWarning} /></View>
     {/* An action card carries no Q chip (one-done-button): there is nothing to cite, only something to do. */}
     {!isDoneOnly(q) && <View style={{ paddingTop: 1 }}><Chip theme={theme} label={q.id} color={c.foregroundMuted} /></View>}
-    <RichText accessibilityRole="header" numberOfLines={open ? undefined : 1} style={[open ? t.ask : t.label, { flex: 1, minWidth: 0 }]}>{q.title}</RichText>
-    <Text style={[t.meta, { paddingTop: 1 }]}>{age(q.askedAt, now)}</Text>
+    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+      <RichText accessibilityRole="header" numberOfLines={open ? undefined : narrow ? 2 : 1} style={open ? t.ask : t.label}>{q.title}</RichText>
+      {narrow && !!ageText && <Text style={t.meta}>{`Asked ${ageText === "now" ? "just now" : `${ageText} ago`}`}</Text>}
+    </View>
+    {!narrow && <Text style={[t.meta, { paddingTop: 1 }]}>{ageText}</Text>}
     <View style={{ paddingTop: 1 }}><Icon name={open ? "ChevronUp" : "ChevronDown"} size={14} color={c.foregroundMuted} /></View>
   </View>;
   // The x sits beside the header, outside its toggle, so dismissing never also opens or closes the section.

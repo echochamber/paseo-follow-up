@@ -159,7 +159,7 @@ export function senderLabel(s: MessageSender): string | null {
 /**
  * The agent's work in a timeline, oldest first: Follow-up's hook feedback and everything the agent did in answer to it
  * (the bookkeeping continuation: its sync calls and its "sidebar is synced" reply) are left out, up to the next prompt
- * from anyone else. Summary inputs, the Finished reason and Recent steps read this, so Follow-up's own nudge is never
+ * from anyone else. Summary inputs, the Finished reason and the Chat section read this, so Follow-up's own nudge is never
  * mistaken for the agent's work. Pure; unknown items pass through.
  */
 export function workItems<T>(items: readonly T[]): T[] {

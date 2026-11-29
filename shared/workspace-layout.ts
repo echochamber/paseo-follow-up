@@ -2,10 +2,10 @@
  * The workspace view's layout (invariant 135, one-workspace-view): one view in Home's pane, the side panel and the
  * main tab, its layout from its own content width only, never from where it is mounted.
  *
- * - under `ROOMY_MIN` (560): one column, dense (icon buttons in the head, 5 recent steps)
- * - `ROOMY_MIN` to `TWO_MIN` (760): one column, roomy (labelled buttons, 6 recent steps)
- * - `TWO_MIN` to `THREE_MIN` (1400): two columns, the left at `AGENT_SHARE`; 8 recent steps
- * - from `THREE_MIN`: three columns; 10 recent steps
+ * - under `ROOMY_MIN` (560): one column, dense (icon buttons in the head, 5 the Chat section)
+ * - `ROOMY_MIN` to `TWO_MIN` (760): one column, roomy (labelled buttons, 6 the Chat section)
+ * - `TWO_MIN` to `THREE_MIN` (1400): two columns, the left at `AGENT_SHARE`; 8 the Chat section
+ * - from `THREE_MIN`: three columns; 10 the Chat section
  *
  * The left column is Needs you's while anything waits on the developer (it reads first, as in one column), else the
  * agent card's (client/panel.tsx).

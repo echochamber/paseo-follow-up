@@ -2,6 +2,7 @@
 import { LinkWorkspaceProvider } from "./open-link";
 // "what the agent does meanwhile" line and Copy are adapted from Progress
 // (@stevecastaneda/paseo-progress, MIT, © 2026 Steve Castaneda); see THIRD_PARTY_NOTICES.md.
+import { allQuestions, answerTextOf } from "../shared/outside-run";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { Pressable, Text, copyable } from "./text";
@@ -12,7 +13,7 @@ import { activityRpc, answerQuestionRpc } from "../shared/contracts";
 import { ImageField, useImageAttachments } from "./image-attach";
 import type { Workspace } from "../shared/model";
 import type { ListQuestion, ListWorkspace } from "../shared/list";
-import { OTHER, OTHER_LABEL, closedLine, isDismissed, answerDraft, answerHeading, answerLabel, answerStatus, answerMessage, answerHasActions, resendTitle, isOpen, isOther, isDoneOnly, questionState, TASK_DONE, type Question } from "../shared/questions";
+import { OTHER, OTHER_LABEL, closedLine, isDismissed, answerDraft, answerHeading, answerLabel, answerStatus, answerHasActions, resendTitle, isOpen, isOther, isDoneOnly, questionState, TASK_DONE, type Question } from "../shared/questions";
 import { ago } from "../shared/attention";
 import { RETRYING_DETAIL, deliveryStatus, receiptNote } from "../shared/queue";
 import { mootNote, sentence } from "../shared/errors";
@@ -191,7 +192,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   const done = () => quick("send", { choice: TASK_DONE.letter, words: choice === TASK_DONE.letter ? sentWords : undefined });
   const run = useMutation({
     mutationFn: async (action: "send" | "copy" | "resend") => {
-      if (action === "copy") await copyText(answerMessage(q, q.answer?.choice ?? answer!, q.answer?.words ?? sentWords));
+      if (action === "copy") await copyText(answerTextOf(q, q.answer?.choice ?? answer!, q.answer?.words ?? sentWords) ?? "");
       return answerRpc({ workspaceId: w.id, questionId: q.id, choice: q.answer?.choice ?? answer!, words: q.answer?.words ?? sentWords, action });
     },
     onSuccess: (result, action) => {
@@ -214,7 +215,8 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
    */
   const putIn = () => {
     if (!answer || !composer) return;
-    const message = answerMessage(q, answer, sentWords);
+    const message = answerTextOf(q, answer, sentWords);
+    if (!message) return;
     onClose?.();
     void putInChatOrCopy(composer, message, {
       inChat: () => quick("chat"),
@@ -226,7 +228,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
     if (!chosen) return;
     const images = action === "send" ? img.uploads() : undefined;
     const input = { workspaceId: w.id, questionId: q.id, choice: chosen, words: said, action, ...(images ? { images } : {}) };
-    if (action === "copy") void copyText(answerMessage(q, chosen, said)).catch(() => undefined);
+    if (action === "copy") void copyText(answerTextOf(q, chosen, said) ?? "").catch(() => undefined);
     // answering-is-optimistic: from this line the question reads as answered on every surface (the stores overlay the
     // entry, shared/optimistic-answers.ts), so it leaves Needs you and every count before the server replies. The entry
     // keeps exactly what was sent, so a failure brings the card back as it was and Retry sends it again.
@@ -358,7 +360,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
       {open && !doneOnly && composer && <IconButton theme={theme} compact={compact} icon="Copy" label="Copy answer" tooltip disabled={!answer || run.isPending} onPress={() => quick("copy")} />}
       {(q.answer?.delivery.state === "copied" || q.answer?.delivery.state === "in-chat") && <Button shortcut theme={theme} compact={compact} kind="primary" icon="Send" title="Send to agent" accessibilityLabel={`Send your ${q.id} answer to the agent`} loading={run.isPending} onPress={() => run.mutate("send")} />}
       {q.answer && resendTitle(q.answer.delivery) && <Button theme={theme} compact={compact} kind={q.answer.delivery.state === "failed" ? "primary" : undefined} icon="RotateCcw" title={resendTitle(q.answer.delivery)!} accessibilityLabel={q.answer.delivery.state === "failed" ? `Send the ${q.id} answer again` : `Try sending the ${q.id} answer now`} loading={run.isPending} onPress={() => run.mutate("resend")} />}
-      {q.answer && (q.answer.delivery.state === "failed" || q.answer.delivery.state === "cancelled") && <Button theme={theme} compact={compact} kind="ghost" icon="Copy" title="Copy" accessibilityLabel={`Copy the ${q.id} answer`} onPress={() => { void copyText(answerMessage(q, q.answer!.choice, q.answer!.words)).then(() => toast.show("Copied", { variant: "success" }), () => toast.error("Couldn't copy here")); }} />}
+      {q.answer && (q.answer.delivery.state === "failed" || q.answer.delivery.state === "cancelled") && <Button theme={theme} compact={compact} kind="ghost" icon="Copy" title="Copy" accessibilityLabel={`Copy the ${q.id} answer`} onPress={() => { void copyText(answerTextOf(q, q.answer!.choice, q.answer!.words) ?? "").then(() => toast.show("Copied", { variant: "success" }), () => toast.error("Couldn't copy here")); }} />}
       {q.answer?.delivery.state === "in-chat" && composer && <Button theme={theme} compact={compact} kind="ghost" icon="MessageSquareText" title="Open chat" accessibilityLabel={`Open the chat your ${q.id} answer is in`} onPress={() => { onClose?.(); void composer.focus().catch(() => undefined); }} />}
       {(q.answer?.delivery.state === "failed" || q.answer?.delivery.state === "unconfirmed") && openAgent && <Button theme={theme} compact={compact} kind="ghost" icon="MessageSquare" title="Open agent" onPress={() => openAgent(q.askedBy ?? w.mainAgentId)} />}
       {dense && onDetails && <IconButton theme={theme} compact={compact} icon="Maximize2" label={`Open ${q.id} with its links and full context`} onPress={onDetails} />}
@@ -372,7 +374,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   // In the pill popover the question scrolls and the answer field and actions stay put, so Send is never cut off.
   if (pinned) {
     const showInput = open && !!draft.field;
-    return <SubmitScope enabled={submittable} onSubmit={() => doneOnly ? done() : open ? quick("send") : run.mutate("send")} style={{ gap: 10 }}>
+    return <SubmitScope message compact={compact} enabled={submittable} onSubmit={() => doneOnly ? done() : open ? quick("send") : run.mutate("send")} style={{ gap: 10 }}>
       <View>
         <ScrollView style={{ maxHeight: bodyMaxHeight! - (showInput ? 62 : 0), flexGrow: 0 }} contentContainerStyle={{ paddingRight: 2 }} scrollEventThrottle={32}
           onLayout={e => { const view = e.nativeEvent.layout.height; setScroll(s => ({ ...s, view })); }}
@@ -390,7 +392,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
       </View>
     </SubmitScope>;
   }
-  return <SubmitScope enabled={submittable} onSubmit={() => doneOnly ? done() : open ? quick("send") : run.mutate("send")} style={{ gap: dense ? 10 : 14 }}>
+  return <SubmitScope message compact={compact} enabled={submittable} onSubmit={() => doneOnly ? done() : open ? quick("send") : run.mutate("send")} style={{ gap: dense ? 10 : 14 }}>
     {body}
     {/* The field with its Send: kept on screen together while typing (a-focused-field-and-its-send-stay-in-view). */}
     <View {...PRIMARY_FORM} style={{ gap: dense ? 10 : 14 }}>
@@ -414,7 +416,7 @@ export function QuestionSheet({ workspace: w, questionId, theme, compact, onClos
   /** The question as an Activity page carried it: an old settled one follow.get no longer sends (shared/history.ts). */
   fallback?: Question | null }) {
   const c = theme.colors;
-  const q = questionId ? w.questions.find(x => x.id === questionId) ?? (fallback?.id === questionId ? fallback : null) : null;
+  const q = questionId ? allQuestions(w).find(x => x.id === questionId) ?? (fallback?.id === questionId ? fallback : null) : null;
   const color = !q ? c.foregroundMuted : q.answer ? c.statusSuccess : q.closed ? c.foregroundMuted : c.statusWarning;
   return <Modal title={q ? `${q.id} · ${q.title}` : "Question"} icon={<Icon name={q?.answer ? "MessageCircleReply" : "MessageCircleQuestion"} size={18} color={color} />} open={!!q} onOpenChange={next => { if (!next) onClose(); }}>
     <Modal.Content contentContainerStyle={{ padding: compact ? 16 : 20 }}>
@@ -428,7 +430,8 @@ export function QuestionStepper({ workspace: w, theme, compact, openAgent, onAns
   const c = theme.colors; const t = text(c);
   // An answer on its way reads as answered (the overlaid workspace, answering-is-optimistic), so the pill steps on at
   // once; one that failed is open again and comes back as Not sent.
-  const open = w.questions.filter(q => isOpen(q)).sort((a, b) => Number(questionState(b) === "stopped") - Number(questionState(a) === "stopped"));
+  // An outside run's asks too, once the pill's copy keeps them (no owner pill in this chat); one answered there is not open.
+  const open = allQuestions(w).filter(q => isOpen(q) && !q.outside?.answeredThere).sort((a, b) => Number(questionState(b) === "stopped") - Number(questionState(a) === "stopped"));
   const [index, setIndex] = useState(0);
   const dismiss = useDismiss();
   if (!open.length) return null;
