@@ -247,6 +247,9 @@ export default function contribute(server: PluginServerContext) {
   let scopesSoon: ReturnType<typeof setTimeout> | null = null;
   outsideRuns.onFileChanged = () => { scopesSoon ??= setTimeout(() => { scopesSoon = null; void store.snapshot().then(writeScopes).catch(() => undefined); }, 50); };
   void agentSettings.outsideRunsEnabled().then(v => { outsideRuns.enabled = v; }, () => undefined);
+  // Whether the owner is installed and enabled (Paseo's plugin list, at most once a minute on the tick): its own pill
+  // decides what Follow-up's pill leaves out, and an uninstalled owner's runs show nowhere.
+  outsideRuns.listPlugins = () => withDaemon(async c => c.listPlugins ? await c.listPlugins() as { id: string; enabled?: boolean; status?: string }[] : null);
   gateway.recoveryRole = () => agentSettings.role("recovery");
   // The main agent's own background job holds its repairs only while Wait for background jobs is on (Q96 = A).
   gateway.waitForJobs = () => agentSettings.waitEnabled();

@@ -1,3 +1,4 @@
+import { parseOutsideId } from "../shared/outside-run";
 import { actorBy, type Actor } from "../shared/actor";
 import { allNeeds, dismissPrint, isDismissedNeed, type NeedItem } from "../shared/attention";
 import type { Workspace } from "../shared/model";
@@ -27,7 +28,7 @@ function refuseOwn(w: Workspace, actor: Actor): void {
     throw new Error("This is your own workspace's Needs you: what it asks is the developer's to dismiss. dismiss_item dismisses another workspace's items for the developer.");
 }
 
-export function dismissItem(w: Workspace, key: string, actor: Actor, now: number): { name: string } {
+export function dismissItem(w: Workspace, key: string, actor: Actor, now: number): { name: string; owner?: string } {
   const question = /^question:(Q\d+)$/.exec(key)?.[1];
   if (question) { dismissQuestion(w, question, actor, now); return { name: question }; }
   const item = allNeeds(w, now).find(i => i.key === key);
@@ -40,7 +41,9 @@ export function dismissItem(w: Workspace, key: string, actor: Actor, now: number
   const live = new Map(allNeeds(w, now).map(i => [i.key, dismissPrint(i, w)]));
   w.dismissed = [...(w.dismissed ?? []).filter(d => d.key !== key && live.get(d.key) === d.print),
     { key, print, title: item.title.slice(0, 400), at: new Date(now).toISOString(), by: actorBy(actor) }].slice(-100);
-  return { name: dismissName(item) };
+  // An outside run's ask or stuck item is hidden here only: its owner still shows it open (the toast says so).
+  const owner = item.kind === "stuck" ? item.plugin : item.kind === "question" ? parseOutsideId(item.questionId)?.plugin : undefined;
+  return { name: dismissName(item), ...(owner ? { owner } : {}) };
 }
 
 /** Undo: the item is back in Needs you as it was. */
