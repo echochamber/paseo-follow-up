@@ -31,6 +31,7 @@ import { DispatchRows, NewHost, openNew, useNewOpen } from "./new";
 import { NobodyRows, QueueScreen, SinceBlock } from "./brief-since";
 import type { NewKey } from "./search-key";
 import { DockedPane } from "./docked-pane";
+import { SlashCommandList, useSlashCommands } from "./slash-commands";
 import type { DockState } from "./dock";
 import { NeedsYouBlock } from "./needs-you";
 import { YourQuestionsCard, useWorkspaceRunning } from "./your-questions";
@@ -890,6 +891,8 @@ export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Ans
   const size = compact ? REPLY_LINES.phone : REPLY_LINES.desktop;
   const grow = useGrowHeight(value, { min: size.min, max: size.max, pad: compact ? 26 : 12, resizable: !compact, remember: "reply" });
   const [sending, setSending] = useState(false);
+  // The `/` list of the agent's commands (client/slash-commands.tsx); it takes its keys on the field itself.
+  const slash = useSlashCommands({ agentId: target?.kind === "agent" ? target.agentId : null, text: value, setText: setValue, inputRef });
   const send = async () => {
     const text = value.trim();
     if (!text || sending || img.blocked) return;
@@ -909,6 +912,7 @@ export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Ans
     <ImageField model={img} theme={theme} compact={compact} row={false} attach="inline">
     <View style={{ borderRadius: compact ? 12 : 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
     {(!!img.images.length || !!img.refusal) && <View style={{ paddingHorizontal: 12, paddingTop: 10 }}><ImageAttachmentsRow model={img} theme={theme} compact={compact} /></View>}
+    <SlashCommandList model={slash} theme={theme} compact={compact} />
     <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, paddingLeft: 12, paddingRight: compact ? 1 : 6, paddingVertical: compact ? 0 : 6 }}>
       <Field ref={r => { inputRef.current = r; grow.ref.current = r; }} onContentSizeChange={grow.onContentSizeChange} accessibilityLabel={`Reply to ${agentName}`} accessibilityHint={compact && hint ? hint : undefined} onFocus={() => onFocusChange?.(true)} onBlur={() => onFocusChange?.(false)} value={value} onChangeText={setValue} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} multiline
         numberOfLines={compact ? 1 : undefined}
