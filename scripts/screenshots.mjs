@@ -50,7 +50,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["badges", "enter-send", "chat-section", "own-sort", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands"];
+const REVIEW_SHOTS = ["badges", "enter-send", "chat-section", "own-sort", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -2734,6 +2734,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("pr-stats")) await prStatsShots({ shoot });
   if (only.includes("pr-stats-off")) await prStatsOffShots({ shoot });
   if (only.includes("archive")) await archiveShots({ shoot, call });
+  if (only.includes("first-frame")) await firstFrameShots({ shoot, billing, out });
   if (only.includes("put-in-chat")) await putInChatShots({ shoot, seeded, call, billing });
   if (only.includes("sending")) await sendingShots({ shoot, seeded, call, home });
   if (only.includes("advanced")) await advancedShots({ shoot });
@@ -2989,6 +2990,53 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
  * surfaces, with no fold. Light and dark. Each shot fails on a schema error's text ("Too big", "expected array") or, on
  * a phone, a page that scrolls sideways.
  */
+/**
+ * The workspace view's first frame (invariant 180, the-view-draws-before-its-read): `follow.get`'s reply is held on the
+ * page's socket, so the frame the view draws before the read is on screen, then the same view filled. `ffw-<surface>-
+ * <size>-<theme>-reading` holds the reply for the whole shot; `-filled` lets it through. Each surface also times how
+ * long its PR row takes to show while the reply is held (first-frame.json; null: not before the read, the old view).
+ */
+async function firstFrameShots({ shoot, billing, out }) {
+  const HELD_MS = 3000;
+  const hold = ms => ws => {
+    const server = ws.connectToServer(); const held = new Set();
+    ws.onMessage(m => { if (typeof m === "string" && m.includes('"follow.get"')) { const id = /"requestId":"([^"]+)"/.exec(m)?.[1]; if (id) held.add(id); } server.send(m); });
+    server.onMessage(m => { const id = typeof m === "string" ? [...held].find(h => m.includes(h)) : undefined; if (id) setTimeout(() => ws.send(m), ms); else ws.send(m); });
+  };
+  const timings = [];
+  const prRow = page => page.getByRole("button", { name: /^Pull request 142: / }).filter({ visible: true }).first();
+  const surfaces = {
+    panel: async (page, vp) => {
+      await openChat(page, "Billing retries", billing.prompt);
+      const t0 = Date.now();
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      return t0;
+    },
+    home: async (page, vp) => {
+      await openHome(page);
+      if (vp === PHONE) await page.setViewportSize(PHONE);
+      const row = await homeRow(page, "Billing retries");
+      const t0 = Date.now(); await row.click(); return t0;
+    },
+  };
+  for (const theme of ["light", "dark"]) for (const [size, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) for (const [surface, open] of Object.entries(surfaces)) {
+    await shoot(`ffw-${surface}-${size}-${theme}-reading`, vp, theme, async page => {
+      const t0 = await open(page, vp);
+      if (surface === "panel" && vp === PHONE) await page.setViewportSize(vp);
+      let ms = null; try { await prRow(page).waitFor({ timeout: HELD_MS + 2000 }); ms = Date.now() - t0; } catch { /* not before the read */ }
+      timings.push({ surface, size, theme, prRowMs: ms, heldMs: HELD_MS });
+      await page.waitForTimeout(400);
+    }, { scale: 2, ws: hold(10 * 60_000) });
+    await shoot(`ffw-${surface}-${size}-${theme}-filled`, vp, theme, async page => {
+      await open(page, vp);
+      if (surface === "panel" && vp === PHONE) await page.setViewportSize(vp);
+      await prRow(page).waitFor(); await page.waitForTimeout(800);
+    }, { scale: 2 });
+  }
+  await fs.writeFile(join(out, "first-frame.json"), JSON.stringify(timings, null, 2));
+  log(`first-frame: ${timings.map(t => `${t.surface}/${t.size}/${t.theme} ${t.prRowMs === null ? "no PR row before the read" : `${t.prRowMs} ms`}`).join("; ")}`);
+}
+
 /**
  * Archive workspace… in the row menu (--only archive): last in tidy on a working row, first in triage on a row ready to
  * archive, the confirm step (a directory workspace, and a worktree with uncommitted changes, unpushed commits and an
