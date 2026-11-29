@@ -1,0 +1,155 @@
+// an-image-in-text-is-never-its-link (AGENTS.md invariant 176). 2026-11-29, after #409: a developer message that carried
+// an attached image showed `![Image](file:///tmp/paseo-attachments-<random>/<hash>.png)` as raw text in the Chat
+// section, because shared/markdown.ts had no image syntax: the link rule refused the file:// source and left it all
+// literal, and plain RichText printed it raw too. These check the parser, RichText (markdown mode and not) under the
+// phone's rules, and the one read that draws an attachment's thumbnail: follow.attachment-image refuses every other path.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { register } from "node:module";
+import { createElement as ce } from "react";
+import { hasImage, imagesAsWords, markdownPlain, parseInline, parseMarkdown } from "../shared/markdown";
+import { attachmentImagePath, NOT_AN_ATTACHMENT } from "../shared/images";
+import { readAttachmentImage } from "../server/image-store";
+
+const HASH = "a".repeat(64);
+// Paseo's own forms (packages/server/src/server/agent/providers/provider-image-output.test.ts).
+const PASEO_FORMS = [
+  `/tmp/paseo-attachments/${HASH}.png`,
+  `/tmp/paseo-attachments-a1B2c3/${HASH}.png`,
+  `/tmp/paseo-attachments/user-1000/${HASH}.png`,
+  `/var/folders/x/paseo-attachments/${HASH}.webp`,
+  `file:///tmp/paseo-attachments-xY12zq/${HASH}.png`,
+  `file:///C:/Users/me/AppData/Local/Temp/paseo-attachments/${HASH}.png`,
+  `C:\\Users\\me\\AppData\\Local\\Temp\\paseo-attachments\\${HASH}.png`,
+];
+
+// ---------- the parser ----------
+
+test("an image is a span for any source: its alt with the source, never the raw link", () => {
+  const msg = `Here is the bug ![Image](file:///tmp/paseo-attachments-xY12zq/${HASH}.png) on checkout.`;
+  assert.deepEqual(parseInline(msg), [{ text: "Here is the bug " }, { text: "Image", image: `file:///tmp/paseo-attachments-xY12zq/${HASH}.png` }, { text: " on checkout." }]);
+  assert.deepEqual(parseInline("![](https://example.com/a(1).png \"t\")"), [{ text: "Image", image: "https://example.com/a(1).png" }], "no alt reads Image; a title is dropped");
+  // Paseo escapes a Windows path's backslashes and a ) in the source.
+  assert.deepEqual(parseInline(`![shot](C:\\\\Temp\\\\paseo-attachments\\\\${HASH}.png)`), [{ text: "shot", image: `C:\\Temp\\paseo-attachments\\${HASH}.png` }]);
+  assert.deepEqual(parseInline("\\![not](an-image.png)"), [{ text: "![not](an-image.png)" }], "an escaped ! stays text");
+  assert.equal(markdownPlain(parseMarkdown(msg)), "Here is the bug Image on checkout.");
+  assert.equal(imagesAsWords(msg), "Here is the bug Image on checkout.");
+  assert.ok(hasImage(msg) && !hasImage("a ![b] c") && !hasImage("\\![x](y)"));
+  const [list] = parseMarkdown("- see ![Image](/tmp/x.png)\n  and more") as { kind: "list"; items: { spans: { image?: string }[] }[] }[];
+  assert.ok(list!.items[0]!.spans.some(s => s.image === "/tmp/x.png"), "a wrapped list item keeps its image");
+});
+
+test("the attachment shape: Paseo's forms only", () => {
+  for (const f of PASEO_FORMS) assert.ok(attachmentImagePath(f), f);
+  for (const bad of [
+    "/etc/passwd", "/home/user/.ssh/id_rsa", `/tmp/paseo-attachments/${HASH}.svg`, `/tmp/paseo-attachments/notes.png`,
+    `/tmp/paseo-attachments/../../etc/${HASH}.png`, `/tmp/paseo-attachments/a/b/${HASH}.png`, `./paseo-attachments/${HASH}.png`,
+    `/tmp/not-paseo-attachments/${HASH}.png`, `file://host/share/paseo-attachments/${HASH}.png`, `https://example.com/paseo-attachments/${HASH}.png`,
+    `/tmp/paseo-attachments/${HASH}.png\0.txt`, `file:///tmp/paseo-attachments/%2e%2e/${HASH}.png`,
+  ]) assert.equal(attachmentImagePath(bad), null, bad);
+});
+
+// ---------- follow.attachment-image: the read ----------
+
+const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082", "hex");
+
+test("follow.attachment-image reads a Paseo attachment and refuses everything else before reading", async () => {
+  const root = await mkdtemp(join(tmpdir(), "fu-attach-"));
+  try {
+    const dir = join(root, "paseo-attachments-t3st01");
+    await mkdir(dir);
+    const good = join(dir, `${HASH}.png`);
+    await writeFile(good, PNG);
+    const out = await readAttachmentImage(`file://${good}`);
+    assert.equal(out.mimeType, "image/png");
+    assert.equal(Buffer.from(out.data, "base64").compare(PNG), 0);
+    // Outside the shape: refused by the shape, whatever the file is.
+    const secret = join(root, "secret.png"); await writeFile(secret, PNG);
+    await assert.rejects(readAttachmentImage(secret), { message: NOT_AN_ATTACHMENT });
+    await assert.rejects(readAttachmentImage("/etc/passwd"), { message: NOT_AN_ATTACHMENT });
+    await assert.rejects(readAttachmentImage(`${dir}/../secret.png`), { message: NOT_AN_ATTACHMENT });
+    // The right name on bytes that aren't that image.
+    const text = join(dir, `${"b".repeat(64)}.png`); await writeFile(text, "not an image");
+    await assert.rejects(readAttachmentImage(text), /Only PNG, JPEG, GIF and WebP images/);
+    const lie = join(dir, `${"c".repeat(64)}.gif`); await writeFile(lie, PNG);
+    await assert.rejects(readAttachmentImage(lie), { message: NOT_AN_ATTACHMENT });
+    // A symlink with the shape that points elsewhere: its real path isn't an attachment.
+    const link = join(dir, `${"d".repeat(64)}.png`); await symlink(secret, link);
+    await assert.rejects(readAttachmentImage(link), { message: NOT_AN_ATTACHMENT });
+    const linkedDir = join(root, "paseo-attachments-linked"); await symlink(root, linkedDir);
+    await assert.rejects(readAttachmentImage(join(linkedDir, "secret.png")), { message: NOT_AN_ATTACHMENT });
+    // Gone (Paseo cleared its temp folder): a plain reason.
+    await assert.rejects(readAttachmentImage(join(dir, `${"e".repeat(64)}.png`)), /gone/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("follow.attachment-image is wired: a contract, a handler, a parity exemption", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const src = (f: string) => readFile(join(import.meta.dirname, "..", f), "utf8");
+  assert.match(await src("shared/contracts.ts"), /attachmentImageRpc = defineRpc\(\{ name: "follow.attachment-image"/);
+  assert.match(await src("index.server.ts"), /handle\(rpc\.attachmentImageRpc, async \(\{ src \}\) => readAttachmentImage\(src\)\)/);
+  assert.match(await src("server/agent-parity.ts"), /"follow.attachment-image": \{ exempt:/);
+});
+
+// ---------- RichText, under the phone's rules ----------
+
+register("./support/native/hooks.mjs", import.meta.url);
+const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
+type Node = { type: unknown; props: Record<string, unknown>; children: (Node | string)[] };
+const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; toJSON(): unknown }; act: (f: () => Promise<void>) => Promise<void> };
+const { RichText } = await import("../client/rich-text");
+const { rpc, rpcCalls } = await import("./support/native/plugin-client.mjs" as string) as { rpc: { reply: (name: string, input: unknown) => unknown }; rpcCalls: { name: string; input: unknown }[] };
+const colors = new Proxy({}, { get: () => "#888888" }) as never;
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+async function render(text: string, props: Record<string, unknown> = {}) {
+  let r: ReturnType<typeof create> | undefined; let error: unknown = null;
+  const orig = console.error; console.error = () => {};
+  try { await act(async () => { r = create(createElement(RichText, props, text)); }); await act(async () => { await new Promise(res => setTimeout(res, 0)); }); } catch (e) { error = e; } finally { console.error = orig; }
+  assert.equal(error, null, `crashed: ${(error as Error)?.message}`);
+  const strings: string[] = [];
+  const walk = (j: unknown) => { if (typeof j === "string") strings.push(j); else if (j && typeof j === "object") { const n = j as { children?: unknown[] }; for (const c of n.children ?? []) walk(c); if (Array.isArray(j)) for (const c of j) walk(c); } };
+  walk(r!.toJSON());
+  return { r: r!, text: strings.join("") };
+}
+const msg = `The checkout bug: ![Image](file:///tmp/paseo-attachments-xY12zq/${HASH}.png) see?`;
+const images = (r: Awaited<ReturnType<typeof render>>["r"]) => r.root.findAll(n => n.type === "Image");
+
+test("every RichText draws an attachment as a thumbnail through the read, never the raw link", async () => {
+  rpc.reply = (name, input) => name === "follow.attachment-image" ? { mimeType: "image/png", data: PNG.toString("base64"), input } : {};
+  for (const props of [{ markdown: colors }, {}]) {
+    rpcCalls.length = 0;
+    const { r, text } = await render(msg, props);
+    assert.ok(!text.includes("paseo-attachments") && !text.includes("!["), `${JSON.stringify(Object.keys(props))}: no raw link: ${text}`);
+    assert.ok(text.includes("The checkout bug:") && text.includes("see?"), "the words around it stay");
+    assert.deepEqual(rpcCalls.map(c => c.name), ["follow.attachment-image"].slice(0, rpcCalls.length), "only the attachment read");
+    const imgs = images(r);
+    assert.equal(imgs.length, 1, "one thumbnail");
+    assert.match(String((imgs[0]!.props.source as { uri: string }).uri), /^data:image\/png;base64,/);
+    assert.ok(r.root.findAll(n => n.props.accessibilityLabel === "View image" && typeof n.props.onPress === "function").length, "a thumbnail opens the viewer");
+  }
+});
+
+test("a clamped or inert line, a failed read, a remote image and another path are a quiet chip", async () => {
+  rpc.reply = () => { throw new Error("That image is gone."); };
+  for (const [name, text, props] of [
+    ["a failed read", msg.replace(HASH, "f".repeat(64)), { markdown: colors }],
+    ["a two-line clamp", msg, { markdown: colors, numberOfLines: 2 }],
+    ["inert", msg, { plain: true }],
+    ["another local path", "see ![Image](/home/user/shot.png)", {}],
+  ] as const) {
+    const out = await render(text, props);
+    assert.ok(!out.text.includes("![") && !out.text.includes("/home/user") && !out.text.includes("paseo-attachments"), `${name}: ${out.text}`);
+    assert.ok(out.text.includes("Image"), `${name}: the chip says Image`);
+    assert.equal(images(out.r).length, 0, `${name}: no thumbnail`);
+  }
+  rpcCalls.length = 0;
+  const remote = await render("Logo: ![the new logo](https://example.com/logo.png)", { markdown: colors });
+  assert.ok(remote.text.includes("the new logo") && !remote.text.includes("example.com"), "the alt text, not the URL");
+  assert.equal(images(remote.r).length, 0, "a remote image is never loaded in place");
+  assert.equal(rpcCalls.length, 0, "and never read through the host");
+  assert.ok(remote.r.root.findAll(n => n.props.accessibilityRole === "link" && n.props.accessibilityLabel === "Open image: the new logo").length, "its chip opens it in the browser");
+});

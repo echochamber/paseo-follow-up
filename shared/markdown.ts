@@ -1,13 +1,15 @@
 /**
  * The Markdown agents actually write, parsed into blocks and inline spans for client/rich-text.tsx (`RichText
  * markdown`): paragraphs, headings, bullet and numbered lists, fenced code, quotes, rules; inline code, bold, italic,
- * strikethrough and `[label](url)` links. Pure and small on purpose: no HTML is ever produced or interpreted (an
+ * strikethrough, `[label](url)` links and `![alt](src)` images (an image span: its alt text with the source, for any
+ * source; client/text-image.tsx draws it as a thumbnail or a quiet "Image" chip, never the raw link). Pure and small on purpose: no HTML is ever produced or interpreted (an
  * agent's `<b>` stays the literal text `<b>`), nothing is dropped (every word of the source is in some span), and
  * anything this doesn't recognise reads as the text it is. Bare URLs and `owner/repo#123` are linked later, by
  * shared/links.ts, inside each plain span.
  */
 
-export type MdSpan = { text: string; code?: true; bold?: true; italic?: true; strike?: true; url?: string };
+/** `image`: the source of a `![alt](src)` span (`text` is its alt, or "Image" when it has none). */
+export type MdSpan = { text: string; code?: true; bold?: true; italic?: true; strike?: true; url?: string; image?: string };
 export type MdBlock =
   | { kind: "paragraph"; spans: MdSpan[] }
   | { kind: "heading"; spans: MdSpan[] }
@@ -83,6 +85,7 @@ export function parseMarkdown(source: string): MdBlock[] {
 /** A span list back to source-ish text, only to re-parse an item that wraps onto a second line. */
 function spansSource(spans: MdSpan[]): string {
   return spans.map(s => {
+    if (s.image) return `![${s.text.replace(/[\\\]]/g, "\\$&")}](${s.image.replace(/[\\()]/g, "\\$&")})`;
     let t = s.code ? `\`${s.text}\`` : s.text;
     if (s.url && s.url !== s.text) t = `[${t}](${s.url})`;
     if (s.strike) t = `~~${t}~~`;
@@ -122,6 +125,14 @@ export function parseInline(text: string, style: Style = {}): MdSpan[] {
       }
       plain += ticks; i += ticks.length; continue;
     }
+    if (ch === "!" && text[i + 1] === "[") {
+      const img = imageAt(text, i);
+      if (img) {
+        emit();
+        out.push({ text: img.alt, ...style, image: img.src });
+        i = img.end; continue;
+      }
+    }
     if (ch === "[" && !style.url) {
       const m = /^\[((?:[^\[\]\\]|\\.)+)\]\(\s*<?([^\s()<>]+(?:\([^\s()]*\))?[^\s()<>]*)>?(?:\s+"[^"]*")?\s*\)/.exec(text.slice(i));
       if (m && SAFE_URL.test(m[2]!)) {
@@ -144,8 +155,38 @@ export function parseInline(text: string, style: Style = {}): MdSpan[] {
 }
 
 function sameStyle(a: Style, b: Style): boolean {
-  return !!a.code === !!b.code && !!a.bold === !!b.bold && !!a.italic === !!b.italic && !!a.strike === !!b.strike && a.url === b.url;
+  return !a.image && !b.image && !!a.code === !!b.code && !!a.bold === !!b.bold && !!a.italic === !!b.italic && !!a.strike === !!b.strike && a.url === b.url;
 }
+
+/**
+ * `![alt](src)` (an optional `"title"` after the source) at `i`. Any source: a URL, a file:// URI, a bare path, a
+ * Windows path with escaped backslashes (Paseo's form for an attachment, `\\` and `\)` escaped). Escapes are undone
+ * in both parts. Null when it isn't one, so the text reads as typed.
+ */
+const IMAGE = /^!\[((?:[^\[\]\\\n]|\\.)*)\]\(\s*<?((?:\\.|[^\s()<>\\]|\([^\s()]*\))+)>?(?:\s+"[^"\n]*")?\s*\)/;
+export function imageAt(text: string, i = 0): { alt: string; src: string; end: number } | null {
+  const m = IMAGE.exec(text.slice(i));
+  if (!m) return null;
+  const unescape = (t: string) => t.replace(/\\(.)/g, "$1");
+  return { alt: unescape(m[1]!).trim() || "Image", src: unescape(m[2]!), end: i + m[0].length };
+}
+
+/** The text with each `![alt](src)` read as its alt words: for one-line strings (a title, an accessibility label) that aren't drawn by RichText. */
+export function imagesAsWords(text: string): string {
+  if (!text.includes("![")) return text;
+  let out = ""; let i = 0;
+  while (i < text.length) {
+    const at = text.indexOf("![", i);
+    if (at < 0) { out += text.slice(i); break; }
+    const img = at > 0 && text[at - 1] === "\\" ? null : imageAt(text, at);
+    if (!img) { out += text.slice(i, at + 2); i = at + 2; continue; }
+    out += text.slice(i, at) + img.alt; i = img.end;
+  }
+  return out;
+}
+
+/** True when the text holds an image span RichText must draw (not its raw link). */
+export const hasImage = (text: string): boolean => text.includes("![") && imagesAsWords(text) !== text;
 
 /** `***x***`, `**x**`, `__x__`, `*x*`, `_x_` or `~~x~~` starting at `i`: the marker opens on a word and closes on one. */
 function emphasis(text: string, i: number): { kind: "bold" | "italic" | "both" | "strike"; inner: string; end: number } | null {
@@ -185,5 +226,5 @@ export function markdownPlain(blocks: MdBlock[]): string {
 
 /** True when the text has Markdown worth parsing; plain text keeps RichText's one-<Text> path. */
 export function looksLikeMarkdown(text: string): boolean {
-  return /[`*_~]|\[[^\]]+\]\(|^\s*(#{1,6}\s|>|[-*+]\s|\d+[.)]\s)/m.test(text);
+  return /[`*_~]|\[[^\]]*\]\(|^\s*(#{1,6}\s|>|[-*+]\s|\d+[.)]\s)/m.test(text);
 }

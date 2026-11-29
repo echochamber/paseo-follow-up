@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { base64Bytes, IMAGE_EXTENSIONS, imageUploadsSchema, MAX_IMAGE_BYTES, sniffImageType, WRONG_TYPE, type ImageRef, type ImageUpload } from "../shared/images";
+import { attachmentImagePath, base64Bytes, IMAGE_EXTENSIONS, NOT_AN_ATTACHMENT, imageUploadsSchema, MAX_IMAGE_BYTES, sniffImageType, WRONG_TYPE, type ImageRef, type ImageUpload } from "../shared/images";
 
 /**
  * Pasted images on disk (every-agent-field-takes-images): `plugin-data/follow-up/images/<id>.<ext>`, files 0600. A
@@ -97,4 +97,22 @@ export async function readImageFiles(paths: unknown): Promise<ImageUpload[] | un
   const list = [];
   for (const p of paths) list.push(await readImageFile(String(p)));
   return imageUploadsSchema.parse(list);
+}
+
+/**
+ * An image Paseo attached to a message (follow.attachment-image, images in agent text): read only when the source has
+ * Paseo's attachment shape (shared/images.ts attachmentImagePath), and its real path, symlinks resolved, still has it;
+ * then the same checks as an agent tool's image (a regular file, an image by its bytes, its name's type, at most 5 MB).
+ * Anything else is refused with the reason, before a byte is read.
+ */
+export async function readAttachmentImage(src: string): Promise<{ mimeType: ImageUpload["mimeType"]; data: string }> {
+  const path = attachmentImagePath(src);
+  if (!path) throw new Error(NOT_AN_ATTACHMENT);
+  let real: string;
+  try { real = await realpath(path); } catch { throw new Error("That image is gone (Paseo clears its attachments when it restarts)."); }
+  if (attachmentImagePath(real) !== real) throw new Error(NOT_AN_ATTACHMENT);
+  const image = await readImageFile(real);
+  const ext = real.slice(real.lastIndexOf(".") + 1).toLowerCase().replace("jpeg", "jpg");
+  if (IMAGE_EXTENSIONS[image.mimeType] !== ext) throw new Error(NOT_AN_ATTACHMENT);
+  return { mimeType: image.mimeType, data: image.data };
 }
