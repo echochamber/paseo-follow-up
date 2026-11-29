@@ -104,7 +104,7 @@ provider id of its own.
 Codex runs a hook from `hooks.json` only after the developer reviews it in Codex's `/hooks`. A hook never reviewed (a
 new user, a new Codex home) or changed since (Follow-up rewrote its command or its place in the file, so its content
 hash moved) is skipped without a word, so a Codex agent would end every turn with no sync reminder, no `needs_you` nudge
-and no due tasks. Invariant 176, a-hook-codex-doesnt-run-falls-back:
+and no due tasks. Invariant 179, a-hook-codex-doesnt-run-falls-back:
 
 - **Codex says what it runs.** `CodexHooks` (`server/codex-hooks.ts`) asks Codex's app server: one short-lived `codex
   app-server` with Follow-up's `CODEX_HOME`, `initialize`, then `hooks/list`, which gives each hook its command, whether

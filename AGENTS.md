@@ -2210,7 +2210,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    same), and where its card is narrow (a phone, a card under `NARROW_ASK_PX`) the age moves to a meta line under the
    title. 2026-11-29 polish audit (P2-3, P2-5): one Q1 read 39m, 34m and "Asked 40m ago", and its title
    "fail with card_declined retry" squeezed to three lines in the 320 panel. Guarded by `tests/one-age-per-ask.test.ts`.
-176. **A hook Codex doesn't run falls back** (`a-hook-codex-doesnt-run-falls-back`). Codex runs a `hooks.json` hook only
+179. **A hook Codex doesn't run falls back** (`a-hook-codex-doesnt-run-falls-back`). Codex runs a `hooks.json` hook only
    after the developer reviews it in its `/hooks`, and skips one never reviewed or changed since, silently. Whether
    Codex runs Follow-up's hooks comes from Codex itself (`hooks/list` through a short-lived `codex app-server`,
    `server/codex-hooks.ts`), never from Follow-up re-deriving Codex's hash or reading its config, asked only when a
