@@ -2207,6 +2207,19 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    same), and where its card is narrow (a phone, a card under `NARROW_ASK_PX`) the age moves to a meta line under the
    title. 2026-11-29 polish audit (P2-3, P2-5): one Q1 read 39m, 34m and "Asked 40m ago", and its title
    "fail with card_declined retry" squeezed to three lines in the 320 panel. Guarded by `tests/one-age-per-ask.test.ts`.
+180. **The view draws before its read** (`the-view-draws-before-its-read`). Every surface that draws the workspace view
+   (the side panel, the tab, Home's open row) draws it at once from what the client holds: the last full read of this
+   workspace in the app session (kept `DETAIL_KEEP_MS` after its view closes, read again in the background), else the
+   list copy shaped as a full workspace (`provisionalWorkspace`, `shared/list.ts`), whose dropped fields hold values
+   that draw nothing, never something false. While it draws the list copy (`useWorkspace`'s `partial`, the
+   `DetailPending` context), a spot that shows a detail the list leaves out draws a skeleton shaped like it, as tall as
+   its text (`SkeletonText`, `client/motion.tsx`): a due or stale task's note, an opened task's note, the next message's
+   text; the PR and question sheets open when the read lands. Needs you, the header's live line, the status, repairs,
+   the message strip and the task rows read the same from the list copy as from the read, so nothing moves when it
+   lands. The one-block skeleton is gone: only with no copy at all (the app just started) does the view draw its own
+   shape in skeleton rows. A failed read keeps what is drawn and says so in the header. No poll, no new read
+   (invariant 150). 2026-11-29: the server read was fast, yet a big workspace's view showed one grey block for a
+   couple of seconds: the client held the whole view behind that reply's trip, parse and first draw. Guarded by `tests/view-first-frame.test.ts`.
 184. **Open work survives a view rebuild** (`open-work-survives-a-view-rebuild`). Paseo rebuilds Follow-up's view
    whenever the window crosses its compact breakpoint (768 px: a phone or tablet rotated, a desktop window narrowed),
    and every component under it mounts again. What the developer has open or typed comes back: an open PR, question,
@@ -2216,6 +2229,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    2026-11-29 polish audit: a probe showed the view node replaced at 1440→390 and portrait→landscape, and the open PR
    sheet gone with it. Guarded by `tests/kept-state.test.ts` (a remount reads the value back; any `useState` named like
    a sheet or a draft fails unless exempt with why).
+
 ## Bugs
 
 Every bug is fixed for its whole class:

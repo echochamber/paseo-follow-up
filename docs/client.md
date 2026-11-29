@@ -266,6 +266,17 @@ detail pane (`place` "home"), the right side panel (`follow-up`, "panel") and a 
 | 760 to 1399 | two columns, the left at 55%: Needs you's while it has items, else the agent's | 8 |
 | 1400 and up | three columns, the left one Needs you's or the agent's as in two | 10 |
 
+### Opening it: drawn at once, detail fills in place
+
+The view never waits on `follow.get` to draw (invariant 180, `the-view-draws-before-its-read`). `useWorkspace`
+(`client/workspace-data.ts`) returns `shown`: the full read when it has one (the last one stays `DETAIL_KEEP_MS`, 30
+minutes, after the view closes, so reopening draws it and reads again in the background), else the list copy as a full
+workspace (`provisionalWorkspace`, `shared/list.ts`), with `partial` true. `WorkspaceView` puts `partial` in the
+`DetailPending` context, and the few spots that show a field the list leaves out read it and draw `SkeletonText`
+rows of the text's own height (a due or stale task's note, an opened task's note, the next message's text in the
+Messages card and its preview); the PR and question sheets open once the read lands. With no copy at all
+(the app just started), `PanelSkeleton` draws the view's shape in rows: the header, the agent card, the PR card.
+
 The head spans every column; nothing is centred in a max-width box. In one column the order is Shipped, Needs you, the
 agent card, Messages to the agent, Your questions, the shipped history, Pull requests, Agent's tasks, Activity, then
 Spec, agent and recovery. In more columns the left column (the wide one in two) holds Shipped, the agent card, Messages
