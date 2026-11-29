@@ -1965,7 +1965,19 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     for (const width of ["narrow", "wide"]) for (const scheme of ["dark", "light"]) {
       await shoot(`badges-${before ? "before" : "after"}-${width}-${scheme}`, SIDEBAR, scheme, async page => {
         const view = await badgesView(page, width);
-        if (!before) { await view.getByTestId("follow-up-status-badges").waitFor(); if (width === "narrow" && scheme === "dark") await checkCounts(page, view); }
+        if (!before) {
+          await view.getByTestId("follow-up-status-badges").waitFor();
+          if (width === "narrow" && scheme === "dark") {
+            await checkCounts(page, view);
+            // The row is the at-a-glance count: it stays on screen while the list scrolls (it sits above the list, not in it).
+            const bar = view.getByTestId("follow-up-status-badges");
+            const y0 = (await bar.boundingBox()).y;
+            await view.hover(); await page.mouse.wheel(0, 2000); await page.waitForTimeout(400);
+            const y1 = (await bar.boundingBox())?.y;
+            if (y1 !== y0 || !await bar.isVisible()) throw new Error(`the status row moved on scroll (${y0} -> ${y1})`);
+            await page.mouse.wheel(0, -4000); await page.waitForTimeout(300);
+          }
+        }
         return clipOf(view);
       }, { scale: 2 });
       if (!before) await shoot(`badges-after-${width}-${scheme}-filtered`, SIDEBAR, scheme, async page => {
