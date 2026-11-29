@@ -365,6 +365,9 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
   agent's exact whole title updates its task (a repeated write); a similar one (0.5 or more) is refused with up to 3 lines,
   `Similar open task: <id> "<title>" (<status>). Update it by id, or pass new=true for a separate task.`, and `new: true`
   adds it anyway. Clean writes add nothing. Renames keep the id and are never checked.
+- **Task ids** (invariant `a-task-id-resolves-or-names-the-open-tasks`, `resolveTask` in `shared/task-dup.ts`). A unique
+  prefix of 8 or more characters names a task (`update_obligation` `id`, `ask_question` `task`). An unknown id is
+  refused with the open tasks' full ids, titles and status, so the agent can retry with the right one.
 - **Triggers** (`shared/task-trigger.ts`): `now`, `merge` or `deploy`, with an optional `delayDays`, or `at`, a time.
   Deploy state comes from `server/deployments.ts` and `server/deployment-anchor.ts`, only for configured repositories;
   elsewhere it stays unknown. now, merge and deploy join the next message as obligation tasks and follow Auto-send.
