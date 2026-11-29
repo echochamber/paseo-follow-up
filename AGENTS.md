@@ -96,6 +96,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
 | PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo | `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts` | [prs](docs/prs.md) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
+| Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md) |
 | Agent tools and agent parity | `server/mcp.mjs`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
 | Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision | `server/agent-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
@@ -104,7 +105,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts` | [resources](docs/resources.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints | `client/panel.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `shared/workspace-layout.ts`, `client/large.tsx` | [client](docs/client.md#the-workspace-view) |
-| UI | `index.client.tsx`, `client/`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/home-keys.ts` | [client](docs/client.md) |
+| UI | `index.client.tsx`, `client/`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts` | [client](docs/client.md) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
@@ -341,7 +342,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `report-issue-never-carries-secrets`). `report_issue`'s description is one line of at most 150 chars; its procedure
    comes back from the first call, and nothing is added to hooks or instructions. The dry run only reads; filing needs
    `confirm` with the plan id (and `screenshot_consent` when there are screenshots). Everything an issue carries goes
-   through one Redactor. A report about one workspace files only its structure (invariant 154). Guarded by `tests/report-issue.test.ts` and `tests/report-issue-redact.test.ts`
+   through one Redactor. A report about one workspace files only its structure (invariant 154). The same report files once (invariant 165). Guarded by `tests/report-issue.test.ts` and `tests/report-issue-redact.test.ts`
    ([docs/report-issue.md](docs/report-issue.md)).
 12. **A rename is always undoable and never wakes an agent** (`rename-is-always-undoable`,
    `rename-never-wakes-an-agent`). Rename title with AI renames only on the developer's Rename (or an agent's confirmed
@@ -654,12 +655,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    doesn't show the links, in the sidebar it does, so it looks weird"; the timeline card drew only each question's
    text and options, so "(page below)" had no page below. Guarded by `tests/question-reads-the-same.test.ts`.
    **A disclosure reveals beside itself** (`a-disclosure-reveals-beside-itself`): a control that shows something shows
-   it next to itself. On phones the brief card's ⓘ reveals where the card's facts come from (`SourceLine`) as the
-   element right after the header row, never as the footer; desktop keeps the footer, always shown. Details, Show more,
+   it next to itself. On phones the brief card's source line (`SourceLine`) is the element right after the header row,
+   never the footer, and since `a-source-line-says-something` it is always shown, with no ⓘ: only lines that say where
+   to act remain, so hiding one would cost a tap for nothing (2026-11-28). Desktop keeps the footer, always shown. Details, Show more,
    Show full question, an option's chevron and Add note already open in place. 2026-11-27, the developer on a phone:
    tapping the ⓘ "does nothing": the line was the card's footer, off screen below a three-question card, and only the
    icon's tint changed. Guarded by `tests/disclosure-beside-itself.test.ts` (the real `BriefCard` under the native
    stand-in).
+   **A source line says something** (`a-source-line-says-something`): a brief card has a source line only when it tells
+   the developer what the card doesn't: where to act ("Answer it in Paseo's prompt just below.") or why Follow-up
+   couldn't act ("No reviewers set for example/app; Add reviewers lets you pick."). A line that only names where the card
+   came from ("Stated by the agent.", "From the failed turn.") is null (`pickBrief`), and without one there is no line on
+   phones and no footer on desktop; a kept line shows on phones right after the header row, without a tap. Such lines saved by earlier versions read back as null (`sourceLineOf`). 2026-11-28,
+   the developer on a phone, tapping the ⓘ: "The 'stated by the agent' info thing is useless lol, why is it needed".
+   Guarded by `tests/source-line-says-something.test.ts` (every `pickBrief` branch, and the real `BriefCard`).
 
 42. **Home announces every newer stable in Tell me mode** (`update-notice-every-stable`). Major, minor and patch
    releases count, including a beta to its stable release. Prereleases stay in Settings → General. First installs,
@@ -1073,6 +1082,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    is told by its input's shape (a question with choices, `isAskInput`, `shared/ask-shape.ts`), never by a list of tool
    names; a bare `question` with no choices is a lookup. 2026-11-27, harness with a question-board plugin: 10 turn-end
    checks over 26 prompts on turns whose only ask went through that plugin. Guarded by `tests/other-ask.test.ts`.
+   **An open outside ask counts as asked** at every turn end, not only the turn that asked (the hook reads the run file,
+   so an ask through another plugin's catch-all or shell command counts too), and it is never also a second card: Needs
+   you shows it once as "Progress Q1" ([docs/outside-runs.md](docs/outside-runs.md#what-agents-hear)). Guarded by
+   `tests/outside-run-hook.test.ts`.
 74. **PR statistics measure from the ask** (`stats-measure-from-the-ask`). Every review clock (time to first review,
    waiting now, review turnaround, time to merge) starts at the PR's ask (`k`: its first review request, counted
    from ready when made on a draft, else ready itself), never at its creation, so drafts and "opened early, asked
@@ -2057,6 +2070,73 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    live workspace linked. Guarded by `tests/dispatch-core.test.ts`, `tests/dispatch-flow.test.ts` and
    `tests/taken-issues.test.ts`; the single reader by `tests/dispatch-flow.test.ts` ("only gitProjectRepo reads a project's
    repository").
+159. **A turn-end check reads only its turn** (`a-turn-end-check-reads-only-its-turn`). Whatever decides a turn end
+   (the sync reminder, the `needs_you` nudge, another tool's ask) reads that turn's own items, each once, on every path.
+   The event path's read (`TurnTimeline.ended`, `server/turn-timeline.ts`) keeps one copy per entry, the newest read's
+   (`mergeReads`: Paseo re-sends an entry whole, under its first row's seq, when a row it collapses is newer), drops
+   entries tagged with another turn (`ownTurn`, the prompt always kept), and never hands one turn's read to another; the
+   decision counts each call once (`turnCalls` in `shared/turn-checks.mjs`, the finished copy deciding), for
+   `askedElsewhere` and "changed" alike. The Stop hook's facts are its turn's by construction (the turn marker and
+   PostToolUse after it); it counts every turn as changed because it never sees a failed call (docs/hooks.md says why).
+   2026-11-28 walk with a question-board plugin, an ACP agent: an ask-only turn got the sync reminder though the check
+   over that turn's items returns null; the turn start had read the ask `in_progress`, the turn end read it again
+   `completed`, and the unfinished copy counted as a change. Guarded by `tests/turn-end-own-items.test.ts`.
+160. **One link opener** (`one-link-opener`). Every link Follow-up opens goes through `client/open-link.ts`
+   (`openLink`, `openLinkQuietly`, `useOpenLink`), and nothing else calls `openExternalUrl`, `Linking.openURL`,
+   `window.open` or `openBrowser`. A loopback link (`localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`, `0.0.0.0`;
+   `isLoopbackUrl`, `shared/link-open.ts`) opens in Paseo's own browser, in the workspace the link belongs to, when the
+   host has one (Paseo 0.18's desktop app, `navigation.openBrowser`): only that browser reaches a page on the daemon
+   host's loopback, by tunnelling through the daemon. Everything else, and every link on the phone, on the web app or
+   without a workspace, opens in the system browser as before (`linkTarget`). Timeline items get no navigation, so
+   every navigable surface registers its browser (`LinkBrowser`, mounted with the report host in index.client.tsx), and
+   each surface that shows one workspace says which (`LinkWorkspaceProvider`: the brief card, the workspace view,
+   `QuestionBody`, Needs you, Catch up's card). The pinned SDK predates `openBrowser`, so it is feature-checked at run
+   time. 2026-11-28, the developer: a `http://localhost:8787` link in an Action's text opened the system browser, which
+   can't reach the VM's loopback. Guarded by `tests/link-open.test.ts` (the rule, the opener, and a sweep for any
+   other opener).
+
+161. **An outside run is read-only** (`an-outside-run-is-read-only`). Follow-up reads another plugin's run (Progress
+   first, [docs/outside-runs.md](docs/outside-runs.md)) and never writes its files, runs its scripts, presses its install
+   buttons or calls its tools. Only `server/outside-runs/` and the agent hook's re-read open those files, and only to
+   read; an answer to one of its asks reaches the asking agent as the owner's own message through Follow-up's queue, and
+   the agent records it there. Guarded by `tests/outside-run-reader.test.ts` (a real read leaves Progress's folder byte
+   and mtime identical; no write call under `server/outside-runs/`; only the reader names the folder).
+162. **An outside run turns off when unknown** (`an-outside-run-turns-off-when-unknown`). A run file of a line version
+   or event type the reader doesn't know turns the reader off for the host until restart: no item, agent line or run
+   line, and Settings → Agents says why. It never guesses. An `answers.json` of an unknown shape turns off only
+   "Answered in Progress" and the pre-send re-check. Guarded by `tests/outside-run-reader.test.ts` and
+   `tests/progress-run.test.ts`.
+163. **An open run speaks before a stated milestone** (`an-open-run-speaks-before-a-stated-milestone`). While an
+   outside run is open, the agent line's source is the run ("Ticket 03: Coupon field · 2 of 6 done"), ahead of the
+   agent's own `milestone`, so a milestone left from before the run can't contradict it (`NOW_SOURCES`,
+   `shared/now.ts`). A finished run gives way to what the agent stated. An idle agent with an open outside ask reads
+   "Waiting on your answer to Progress Q1", never "Idle". Guarded by `tests/outside-run.test.ts`.
+164. **A bookkeeping turn asks nothing** (`a-bookkeeping-turn-asks-nothing`). A turn whose only change was an outside
+   run's own file gets no sync reminder and no `needs_you` nudge, on the hook and the turn-end event alike. Told by the run
+   file moving while the working tree's fingerprint stayed the same and no Follow-up tool ran (`bookkeepingTurn`,
+   `treeFingerprint`, `shared/turn-checks.mjs`), never by tool names; facts that couldn't be read are never bookkeeping,
+   but a run file absent at the turn's start is a fact (`RUN_ABSENT`): the turn that starts the run counts. The hook
+   knows where the file would be before any run (`scopes.json` `runFile`; a path change rewrites scopes.json, since it
+   isn't store state). Found by the real-agent check `scripts/check-progress-proof.mjs`. The run line
+   is said only when it changes, inside its budget (`tests/tool-budget.test.ts`). Guarded by
+   `tests/outside-run-hook.test.ts`.
+165. **A report files once** (`a-report-files-once`). One report is one issue (or one comment), whatever fails on the
+   way. Before `report_issue` posts, and in every dry run, it checks for the same report filed in the last 24 h: the
+   worker's own record of what it filed, then the reporter's own issues by title or comments by the report's hidden
+   marker (`<!-- report:<fingerprint> -->`, from kind, title, fields and target), read from GitHub's REST list
+   (`creator=`, `since=`), never search, which lists a new issue late (`ownRecentIssues`, `ownRecentComments`,
+   `server/report-issue/github.ts`). A repeat gets the existing link (and `comment_on` for new details), never a second
+   post. "Nothing was filed" is said only when known: GitHub answered with a refusal (`ReportRefusedError`), or its
+   list reads back nothing. A failure with no answer (a timeout, a 5xx) looks first; when that can't be read either,
+   the reply says it isn't known and the same report won't post again until GitHub can be read. Found by an outside
+   report filed twice 38 s apart (#397, #398). Guarded by `tests/report-issue.test.ts`.
+
+166. **A task id resolves or names the open tasks** (`a-task-id-resolves-or-names-the-open-tasks`). Wherever an agent
+   names a task by id (`update_obligation` `id`, `ask_question` `task`), a unique prefix of at least 8 characters is that
+   task (`resolveTask`, `shared/task-dup.ts`). Anything else is refused with the open tasks' full ids, titles and status
+   (at most 8, then a count), or each task an ambiguous prefix matches, so the next call is right. 2026-11-29 live audit:
+   8 calls in an hour failed with "Obligation does not exist" because a context-compaction summary had shortened every
+   task id to its first group and the agent kept using it. Guarded by `tests/task-id.test.ts`.
 
 ## Bugs
 

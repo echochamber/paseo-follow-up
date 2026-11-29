@@ -22,9 +22,25 @@ function memoryGithub(o: { login?: string | null; assetsRepo?: "missing" | "publ
   const files = new Map<string, string>();
   let assets = o.assetsRepo ?? "missing";
   let next = 200;
+  // What GitHub holds that this test's reporter posted. Search (above) never shows these: it indexes new issues late.
+  const created: { number: number; title: string; body: string; login: string }[] = [];
+  const comments: { issue: number; body: string; login: string; url: string }[] = [];
+  const at = "2026-11-12T10:00:00Z";
+  const state = { dropAnswers: 0, unreachable: 0, listsDown: false, refuse: false };
   const handle = (r: Req) => {
     log.push(r);
     const [path, query] = r.path.split("?");
+    const params = new URLSearchParams(query ?? "");
+    if (path === `repos/${REPO}/issues` && r.method === "GET") {
+      if (state.listsDown) return { status: 503, body: { message: "unavailable" } };
+      const login = params.get("creator");
+      return { status: 200, body: created.filter(i => !login || i.login === login).reverse().map(i => ({ number: i.number, title: i.title, body: i.body, created_at: at, html_url: `https://github.com/${REPO}/issues/${i.number}` })) };
+    }
+    const listComments = new RegExp(`^repos/${REPO}/issues/(\\d+)/comments$`).exec(path);
+    if (listComments && r.method === "GET") {
+      if (state.listsDown) return { status: 503, body: { message: "unavailable" } };
+      return { status: 200, body: comments.filter(c => c.issue === Number(listComments[1])).map(c => ({ body: c.body, user: { login: c.login }, created_at: at, html_url: c.url })) };
+    }
     if (path === "user") return o.login === null ? { status: 401, body: { message: "Bad credentials" } } : { status: 200, body: { login: o.login ?? "reporter" } };
     if (path === "search/issues") {
       const q = decodeURIComponent(new URLSearchParams(query).get("q") ?? "").toLowerCase();
@@ -46,12 +62,14 @@ function memoryGithub(o: { login?: string | null; assetsRepo?: "missing" | "publ
     if (content && r.method === "GET") { const p = decodeURIComponent(content[1]); return files.has(p) ? { status: 200, body: { sha: `sha-${p}` } } : { status: 404, body: {} }; }
     const issue = new RegExp(`^repos/${REPO}/issues/(\\d+)$`).exec(path);
     if (issue && r.method === "GET") { const i = (o.issues ?? []).find(x => x.number === Number(issue[1])); return i ? { status: 200, body: { title: i.title, state: i.state ?? "open", html_url: `https://github.com/${REPO}/issues/${i.number}` } } : { status: 404, body: {} }; }
-    if (path === `repos/${REPO}/issues` && r.method === "POST") { const n = next++; return { status: 201, body: { number: n, html_url: `https://github.com/${REPO}/issues/${n}` } }; }
+    if (path === `repos/${REPO}/issues` && r.method === "POST" && state.refuse) return { status: 422, body: { message: "Validation Failed" } };
+    if (path === `repos/${REPO}/issues` && r.method === "POST") { const n = next++; created.push({ number: n, title: r.body.title, body: r.body.body, login: o.login ?? "reporter" }); return { status: 201, body: { number: n, html_url: `https://github.com/${REPO}/issues/${n}` } }; }
     const comment = new RegExp(`^repos/${REPO}/issues/(\\d+)/comments$`).exec(path);
-    if (comment && r.method === "POST") return { status: 201, body: { html_url: `https://github.com/${REPO}/issues/${comment[1]}#issuecomment-1` } };
+    if (comment && r.method === "POST") { const url = `https://github.com/${REPO}/issues/${comment[1]}#issuecomment-${comments.length + 1}`; comments.push({ issue: Number(comment[1]), body: r.body.body, login: o.login ?? "reporter", url }); return { status: 201, body: { html_url: url } }; }
     return { status: 404, body: { message: `unhandled ${r.method} ${path}` } };
   };
-  return { handle, log, files, writes: () => log.filter(r => r.method !== "GET") };
+  const posts = (path: string) => log.filter(r => r.method === "POST" && r.path === path).length;
+  return { handle, log, files, state, created, comments, posts, writes: () => log.filter(r => r.method !== "GET") };
 }
 
 async function setup(gh: ReturnType<typeof memoryGithub>, extra: Partial<ReportPluginConfig> & { noAuth?: boolean } = {}) {
@@ -61,7 +79,13 @@ async function setup(gh: ReturnType<typeof memoryGithub>, extra: Partial<ReportP
   const shot = join(dir, "toast.png"); await writeFile(shot, Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
   const reporter = new Reporter({
     name: "Follow-up", repo: REPO, toolName: "follow_report_issue", assetsFolder: "follow-up",
-    github: { request: (m, p, b) => api.send(REPO, m, p, b) },
+    github: { request: async (m, p, b) => {
+      // A post GitHub never received (unreachable), or one it carried out whose answer was lost (a timeout).
+      if (m === "POST" && gh.state.unreachable > 0) { gh.state.unreachable--; throw new Error("connect ETIMEDOUT"); }
+      const out = await api.send(REPO, m, p, b);
+      if (m === "POST" && gh.state.dropAnswers > 0) { gh.state.dropAnswers--; throw new Error("socket hang up"); }
+      return out;
+    } },
     diagnostics: async () => ({
       sections: [
         { title: "Versions and install", level: "versions", rows: [["Follow-up", "2.0.1-beta.2 (beta)"], ["Paseo", "daemon 0.15.4"]] },
@@ -266,4 +290,99 @@ test("server/report-issue/ imports nothing from the host plugin, so it can move 
     const src = await read(join(dir, f), "utf8");
     for (const m of src.matchAll(/from\s+"([^"]+)"/g)) assert.ok(m[1].startsWith("./") || m[1].startsWith("node:") || m[1] === "zod", `${f} imports ${m[1]}`);
   }
+});
+
+/*
+ * a-report-files-once: one report is one issue (or one comment), whatever fails on the way. #397 and #398 were the
+ * same report filed twice 38 s apart: search hadn't indexed the first yet, and a lost answer read "Nothing was filed".
+ */
+test("a-report-files-once: a confirm whose answer is lost finds the issue it filed instead of saying nothing was filed", async () => {
+  const gh = memoryGithub(); const s = await setup(gh);
+  try {
+    const dry = await s.reporter.run("agent-1", bug);
+    gh.state.dropAnswers = 1;
+    const out = await s.reporter.run("agent-1", { confirm: true, planId: dry.planId });
+    assert.equal(out.filed, true); assert.equal(out.number, 200); assert.equal(out.url, `https://github.com/${REPO}/issues/200`);
+    assert.match(String(out.note), /answer was lost/);
+    // The repeat a "Nothing was filed" invited: the next dry run says it's there, and confirm posts nothing.
+    const again = await s.reporter.run("agent-1", bug);
+    assert.match(String(again.alreadyFiled), /#200/); assert.match(String(again.next), /Don't file this again/);
+    const second = await s.reporter.run("agent-1", { confirm: true, planId: again.planId });
+    assert.equal(second.filed, false); assert.equal(second.alreadyFiled, true); assert.equal(second.url, `https://github.com/${REPO}/issues/200`);
+    assert.match(String(second.next), /comment_on=200/);
+    assert.equal(gh.posts(`repos/${REPO}/issues`), 1);
+  } finally { await s.close(); }
+});
+
+test("a-report-files-once: a second dry run and confirm of the same report, before search lists the first, files nothing", async () => {
+  const gh = memoryGithub(); const s = await setup(gh);
+  try {
+    const first = await s.reporter.run("agent-1", bug);
+    const second = await s.reporter.run("agent-1", bug);
+    assert.equal(second.alreadyFiled, undefined, "nothing is filed yet");
+    assert.equal((await s.reporter.run("agent-1", { confirm: true, planId: first.planId })).filed, true);
+    const out = await s.reporter.run("agent-1", { confirm: true, planId: second.planId });
+    assert.equal(out.filed, false); assert.equal(out.number, 200);
+    assert.equal(gh.posts(`repos/${REPO}/issues`), 1);
+  } finally { await s.close(); }
+});
+
+test("a-report-files-once: after a worker restart, the reporter's own recent issues (REST, not search) still catch it", async () => {
+  const gh = memoryGithub(); const s = await setup(gh);
+  const t = await setup(gh);
+  try {
+    const dry = await s.reporter.run("agent-1", bug);
+    await s.reporter.run("agent-1", { confirm: true, planId: dry.planId });
+    // A fresh Reporter has no record of its own; only GitHub's list knows. Search (the duplicates) still doesn't.
+    const again = await t.reporter.run("agent-1", bug);
+    assert.match(String(again.alreadyFiled), /#200/);
+    assert.ok(!(again.duplicates as string[]).some(d => d.startsWith("#200")), "search isn't what found it");
+    assert.ok(gh.log.some(r => r.method === "GET" && r.path.startsWith(`repos/${REPO}/issues?creator=reporter`)));
+    assert.equal((await t.reporter.run("agent-1", { confirm: true, planId: again.planId })).filed, false);
+    assert.equal(gh.posts(`repos/${REPO}/issues`), 1);
+  } finally { await s.close(); await t.close(); }
+});
+
+test("a-report-files-once: \"Nothing was filed\" only when known: GitHub refused it, or it lists nothing; unknown never invites a refile", async () => {
+  const gh = memoryGithub(); const s = await setup(gh);
+  try {
+    // GitHub answered with a refusal: nothing was posted, and that's known.
+    gh.state.refuse = true;
+    await assert.rejects(s.reporter.run("agent-1", { confirm: true, planId: (await s.reporter.run("agent-1", bug)).planId }), /HTTP 422.*Nothing was filed/);
+    gh.state.refuse = false;
+    // Unreachable, and GitHub's list reads back nothing: known not filed.
+    gh.state.unreachable = 1;
+    await assert.rejects(s.reporter.run("agent-1", { confirm: true, planId: (await s.reporter.run("agent-1", bug)).planId }), /lists no such issue from you, so nothing was filed/);
+    // Unreachable and the list can't be read either: unknown, so it says so and blocks a blind repeat.
+    gh.state.unreachable = 1; gh.state.listsDown = true;
+    const dry = await s.reporter.run("agent-1", bug);
+    await assert.rejects(s.reporter.run("agent-1", { confirm: true, planId: dry.planId }), (e: Error) => /isn't known whether it was filed/.test(e.message) && !/Nothing was filed/.test(e.message));
+    await assert.rejects(s.reporter.run("agent-1", { confirm: true, planId: (await s.reporter.run("agent-1", bug)).planId }), /can't be read right now/);
+    assert.equal(gh.created.length, 0, "nothing reached GitHub");
+    // Once GitHub reads back nothing, it may be filed.
+    gh.state.listsDown = false;
+    assert.equal((await s.reporter.run("agent-1", { confirm: true, planId: (await s.reporter.run("agent-1", bug)).planId })).filed, true);
+  } finally { await s.close(); }
+});
+
+test("a-report-files-once: comment_on is covered the same way", async () => {
+  const gh = memoryGithub({ issues: [{ number: 131, title: "Send repairs fails" }] }); const s = await setup(gh);
+  const t = await setup(gh);
+  try {
+    const dry = await s.reporter.run("agent-1", withFields({ comment_on: 131 }));
+    gh.state.dropAnswers = 1;
+    const out = await s.reporter.run("agent-1", { confirm: true, planId: dry.planId });
+    assert.equal(out.filed, true); assert.equal(out.url, `https://github.com/${REPO}/issues/131#issuecomment-1`);
+    for (const r of [s.reporter, t.reporter]) {
+      const again = await r.run("agent-1", withFields({ comment_on: 131 }));
+      assert.match(String(again.alreadyFiled), /already on #131/);
+      const repeat = await r.run("agent-1", { confirm: true, planId: again.planId });
+      assert.equal(repeat.filed, false); assert.equal(repeat.url, `https://github.com/${REPO}/issues/131#issuecomment-1`);
+    }
+    // Different details on the same issue are a new comment.
+    const more = await s.reporter.run("agent-1", withFields({ comment_on: 131, findings: "Also fails on the second retry." }));
+    assert.equal(more.alreadyFiled, undefined);
+    assert.equal((await s.reporter.run("agent-1", { confirm: true, planId: more.planId })).filed, true);
+    assert.equal(gh.posts(`repos/${REPO}/issues/131/comments`), 2);
+  } finally { await s.close(); await t.close(); }
 });

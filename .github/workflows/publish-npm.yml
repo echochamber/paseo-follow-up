@@ -11,9 +11,9 @@ on:
         required: true
         type: string
 
+# Read-only by default; each job asks for what it needs.
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: npm-publish-${{ github.repository }}
@@ -24,11 +24,20 @@ jobs:
     name: Publish package
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # Only main and v* tags may deploy to this environment (repository settings). npm's trusted publisher requires it,
+    # so a workflow run from any other branch can't publish.
+    environment: npm-publish
+    permissions:
+      contents: read
+      # npm trusted publishing: the job exchanges a GitHub OIDC token for a short-lived npm token.
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           ref: ${{ inputs.tag || github.ref }}
+          # The publish job only reads git; don't leave the token in .git/config.
+          persist-credentials: false
       # A release is tagged on main, or a stable hotfix on its own release/vX.Y.Z branch (cut from the last stable
       # tag, docs/releasing.md "Stable hotfix"). Prereleases stay main-only. A tag push runs the workflow file of the
       # tagged commit, so a release branch carries this check too.
@@ -51,7 +60,7 @@ jobs:
             exit 1
           fi
           echo "$RELEASE_TAG ships from release/$RELEASE_TAG, a stable hotfix."
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -108,6 +117,7 @@ jobs:
     needs: publish
     runs-on: ubuntu-latest
     permissions:
+      # gh release create.
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -119,9 +129,11 @@ jobs:
           ref: ${{ env.RELEASE_TAG }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+          # No dependency cache in a job with a write token (cache poisoning).
+          package-manager-cache: false
       - name: Publish release notes after npm verification
         run: |
           if gh release view "$RELEASE_TAG" --json tagName > /dev/null 2>&1; then

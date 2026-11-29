@@ -58,6 +58,7 @@ const EXEMPT: Record<string, string> = {
   "follow.agent-settings": "Settings → Agents reads Paseo's provider catalog (cached ten minutes); read-only.",
   "follow.set-agent-setting": "Saves the role's agent, then returns the view with Paseo's provider catalog.",
   "follow.set-wait": "Saves the switch, then returns the Agents view with Paseo's provider catalog.",
+  "follow.set-outside-runs": "Saves the switch, then returns the Agents view with Paseo's provider catalog.",
   "follow.onboarding-checks": "Getting started's readiness checks run gh and ask Paseo; read-only.",
   "follow.updates": "Settings → General asks Paseo for this install's source and npm for a newer version; read-only.",
   "follow.set-updates": "Saves the update mode, then returns the view above.",

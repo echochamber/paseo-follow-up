@@ -29,3 +29,9 @@ updates:
       - dependency-name: react-native
       - dependency-name: react-test-renderer
       - dependency-name: "@types/react"
+      # Tracks CI's Node major (.github/workflows/ci.yml runs Node 24); raise this with the CI Node version.
+      - dependency-name: "@types/node"
+        versions: [">= 25"]
+      # Major TypeScript releases change type checking; bumped by hand.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]

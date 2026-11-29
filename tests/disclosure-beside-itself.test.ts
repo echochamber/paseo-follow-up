@@ -1,4 +1,5 @@
-// a-disclosure-reveals-beside-itself (AGENTS.md invariant 41, 2026-11-27 line). The developer on a phone: tapping the ⓘ
+// a-disclosure-reveals-beside-itself (AGENTS.md invariant 41, 2026-11-27 line; since a-source-line-says-something the
+// phone line is always shown, no ⓘ). The developer on a phone: tapping the ⓘ
 // in the timeline card's header "does nothing". It toggled the card's "where this comes from" line, but that line was
 // drawn as the card's footer, so on a tall card (three questions) it appeared far below the screen and only the
 // icon's tint changed. On phones the line now sits right after the header row; desktop keeps its footer.
@@ -22,7 +23,7 @@ const colors = new Proxy({}, { get: () => "#888888" });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const at = new Date(clock).toISOString();
-const SOURCE = "Stated by the agent.";
+const SOURCE = "No reviewers set for acme/app; Add reviewers lets you pick.";
 const questions = ["Q1", "Q2", "Q3"].map(id => questionSchema.parse({ id, title: `Sidebar ${id}`, question: `Which sidebar option for ${id}?`, askedBy: "main-agent", askedAt: at, mode: "stop",
   background: "My review adds: a note.", links: [{ label: "Sidebar design page", url: "https://example.com/acme/sidebar" }], options: [{ letter: "A", label: "One" }, { letter: "B", label: "Two" }] }));
 const w = workspace({ questions });
@@ -48,24 +49,22 @@ function sourceLine(r: Rendered) {
   return hosts[0] ?? null;
 }
 
-test("phones: the ⓘ reveals the source line right after the header row, before the ask", async () => {
+test("phones: the source line is shown right after the header row, before the ask, with no ⓘ to tap", async () => {
   const r = await card(true);
   try {
-  assert.equal(sourceLine(r), null, "hidden until ⓘ is pressed");
-  const info = r.root.findAll(n => typeof n.props.onPress === "function" && n.props.accessibilityLabel === "Where this comes from")[0];
-  assert.ok(info, "the ⓘ");
-  await act(() => { info.props.onPress(); });
+  assert.equal(r.root.findAll(n => typeof n.props.onPress === "function" && /card details|where this comes from/i.test(n.props.accessibilityLabel ?? "")).length, 0, "no disclosure");
   const line = sourceLine(r);
-  assert.ok(line, "shown after the press");
-  // The header row is the View holding the ⓘ; the element right after it, among its siblings, is the line.
-  let row: Node | null = info; while (row && !(row.parent?.children ?? []).some(k => typeof k === "object" && textOf(k).includes(SOURCE))) row = row.parent;
+  assert.ok(line, "shown without a tap");
+  // The line's row is a sibling of the header row (the one holding "Needs you"), right after it.
+  let row: Node | null = line; while (row && !(row.parent?.children ?? []).some(k => typeof k === "object" && k !== row && textOf(k).includes("Needs you") && !textOf(k).includes(SOURCE))) row = row.parent;
   assert.ok(row, "the line is a sibling of the header row");
   const kids = (row.parent!.children as Node[]).filter(k => typeof k === "object");
   const at = kids.indexOf(row);
-  assert.ok(textOf(kids[at + 1]).includes(SOURCE), `the element right after the header row is the line (got "${textOf(kids[at + 1]).slice(0, 60)}")`);
+  assert.ok(textOf(kids[at - 1]).includes("Needs you"), `the element right before the line is the header row (got "${textOf(kids[at - 1]).slice(0, 60)}")`);
   // And it is above every question, not under them.
   const all = textOf(r.root);
   assert.ok(all.indexOf(SOURCE) < all.indexOf("Which sidebar option for Q1?"));
+  assert.equal(all.indexOf(SOURCE), all.lastIndexOf(SOURCE), "once: no footer on phones");
   } finally { r.unmount(); }
 });
 

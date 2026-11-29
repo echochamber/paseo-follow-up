@@ -1,4 +1,5 @@
 import { MAX_IMAGES } from "../shared/images";
+import { QUESTION_REF } from "../shared/outside-run";
 import { z } from "zod";
 import { AGENT_ROLES, savedRoleSchema } from "../shared/agent-settings";
 import { ONBOARDING_ACTIONS, ONBOARDING_STEPS } from "../shared/onboarding";
@@ -77,6 +78,8 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     input: z.strictObject({ role: z.enum(AGENT_ROLES).optional(), entry: savedRoleSchema.nullable().optional(), ...confirm }) },
   { name: "set_wait_for_jobs", rpc: "follow.set-wait", kind: "planned", before: { rpc: "follow.agent-settings", input: () => ({}) },
     input: z.strictObject({ enable_wait: z.boolean().optional(), ...confirm }) },
+  { name: "set_outside_runs", rpc: "follow.set-outside-runs", kind: "planned", before: { rpc: "follow.agent-settings", input: () => ({}) },
+    input: z.strictObject({ progress: z.boolean().optional(), ...confirm }) },
   // Onboarding
   { name: "onboarding_status", rpc: "follow.onboarding", kind: "read", input: none },
   { name: "onboarding_checks", rpc: "follow.onboarding-checks", kind: "read", input: z.strictObject({ fresh: z.boolean().optional() }) },
@@ -121,7 +124,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     guard: (a, caller) => a.agentIds?.includes(caller) ? "inbox_act is for other agents' rows, not your own." : null },
   // Questions: the developer's answer to another agent's question
   { name: "answer_question", rpc: "follow.answer-question", kind: "planned",
-    input: z.strictObject({ workspaceId: id.optional(), questionId: z.string().regex(/^Q\d+$/).optional(), choice: z.string().trim().min(1).max(200).optional(), words: z.string().trim().max(2000).optional(), images: imagePaths, ...confirm }),
+    input: z.strictObject({ workspaceId: id.optional(), questionId: z.string().regex(QUESTION_REF).optional(), choice: z.string().trim().min(1).max(200).optional(), words: z.string().trim().max(2000).optional(), images: imagePaths, ...confirm }),
     toRpc: a => ({ workspaceId: a.workspaceId, questionId: a.questionId, choice: a.choice, words: a.words, action: "send", ...(a.images ? { images: a.images } : {}) }) },
   // dismissing-anything-in-needs-you-sends-the-agent-nothing: the small x on every Needs-you item and brief.
   { name: "dismiss_item", rpc: "follow.dismiss", kind: "planned",
@@ -129,7 +132,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     toRpc: a => ({ ...(a.agentId ? { agentId: a.agentId } : a.issue ? { issue: a.issue } : a.compass ? { compass: a.compass } : { workspaceId: a.workspaceId, key: a.key }), ...(a.undo ? { undo: true } : {}) }),
     guard: (a, caller) => a.agentId === caller ? "dismiss_item dismisses another agent's brief for the developer; your own brief is the developer's to dismiss." : null },
   { name: "dismiss_question", rpc: "follow.dismiss-question", kind: "planned",
-    input: z.strictObject({ workspaceId: id.optional(), questionId: z.string().regex(/^Q\d+$/).optional(), undo: z.boolean().optional(), ...confirm }),
+    input: z.strictObject({ workspaceId: id.optional(), questionId: z.string().regex(QUESTION_REF).optional(), undo: z.boolean().optional(), ...confirm }),
     toRpc: a => ({ workspaceId: a.workspaceId, questionId: a.questionId, ...(a.undo ? { undo: true } : {}) }) },
   // Workspace panel: recovery, refresh, the spec link, task triggers
   { name: "run_recovery", rpc: "follow.recover", kind: "planned", input: z.strictObject({ workspaceId: id.optional(), ...confirm }) },
@@ -245,6 +248,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.agent-settings": { tools: ["agent_settings"] },
   "follow.set-agent-setting": { tools: ["set_agent_setting"] },
   "follow.set-wait": { tools: ["set_wait_for_jobs"] },
+  "follow.set-outside-runs": { tools: ["set_outside_runs"] },
   "follow.onboarding": { tools: ["onboarding_status"] },
   "follow.onboarding-checks": { tools: ["onboarding_checks"] },
   "follow.set-onboarding": { tools: ["set_onboarding"] },

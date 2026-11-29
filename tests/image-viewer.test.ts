@@ -8,14 +8,15 @@ const source = (file: string) => readFile(join(import.meta.dirname, "..", "clien
 
 // rc.1: a screenshot in the notes opened a browser tab. A tap shows it in Follow-up's own viewer, never a URL opener.
 test("a notes screenshot tap never calls a URL opener", async () => {
-  assert.doesNotMatch(await source("image-viewer.tsx"), /openExternalUrl|Linking\b|window\.open|\bhref=|openURL/, "image-viewer.tsx must not open a URL");
+  assert.doesNotMatch(await source("image-viewer.tsx"), /openExternalUrl|openLink|Linking\b|window\.open|\bhref=|openURL/, "image-viewer.tsx must not open a URL");
   const notes = await source("release-notes.tsx");
   assert.doesNotMatch(notes, /Linking\b|window\.open|\bhref=|openURL/);
   // The one URL the notes open is the release pages, from the header's open-in-browser icon (notes-read-like-one-feed).
-  assert.deepEqual(notes.match(/openExternalUrl\([^)]*\)/g), ["openExternalUrl(url)"], "one opener");
+  // Through the one link opener (one-link-opener, client/open-link.ts).
+  assert.deepEqual(notes.match(/openLink\w*\([^)]*\)/g), ["openLinkQuietly(url)"], "one opener");
   assert.match(notes, /const openReleases = \(url: string\) =>/);
   const image = notes.slice(notes.indexOf("function NoteImage"), notes.indexOf("function NoteImage") + 3000);
-  assert.doesNotMatch(image.slice(0, image.indexOf("\n}\n")), /openReleases|openExternalUrl/, "a screenshot never opens a URL");
+  assert.doesNotMatch(image.slice(0, image.indexOf("\n}\n")), /openReleases|openLink/, "a screenshot never opens a URL");
   assert.match(notes, /role="button"[\s\S]{0,200}onPress=\{\(\) => \{ if \(viewer\) viewer\(image, self\.current\); else setOwn\(true\); \}\}/, "the tap opens the image viewer");
 });
 

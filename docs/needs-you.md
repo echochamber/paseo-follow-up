@@ -149,6 +149,10 @@
 - **What the brief is.** The brief (`shared/brief.ts`) is one card appended to an agent's timeline when it needs
   the developer. `pickBrief` chooses its content by precedence: permission, paused, error, the agent's `needs_you`,
   Follow-up's PR state, extraction. It never invents an ask. States: open, answered, signed, superseded.
+- **A source line only when it says something** (`a-source-line-says-something`). `sourceLine` is null unless it
+  says where to act (a permission's prompt, a subagent's view) or why Follow-up couldn't act (Session Guard found no
+  account, no reviewers set). With one, phones show it right after the header row (no ⓘ) and desktop as the footer;
+  without one the card draws neither.
 - **PR facts only for a PR the brief references** (`brief-pr-facts-referenced`, `briefFactsViolations` in
   `shared/status-invariants.ts`). A brief that links PRs shows the first linked PR's own state (`BriefSources.prs`,
   from `prStates`); a review that links none shows the agent's newest open PR; nothing else shows any. `factsPr` names
@@ -599,3 +603,11 @@ the worker's memory, as the previous pre-session buffer did; this is not a durab
 The unchecked append and lossy pre-session flush existed before 2.6.0-beta.1. That beta's provider turn-end checks
 can enqueue a follow-up message, but the available evidence does not establish that they caused the observed
 unknown-agent failures. The fix covers the proven append lifecycle gap without changing turn-end checks.
+
+## Outside runs' asks and stuck items
+
+An open outside run's asks are Needs-you questions with the owner's id ("Progress Q1") and the same answer flow, and its
+stuck items are `stuck` items ("Stuck · Ticket 04", "From Progress · …"). An ask answered in the owner's own UI counts
+nowhere; it lives on the agent line. The brief card and the finish flag count open outside asks, so "No ask stated" never
+sits beside one. Send, the pre-send "Answered in Progress" check, the once-per-delivery comeback and Remove keyed by
+`askedAt`: [outside-runs.md](outside-runs.md#answers).

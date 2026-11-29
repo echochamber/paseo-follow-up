@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { openLinkQuietly } from "./open-link";
 import { View } from "react-native";
 import { Pressable, Text } from "./text";
-import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
+import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { dismissUpdateNoticeRpc, installUpdateRpc, retryMoveRpc, setUpdatesRpc, updatesRpc } from "../shared/contracts";
@@ -81,7 +82,7 @@ function StatusCard({ view, theme, compact, onWhatsNew }: { view: UpdatesView; t
     retry: { title: "Try again", onPress: () => run.mutate(() => install({ version })) },
     "copy-details": { title: "Copy details", onPress: () => void copyText(`${s.title}\n${s.detail}`).then(() => toast.show("Copied"), () => toast.error("Couldn't copy")) },
     "copy-command": { title: "Copy install command", onPress: () => void copyText(copyCommand(version)).then(() => toast.show("Copied. Run it on the computer running Paseo."), () => toast.error("Couldn't copy")) },
-    "view-npm": { title: "View on npm", onPress: () => void openExternalUrl(`https://www.npmjs.com/package/paseo-follow-up/v/${encodeURIComponent(version)}`).catch(() => undefined) },
+    "view-npm": { title: "View on npm", onPress: () => openLinkQuietly(`https://www.npmjs.com/package/paseo-follow-up/v/${encodeURIComponent(version)}`) },
     "whats-new": { title: "What's new", onPress: onWhatsNew },
   };
   const checking = run.isPending && run.variables != null;

@@ -29,6 +29,7 @@ import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { createPaseoApi } from "@getpaseo/client";
 import { startCounter, ratePerMinute } from "./daemon-counter.mjs";
 import { harness, spawnDaemon } from "./harness.mjs";
+import { seedProgressRuns } from "./scale-progress.mjs";
 import { harnessEnv, harnessConfig } from "./harness-env.mjs";
 import { fakeGithub } from "./fake-github.mjs";
 import { scaleGh } from "./scale-github.mjs";
@@ -173,6 +174,8 @@ try {
     const url = "https://claude.ai/artifact/acme-title-probe";
     await writeFile(join(home, "plugin-data/follow-up/linked.json"), JSON.stringify({ version: 1, workspaces: { [created[0].workspaceId]: { items: [{ key: url, url, kind: "artifact", title: null, origin: "extracted", firstSeen: now, lastSeen: now }], excluded: [], candidates: [] } } }));
   }
+  // --realistic: half the workspaces carry a Progress run (scripts/scale-progress.mjs), read inside the same budgets.
+  const progressRuns = REALISTIC ? await seedProgressRuns(env.HOME, created.map((_, i) => join(root, "projects", `w${i}`))) : 0;
   const stateBytesBefore = (await readFile(join(home, "plugin-data/follow-up/state.json"))).length;
   const before = loaded(await agents());
   await cli("plugin", "install", plugin);
@@ -399,6 +402,18 @@ try {
     const hostRss = rows.filter(r => tree.has(r.pid) && r.pid !== pid && /plugin-process/.test(r.args)).map(r => r.rssMb);
     if (cycleDiag) { await cycleDiag.readBeat(); console.log(`scale-burst-diag ${JSON.stringify({ edges: cycleDiag.edges, idleS: Math.round((started - cycleDiag.from) / 1000), gapsMb: cycles.map(c => c.gapSamplesMb), settles: [...cycleDiag.settles.values()], beats: [...cycleDiag.beats.values()] })}`); }
     worker = { pid, idleWindow: { from: started, to: Date.now() }, memory: memoryIdle, memoryAfterGc, hostPluginBaselineMb: hostRss.length ? Math.min(...hostRss) : null, rssMb: Math.round(await rss()), idleMedianRssMb: idleVerdict(idleSamples, 0).medianMb, idlePeakRssMb: idleVerdict(idleSamples, 0).peakMb, idleSamplesMb: idleSamples.map(Math.round), lifetimePeakRssMb: Math.round(await rss("VmHWM")), cpuPct, idleSeconds: IDLE_MS / 1000, ...(BUSY_MS > 0 ? { busy: { seconds: BUSY_MS / 1000, turns: busyTurns, ...busyVerdict(busySamples, 0), samplesMb: busySamples.map(Math.round) } } : {}), drain, ...(appBurst ? { appBurst: { ...appBurst, beforeMedianMb: idleVerdict(idleSamples.slice(0, appBurst.startSample), 0).medianMb, afterMedianMb: idleVerdict(idleSamples.slice(appBurst.endSample + 60), 0).medianMb } } : {}), ...(cycles ? { cycles: { spec: arg("cycles"), each: cycles.map(c => ({ k: c.k, turns: c.turns, rpcs: c.rpcs, rpcFailed: c.rpcFailed, asked: c.asked, answered: c.answered, burstPeakMb: Math.max(...c.burstSamplesMb), gapMedianMb: idleVerdict(c.gapSamplesMb, 0).medianMb, burstCpuS: c.burstCpuS, gapCpuS: c.gapCpuS, burstSamplesMb: c.burstSamplesMb, gapSamplesMb: c.gapSamplesMb })), ...burstReturnVerdict(cycles.map(c => c.gapSamplesMb), { baselineMb: cycleDiag ? burstBaselineMb([...cycleDiag.settles.values()]) : null, growthBudgetMb: budget.burstGrowthMb, budgetMb: budget.burstReturnMb }) } } : {}), feed, stateWrites: writes, stateBytesBefore, stateBytesAfter: statSync(statePath).size, daemonRequestsPerMin: requests };
+    // The seeded Progress runs were read: an even workspace shows its run, an odd one none.
+    if (progressRuns) {
+      const ran = await client.invokePluginRpc("follow-up", "follow.get", { workspaceId: created[0].workspaceId }).catch(() => null);
+      const none = await client.invokePluginRpc("follow-up", "follow.get", { workspaceId: created[1].workspaceId }).catch(() => null);
+      worker.outsideRuns = { seeded: progressRuns, read: !!(ran?.outsideRun ?? ran?.workspace?.outsideRun), quiet: !(none?.outsideRun ?? none?.workspace?.outsideRun) };
+      assert.ok(worker.outsideRuns.read && worker.outsideRuns.quiet, `the seeded Progress runs are read: ${JSON.stringify(worker.outsideRuns)}`);
+    } else {
+      // No Progress, no cost: a host without Progress's state folder names no run file, so the hook takes no tree print.
+      const entries = Object.values(JSON.parse(await readFile(join(home, "plugin-data/follow-up/scopes.json"), "utf8").catch(() => "{}")).agents ?? {});
+      worker.outsideRuns = { seeded: 0, scopesEntries: entries.length, withRunFile: entries.filter(e => e.runFile).length };
+      assert.equal(worker.outsideRuns.withRunFile, 0, `no Progress, no runFile: ${JSON.stringify(worker.outsideRuns)}`);
+    }
     // --live-sized: the big workspace's panel reads stay one page, however long its history (pagedReplyVerdict).
     if (LIVE_SIZED) {
       const ws = created[0].workspaceId; const replies = [];

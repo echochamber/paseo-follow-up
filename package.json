@@ -1,7 +1,7 @@
 {
   "name": "paseo-follow-up",
   "private": false,
-  "version": "2.6.0-beta.8",
+  "version": "2.6.0-beta.10",
   "description": "Every agent, one inbox. Follow-up brings what all your coding agents need from you into one ranked list, and follows their work through merge, deploy and after.",
   "type": "module",
   "files": [
@@ -55,15 +55,16 @@
   "devDependencies": {
     "@getpaseo/client": "0.16.0-beta.1",
     "@getpaseo/plugin": "0.16.0-beta.1",
-    "@tanstack/react-query": "^5.90.11",
-    "@types/node": "^22.10.2",
+    "@tanstack/react-query": "^5.108.2",
+    "@types/node": "^24.19.2",
     "@types/react": "~19.2.0",
     "react": "19.1.0",
     "react-native": "0.81.5",
     "react-test-renderer": "19.1.0",
     "tsx": "^4.20.0",
-    "typescript": "^5.9.3",
-    "zod": "^4.4.3"
+    "typescript": "^7.0.2",
+    "typescript-5": "npm:typescript@^5.9.3",
+    "zod": "^4.6.7"
   },
   "allowScripts": {
     "esbuild": false,

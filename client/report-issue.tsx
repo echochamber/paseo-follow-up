@@ -1,7 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { openLink } from "./open-link";
 import { Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
-import { openExternalUrl, useRpc, type PluginHostProps } from "@getpaseo/plugin/client";
+import { useRpc, type PluginHostProps } from "@getpaseo/plugin/client";
 import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
 import { reportLinkRpc, reportSendRpc, reportTargetsRpc } from "../shared/contracts";
 import { ABOUT_LINE, NEW_AGENT, NEW_WORKSPACE, PICKER_MAX, reportAbout, defaultChoice, pickerScrolls, newAgentLines, pickerRows, targetLines, type PickerRow, type SendTargets } from "../shared/report-send";
@@ -103,7 +104,7 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
       setPhase({ kind: "sent", ...r });
     } catch (e) { setPhase({ kind: "failed", message: errorText(e) }); }
   };
-  const openGithub = async () => { try { const { url } = await link({ kind, text: [words, error ? `Error: ${error}` : ""].filter(Boolean).join("\n\n") }); await openExternalUrl(url); onClose(); } catch (e) { setPhase({ kind: "failed", message: errorText(e) }); } };
+  const openGithub = async () => { try { const { url } = await link({ kind, text: [words, error ? `Error: ${error}` : ""].filter(Boolean).join("\n\n") }); await openLink(url); onClose(); } catch (e) { setPhase({ kind: "failed", message: errorText(e) }); } };
   const pad = compact ? 16 : 16;
   const row = (r: PickerRow, first: boolean) => {
     const selected = r.id === chosen;

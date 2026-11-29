@@ -21,6 +21,23 @@ export const nudgeReason = "Before you stop, call needs_you once with what the d
 /** The first line of the turn-end message a provider without the hook gets instead (server/turn-end.ts). */
 export const turnEndPrefix = "Follow-up turn-end check:";
 export const dueHeader = "Follow-up: these tasks are due. For each, do it and close it with update_obligation (status=done with evidence), or keep it with recheck=\"YYYY-MM-DD\" and why in evidence.";
+/**
+ * The agent line for an outside run (docs/outside-runs.md#what-agents-hear): said only when it changes, at SessionStart
+ * and on the first prompt after the run opens or closes (tests/tool-budget.test.ts holds it to 70 and 20 tokens).
+ */
+export const runOpenLine = "This workspace's run is in Progress: keep tickets, deliverables and questions there; Follow-up shows them to the developer. Ask each decision once, with progress_question_ask, never again in needs_you or ask_question. Leave sync_workspace's milestone out.";
+/** Added while a Follow-up question and a Progress question share an id ("Q1"). */
+export const runSameIds = ids => `${ids.join(", ")} ${ids.length === 1 ? "is" : "are"} open in both Follow-up and Progress: a bare "${ids[0]} B" could mean either; ask the developer which.`;
+export const runClosedLine = "The Progress run is finished; ask through ask_question again.";
+/** The line for a run entry (server/scopes.ts RunEntry), or null when there's nothing to say. */
+export function runLine(run) { return run?.open ? [runOpenLine, run.sameIds?.length ? runSameIds(run.sameIds) : null].filter(Boolean).join(" ") : null; }
+/** What changed since the line the agent last got: the line to say now, and the record to keep (null: forget it). */
+export function runLineChange(run, said) {
+  const line = runLine(run);
+  if (line) return { text: said?.line === line ? null : line, record: { line } };
+  // A run that finished closes the line once; one that is gone (the switch off, the file gone) says nothing.
+  return { text: said?.line && run && !run.open ? runClosedLine : null, record: null };
+}
 /** The rest of the turn-end message's sync line, after stopReason. */
 export const syncBookkeeping = "This is metadata bookkeeping only; do not start queued repairs or recovery.";
 /** What the sync reminder asks, when the workspace instructions are already in the agent's context. */

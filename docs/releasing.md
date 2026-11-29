@@ -104,7 +104,7 @@ git fetch origin --tags
 git worktree add ~/worktrees/fu-release-2.5.1 -b release/v2.5.1 v2.5.0   # base: the latest stable tag
 cd ~/worktrees/fu-release-2.5.1 && npm ci
 git cherry-pick -x <sha> …                       # the approved main commits, in main's order
-# Only while the base tag predates the release-branch rules (v2.5.x): take both workflows from main.
+# While the base tag's workflows are older than main's (v2.5.x: release-branch rules, npm-publish environment):
 git checkout origin/main -- .github/workflows/publish-npm.yml .github/workflows/ci.yml
 git commit -m "ci: run checks on and accept a tag from the release branch"
 npm run release:version                          # must print 2.5.1 (a feat-* fragment refuses a patch)
@@ -138,6 +138,24 @@ git tag v2.5.1 && git push origin v2.5.1         # only after Tom's OK and green
   git rm changes/<each fragment v2.5.1 shipped>.md
   npm run check:notes && git commit -am "chore: add 2.5.1's release notes to main"
   ```
+
+## Repository protections
+
+Settings, not files, so they're written down here. Change them deliberately; the before/after of each is in the
+harness's `evidence/security/`.
+
+- **Publishing:** only `publish-npm.yml`'s `publish` job can publish, through npm trusted publishing (no npm token).
+  It runs in the `npm-publish` environment, which only `main`, `release/v*` and `v*` tags may deploy to, and npm's
+  trusted publisher requires that environment. A workflow run from any other branch can't publish.
+- **Rulesets:** `main` can't be deleted or force-pushed, by anyone. Merging into `main` needs a PR with `verify` and
+  `scale-live` green; repository admins bypass that rule, because the release commit is pushed straight to `main`.
+  `v*` tags can't be moved or deleted once pushed, and only admins create them. `release/**` branches can't be
+  force-pushed; only admins delete them (after the reconcile PR).
+- **Actions:** GitHub-owned actions only, pinned by full commit SHA (required). The default workflow token is
+  read-only, and outside contributors' PRs wait for approval before their workflows run.
+- **Dependencies:** `.npmrc` (`min-release-age`, `strict-allow-scripts` with package.json `allowScripts`,
+  `allow-git=none`) and `.github/dependabot.yml` (7-day cooldown). A new dependency with an install script fails
+  `npm ci` until it's reviewed and listed in `allowScripts`.
 
 ## Backfilling old release pages
 

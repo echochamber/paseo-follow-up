@@ -12,7 +12,8 @@ const batch = (patch: Partial<Batch> = {}): Batch => ({ id: "b1", tasks: [{ key:
 const task = (patch: Partial<Obligation> = {}): Obligation => ({ id: "t1", title: "E2E for the 60 s window", status: "working", afterPrs: [], evidence: "", enable_follow_up: false, revision: 1, workingAgentId: "helper", ...patch });
 
 test("the-line-takes-its-first-source: Follow-up's work this turn, then the stated work, then the task, the PR, the contributor title", () => {
-  assert.deepEqual([...NOW_SOURCES], ["follow-up", "stated", "task", "pr", "title"]);
+  // `run` (an open outside run) sits before `stated`: tests/outside-run.test.ts holds its place.
+  assert.deepEqual([...NOW_SOURCES], ["follow-up", "run", "stated", "task", "pr", "title"]);
   // Every source present: each one wins exactly when the ones before it are absent.
   const all = workspace({ milestones: stated, batches: [batch()], obligations: [task({ workingAgentId: "main-agent" })], taskAgents: { "main-agent": { title: null, state: "working" } } });
   assert.equal(workOf(all, main())?.source, "follow-up");

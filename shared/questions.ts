@@ -77,7 +77,8 @@ export const answerSchema = z.object({
   }),
 });
 export const questionSchema = z.object({
-  id: z.string().regex(/^Q\d+$/),
+  /** Follow-up's own are "Q<n>"; "Progress Q1" is an outside run's ask drawn as a question (shared/outside-run.ts), never stored here. */
+  id: z.string().regex(/^(?:Progress )?Q\d+$/),
   title: text.max(120),
   question: text.max(2000),
   options: z.array(questionOptionSchema).max(26).default([]),
@@ -105,6 +106,11 @@ export const questionSchema = z.object({
    * me when they've picked"), not to decide: one Done option (TASK_DONE), never "write the decision" (one-ask-one-item).
    */
   need: z.enum(["decision", "action"]).optional(),
+  /**
+   * Another plugin's ask (shared/outside-run.ts outsideQuestions), built at read and never stored: who owns it, its own
+   * id, whether it was answered in that plugin's UI, and whether a sent answer came back as still open there.
+   */
+  outside: z.object({ plugin: z.enum(["Progress"]), ownId: z.string(), answeredThere: z.object({ state: z.enum(["queued", "held", "sent"]) }).nullable(), comeback: z.boolean() }).optional(),
 });
 export type Question = z.infer<typeof questionSchema>;
 export type QuestionOption = z.infer<typeof questionOptionSchema>;

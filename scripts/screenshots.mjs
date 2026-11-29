@@ -26,7 +26,8 @@ import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { openSync, existsSync } from "node:fs";
 import * as fs from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { assertNoRealNames } from "./real-names.mjs";
@@ -48,7 +49,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["menu-bounds", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "chat-questions", "now-line", "peek", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced"];
+const REVIEW_SHOTS = ["menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -89,7 +90,7 @@ const paseo016 = /(^|\D)0\.1[6-9]\.\d+/.test(paseoVersion ?? "");
 if (only.includes("sidebar") && only.some(n => n !== "sidebar")) fail("shoot --only sidebar on its own, with HARNESS_PASEO=0.16");
 if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Paseo CLI 0.16.x (found ${paseoVersion ?? "none"}); run with HARNESS_PASEO=0.16`);
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
-const paseoOk = only.includes("menu-bounds") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || only.includes("keyboard-room") || argv.includes("--parity-review") ? /(^|\D)0\.1[5-7]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || only.includes("keyboard-room") || argv.includes("--parity-review") ? /(^|\D)0\.1[5-7]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -2289,6 +2290,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("pr-scale")) await prScaleShots({ shoot });
   if (only.includes("paged-lists")) await pagedListShots({ shoot });
   if (only.includes("pr-stats-settings")) await prStatsSettingsShots({ shoot, call, home });
+  if (only.includes("outside-runs")) await outsideRunsShots({ shoot, call, home });
   if (only.includes("pr-stats")) await prStatsShots({ shoot });
   if (only.includes("pr-stats-off")) await prStatsOffShots({ shoot });
   if (only.includes("archive")) await archiveShots({ shoot, call });
@@ -2784,6 +2786,47 @@ async function prStatsOffShots({ shoot }) {
       await page.getByText(/See who opens, merges/).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
     });
   }
+}
+/**
+ * outside-runs only (docs/outside-runs.md): a Progress run in the app repository's folder under the harness HOME, read
+ * by the real worker; then Settings → Agents → Show Progress runs (shown once a Progress file was seen), both sizes and
+ * themes, and the switch off and on. Fictional data only; Follow-up only reads the file.
+ */
+async function outsideRunsShots({ shoot, call, home }) {
+  const repo = join(tmpdir(), "follow-up-shots-fixture", "app");
+  await fs.mkdir(join(repo, ".git"), { recursive: true });
+  const real = await fs.realpath(repo);
+  const folder = join(home, ".local", "state", "paseo-progress", `${basename(real)}-${createHash("sha1").update(real).digest("hex").slice(0, 8)}`);
+  await fs.mkdir(folder, { recursive: true });
+  const ev = (type, fields) => JSON.stringify({ v: 1, ts: new Date().toISOString(), by: "fixture-agent", type, ...fields });
+  await fs.writeFile(join(folder, "progress.jsonl"), [ev("run.start", { title: "Checkout coupons" }), ev("ticket.add", { id: "T01", title: "Ticket 01: Coupon model", estimateMin: 30, status: "done" }),
+    ev("ticket.add", { id: "T02", title: "Ticket 02: Coupon field", estimateMin: 30, status: "working" }), ev("ticket.add", { id: "T03", title: "Ticket 03: Payment retries", estimateMin: 30 }),
+    ev("question.ask", { id: "Q1", title: "Coupon stacking", question: "Can two coupons stack on one order?", options: [{ letter: "A", label: "No" }, { letter: "B", label: "Yes" }], recommend: "A", mode: "work-around" })].join("\n") + "\n");
+  const before = await fs.readFile(join(folder, "progress.jsonl"), "utf8");
+  let status = null;
+  for (let i = 0; i < 120 && !status?.seen; i++) { await call("follow.refresh", {}).catch(() => null); status = (await call("follow.agent-settings", {}))?.outsideRuns; if (!status?.seen) await new Promise(r => setTimeout(r, 1000)); }
+  if (!status?.seen) throw new Error(`outside-runs: the worker never saw the Progress file: ${JSON.stringify(status)}`);
+  const sw = page => page.getByRole("switch", { name: "Show Progress runs" }).filter({ visible: true }).first();
+  for (const theme of ["light", "dark"]) {
+    for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+      await shoot(`outside-runs-settings-${device}-${theme}`, vp, theme, async page => {
+        await page.setViewportSize(vp); await openSettingsAt(page, "agents", vp);
+        await sw(page).waitFor({ timeout: 30_000 }); await sw(page).scrollIntoViewIfNeeded();
+        if (await sw(page).getAttribute("aria-checked") !== "true") throw new Error("outside-runs: the switch isn't on by default");
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+        if (overflow) throw new Error(`outside-runs: horizontal overflow on ${device}`);
+      });
+    }
+  }
+  await shoot("outside-runs-off-desktop-light", DESKTOP, "light", async page => {
+    await openSettingsAt(page, "agents", DESKTOP);
+    await sw(page).waitFor({ timeout: 30_000 }); await sw(page).click();
+    await page.waitForFunction(() => document.querySelector('[role="switch"][aria-label="Show Progress runs"][aria-checked="false"]'), null, { timeout: 15_000 }).catch(() => undefined);
+    if ((await call("follow.agent-settings", {}))?.outsideRuns?.enabled !== false) throw new Error("outside-runs: the switch didn't save off");
+    await sw(page).scrollIntoViewIfNeeded();
+  });
+  await call("follow.set-outside-runs", { progress: true });
+  if (await fs.readFile(join(folder, "progress.jsonl"), "utf8") !== before) throw new Error("outside-runs: Progress's file changed (an-outside-run-is-read-only)");
 }
 /** pr-stats-settings only: Settings → Following → PR statistics, its options fold and the opt-in sheet, both sizes and themes. */
 async function prStatsSettingsShots({ shoot, call, home }) {
@@ -4655,7 +4698,7 @@ async function questionLinksShots({ shoot, call, seeded, home }) {
   await client.sendMessage(ws("ql-replaced").agentId, "Merge the two drafts into one.", { messageId: `shots-ql-replaced-2` });
   await until("ql-replaced second card", async () => (await call("follow.inbox-list", {})).rows.some(r => r.agentId === ws("ql-replaced").agentId && /merged empty-state/.test(r.brief?.ask ?? "")), { tries: 120, every: 500 });
   const TALL = { width: DESKTOP.width, height: 1100 };
-  const frames = [["desktop-light", "light", TALL], ["desktop-dark", "dark", TALL], ["phone-dark", "dark", PHONE]];
+  const frames = [["desktop-light", "light", TALL], ["desktop-dark", "dark", TALL], ["phone-dark", "dark", PHONE], ["phone-light", "light", PHONE]];
   const visible = (page, text) => page.getByText(text).filter({ visible: true });
   for (const [name, theme, frame] of frames) {
     await shoot(`ql-timeline-${name}`, frame, theme, async page => {
@@ -4668,30 +4711,16 @@ async function questionLinksShots({ shoot, call, seeded, home }) {
       await visible(page, "3. Should archived workspaces stay in the sidebar, folded at the bottom?").first().scrollIntoViewIfNeeded();
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("the card overflows");
     });
-    // Phones: the header's ⓘ shows where the card's facts come from right under the header, in the first screen.
-    if (frame === PHONE) for (const on of [false, true]) await shoot(`ql-info-${on ? "on" : "off"}-${name}`, frame, theme, async page => {
+    // a-source-line-says-something: the agent's own card has no source line, so no ⓘ on phones and no footer on desktop.
+    await shoot(`ql-noinfo-${name}`, frame, theme, async page => {
       await page.setViewportSize(TALL); await openChat(page, spec("ql-sidebar").title, spec("ql-sidebar").prompt);
-      await page.setViewportSize(PHONE);
-      const info = page.getByRole("button", { name: "Where this comes from", exact: true }).filter({ visible: true }).last();
-      await info.waitFor({ timeout: 60_000 });
-      // Scrolled up to the card's header, as the developer is when they tap ⓘ.
-      // A real scroll upward (the chat keeps itself pinned to the bottom otherwise) until the ⓘ sits in the upper screen.
-      await page.mouse.move(PHONE.width / 2, PHONE.height / 2);
-      for (let i = 0; i < 20; i++) {
-        const box = await info.boundingBox();
-        if (box && box.y > 140 && box.y < PHONE.height / 3) break;
-        await page.mouse.wheel(0, box && box.y > PHONE.height / 3 ? 120 : -120); await page.waitForTimeout(150);
-      }
-      await page.waitForTimeout(500);
-      const before = await info.boundingBox();
-      if (!before || before.y < 0 || before.y > PHONE.height) throw new Error(`the ⓘ isn't on screen (${JSON.stringify(before)})`);
-      if (on) {
-        await info.click(); await page.waitForTimeout(500);
-        const line = page.getByText("Stated by the agent.").filter({ visible: true }).last();
-        await line.waitFor();
-        const box = await line.boundingBox();
-        if (!box || box.y < 0 || box.y + box.height > PHONE.height) throw new Error(`the ⓘ's line is off screen (${JSON.stringify(box)})`);
-      }
+      if (frame === PHONE) await page.setViewportSize(PHONE);
+      await visible(page, QL_PAGE.label).first().waitFor({ timeout: 60_000 });
+      const info = await page.getByRole("button", { name: /card details/i }).filter({ visible: true }).count();
+      if (info) throw new Error(`the agent's card still draws ${info} ⓘ`);
+      for (const old of ["Stated by the agent.", "PR, CI and review state from Follow-up."])
+        if (await visible(page, old).count()) throw new Error(`the agent's card still says "${old}"`);
+      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("the card overflows");
     });
     await shoot(`ql-original-${name}`, frame, theme, async page => {
       await page.setViewportSize(TALL); await openChat(page, spec("ql-replaced").title, spec("ql-replaced").prompt);

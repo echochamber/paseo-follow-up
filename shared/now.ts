@@ -4,6 +4,7 @@ import type { ListPr } from "./list";
 import type { Batch, Obligation, Task } from "./model";
 import type { Question } from "./questions";
 import type { InboxRow } from "./inbox";
+import { askAgent, outsideAskId, runOpen, runWork, type OutsideAnswer, type OutsideRun } from "./outside-run";
 
 /**
  * What each agent is working on now, in one line Tom reads at a glance (phase 2, step 1): the work it is on toward the
@@ -17,6 +18,10 @@ import type { InboxRow } from "./inbox";
  *
  * Where the work comes from, first that exists wins (invariant `the-line-takes-its-first-source`, NOW_SOURCES):
  * 1. `follow-up`: work Follow-up handed the agent this turn (a repair or a task batch it is still on).
+ * 1b. `run`: an open outside run's ticker or working ticket and its own count ("Ticket 03: Coupon field · 3 of 6 done",
+ *    shared/outside-run.ts), before `stated` while the run is open so a milestone left from before it can't contradict
+ *    it (an-open-run-speaks-before-a-stated-milestone); once the run is finished it comes after `stated`, and says so
+ *    only until the agent's next turn.
  * 2. `stated`: what the agent stated with sync_workspace `milestone` (the only source with a place: "2 of 4").
  * 3. `task`: the task it is working on (status working, workingAgentId = it, its live state working).
  * 4. `pr`: its one open PR's status ("#77 · In review"), only when it owns exactly one.
@@ -39,7 +44,7 @@ export const storedMilestoneSchema = z.object({ now: milestoneText, done: z.arra
 export type StoredMilestone = z.infer<typeof storedMilestoneSchema>;
 
 /** The order the work line's sources are tried in. Changing it changes what every surface says; it is an invariant. */
-export const NOW_SOURCES = ["follow-up", "stated", "task", "pr", "title"] as const;
+export const NOW_SOURCES = ["follow-up", "run", "stated", "task", "pr", "title"] as const;
 export type NowSource = typeof NOW_SOURCES[number];
 
 export type NowRole = "main" | "contributor";
@@ -79,6 +84,9 @@ export type NowWorkspace = {
   prs: readonly ListPr[];
   questions?: readonly Pick<Question, "id" | "title" | "askedBy" | "mode" | "answer" | "closed">[];
   completion?: unknown;
+  /** Another plugin's run in this workspace (shared/outside-run.ts) and the answers sent to its asks from Follow-up. */
+  outsideRun?: OutsideRun | null;
+  outsideAnswers?: readonly OutsideAnswer[];
 };
 
 export type NowWork = { text: string; source: NowSource; done: string[]; next: string[]; position: { at: number; of: number } | null };
@@ -122,9 +130,13 @@ function ownedPrs(w: NowWorkspace, agent: AgentFacts) {
 }
 
 /** The work line: the first source that has one (NOW_SOURCES). Null when nothing is known; never invented. */
+/** Whose line an outside run is on: the main agent, or the contributor that keeps it (wrote its last line). */
+const runsFor = (w: NowWorkspace, agent: AgentFacts) => !!w.outsideRun && (agent.role === "main" || w.outsideRun.agentId === agent.agentId);
 export function workOf(w: NowWorkspace, agent: AgentFacts): NowWork | null {
   const handed = handedWork(w, agent);
   if (handed) return { text: handed, source: "follow-up", done: [], next: [], position: null };
+  const run = runsFor(w, agent) ? w.outsideRun! : null;
+  if (run && !run.finished) return { text: runWork(run), source: "run", done: [], next: [], position: null };
   const stated = w.milestones?.[agent.agentId];
   if (stated) {
     const listed = stated.done.length + stated.next.length > 0;
@@ -133,6 +145,8 @@ export function workOf(w: NowWorkspace, agent: AgentFacts): NowWork | null {
   const live = w.taskAgents?.[agent.agentId]?.state === "working" || (agent.status === "running" && !w.taskAgents?.[agent.agentId]);
   const task = live ? w.obligations.find(o => o.status === "working" && o.workingAgentId === agent.agentId) : undefined;
   if (task) return { text: task.title, source: "task", done: [], next: [], position: null };
+  // A finished run says so until the agent's next turn, after anything it stated.
+  if (run?.finished && agent.status !== "running") return { text: runWork(run), source: "run", done: [], next: [], position: null };
   const open = ownedPrs(w, agent).filter(isOpenPr);
   if (open.length === 1) {
     const pr = open[0]!;
@@ -162,6 +176,8 @@ export function stateOf(w: NowWorkspace, agent: AgentFacts, now: number): { stat
   if (agent.permission) return { state: { kind: "permission", text: `Wants your OK · ${agent.permission}`, since: null }, waitingOn: null, needs: `Allow or deny: ${agent.permission}` };
   const asking = (w.questions ?? []).find(q => q.askedBy === agent.agentId && !q.answer && !q.closed && q.mode === "stop");
   if (asking) return { state: { kind: "asking", text: `Asking you: "${asking.title}"`, since: null }, waitingOn: null, needs: `Answer ${asking.id}` };
+  const outside = outsideState(w, agent);
+  if (outside) return outside;
   if (agent.compacting) return { state: { kind: "compacting", text: "Compacting its context", since: null }, waitingOn: null, needs: null };
   if (agent.status === "running") {
     const took = since(agent.turnStartedAt, now);
@@ -177,6 +193,27 @@ export function stateOf(w: NowWorkspace, agent: AgentFacts, now: number): { stat
   if (agent.status === "unknown") return { state: { kind: "unknown", text: "", since: null }, waitingOn: null, needs: null };
   const idle = since(agent.lastActivityAt, now);
   return { state: { kind: "idle", text: idle ? `Idle ${idle}` : "Idle", since: agent.lastActivityAt ?? null }, waitingOn: null, needs: null };
+}
+
+const THERE_WORDS = { sent: "sent to the agent", queued: "goes at turn end", held: "held there" } as const;
+const shortTicket = (title: string) => { const i = title.indexOf(":"); return i > 0 && i <= 24 ? title.slice(0, i) : title; };
+/**
+ * An idle agent's state from an open outside run: waiting on the developer's answer to one of its asks ("Waiting on
+ * your answer to Progress Q1"), an ask answered in the owner's UI ("Answered in Progress · Q1 goes at turn end": what
+ * needs nothing from the developer is said here, never in Needs you), or a stuck ticket ("Stuck · Ticket 04").
+ */
+function outsideState(w: NowWorkspace, agent: AgentFacts): { state: NowState; waitingOn: string | null; needs: string | null } | null {
+  const run = w.outsideRun;
+  if (!runOpen(run) || agent.status === "running" || agent.status === "closed") return null;
+  const mine = run.asks.filter(a => askAgent(a, w.mainAgentId) === agent.agentId);
+  const sent = (id: string, askedAt: string) => w.outsideAnswers?.some(a => a.questionId === id && a.askedAt === askedAt && !["copied", "in-chat"].includes(a.answer.delivery.state));
+  const open = mine.find(a => !a.answeredThere && !sent(outsideAskId(run, a), a.askedAt));
+  if (open) { const id = outsideAskId(run, open); return { state: { kind: "asking", text: `Waiting on your answer to ${id}`, since: null }, waitingOn: null, needs: `Answer ${id}` }; }
+  const there = mine.find(a => a.answeredThere);
+  if (there) return { state: { kind: "idle", text: `Answered in ${run.plugin} · ${there.id} ${THERE_WORDS[there.answeredThere!.state]}`, since: null }, waitingOn: null, needs: null };
+  const stuck = runsFor(w, agent) ? run.stuck[0] : undefined;
+  if (stuck) return { state: { kind: "idle", text: stuck.ticket ? `Stuck · ${shortTicket(stuck.ticket)}` : "Stuck", since: stuck.since }, waitingOn: null, needs: null };
+  return null;
 }
 
 /** One agent's line, for every surface and for workspace_now. Pure: same inputs, same line. */

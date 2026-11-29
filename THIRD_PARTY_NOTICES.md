@@ -8,6 +8,10 @@ options, a recommendation and Copy) and the activity log are adapted from
 [Progress](https://github.com/stevecastaneda/paseo-plugins/tree/main/progress) (`@stevecastaneda/paseo-progress`
 1.14.0) by Steve Castaneda.
 
+Follow-up's reader of a Progress run (`shared/progress-run.mjs`, docs/outside-runs.md) ports parts of Progress 1.17.1
+under the same license: the run file's line format and event checks, the latest-run and per-workspace rules
+(`latestRun`, `workspaceView`, `folderRunLeftBehind`), the stuck rule and the answer message (`answerMessage`).
+
 ```
 MIT License
 

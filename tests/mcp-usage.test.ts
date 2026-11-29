@@ -53,7 +53,7 @@ test("CLI retains full replies for existing scripts and offers compact calls plu
   const recorded = (await readFile(f.calls,"utf8")).split(/\\n|\n/).filter(Boolean).map(line => JSON.parse(line));
   assert.equal(recorded[0].input.detail,"full","uncompacted CLI requests full budgeting at the handler");
   assert.equal(recorded[1].input.detail,undefined,"compact CLI keeps summary budgeting");
-  assert.equal((await run(["list"])).tools.length, 127); // note_question (the developer's chat question) + pin_workspace + find_action + run_action (the action lookup) + workspace_now + compass + compass_find + set_compass + read_compass + compass_note + why_suggested (Compass) + brief_sources + set_brief_sources (the brief's sources) + pr_stats + pr_stats_settings + set_pr_stats (PR statistics) + brief_settings + set_brief_settings + brief_plan + set_brief_plan + brief_chat_search (Settings → Morning brief) + linear_queue + sweep_queue (the Morning brief) + the 8 New tools (dispatch, dispatch_sources, dispatch_records, dispatch_undo, dispatch_actions, set_dispatch_actions, dispatch_settings, set_dispatch_settings) + wait_for_checks + dismiss_item + dismiss_question + context_reply + catch_up_deck + context_requests + ask_context + question_action (Catch up, Your questions) + queue_list + queue_action + ai_rename + report_issue + report_send + retry_move + 33 (link_item, unlink_item, snooze_workspace among them) + the Overseer's 5 routing tools + rerank + 42 parity tools (server/agent-parity.ts, release_notes, set_wait_for_jobs, the four Updates tools, link_items and set_linked_items among them) + make_main_agent
+  assert.equal((await run(["list"])).tools.length, 128); // note_question (the developer's chat question) + set_outside_runs (Show Progress runs) + pin_workspace + find_action + run_action (the action lookup) + workspace_now + compass + compass_find + set_compass + read_compass + compass_note + why_suggested (Compass) + brief_sources + set_brief_sources (the brief's sources) + pr_stats + pr_stats_settings + set_pr_stats (PR statistics) + brief_settings + set_brief_settings + brief_plan + set_brief_plan + brief_chat_search (Settings → Morning brief) + linear_queue + sweep_queue (the Morning brief) + the 8 New tools (dispatch, dispatch_sources, dispatch_records, dispatch_undo, dispatch_actions, set_dispatch_actions, dispatch_settings, set_dispatch_settings) + wait_for_checks + dismiss_item + dismiss_question + context_reply + catch_up_deck + context_requests + ask_context + question_action (Catch up, Your questions) + queue_list + queue_action + ai_rename + report_issue + report_send + retry_move + 33 (link_item, unlink_item, snooze_workspace among them) + the Overseer's 5 routing tools + rerank + 42 parity tools (server/agent-parity.ts, release_notes, set_wait_for_jobs, the four Updates tools, link_items and set_linked_items among them) + make_main_agent
   assert.ok((await exec(process.execPath,[resolve("server/mcp.mjs"),"--help"],{env:f.env})).stdout.includes("--compact"));
 });
 test("native discovery is silent outside tracked scope and recovery never gains main-only tools",async t=>{
@@ -84,4 +84,17 @@ test("replacement recovery discovery can ask the authoritative status handler to
   const result=await f.rpc([{method:"tools/list"}],{PASEO_AGENT_ID:"replacement-helper",FOLLOW_UP_RECOVERY:"1"});
   assert.equal(result[0].result.tools.length,7);assert.ok(result[0].result.tools.every((t:any)=>!["declare_done","sync_workspace"].includes(t.name)));
   const saved=JSON.parse(await readFile(join(f.root,"plugin-data/follow-up/state.json"),"utf8"));assert.equal(saved.workspaces[0].mainAgentId,"main-agent");
+});
+test("CLI call explains a tool list shows but this shell can't run, instead of Unknown tool (2026-11-29 audit)",async t=>{
+  const f=await fixture(t);const exec=promisify(execFile);
+  const fail=async(args:string[],env:Record<string,string|undefined>)=>{try{await exec(process.execPath,[resolve("server/mcp.mjs"),...args],{env:{...f.env,...env}});return "";}catch(e:any){return String(e.stderr);}};
+  const listed=JSON.parse((await exec(process.execPath,[resolve("server/mcp.mjs"),"list"],{env:f.env})).stdout).tools.map((t:any)=>t.name);
+  assert.ok(listed.includes("updates_status"),"list stays the full reference");
+  assert.match(await fail(["call","updates_status","{}"],{FOLLOW_UP_ROOT:""}),/updates_status is an action for a Paseo root agent: run it from the workspace's main agent \(this agent isn't the workspace's root agent/);
+  assert.match(await fail(["call","updates_status","{}"],{PASEO_AGENT_ID:""}),/\(no PASEO_AGENT_ID/);
+  assert.match(await fail(["call","updates_status","{}"],{FOLLOW_UP_ROOT:"1",FOLLOW_UP_RECOVERY:"1"}),/\(this is a recovery session\)/);
+  await writeFile(join(f.root,"plugin-data/follow-up/hooks-enabled.json"),JSON.stringify({expiresAt:Date.now()-1}));
+  assert.match(await fail(["call","updates_status","{}"],{FOLLOW_UP_ROOT:"1"}),/\(Follow-up isn't running/);
+  assert.match(await fail(["call","no_such_tool","{}"],{}),/^Unknown tool\. Run list for names/);
+  assert.equal(await readFile(f.calls,"utf8").catch(()=>""),"","nothing reached the worker");
 });

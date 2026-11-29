@@ -17,6 +17,8 @@ is missing from AGENTS.md or docs/, so add a line here when you add one.
 - **Stdio bridge (Paseo 0.14, or when the host serves no plugin tools).** `server/session-mcp.ts` adds a per-launch
   MCP server that runs `plugin-data/follow-up/mcp.mjs`. It connects to the daemon as `PASEO_AGENT_ID` and calls
   the same RPCs. The same file is a CLI: `node "$FOLLOW_UP_CLI" list` or `call <tool> '<json>' [--compact]`.
+  `list` names every tool (the reference); `call` runs only what this shell's session may, and refuses the rest by
+  role: an action names what the shell lacks (a Paseo agent id, the root agent, a running Follow-up), never "Unknown tool".
   - There is never a global MCP registration. `server/mcp-registrations.ts` removes the old user-scope one, with a
     `.follow-up-unregister.bak`.
   - `server/agent-mcp.ts` builds the stdio definition.
@@ -113,7 +115,7 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `refresh` | `follow.refresh` | write (cheap) |
 | `run_recovery` | `follow.recover` | planned |
 | `workspace_about` | `follow.workspace-about` | read (writes a Summary when none is cached) |
-| `agent_settings`, `set_agent_setting`, `set_wait_for_jobs` | `follow.agent-settings`, `follow.set-agent-setting`, `follow.set-wait` | read / planned |
+| `agent_settings`, `set_agent_setting`, `set_wait_for_jobs`, `set_outside_runs` | `follow.agent-settings`, `follow.set-agent-setting`, `follow.set-wait`, `follow.set-outside-runs`, `follow.set-outside-runs` | read / planned |
 | `display_settings`, `set_display` | the host's `settings.display` document, Home's order (`home_sort`), how its list is arranged (`home_view`: grouping, title, show, filters), Home's right pane width (`home_detail_fraction`), Catch up's queue rail width (`catch_up_rail_fraction`) and the search-from-anywhere key (`search_shortcut`) among it | read / planned |
 | `follow_settings`, `set_follow_settings` | `follow.follow-settings`, `follow.set-follow-settings` | read / planned |
 | `project_settings`, `set_project_tracking` | `follow.project-settings`, `follow.set-project-tracking` | read / planned |
