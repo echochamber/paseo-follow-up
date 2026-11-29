@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { readdirSync } from "node:fs";
-import { createSettings, SETTINGS_SCREEN } from "../client/settings-screens";
+import { createSettings, revealTab, SETTINGS_SCREEN, tabSelector } from "../client/settings-screens";
 import { SETTINGS_CATEGORIES, readCategory, writeCategory, type KeyValue } from "../shared/settings-nav";
 import { FOLLOW_UP_ICON } from "../client/follow-up-icon";
 
@@ -80,4 +80,20 @@ test("every settings link names its category; nobody writes the category and the
   }
   const panel = await readFile("client/panel.tsx", "utf8");
   assert.match(panel, /title="Project settings"[^\n]*onPress=\{\(\) => openSettings\("following"\)\}/, "the panel's Project settings opens Following");
+});
+
+test("P2-12: the selected category's tab in Paseo's strip is brought into view (a phone clipped it to \"Ag…\")", () => {
+  const { client, screens } = fakeClient("0.16");
+  createSettings(client as never, Screen as never, store());
+  const agents = screens.find(s => s.title === "Agents")!;
+  const el = agents.Component({}) as unknown as { props: { tab: string; category: string } };
+  assert.equal(el.props.tab, "agents", "each screen knows its own tab");
+  assert.equal(screens[0].Component({}).props.tab, SETTINGS_SCREEN, "General's tab is the old screen id");
+  const calls: { q: string; o: unknown }[] = [];
+  const doc = { querySelector: (q: string) => ({ scrollIntoView: (o: unknown) => { calls.push({ q, o }); } }) };
+  assert.equal(revealTab(doc, "agents"), true);
+  assert.deepEqual(calls, [{ q: tabSelector("agents"), o: { block: "nearest", inline: "center" } }]);
+  assert.match(tabSelector("agents"), /plugin-settings-tabs"\] \[data-testid="plugin-settings-tab-agents"\]/, "Paseo's own testIDs, inside its strip");
+  assert.equal(revealTab({ querySelector: () => null }, "agents"), false, "no strip (Paseo 0.15, native): nothing happens");
+  assert.equal(revealTab(undefined, "agents"), false);
 });
