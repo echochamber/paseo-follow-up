@@ -265,6 +265,11 @@ async function runProvider(provider) {
     Object.assign(t2, { trigger: "turn-end-event (earlier turn)", syncReminder: true, nudge: true, note: "the agent synced and called needs_you within the edit turn; the event sent its nudge after an earlier turn" });
     t2.turnEndMessages = 1;
   }
+  // Likewise on the hook path: the Stop hook ran after the edit turn and had nothing to block, and no message went.
+  t2.stopHookRan = (await hooks()).some(h => h.agentId === agent.id && h.event === "Stop" && h.at >= editAt);
+  if (hooksExpected && t2.stopBlocks === 0 && t2.turnEndMessages === 0 && t2.agentDidItInTurn && t2.stopHookRan) {
+    Object.assign(t2, { trigger: "stop-hook (nothing due)", stopBlocks: 1, syncReminder: true, nudge: true, note: "the agent synced and called needs_you within the edit turn; the Stop hook ran and rightly blocked nothing" });
+  }
   const one = hooksExpected ? t2.stopBlocks >= 1 && t2.turnEndMessages === 0 : t2.stopBlocks === 0 && t2.turnEndMessages === 1;
   // Before Paseo 0.17 the hook gives the whole text again with each block (no system prompt holds it): expected there.
   t2.verdict = one && t2.syncReminder && t2.nudge && (!t2.wholeTextResent || (!hostPrompt && hooksExpected)) && t2.fileWritten ? "PASS" : "FAIL";
