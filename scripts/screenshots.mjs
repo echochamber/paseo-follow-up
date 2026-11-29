@@ -795,7 +795,7 @@ async function progressShots({ shoot: shootAll, call, seeded, progress, cli }) {
     await vis(page, /Should a coupon apply to items that are already on sale/).waitFor({ timeout: 10_000 });
   });
   // Answered in Progress: Address book's Q1, out of the count.
-  await each("answered-in-progress", async (page, phone) => { await view(page, phone, "pg-address", /answered in Progress · Q1/i); }, { tall: true });
+  await each("answered-in-progress", async (page, phone) => { await view(page, phone, "pg-address", /Q1 answered in Progress/); }, { tall: true });
   // Settings → Agents: the switch and the Questions line.
   await each("settings", async (page, phone) => { if (phone) await page.setViewportSize(PHONE); await openSettingsAt(page, "agents"); await vis(page, "Show Progress runs").waitFor({ timeout: 60_000 }); await vis(page, "Show Progress runs").evaluate(el => el.scrollIntoView({ block: "center" })); });
   // The chat: both pills, Follow-up's not listing Progress Q1; the brief card says whose question it waits on.
