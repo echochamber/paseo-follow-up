@@ -5,7 +5,8 @@ import { Text } from "./text";
 import { linkify, type NumberedPr } from "../shared/links";
 import { highlightRuns, type Range } from "../shared/search";
 import { withAlpha, type Colors } from "./theme";
-import { looksLikeMarkdown, parseMarkdown, type MdBlock, type MdSpan } from "../shared/markdown";
+import { hasImage, imageAt, looksLikeMarkdown, parseMarkdown, type MdBlock, type MdSpan } from "../shared/markdown";
+import { ImageChip, TextImage } from "./text-image";
 
 /** A search hit's words: the hit colour, semibold, on a light warning tint (Home's rows, the sidebar filter, section search). */
 export const hitStyle = (c: Colors): TextStyle => ({ color: c.foreground, fontWeight: "600", backgroundColor: withAlpha(c.statusWarning, 0.22), borderRadius: 2 });
@@ -61,8 +62,23 @@ export function RichText({ children, style, linkColor, numberOfLines, selectable
 }) {
   const prs = useContext(PrLinks);
   const open = useOpenLink();
+  // An image (`![alt](src)`) is a thumbnail where the text has room for one, else an inline chip: never its raw link.
+  const thumbs = !plain && (numberOfLines === undefined || numberOfLines >= THUMB_LINES);
   if (markdown && !plain && !marks?.ranges.length && looksLikeMarkdown(children ?? "")) {
-    return <MarkdownText source={children ?? ""} style={style} linkColor={linkColor} numberOfLines={numberOfLines} selectable={selectable} colors={markdown} prs={prs} open={open} />;
+    return <MarkdownText source={children ?? ""} style={style} linkColor={linkColor} numberOfLines={numberOfLines} selectable={selectable} colors={markdown} prs={prs} open={open} thumbs={thumbs} />;
+  }
+  if (hasImage(children ?? "")) {
+    const parts = imageParts(children ?? "");
+    if (thumbs) {
+      return <View style={{ gap: 6, minWidth: 0, alignSelf: "stretch" }}>{parts.map((part, i) => typeof part === "string"
+        ? (part.trim() ? <RichText key={i} style={style} linkColor={linkColor} selectable={selectable} accessibilityRole={accessibilityRole}>{part.trim()}</RichText> : null)
+        : <TextImage key={i} alt={part.alt} src={part.src} colors={markdown} linkColor={linkColor} open={open} style={style} />)}</View>;
+    }
+    return <Text style={[style, wrap]} numberOfLines={numberOfLines} selectable={selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
+      {parts.map((part, i) => typeof part === "string"
+        ? (plain ? part : linkify(part, prs).map((r, j) => r.url ? <LinkRun key={`${i}.${j}`} url={r.url} label={r.label ?? `Open ${r.text}`} linkColor={linkColor} open={open}>{r.text}</LinkRun> : r.text))
+        : <ImageChip key={i} alt={part.alt} src={part.src} colors={markdown} linkColor={linkColor} open={plain ? undefined : open} style={style} />)}
+    </Text>;
   }
   const runs = linkify(children ?? "", prs);
   // Marks need each run's offset; a linkify that rewrote the text (it never does today) leaves them out.
@@ -78,6 +94,24 @@ export function RichText({ children, style, linkColor, numberOfLines, selectable
   </Text>;
 }
 
+/** Below this many lines (and in `plain`) an image is a chip, so a clamped line never grows a thumbnail's height. */
+const THUMB_LINES = 4;
+
+/** The text split around its images: plain strings and `{ alt, src }`, in order. */
+function imageParts(text: string): (string | { alt: string; src: string })[] {
+  const out: (string | { alt: string; src: string })[] = [];
+  let i = 0; let from = 0;
+  while ((i = text.indexOf("![", i)) >= 0) {
+    const img = i > 0 && text[i - 1] === "\\" ? null : imageAt(text, i);
+    if (!img) { i += 2; continue; }
+    if (i > from) out.push(text.slice(from, i));
+    out.push({ alt: img.alt, src: img.src });
+    i = from = img.end;
+  }
+  if (from < text.length) out.push(text.slice(from));
+  return out;
+}
+
 // ---------- Markdown ----------
 
 /** The code font for inline code and code blocks in agent text. */
@@ -88,11 +122,12 @@ const preWrap: TextStyle = Platform.OS === "web" ? { whiteSpace: "pre-wrap", ove
 /** Roughly how many lines a paragraph takes, to spend `numberOfLines` across blocks (a guess; the last block clamps exactly). */
 const CHARS_PER_LINE = 60; // shared/turn-clamp.ts overflows() counts the same, so Show more and the cut agree
 
-type MdProps = { style?: StyleProp<TextStyle>; linkColor?: string; selectable?: boolean; colors: Colors; prs: ReadonlyMap<number, NumberedPr> | undefined; open: (url: string) => void };
+type MdProps = { style?: StyleProp<TextStyle>; linkColor?: string; selectable?: boolean; colors: Colors; prs: ReadonlyMap<number, NumberedPr> | undefined; open: (url: string) => void; thumbs?: boolean };
 
 /** Spans inside one <Text>: styled runs, Markdown links, and bare URLs or PR refs linked by shared/links.ts. */
-function Spans({ spans, colors: c, linkColor, prs, open }: { spans: MdSpan[] } & MdProps) {
+function Spans({ spans, colors: c, linkColor, prs, open, style }: { spans: MdSpan[] } & MdProps) {
   return <>{spans.map((s, i) => {
+    if (s.image) return <ImageChip key={i} alt={s.text} src={s.image} colors={c} linkColor={linkColor} open={open} style={style} />;
     const look: TextStyle = {
       ...(s.bold ? { fontWeight: "600" } : null),
       ...(s.italic ? { fontStyle: "italic" } : null),
@@ -106,10 +141,33 @@ function Spans({ spans, colors: c, linkColor, prs, open }: { spans: MdSpan[] } &
   })}</>;
 }
 
+/**
+ * Spans with a thumbnail among them (`thumbs`): the words before and after each image as their own <Text>, the image
+ * on its own line between them. Without one, null: the caller keeps its one <Text>.
+ */
+function SpanBlock({ spans, textStyle, numberOfLines, ...p }: { spans: MdSpan[]; textStyle: StyleProp<TextStyle>; numberOfLines?: number } & MdProps) {
+  if (!p.thumbs || !spans.some(s => s.image)) return null;
+  const groups: (MdSpan[] | MdSpan)[] = [];
+  for (const s of spans) {
+    if (s.image) groups.push(s);
+    else { const last = groups[groups.length - 1]; if (Array.isArray(last)) last.push(s); else groups.push([s]); }
+  }
+  return <View style={{ gap: 6, minWidth: 0, flex: 1, alignSelf: "stretch" }}>{groups.map((g, i) => Array.isArray(g)
+    ? (g.some(s => s.text.trim()) ? <Text key={i} style={textStyle} numberOfLines={numberOfLines} selectable={p.selectable}><Spans spans={trimEnds(g)} {...p} /></Text> : null)
+    : <TextImage key={i} alt={g.text} src={g.image!} colors={p.colors} linkColor={p.linkColor} open={p.open} style={p.style} />)}</View>;
+}
+/** A run's leading and trailing spaces and line breaks dropped (they sat against an image now on its own line). */
+function trimEnds(spans: MdSpan[]): MdSpan[] {
+  const out = spans.map(s => ({ ...s }));
+  if (out.length) out[0]!.text = out[0]!.text.replace(/^\s+/, "");
+  if (out.length) out[out.length - 1]!.text = out[out.length - 1]!.text.replace(/\s+$/, "");
+  return out.filter(s => s.text);
+}
+
 function MarkdownText({ source, numberOfLines, ...p }: { source: string; numberOfLines?: number } & MdProps) {
   const blocks = parseMarkdown(source);
   // One paragraph stays one <Text>, so it sits inline like plain RichText and clamps exactly.
-  if (blocks.length === 1 && blocks[0]!.kind === "paragraph") {
+  if (blocks.length === 1 && blocks[0]!.kind === "paragraph" && !(p.thumbs && blocks[0]!.spans.some(s => s.image))) {
     return <Text style={[p.style, wrap]} numberOfLines={numberOfLines} selectable={p.selectable}><Spans spans={blocks[0]!.spans} {...p} /></Text>;
   }
   return <View style={{ gap: 6, minWidth: 0, alignSelf: "stretch" }}>{renderBlocks(blocks, numberOfLines ?? Infinity, p).nodes}</View>;
@@ -117,6 +175,11 @@ function MarkdownText({ source, numberOfLines, ...p }: { source: string; numberO
 
 const lines = (t: string) => t.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / CHARS_PER_LINE)), 0);
 const spanText = (spans: MdSpan[]) => spans.map(s => s.text).join("");
+/**
+ * Lines a span list takes: its words. A thumbnail is drawn outside the budget, never cut, so a clamped message shows
+ * its image whole and never a "…" that only stands for the image (shared/turn-clamp.ts overflows counts the same).
+ */
+const spanLines = (spans: MdSpan[], thumbs?: boolean) => { const words = spans.filter(s => !(thumbs && s.image)); return words.some(s => s.text.trim()) || !thumbs ? lines(spanText(words)) : 0; };
 
 /**
  * Blocks until `budget` lines are spent (estimated, CHARS_PER_LINE); a block that would pass it is cut to what's left
@@ -134,7 +197,9 @@ function renderBlocks(blocks: MdBlock[], budget: number, p: MdProps, muted = fal
     const b = blocks[i]!;
     switch (b.kind) {
       case "paragraph": case "heading": {
-        const n = lines(spanText(b.spans));
+        const n = spanLines(b.spans, p.thumbs && b.kind === "paragraph");
+        const block = b.kind === "paragraph" ? SpanBlock({ spans: b.spans, textStyle: base, numberOfLines: bounded ? left : undefined, ...p }) : null;
+        if (block) { out.push(<View key={i} style={{ minWidth: 0 }}>{block}</View>); if (n > left) cut = true; left -= n; break; }
         out.push(<Text key={i} accessibilityRole={b.kind === "heading" ? "header" : undefined} style={[base, b.kind === "heading" ? { fontWeight: "600" } : null]} numberOfLines={bounded ? left : undefined} selectable={p.selectable}><Spans spans={b.spans} {...p} /></Text>);
         if (n > left) cut = true;
         left -= n; break;
@@ -144,10 +209,11 @@ function renderBlocks(blocks: MdBlock[], budget: number, p: MdProps, muted = fal
         for (let j = 0; j < b.items.length; j++) {
           if (left <= 0) { cut = true; break; }
           const it = b.items[j]!;
-          const n = lines(spanText(it.spans));
+          const n = spanLines(it.spans, p.thumbs);
+          const block = SpanBlock({ spans: it.spans, textStyle: base, numberOfLines: bounded ? left : undefined, ...p });
           rows.push(<View key={j} style={{ flexDirection: "row", gap: 6, paddingLeft: it.depth * 14, minWidth: 0 }}>
             <Text style={[base, { flexShrink: 0, minWidth: b.ordered ? 18 : 10, color: c.foregroundMuted }]}>{it.marker}</Text>
-            <Text style={[base, { flex: 1, minWidth: 0 }]} numberOfLines={bounded ? left : undefined} selectable={p.selectable}><Spans spans={it.spans} {...p} /></Text>
+            {block ?? <Text style={[base, { flex: 1, minWidth: 0 }]} numberOfLines={bounded ? left : undefined} selectable={p.selectable}><Spans spans={it.spans} {...p} /></Text>}
           </View>);
           if (n > left) cut = true;
           left -= n;

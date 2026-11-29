@@ -215,7 +215,7 @@ the mode is on screen, ⌘⇧K stays Search from anywhere, and nothing takes a m
 
 Tom, 2026-11-17:
 
-1. **Name: Catch up.** "people know the name". Home "Catch up · 17", ⌘K "Follow-up: Catch up on what needs you",
+1. **Name: Catch up.** "people know the name". Home "Catch up · 17 asks", ⌘K "Follow-up: Catch up on what needs you",
    progress "Catch up 3 of 17", finished "All caught up". The Home button's accessible name and tooltip say the number
    counts things to act on, since it can differ from Needs you's workspace count beside it.
 2. **Phone: A, one card.**

@@ -11,7 +11,8 @@ import { linkedQuestion, type TaskStatus } from "../shared/task-status";
 import { finishedParts, summaryParts, taskSummary, taskViewRows, type TaskViewRow } from "../shared/task-view";
 import { Button, Card, text, type Theme, SubmitScope } from "./kit";
 import { usePagedList } from "./paged-list";
-import { Spinner } from "./motion";
+import { SkeletonText, Spinner } from "./motion";
+import { useDetailPending } from "./workspace-data";
 import type { Colors } from "./theme";
 import { RichText } from "./rich-text";
 import { runAction } from "./toasts";
@@ -137,6 +138,14 @@ function MetaLine({ row, theme }: { row: TaskViewRow; theme: Theme }) {
   return <Text style={[t.meta, { fontVariant: ["tabular-nums"] }]}><Text style={{ color: c.foreground, fontWeight: "600" }}>{word}</Text>{rest.length ? ` · ${rest.join(" · ")}` : ""}</Text>;
 }
 
+/** A note the full read hasn't brought yet: the note's own rule and lines, filled in place (the-view-draws-before-its-read). */
+function NoteSkeleton({ theme }: { theme: Theme }) {
+  const c = theme.colors;
+  return <View style={{ marginTop: 3, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: c.border }}>
+    <SkeletonText lines={2} lineHeight={17} color={c.surface2} label="Loading the agent's note" />
+  </View>;
+}
+
 /** The agent's own words under a stale or due row, two lines at most; the whole note opens with the row. */
 function Note({ text: note, theme, full }: { text: string; theme: Theme; full: boolean }) {
   const c = theme.colors;
@@ -150,6 +159,8 @@ function TaskRow({ row, w, theme, compact, open, onPress, openAgent, onSchedule 
   const o = row.o;
   const inNeeds = row.kind === "needs-you";
   const evidence = (o.evidence ?? "").trim();
+  // The list copy carries a note only for a blocked task: while the view draws it, a missing note is unknown, not none.
+  const reading = useDetailPending() && !evidence;
   // A row opens in place (no sheet for a two-line fact): the agent's whole note, its agent, and the developer's override.
   const detail = open && !inNeeds;
   const prs = o.afterPrs.map(p => `#${p.split("#")[1]}`).join(", ");
@@ -161,12 +172,12 @@ function TaskRow({ row, w, theme, compact, open, onPress, openAgent, onSchedule 
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <RichText plain numberOfLines={detail ? undefined : 2} style={t.body}>{o.title}</RichText>
         <MetaLine row={row} theme={theme} />
-        {row.note && !detail && <Note text={row.note} theme={theme} full={false} />}
+        {row.note && !detail ? <Note text={row.note} theme={theme} full={false} /> : reading && !detail && (row.kind === "stale" || row.kind === "due") ? <NoteSkeleton theme={theme} /> : null}
       </View>
       {inNeeds && <View style={{ paddingTop: 2 }}><Icon name="ArrowUpRight" size={14} color={c.foregroundMuted} /></View>}
     </Pressable>
     {detail && <View style={{ paddingLeft: compact ? 40 : 38, paddingRight: compact ? 14 : 12, paddingBottom: 10, gap: 8 }}>
-      {evidence ? <Note text={evidence} theme={theme} full /> : <Text style={t.meta}>No note yet. The agent adds one when it checks or finishes the task.</Text>}
+      {evidence ? <Note text={evidence} theme={theme} full /> : reading ? <NoteSkeleton theme={theme} /> : <Text style={t.meta}>No note yet. The agent adds one when it checks or finishes the task.</Text>}
       {prs ? <Text style={[t.meta, { paddingLeft: 10 }]}>{`Moves with ${prs}`}</Text> : null}
       {/* Lined up with the note's text, past its rule. */}
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingLeft: 10 }}>

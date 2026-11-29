@@ -95,3 +95,15 @@ export function Skeleton({ width, height = 10, color, radius = 4 }: { width: num
   }, [reduced]);
   return <Animated.View style={{ width, height, borderRadius: radius, backgroundColor: color, opacity: value }} />;
 }
+
+/**
+ * Lines of text still being read (the-view-draws-before-its-read): one bar per line, each as tall as the text's line
+ * so the real text replaces it without moving anything below. `label` is what a screen reader hears instead.
+ */
+export function SkeletonText({ lines, lineHeight, color, widths = ["92%", "64%"], label }: { lines: number; lineHeight: number; color: string; widths?: `${number}%`[]; label: string }) {
+  return <View accessible accessibilityLabel={label} style={{ gap: 0 }}>
+    {Array.from({ length: lines }, (_, i) => <View key={i} style={{ height: lineHeight, justifyContent: "center" }}>
+      <Skeleton width={widths[i % widths.length]} height={Math.round(lineHeight * 0.55)} color={color} />
+    </View>)}
+  </View>;
+}
