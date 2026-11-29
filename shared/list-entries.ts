@@ -41,7 +41,7 @@ export type ListEntriesInput = {
   results: OmniboxItem[] | null | undefined; hits: Map<string, SearchHit> | null; filter: HomeGroupId | null; overseer: boolean; touch: boolean; afterNeeds: boolean;
   /**
    * The Display arrangement (shared/home-arrange.ts): Pinned, then status groups, projects or one flat list. Ignored
-   * by a search's results and by the status strip's one-group filter, which list a group as it is.
+   * by a search's results; a status filter lists its group from `byGroup` (pinned rows included, filters kept).
    */
   arranged?: ArrangedHome | null;
 };
@@ -88,7 +88,10 @@ export function listEntries({ model, closed, openProjects, pages, briefLine, res
   }
   // Raised issues (Q8) are Needs-you items with no workspace row: they open the group, or make it when it has no rows.
   const raised = model.raised ?? 0;
-  const base = arrange ? arrange.sections.map(x => ({ id: x.group!, title: x.title, items: x.items, count: x.count })) : model.groups.map(g => ({ ...g, count: g.items.length }));
+  // A status filter lists its group whole (pinned rows included) but keeps what Display's filters hide hidden, so
+  // the badge's count is the rows shown.
+  const base = filter && arranged ? arranged.byGroup.map(g => ({ ...g, count: g.items.length }))
+    : arrange ? arrange.sections.map(x => ({ id: x.group!, title: x.title, items: x.items, count: x.count })) : model.groups.map(g => ({ ...g, count: g.items.length }));
   const groups = raised && !base.some(g => g.id === "needs") ? [{ id: "needs" as const, title: GROUP_TITLE.needs, items: [] as Workstream[], count: 0 }, ...base] : base;
   for (const g of groups) {
     if (filter && g.id !== filter) continue;
@@ -115,8 +118,7 @@ export function listEntries({ model, closed, openProjects, pages, briefLine, res
   // Nothing followed yet says so and how to start, instead of a blank list under the pinned rows (a first run lands here).
   if (hits && !out.some(e => e.type === "row")) out.push({ type: "label", key: "l:none", text: "No workspace matches." });
   // Only when the list has nothing at all: raised issues (Needs you's own rows) are something.
+  else if (filter && !hits && !out.some(e => e.type === "row" || e.type === "raised")) out.push({ type: "label", key: "l:empty", text: `Nothing in ${GROUP_TITLE[filter]} right now.` });
   else if (!filter && !hits && (arrange ? !arrange.sections.length && !arrange.pinned?.length : model.groups.every(g => !g.items.length)) && !raised) out.push(arrange?.hidden ? { type: "label", key: "l:filtered", text: "No workspace matches these filters." } : { type: "empty", key: "l:nothing" });
-  return out;
-  if (filter && !out.length) out.push({ type: "label", key: "l:empty", text: `Nothing in ${GROUP_TITLE[filter as HomeGroupId]} right now.` });
   return out;
 }

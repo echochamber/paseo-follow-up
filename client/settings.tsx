@@ -15,7 +15,7 @@ import { DEFAULT_MAX_AUTO_SENDS, MAX_AUTO_SENDS_RANGE } from "../shared/send-dec
 import { Switch, bottomInset, errorText, space, text, type Theme } from "./kit";
 import { DisplaySections, PermissionsSection } from "./display";
 import { ReviewerSettings, reviewerSettingsKey } from "./reviewers";
-import { AgentSettings, OutsideRunsSettings, WaitSettings, agentSettingsKey } from "./agents";
+import { AgentSettings, OutsideRunsSettings, OwnerQuestionLine, WaitSettings, agentSettingsKey } from "./agents";
 import { ShippingSettings } from "./shipping";
 import { MorningBriefCategory, briefSettingsKey, briefSourcesKey } from "./morning-brief-settings";
 import type { SourcesView } from "../shared/brief-sources";
@@ -56,6 +56,7 @@ function QuestionSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
       <SettingsSelect<QuestionMode> label="While a question is open" hint={QUESTION_MODE_RULES[settings.values.mode].hint} value={settings.values.mode} disabled={settings.saving}
         options={QUESTION_MODES.map(mode => ({ value: mode, label: QUESTION_MODE_RULES[mode].label }))}
         onValueChange={mode => { void settings.save({ ...settings.values, mode }, settings.revision).then(saved => { if (saved) toast.show(`Questions: ${QUESTION_MODE_RULES[mode].label}`, { variant: "success" }); }, () => undefined); }} />
+      <OwnerQuestionLine theme={theme} />
     </SettingsCard>}
     {settings.status === "ready" && settings.saveError && <Text accessibilityRole="alert" style={{ color: c.statusDanger }}>{settings.saveError}</Text>}
   </SettingsSection>;
@@ -203,8 +204,8 @@ function WorkspacesFold({ theme, compact, all, autoDefault, busy, set }: { theme
 function AgentsCategory({ theme, compact }: { theme: Theme; compact: boolean }) {
   return <>
     <QuestionSettings theme={theme} />
+    <OutsideRunsSettings theme={theme} />
     <WaitSettings theme={theme} />
-    <OutsideRunsSettings />
     <AgentSettings theme={theme} compact={compact} />
   </>;
 }

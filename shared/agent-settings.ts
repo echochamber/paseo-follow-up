@@ -201,7 +201,7 @@ export const agentSettingsViewSchema = z.object({
    * only then), why the reader stopped (a format it doesn't know), whether only the answered-in-Progress check is off,
    * and Progress's own question mode for the Questions line. Optional so an older worker's reply still parses.
    */
-  outsideRuns: z.object({ enabled: z.boolean(), seen: z.boolean(), unknownFormat: z.string().nullable(), answersUnknown: z.boolean(), ownerQuestionMode: z.enum(["stop", "work-around", "keep-building"]) }).optional(),
+  outsideRuns: z.object({ plugin: z.string().default("Progress"), enabled: z.boolean(), seen: z.boolean(), unknownFormat: z.string().nullable(), answersUnknown: z.boolean(), ownerQuestionMode: z.enum(["stop", "work-around", "keep-building"]) }).optional(),
 });
 export type AgentSettingsView = z.infer<typeof agentSettingsViewSchema>;
 
