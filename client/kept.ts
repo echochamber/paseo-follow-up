@@ -1,4 +1,7 @@
-import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useState, type Dispatch as SetState, type SetStateAction } from "react";
+
+/** The setter useKept hands back, as useState's. */
+export type SetKept<T> = SetState<SetStateAction<T>>;
 
 /**
  * What a developer has open or typed, kept outside the component (`open-work-survives-a-view-rebuild`).
@@ -27,12 +30,12 @@ export function forgetKept(prefix = ""): void {
   for (const k of [...kept.keys()]) if (k.startsWith(prefix)) kept.delete(k);
 }
 
-export function useKept<T>(key: string | null, initial: T | (() => T)): [T, Dispatch<SetStateAction<T>>] {
+export function useKept<T>(key: string | null, initial: T | (() => T)): [T, SetKept<T>] {
   const [first] = useState(() => typeof initial === "function" ? (initial as () => T)() : initial);
   const [held, setHeld] = useState(() => ({ key, value: key === null ? first : readKept(key, first) }));
   // A new key (another workspace or question in the same component): its own kept value.
   const value = held.key === key ? held.value : key === null ? first : readKept(key, first);
-  const set = useCallback<Dispatch<SetStateAction<T>>>(next => {
+  const set = useCallback<SetKept<T>>(next => {
     setHeld(prev => {
       const base = prev.key === key ? prev.value : key === null ? first : readKept(key, first);
       const v = typeof next === "function" ? (next as (p: T) => T)(base) : next;
