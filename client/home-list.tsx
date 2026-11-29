@@ -3,7 +3,7 @@ import { NEW_NAME } from "../shared/new-name";
 import { View, type FlatList as NativeFlatList } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, FlatList } from "@getpaseo/plugin/client/ui";
-import { type Badge, type HomeGroupId, type HomeModel, type Workstream, prChipSpoken, railChips } from "../shared/home";
+import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, lineBasis, lineWidth, prChipSpoken, railChips, railKeeps } from "../shared/home";
 import { ASK_KEY, excerpt, FIELD_LABEL, type OmniboxItem, type Range, type RowHit, type SearchHit, sameHit } from "../shared/search";
 import { AskRow, PriorityLine } from "./home-chrome";
 import { age, wakeLabel, wakeShort } from "../shared/inbox";
@@ -216,11 +216,11 @@ function GroupHeader({ theme, title, count, open, tone, dense, touch, folds = fa
   const c = theme.colors;
   return <Pressable accessibilityRole="button" aria-expanded={open} accessibilityState={{ expanded: open }} accessibilityLabel={`${title}, ${count}. ${open ? "Collapse" : "Expand"}`} onPress={onPress}
     style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: touch ? 44 : dense ? 28 : 34, paddingHorizontal: touch ? 16 : dense ? 8 : 16, paddingTop: touch ? 8 : dense ? 4 : 8 }}>
-    {/* The sidebar view draws Paseo's quiet section headers (sentence case, no chevron while open); wide Home keeps its
-        small caps, phones sentence case at 13. */}
+    {/* one-group-head-case (P3-20): the sidebar view's heads speak Home's small caps (no chevron while open there);
+        phones keep sentence case at 13, the phone's own type scale. */}
     {dense && !touch && !open && <Icon name="ChevronRight" size={12} color={c.foregroundMuted} />}
     {touch && dense && <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={c.foregroundMuted} />}
-    <Text accessibilityRole="header" style={touch ? { color: tone ?? c.foregroundMuted, fontSize: 13, lineHeight: 18, fontWeight: "600" } : dense ? { color: tone ?? c.foregroundMuted, fontSize: 12, lineHeight: 16, fontWeight: "500" } : { color: tone ?? c.foregroundMuted, fontSize: 11, lineHeight: 14, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase" }}>{touch ? title.charAt(0) + title.slice(1).toLowerCase() : title}</Text>
+    <Text accessibilityRole="header" style={touch ? { color: tone ?? c.foregroundMuted, fontSize: 13, lineHeight: 18, fontWeight: "600" } : { color: tone ?? c.foregroundMuted, fontSize: 11, lineHeight: 14, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase" }}>{touch ? title.charAt(0) + title.slice(1).toLowerCase() : title}</Text>
     <Text style={{ color: tone ?? c.foregroundMuted, fontSize: touch ? 13 : 11, lineHeight: touch ? 18 : 14, fontVariant: ["tabular-nums"] }}>{count}</Text>
     {/* A group that starts folded keeps its fold control when open, so it can be folded again. */}
     {!dense && (!open || folds) && <Icon name={open ? "ChevronDown" : "ChevronRight"} size={12} color={c.foregroundMuted} />}
@@ -238,20 +238,31 @@ function BriefRow({ theme, line, selected, touch, onSelect }: { theme: Theme; li
   </Pressable>;
 }
 
+/**
+ * the-blocking-bar-is-per-row (P2-11): a blocking row's amber edge, inset from the row's top and bottom so two blocking
+ * rows side by side read as two marks, never one bracket. It sits on the row's 2 px left border (kept transparent, so
+ * no row's text moves) and is drawn for exactly the rows `blocksOn` picks, on Home, the sidebar view and phones alike.
+ */
+function BlockingBar({ color, inset }: { color: string; inset: number }) {
+  return <View testID="follow-up-row-blocking" pointerEvents="none" style={{ position: "absolute", left: -2, top: inset, bottom: inset, width: 2, borderRadius: 1, backgroundColor: color }} />;
+}
+
 function OverseerRow({ theme, o, selected, touch, stacked = false, pinned = false, onSelect, selectedBg }: { theme: Theme; o: OverseerRowState; selected: boolean; touch: boolean; stacked?: boolean; pinned?: boolean; onSelect: (key: string) => void; selectedBg?: string }) {
   const c = theme.colors;
   const tone = o.state === "asks" ? c.statusWarning : o.state === "error" ? c.statusDanger : o.state === "running" ? runningColor(c) : c.foregroundMuted;
   const icon = o.state === "running" ? <Spinner color={tone} size={13} label="Overseer working" /> : <Icon name="MessagesSquare" size={touch ? 16 : 15} color={o.state === "idle" || o.state === "start" ? c.foregroundMuted : tone} />;
   const lineColor = o.state === "asks" || o.state === "error" ? tone : c.foregroundMuted;
-  // Wide Home: one line, the phone's shorter start line. Stacked (the sidebar view): the whole line, wrapping to two.
-  const line = marks(!stacked && touch && o.state === "start" ? "Ask about any workspace" : o.line, stacked || !(touch && o.state === "start") ? o.ranges : null, c);
+  // One line on wide Home and phones; stacked (the sidebar view), the whole line, wrapping to two. The words are the
+  // state's own (overseerRowState), never a per-surface variant.
+  const line = marks(o.line, o.ranges, c);
   return <Pressable nativeID={rowDomId(OVERSEER_KEY)} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Overseer. ${o.line}`} onPress={() => onSelect(OVERSEER_KEY)}
     style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: stacked ? "flex-start" : "center", gap: stacked && !touch ? 8 : 10, minHeight: touch ? 52 : 40, paddingLeft: stacked && !touch ? 8 : 14, paddingRight: stacked && !touch ? 8 : 16, paddingVertical: stacked ? (touch ? 12 : 6) : 0,
       // In Pinned it is the section's first row, so no rule splits it from the pinned workspaces under it.
       borderBottomWidth: pinned ? 0 : 1, borderBottomColor: c.border,
       // Its ask isn't a Needs-you row (it's yours to route), so the edge marks it the way blocking rows are marked.
-      borderLeftWidth: 2, borderLeftColor: o.state === "asks" || o.state === "error" ? withAlpha(tone, 0.9) : "transparent",
+      borderLeftWidth: 2, borderLeftColor: "transparent",
       backgroundColor: selected ? selectedBg ?? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
+    {(o.state === "asks" || o.state === "error") && <BlockingBar color={withAlpha(tone, 0.9)} inset={touch ? 8 : 6} />}
     {stacked ? <View style={{ width: touch ? 18 : 16, alignItems: "center", paddingTop: 2 }}>{icon}</View> : icon}
     {stacked
       ? <View style={{ flex: 1, gap: 2 }}>
@@ -331,7 +342,9 @@ const ChipRail = memo(function ChipRail({ s, c, dim = false }: { s: Workstream; 
   chipRails++;
   const chips = railChips(s);
   if (chips.length === 0) return null;
-  return <View testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexShrink: 1000, minWidth: 0, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
+  // the-rail-starts-at-its-first-chip: its basis is its first chip, not every chip side by side; spare room goes to the
+  // line first. With an auto basis a chip that wrapped out of a narrow rail still held its width, blank beside a cut line.
+  return <View testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 1000, flexBasis: railKeeps(s), minWidth: 0, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
     {chips.map(ch => ch.kind === "badge" ? <BadgeView key={ch.badge.text} b={ch.badge} c={c} /> : <PrChipView key="pr" s={s} c={c} />)}
   </View>;
   // Show › Pull request off hands the rail a copy without the PR and the same sig, so the PR's presence counts too.
@@ -373,6 +386,10 @@ export function rowDetail(s: Workstream, view: HomeView, facts: HomeListProps["f
   return { title, branch, project, pr, labels, time: view.show.time, meta, sig: [title, branch, project, pr, labels.join(","), view.show.time].join("|") };
 }
 
+/** The words a desktop row's line draws, as plain text: " · " and the lead, the line, or a search's "<Field> · excerpt". */
+const lineText = (s: Workstream, hit: RowHit | null): string => hit?.via ? `${FIELD_LABEL[hit.via.field]} · ${hit.via.text}`.slice(0, 60)
+  : [s.lead && [s.lead.text, s.lead.position].filter(Boolean).join(" "), s.word && s.group !== "needs" ? s.word : null, s.line].filter(Boolean).join(" · ") + (s.word && s.group === "needs" && s.line ? " · " : "");
+
 type RowProps = { s: Workstream; sig: string; detail?: RowDetail; detailSig?: string; theme: Theme; dense: boolean; touch: boolean; selected: boolean; onSelect: (key: string) => void; onOpen?: (key: string) => void; onMenu: OpenRowMenu; menuOpen?: boolean; hit?: RowHit | null; onSendNow?: (s: Workstream) => Promise<void>; selectedBg?: string };
 const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect, onOpen, onMenu, menuOpen = false, hit = null, onSendNow, selectedBg, detail }: RowProps) {
   rowDraws++;
@@ -394,7 +411,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
   // readable as an error or a review), never full red beside a grey title.
   const older = s.group === "older";
   const color = archived ? c.foregroundMuted : older ? withAlpha(glyphColor(s, c, touch), 0.6) : glyphColor(s, c, touch);
-  const blocking = s.group === "needs" && s.tier === 0;
+  const blocking = blocksOn(s);
   const muted = s.group === "quiet" || s.group === "later" || s.group === "older";
   // Desktop rows are one line beside badges and the PR chip: the ask and the "<Field> · excerpt" line are cut around the
   // match (about 44 characters, the match near the start), so the highlight is never past the "…". Phones and the
@@ -421,8 +438,9 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
     {...peek} onPress={linePress(peek?.onPress, () => onSelect(s.key))} onLongPress={trigger.onLongPress} delayLongPress={450}
     style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: dense ? "flex-start" : "center", gap: touch ? 10 : dense ? 8 : 10, minHeight: touch ? 56 : dense ? 36 : 38, paddingLeft: touch ? 14 : dense ? 8 : 16, paddingRight: touch ? 16 : dense ? 8 : 16, paddingVertical: touch ? 12 : dense ? 6 : 0,
       ...(touch ? { borderBottomWidth: 1, borderBottomColor: withAlpha(c.border, 0.6) } : {}),
-      borderLeftWidth: 2, borderLeftColor: blocking ? withAlpha(color, 0.9) : "transparent",
+      borderLeftWidth: 2, borderLeftColor: "transparent",
       backgroundColor: selected ? selectedBg ?? c.surface2 : menuOpen || state.pressed && touch ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
+    {blocking && <BlockingBar color={withAlpha(color, 0.9)} inset={touch ? 8 : 6} />}
     <View style={{ width: touch ? 18 : 16, alignItems: "center", paddingTop: touch ? 2 : dense ? 1 : 0 }}>
       {s.tone === "running" && s.icon === "LoaderCircle" ? <Spinner color={color} size={13} label="Working" /> : <Icon name={s.icon} size={touch ? 17 : 15} color={color} />}
     </View>
@@ -460,7 +478,12 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       {!via && s.word && s.group === "needs" ? <Text numberOfLines={1} style={{ flexShrink: 0, color, fontSize: 12 }}>{s.word}</Text> : null}
       {/* -10 takes back the row gap and the separator opens with a no-break space (a leading plain space is trimmed), so
           "Permission · Accept…" reads as one line, and the dot goes with the line when there's no room for it. */}
-      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, marginLeft: !via && s.word && s.group === "needs" ? -10 : 0 }}>
+      {/* the-line-wins-the-width: the line starts at its own width up to LINE_KEEPS (never flex: 1's 0), so in a narrow
+          column the rail (flexShrink 1000) gives up its chips before the line is cut to a word. With room it grows, but
+          never past its own text: the rest goes to the rail (flexGrow 1), so a chip never drops beside blank line. Its
+          reserve leaves room for the rail's first chip (the-rail-keeps-its-first-chip), so a failing check stays read;
+          spare room goes to the line first (flexGrow 1000), so a line is never cut beside an empty rail. */}
+      <Text numberOfLines={1} style={{ flexGrow: 1000, flexShrink: 1, flexBasis: lineBasis(lineText(s, hit), railKeeps(rail)), maxWidth: lineWidth(lineText(s, hit)), minWidth: 0, color: c.foregroundMuted, fontSize: 12, marginLeft: !via && s.word && s.group === "needs" ? -10 : 0 }}>
         {via ?? <>{s.word && s.group === "needs" && s.line ? "\u00a0· " : ""}{line}</>}
       </Text>
       <ChipRail s={rail} c={c} dim={older} />
@@ -499,10 +522,10 @@ function SectionHeader({ theme, title, count, open, project, dense, touch, onPre
       backgroundColor: onPress && (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     {project ? <View style={{ minWidth: touch ? 20 : 18, height: touch ? 20 : 18, paddingHorizontal: 3, borderRadius: 4, alignItems: "center", justifyContent: "center", backgroundColor: c.surface2, borderWidth: 1, borderColor: c.border }}>
       <Text style={{ color: c.foreground, fontSize: touch ? 10 : 9, fontWeight: "700" }}>{initials}</Text></View> : null}
-    {/* Wide Home speaks in its group headers' small caps (a project keeps its name's case); the sidebar view and phones in Paseo's sentence case. */}
-    <Text numberOfLines={1} style={!dense && !touch ? { flexShrink: 1, color: project ? c.foreground : c.foregroundMuted, fontSize: project ? 12 : 11, lineHeight: 14, fontWeight: "600", ...(project ? {} : { letterSpacing: 0.6, textTransform: "uppercase" as const }) }
+    {/* Home and the sidebar view speak in the group heads' small caps (a project keeps its name's case); phones in sentence case (one-group-head-case). */}
+    <Text numberOfLines={1} style={!touch ? { flexShrink: 1, color: project ? c.foreground : c.foregroundMuted, fontSize: project ? 12 : 11, lineHeight: 14, fontWeight: "600", ...(project ? {} : { letterSpacing: 0.6, textTransform: "uppercase" as const }) }
       : { flexShrink: 1, color: project ? c.foreground : c.foregroundMuted, fontSize: touch ? 13 : 12, fontWeight: "500" }}>{title}</Text>
-    {count !== null && <Text style={{ color: c.foregroundMuted, fontSize: touch ? 13 : !dense ? 11 : 12, fontVariant: ["tabular-nums"] }}>{count}</Text>}
+    {count !== null && <Text style={{ color: c.foregroundMuted, fontSize: touch ? 13 : 11, fontVariant: ["tabular-nums"] }}>{count}</Text>}
     {onPress && !open && <Icon name="ChevronRight" size={12} color={c.foregroundMuted} />}
   </Pressable>;
 }
