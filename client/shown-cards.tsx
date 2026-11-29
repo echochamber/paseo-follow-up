@@ -105,8 +105,10 @@ export function ShownCard({ card, workspace: w, theme, compact, now, place = "vi
       {!mode.freshInSubtitle && !!fresh && <View style={{ flexShrink: 0, maxWidth: "40%", paddingTop: 2 }}>{freshNode(11)}</View>}
     </>;
   }
-  return <View ref={root} collapsable={false} testID={`follow-up-card-${card.id}`} {...({ dataSet: { shownCard: card.id, folded: open ? "0" : "1", budget: String(foldedBudget(compact)) } } as object)}
-    onLayout={e => { const next = Math.round(e.nativeEvent.layout.width); if (next > 0 && next !== width) setWidth(next); }}
+  return <View ref={root} collapsable={false} testID={`follow-up-card-${card.id}`} {...({ dataSet: { shownCard: card.id, folded: open ? "0" : "1", budget: String(foldedBudget(compact)), laidOut: String(width) } } as object)}
+    // Web reads the width only from useCardWidth's ResizeObserver: onLayout there can land after it with an older width and
+    // leave a table laid out for a narrower card ("scrolls sideways" with nothing to scroll). Native has only onLayout.
+    onLayout={Platform.OS === "web" ? undefined : e => { const next = Math.round(e.nativeEvent.layout.width); if (next > 0 && next !== width) setWidth(next); }}
     style={[{ marginHorizontal: place === "large" ? 0 : compact ? 16 : 12, marginTop: place === "large" ? 0 : 12, borderRadius: 8, overflow: menu ? "visible" : "hidden", zIndex: menu ? 40 : undefined, backgroundColor: c.surface0 },
       pointed ? { borderWidth: 1, borderColor: withAlpha(c.statusWarning, 0.7) } : { borderWidth: 1, borderColor: c.border }]}>
     {head}

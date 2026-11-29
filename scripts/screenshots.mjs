@@ -4994,7 +4994,7 @@ async function cardsShots({ shoot, call, seeded }) {
         if (worst > 1) { const el = [...card.querySelectorAll("*")].find(e => `${e.tagName} ${(e.textContent || "").slice(0, 40)}` === who && Math.abs(e.getBoundingClientRect().right - r.right - worst) < 0.5); for (let p = el?.parentElement, n = 0; p && p !== card && n < 8; p = p.parentElement, n++) { const s = getComputedStyle(p); chain += ` < ${p.tagName}[w${Math.round(p.getBoundingClientRect().width)} ox:${s.overflowX} ${s.display}${s.flexDirection === "row" ? " row" : ""}]`; } }
         // A table marked as scrolling sideways must hold a real scroller whose content is wider than it (else its last columns are cut, unreachable).
         const stuck = [...card.querySelectorAll('[aria-label$="scrolls sideways"]')].filter(t => ![...t.querySelectorAll("*")].some(e => ["auto", "scroll"].includes(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1)).length;
-        cards.push({ id: card.dataset.shownCard, folded: card.dataset.folded === "1", budget: Number(card.dataset.budget), width: Math.round(r.width), height: Math.round(r.height), past: Math.round(r.right - Math.min(vr.right, vw)), overflow: Math.round(worst), who: who && `${who}${chain}`, stuck });
+        cards.push({ id: card.dataset.shownCard, folded: card.dataset.folded === "1", budget: Number(card.dataset.budget), width: Math.round(r.width), laidOut: Number(card.dataset.laidOut), height: Math.round(r.height), past: Math.round(r.right - Math.min(vr.right, vw)), overflow: Math.round(worst), who: who && `${who}${chain}`, stuck });
       }
       return { page: document.documentElement.scrollWidth - vw, cards };
     });
@@ -5003,7 +5003,7 @@ async function cardsShots({ shoot, call, seeded }) {
     for (const c of g.cards) {
       if (c.past > 1) bad.push(`${c.id} runs ${c.past}px past the view`);
       if (c.overflow > 1) bad.push(`${c.id}: ${c.who} runs ${c.overflow}px past the card`);
-      if (c.stuck) bad.push(`${c.id}: ${c.stuck} wide table(s) can't scroll sideways`);
+      if (c.stuck) bad.push(`${c.id}: ${c.stuck} wide table(s) can't scroll sideways (card ${c.width}px, laid out for ${c.laidOut}px)`);
       if (c.folded && c.height > c.budget) bad.push(`${c.id} is ${c.height}px tall folded (budget ${c.budget})`);
     }
     results.push({ shot: name, cards: g.cards.length, ok: !bad.length, bad, sizes: g.cards.map(c => `${c.id}:${c.width}x${c.height}${c.folded ? " folded" : ""}`) });
