@@ -50,7 +50,7 @@ test("a row opens its workspace view by default, the chat on chat, and Cmd/Ctrl 
   assert.equal(rowOpens({ agentId: null, workspaceId: null }, "view", false), null);
 });
 
-test("the side panel never draws the reply box, and its Recent steps start folded", async () => {
+test("the side panel never draws the reply box, and its Chat section starts folded", async () => {
   const card = await src("client/agent-card.tsx");
   assert.match(card, /useFold\(PANEL_FOLDS\.steps, place !== "panel"\)/);
   assert.match(card, /useMarkTimelineOnScreen\(place !== "panel" && open \? agentId : null\)/, "the panel reads, never marks");

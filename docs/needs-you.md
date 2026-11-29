@@ -81,7 +81,7 @@
     `HOOK_TEXT_PREFIXES`): Claude Code records the Stop-hook bookkeeping nudge as an isMeta
     `Stop hook feedback:` line (Paseo's timeline drops it, the transcript keeps it), Codex as a
     `<hook_prompt hook_run_id="stop:…">` user message. `workItems` drops that feedback and everything the agent did in
-    answer to it, up to the next prompt from anyone else; Recent steps, Summary and the Finished reason read only
+    answer to it, up to the next prompt from anyone else; the Chat section, Summary and the Finished reason read only
     `workItems`. Because Paseo hides Claude's hook line, the Stop hook saves the reply it interrupted
     (`hook-state/bookkeeping-<agent>.json`) and the Finished reason uses it (`finishedReply`). An answer is usually the developer's click, which only
     the delivery ledger can tell (`ledgerSender`).
@@ -91,7 +91,7 @@
     opens and closes with a tag, AGENTS.md instructions, command caveats).
   - `developer`: everything else, including Paseo's `kind="user-message"` quoting envelope.
 
-  Call sites: Recent steps and the Overseer's digest (`tailSteps`, `transcriptSteps`), Summary inputs (`tailLines`,
+  Call sites: the Chat section and the Overseer's digest (`tailSteps`, `transcriptSteps`), Summary inputs (`tailLines`,
   `readTranscript`), discovery's goal (`extractHistory`), linked items (`timelineRefs`), Needs-you clearing (`classify`)
   and the Overseer's new-workspace gate (`lastDeveloperMessage`). Only `developer` shows as "You"; others show as
   "From <agent>", "<agent> finished", "Follow-up batch" or "You, via Overseer", never with the raw envelope

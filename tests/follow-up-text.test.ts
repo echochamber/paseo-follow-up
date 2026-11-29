@@ -55,7 +55,7 @@ test("the hook prefixes the classifier knows are still the hook's words", () => 
   assert.equal(messageSender('<hook_prompt hook_run_id="stop:1">Another plugin wants a word</hook_prompt>').kind, "system");
 });
 
-test("Recent steps: no hook feedback and no bookkeeping reply, from transcripts or the live timeline", () => {
+test("The Chat section: no hook feedback and no bookkeeping reply, from transcripts or the live timeline", () => {
   for (const [where, steps] of [["Claude transcript", transcriptSteps(CLAUDE)], ["Codex transcript", transcriptSteps(CODEX)], ["live timeline", tailSteps(LIVE as never)]] as const) {
     clean(steps.map(s => s.text), where);
     assert.equal(steps.filter(s => s.kind === "agent").at(-1)?.text, WORK, `${where}: the last agent step is the work`);
