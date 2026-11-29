@@ -444,13 +444,15 @@ export function StatusBadges({ theme, counts, filter, onFilter, touch }: { theme
     {shown.map(g => {
       const n = counts[g], on = filter === g, needs = g === "needs" && n > 0;
       const pill = (st: St) => ({ flexDirection: "row" as const, alignItems: "center" as const, gap: 4, height: touch ? 28 : 20, paddingHorizontal: touch ? 10 : 7, borderRadius: 999, borderWidth: 1,
-        borderColor: on ? withAlpha(c.foreground, 0.45) : needs ? withAlpha(c.statusWarning, 0.35) : c.border,
-        backgroundColor: on || st.pressed ? c.surface2 : needs ? withAlpha(c.statusWarning, st.hovered ? 0.16 : 0.1) : st.hovered ? c.surface1 : "transparent",
+        // The badge on is the one filled chip (inverted), so which filter is on reads at a glance; Needs you at rest keeps
+        // only its amber number and a faint amber edge, quieter than the badge on.
+        borderColor: on ? c.foreground : needs ? withAlpha(c.statusWarning, 0.3) : c.border,
+        backgroundColor: on ? (st.hovered || st.pressed ? withAlpha(c.foreground, 0.85) : c.foreground) : st.pressed ? c.surface2 : st.hovered ? c.surface1 : "transparent",
         ...focusRing(st.focused, c) });
       const inner = <>
-        <Text style={{ color: needs ? c.statusWarning : c.foreground, fontSize: size, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{n}</Text>
-        <Text numberOfLines={1} style={{ color: on ? c.foreground : c.foregroundMuted, fontSize: size }}>{BADGE_LABEL[g]}</Text>
-        {on && <Icon name="X" size={touch ? 12 : 10} color={c.foregroundMuted} />}
+        <Text style={{ color: on ? c.surface0 : needs ? c.statusWarning : c.foreground, fontSize: size, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{n}</Text>
+        <Text numberOfLines={1} style={{ color: on ? c.surface0 : c.foregroundMuted, fontSize: size, fontWeight: on ? "500" : undefined }}>{BADGE_LABEL[g]}</Text>
+        {on && <Icon name="X" size={touch ? 12 : 10} color={c.surface0} />}
       </>;
       return <Pressable key={g} testID={`follow-up-status-badge-${g}`} accessibilityRole="button" accessibilityState={{ selected: on }}
         accessibilityLabel={`${n} ${BADGE_LABEL[g]}${on ? ". Showing only these; press to show all" : ". Show only these"}`}
