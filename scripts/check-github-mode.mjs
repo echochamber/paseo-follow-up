@@ -99,7 +99,7 @@ try {
 
   // ── #21 in review: Merge isn't offered and the reason is GitHub's.
   let plan = await call('follow.prepare-pr-action', { workspaceId: preview.workspaceId, prKey: 'example/app#21', kind: 'merge' });
-  assert.ok(plan.prs[0].blockers.includes('Awaiting approval')); assert.ok(plan.prs[0].blockers.every(b => !/graphite/i.test(b)));
+  assert.ok(plan.prs[0].blockers.includes('A missing approval')); assert.ok(plan.prs[0].blockers.every(b => !/graphite/i.test(b)));
   // Approved, but GitHub still says BLOCKED (a ruleset): named as such.
   await mutate(d => { d.prs[21].reviewDecision = 'APPROVED'; });
   w = await refresh();

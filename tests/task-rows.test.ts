@@ -45,7 +45,7 @@ test("the strip carries when and why, and its reason is the send decision's", ()
     const w = message("pending", patch);
     const strip = messageStrip(w, clock)!;
     const d = sendDecision(w, clock);
-    assert.equal(strip.reason, d.waitingOn === "you" ? "waits for your Send in Needs you" : d.reason, JSON.stringify(patch));
+    assert.equal(strip.reason, d.waitingOn === "you" ? "waits for your Send in Needs\u00a0you" : d.reason, JSON.stringify(patch));
     assert.equal(strip.to, "Billing fix");
     // Send now only where the server takes it, and never where the send waits on the developer (Send lives in Needs you).
     assert.equal(strip.sendNow, d.canSendNow && d.waitingOn !== "you", JSON.stringify(patch));
