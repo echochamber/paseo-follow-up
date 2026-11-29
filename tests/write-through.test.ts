@@ -7,7 +7,7 @@ import { writeThrough, backupOnce } from "../server/write-through";
 import { unregisterClaude } from "../server/mcp-registrations";
 import { LEGACY_GLOBAL_MCP } from "../shared/legacy";
 
-// Invariant: a server module that writes a user-owned config file (it names one of them) writes it through
+// Invariant: a server module that writes a user-owned config file (it names one of them and writes files) writes it through
 // server/write-through.ts, never with its own rename(): rename() onto a symlink replaces the link.
 test("every server module that writes a user config file goes through write-through, not its own rename()", async () => {
   const offenders: string[] = [];
@@ -15,6 +15,8 @@ test("every server module that writes a user config file goes through write-thro
     const path = join(dir, name); if (path === join("server", "write-through.ts")) continue;
     const text = await readFile(path, "utf8");
     if (!/settings\.json|hooks\.json|\.claude\.json|config\.toml/.test(text)) continue;
+    // A module that only reads or stats one (server/codex-hooks.ts) writes nothing, so it has nothing to route.
+    if (!/\b(writeFile|rename|copyFile|appendFile|writeThrough|atomic)\(/.test(text)) continue;
     const writesUserFileByHand = /\brename\(\s*temporary\s*,\s*(path|target|file)\b/.test(text) || /copyFile\(\s*(path|target)\b/.test(text);
     if (writesUserFileByHand || !/from "\.\/write-through"/.test(text)) offenders.push(path);
   }

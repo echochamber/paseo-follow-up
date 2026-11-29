@@ -1,0 +1,1 @@
+- Codex agents get Follow-up's end-of-turn reminders even before you approve Follow-up's hooks in Codex's /hooks. Until then they come as a message after the turn, and the setup checks tell you how to approve the hooks.

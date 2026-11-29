@@ -268,9 +268,12 @@ export type ToolsInput = {
   /** Agents that got Follow-up's tools through Paseo's own MCP since install. */
   nativeAgents: number;
   hookError: string | null;
+  /** Follow-up's hook events Codex won't run until the developer reviews them in Codex's /hooks (server/codex-hooks.ts). */
+  codexHooksOff?: readonly string[];
 };
 /** Whether Follow-up's tools reach agents: through Paseo's MCP, or a small bridge per agent; and its hooks. */
-export function toolsCheck({ config, nativeAgents, hookError }: ToolsInput): Check[] {
+export function toolsCheck({ config, nativeAgents, hookError, codexHooksOff = [] }: ToolsInput): Check[] {
+  const codex = codexHooksOff.length ? [codexHooksRow] : [];
   const label = "Agent tools";
   const mcpOff = config?.daemon?.mcp?.enabled === false || config?.daemon?.mcp?.injectIntoAgents === false;
   const blocked = Object.keys(config?.agents?.providers ?? {}).filter(id => { const p = config?.agents?.providers?.[id]?.paseoTools; return p?.enabled === false || !!p?.disabledTools?.some(n => n.startsWith("follow_")); });
@@ -282,13 +285,20 @@ export function toolsCheck({ config, nativeAgents, hookError }: ToolsInput): Che
       fix: mcpOff ? fix("Optional. To serve them through Paseo instead, set this in Paseo's config.json (in Paseo's home folder) and restart Paseo.", `"daemon": { "mcp": { "enabled": true } }`) : fix("Optional. Turn Paseo tools back on for that provider in Paseo's config.json, under agents.providers.") };
   } else if (!nativeAgents) {
     // Nothing to check or do until the first agent starts: no row (every row on the checks step says something).
-    return hookError ? [hooksRow(hookError)] : [];
+    return [...(hookError ? [hooksRow(hookError)] : []), ...codex];
   } else row = { id: "tools", label, state: "ok", detail: `Agents get Follow-up's tools through Paseo.${seen}`, fix: null };
   const rows = [row];
   if (hookError) rows.push(hooksRow(hookError));
+  rows.push(...codex);
   return rows;
 }
 const hooksRow = (_error: string): Check => ({ id: "hooks", label: "Agent instructions", state: "warn", detail: "Follow-up couldn't add its instructions for every provider. Following still works; agents just aren't reminded to report PRs.", fix: fix("Check your providers' hook settings (Claude Code and Codex have them), then restart Follow-up from Paseo's plugin settings.") });
+
+/**
+ * Codex runs a hook only after the developer reviews it in its /hooks (a-hook-codex-doesnt-run-falls-back). Until then
+ * Codex agents get the turn-end reminders as a message after the turn instead of inside it: said once here, plainly.
+ */
+const codexHooksRow: Check = { id: "codex-hooks", label: "Codex hooks", state: "warn", detail: "Codex runs a hook only after you review it, and it hasn't run Follow-up's. Until you do, Codex agents get Follow-up's end-of-turn reminders as a message after each turn.", fix: fix("In Codex, type /hooks and approve Follow-up's hooks (the ones that run agent-hook.mjs). Follow-up notices on the next Codex turn.") };
 
 /** The rows the checks step leads with: the worst state first is the one to fix. */
 export function checksSummary(checks: readonly Check[]): { state: CheckState; line: string } {

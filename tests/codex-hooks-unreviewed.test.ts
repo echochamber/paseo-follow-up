@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { turnEndCheck, TurnEnd, type TurnEndInput } from "../server/turn-end";
+import { CodexHooks, FOLLOW_UP_CODEX_EVENTS, listCodexHooks, readCodexHooks, type ListedHook } from "../server/codex-hooks";
+import { toolsCheck } from "../shared/onboarding";
 
 /**
  * Invariant 167, a-hook-codex-doesnt-run-falls-back. Codex runs a hook only after the developer reviews it in Codex's
@@ -26,7 +31,7 @@ test("a-hook-codex-doesnt-run-falls-back: a Codex agent whose Stop hook Codex do
 test("a-hook-codex-doesnt-run-falls-back: while Codex runs the hook (or it isn't known yet), the event stays quiet: never both", () => {
   assert.equal(turnEndCheck(input({ hooksRun: true })).text, null);
   assert.equal(turnEndCheck(input()).text, null);
-  assert.equal(turnEndCheck(input({ provider: "claude", hooksRun: false })).text, null, "only Codex skips hooks it hasn't reviewed");
+  assert.equal(turnEndCheck(input({ provider: "opencode", hooksRun: true })).text !== null, true, "a provider without the hook always gets the event");
 });
 
 test("a-hook-codex-doesnt-run-falls-back: the worker sends the message for that Codex agent", async () => {
@@ -43,4 +48,80 @@ test("a-hook-codex-doesnt-run-falls-back: the worker sends the message for that 
   await turnEnd.turnEnded({ id: "a1", provider: "codex", parentAgentId: null }, { kind: "completed" }, "t1", items);
   assert.equal(sent.length, 1);
   assert.match(sent[0], /sync_workspace/);
+});
+
+// Codex's hooks/list, as Codex 0.167 answers it (fields trimmed to what Follow-up reads; fictional paths).
+const SCRIPT = "/home/user/.paseo/plugin-data/follow-up/agent-hook.mjs";
+const listed = (trust: Record<string, string>, extra: ListedHook[] = []): ListedHook[] => [
+  ...FOLLOW_UP_CODEX_EVENTS.map((eventName, i) => ({ key: `/home/user/.codex/hooks.json:${eventName}:${i}:0`, eventName, command: `node '${SCRIPT}'`, enabled: true, trustStatus: trust[eventName] ?? "trusted" })),
+  ...extra,
+];
+
+test("a-hook-codex-doesnt-run-falls-back: Codex's own list decides, for Follow-up's hooks only", () => {
+  assert.deepEqual(readCodexHooks(listed({}), SCRIPT), { stopRuns: true, notRunning: [] }, "all reviewed");
+  const fresh = readCodexHooks(listed({ sessionStart: "untrusted", userPromptSubmit: "untrusted", postToolUse: "untrusted", stop: "untrusted" }), SCRIPT);
+  assert.equal(fresh.stopRuns, false, "a new user: nothing reviewed");
+  assert.deepEqual(fresh.notRunning, [...FOLLOW_UP_CODEX_EVENTS]);
+  const changed = readCodexHooks(listed({ stop: "modified" }), SCRIPT);
+  assert.equal(changed.stopRuns, false, "reviewed, then changed: Codex skips it again");
+  assert.deepEqual(changed.notRunning, ["stop"]);
+  assert.equal(readCodexHooks(listed({}).map(h => h.eventName === "stop" ? { ...h, enabled: false } : h), SCRIPT).stopRuns, false, "turned off in /hooks");
+  assert.equal(readCodexHooks(listed({ stop: "managed" }), SCRIPT).stopRuns, true, "an admin-managed hook runs");
+  assert.equal(readCodexHooks([{ key: "k", eventName: "stop", command: "python3 /tmp/other.py", trustStatus: "trusted" }], SCRIPT).stopRuns, false, "another tool's hook isn't Follow-up's");
+  assert.equal(readCodexHooks(listed({}).map(({ trustStatus: _t, ...h }) => h), SCRIPT).stopRuns, true, "no trust status: no review step, it runs");
+});
+
+/** A stand-in `codex` whose app-server answers initialize and hooks/list the way Codex does. */
+async function fakeCodex(t: { after(fn: () => Promise<void>): void }, reply: string): Promise<{ command: string; log: string }> {
+  const dir = await mkdtemp(join(tmpdir(), "codex-hooks-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const command = join(dir, "codex"); const log = join(dir, "env.log");
+  await writeFile(command, `#!${process.execPath}
+const { appendFileSync } = require("node:fs");
+appendFileSync(${JSON.stringify(log)}, (process.env.CODEX_HOME ?? "") + " " + process.argv.slice(2).join(" ") + "\\n");
+let buf = "";
+process.stdin.on("data", d => { buf += d; let i; while ((i = buf.indexOf("\\n")) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
+  if (m.method === "initialize") process.stdout.write(JSON.stringify({ id: m.id, result: { userAgent: "codex" } }) + "\\n");
+  if (m.method === "hooks/list") process.stdout.write(${JSON.stringify(reply)}.replace('"ID"', String(m.id)) + "\\n"); } });
+`, { mode: 0o755 });
+  return { command, log };
+}
+
+test("a-hook-codex-doesnt-run-falls-back: Follow-up asks Codex's app server, in that Codex home", async t => {
+  const hooks = listed({ stop: "untrusted" });
+  const { command, log } = await fakeCodex(t, JSON.stringify({ id: "ID", result: { data: [{ cwd: "/home/user", hooks, warnings: [], errors: [] }] } }));
+  assert.deepEqual(await listCodexHooks({ codexHome: "/home/user/.codex", command }), hooks);
+  assert.match(await readFile(log, "utf8"), /^\/home\/user\/\.codex app-server/);
+});
+
+test("a-hook-codex-doesnt-run-falls-back: a Codex without hooks/list (no review step) runs the hooks", async t => {
+  const { command } = await fakeCodex(t, JSON.stringify({ id: "ID", error: { code: -32601, message: "Method not found" } }));
+  assert.equal(await listCodexHooks({ codexHome: "/home/user/.codex", command }), null);
+  const hooks = new CodexHooks({ codexHome: "/nonexistent", script: SCRIPT, list: () => listCodexHooks({ codexHome: "/nonexistent", command }) });
+  await hooks.refresh();
+  assert.equal(hooks.hooksRun(), true);
+});
+
+test("a-hook-codex-doesnt-run-falls-back: Codex is asked again only when its hook files change", async t => {
+  const home = await mkdtemp(join(tmpdir(), "codex-home-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  await writeFile(join(home, "hooks.json"), "{}");
+  let asks = 0; let answer = listed({ stop: "untrusted" });
+  const hooks = new CodexHooks({ codexHome: home, script: SCRIPT, list: async () => { asks++; return answer; } });
+  assert.equal(hooks.hooksRun(), null, "unknown until asked: the hook is assumed to run");
+  await hooks.refresh(); await hooks.refresh();
+  assert.deepEqual([asks, hooks.hooksRun()], [1, false], "one ask while nothing changed");
+  // The developer reviews them in /hooks: Codex writes config.toml.
+  answer = listed({}); await writeFile(join(home, "config.toml"), "[hooks.state]\n");
+  await hooks.refresh();
+  assert.deepEqual([asks, hooks.hooksRun(), hooks.notRunning()], [2, true, []]);
+});
+
+test("a-hook-codex-doesnt-run-falls-back: the checks step says it once, plainly", () => {
+  const rows = toolsCheck({ config: null, nativeAgents: 0, hookError: null, codexHooksOff: ["stop"] });
+  const row = rows.find(r => r.id === "codex-hooks");
+  assert.ok(row && row.state === "warn");
+  assert.match(row.detail, /Codex runs a hook only after you review it/);
+  assert.match(row.fix?.text ?? "", /\/hooks/);
+  assert.equal(toolsCheck({ config: null, nativeAgents: 0, hookError: null, codexHooksOff: [] }).some(r => r.id === "codex-hooks"), false);
 });

@@ -38,6 +38,10 @@ const exec = promisify(execFile);
 const source = fileURLToPath(new URL("../", import.meta.url));
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
 const withCodex = process.argv.includes("--codex");
+// --codex-trust: review Follow-up's hooks in the harness's own Codex homes first (as /hooks would, through Codex's app
+// server: hooks/list, then config/batchWrite of each hook's own currentHash), so Codex runs them; without it they stay
+// unreviewed and Codex skips them (a-hook-codex-doesnt-run-falls-back). Either way the review is undone afterwards.
+const codexTrust = process.argv.includes("--codex-trust");
 const codexModel = arg("--codex-model", "gpt-6-luna");
 const liveClaude = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
 const harnessCodexLogin = join(homedir(), "paseo-harness", "logins", "codex");
@@ -75,12 +79,12 @@ const REAL = codexLogin ? ["claude", "codex"] : ["claude"];
 const log = (name, data = {}) => console.log(JSON.stringify({ event: name, ...data }));
 const pause = ms => new Promise(r => setTimeout(r, ms));
 const report = { paseo: paseoVersion, codex: null, providers: {}, anyProvider: "run separately: scripts/check-any-provider.mjs", out };
-let daemon, client; let codexHooksBackup;
+let daemon, client; let codexHooksBackup; const configBackups = new Map();
 onShutdown(async () => { await client?.close().catch(() => {}); await daemon?.stop().catch(() => {}); });
 
 // The workspace text's first sentence (shared/agent-text.mjs workspaceText, main agent) and a line from its middle,
 // which nothing but the full text carries (the quote the agent writes back holds only the first sentence).
-const { workspaceText, syncCall, nudgeReason, stopReason } = await import(pathToFileURL(join(source, "shared/agent-text.mjs")).href);
+const { workspaceText, syncCall, nudgeReason, stopReason, turnEndPrefix } = await import(pathToFileURL(join(source, "shared/agent-text.mjs")).href);
 const FIRST = workspaceText({ native: true, clientEntry: "x", bridge: "y" }).split("\n")[0].replace(/(?<=\.)\s.*$/, "");
 const BODY = "Tasks come due by themselves";
 const norm = s => String(s ?? "").replace(/[`*_>"“”]/g, "").replace(/\s+/g, " ").toLowerCase();
@@ -106,10 +110,39 @@ process.stdin.on("end", () => child.stdin.end());
 child.on("exit", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
 `, { mode: 0o755 });
 
+/**
+ * Reviews Follow-up's hooks in one Codex home as Codex's /hooks does: its app server lists them (hooks/list) and saves
+ * each one's own currentHash as trusted (config/batchWrite of hooks.state). config.toml is kept to restore after.
+ */
+async function reviewHooks(home) {
+  if (!configBackups.has(home)) configBackups.set(home, await readFile(join(home, "config.toml"), "utf8").catch(() => null));
+  const child = (await import("node:child_process")).spawn(realCodex ?? "codex", ["app-server"], { env: { ...process.env, CODEX_HOME: home }, stdio: ["pipe", "pipe", "ignore"] });
+  let buffer = ""; let id = 0; const waiting = new Map();
+  child.stdout.on("data", d => { buffer += d; for (let i = buffer.indexOf("\n"); i >= 0; i = buffer.indexOf("\n")) { const line = buffer.slice(0, i); buffer = buffer.slice(i + 1); try { const m = JSON.parse(line); waiting.get(m.id)?.(m); } catch {} } });
+  const ask = (method, params) => new Promise((ok, no) => { const n = ++id; const t = setTimeout(() => no(new Error(`codex ${method} timed out`)), 30_000); waiting.set(n, m => { clearTimeout(t); m.error ? no(new Error(m.error.message)) : ok(m.result); }); child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: n, method, params }) + "\n"); });
+  try {
+    await ask("initialize", { clientInfo: { name: "follow-guidance-check", version: "1" } });
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "initialized" }) + "\n");
+    const ours = (await ask("hooks/list", { cwds: [homedir()] })).data.flatMap(e => e.hooks).filter(h => String(h.command ?? "").includes("agent-hook.mjs"));
+    await ask("config/batchWrite", { edits: [{ keyPath: "hooks.state", value: Object.fromEntries(ours.map(h => [h.key, { trusted_hash: h.currentHash }])), mergeStrategy: "upsert" }] });
+    const after = (await ask("hooks/list", { cwds: [homedir()] })).data.flatMap(e => e.hooks).filter(h => String(h.command ?? "").includes("agent-hook.mjs"));
+    return { hooks: ours.length, trusted: after.filter(h => h.trustStatus === "trusted").map(h => h.eventName) };
+  } finally { child.kill(); }
+}
+
 const launches = new Map();
 const items = agentId => daemon.agentManager.getTimeline(agentId) ?? [];
 const replyAfter = (agentId, from) => items(agentId).slice(from).filter(i => i.type === "assistant_message").map(i => i.text).join("\n");
 /** Sends one prompt and waits for the turn (with any Stop-hook continuation) to end and stay ended. */
+/** Waits until the agent has been out of a turn for 5 s (a turn another message started, like the turn-end event's). */
+async function idle(agentId, label) {
+  let quietSince = 0;
+  await waitUntil(`${label}: idle`, () => {
+    if (daemon.agentManager.getAgent(agentId)?.lifecycle === "running") { quietSince = 0; return false; }
+    quietSince ||= Date.now();
+    return Date.now() - quietSince > 5000;
+  }, { baseMs: 240_000 });
+}
 async function turn(agentId, text, label) {
   const from = items(agentId).length;
   await client.sendMessage(agentId, text);
@@ -171,20 +204,31 @@ async function runProvider(provider) {
   log("instructions", { provider, ...r.items.instructions });
   if (!first) return r;
 
-  // 2. Turn-end nudges: an edit, no sync_workspace, no needs_you. The Stop hook blocks once, with both.
+  // 2. Turn-end nudges: an edit, no sync_workspace, no needs_you. Exactly one of the two triggers acts: the Stop hook
+  // blocks once with both (Claude Code; Codex once its hooks are reviewed), or, when Codex skips the unreviewed hook,
+  // the turn-end event sends one message with both after the turn (a-hook-codex-doesnt-run-falls-back).
   const editAt = Date.now();
-  const edit = await turn(agent.id, `Synthetic check, step 2: create the file notes.txt in the current directory containing the single line "acme checkout notes", using your file or shell tool. Do not call sync_workspace, needs_you or any other Follow-up tool unless something tells you to after this. Then reply EDITED.`, `${provider} edit`);
+  const edit = await turn(agent.id, `Synthetic check, step 2: create the file notes.txt in the current directory containing the single line "acme checkout notes", using your file or shell tool. During this turn do not call any Follow-up tool (sync_workspace, needs_you or the others), even if your instructions say to; a later message tells you when. Then reply EDITED.`, `${provider} edit`);
   const blocks = await stopBlocks(agent.id, editAt);
-  const reason = blocks[0]?.reason ?? "";
+  const hooksExpected = provider === "claude" || codexTrust;
+  // The turn-end event's message starts a turn of its own after this one: wait for it (and its reply) when it is due.
+  const message = () => items(agent.id).slice(edit.from).find(i => i.type === "user_message" && String(i.text ?? "").startsWith(turnEndPrefix));
+  if (!hooksExpected) await waitUntil(`${provider}: the turn-end message`, () => !!message(), { baseMs: 90_000 }).catch(() => undefined);
+  if (message()) await idle(agent.id, `${provider} turn-end reply`).catch(() => undefined);
+  const said = message();
+  const reason = blocks[0]?.reason ?? said?.text ?? "";
   const calls = items(agent.id).slice(edit.from).filter(i => i.type === "tool_call").map(i => i.name);
   const sync = `${stopReason}`; const nudgeStart = nudgeReason.slice(0, 40);
   r.items.turnEnd = {
-    stopBlocks: blocks.length, reason,
+    trigger: blocks.length ? "stop-hook" : said ? "turn-end-event" : null, expected: hooksExpected ? "stop-hook" : "turn-end-event",
+    stopBlocks: blocks.length, turnEndMessages: items(agent.id).slice(edit.from).filter(i => i.type === "user_message" && String(i.text ?? "").startsWith(turnEndPrefix)).length, reason,
     syncReminder: reason.includes(sync) && /sync_workspace with a short summary/.test(reason), nudge: reason.includes(nudgeStart.replace("needs_you", "follow_needs_you")) || reason.includes(nudgeStart),
     wholeTextResent: reason.includes(FIRST) || reason.includes(BODY), reasonChars: reason.length,
     fileWritten: await exists(join(cwd, "notes.txt")), toolCallsAfter: calls,
   };
-  r.items.turnEnd.verdict = r.items.turnEnd.stopBlocks >= 1 && r.items.turnEnd.syncReminder && r.items.turnEnd.nudge && !r.items.turnEnd.wholeTextResent && r.items.turnEnd.fileWritten ? "PASS" : "FAIL";
+  const t2 = r.items.turnEnd;
+  const one = hooksExpected ? t2.stopBlocks >= 1 && t2.turnEndMessages === 0 : t2.stopBlocks === 0 && t2.turnEndMessages === 1;
+  t2.verdict = one && t2.syncReminder && t2.nudge && !t2.wholeTextResent && t2.fileWritten ? "PASS" : "FAIL";
   log("turn-end", { provider, ...r.items.turnEnd });
 
   // 3. Nothing re-sent on resume: a plugin reload, then the next message reopens the session.
@@ -263,6 +307,8 @@ try {
     const codexHooks = await waitUntil("Follow-up installs its Codex hooks", async () => { try { return JSON.parse(await readFile(join(process.env.CODEX_HOME, "hooks.json"), "utf8")); } catch { return null; } }, { baseMs: 60_000 });
     codexHooksBackup = await readFile(join(harnessCodexLogin, "hooks.json"), "utf8").catch(() => null);
     await writeFile(join(harnessCodexLogin, "hooks.json"), JSON.stringify({ ...codexHooks, hooks: shim(codexHooks.hooks) }, null, 2));
+    // The worker's Codex home (where Follow-up installed and asks) and the agent's (the login dir, mirrored above).
+    if (codexTrust) for (const home of [process.env.CODEX_HOME, harnessCodexLogin]) report.codexReviewed = [...(report.codexReviewed ?? []), { home: home === harnessCodexLogin ? "login" : "worker", ...await reviewHooks(home) }];
   }
   await runProvider("claude");
   if (codexLogin) await runProvider("codex");
@@ -274,6 +320,8 @@ try {
   report.error = error.stack; log("FAIL", { message: error.message, root }); process.exitCode = 1;
 } finally {
   await client?.close().catch(() => {}); await daemon?.stop().catch(error => { report.cleanupError = error.message; });
+  // Undo the review: each config.toml back exactly as it was (or gone, if there was none).
+  for (const [home, text] of configBackups) { if (text === null) await rm(join(home, "config.toml"), { force: true }).catch(() => {}); else await writeFile(join(home, "config.toml"), text).catch(() => {}); }
   if (codexLogin) {
     if (codexHooksBackup === null) await rm(join(harnessCodexLogin, "hooks.json"), { force: true });
     else if (codexHooksBackup !== undefined) await writeFile(join(harnessCodexLogin, "hooks.json"), codexHooksBackup);
