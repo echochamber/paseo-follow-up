@@ -566,7 +566,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    sit in one rail (`ChipRail`, `client/home-list.tsx`) that yields before the time column moves: the rail shrinks
    first, a chip that no longer fits wraps onto a second line the rail clips (so the last chip drops first), and a lone
    chip truncates. `railChips` (`shared/home.ts`) orders them red, amber, green, grey, so a failing check or a conflict
-   outlasts "Approved". A Needs-you row's word, the PR number and the time column never shrink, and the row's
+   outlasts "Approved"; the PR chip goes before a badge of its tone. A Needs-you row's word, the PR number and the time column never shrink, and the row's
    accessibility label names every chip, shown or not. 2026-11-16: in a 1024 px window the
    list is about 400 px and a row's chips were drawn over its age. Guarded by `tests/row-chips.test.ts` and
    `scripts/screenshots.mjs --only rowchips` (CDP box models at list widths 320, 360 and 400; writes
@@ -2211,6 +2211,32 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    same), and where its card is narrow (a phone, a card under `NARROW_ASK_PX`) the age moves to a meta line under the
    title. 2026-11-29 polish audit (P2-3, P2-5): one Q1 read 39m, 34m and "Asked 40m ago", and its title
    "fail with card_declined retry" squeezed to three lines in the 320 panel. Guarded by `tests/one-age-per-ask.test.ts`.
+176. **A row says it once** (`a-row-chip-says-what-the-word-does-not`, `the-line-wins-the-width`). A Home row's chips add
+   facts its word doesn't say: the headline's kind (Permission, Question, Error, Paused) is the word and never a badge
+   too, and `SAID_BY_WORD` (`wordSays`, `shared/home.ts`) drops what a word already covers ("Merge ready" on Merge, "No
+   reviewers" on Add reviewers, "Approved" beside Merged or PR closed, which read as a contradiction). The desktop line
+   starts at its own width (5.6 px a character, measured) up to `LINE_KEEPS` (`lineBasis`), never `flex: 1`'s zero basis, so in a narrow column the
+   chip rail yields before the line is cut to a word; with room the line grows only to its own text (`lineWidth`) and the
+   rail takes the rest, so no chip drops beside blank line. Invariant 34 still holds. The line's reserve leaves room for the rail's first, most telling
+   chip (`railKeeps`, up to `RAIL_KEEPS`; `the-rail-keeps-its-first-chip`), so a long line never cuts a failing
+   check: a question row whose line is the whole question read "#142+1" with its "✗ 1" cut at 1280. Spare room goes to the line
+   first (it grows a thousand times faster than the rail, up to `lineWidth`), so a line is never cut beside an empty rail: the rail's own basis is its first chip (`railKeeps`), never every
+   chip side by side, since a chip that wraps out of a narrow rail would still hold its width (r6: "auto-send is off h…" beside
+   80 px of blank). 2026-11-29 polish audit (P2-2): rows
+   read "Permission · Acce… [Needs approval] [Merge ready]" and "Merged … [Approved]". Guarded by
+   `tests/home-rows-say-once.test.ts` and `tests/row-chips.test.ts`.
+177. **The blocking bar is per row** (`the-blocking-bar-is-per-row`). The amber edge marks exactly the rows `blocksOn`
+   picks (Needs you, tier 0), on Home, the sidebar view and phones alike (one `HomeList`), and the Overseer row while it
+   asks or failed. It is `BlockingBar`, inset from the row's top and bottom, so two blocking rows side by side are two
+   marks, never one bracket; no row draws it as a full-height border. Group heads speak one case on desktop, the sidebar
+   view included: Home's small caps (`one-group-head-case`); phones keep sentence case. The Overseer row has one
+   subtitle while nothing happens (`OVERSEER_INVITE`), on every surface. 2026-11-29 polish audit (P2-11, P3-19, P3-20).
+   Guarded by `tests/home-rows-say-once.test.ts`.
+178. **An answer in flight reads as a state** (`an-answer-in-flight-reads-as-a-state`). Activity's answer row says
+   "Answered: <answer> · took 18m" only once the answer reached the agent; before that it is "<state> · <answer>"
+   ("Sending · Something else · \"use a cron\""): the state as a word, no "…:" and no "took", since nothing finished.
+   2026-11-29: an answer still sending read 'Sending…: Something else · "…" · took 18m'. Guarded by
+   `tests/home-rows-say-once.test.ts`.
 180. **The view draws before its read** (`the-view-draws-before-its-read`). Every surface that draws the workspace view
    (the side panel, the tab, Home's open row) draws it at once from what the client holds: the last full read of this
    workspace in the app session (kept `DETAIL_KEEP_MS` after its view closes, read again in the background), else the
