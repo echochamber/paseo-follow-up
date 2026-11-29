@@ -1925,7 +1925,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await view.getByRole("button", { name: new RegExp(`^Overseer\\. ${line}`) }).first().waitFor({ timeout: 60000 });
       return view;
     };
-    await shoot("sidebar-overseer-start-light", SIDEBAR, "light", async page => { await sidebarView(page, "Ask about any workspace or agent\\. Start it once", false); });
+    await shoot("sidebar-overseer-start-light", SIDEBAR, "light", async page => { await sidebarView(page, "Ask about any workspace or agent", false); });
     const started = await call("follow.overseer-start", {});
     const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8"));
     const ask = "Ship the billing retries before the invoice PDFs?";

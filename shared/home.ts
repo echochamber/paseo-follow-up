@@ -44,6 +44,19 @@ const TIER: Record<HeadlineKey, Tier> = {
 };
 export const tierOf = (key: HeadlineKey): Tier => TIER[key];
 
+/**
+ * the-blocking-bar-is-per-row: the rows that wear the amber edge: Needs-you rows of tier 0 (the agent stopped until
+ * the developer acts). One rule for every list that draws Home's rows (Home, the sidebar view, phones).
+ */
+export const blocksOn = (s: Pick<Workstream, "group" | "tier">): boolean => s.group === "needs" && s.tier === 0;
+
+/**
+ * the-line-wins-the-width: how much of a desktop row's line holds its place before the chip rail yields: its own width
+ * (12 px text, about 6.5 px a character) up to LINE_KEEPS, about 40 characters. A short line never takes chips' room
+ * it doesn't use; a long one keeps 40 characters, then grows into whatever the rail leaves.
+ */
+export const LINE_KEEPS = 260;
+export const lineBasis = (text: string): number => Math.min(LINE_KEEPS, Math.ceil(text.length * 6.5));
 export type BadgeTone = "warning" | "danger" | "success" | "merged" | "muted";
 export type Badge = { text: string; tone: BadgeTone };
 /**
@@ -207,15 +220,24 @@ export function railChips(s: Pick<Workstream, "badges" | "pr">): RailChip[] {
   return chips.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map(x => x.c);
 }
 
-/** Up to two semantic badges, most telling first. */
+/**
+ * a-row-chip-says-what-the-word-does-not (P2-2): the badges a row's word already says. A Question row needs no "Asks
+ * you", a Merge row no "Merge ready", and a row whose PR merged or closed no "Approved" (that reads as a contradiction:
+ * the word speaks for the PRs). A badge only adds a fact, so the reason line keeps the width.
+ */
+const SAID_BY_WORD: Partial<Record<HeadlineKey, readonly string[]>> = {
+  merge: ["Merge ready", "Approved"], reviewers: ["No reviewers"], pr_merged: ["Approved"], pr_closed: ["Approved"],
+};
+export const wordSays = (key: HeadlineKey | null | undefined, badge: string): boolean => !!key && !!SAID_BY_WORD[key]?.includes(badge);
+
+/**
+ * Up to two semantic badges, most telling first: facts the row's word doesn't say (`wordSays`). The headline's own
+ * kind (Permission, Question, Error, Paused) is the word, never a badge too.
+ */
 export function badges(input: { headline: Headline | null; row?: InboxRow; workspace?: Workspace; items: NeedItem[] }): Badge[] {
   const out: Badge[] = [];
   const { headline: h, row, workspace: w, items } = input;
-  const add = (b: Badge) => { if (!out.some(x => x.text === b.text)) out.push(b); };
-  if (h?.key === "decision" || h?.key === "question") add({ text: "Asks you", tone: "warning" });
-  if (h?.key === "permission") add({ text: "Needs approval", tone: "warning" });
-  if (h?.key === "error") add({ text: "Error", tone: "danger" });
-  if (h?.key === "paused") add({ text: "Paused", tone: "warning" });
+  const add = (b: Badge) => { if (!wordSays(h?.key, b.text) && !out.some(x => x.text === b.text)) out.push(b); };
   if (items.some(i => i.kind === "retry" && i.exhausted)) add({ text: "Budget reached", tone: "danger" });
   if (items.some(i => i.kind === "merge")) add({ text: "Merge ready", tone: "success" });
   if (items.some(i => i.kind === "reviewers")) add({ text: "No reviewers", tone: "warning" });

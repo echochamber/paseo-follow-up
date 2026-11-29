@@ -2128,6 +2128,26 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (at most 8, then a count), or each task an ambiguous prefix matches, so the next call is right. 2026-11-29 live audit:
    8 calls in an hour failed with "Obligation does not exist" because a context-compaction summary had shortened every
    task id to its first group and the agent kept using it. Guarded by `tests/task-id.test.ts`.
+168. **A row says it once** (`a-row-chip-says-what-the-word-does-not`, `the-line-wins-the-width`). A Home row's chips add
+   facts its word doesn't say: the headline's kind (Permission, Question, Error, Paused) is the word and never a badge
+   too, and `SAID_BY_WORD` (`wordSays`, `shared/home.ts`) drops what a word already covers ("Merge ready" on Merge, "No
+   reviewers" on Add reviewers, "Approved" beside Merged or PR closed, which read as a contradiction). The desktop line
+   starts at its own width up to `LINE_KEEPS` (`lineBasis`), never `flex: 1`'s zero basis, so in a narrow column the
+   chip rail yields before the line is cut to a word; invariant 34 still holds. 2026-11-29 polish audit (P2-2): rows
+   read "Permission · Acce… [Needs approval] [Merge ready]" and "Merged … [Approved]". Guarded by
+   `tests/home-rows-say-once.test.ts` and `tests/row-chips.test.ts`.
+169. **The blocking bar is per row** (`the-blocking-bar-is-per-row`). The amber edge marks exactly the rows `blocksOn`
+   picks (Needs you, tier 0), on Home, the sidebar view and phones alike (one `HomeList`), and the Overseer row while it
+   asks or failed. It is `BlockingBar`, inset from the row's top and bottom, so two blocking rows side by side are two
+   marks, never one bracket; no row draws it as a full-height border. Group heads speak one case on desktop, the sidebar
+   view included: Home's small caps (`one-group-head-case`); phones keep sentence case. The Overseer row has one
+   subtitle while nothing happens (`OVERSEER_INVITE`), on every surface. 2026-11-29 polish audit (P2-11, P3-19, P3-20).
+   Guarded by `tests/home-rows-say-once.test.ts`.
+170. **An answer in flight reads as a state** (`an-answer-in-flight-reads-as-a-state`). Activity's answer row says
+   "Answered: <answer> · took 18m" only once the answer reached the agent; before that it is "<state> · <answer>"
+   ("Sending · Something else · \"use a cron\""): the state as a word, no "…:" and no "took", since nothing finished.
+   2026-11-29: an answer still sending read 'Sending…: Something else · "…" · took 18m'. Guarded by
+   `tests/home-rows-say-once.test.ts`.
 
 ## Bugs
 

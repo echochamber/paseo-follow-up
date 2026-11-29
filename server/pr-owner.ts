@@ -22,7 +22,7 @@ export function browserRepositories(state: State): string[] {
 export type BrowserAgent = { status: string; pendingPermissions?: unknown[]; requiresAttention?: boolean; attentionReason?: string | null; backgroundWork?: { count?: unknown } | null };
 /**
  * The color of a row's state, so the browser never parses Follow-up's English. It comes from the same tone Home paints
- * the row's first badge (or headline) with: attention (amber), danger (red), success (green), accent (blue: running,
+ * the row's word (or its first badge) with: attention (amber), danger (red), success (green), accent (blue: running,
  * sending, finished), muted.
  */
 export const BROWSER_TONES = ["attention", "danger", "success", "accent", "muted"] as const;
@@ -50,13 +50,14 @@ function fixDetail(w: Workspace, fallback: string): string {
 }
 
 /**
- * Follow-up's one line for a workspace ("Needs you · Merge ready"), from the same model Home uses, plus the
+ * Follow-up's one line for a workspace ("Needs you · Merge"), from the same model Home uses, plus the
  * main agent's live Paseo attention, which Home reads from the inbox and the server does not have otherwise.
  */
 export function browserWorkspaceState(w: Workspace, agent: BrowserAgent | null, now = Date.now()): BrowserWorkspaceView {
   const row = buildHome({ rows: [], tracked: [w], paseo: [], now }).byKey.get(`ws:${w.id}`);
   const group = row?.group ?? "quiet";
-  if (group === "needs") return { group, state: `${GROUP_TITLE.needs} · ${row!.badges[0]?.text ?? row!.word ?? "Action"}`, tone: TONE[row!.badges[0]?.tone ?? row!.tone] };
+  // The row's word says why it needs the developer; its chips only add facts the word doesn't (invariant 168).
+  if (group === "needs") return { group, state: `${GROUP_TITLE.needs} · ${row!.word ?? row!.badges[0]?.text ?? "Action"}`, tone: TONE[row!.word ? row!.tone : row!.badges[0]?.tone ?? row!.tone] };
   if (!agent) {
     // The main agent is closed. Done work has nothing left to do; anything else needs the developer to pick an agent.
     return row?.readyToArchive ? { group, state: "Done · ready to archive", tone: "success" } : { group: "needs", state: `${GROUP_TITLE.needs} · Agent closed`, tone: "attention" };

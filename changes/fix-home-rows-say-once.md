@@ -1,0 +1,3 @@
+- Home rows say it once: a chip never repeats the row's word ("Asks you" beside Question, "Merge ready" beside Merge, "Approved" beside Merged), and in a narrow Home the row's line keeps its words before the chips do.
+- The amber mark on blocking rows is one per row, so two asks side by side no longer read as one bracket; the sidebar view's group heads match Home's, and the Overseer row has one subtitle everywhere.
+- Activity shows an answer still on its way as "Sending · <answer>", without a "took" time.

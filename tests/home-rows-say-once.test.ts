@@ -1,0 +1,95 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { badges, blocksOn, lineBasis, LINE_KEEPS, wordSays, type Workstream } from "../shared/home";
+import type { Headline, HeadlineKey } from "../shared/headline";
+import { HEADLINE_KEYS } from "../shared/headline";
+import { activity } from "../shared/activity";
+import { OVERSEER_INVITE, overseerRowState } from "../shared/overseer";
+import { pr, snapshot, workspace } from "./fixtures";
+
+/**
+ * Home rows say it once (polish audit P2-2, P2-11, P3-19, P3-20, 2026-11-29). Each test names the rule it pins.
+ */
+const src = (f: string) => readFile(join(import.meta.dirname, "..", f), "utf8");
+const block = (s: string, start: string) => { const i = s.indexOf(start); assert.ok(i >= 0, `${start} not found`); return s.slice(i, s.indexOf("\n}", i)); };
+const head = (key: HeadlineKey) => ({ key, label: key, line: "" }) as unknown as Headline;
+const texts = (key: HeadlineKey | null, w = workspace(), items: Parameters<typeof badges>[0]["items"] = []) => badges({ headline: key ? head(key) : null, workspace: w, items }).map(b => b.text);
+
+test("a-row-chip-says-what-the-word-does-not: no badge repeats the row's word", () => {
+  // The audit's rows: Question beside "Asks you", Permission beside "Needs approval".
+  for (const key of ["question", "decision", "permission", "error", "paused"] as const) assert.deepEqual(texts(key), [], key);
+  const mergeItem = { kind: "merge" } as unknown as Parameters<typeof badges>[0]["items"][number];
+  const reviewersItem = { kind: "reviewers" } as unknown as Parameters<typeof badges>[0]["items"][number];
+  assert.deepEqual(texts("merge", workspace(), [mergeItem]), [], "a Merge row needs no Merge ready");
+  assert.deepEqual(texts("reviewers", workspace(), [reviewersItem]), [], "an Add reviewers row needs no No reviewers");
+  // A fact the word doesn't say stays: a Permission row whose PR is ready to merge.
+  assert.deepEqual(texts("permission", workspace(), [mergeItem]), ["Merge ready"]);
+  // "Merged … [Approved]" contradicted itself: a row whose word speaks for its PRs drops the review state.
+  const approved = workspace({ prs: [pr({ snapshot: snapshot({ state: "OPEN", reviewDecision: "APPROVED" }) })] });
+  for (const key of ["pr_merged", "pr_closed", "merge"] as const) assert.ok(!texts(key, approved).includes("Approved"), key);
+  assert.deepEqual(texts("question", approved), ["Approved"], "beside an ask, Approved is news");
+  assert.deepEqual(texts(null, approved), ["Approved"], "a Waiting row keeps it");
+  // Every key: nothing the table says the word covers ever reaches the rail.
+  for (const key of HEADLINE_KEYS) for (const b of texts(key, approved, [mergeItem, reviewersItem])) assert.ok(!wordSays(key, b), `${key} restates ${b}`);
+});
+
+test("the-line-wins-the-width: the line holds its own width (up to about 40 characters) before the chips", async () => {
+  assert.equal(lineBasis("Working 1h"), 65, "a short line never takes room it doesn't use");
+  assert.equal(lineBasis("x".repeat(200)), LINE_KEEPS);
+  const row = block(await src("client/home-list.tsx"), "const Row = memo(");
+  const desktop = row.slice(row.indexOf("</View> : <View style={{ flex: 1"));
+  const line = desktop.slice(desktop.indexOf("the-line-wins-the-width"), desktop.indexOf("<ChipRail"));
+  assert.match(line, /flexGrow: 1, flexShrink: 1, flexBasis: lineBasis\(lineText\(s, hit\)\), minWidth: 0/);
+  assert.doesNotMatch(line, /\{\{ flex: 1\b/, "flex: 1 is a 0 basis: the chips keep their width and the line gets the rest");
+  // row-chips-never-cover-the-time still holds: the rail yields first and the time never shrinks.
+  assert.match(block(await src("client/home-list.tsx"), "function ChipRail("), /flexShrink: 1000/);
+});
+
+test("the-blocking-bar-is-per-row: an inset bar per blocking row, one rule on every list", async () => {
+  const s = await src("client/home-list.tsx");
+  const row = block(s, "const Row = memo(");
+  assert.match(row, /const blocking = blocksOn\(s\);/);
+  assert.match(row, /\{blocking && <BlockingBar /);
+  assert.doesNotMatch(row, /borderLeftColor: blocking/, "a border runs edge to edge, so two blocking rows read as one bracket");
+  assert.doesNotMatch(block(s, "function OverseerRow("), /borderLeftColor: o\.state/);
+  const bar = block(s, "function BlockingBar(");
+  assert.match(bar, /position: "absolute", left: -2, top: inset, bottom: inset/);
+  assert.match(row, /<BlockingBar color=\{[^}]+\} inset=\{touch \? 8 : 6\} \/>/, "inset on every width, so neighbours never touch");
+  // The sidebar view draws Home's own HomeList, so the same rows wear it there.
+  assert.match(await src("client/sidebar-view.tsx"), /<HomeList model=\{model\}/);
+  const at = (group: Workstream["group"], tier: Workstream["tier"]) => blocksOn({ group, tier });
+  assert.deepEqual([at("needs", 0), at("needs", 1), at("needs", 2), at("older", 0), at("later", null)], [true, false, false, false, false]);
+});
+
+test("the Overseer row has one subtitle while nothing happens, on every surface", async () => {
+  assert.equal(overseerRowState({ enabled: true, agentId: null, error: null }, null)?.line, OVERSEER_INVITE);
+  assert.equal(overseerRowState({ enabled: true, agentId: "ov", error: null }, null)?.line, OVERSEER_INVITE);
+  const row = block(await src("client/home-list.tsx"), "function OverseerRow(");
+  assert.match(row, /const line = marks\(o\.line, o\.ranges, c\);/, "no per-surface variant of the words");
+});
+
+test("one-group-head-case: the sidebar view's group heads are Home's small caps", async () => {
+  const s = await src("client/home-list.tsx");
+  const g = block(s, "function GroupHeader(");
+  assert.match(g, /style=\{touch \? \{[^}]+\} : \{[^}]*textTransform: "uppercase" \}\}/, "every desktop list, dense or not");
+  assert.match(block(s, "function SectionHeader("), /style=\{!touch \? \{/);
+});
+
+test("an-answer-in-flight-reads-as-a-state: 'Sending · Something else · \"…\"', no took", () => {
+  const q = (delivery: string, choice = "other", words: string | null = "use a cron") => ({ id: "Q1", title: "Retry window", question: "How long?", options: [{ letter: "A", label: "An hour" }], recommend: "A", big: null, background: null, links: [], prKey: null, taskId: null, taskRevision: null,
+    askedBy: "main-agent", askedAt: "2026-01-01T10:00:00Z", mode: "work-around", answer: { choice, words, at: "2026-01-01T10:18:00Z", by: "developer", delivery: { state: delivery, to: "main-agent", messageId: "x", at: "2026-01-01T10:18:00Z", reason: null } }, closed: null });
+  const answered = (delivery: string) => activity(workspace({ questions: [q(delivery)] } as never)).find(r => r.key === "answered:Q1")!;
+  const sending = answered("sending");
+  assert.equal(sending.detail, 'Sending · Something else · "use a cron"');
+  assert.equal(sending.took, null, "nothing took 18m: it's still on its way");
+  for (const state of ["queued", "failed", "copied"]) {
+    const r = answered(state);
+    assert.doesNotMatch(r.detail!, /…|:/, state);
+    assert.equal(r.took, null, state);
+  }
+  const sent = answered("sent");
+  assert.equal(sent.detail, 'Answered: Something else · "use a cron"');
+  assert.equal(sent.took, "18m");
+});
