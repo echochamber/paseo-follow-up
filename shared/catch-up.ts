@@ -346,7 +346,7 @@ export const CONTEXT_ASKS = [
 ] as const;
 
 export const CONTEXT_ANSWER_MAX = 4000;
-export const CONTEXT_VIA = ["more", "field", "slash", "tool"] as const;
+export const CONTEXT_VIA = ["more", "field", "slash", "tool", "chat"] as const;
 export type ContextVia = typeof CONTEXT_VIA[number];
 const iso = z.string().max(40);
 export const contextRequestSchema = z.object({
@@ -376,7 +376,10 @@ export const contextRequestSchema = z.object({
   deliveredAt: iso.nullable().default(null),
   /** Who asked: "developer" or "agent:<id>" (agent parity). */
   by: z.string().max(120),
-  /** Where it was asked: Catch up's More context (`more`), Your questions' field, `/ask` in a chat, or an agent tool. */
+  /**
+   * Where it was asked: Catch up's More context (`more`), Your questions' field, `/ask` in a chat, an agent tool, or
+   * typed in the agent's own chat and recorded by that agent with note_question (`chat`).
+   */
   via: z.enum(CONTEXT_VIA).default("more"),
   /** The question this one follows up (Reply): the history reads as a thread. */
   parentId: z.string().max(80).nullable().default(null),
