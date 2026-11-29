@@ -5741,6 +5741,9 @@ async function moreContextShots({ shoot, call }) {
     page.keepFocus = true;
     await visible(page.locator("[data-catch-up-more]").getByRole("button", { name: "About More context" })).click();
     await visible(page.getByText(/^Keep going meanwhile/)).waitFor(); await page.waitForTimeout(300);
+    // The bubble sits over the ask chips under the title, never over the field it is about.
+    const bubble = await visible(page.getByText(/^Keep going meanwhile/)).boundingBox(), field = await visible(page.getByLabel("What do you want to know?")).boundingBox();
+    if (bubble && field && bubble.y + bubble.height > field.y) throw new Error("mc-hint: the bubble covers the ask field");
   });
   // Asked once, from the panel: every surface shows it pending.
   await shoot("mc-ask-panel-dark", TALL, "dark", async page => {
@@ -5861,7 +5864,13 @@ async function yourQuestionsShots({ shoot, call, seeded, home, cli }) {
         const q = visible(card(page).getByRole("button", { name: "About Your questions" }));
         await q.evaluate(el => el.scrollIntoView({ block: "center" }));
         page.keepFocus = true; await q.click();
-        await visible(page.getByText(/^The answer lands here\./)).waitFor(); await page.waitForTimeout(300);
+        await visible(page.getByText(/^The answer lands here\./)).waitFor();
+        // Scrolled again after the tap: the card's header mid-screen, the bubble above it and the ask field below in view.
+        await q.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400);
+        const box = async l => (await l.boundingBox()) ?? { y: -1, height: 0 };
+        const vh = page.viewportSize().height, bubble = await box(visible(page.getByText(/^The answer lands here\./))), field = await box(askField(page));
+        if (bubble.y < 0 || field.y + field.height > vh) throw new Error(`yq-hint-${dev}: the bubble or the ask field is off screen`);
+        if (bubble.y + bubble.height > field.y) throw new Error(`yq-hint-${dev}: the bubble covers the ask field`);
       });
     }
   }

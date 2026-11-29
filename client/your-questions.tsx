@@ -387,8 +387,9 @@ export function YourQuestionsCard({ workspaceId, mainAgentId, theme, compact, op
     // In the panel it is one of the sections, raised like the others. Amber is Needs you's alone (invariant 135): an
     // unread answer says so in its neutral chip, not with an amber border.
     fold ? raised(c) : { borderWidth: 1, borderColor: c.border }, style]}>
-    {/* An open hint draws over the card's content and past its edge (as Card's does), so the card stops clipping. */}
-    <View style={{ zIndex: hintOpen ? 30 : undefined }}>{header}{open && <HintBubble hint={help} text={ASK_HINT} theme={theme} />}</View>
+    {/* An open hint draws above the header, past the card's top edge, so it never hides the ask field it is about; the
+        card stops clipping while it is open. */}
+    <View style={{ zIndex: hintOpen ? 30 : undefined }}>{header}{open && <HintBubble hint={help} text={ASK_HINT} theme={theme} place="above" />}</View>
     {open && <>
     <AskField workspaceId={workspaceId} theme={theme} compact={compact} folded={foldAsk} />
     {q.unread.map(r => <AnswerItem key={r.id} r={r} theme={theme} compact={compact} now={now} mainAgentId={mainAgentId} openAgent={openAgent} />)}

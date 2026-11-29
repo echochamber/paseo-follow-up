@@ -49,12 +49,16 @@ export function HintIcon({ hint, text, theme, compact, label = "About this secti
   </View>;
 }
 
-/** The hint's words, drawn as a small bubble under the header (absolute, so the card's content doesn't move). */
-export function HintBubble({ hint, text, theme }: { hint: HintState; text: string; theme: Theme }) {
+/**
+ * The hint's words, drawn as a small bubble under the header (absolute, so the card's content doesn't move). `above`:
+ * over the header instead, for a section whose first content is the field the hint is about (Your questions' ask), so
+ * the bubble never hides it.
+ */
+export function HintBubble({ hint, text, theme, place = "below" }: { hint: HintState; text: string; theme: Theme; place?: "below" | "above" }) {
   const c = theme.colors;
   if (!hint.open) return null;
   return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-    style={{ position: "absolute", top: "100%", left: 8, right: 8, zIndex: 20, marginTop: -2, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6,
+    style={{ position: "absolute", ...(place === "above" ? { bottom: "100%", marginBottom: -2 } : { top: "100%", marginTop: -2 }), left: 8, right: 8, zIndex: 20, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6,
       backgroundColor: c.surface2, borderWidth: 1, borderColor: c.border, maxWidth: 360 }}>
     <Text style={{ color: c.foreground, fontSize: 12, lineHeight: 17 }}>{text}</Text>
   </View>;
