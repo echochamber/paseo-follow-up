@@ -593,6 +593,21 @@ Paseo's composer passes a provider command. The Overseer's box has no list.
   once a minute when the list opens; the worker keeps it five minutes (`COMMANDS_FRESH_MS`) before asking the agent
   again. Guarded by `tests/agent-commands.test.ts`.
 
+## Open work survives a view rebuild
+
+Paseo rebuilds Follow-up's view whenever the window crosses its compact breakpoint (768 px): a phone or tablet rotated,
+a desktop window narrowed. Every component under the view mounts again, so state held in one is lost. What the developer
+has open or typed lives in `client/kept.ts` instead: `useKept(key, initial)` is `useState` whose value lives in the
+module, so a remount under the same key reads it back (memory only; a reload starts clean). Keys name the place and the
+thing (`panel:<workspace>:sheet`, `answer:<workspace>:<question>:words`, `ask:<workspace>`), so the side panel and the tab,
+or two workspaces, never share one. Setting a value back to its initial one (a sheet closed, a draft sent) forgets it.
+
+Kept: the PR, question, spec and Later sheets (the panel, Home's pane, the pill, the brief card, PR stats, What's new),
+and the drafts in the question card, Your questions (ask and reply), Catch up's note, More context, Report an issue,
+Dispatch's field, the spec sheet's fields, and Home's search and the sidebar filter. `tests/kept-state.test.ts` fails a
+`useState` named like a sheet or a draft (`KEPT_NAMES`) unless it is listed in `EXEMPT` with why (Settings screens, the
+phone-only peek sheet, Dispatch's highlighted row). The reply box's draft has its own store (invariant 173).
+
 ## Agent peek
 
 Invariant 137 (`a-peek-is-bounded-and-never-wakes`). Resting the pointer on an agent's line for 350 ms, or focusing it,

@@ -4,6 +4,7 @@
 // questions (Home's extras, kept current by the home feed; client/more-context.tsx), so nothing polls, and every act is
 // one request (`follow.question-action`, which the agent tool `question_action` also makes).
 import { PagedRows } from "./paged-list";
+import { useKept } from "./kept";
 import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Platform, View, type StyleProp, type TextStyle } from "react-native";
 import { Pressable, Text } from "./text";
@@ -211,7 +212,7 @@ export function ReplyForm({ r, theme, compact, onSent, onCancel }: { r: ContextR
   const c = theme.colors;
   const acts = useQuestionActs();
   const img = useImageAttachments({ target: (r.askedOf ? { kind: "agent", agentId: r.askedOf } : r.workspaceId ? { kind: "workspace", workspaceId: r.workspaceId } : null) as ImageTarget | null });
-  const [words, setWords] = useState("");
+  const [words, setWords] = useKept(`reply:${r.id}`, "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const send = () => {
@@ -289,7 +290,7 @@ function AskField({ workspaceId, theme, compact, folded = false }: { workspaceId
   const [open, setOpen] = useState(!folded);
   const acts = useQuestionActs();
   const img = useImageAttachments({ target: { kind: "workspace", workspaceId } });
-  const [words, setWords] = useState("");
+  const [words, setWords] = useKept(`ask:${workspaceId}`, "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const send = () => {
@@ -346,7 +347,7 @@ export function QuestionHistory({ workspaceId, theme, compact }: { workspaceId: 
   const c = theme.colors; const t = text(c, compact);
   const now = useNow(30_000);
   const { all } = useWorkspaceQuestions(workspaceId);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useKept(`your-questions:${workspaceId}:search`, "");
   const [filter, setFilter] = useState<HistoryFilter>("all");
   const counts = useMemo(() => Object.fromEntries(HISTORY_FILTERS.map(f => [f, questionHistory(all, { filter: f }).length])) as Record<HistoryFilter, number>, [all]);
   const shown = questionHistory(all, { filter, query });
