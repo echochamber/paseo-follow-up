@@ -12,6 +12,7 @@ import { PermissionBlock, useAgentLive } from "./home";
 import { agentTurnRpc } from "../shared/contracts";
 import { isLoaded, type LoadSignals } from "../shared/agent-load";
 import { errorText } from "../shared/errors";
+import { answerLine } from "../shared/overseer";
 import { since } from "../shared/now";
 import { fitTurn, foldTurn, runLabel, runSteps, turnSource, type Turn, type TurnItem, type TurnRow, type TurnSource, type TurnStep } from "../shared/turn";
 import { CLAMP, overflows } from "../shared/turn-clamp";
@@ -65,7 +66,7 @@ export function resetTurnCache(): void { turnCache.clear(); }
  * passing through "nothing", so the rows never flash a spinner or jump in height. A failed refresh keeps the rows and
  * sets `error`.
  */
-export function useTurn(agentId: string | null | undefined, enabled = true, turns?: number): TurnState {
+export function useTurn(agentId: string | null | undefined, enabled = true, turns?: number, epoch: string | number = 0): TurnState {
   const paseo = usePaseo();
   const readSaved = useRpc(agentTurnRpc);
   // `turns` (the Chat section): that many turns back, every message in full (shared/turn.ts `full`); else the peek's turn.
@@ -120,7 +121,7 @@ export function useTurn(agentId: string | null | undefined, enabled = true, turn
       } else poll = setInterval(soon, POLL_MS);
     });
     return () => { live = false; off?.(); if (timer) clearTimeout(timer); if (poll) clearInterval(poll); };
-  }, [paseo, readSaved, agentId, enabled, turns, full]);
+  }, [paseo, readSaved, agentId, enabled, turns, full, epoch]);
   return state;
 }
 
@@ -174,7 +175,7 @@ function RowView({ r, c, compact, full = false }: { r: TurnRow; c: Colors; compa
   const bubble = { color: c.foreground, fontSize: 13, lineHeight: 18 };
   switch (r.kind) {
     case "you": return <View style={{ alignSelf: "flex-end", maxWidth: "88%", backgroundColor: c.surface2, borderRadius: 14, borderTopRightRadius: 4, paddingHorizontal: 10, paddingVertical: 6 }}>
-      {full ? <Clamped text={r.text} lines={CLAMP.message} c={c} style={bubble} /> : <Text numberOfLines={2} style={bubble}>{r.text}</Text>}
+      {full ? <Clamped text={answerLine(r.text) ?? r.text} lines={CLAMP.message} c={c} style={bubble} /> : <Text numberOfLines={2} style={bubble}>{answerLine(r.text) ?? r.text}</Text>}
     </View>;
     case "message": return <View style={{ alignSelf: "flex-end", maxWidth: "88%", gap: 2, alignItems: "flex-end" }}>
       <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{`From ${r.from}`}</Text>

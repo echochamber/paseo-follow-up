@@ -12,7 +12,7 @@ test("categories: seven, General first, in order; every setting the old page had
   assert.deepEqual(SETTINGS_CATEGORIES.map(c => c.id), ["general", "following", "reviewers", "agents", "new", "display", "brief"]);
   const source = (await Promise.all(["client/settings.tsx", "client/display.tsx", "client/reviewers.tsx", "client/agents.tsx", "client/job-rows.tsx"].map(f => readFile(f, "utf8")))).join("\n");
   for (const label of ["Follow every workspace", "Auto-send for new workspaces", "Pause auto-send after", "Repairs at once", "Follow this workspace", "While a question is open", "Sidebar item", "Workspace header button", "Composer pill",
-    "Needs-you inbox", "Flag merged and closed PRs", "Ask agents to state what they need", "Default for all repos", "Add reviewer", "Trust bypass agents"]) assert.ok(source.includes(label), label);
+    "Needs-you inbox", "Flag merged and closed PRs", "Ask agents to state what they need", "DEFAULT_LIST", "Add reviewer", "Trust bypass agents"]) assert.ok(source.includes(label), label);
   assert.ok(/<PermissionsSection theme=\{theme\} \/>[\s\S]*<ProjectsFold/.test(source), "Permissions sits in Following, after Defaults");
   assert.ok(/<WorkspacesFold[\s\S]*<AdvancedSection[\s\S]*\n  <\/>;/.test(source), "Q177: Advanced is Following's last section, no tab of its own");
   assert.ok(!/title="Permissions"[\s\S]{0,400}title="Needs-you inbox"|DisplaySections[\s\S]*<PermissionsSection/.test(source.slice(source.indexOf("export function DisplaySections"))), "and not under Inbox & display");
@@ -79,4 +79,13 @@ test("desktop Agents tab: no status line above the card; the Helper agents heade
   const s = await readFile("client/settings.tsx", "utf8");
   assert.match(s, /line && category !== "general" && category !== "agents"/);
   assert.match(s, /<CategoryList summaries=\{summaries\}/);
+});
+
+test("P3-21: Settings copy reads as settings: whole words, notes as notes, switches lined up", async () => {
+  const { DEFAULT_LIST } = await import("../shared/reviewers");
+  assert.equal(DEFAULT_LIST, "Default for every repository", "no \"repos\" above a fold called Repositories");
+  const agents = await readFile("client/agents.tsx", "utf8");
+  assert.match(agents, /wait\.host && <Text style=\{\[t\.meta,/, "Paseo's background-jobs note is muted meta text, not a setting's label");
+  const brief = await readFile("client/morning-brief-settings.tsx", "utf8");
+  assert.match(brief, /: <View style=\{\{ width: compact \? 44 : 28 \}\} \/>\}/, "a row without a chevron keeps its slot, so the switches line up");
 });

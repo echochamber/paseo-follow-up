@@ -220,7 +220,9 @@ function SourceRow({ row, first, busy, checking, previewing, sweepAt, detail, on
       {ask && row.on && row.asked && !row.asked.preview && !row.asked.error && <Text style={t.meta}>{row.asked.items.length ? `Found ${row.asked.items.length} for you at ${clock(row.asked.at)}` : `Nothing for you at ${clock(row.asked.at)}`}</Text>}
       {open && detail && <View style={{ paddingTop: 8 }}>{detail.body}</View>}
     </View>
-    {detail && <IconButton theme={theme} compact={compact} icon={open ? "ChevronUp" : "ChevronDown"} label={`${open ? "Hide" : "Show"} ${label}'s setting`} onPress={() => setOpen(o => !o)} />}
+    {/* A row with nothing to open keeps the chevron's slot, so every row's switch lines up (P3-21: Review requests). */}
+    {detail ? <IconButton theme={theme} compact={compact} icon={open ? "ChevronUp" : "ChevronDown"} label={`${open ? "Hide" : "Show"} ${label}'s setting`} onPress={() => setOpen(o => !o)} />
+      : <View style={{ width: compact ? 44 : 28 }} />}
     {ask && !row.on
       ? <Text style={[t.meta, { minHeight: compact ? 44 : 28, lineHeight: compact ? 44 : 28 }]}>Off</Text>
       : row.canToggle
