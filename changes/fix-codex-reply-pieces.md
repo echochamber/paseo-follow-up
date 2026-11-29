@@ -1,0 +1,2 @@
+- With a Codex agent, an answer Follow-up keeps from its chat is the whole final reply, without a stray line at the top.
+- A question you ask in an agent's chat shows on Your questions without a leading "Also," or similar.
