@@ -8,6 +8,7 @@ import { PressScale, Spinner } from "./motion";
 import { raised, tint, withAlpha, type Colors, type Theme } from "./theme";
 import { FoldButton, PANEL_FOLDS, useFold, type PanelFold } from "./fold";
 import { HintBubble, HintIcon, useHint } from "./hint";
+import { messageEnter, readSendShortcut } from "../shared/send-shortcut";
 
 export type { Theme } from "./theme";
 
@@ -65,23 +66,27 @@ export const bottomGap = (compact: boolean) => !compact || Platform.OS === "web"
 // answer field is multiline, so Enter only added a newline. Every dialog or card with a primary action wraps its body in
 // SubmitScope and marks that Button with `shortcut` (tests/keyboard-send.test.ts fails otherwise).
 
-type DomKey = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean; isComposing?: boolean; target: unknown; preventDefault(): void; stopPropagation(): void };
+type DomKey = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean; isComposing?: boolean; keyCode?: number; defaultPrevented?: boolean; target: unknown; preventDefault(): void; stopPropagation(): void };
 type DomNode = { addEventListener(t: "keydown", f: (e: DomKey) => void): void; removeEventListener(t: "keydown", f: (e: DomKey) => void): void };
 const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test((navigator as { platform?: string }).platform ?? navigator.userAgent ?? "");
+/** The page's localStorage, or null where there is none or it throws (a sandboxed frame). */
+const webStorage = () => { try { return (globalThis as { localStorage?: { getItem(k: string): string | null } }).localStorage ?? null; } catch { return null; } };
 /** "⌘↵" on a Mac, "Ctrl ↵" elsewhere: the hint a primary Button shows on desktop web. */
 export const submitHint = () => isMac() ? "⌘↵" : "Ctrl ↵";
 
 /**
  * What a keydown inside a SubmitScope does. Cmd+Enter (Ctrl+Enter off a Mac) submits from anywhere, including the
- * note field. Plain Enter submits only when focus is on nothing that uses Enter itself: not a multiline field, a
- * button, a link, a radio or a switch. Repeats, IME composition and Shift/Alt never submit.
+ * note field. Plain Enter submits only when focus is on nothing that uses Enter itself: not a button, a link, a radio
+ * or a switch, and not a multiline field unless that field is a message box whose Enter sends (`send` "enter": Paseo's
+ * composer rule, shared/send-shortcut.ts). Repeats, IME composition (keyCode 229 too) and Shift/Alt never submit.
  */
-export function submitKey(e: Pick<DomKey, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "repeat" | "isComposing">, target: { tag?: string; role?: string | null; multiline?: boolean }, mac: boolean): boolean {
-  if (e.key !== "Enter" || e.repeat || e.isComposing || e.altKey || e.shiftKey) return false;
+export function submitKey(e: Pick<DomKey, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "repeat" | "isComposing" | "keyCode">, target: { tag?: string; role?: string | null; multiline?: boolean; send?: "enter" | "mod-enter" }, mac: boolean): boolean {
+  if (e.key !== "Enter" || e.repeat || e.isComposing || e.keyCode === 229 || e.altKey || e.shiftKey) return false;
   if (mac ? e.metaKey : e.ctrlKey) return true;
   if (e.metaKey || e.ctrlKey) return false;
   const tag = (target.tag ?? "").toUpperCase();
-  if (tag === "TEXTAREA" || target.multiline || tag === "BUTTON" || tag === "A" || tag === "SELECT") return false;
+  if (tag === "TEXTAREA" || target.multiline) return target.send === "enter";
+  if (tag === "BUTTON" || tag === "A" || tag === "SELECT") return false;
   return !["button", "link", "radio", "checkbox", "switch", "tab", "menuitem", "option"].includes(target.role ?? "");
 }
 
@@ -90,16 +95,25 @@ export function submitKey(e: Pick<DomKey, "key" | "metaKey" | "ctrlKey" | "altKe
  * `enabled` is false (Send disabled, e.g. Something else with no words), and stops the key so the host's own
  * Cmd+Enter (the composer) doesn't also act on it. Web only; native keyboards submit through the button.
  */
-export function SubmitScope({ enabled, onSubmit, children, style, accessibilityRole, accessibilityLabel }: { enabled: boolean; onSubmit: () => void; children: ReactNode; style?: StyleProp<ViewStyle>; accessibilityRole?: "summary"; accessibilityLabel?: string }) {
+export function SubmitScope({ enabled, onSubmit, children, style, accessibilityRole, accessibilityLabel, message = false, compact = false }: { enabled: boolean; onSubmit: () => void; children: ReactNode; style?: StyleProp<ViewStyle>; accessibilityRole?: "summary"; accessibilityLabel?: string;
+  /** A box that sends a message to an agent: Enter in its field behaves like Paseo's composer (`messageEnter`). */ message?: boolean;
+  /** The host's compact layout (phones, narrow windows), where Enter in a message box stays a new line. */ compact?: boolean }) {
   const ref = useRef<View>(null);
-  const latest = useRef({ enabled, onSubmit }); latest.current = { enabled, onSubmit };
+  const latest = useRef({ enabled, onSubmit, message, compact }); latest.current = { enabled, onSubmit, message, compact };
   const busy = useRef(false);
   useEffect(() => {
     const node = ref.current as unknown as DomNode | null;
     if (Platform.OS !== "web" || !node?.addEventListener) return;
     const onKey = (e: DomKey) => {
+      // A control inside that already took the key (a suggestion list's Enter) keeps it.
+      if (e.defaultPrevented) return;
       const t = e.target as { tagName?: string; getAttribute?: (n: string) => string | null } | null;
-      if (!submitKey(e, { tag: t?.tagName, role: t?.getAttribute?.("role") ?? null }, isMac())) return;
+      // Paseo's "Send with" setting is read on each press, so a change there applies at once, with no reload.
+      const send = latest.current.message ? messageEnter(true, latest.current.compact, readSendShortcut(webStorage())) : undefined;
+      const target = { tag: t?.tagName, role: t?.getAttribute?.("role") ?? null, send };
+      if (!submitKey(e, target, isMac())) return;
+      // Plain Enter in a message field with nothing to send stays the field's own (a new line), as in Paseo's composer.
+      if (send === "enter" && !e.metaKey && !e.ctrlKey && !latest.current.enabled && (target.tag ?? "").toUpperCase() === "TEXTAREA") return;
       e.preventDefault(); e.stopPropagation();
       if (!latest.current.enabled || busy.current) return;
       busy.current = true; setTimeout(() => { busy.current = false; }, 600);

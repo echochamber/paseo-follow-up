@@ -372,7 +372,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   // In the pill popover the question scrolls and the answer field and actions stay put, so Send is never cut off.
   if (pinned) {
     const showInput = open && !!draft.field;
-    return <SubmitScope enabled={submittable} onSubmit={() => doneOnly ? done() : open ? quick("send") : run.mutate("send")} style={{ gap: 10 }}>
+    return <SubmitScope message compact={compact} enabled={submittable} onSubmit={() => doneOnly ? done() : open ? quick("send") : run.mutate("send")} style={{ gap: 10 }}>
       <View>
         <ScrollView style={{ maxHeight: bodyMaxHeight! - (showInput ? 62 : 0), flexGrow: 0 }} contentContainerStyle={{ paddingRight: 2 }} scrollEventThrottle={32}
           onLayout={e => { const view = e.nativeEvent.layout.height; setScroll(s => ({ ...s, view })); }}
@@ -390,7 +390,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
       </View>
     </SubmitScope>;
   }
-  return <SubmitScope enabled={submittable} onSubmit={() => doneOnly ? done() : open ? quick("send") : run.mutate("send")} style={{ gap: dense ? 10 : 14 }}>
+  return <SubmitScope message compact={compact} enabled={submittable} onSubmit={() => doneOnly ? done() : open ? quick("send") : run.mutate("send")} style={{ gap: dense ? 10 : 14 }}>
     {body}
     {/* The field with its Send: kept on screen together while typing (a-focused-field-and-its-send-stay-in-view). */}
     <View {...PRIMARY_FORM} style={{ gap: dense ? 10 : 14 }}>
