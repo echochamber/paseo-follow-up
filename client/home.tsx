@@ -734,7 +734,8 @@ function OverseerPane({ theme, compact, o, focus = 0, pending = null, agentId, m
   useMarkTimelineOnScreen(agentId);
   // The workspace view's Recent steps read (invariant 1): live while the Overseer is loaded, its saved transcript
   // otherwise, never loading it. A new inbox seq or status reads again.
-  const turn = useTurn(agentId, true, `${row?.seq ?? 0}:${agent.status ?? ""}`);
+  const [retry, setRetry] = useState(0);
+  const turn = useTurn(agentId, true, `${row?.seq ?? 0}:${agent.status ?? ""}:${retry}`);
   const echo = pending && !(turn.turn && echoed(turn.turn, pending)) ? pending : null;
   const shown = turn.turn && echo ? { rows: [...turn.turn.rows, { kind: "you" as const, text: echo }], empty: false } : turn.turn ?? (echo ? { rows: [{ kind: "you" as const, text: echo }], empty: false } : null);
   const saved = turnSource(turn);
@@ -797,11 +798,14 @@ function OverseerPane({ theme, compact, o, focus = 0, pending = null, agentId, m
     </View>}>
       {o.state === "error" && <Text accessibilityRole="alert" style={[t.body, { color: c.statusDanger }]}>{o.line}</Text>}
       {!!saved && !turn.error && <Text style={t.meta}>{saved}</Text>}
-      {turn.error ? <Text style={t.meta}>{`Couldn't read the conversation: ${turn.error}`}</Text>
+      {turn.error ? <View style={{ gap: 8, alignItems: "flex-start" }}>
+        <Text style={t.meta} accessibilityLabel={`Couldn't read the conversation: ${turn.error}`}>Couldn't read the conversation.</Text>
+        <Button theme={theme} compact={compact} icon="RefreshCw" title="Try again" onPress={() => setRetry(n => n + 1)} />
+      </View>
         : !shown ? <Spinner color={c.foregroundMuted} size={12} label="Reading the conversation" />
         : shown.empty ? <Text style={t.meta}>Nothing yet. Ask it what needs you, or give it a task for one of your agents.</Text>
         // An ask just sent from the omnibox shows as the last "You" row until the conversation has it.
-        : <TurnView turn={shown} theme={theme} />}
+        : <TurnView turn={shown} theme={theme} compact={compact} full />}
       {(o.state === "running" || echo) && !turn.running && <Spinner color={c.foregroundMuted} size={12} label="The Overseer is working" />}
       {/* Its open ask, after the conversation that led to it. Only something Tom can act on; never "No ask stated". */}
       {b && agentId && (b.kind === "decision" && b.decisions.some(d => d.options.length) || b.kind === "action") ? <BriefCard {...({ embedded: true, item: { data: b }, theme, layout: { compact }, agentId, deps: deps.briefDeps } as unknown as Parameters<typeof BriefCard>[0])} /> : null}

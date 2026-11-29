@@ -70,7 +70,7 @@ test("no pane offers Load recent steps: the Overseer's reads Recent steps' way, 
   const home = await src("client/home.tsx");
   const pane = home.slice(home.indexOf("function OverseerPane("), home.indexOf("const short = "));
   assert.match(pane, /= useTurn\(agentId, true, /, "the Overseer pane reads through useTurn (live when loaded, else its saved transcript)");
-  assert.match(pane, /<TurnView turn=\{shown\}/, "and draws Recent steps' rows");
+  assert.match(pane, /<TurnView turn=\{shown\} theme=\{theme\} compact=\{compact\} full \/>/, "and draws Recent steps' rows");
   assert.doesNotMatch(pane, /timeline\.(refetch|fetch)/, "never reads the daemon's timeline itself");
 });
 

@@ -3,6 +3,7 @@ import { Platform, View } from "react-native";
 import { usePaseo, useRpc } from "@getpaseo/plugin/client";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
+import { RichText } from "./rich-text";
 import { Button, focusRing, type Theme } from "./kit";
 import { Spinner } from "./motion";
 import { isLight, raised, runningColor, withAlpha, type Colors } from "./theme";
@@ -100,28 +101,36 @@ export function useTurn(agentId: string | null | undefined, enabled = true, epoc
 
 const size = { verb: 13, mono: 12, icon: 14, slot: 18, row: 24 };
 
-/** The turn's rows, newest last, at most `maxRows` (older rows fold into one closed run). Header and footer are the caller's. */
-export function TurnView({ turn, theme, maxRows, compact = false }: { turn: Turn; theme: Theme; maxRows?: number; compact?: boolean }) {
+/**
+ * The turn's rows, newest last, at most `maxRows` (older rows fold into one closed run). Header and footer are the caller's.
+ * `full`: messages and replies uncapped and selectable (the Overseer pane, where the answer is the point); the peek and
+ * Recent steps keep their line caps.
+ */
+export function TurnView({ turn, theme, maxRows, compact = false, full = false }: { turn: Turn; theme: Theme; maxRows?: number; compact?: boolean; full?: boolean }) {
   const c = theme.colors;
   const shown = maxRows ? fitTurn(turn, maxRows) : turn;
   if (shown.empty) return <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17 }}>Nothing here yet. Its first steps show up as they happen.</Text>;
   return <View style={{ gap: 6 }}>
-    {shown.rows.map((r, i) => <RowView key={r.kind === "run" ? r.key : `${r.kind}-${i}`} r={r} c={c} compact={compact} />)}
+    {shown.rows.map((r, i) => <RowView key={r.kind === "run" ? r.key : `${r.kind}-${i}`} r={r} c={c} compact={compact} full={full} />)}
   </View>;
 }
 
-function RowView({ r, c, compact }: { r: TurnRow; c: Colors; compact: boolean }) {
+function RowView({ r, c, compact, full }: { r: TurnRow; c: Colors; compact: boolean; full: boolean }) {
+  const lines = (n: number) => full ? undefined : n;
+  const body = full && compact ? { fontSize: 14, lineHeight: 20 } : null;
   switch (r.kind) {
     case "you": return <View style={{ alignSelf: "flex-end", maxWidth: "88%", backgroundColor: c.surface2, borderRadius: 14, borderTopRightRadius: 4, paddingHorizontal: 10, paddingVertical: 6 }}>
-      <Text numberOfLines={2} style={{ color: c.foreground, fontSize: 13, lineHeight: 18 }}>{answerLine(r.text) ?? r.text}</Text>
+      <Text numberOfLines={lines(2)} style={[{ color: c.foreground, fontSize: 13, lineHeight: 18 }, body]}>{answerLine(r.text) ?? r.text}</Text>
     </View>;
     case "message": return <View style={{ alignSelf: "flex-end", maxWidth: "88%", gap: 2, alignItems: "flex-end" }}>
       <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{`From ${r.from}`}</Text>
       <View style={{ backgroundColor: c.surface2, borderRadius: 14, borderTopRightRadius: 4, paddingHorizontal: 10, paddingVertical: 6 }}>
-        <Text numberOfLines={2} style={{ color: c.foreground, fontSize: 13, lineHeight: 18 }}>{r.text}</Text>
+        <Text numberOfLines={lines(2)} style={[{ color: c.foreground, fontSize: 13, lineHeight: 18 }, body]}>{r.text}</Text>
       </View>
     </View>;
-    case "reply": return <Text numberOfLines={8} style={{ color: c.foreground, fontSize: 13, lineHeight: 19 }}>{r.text}</Text>;
+    case "reply": return full
+      ? <RichText selectable style={[{ color: c.foreground, fontSize: 13, lineHeight: 19 }, body]}>{r.text.replace(/\*\*/g, "")}</RichText>
+      : <Text numberOfLines={8} style={{ color: c.foreground, fontSize: 13, lineHeight: 19 }}>{r.text}</Text>;
     case "run": return <RunView r={r} c={c} compact={compact} />;
     case "tasks": return <View style={{ gap: 2 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: size.row }}>
