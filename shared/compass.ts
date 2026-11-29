@@ -333,11 +333,11 @@ export function defaultLabel(who: Who, places: readonly Place[]): string {
 /**
  * Compass extraction reads other people's words, so it runs only where Follow-up can take every tool away
  * (shared/provider-support.ts providerCaps guard; a-job-that-reads-outside-content-can-only-read). On any other provider
- * Compass doesn't read, and says why.
+ * Compass doesn't read, and says why in plain words (P2-13: "can't take its tools away" was engine talk).
  */
 export { guardedProvider };
 export const unguardedWhy = (providerLabel: string) =>
-  `Compass doesn't read on ${providerLabel}: Follow-up can't take its tools away. Pick ${GUARDED_PHRASE} for Summaries in Settings → Agents.`;
+  `Compass is paused on ${providerLabel}. It reads other people's messages, so it runs only where Follow-up can keep the agent read-only. Pick ${GUARDED_PHRASE} for Summaries in Settings → Agents.`;
 
 // ---------- notes ----------
 

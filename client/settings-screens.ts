@@ -1,4 +1,4 @@
-import { createElement, type ComponentType } from "react";
+import { createElement, useEffect, type ComponentType } from "react";
 import type { PluginClientContext, PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { FOLLOW_UP_ICON } from "./follow-up-icon";
 import { SETTINGS_CATEGORIES, deviceStorage, isCategory, readCategory, writeCategory, type KeyValue, type SettingsCategory } from "../shared/settings-nav";
@@ -26,11 +26,37 @@ export const hasNativeSettingsTabs = (client: object) => {
 
 export type SettingsScreenComponent = ComponentType<PluginSurfaceProps & { category?: SettingsCategory }>;
 
+type TabNode = { scrollIntoView?: (o: { block: string; inline: string }) => void };
+type TabDoc = { querySelector(q: string): TabNode | null };
+/** Paseo's tab for a plugin settings screen (the app's `plugin-settings-tab-<id>` testID, a data-testid on web). */
+export const tabSelector = (screen: string) => `[data-testid="plugin-settings-tabs"] [data-testid="plugin-settings-tab-${screen}"]`;
+/**
+ * P2-12: on a phone Paseo's tab strip is a horizontal scroll seven tabs wide, and it opens scrolled to the start, so
+ * the selected tab sat clipped at the edge ("Ag…"). The strip is the host's; the plugin can only bring its own selected
+ * tab into view once its screen mounts. A no-op where the strip isn't there (Paseo 0.15, native, a renamed testID).
+ */
+export function revealTab(doc: TabDoc | undefined, screen: string): boolean {
+  const node = doc?.querySelector(tabSelector(screen));
+  if (typeof node?.scrollIntoView !== "function") return false;
+  node.scrollIntoView({ block: "nearest", inline: "center" });
+  return true;
+}
+
+/** Draws the category's screen, and on web brings its tab in Paseo's strip into view (revealTab). */
+function TabReveal({ screen: Screen, tab, ...props }: PluginSurfaceProps & { category: SettingsCategory; screen: SettingsScreenComponent; tab: string }) {
+  useEffect(() => {
+    // Web only: native has no document, so revealTab does nothing there. After the host's strip has laid out its tabs.
+    const t = setTimeout(() => revealTab((globalThis as { document?: TabDoc }).document, tab), 0);
+    return () => clearTimeout(t);
+  }, [tab]);
+  return createElement(Screen, props);
+}
+
 export function createSettings(client: Pick<PluginClientContext, "addSettingsScreen" | "openSettings">, Screen: SettingsScreenComponent, store: KeyValue = deviceStorage) {
   const native = hasNativeSettingsTabs(client);
   const removers = native
     ? SETTINGS_CATEGORIES.map(cat => client.addSettingsScreen({ id: screenId(cat.id), title: cat.title, icon: cat.icon,
-      Component: (props: PluginSurfaceProps) => createElement(Screen, { ...props, category: cat.id }) }))
+      Component: (props: PluginSurfaceProps) => createElement(TabReveal, { ...props, category: cat.id, screen: Screen, tab: screenId(cat.id) }) }))
     : [client.addSettingsScreen({ id: SETTINGS_SCREEN, title: "Follow-up", icon: FOLLOW_UP_ICON, Component: (props: PluginSurfaceProps) => createElement(Screen, props) })];
   /** `category` may be anything a caller passes (a press event too): only a known category counts. */
   const open = (category?: unknown) => {
