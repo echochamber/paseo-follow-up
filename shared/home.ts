@@ -161,8 +161,10 @@ export function prChipSpoken(pr: PrChip): string {
 }
 /** How bad an open PR's checks are, worst first: failing, open threads, unknown, running, draft, clear. */
 function chipRank(s: Pr["snapshot"]): number {
+  // A failed check read before a partial read is still a failure: the chip counts it as the live line does.
+  if (s?.failedChecks?.length) return 0;
   if (!s?.complete) return 2;
-  return s.failedChecks?.length ? 0 : s.threads?.length ? 1 : s.checksPending ? 3 : s.draft ? 4 : 5;
+  return s.threads?.length ? 1 : s.checksPending ? 3 : s.draft ? 4 : 5;
 }
 /**
  * The PR chip (`a-pr-summary-says-the-worst`): the workspace's PRs in one chip, so it says the worst of its open PRs,
