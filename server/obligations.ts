@@ -6,7 +6,7 @@ import { communicationKey, communicationSchema, replyRecorded, type Communicatio
 import { storedTrigger, type TaskTrigger, type TaskTriggerInput } from "../shared/task-trigger";
 import { currentQuestion } from "../shared/questions";
 import { RECHECK_DAYS } from "../shared/task-due";
-import { sameTask, similarLines, similarOpen } from "../shared/task-dup";
+import { resolveTask, sameTask, similarLines, similarOpen } from "../shared/task-dup";
 
 type Update = {
   id?: string; title: string; status: Obligation["status"]; afterPrs?: string[]; evidence?: string;
@@ -47,8 +47,7 @@ function newTaskCheck(w: Workspace, input: Update): Obligation | undefined {
 
 export function updateObligation(w: Workspace, input: Update): Obligation {
   const { id, title, status, dependencyStage, enable_follow_up, communication } = input;
-  const existing = id ? w.obligations.find(o => o.id === id) : (communication ? w.obligations.find(o => o.communication && !finishedTask(o) && communicationKey(o.communication) === communicationKey(communicationSchema.parse(communication))) : undefined) ?? newTaskCheck(w, input);
-  if (id && !existing) throw new Error("Obligation does not exist. Omit id to add one.");
+  const existing = id ? resolveTask(w, id) : (communication ? w.obligations.find(o => o.communication && !finishedTask(o) && communicationKey(o.communication) === communicationKey(communicationSchema.parse(communication))) : undefined) ?? newTaskCheck(w, input);
   const afterPrs = input.afterPrs ?? existing?.afterPrs ?? [];
   const evidence = input.evidence ?? existing?.evidence ?? "";
   // question="Q7": blocked on an open (or answered) question; its words become the ask and it covers the task, so the
