@@ -5,7 +5,7 @@ import { Pressable, Text } from "./text";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { type PluginSvgIcon } from "@getpaseo/plugin/client";
 import { PressScale, Spinner } from "./motion";
-import { raised, tint, withAlpha, type Colors, type Theme } from "./theme";
+import { disabledPrimary, raised, tint, withAlpha, type Colors, type Theme } from "./theme";
 import { FoldButton, PANEL_FOLDS, useFold, type PanelFold } from "./fold";
 import { HintBubble, HintIcon, useHint } from "./hint";
 
@@ -121,20 +121,22 @@ export function Button({ title, onPress, theme, kind = "secondary", disabled = f
   /** A key that does what this button does from elsewhere on the screen (Home's ↵ for Open full): the same quiet hint. */ keyHint?: string;
 }) {
   const c = theme.colors;
-  const fg = kind === "primary" ? c.accentForeground : kind === "danger" ? c.statusDanger : c.foreground;
+  // A disabled primary is neutral (disabledPrimary), not a faded accent; other kinds fade.
+  const off = kind === "primary" && disabled && !loading ? disabledPrimary(c) : null;
+  const fg = off ? off.text : kind === "primary" ? c.accentForeground : kind === "danger" ? c.statusDanger : c.foreground;
   const inactive = disabled || loading;
   return <PressScale nativeID={nativeID} onFocus={() => onInteract?.("focus")} onBlur={() => onInteract?.("blur")} onHoverIn={() => onInteract?.("hoverIn")} onHoverOut={() => onInteract?.("hoverOut")} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title} accessibilityHint={accessibilityHint} accessibilityState={{ disabled: inactive, busy: loading }}
     disabled={inactive} onPress={onPress} hitSlop={compact ? 0 : 4} outerStyle={grow ? { flexGrow: 1 } : { alignSelf: "flex-start" }}
     style={({ pressed, hovered }) => ({
       minHeight: compact ? 44 : 32, paddingHorizontal: compact ? 14 : 11, borderRadius: compact ? 8 : 6, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
-      opacity: disabled ? 0.45 : 1,
-      ...(kind === "primary" ? { backgroundColor: pressed ? withAlpha(c.accent, 0.85) : hovered ? withAlpha(c.accent, 0.92) : c.accent }
+      opacity: disabled && !off ? 0.45 : 1,
+      ...(off ? { backgroundColor: off.fill } : kind === "primary" ? { backgroundColor: pressed ? withAlpha(c.accent, 0.85) : hovered ? withAlpha(c.accent, 0.92) : c.accent }
         : kind === "ghost" ? { backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent" }
         : { ...raised(c), backgroundColor: pressed ? c.surface2 : hovered ? c.surface2 : c.surface1 }),
     })}>
     {loading ? <Spinner color={fg} size={12} /> : icon ? <Icon name={icon} size={compact ? 16 : 14} color={fg} /> : null}
     <Text numberOfLines={1} style={{ color: fg, fontSize: compact ? 14 : 12, lineHeight: compact ? 19 : 16, fontWeight: "600" }}>{title}</Text>
-    {(shortcut || keyHint) && !compact && Platform.OS === "web" && <Text accessibilityElementsHidden importantForAccessibility="no" style={{ color: fg, opacity: 0.6, fontSize: 11, lineHeight: 16, fontWeight: "500", marginLeft: 2 }}>{shortcut ? submitHint() : keyHint}</Text>}
+    {(shortcut || keyHint) && !inactive && !compact && Platform.OS === "web" && <Text accessibilityElementsHidden importantForAccessibility="no" style={{ color: fg, opacity: 0.6, fontSize: 11, lineHeight: 16, fontWeight: "500", marginLeft: 2 }}>{shortcut ? submitHint() : keyHint}</Text>}
   </PressScale>;
 }
 

@@ -1483,7 +1483,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("feeds")) return checkFeeds({ seeded, call, cli, home });
   if (argv.includes("--whats-new-review")) return whatsNewReview({ shoot, seeded, plugin, home, cli, call });
   const billing = WORKSPACES.find(w => w.key === "billing");
-  // Review evidence for Report a bug… (invariant 154; not README images): the panel's ⋯ with the
+  // Review evidence for Report an issue… (invariant 154; not README images): the panel's ⋯ with the
   // entry, the row menu on a phone, the sheet already about the workspace; desktop and phone, light and dark. Each shot
   // fails on any horizontal overflow (bounded's own check).
   if (argv.includes("--report-panel-review")) {
@@ -1492,7 +1492,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
       await page.getByRole("button", { name: "More actions for this workspace" }).first().waitFor();
     };
-    const entry = page => page.getByRole("menuitem", { name: "Report a bug…" }).filter({ visible: true }).first();
+    const entry = page => page.getByRole("menuitem", { name: "Report an issue…" }).filter({ visible: true }).first();
     const noOverflow = async page => {
       const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (over > 0) throw new Error(`horizontal overflow: ${over}px`);

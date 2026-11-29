@@ -76,6 +76,15 @@ export function sidebarSelected(colors: Colors): string {
   return isLight(colors) ? withAlpha(colors.foreground, 0.14) : colors.surface2;
 }
 
+/**
+ * A disabled primary button (P2-10): a neutral fill with muted text, never the accent washed out to 45 %. That read as
+ * an accent button at ~1.5:1; this keeps the label legible (4.3:1 on Paseo's light theme, 6:1 on its dark one) while the
+ * accent stays reserved for an action you can take now.
+ */
+export function disabledPrimary(colors: Colors): { fill: string; text: string } {
+  return { fill: colors.surface2, text: colors.foregroundMuted };
+}
+
 /** A tag fill in the same hue as its text: 12% on light grounds, 16% on dark ones. */
 export function tint(color: string, colors: Colors): string {
   return withAlpha(color, isLight(colors) ? 0.12 : 0.16);
