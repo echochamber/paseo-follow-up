@@ -298,7 +298,7 @@ const hooksRow = (_error: string): Check => ({ id: "hooks", label: "Agent instru
  * Codex runs a hook only after the developer reviews it in its /hooks (a-hook-codex-doesnt-run-falls-back). Until then
  * Codex agents get the turn-end reminders as a message after the turn instead of inside it: said once here, plainly.
  */
-const codexHooksRow: Check = { id: "codex-hooks", label: "Codex hooks", state: "warn", detail: "Codex runs a hook only after you review it, and it hasn't run Follow-up's. Until you do, Codex agents get Follow-up's end-of-turn reminders as a message after each turn.", fix: fix("In Codex, type /hooks and approve Follow-up's hooks (the ones that run agent-hook.mjs). Follow-up notices on the next Codex turn.") };
+const codexHooksRow: Check = { id: "codex-hooks", label: "Codex hooks", state: "warn", detail: "Codex skips Follow-up's hooks until you approve them. Until then, Codex agents get Follow-up's end-of-turn reminders as a message after each turn.", fix: fix("In Codex, type /hooks and approve Follow-up's hooks (the ones that run agent-hook.mjs). Then choose Check again.") };
 
 /** The rows the checks step leads with: the worst state first is the one to fix. */
 export function checksSummary(checks: readonly Check[]): { state: CheckState; line: string } {

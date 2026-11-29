@@ -132,7 +132,7 @@ and no due tasks. Invariant 179, a-hook-codex-doesnt-run-falls-back:
   on Paseo 0.15.4 a Codex agent with unreviewed hooks got no Follow-up text at all, and given the ACP agents'
   `follow_session_instructions` it never looked and said it had none).
 - **Said once.** The checks step (Settings, and setup) shows one "Codex hooks" row while any of Follow-up's four hooks
-  doesn't run: Codex runs a hook only after you review it; type `/hooks` in Codex and approve the ones that run
+  doesn't run: Codex skips Follow-up's hooks until you approve them; type `/hooks` in Codex and approve the ones that run
   `agent-hook.mjs` (`toolsCheck`, `shared/onboarding.ts`).
 - **Not covered:** a `CODEX_HOME` set per agent in its own launch env rather than the provider's settings.
 

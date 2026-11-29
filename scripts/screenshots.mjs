@@ -86,8 +86,8 @@ const onboardingSteps = arg("--onboarding-steps")?.split(",").map(s => s.trim())
 const variantName = arg("--variant", "no-gh");
 const variant = only.includes("onboarding") ? ONBOARDING_VARIANTS[variantName] ?? fail(`unknown --variant "${variantName}" (known: ${Object.keys(ONBOARDING_VARIANTS).join(", ")})`) : null;
 /**
- * A Codex stand-in whose app server answers `initialize` and `hooks/list` (the two calls Follow-up makes,
- * server/codex-hooks.ts) from $CODEX_HOME/hooks.json, every hook with `trust` as its status. Nothing else.
+ * A Codex stand-in whose app server answers `hooks/list` (server/codex-hooks.ts) from $CODEX_HOME/hooks.json, every
+ * hook with `trust` as its status, and every other request (Paseo's provider probe) with an empty result. No model.
  */
 function codexHooksStandIn(trust) {
   return `#!${process.execPath}
@@ -100,8 +100,10 @@ const list = () => { let groups = {}; try { groups = JSON.parse(readFileSync(fil
   return Object.entries(groups).flatMap(([event, gs]) => (gs || []).flatMap((g, gi) => (g.hooks || []).map((h, hi) => ({ key: file + ":" + event + ":" + gi + ":" + hi, eventName: event[0].toLowerCase() + event.slice(1), command: h.command, enabled: true, trustStatus: ${JSON.stringify(trust)} })))); };
 let buf = ""; process.stdin.setEncoding("utf8");
 process.stdin.on("data", c => { buf += c; let i; while ((i = buf.indexOf("\\n")) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); let m; try { m = JSON.parse(line); } catch { continue; }
-  if (m.id === 1) process.stdout.write(JSON.stringify({ id: 1, result: {} }) + "\\n");
-  else if (m.method === "hooks/list") process.stdout.write(JSON.stringify({ id: m.id, result: { data: [{ hooks: list() }] } }) + "\\n"); } });
+  if (m.id === undefined) continue;
+  // hooks/list from the hooks.json; Paseo's own probes (initialize, model/list, config reads…) get an empty answer.
+  const result = m.method === "hooks/list" ? { data: [{ hooks: list() }] } : /\\/list$/.test(m.method || "") ? { data: [] } : {};
+  process.stdout.write(JSON.stringify({ id: m.id, result }) + "\\n"); } });
 process.stdin.on("end", () => process.exit(0));
 `;
 }
@@ -3846,7 +3848,13 @@ async function shootOnboarding({ shoot, call }) {
   const checks = [];
   const check = (name, okay, detail = {}) => { checks.push({ name, ok: !!okay, ...detail }); if (!okay) failures.push(`onboarding: ${name}`); log(`onboarding check ${okay ? "ok" : "FAILED"}: ${name} ${JSON.stringify(detail)}`); };
   // What the host looks like to setup, in the run's log and JSON: the evidence for each variant's frames.
-  const host = await call("follow.onboarding-checks", { fresh: true });
+  let host = await call("follow.onboarding-checks", { fresh: true });
+  // The Codex hooks variants: let Paseo finish loading its providers first, as the step does (it checks again every few
+  // seconds while one is pending), so the frames show what the developer sees once it settles.
+  for (const until = Date.now() + 60_000; variant.codexTrust && Date.now() < until && host.checks.some(r => r.state === "pending" && r.id.startsWith("provider-"));) {
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    host = await call("follow.onboarding-checks", { fresh: true });
+  }
   log("onboarding host:", host.checks.map(r => `${r.id}=${r.state}`).join(" "));
   checks.push({ name: "host", ok: true, rows: host.checks.map(r => ({ id: r.id, state: r.state, detail: r.detail })) });
   // The steps this host shows (shared/onboarding.ts setupSteps), from the same facts the client reads.

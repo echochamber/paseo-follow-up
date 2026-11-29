@@ -124,7 +124,7 @@ test("a-hook-codex-doesnt-run-falls-back: the checks step says it once, plainly"
   const rows = toolsCheck({ config: null, nativeAgents: 0, hookError: null, codexHooksOff: ["stop"] });
   const row = rows.find(r => r.id === "codex-hooks");
   assert.ok(row && row.state === "warn");
-  assert.match(row.detail, /Codex runs a hook only after you review it/);
+  assert.match(row.detail, /Codex skips Follow-up's hooks until you approve them/);
   assert.match(row.fix?.text ?? "", /\/hooks/);
   assert.equal(toolsCheck({ config: null, nativeAgents: 0, hookError: null, codexHooksOff: [] }).some(r => r.id === "codex-hooks"), false);
 });
