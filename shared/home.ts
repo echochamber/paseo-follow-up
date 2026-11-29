@@ -207,6 +207,17 @@ export function railChips(s: Pick<Workstream, "badges" | "pr">): RailChip[] {
   return chips.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map(x => x.c);
 }
 
+/**
+ * one-age-per-ask: a row headlined by a question is as old as the question (its `askedAt`), on Home, the sidebar and
+ * Catch up's meta line, the same age the question card shows ("Asked 39m ago"). Never the flag's or the workspace's
+ * time, which read 34m and 39m beside "Asked 40m ago" for one Q1 (2026-11-29 polish audit P2-3).
+ */
+export function askedAt(h: Pick<Headline, "key">, items: readonly NeedItem[], w: Pick<Workspace, "questions"> | undefined): string | null {
+  if (h.key !== "question" || !w) return null;
+  const top = items.find((i): i is Extract<NeedItem, { kind: "question" }> => i.kind === "question");
+  return top ? w.questions.find(q => q.id === top.questionId)?.askedAt ?? null : null;
+}
+
 /** Up to two semantic badges, most telling first. */
 export function badges(input: { headline: Headline | null; row?: InboxRow; workspace?: Workspace; items: NeedItem[] }): Badge[] {
   const out: Badge[] = [];
@@ -312,7 +323,7 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
       // An Older row never carries a live workspace item: with one, it stays in Needs you.
       const group = fate === "older" && !(w && needsYou(w, now).length) ? "older" : "needs";
       out.push(make({ ...base, group, tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: HEADLINE_WORD[h.key],
-        line: line === HEADLINE_WORD[h.key] ? "" : line, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: row.needs!.since }));
+        line: line === HEADLINE_WORD[h.key] ? "" : line, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: askedAt(h, items, w) ?? row.needs!.since }));
       if (row.workspaceId) covered.add(row.workspaceId);
     } else if (section === "later") {
       const h = flagHeadline({ ...row, snooze: null }, now);
@@ -342,7 +353,7 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     }
     if (group === "needs" && h) {
       out.push(make({ ...base, group: "needs", tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: HEADLINE_WORD[h.key], line: sayNew(h.line, { chip: prChip(w)?.label }),
-        badges: badges({ headline: h, workspace: w, items }), pr: prChip(w), at: w.updatedAt, readyToArchive: false }));
+        badges: badges({ headline: h, workspace: w, items }), pr: prChip(w), at: askedAt(h, items, w) ?? w.updatedAt, readyToArchive: false }));
       continue;
     }
     const sending = group === "sending" ? sendingOf(w, now, { held }) : null;
