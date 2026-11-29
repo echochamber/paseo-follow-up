@@ -457,15 +457,20 @@ export function approvesNewWorkspace(message: string | null | undefined, proposa
   return !!startApproval(message, proposal);
 }
 
+/**
+ * The Overseer row's one subtitle while nothing is happening (not started yet, or idle): the same words on every
+ * surface and width (P3-19: three variants read as three features). Start lives in the pane the row opens.
+ */
+export const OVERSEER_INVITE = "Ask about any workspace or agent";
 /** The pinned row's state and line, from the Overseer's status and its own inbox row. Null: the Overseer is off. */
 export function overseerRowState(status: { enabled: boolean; agentId: string | null; error: string | null } | null, row: Pick<InboxRow, "status" | "needs" | "snooze" | "brief"> | null):
   { state: "start" | "idle" | "running" | "asks" | "error"; line: string } | null {
   if (!status?.enabled) return null;
-  if (!status.agentId) return { state: "start", line: "Ask about any workspace or agent. Start it once." };
+  if (!status.agentId) return { state: "start", line: OVERSEER_INVITE };
   if (status.error) return { state: "error", line: `Couldn't bring it back: ${status.error}` };
   if (row && ["running", "initializing"].includes(row.status)) return { state: "running", line: "Working on your ask…" };
   if (row?.brief?.state === "open" && row.brief.kind === "decision" && row.needs && !row.snooze) return { state: "asks", line: `Asks you · ${row.brief.ask}` };
-  return { state: "idle", line: "Ask about any workspace or agent" };
+  return { state: "idle", line: OVERSEER_INVITE };
 }
 
 /**

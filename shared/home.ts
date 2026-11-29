@@ -44,6 +44,26 @@ const TIER: Record<HeadlineKey, Tier> = {
 };
 export const tierOf = (key: HeadlineKey): Tier => TIER[key];
 
+/**
+ * the-blocking-bar-is-per-row: the rows that wear the amber edge: Needs-you rows of tier 0 (the agent stopped until
+ * the developer acts). One rule for every list that draws Home's rows (Home, the sidebar view, phones).
+ */
+export const blocksOn = (s: Pick<Workstream, "group" | "tier">): boolean => s.group === "needs" && s.tier === 0;
+
+/**
+ * the-line-wins-the-width: how much of a desktop row's line holds its place before the chip rail yields: its own width
+ * (12 px text measured 5.45 px a character in the 1280 render; 5.6 keeps a hair of slack) up to LINE_KEEPS, about 46
+ * characters. An overestimate reserves empty room beside a line and truncates chips that fit ("Mer…"). A short line never takes chips' room
+ * it doesn't use; a long one keeps 40 characters, then grows into whatever the rail leaves.
+ */
+export const LINE_KEEPS = 260;
+const CHAR_PX = 5.6;
+export const lineBasis = (text: string, railKeeps = 0): number => Math.min(LINE_KEEPS - railKeeps, Math.ceil(text.length * CHAR_PX));
+/**
+ * The most a line grows to: its whole text (plus a character of slack), so leftover room goes to the chip rail. Not
+ * wider: at 6.5 px a character the line kept blank room the rail's second chip needed (r7, 1440).
+ */
+export const lineWidth = (text: string): number => Math.ceil((text.length + 1) * CHAR_PX);
 export type BadgeTone = "warning" | "danger" | "success" | "merged" | "muted";
 export type Badge = { text: string; tone: BadgeTone };
 /**
@@ -197,19 +217,49 @@ export function prChip(w: Workspace | undefined): PrChip | null {
   return { label: `#${pr.number}${more > 0 ? `+${more}` : ""}`, tone: prTone(pr), checks, url: pr.snapshot?.url ?? null };
 }
 
+/**
+ * the-rail-keeps-its-first-chip: what the line's reserve (`lineBasis`) leaves for the rail's first chip, the most telling
+ * one (`railChips`): its width at 11 px (about 5.1 px a character, with padding, icon and border, plus 8 px of
+ * slack), up to RAIL_KEEPS. The rail also starts at this width (`ChipRail`'s flexBasis).
+ * 2026-11-29: once a question row's line was the whole question, the line held 260 px at 1280 and Billing retries' chip
+ * shrank to "#142+1", cutting its red "✗ 1".
+ */
+export const RAIL_KEEPS = 100;
+const CHIP_CHAR_PX = 5.1;
+export function railKeeps(s: Pick<Workstream, "badges" | "pr">): number {
+  const first = railChips(s)[0];
+  if (!first) return 0;
+  const px = first.kind === "badge" ? 12 + first.badge.text.length * CHIP_CHAR_PX
+    : 2 + 12 + 11 + 4 + first.pr.label.length * CHIP_CHAR_PX + (first.pr.checks ? 4 + first.pr.checks.text.length * CHIP_CHAR_PX : 0);
+  // +8: the rail starts at this width, and a few pixels short clipped the chip's last mark ("#142+1 ✗…", r7 1280).
+  return Math.min(RAIL_KEEPS, Math.ceil(px) + 8);
+}
+
 /** One trailing chip on a desktop row: a semantic badge or the PR chip. */
 export type RailChip = { kind: "badge"; badge: Badge } | { kind: "pr"; pr: PrChip };
 const TONE_RANK: Record<BadgeTone, number> = { danger: 0, warning: 1, success: 2, merged: 2, muted: 3 };
 /**
  * row-chips-never-cover-the-time: a row's chips in the order they keep their place when the row is narrow (the last
  * drops first). Red before amber before green before grey, so a failing check or a conflict outlasts "Approved"; the PR
- * chip ranks by its checks, and ties keep the badges' own order with the PR chip after them.
+ * chip ranks by its checks (unknown or muted: just ahead of green) and goes before a badge of the same tone.
  */
 export function railChips(s: Pick<Workstream, "badges" | "pr">): RailChip[] {
   const chips: RailChip[] = [...s.badges.map(badge => ({ kind: "badge" as const, badge })), ...(s.pr ? [{ kind: "pr" as const, pr: s.pr }] : [])];
-  const rank = (c: RailChip) => c.kind === "badge" ? TONE_RANK[c.badge.tone] : c.pr.checks && c.pr.checks.tone !== "muted" ? TONE_RANK[c.pr.checks.tone] : 2;
+  // The PR chip is the row's link and identity: on a tie it keeps its place ahead of a badge of the same tone, and a
+  // muted badge never outlasts it (2026-11-29 critique: "Merge ready" stayed while "#151 ✓" dropped).
+  const rank = (c: RailChip) => c.kind === "badge" ? TONE_RANK[c.badge.tone] : c.pr.checks && c.pr.checks.tone !== "muted" ? TONE_RANK[c.pr.checks.tone] - 0.5 : 1.5;
   return chips.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map(x => x.c);
 }
+
+/**
+ * a-row-chip-says-what-the-word-does-not (P2-2): the badges a row's word already says. A Question row needs no "Asks
+ * you", a Merge row no "Merge ready", and a row whose PR merged or closed no "Approved" (that reads as a contradiction:
+ * the word speaks for the PRs). A badge only adds a fact, so the reason line keeps the width.
+ */
+const SAID_BY_WORD: Partial<Record<HeadlineKey, readonly string[]>> = {
+  merge: ["Merge ready", "Approved"], reviewers: ["No reviewers"], pr_merged: ["Approved"], pr_closed: ["Approved"],
+};
+export const wordSays = (key: HeadlineKey | null | undefined, badge: string): boolean => !!key && !!SAID_BY_WORD[key]?.includes(badge);
 
 /**
  * one-age-per-ask: a row headlined by a question is as old as the question (its `askedAt`), on Home, the sidebar and
@@ -222,15 +272,14 @@ export function askedAt(h: Pick<Headline, "key">, items: readonly NeedItem[], w:
   return top ? w.questions.find(q => q.id === top.questionId)?.askedAt ?? null : null;
 }
 
-/** Up to two semantic badges, most telling first. */
+/**
+ * Up to two semantic badges, most telling first: facts the row's word doesn't say (`wordSays`). The headline's own
+ * kind (Permission, Question, Error, Paused) is the word, never a badge too.
+ */
 export function badges(input: { headline: Headline | null; row?: InboxRow; workspace?: Workspace; items: NeedItem[] }): Badge[] {
   const out: Badge[] = [];
   const { headline: h, row, workspace: w, items } = input;
-  const add = (b: Badge) => { if (!out.some(x => x.text === b.text)) out.push(b); };
-  if (h?.key === "decision" || h?.key === "question") add({ text: "Asks you", tone: "warning" });
-  if (h?.key === "permission") add({ text: "Needs approval", tone: "warning" });
-  if (h?.key === "error") add({ text: "Error", tone: "danger" });
-  if (h?.key === "paused") add({ text: "Paused", tone: "warning" });
+  const add = (b: Badge) => { if (!wordSays(h?.key, b.text) && !out.some(x => x.text === b.text)) out.push(b); };
   if (items.some(i => i.kind === "retry" && i.exhausted)) add({ text: "Budget reached", tone: "danger" });
   if (items.some(i => i.kind === "merge")) add({ text: "Merge ready", tone: "success" });
   if (items.some(i => i.kind === "reviewers")) add({ text: "No reviewers", tone: "warning" });
