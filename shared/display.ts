@@ -51,11 +51,11 @@ export const displayPreferences = defineSettings({
     // Trust bypass agents: a plain tool permission from an agent whose current mode is bypassPermissions (Claude) or
     // full-access (Codex) is approved automatically. Off restores the prompt.
     enable_trust_bypass: z.boolean().default(true),
-    // 2.1: Home's order (the sidebar view's too until 2.7, which gave it sidebar_sort), on the host so it follows the developer across
+    // 2.1: Home's order (the sidebar view's too until 2.6, which gave it sidebar_sort), on the host so it follows the developer across
     // devices and set_display covers it. Absent until first chosen: the first client to load writes the order it kept
     // per device before (client/home-view.ts), then everyone reads it from here.
     home_sort: z.enum(SORT_MODES).optional(),
-    // 2.7: the sidebar view's own order, so the sidebar can read Recent while Home reads Priority. Absent until the
+    // 2.6: the sidebar view's own order, so the sidebar can read Recent while Home reads Priority. Absent until the
     // first client reads it: that read copies home_sort into it once (`homeSortSync`), so nothing changes until the
     // developer changes one. Each surface's sort control writes only its own key.
     sidebar_sort: z.enum(SORT_MODES).optional(),
@@ -138,7 +138,7 @@ type SortSlot = { current: () => SortMode; adopt: (sort: SortMode) => void };
  * Home's and the sidebar view's orders against the Display settings `home_sort` and `sidebar_sort`. `read` takes the
  * host's orders (true when it changed this device's); with no `home_sort` stored yet, this device's old per-device
  * choice becomes everyone's, once; with `home_sort` and no `sidebar_sort`, the sidebar's is seeded from Home's, once
- * (2.7: nothing changes until the developer changes one). `write` saves Home's order, `writeSidebar` the sidebar's,
+ * (2.6: nothing changes until the developer changes one). `write` saves Home's order, `writeSidebar` the sidebar's,
  * each re-reading once when another write got there first.
  */
 export function homeSortSync(client: DisplayClient, current: () => SortMode, adopt: (sort: SortMode) => void, view?: { current: () => HomeView; adopt: (v: HomeView) => void }, sidebar?: SortSlot) {
@@ -161,7 +161,7 @@ export function homeSortSync(client: DisplayClient, current: () => SortMode, ado
       if (current() !== DEFAULT_SORT) await writeDisplay(client, { home_sort: current(), sidebar_sort: current() });
       return changed;
     }
-    // 2.7's one-time seed: the sidebar keeps reading what it read before, now as its own setting.
+    // 2.6's one-time seed: the sidebar keeps reading what it read before, now as its own setting.
     if (!isSortMode(storedSidebar)) { storedSidebar = stored; await writeDisplay(client, values => isSortMode(values.sidebar_sort) ? {} : { sidebar_sort: isSortMode(values.home_sort) ? values.home_sort : stored }); }
     changed = changed || stored !== current();
     adopt(stored);

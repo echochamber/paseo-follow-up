@@ -18,7 +18,7 @@
 - **Booleans** use positive `enable_` names. Fields only ever gain defaults, so documents saved by older versions
   keep parsing.
 - **Home's order** is the Display field `home_sort` (absent until first chosen, read as Priority), and **the sidebar
-  view's** is `sidebar_sort` (2.7), so the sidebar can read Recent while Home reads Priority. Each surface's Display
+  view's** is `sidebar_sort` (2.6), so the sidebar can read Recent while Home reads Priority. Each surface's Display
   menu Sort writes only its own key, and each is the same on every device. The first client to read a document with
   `home_sort` and no `sidebar_sort` copies one into the other, once (`homeSortSync`), and a write while the other is
   still unset stores what that surface shows (`sortPatch`), so nothing changes until the developer changes one.

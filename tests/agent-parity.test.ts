@@ -142,7 +142,7 @@ test("home_sort round-trips through set_display and display_settings", async () 
   assert.equal((await f.agent.run("a", "display_settings", {}) as { values: { home_sort: string } }).values.home_sort, "recent");
 });
 
-// 2.7: the sidebar view's own order. An agent names the surface: sidebar_sort alone moves only the sidebar, and both
+// 2.6: the sidebar view's own order. An agent names the surface: sidebar_sort alone moves only the sidebar, and both
 // keys set them apart; home_sort alone (what agents sent before) still sets both.
 test("sidebar_sort: an agent sets one surface's order without moving the other", async () => {
   const f = rpcFixture();

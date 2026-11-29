@@ -56,7 +56,7 @@ test("choosing an order writes home_sort, re-reading once after a conflicting wr
   assert.equal(h.doc().values.enable_inbox, true);
 });
 
-// 2.7: the sidebar view keeps its own order (`sidebar_sort`). 2026-11-29, the developer: "save different sorting
+// 2.6: the sidebar view keeps its own order (`sidebar_sort`). 2026-11-29, the developer: "save different sorting
 // decisions for the sidebar follow-up and for the homepage of follow-up, maybe on the sidebar I want to see by recent
 // and in the homepage to sort by priority."
 function twoSurfaces(home: SortMode, sidebar: SortMode, h: ReturnType<typeof host>) {

@@ -370,7 +370,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    its row. An archived hit is that Row, muted, with the Archive glyph and "Archived". The sidebar view's "Filter
    workspaces" narrows its list in place with the same matcher (`filterHome` in `shared/search.ts`,
    `sidebar-filter-uses-home-search`). Home's order is the Display setting `home_sort` and the sidebar view's is
-   `sidebar_sort` (2.7, seeded once from `home_sort`), each on every device; each surface's Sort writes only its own,
+   `sidebar_sort` (2.6, seeded once from `home_sort`), each on every device; each surface's Sort writes only its own,
    and `set_display` covers both (`home_sort` alone sets both). The sidebar's order is the shared model re-sorted
    (`resortHome`), never a second build (invariant 141). Guarded by `tests/search-row.test.ts`, `tests/home-beta2.test.ts` and
    `tests/home-sort.test.ts`.
