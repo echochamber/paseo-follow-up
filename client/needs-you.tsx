@@ -301,22 +301,33 @@ function firstAsk(block: ReturnType<typeof needsYouBlock>, w: Workspace): string
  * pointed its brief at it, under what the agent does meanwhile; then the options with Send. Collapsed: the
  * header alone, which opens it in place.
  */
+/** Below this card width a question's age moves under its title (one-age-per-ask, P2-5). */
+export const NARROW_ASK_PX = 400;
+
 function QuestionAsk({ workspace: w, questionId, context, theme, compact, now, open, onToggle, openAgent }: { workspace: Workspace; questionId: string; context: string | null; theme: Theme; compact: boolean; now: number; open: boolean; onToggle: () => void; openAgent?: (agentId: string) => void }) {
   const c = theme.colors; const t = text(c, compact);
   const pending = usePendingAnswer(w.id, questionId);
   const dismiss = useDismiss();
+  const [width, setWidth] = useState(0);
   const q = allQuestions(w).find(x => x.id === questionId);
   if (!q) return null;
   // The open card's body says a failed send itself (Not sent · Retry, by the answer): the line above it stays on what
   // the agent does, so the failure is said once (answering-is-optimistic renders).
   const state = meanwhile(w, q, pending?.error ? null : pending);
-  // "Q1 · title" (DESIGN.md): the chip leads so a long title wraps under itself, and the age stays on the right.
-  const header = <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+  // "Q1 · title" (DESIGN.md): the chip leads so a long title wraps under itself. The age stays on the right, except where
+  // the card is narrow (a phone, the 320 panel): there it moves to a meta line under the title, so the title keeps the
+  // width instead of squeezing to 2-3 lines beside chip, age, chevron and x (2026-11-29 polish audit P2-5).
+  const narrow = compact || (width > 0 && width < NARROW_ASK_PX);
+  const ageText = age(q.askedAt, now);
+  const header = <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
     <View style={{ paddingTop: 2 }}><Icon name={questionState(q) === "stopped" ? "CirclePause" : q.need === "action" ? "Hand" : "MessageCircleQuestion"} size={compact ? 16 : 14} color={c.statusWarning} /></View>
     {/* An action card carries no Q chip (one-done-button): there is nothing to cite, only something to do. */}
     {!isDoneOnly(q) && <View style={{ paddingTop: 1 }}><Chip theme={theme} label={q.id} color={c.foregroundMuted} /></View>}
-    <RichText accessibilityRole="header" numberOfLines={open ? undefined : 1} style={[open ? t.ask : t.label, { flex: 1, minWidth: 0 }]}>{q.title}</RichText>
-    <Text style={[t.meta, { paddingTop: 1 }]}>{age(q.askedAt, now)}</Text>
+    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+      <RichText accessibilityRole="header" numberOfLines={open ? undefined : narrow ? 2 : 1} style={open ? t.ask : t.label}>{q.title}</RichText>
+      {narrow && !!ageText && <Text style={t.meta}>{`Asked ${ageText === "now" ? "just now" : `${ageText} ago`}`}</Text>}
+    </View>
+    {!narrow && <Text style={[t.meta, { paddingTop: 1 }]}>{ageText}</Text>}
     <View style={{ paddingTop: 1 }}><Icon name={open ? "ChevronUp" : "ChevronDown"} size={14} color={c.foregroundMuted} /></View>
   </View>;
   // The x sits beside the header, outside its toggle, so dismissing never also opens or closes the section.

@@ -399,13 +399,15 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
   const nth = sameWorkspace.indexOf(card.key);
   const agentName = s.agent ?? "the agent";
   const noun = skipNoun(card);
+  const cardAt = q?.askedAt ?? s.at;
 
   const head = <View style={{ gap: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       <Icon name={cardIcon(card)} size={14} color={color} />
       <Text numberOfLines={1} style={[t.meta, { flex: 1 }]}>
         <Text style={{ color, fontWeight: "600" }}>{word}</Text>
-        {[s.at ? agoText(age(s.at, Date.now())) : "", s.project].filter(Boolean).map(x => ` · ${x}`).join("")}
+        {/* one-age-per-ask: a question card is as old as its question, whatever its row's flag says. */}
+        {[cardAt ? agoText(age(cardAt, Date.now())) : "", s.project].filter(Boolean).map(x => ` · ${x}`).join("")}
         {sameWorkspace.length > 1 ? ` · ${nth + 1} of ${sameWorkspace.length} here` : ""}
       </Text>
     </View>
