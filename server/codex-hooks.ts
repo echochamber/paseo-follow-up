@@ -93,9 +93,9 @@ type HomeCheck = { check: CodexHookCheck | null; seen: string | null; failedAt: 
 /**
  * Whether Codex runs Follow-up's hooks now, per Codex home (an agent's provider settings can give it a CODEX_HOME other
  * than the worker's; `codexHomeFor` in index.server.ts), kept current at no standing cost: `refresh` (when a Codex
- * session opens or a Codex agent's turn starts) asks Codex again only when that home's hooks.json or config.toml
+ * session opens, a Codex agent's turn starts, or setup's checks run with Codex on) asks Codex again only when that home's hooks.json or config.toml
  * changed since it last asked (a review, a reinstall, an edit), one check per home at a time, and never at worker start,
- * so a worker with no Codex agent never runs Codex.
+ * so a worker with Codex off never runs Codex.
  */
 export class CodexHooks {
   /** The worker's own Codex home, where Follow-up installs its hooks first (server/agent-hooks.ts). */

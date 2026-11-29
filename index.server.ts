@@ -2308,6 +2308,16 @@ export default function contribute(server: PluginServerContext) {
     return view;
   });
   // Readiness checks for the setup flow: gh, the helper providers and whether tools attach. On demand only, cached.
+  /**
+   * Whether Codex runs Follow-up's hooks in the home Codex agents use, asked now (at most CODEX_OPEN_WAIT_MS; unknown
+   * keeps the hook, as before), with Follow-up's hooks installed there first. Returns that home.
+   */
+  const askCodex = async () => {
+    const home = await codexHomeFor();
+    if (home !== codexHooks.codexHome && hooksStarted) await agentHooks.addCodexHome(home).catch(() => undefined);
+    await Promise.race([codexHooks.refresh(home), new Promise(resolve => setTimeout(resolve, CODEX_OPEN_WAIT_MS).unref())]);
+    return home;
+  };
   const readiness = new ReadinessChecks({
     // GitHub is optional (works-without-github): the setup's own check, then the signed-in login over the same
     // in-process client every read uses. Check again re-checks, so a gh installed meanwhile is picked up.
@@ -2328,7 +2338,12 @@ export default function contribute(server: PluginServerContext) {
       if (on.enable_ranker !== false) add(roles.ranker.provider, "AI priority");
       return use;
     },
-    tools: async () => ({ config: await paseoConfig(), nativeAgents: await nativeAgentCount(directory), hookError, codexHooksOff: codexHooks.notRunning() }),
+    // Setup asks Codex too when Paseo has it on, so the "Codex hooks" row shows before any Codex agent runs; a provider
+    // Paseo has off is never run.
+    tools: async () => {
+      if ((await providerCatalog.read().catch(() => null))?.providers.some(p => p.id === "codex" && p.available)) await askCodex().catch(() => undefined);
+      return { config: await paseoConfig(), nativeAgents: await nativeAgentCount(directory), hookError, codexHooksOff: codexHooks.notRunning() };
+    },
   });
   handle(rpc.onboardingChecksRpc, async ({ fresh }, { paseo }) => { await requireReady(); seen(paseo); return readiness.run(!!fresh); });
 
@@ -2348,13 +2363,7 @@ export default function contribute(server: PluginServerContext) {
   const promptDeps: PromptDeps = {
     // A Codex session: Follow-up's hooks in the home it uses, and whether Codex runs them, asked before the session
     // opens (at most CODEX_OPEN_WAIT_MS; unknown keeps the hook, as before).
-    hooksRun: async request => {
-      if (request.provider !== "codex") return null;
-      const home = await codexHomeFor();
-      if (home !== codexHooks.codexHome && hooksStarted) await agentHooks.addCodexHome(home).catch(() => undefined);
-      await Promise.race([codexHooks.refresh(home), new Promise(resolve => setTimeout(resolve, CODEX_OPEN_WAIT_MS).unref())]);
-      return codexHooks.hooksRun(home);
-    },
+    hooksRun: async request => request.provider === "codex" ? codexHooks.hooksRun(await askCodex()) : null,
     pending: (agentId, text) => turnEnd.pending(agentId, text),
     acp: async provider => isAcp(provider, await paseoConfig() as Parameters<typeof isAcp>[1]),
     hostSupports: hostPrompt,

@@ -116,9 +116,10 @@ and no due tasks. Invariant 179, a-hook-codex-doesnt-run-falls-back:
   in that home too (`AgentHooks.addCodexHome`, removed on stop like the others), so there is something to review, and
   asks Codex about that home; each home keeps its own answer.
 - **When it asks.** When a Codex session opens (at most `CODEX_OPEN_WAIT_MS`, so the session's instructions can follow
-  the answer) and when a Codex agent's turn starts, and only when that home's `hooks.json` or `config.toml` changed
+  the answer), when a Codex agent's turn starts, and when setup's checks run while Paseo has Codex on (so the row below
+  shows before any Codex agent runs), and only when that home's `hooks.json` or `config.toml` changed
   (size and modified time) since it last asked, one check per home at a time; never at worker start, so a host without
-  Codex agents never runs Codex. Until Codex has answered the Stop hook is assumed to run, as before; a check Codex doesn't answer is tried
+  Codex on never runs Codex. Until Codex has answered the Stop hook is assumed to run, as before; a check Codex doesn't answer is tried
   again after `CODEX_HOOKS_RETRY_MS`.
 - **The fallback.** While Codex won't run Follow-up's Stop hook, `providerCaps(provider, { hooksRun: false })` makes
   Codex a provider without the hook: the turn-end event covers its agents ([below](#other-providers)), one queued message
