@@ -150,3 +150,25 @@ test("typing never blanks the preview: the last one stays until the next arrives
   const previews = rpcCalls.filter(c => c.name === "follow.dispatch-preview").length;
   assert.ok(previews <= 3, `typing asks for the preview once it settles, not per keystroke (${previews})`);
 });
+
+test("D-P2-1: on a phone, an unknown project is asked in the dock on the list screen, and a chip there picks it", async () => {
+  const ambiguous = { ...plan, where: { projectId: null, projectName: null, how: "ambiguous", reason: "Which project for ACME? Your pick is saved for ACME.", guess: false, candidates: [{ id: "web", name: "acme/web", lastUsed: false }, { id: "app", name: "acme/app", lastUsed: false }] } };
+  const before = rpc.reply;
+  const asked: Record<string, unknown>[] = [];
+  rpc.reply = (name: string, input?: unknown) => {
+    if (name === "follow.dispatch-preview") { asked.push(input as Record<string, unknown>); return (input as { projectId?: string })?.projectId ? plan : ambiguous; }
+    return before(name, input as never);
+  };
+  try {
+    const { r, error } = await render(createElement(NewDialog, { request: {}, theme, layout: phone, onClose: () => {} }));
+    assert.equal(error, null);
+    const texts = r.root.findAll(n => typeof n.type === "string" && typeof n.props.children === "string").map(n => n.props.children as string);
+    assert.ok(texts.includes("Which project for ACME?"), "the dock asks the question on the list screen");
+    assert.ok(!texts.includes("Pick a project first; the actions start there."), "never \"Pick a project first\" with no picker in view");
+    assert.ok(byLabel(r, /^ACME-142 Retry failed charges/).length, "still the list screen");
+    await press(byLabel(r, "Start in acme/web")[0]);
+    await act(async () => { await new Promise(res => setTimeout(res, 200)); });
+    assert.equal(asked.at(-1)?.projectId, "web", "the dock's chip picks the project for the preview");
+    r.unmount();
+  } finally { rpc.reply = before; }
+});

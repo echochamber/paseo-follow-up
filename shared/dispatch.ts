@@ -439,6 +439,32 @@ export function resolveWhere(input: WhereInput): Where {
   return ambiguous(team ? `Which project for ${team}? Your pick is saved for ${team}.` : "Which project?");
 }
 
+/**
+ * What `resolveWhere`'s learned step reads: team → project → workspaces that took that team's issues. A workspace counts
+ * once per team, from its linked Linear items and from the keys its own record names (goal, title, PR titles and
+ * branches, `workspaceRefs`), so it counts from the moment it names an issue. D-P3-4 (2026-11-29): counting only the
+ * linked items, which the linked loop confirms 90 s after start and every 10 min after, flipped a row from "which
+ * project?" to "→ app" mid-session with nothing on screen changed. A key Linear rejected never counts.
+ */
+export function learnedTeams(input: {
+  /** Workspace id → its linked Linear keys. */ linked: Iterable<readonly [string, readonly string[]]>;
+  /** Workspace id → the raw references its record names (`workspaceRefs(w).map(r => r.raw)`). */ records: Iterable<readonly [string, readonly string[]]>;
+  projectOf: (workspaceId: string) => string | null | undefined;
+  rejected?: Readonly<Record<string, unknown>>;
+}): Record<string, Record<string, number>> {
+  const keys = new Map<string, Set<string>>();
+  const add = (id: string, key: string) => { if (!input.rejected?.[key]) (keys.get(id) ?? keys.set(id, new Set()).get(id)!).add(key); };
+  for (const [id, linked] of input.linked) for (const key of linked) add(id, key);
+  for (const [id, refs] of input.records) for (const raw of refs) { const c = classifyLink(raw, false); if (c?.kind === "linear") add(id, c.key); }
+  const out: Record<string, Record<string, number>> = {};
+  for (const [id, set] of keys) {
+    const projectId = input.projectOf(id);
+    if (!projectId) continue;
+    for (const team of new Set([...set].map(teamOf))) { const t = out[team] ??= {}; t[projectId] = (t[projectId] ?? 0) + 1; }
+  }
+  return out;
+}
+
 /** The base branch's reason line. */
 export const baseReason = (saved: boolean, detected: boolean) => saved ? "Saved for this project" : detected ? "The repository's default branch" : "Default";
 

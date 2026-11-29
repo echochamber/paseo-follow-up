@@ -7434,6 +7434,21 @@ async function galleryShots({ shoot, call, home, billing }) {
     await dialog.getByRole("button", { name: /^WEB-31 Invoice/ }).filter({ visible: true }).first().waitFor();
     await page.waitForTimeout(600);
   });
+  // Dispatch's review set (`--dispatch-review`, with `--shot '^dispatch-'`): 1440, 1280 and 390, light and dark, with no
+  // project picked (WEB-31 asks) and with one picked from the ask's own chip (the dock's on a phone, the card's on desktop).
+  if (G && argv.includes("--dispatch-review")) for (const [width, height] of [[1440, 900], [1280, 800], [390, 844]]) for (const theme of ["light", "dark"]) for (const picked of [false, true]) {
+    await shoot(`dispatch-${width}-${theme}${picked ? "-picked" : ""}`, { width, height }, theme, async page => {
+      await openHome(page); await narrow(page, { width, height });
+      await page.getByRole("button", { name: new RegExp(`^${NEW_NAME}( \\(.+\\))?$`) }).filter({ visible: true }).last().click();
+      const dialog = page.locator(`[role="dialog"][aria-label="${NEW_NAME}"]`).filter({ visible: true }).first();
+      await dialog.waitFor();
+      await dialog.getByRole("button", { name: /^WEB-31 Invoice/ }).filter({ visible: true }).first().waitFor();
+      await dialog.getByRole("button", { name: "Start in web" }).filter({ visible: true }).first().waitFor();
+      if (picked) { await dialog.getByRole("button", { name: "Start in web" }).filter({ visible: true }).first().click(); await dialog.getByText(/web from /).or(dialog.getByText("From", { exact: true })).filter({ visible: true }).first().waitFor(); }
+      await page.waitForTimeout(600);
+      if (await page.evaluate(() => document.documentElement.scrollWidth) > width) throw new Error(`dispatch-${width} scrolls sideways`);
+    });
+  }
   // The sidebar view (Paseo 0.16+): Follow-up's list as Paseo's sidebar, with a chat beside it.
   const sidebarDrive = async (page, vp) => {
     await page.goto(`${ORIGIN}/settings/sidebar`);

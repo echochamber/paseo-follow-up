@@ -58,7 +58,9 @@ link or sentence is written once and then reads "it". Branch names end on a word
    origin…"): pick a project or clone it first. It never falls to a rule, the last used or the only project
    (`a-source-names-its-own-repo-and-holder`, invariant 158).
 4. The team's rule (Linear team key → project). A rule naming a project that is gone asks again and says so.
-5. Learned: at least `LEARN_MIN` (2) of the team's linked workspaces, `LEARN_SHARE` (70 %) of them in one project.
+5. Learned: at least `LEARN_MIN` (2) of the team's workspaces, `LEARN_SHARE` (70 %) of them in one project. A workspace
+   is the team's when it links one of its issues or its own record names one (goal, title, a PR's title or branch;
+   `learnedTeams`), so it counts from the start, not once the linked loop has confirmed the key with Linear.
 6. For a source with no team (a link or words), the last used project, drawn as a guess, unless the no-team rule is
    `ask`.
 7. The only project that can take a worktree.
@@ -115,14 +117,18 @@ screen (a chat in front, or only a Home Paseo keeps mounted behind) the request 
 screen, never a hidden one; Report an issue and Rename title with AI use the same slot.
 
 - **Desktop:** the sources on the left (the field, focused, then My issues: only issues you could start, the first
-  preselected; each row says where it would go, or "→ which project?" when Dispatch would ask), everything about the selected
+  preselected; each row says where it would go, or a muted "→ which project?" when Dispatch would ask), everything about the selected
   source on the right (Project, From, Workspace, Branch, Title, Agent, Show instructions, a note), and the action bar
   across the bottom. ↵ runs the first action, ⌥↵ the second, ⇧↵ starts a new line, ↑↓ move the list (the caret once
   the task has more than one line), ↵ on "Search all of Linear" searches, ⌘I shows the instructions, Esc closes. Once created: ⌘↵ opens the workspace, ⌘Z undoes.
 - **Phone:** the list with the bar pinned at the bottom, then a preview screen for any other row; on both, the bar's
-  line names the target, its base, the agent and its mode before the click.
+  line names the target, its base, the agent and its mode before the click. While the project is unknown the list
+  screen's bar asks instead ("Which project for ACME?" and the same chips as the preview's card), so the disabled
+  actions are never without a way to pick one; the line shows the key and "which project?" only.
+- **Disabled actions:** while the project is unknown or a blocker holds, the primary wears the disabled-primary tint,
+  the outlined buttons go flat with muted labels, and no button shows its key.
 - **Which project:** the project choices commit at once (up to four, then Other… for the full list); the fields below
-  fill in once one is picked.
+  fill in once one is picked. The amber card is the one place the question is asked in the warning tone.
 - **A source with a live workspace:** Open it (↵) leads, and starting another stays under the usual gate.
 - **Issues that already have a workspace** (`a-taken-issue-is-not-a-suggestion`, invariant 95) are never suggested:
   My issues folds them into one quiet last row, "N issues already have a workspace", that opens in place; each is muted and

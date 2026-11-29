@@ -87,6 +87,26 @@ function Chip({ label, icon, onPress, c, compact, dashed, mono, accessibilityLab
   </Pressable>;
 }
 
+/** The ambiguous project's chips: the first CHOICES_SHOWN candidates, then "Other…" when there are more. */
+function ProjectChips({ plan, c, compact, onPick, other }: { plan: DispatchPlan; c: Colors; compact: boolean; onPick: (projectId: string) => void; other: { open: boolean; onPress: () => void } }) {
+  return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+    {plan.where.candidates.slice(0, CHOICES_SHOWN).map(p => <Chip key={p.id} c={c} compact={compact} icon="Folder" choice label={p.name} tag={p.lastUsed ? "last used" : undefined} accessibilityLabel={`Start in ${p.name}`} onPress={() => onPick(p.id)} />)}
+    {plan.where.candidates.length > CHOICES_SHOWN && <Chip c={c} compact={compact} label="Other…" open={other.open} accessibilityLabel="Another project" onPress={other.onPress} />}
+  </View>;
+}
+
+/**
+ * The phone dock's ask while the project is unknown (D-P2-1): the preview card's question and chips, in thumb reach on
+ * the list screen. "Other…" opens the preview, where the full list is.
+ */
+function ProjectAsk({ plan, c, compact, onPick, onOther }: { plan: DispatchPlan; c: Colors; compact: boolean; onPick: (projectId: string) => void; onOther: () => void }) {
+  const { ask } = ambiguousNote(plan.source.team, plan.where.reason);
+  return <View style={{ gap: 8 }}>
+    <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{ask}</Text>
+    <ProjectChips plan={plan} c={c} compact={compact} onPick={onPick} other={{ open: false, onPress: onOther }} />
+  </View>;
+}
+
 function EditLine({ value, onDone, c, compact, mono, label }: { value: string; onDone: (next: string | null) => void; c: Colors; compact: boolean; mono?: boolean; label: string }) {
   const [text, setText] = useState(value);
   return <TextField autoFocus value={text} onChangeText={setText} accessibilityLabel={label} onSubmitEditing={() => onDone(text.trim() || null)} onBlur={() => onDone(text.trim() || null)}
@@ -160,10 +180,7 @@ function Preview({ plan, overrides, setOverrides, c, compact, busy, catalog, loa
     {ambiguous ? <View style={{ gap: 8, padding: 12, borderRadius: 8, borderWidth: 1, borderColor: withAlpha(c.statusWarning, 0.5), backgroundColor: tint(c.statusWarning, c) }}>
       <Text style={{ color: c.foreground, fontSize: 13, fontWeight: "600" }}>{askLine}</Text>
       {!!noteLine && <Text style={{ color: c.foreground, fontSize: 12 }}>{noteLine}</Text>}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {plan.where.candidates.slice(0, CHOICES_SHOWN).map(p => <Chip key={p.id} c={c} compact={compact} icon="Folder" choice label={p.name} tag={p.lastUsed ? "last used" : undefined} accessibilityLabel={`Start in ${p.name}`} onPress={() => set({ projectId: p.id })} />)}
-        {plan.where.candidates.length > CHOICES_SHOWN && <Chip c={c} compact={compact} label="Other…" open={open === "project"} accessibilityLabel="Another project" onPress={() => { loadProjects(); toggle("project"); }} />}
-      </View>
+      <ProjectChips plan={plan} c={c} compact={compact} onPick={projectId => set({ projectId })} other={{ open: open === "project", onPress: () => { loadProjects(); toggle("project"); } }} />
     </View>
       : <Field c={c} compact={compact} label="Project" reason={<Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{plan.where.guess ? "Guess: last used project" : plan.where.how === "picked" && plan.source.team ? `Saved for ${plan.source.team} · change it in Settings → ${NEW_WORK}` : plan.where.reason}</Text>}>
         <Chip c={c} compact={compact} icon="Folder" label={plan.where.projectName ?? "Pick"} dashed={plan.where.guess} open={open === "project"} accessibilityLabel={`Project: ${plan.where.projectName}. Change`} onPress={() => { loadProjects(); toggle("project"); }} />
@@ -295,7 +312,8 @@ function ListRow({ row, selected, c, compact, onPress, chevron }: { row: NewRow;
     <Icon name={row.open ? "ChevronDown" : "ChevronRight"} size={15} color={c.foregroundMuted} />
     <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: compact ? 14 : 12, flex: 1 }}>{row.title}</Text>
   </Pressable>;
-  const routeColor = row.route.tone === "warn" ? c.statusWarning : row.route.tone === "open" && !row.taken ? c.foreground : c.foregroundMuted;
+  // D-P3-3: "→ which project?" stays muted like any route; the amber ask is the preview's card, said once.
+  const routeColor = row.route.tone === "open" && !row.taken ? c.foreground : c.foregroundMuted;
   // A taken issue (inside the open fold) is muted: it's somebody's work already, and ↵ opens its workspace.
   const ink = row.taken && !selected ? c.foregroundMuted : c.foreground;
   const meta = [row.state, row.age].filter(Boolean).join(" · ");
@@ -363,7 +381,7 @@ function SourcesPane({ sources, rows, selected, query, setQuery, onRow, onRefres
     {field && <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 }}><TaskField query={query} setQuery={setQuery} img={img} c={c} compact={compact} /></View>}
     <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: compact ? 16 : 16, paddingVertical: 6, gap: 6 }}>
       <Text style={{ color: c.foregroundMuted, fontSize: compact ? 13 : 11, fontWeight: "600", letterSpacing: compact ? 0 : 0.5, textTransform: compact ? "none" : "uppercase" }}>{searching ? "Linear" : status === "missing" ? "Start from" : "My issues"}</Text>
-      <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, flex: 1 }}>{searching ? `· “${searching}”` : status === "missing" ? "· a link or your words" : compact ? "· Linear" : "· Linear · in progress and todo"}</Text>
+      <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, flex: 1 }}>{searching ? `· “${searching}”` : status === "missing" ? "· a link or your words" : "· Linear · in progress and todo"}</Text>
       {status === "ok" && <Pressable accessibilityRole="button" accessibilityLabel="Read Linear again" hitSlop={8} onPress={onRefresh} style={{ width: compact ? 44 : 28, height: compact ? 44 : 28, alignItems: "center", justifyContent: "center" }}><Icon name="RefreshCw" size={14} color={c.foregroundMuted} /></Pressable>}
     </View>
     {!sources && !error ? <View style={{ padding: 16 }}><Spinner color={c.foregroundMuted} size={14} label="Reading your Linear issues" /></View>
@@ -601,6 +619,7 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
 
   if (compact) {
     const onPreview = screen === "preview" || phase.kind === "record";
+    const askInDock = !onPreview && planNow?.where.how === "ambiguous";
     return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
       {/* Paseo's own header (with its back) sits above: this row is slim, and its one back arrow only ever means
           "back to the list" (the preview screen); × closes New. */}
@@ -609,19 +628,25 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
           <Icon name="ChevronLeft" size={22} color={c.foreground} />
         </Pressable>}
         <Text accessibilityRole="header" numberOfLines={1} style={{ color: c.foreground, fontSize: 16, fontWeight: "600", flex: 1 }}>{onPreview && planNow?.source.key ? planNow.source.key : NEW_NAME}</Text>
-        {openSettings && <Pressable accessibilityRole="button" accessibilityLabel={`${NEW_OF} actions in Settings`} onPress={openSettings} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><Icon name="Settings" size={20} color={c.foreground} /></Pressable>}
+        {/* D-P3-6: named as on desktop ("Actions"), never a bare gear. */}
+        {openSettings && <Pressable accessibilityRole="button" accessibilityLabel={`${NEW_OF} actions in Settings`} onPress={openSettings} style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 44, paddingHorizontal: 10 }}>
+          <Icon name="Settings" size={18} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 14 }}>Actions</Text>
+        </Pressable>}
         <Pressable accessibilityRole="button" accessibilityLabel={`Close ${NEW_NAME}`} onPress={onClose} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><Icon name="X" size={20} color={c.foreground} /></Pressable>
       </View>
       {onPreview ? <ScrollView ref={pane as never} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">{right}{errorLine}</ScrollView>
         : <SourcesPane sources={shown} rows={rows} selected={selected} query={query} setQuery={setQuery} onRow={onRow} onRefresh={() => load(true)} c={c} compact error={listError} searching={searched && searched.query === query.trim() ? searched.query : null} chevrons empty={empty} img={img} />}
       {(recordBar || planNow || planError) && <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface1, padding: 16, paddingBottom: Platform.OS === "ios" ? 34 : 16, gap: 8 }}>
         {recordBar ?? <>
-          {planNow && <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
+          {/* D-P2-1: "Pick a project first" never shows without a way to pick one. On the list screen the preview's
+              project chips aren't on screen, so the dock asks itself: the question, then the same chips. */}
+          {planNow && askInDock ? <ProjectAsk plan={planNow} c={c} compact onPick={projectId => setOverrides({ ...overrides, projectId })} onOther={() => setScreen("preview")} />
+            : planNow && <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
             <Icon name={kindIcon(planNow.source.kind)} size={14} color={c.foregroundMuted} />
             <Text numberOfLines={2} style={{ color: c.foregroundMuted, fontSize: 13, flex: 1 }}>{[targetLine(planNow), img.images.length ? imagesWord(img.images.length) : ""].filter(Boolean).join(" · ")}</Text>
           </View>}
           {!onPreview && errorLine}
-          {planNow ? <ActionRow bar={bar} c={c} compact onAction={id => void start(id)} onOpen={openWorkspace} more={more} setMore={setMore} /> : null}
+          {planNow ? <ActionRow bar={bar} c={c} compact reason={!askInDock} onAction={id => void start(id)} onOpen={openWorkspace} more={more} setMore={setMore} /> : null}
         </>}
       </View>}
     </View>;
@@ -637,8 +662,9 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
         <Icon name="X" size={17} color={c.foregroundMuted} />
       </Pressable>
     </View>
-    <View style={{ alignItems: "center", paddingHorizontal: 24, paddingTop: 20, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: c.border, opacity: busy ? 0.55 : 1 }} pointerEvents={busy ? "none" : "auto"}>
-      <View style={{ width: "100%", maxWidth: 760 }}><TaskField query={query} setQuery={setQuery} img={img} c={c} compact={false} /></View>
+    {/* D-P3-8: the field spans the dialog on the list's and the bar's 16px edge, not a centred island over them. */}
+    <View style={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: c.border, opacity: busy ? 0.55 : 1 }} pointerEvents={busy ? "none" : "auto"}>
+      <TaskField query={query} setQuery={setQuery} img={img} c={c} compact={false} />
     </View>
     <View style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
       <View style={{ width: 360, borderRightWidth: 1, borderRightColor: c.border, opacity: busy ? 0.55 : 1 }} pointerEvents={busy ? "none" : "auto"}>

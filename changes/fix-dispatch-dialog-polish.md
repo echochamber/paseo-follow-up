@@ -1,0 +1,3 @@
+- Dispatch on a phone asks which project right above the actions, with the choices.
+- Dispatch's disabled actions look disabled; rows' "which project?" is muted.
+- An issue's suggested project no longer changes minutes after Paseo starts.
