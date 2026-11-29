@@ -41,7 +41,7 @@ import type { HomeSources } from "./home-data";
 import { NeedsYouBlock, overviewKey, workspaceKey } from "./needs-you";
 import { YourQuestionsCard, useWorkspaceRunning } from "./your-questions";
 import { browserKey } from "./keys";
-import { useWorkspace } from "./workspace-data";
+import { DetailPending, useDetailPending, useWorkspace } from "./workspace-data";
 import type { LiveStore } from "./live";
 import { StacksCard } from "./stacks";
 import { TasksCard } from "./tasks";
@@ -74,13 +74,13 @@ export function FollowPanel(props: PanelProps) {
   return <><ViewSync /><PanelBody {...props} /><WhatsNewGate surface="panel" theme={props.theme} compact={props.layout.compact} /><SetupGate surface="panel" theme={props.theme} compact={props.layout.compact} deps={{ openSettings: props.openSettings, openHome: props.openOverview }} /><ToastHost theme={props.theme} compact={props.layout.compact} /></>;
 }
 
-function PanelBody(props: PanelProps) {
+export function PanelBody(props: PanelProps) {
   // Paints from the client's live store; one small read of this workspace on open, no poll (1.4.0).
   const query = useWorkspace(props.live, props.workspaceId);
   const c = props.theme.colors;
   const base = { flex: 1, backgroundColor: c.surface0 };
   if (query.pending) return <PanelSkeleton theme={props.theme} compact={props.layout.compact} />;
-  if (query.error && !query.workspace) return <View style={[base, { padding: props.layout.compact ? 16 : 12 }]}>
+  if (query.error && !query.shown) return <View style={[base, { padding: props.layout.compact ? 16 : 12 }]}>
     <Card theme={props.theme} compact={props.layout.compact} icon="CloudOff" title="Can't reach Follow-up" style={{ marginHorizontal: 0, marginTop: 0 }}>
       <CardRow theme={props.theme} compact={props.layout.compact}>
         <Text accessibilityRole="alert" style={[text(c).meta, { marginBottom: 10 }]}>The plugin didn't answer: {errorText(query.error)}. It may still be starting; your work is saved on the host.</Text>
@@ -88,24 +88,37 @@ function PanelBody(props: PanelProps) {
       </CardRow>
     </Card>
   </View>;
-  if (!query.workspace) return <NothingYet {...props} loadError={query.loadError} />;
-  return <PanelWorkspace {...props} workspace={query.workspace} loadError={query.error ? "Refresh failed. Showing the last saved state." : query.loadError} />;
+  if (!query.shown) return <NothingYet {...props} loadError={query.loadError} />;
+  // the-view-draws-before-its-read: the list copy draws the whole view at once; detail fills in place when the read
+  // lands. A failed read keeps what is drawn and says so (the header's notice and its Refresh), never a blank view.
+  const failed = query.error ? query.partial ? `Couldn't read this workspace's details: ${errorText(query.error)}` : "Refresh failed. Showing the last saved state." : null;
+  return <PanelWorkspace {...props} workspace={query.shown} partial={query.partial && !query.error} loadError={failed ?? query.loadError} />;
 }
 
+/**
+ * Only when the client holds no copy of the workspace yet (the app just started, or a link to one the list hasn't
+ * sent): the view's own shape in skeleton rows (its header, the agent card's lines, the PR card's rows), so the first
+ * frame reads as this view. With a list copy the view draws at once instead (the-view-draws-before-its-read).
+ */
 function PanelSkeleton({ theme, compact }: { theme: Theme; compact: boolean }) {
-  const c = theme.colors; const pad = compact ? 16 : 12;
-  return <View accessibilityLabel="Loading Follow-up" style={{ flex: 1, backgroundColor: c.surface0 }}>
-    <View style={{ padding: pad, gap: 10, borderBottomWidth: 1, borderBottomColor: c.border }}>
-      <Skeleton width="55%" height={14} color={c.surface2} />
-      <Skeleton width="85%" height={9} color={c.surface2} />
-      <Skeleton width="70%" height={9} color={c.surface2} />
-      <Skeleton width="100%" height={6} color={c.surface2} radius={3} />
+  const c = theme.colors; const pad = compact ? 16 : 12; const rowPad = compact ? 14 : 12; const bar = c.surface2;
+  const card = (title: `${number}%`, rows: [`${number}%`, `${number}%`][]) => <View style={{ marginHorizontal: pad, marginTop: 12, borderRadius: 8, borderWidth: 1, borderColor: c.border, overflow: "hidden" }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: rowPad, paddingTop: 10, paddingBottom: 8, minHeight: compact ? 44 : undefined }}>
+      <Skeleton width={14} height={14} color={bar} radius={7} /><Skeleton width={title} height={10} color={bar} />
     </View>
-    {[0, 1].map(i => <View key={i} style={{ margin: pad, marginBottom: 0, padding: 12, gap: 10, borderRadius: 8, borderWidth: 1, borderColor: c.border }}>
-      <Skeleton width="35%" height={10} color={c.surface2} />
-      <Skeleton width="90%" height={9} color={c.surface2} />
-      <Skeleton width="75%" height={9} color={c.surface2} />
+    {rows.map(([a, b], i) => <View key={i} style={{ flexDirection: "row", gap: 10, paddingHorizontal: rowPad, paddingVertical: 9, minHeight: compact ? 52 : 44, borderTopWidth: 1, borderTopColor: c.border }}>
+      <View style={{ width: 16, paddingTop: 3, alignItems: "center" }}><Skeleton width={12} height={12} color={bar} radius={6} /></View>
+      <View style={{ flex: 1, gap: 7, paddingTop: 3 }}><Skeleton width={a} height={10} color={bar} /><Skeleton width={b} height={8} color={bar} /></View>
     </View>)}
+  </View>;
+  return <View accessible accessibilityLabel="Loading this workspace" style={{ flex: 1, backgroundColor: c.surface0 }}>
+    <View style={{ padding: pad, gap: 10, borderBottomWidth: 1, borderBottomColor: c.border }}>
+      <Skeleton width="55%" height={14} color={bar} />
+      <Skeleton width="80%" height={9} color={bar} />
+      <Skeleton width="100%" height={6} color={bar} radius={3} />
+    </View>
+    {card("28%", [["70%", "45%"], ["58%", "38%"]])}
+    {card("34%", [["76%", "30%"], ["64%", "30%"], ["70%", "30%"]])}
   </View>;
 }
 
@@ -178,7 +191,7 @@ function useMainBrief(w: Workspace, inbox: InboxStore | undefined): Brief | null
   return row?.snooze || !briefAsks(b, row) ? null : b;
 }
 
-function PanelWorkspace(props: PanelProps & { workspace: Workspace; loadError?: string | null }) {
+function PanelWorkspace(props: PanelProps & { workspace: Workspace; partial?: boolean; loadError?: string | null }) {
   const [state, setState] = useTabState(props.tab, folds, { open: sessionFolds.get(props.workspaceId) ?? [] });
   const isOpen = (key: string) => state.open.includes(key);
   const toggle = (key: string) => { const next = isOpen(key) ? state.open.filter(k => k !== key) : [...state.open, key]; sessionFolds.set(props.workspaceId, next); setState({ open: next }); };
@@ -417,8 +430,8 @@ function AgentPermissions({ agentId, theme, compact }: { agentId: string; theme:
  * from 760, three from 1400; the head spans them and cards go to the shorter column. `place` adds only its own head
  * controls and decides the reply box (client/agent-card.tsx): the side panel sits beside the chat, so it has none.
  */
-export function WorkspaceView(props: Parameters<typeof WorkspaceViewBody>[0]) {
-  return <LinkWorkspaceProvider workspaceId={props.workspace.id}><WorkspaceViewBody {...props} /></LinkWorkspaceProvider>;
+export function WorkspaceView(props: Parameters<typeof WorkspaceViewBody>[0] & { partial?: boolean }) {
+  return <DetailPending.Provider value={!!props.partial}><LinkWorkspaceProvider workspaceId={props.workspace.id}><WorkspaceViewBody {...props} /></LinkWorkspaceProvider></DetailPending.Provider>;
 }
 function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError, openSettings, openOverview, folds: { isOpen, toggle }, resize, top, ask, sources, paseo, inbox, place, head, moves, dock, onSent }: PluginHostProps & {
   /** The inbox rows' store, for each agent's line (client/now-lines.tsx). Absent: the lines read the record alone. */
@@ -445,6 +458,8 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
   const control = useRpc(controlRpc); const refresh = useRpc(refreshRpc); const browserRead = useRpc(browserStatusRpc);
   const cache = useQueryClient(); const toast = useToast();
   const now = useNow(30_000);
+  // A sheet draws detail the list copy leaves out: one opened on the first frame appears when the read lands.
+  const detailPending = useDetailPending();
   const compact = layout.compact;
   const [width, setWidth] = useState(0);
   const lay = layoutFor(compact ? 0 : width);
@@ -532,8 +547,8 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
       {multi ? <Columns cards={cards} columns={lay.columns} /> : one}
     </DockedPane>
     </PeekHost>
-    <PrSheet workspace={w} prKey={sheet?.key ?? null} intent={sheet?.intent ?? null} theme={theme} compact={compact} browserReady={browser.data?.ready ?? false} onClose={() => setSheet(null)} />
-    <QuestionSheet workspace={w} questionId={question} fallback={oldQuestion} theme={theme} compact={compact} openAgent={openAgent} onClose={() => setQuestion(null)} />
+    <PrSheet workspace={w} prKey={detailPending ? null : sheet?.key ?? null} intent={sheet?.intent ?? null} theme={theme} compact={compact} browserReady={browser.data?.ready ?? false} onClose={() => setSheet(null)} />
+    <QuestionSheet workspace={w} questionId={detailPending ? null : question} fallback={oldQuestion} theme={theme} compact={compact} openAgent={openAgent} onClose={() => setQuestion(null)} />
     <SpecSheet workspace={w} open={specOpen} theme={theme} compact={compact} onClose={() => setSpecOpen(false)} />
     {/* The More menu draws last, at the view's root, so its own content never paints over it. */}
     {moreMenu}

@@ -2207,6 +2207,19 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    same), and where its card is narrow (a phone, a card under `NARROW_ASK_PX`) the age moves to a meta line under the
    title. 2026-11-29 polish audit (P2-3, P2-5): one Q1 read 39m, 34m and "Asked 40m ago", and its title
    "fail with card_declined retry" squeezed to three lines in the 320 panel. Guarded by `tests/one-age-per-ask.test.ts`.
+180. **The view draws before its read** (`the-view-draws-before-its-read`). Every surface that draws the workspace view
+   (the side panel, the tab, Home's open row) draws it at once from what the client holds: the last full read of this
+   workspace in the app session (kept `DETAIL_KEEP_MS` after its view closes, read again in the background), else the
+   list copy shaped as a full workspace (`provisionalWorkspace`, `shared/list.ts`), whose dropped fields hold values
+   that draw nothing, never something false. While it draws the list copy (`useWorkspace`'s `partial`, the
+   `DetailPending` context), a spot that shows a detail the list leaves out draws a skeleton shaped like it, as tall as
+   its text (`SkeletonText`, `client/motion.tsx`): a due or stale task's note, an opened task's note, the next message's
+   text; the PR and question sheets open when the read lands. Needs you, the header's live line, the status, repairs,
+   the message strip and the task rows read the same from the list copy as from the read, so nothing moves when it
+   lands. The one-block skeleton is gone: only with no copy at all (the app just started) does the view draw its own
+   shape in skeleton rows. A failed read keeps what is drawn and says so in the header. No poll, no new read
+   (invariant 150). 2026-11-29: the server read was fast, yet a big workspace's view showed one grey block for a
+   couple of seconds: the client held the whole view behind that reply's trip, parse and first draw. Guarded by `tests/view-first-frame.test.ts`.
 183. **A phone tap on an agent line opens its peek** (`a-phone-tap-on-an-agent-line-opens-its-peek`). On a phone a tap on
    an agent's line opens that agent's peek sheet (its current turn, Open chat) wherever the line is: the side panel's
    agent card, the larger view, Home. The line's own press (the agent card's select, a row's open) yields to it there;
@@ -2235,6 +2248,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    everything else; a remote image is
    a chip that links out, never loaded in place. 2026-11-29, after #409: the Chat section showed a developer message's
    attachment as `![Image](file:///tmp/paseo-attachments-…/<hash>.png)`. Guarded by `tests/image-in-text.test.ts`.
+
 ## Bugs
 
 Every bug is fixed for its whole class:
