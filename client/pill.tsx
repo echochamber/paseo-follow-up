@@ -171,11 +171,11 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps }) {
   // an-ask-outranks-a-pr-flag: while the workspace has something to act on, the popover leads with it and Sign off
   // steps back to secondary (one primary per popover, on every device).
   const askFirst = flagged && !!w && (asking || items.length > 0);
+  const count = todoLine({ flagged, todo: state?.mode === "flag" ? state.todo : 0, section: !!w && (asking || items.length > 0), askFirst });
   const tone = headline ? headlineColor(HEADLINE_TONE[headline.key], c) : c.foregroundMuted;
   // say-it-once: a to-do that only repeats the headline keeps its controls, not its title.
   const echoed = flagged ? echoedItems(items, headline, row) : new Set<string>();
-  // The count is said once: the section header when the items show, else the meta line (todoLine).
-  const count = todoLine({ flagged, todo: state?.mode === "flag" ? state.todo : 0, section: !!w && (asking || items.length > 0) });
+  // The count is said once (todoLine): the header's meta when the ask leads, else the section header when items show.
   const countText = todoLabel(items.length ? items : withoutBriefQuestions(target.items, row));
 
   // 3. The workspace's own items, only when there are some: above Sign off while they are the ask (askFirst), else below it.
@@ -210,10 +210,10 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps }) {
         <Icon name={HEADLINE_ICON[headline.key]} size={14} color={tone} />
         {/* Phones: the host's sheet title already says "Follow-up · <label>", so the meta line doesn't repeat it. */}
         {touch
-          ? <Text style={t.small}>{main ? "Main agent" : "This agent"}{count.meta ? ` · ${countText} in this workspace` : ""}</Text>
+          ? <Text style={t.small}>{main ? "Main agent" : "This agent"}{count.meta && countText ? ` · ${countText} in this workspace` : ""}</Text>
           : <>
             <Text style={{ color: tone, fontSize: 12, lineHeight: 16, fontWeight: "600" }}>{headline.label}</Text>
-            {count.meta && <Text style={t.small}>· {countText} in this workspace</Text>}
+            {count.meta && !!countText && <Text style={t.small}>· {countText} in this workspace</Text>}
           </>}
       </View>
       {/* say-it-once: a question headline's line is the question the stepper right below draws with its title. */}

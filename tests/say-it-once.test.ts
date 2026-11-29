@@ -103,6 +103,9 @@ test("say-it-once: the popover says its \"N to do\" once: the section header whe
   for (const flagged of [true, false]) for (const todo of [0, 1, 3]) for (const section of [true, false])
     assert.ok(said({ flagged, todo, section }) <= 1, `${flagged}/${todo}/${section}`);
   assert.deepEqual(todoLine({ flagged: false, todo: 3, section: true }), { meta: false, section: false }, "an unflagged popover lists items without a count");
+  // an-ask-outranks-a-pr-flag: the ask leads right under the header, so the header carries the count and no section
+  // line sits between them (the 2026-11-29 render said Q1 three times: header, "In this workspace · 2 to do", stepper).
+  assert.deepEqual(todoLine({ flagged: true, todo: 2, section: true, askFirst: true }), { meta: true, section: false });
 });
 
 test("a-brief-without-an-ask-never-sits-beside-needs-you: the headline never says No ask stated while Needs you draws items", async () => {

@@ -258,8 +258,9 @@ export function echoedItems(items: readonly NeedItem[], headline: Pick<Headline,
  * section shows, else on the meta line under the headline. Never in the pill's title, which phones show as the
  * sheet's title right above both (2026-11-13 render: "1 to do in this workspace" three times on one sheet).
  */
-export const todoLine = (o: { flagged: boolean; todo: number; section: boolean }): { meta: boolean; section: boolean } =>
-  ({ meta: o.flagged && o.todo > 0 && !o.section, section: o.flagged && o.section });
+export const todoLine = (o: { flagged: boolean; todo: number; section: boolean; askFirst?: boolean }): { meta: boolean; section: boolean } =>
+  // askFirst: the ask leads the popover right under the header, so the count rides the header and no section line repeats it.
+  o.askFirst ? { meta: o.flagged, section: false } : ({ meta: o.flagged && o.todo > 0 && !o.section, section: o.flagged && o.section });
 
 /** "3 to do": the workspace count shown inside the popover. Never on the pill, where it read like a count of agents. */
 export const todoLabel = (items: NeedItem[]) => items.length ? `${items.length} to do` : "";
