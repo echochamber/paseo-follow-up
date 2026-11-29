@@ -85,7 +85,7 @@ function FollowingCategory({ theme, compact }: { theme: Theme; compact: boolean 
       {data && <SettingsCard>
         <SettingsSwitch label="Follow every workspace" hint="New and existing workspaces, except the ones turned off under Workspaces below." value={data.enable_follow_every} disabled={change.isPending}
           onValueChange={value => change.mutate({ enable_follow_every: value })} />
-        <SettingsSwitch label="Send repairs automatically" hint="Repairs (review threads, conflicts, red CI) go to the workspace's agent on their own. Applies to workspaces Follow-up starts following from now on." value={data.enable_auto_sends_default} disabled={change.isPending}
+        <SettingsSwitch label="Auto-send for new workspaces" hint="Repairs (review threads, conflicts, red CI) go to the workspace's agent on their own. Applies to workspaces Follow-up starts following from now on; each workspace keeps its own switch under Workspaces below." value={data.enable_auto_sends_default} disabled={change.isPending}
           onValueChange={value => change.mutate({ enable_auto_sends_default: value })} />
       </SettingsCard>}
     </SettingsSection>
@@ -190,7 +190,7 @@ function WorkspacesFold({ theme, compact, all, autoDefault, busy, set }: { theme
         {open && <View style={{ paddingLeft: 14, paddingRight: 14, paddingBottom: 10, gap: 4 }}>
           <Switch theme={theme} compact={compact} label="Follow this workspace" value={followed} disabled={busy}
             onChange={value => set({ workspaceId: w.id, follow: value }, value ? `Following ${w.title}` : `Stopped following ${w.title}`)} />
-          {followed && <Switch theme={theme} compact={compact} label="Send repairs automatically" hint={w.parked ? "Resting. Auto-send was paused and comes back when the workspace is active again. Changing it here makes your choice stick." : w.dormant ? "Resting. Nothing is sent until you start a turn there." : undefined}
+          {followed && <Switch theme={theme} compact={compact} label="Auto-send" hint={w.parked ? "Resting. Auto-send was paused and comes back when the workspace is active again. Changing it here makes your choice stick." : w.dormant ? "Resting. Nothing is sent until you start a turn there." : undefined}
             value={w.enable_auto_sends} disabled={busy} onChange={value => set({ workspaceId: w.id, enable_auto_sends: value })} />}
         </View>}
       </View>;

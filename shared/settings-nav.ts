@@ -169,8 +169,11 @@ export function projectsSummary(projects: readonly { enable_default_tracking: bo
 /** Projects start folded past six; Workspaces start folded unless something is an exception. */
 export const projectsOpenByDefault = (count: number) => count <= 6;
 export const workspacesOpenByDefault = (exceptions: number) => exceptions > 0;
-/** The Following tab's line: "Following every workspace · 3 exceptions · auto-send on". */
+/**
+ * The Following tab's line: "Following every workspace · 3 exceptions · Auto-send on for new workspaces". The default
+ * applies to workspaces followed from now on, so the line says so: an existing workspace keeps its own switch (P2-4).
+ */
 export function followingSummary(d: { enable_follow_every: boolean; enable_auto_sends_default: boolean; workspaces: readonly WorkspaceSetting[] }): string {
   const ex = d.workspaces.filter(w => isException(w, d.enable_auto_sends_default)).length;
-  return [d.enable_follow_every ? "Following every workspace" : "Following chosen projects", ex ? `${ex} exception${ex === 1 ? "" : "s"}` : "no exceptions", `auto-send ${d.enable_auto_sends_default ? "on" : "off"}`].join(" · ");
+  return [d.enable_follow_every ? "Following every workspace" : "Following chosen projects", ex ? `${ex} exception${ex === 1 ? "" : "s"}` : "no exceptions", `Auto-send ${d.enable_auto_sends_default ? "on" : "off"} for new workspaces`].join(" · ");
 }
