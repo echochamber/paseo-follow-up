@@ -116,6 +116,12 @@ export type PromptDeps = {
    * changed since; server/codex-hooks.ts), so nothing adds the text unless this does. Null or absent: it does.
    */
   hooksRun?(request: OpenRequest): Promise<boolean | null>;
+  /**
+   * Hands this session's instructions to the turn-end message (server/turn-end.ts TurnEnd.pending): a Codex whose hooks
+   * Codex won't run, on a host that can't take a system prompt (Paseo 0.15 and 0.16). Codex shows a model its MCP tools
+   * only when it searches for them, so a tool can't carry them there.
+   */
+  pending?(agentId: string, text: string): void;
 };
 
 /**
@@ -140,9 +146,17 @@ export async function withSystemPrompt<R extends OpenRequest>(request: R, deps: 
   if (!wanted.length && !workspace) return request;
   // Whether the system prompt can carry it: Paseo 0.17+, and for a hook provider one that takes it (Codex from 0.121).
   const promptTakes = !acp && await deps.hostSupports().catch(() => false) && (!hookProvider || await deps.providerSupports(request.provider).catch(() => false));
-  // Where it can't (Paseo 0.15 and 0.16, an older Codex), a session no hook gives the text to reads it from the same tool
-  // an ACP agent does, when it has native tools to carry one; with the hook, the hook adds it all, as before.
-  if (acp || (!hooked && !promptTakes && native)) {
+  // Where it can't (Paseo 0.15 and 0.16, an older Codex) and Codex won't run the hook, the first turn-end message
+  // carries the text, once (Codex lists MCP tools to a model only when it searches, so a tool can't). With the hook, the
+  // hook adds it all, as before.
+  if (hookProvider && !hooked && !promptTakes) {
+    const bridge = await deps.bridge().catch(() => null);
+    if (!bridge || !request.agentId || !deps.pending) return request;
+    const { parts, text } = promptText(wanted, bridge, native);
+    if (parts.length || workspace) deps.pending(request.agentId, [...(workspace ? [workspace] : []), ...text].join("\n\n"));
+    return request;
+  }
+  if (acp) {
     if (!Array.isArray(request.tools) || request.tools.some(t => t.name === INSTRUCTIONS_TOOL)) return request;
     const bridge = await deps.bridge().catch(() => null);
     if (!bridge) return request;

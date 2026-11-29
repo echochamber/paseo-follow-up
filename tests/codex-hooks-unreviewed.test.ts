@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { turnEndCheck, TurnEnd, type TurnEndInput } from "../server/turn-end";
+import { INSTRUCTIONS_LEAD, turnEndCheck, TurnEnd, type TurnEndInput } from "../server/turn-end";
 import { CodexHooks, FOLLOW_UP_CODEX_EVENTS, listCodexHooks, readCodexHooks, type ListedHook } from "../server/codex-hooks";
 import { toolsCheck } from "../shared/onboarding";
 import { INSTRUCTIONS_TOOL, SYSTEM_PROMPT_ENV, withSystemPrompt, type BridgeTexts, type PromptDeps } from "../server/session-prompt";
@@ -130,29 +130,55 @@ test("a-hook-codex-doesnt-run-falls-back: the checks step says it once, plainly"
 });
 
 // The instructions, where the hook won't add them: the system prompt where it can carry them (Paseo 0.17+, Codex
-// 0.121+), else the same tool an ACP agent reads (Paseo 0.15 and 0.16). 2026-11-29: on Paseo 0.15.4 a Codex agent with
-// unreviewed hooks got no Follow-up text at all.
+// 0.121+), else the first turn-end message (Paseo 0.15 and 0.16). 2026-11-29: on Paseo 0.15.4 a Codex agent with
+// unreviewed hooks got no Follow-up text at all; given an instructions tool, it never saw it (Codex lists MCP tools to the
+// model only when it searches for one) and answered that it had none.
 const codexOpen = () => ({ agentId: "a1", provider: "codex", purpose: "interactive", tools: [] as AgentToolDefinition[], env: { FOLLOW_UP_TOOLS: "native", FOLLOW_UP_ROOT: "1", FOLLOW_UP_BRIEF: "codex" } as Record<string, string> });
-const promptDeps = (host: boolean, hooksRun: boolean | null): PromptDeps => ({
+const promptDeps = (host: boolean, hooksRun: boolean | null, pending: Record<string, string> = {}): PromptDeps => ({
   hostSupports: async () => host, providerSupports: async () => true, bridge: async () => agentText as BridgeTexts,
   workspace: async () => "Maintain this tracked workspace's Follow-up sidebar (fixture).", hooksRun: async () => hooksRun,
+  pending: (agentId, text) => { pending[agentId] = text; },
 });
 
-test("a-hook-codex-doesnt-run-falls-back: on Paseo 0.15 a Codex whose hooks don't run reads its instructions from a tool", async () => {
-  const out = await withSystemPrompt(codexOpen(), promptDeps(false, false));
-  const tool = out.tools?.find(t => t.name === INSTRUCTIONS_TOOL);
-  assert.ok(tool, "the instructions tool");
-  const text = JSON.stringify(await (tool!.execute as (i: object) => unknown)({}));
-  assert.match(text, /Maintain this tracked workspace/);
+test("a-hook-codex-doesnt-run-falls-back: on Paseo 0.15 a Codex whose hooks don't run gets its instructions in the first turn-end message", async () => {
+  const pending: Record<string, string> = {};
+  const out = await withSystemPrompt(codexOpen(), promptDeps(false, false, pending));
+  assert.match(pending.a1 ?? "", /Maintain this tracked workspace/, "handed to the turn-end message");
+  assert.equal(out.tools?.some(t => t.name === INSTRUCTIONS_TOOL), false, "no tool: Codex wouldn't show it");
   assert.equal(out.appendSystemPrompt, undefined);
   assert.equal(out.env[SYSTEM_PROMPT_ENV], undefined, "no claim of a system prompt it never got");
+
+  const sent: string[] = [];
+  const turnEnd = new TurnEnd({
+    input: async () => ({ entry: { role: "main", workspaceId: "w1" }, syncedAt: NOW, needsYouAt: NOW, nudge: true, receipt: {} }),
+    saveReceipt: async () => undefined,
+    send: async (_agentId, _workspaceId, text) => { sent.push(text); },
+    hooksRun: () => false, now: () => NOW,
+  });
+  turnEnd.pending("a1", pending.a1);
+  const end = async (text: string) => { turnEnd.turnStarted("a1", "codex"); await turnEnd.turnEnded({ id: "a1", provider: "codex", parentAgentId: null }, { kind: "completed" }, "t1", [{ type: "user_message", text }]); };
+  await end("What does this repo do?");
+  assert.equal(sent.length, 1, "sent even though nothing else is due");
+  assert.ok(sent[0].includes(INSTRUCTIONS_LEAD) && /Maintain this tracked workspace/.test(sent[0]));
+  await end(sent[0]); // the reply to that message: never checked
+  await end("And the tests?");
+  assert.equal(sent.length, 1, "once a session");
 });
 
 test("a-hook-codex-doesnt-run-falls-back: with the hook running (or not known), nothing changes on Paseo 0.15", async () => {
   for (const hooksRun of [true, null]) {
-    const out = await withSystemPrompt(codexOpen(), promptDeps(false, hooksRun));
+    const pending: Record<string, string> = {};
+    const out = await withSystemPrompt(codexOpen(), promptDeps(false, hooksRun, pending));
     assert.equal(out.tools?.some(t => t.name === INSTRUCTIONS_TOOL), false, `hooksRun ${hooksRun}: the hook adds it`);
+    assert.deepEqual(pending, {}, `hooksRun ${hooksRun}: no turn-end copy`);
   }
+});
+
+test("a-hook-codex-doesnt-run-falls-back: the instructions ride a turn-end message that goes anyway", () => {
+  const text = turnEndCheck(input({ hooksRun: false, instructions: "Fixture instructions." })).text ?? "";
+  assert.match(text, /sync_workspace/);
+  assert.ok(text.endsWith(`${INSTRUCTIONS_LEAD}\n\nFixture instructions.`));
+  assert.equal(turnEndCheck(input({ hooksRun: true, instructions: "Fixture instructions." })).text, null, "the hook covers it");
 });
 
 test("a-hook-codex-doesnt-run-falls-back: on Paseo 0.17 it is in the system prompt, as for every provider", async () => {

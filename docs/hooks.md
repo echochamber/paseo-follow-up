@@ -111,19 +111,29 @@ and no due tasks. Invariant 167, a-hook-codex-doesnt-run-falls-back:
   it is on and its `trustStatus` (trusted, untrusted, modified, managed), computed by Codex (`listCodexHooks`). Follow-up
   never re-derives Codex's hash and never reads `config.toml` or `auth.json` itself. Its hooks are the ones whose command
   runs its `agent-hook.mjs` (`readCodexHooks`). A Codex without `hooks/list` (from before hook review) runs every hook.
-- **When it asks.** Only when a Codex agent's turn starts, and only when `hooks.json` or `config.toml` changed (size and
-  modified time) since it last asked, one check at a time; never at worker start, so a host without Codex agents never
-  runs Codex. Until Codex has answered the Stop hook is assumed to run, as before; a check Codex doesn't answer is tried
+- **Which Codex home.** The one Codex agents use: the `CODEX_HOME` in Paseo's provider settings for Codex
+  (`agents.providers.codex.env`), else the worker's own (`codexHomeFor`, index.server.ts). Follow-up installs its hooks
+  in that home too (`AgentHooks.addCodexHome`, removed on stop like the others), so there is something to review, and
+  asks Codex about that home; each home keeps its own answer.
+- **When it asks.** When a Codex session opens (at most `CODEX_OPEN_WAIT_MS`, so the session's instructions can follow
+  the answer) and when a Codex agent's turn starts, and only when that home's `hooks.json` or `config.toml` changed
+  (size and modified time) since it last asked, one check per home at a time; never at worker start, so a host without
+  Codex agents never runs Codex. Until Codex has answered the Stop hook is assumed to run, as before; a check Codex doesn't answer is tried
   again after `CODEX_HOOKS_RETRY_MS`.
 - **The fallback.** While Codex won't run Follow-up's Stop hook, `providerCaps(provider, { hooksRun: false })` makes
   Codex a provider without the hook: the turn-end event covers its agents ([below](#other-providers)), one queued message
-  after a turn with something due. Exactly one of the two acts: the event stays quiet while the Stop hook runs. The
-  instructions already reach Codex through the system prompt on Paseo 0.17. A review takes effect at the next Codex turn.
+  after a turn with something due. Exactly one of the two acts: the event stays quiet while the Stop hook runs. A review
+  takes effect at the next Codex turn.
+- **The instructions.** Nothing adds them unless the session open does (`withSystemPrompt`'s `hooksRun`): on Paseo 0.17+
+  (and Codex 0.121+) the system prompt carries them, as for every provider without the hook; before that, the session's
+  first turn-end message carries them once (`TurnEnd.pending`), even when nothing else is due. Not a tool: Codex shows a
+  model its MCP tools only when the model searches for one, so a tool's "read this first" never reaches it (2026-11-29:
+  on Paseo 0.15.4 a Codex agent with unreviewed hooks got no Follow-up text at all, and given the ACP agents'
+  `follow_session_instructions` it never looked and said it had none).
 - **Said once.** The checks step (Settings, and setup) shows one "Codex hooks" row while any of Follow-up's four hooks
   doesn't run: Codex runs a hook only after you review it; type `/hooks` in Codex and approve the ones that run
   `agent-hook.mjs` (`toolsCheck`, `shared/onboarding.ts`).
-- **Not covered:** a Codex agent whose provider settings give it a different `CODEX_HOME` than the worker's: Follow-up
-  installs its hooks in the worker's (`AgentHooks`), so such an agent has none to review in the first place.
+- **Not covered:** a `CODEX_HOME` set per agent in its own launch env rather than the provider's settings.
 
 ## One place for the words, one turn-end decision
 

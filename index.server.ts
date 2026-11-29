@@ -2355,6 +2355,7 @@ export default function contribute(server: PluginServerContext) {
       await Promise.race([codexHooks.refresh(home), new Promise(resolve => setTimeout(resolve, CODEX_OPEN_WAIT_MS).unref())]);
       return codexHooks.hooksRun(home);
     },
+    pending: (agentId, text) => turnEnd.pending(agentId, text),
     acp: async provider => isAcp(provider, await paseoConfig() as Parameters<typeof isAcp>[1]),
     hostSupports: hostPrompt,
     providerSupports: async provider => provider === "claude" || provider === "codex" && await (codexPrompt ??= codexVersion().then(v => atLeast(v, CODEX_PROMPT_MIN))),

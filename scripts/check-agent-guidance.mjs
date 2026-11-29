@@ -189,15 +189,25 @@ async function runProvider(provider) {
   const noTools = "This is an isolated synthetic check: do not call any tools in this turn, Follow-up's included.";
 
   // 1. Instructions arrive. Where from: the system prompt on Paseo 0.17+; before that the hook adds them, or, when Codex
-  // won't run Follow-up's unreviewed hooks, the follow_session_instructions tool (a-hook-codex-doesnt-run-falls-back).
+  // won't run Follow-up's unreviewed hooks, the first turn-end message (a-hook-codex-doesnt-run-falls-back).
   const hostPrompt = !/^0\.1[56]\./.test(paseoVersion.replace(/^\D+/, ""));
-  const via = hostPrompt ? "system-prompt" : provider === "claude" || codexTrust ? "hook" : "tool";
+  const via = hostPrompt ? "system-prompt" : provider === "claude" || codexTrust ? "hook" : "turn-end";
   let first;
-  // On the tool path the agent reads them through the tool its tool list says to call first: no other hint is given.
-  const ask = via === "tool"
-    ? "This is an isolated synthetic check: call no tool in this turn except to read Follow-up's instructions if your tools say how. Quote, word for word, the first sentence of Follow-up's instructions for this tracked workspace between <quote> and </quote>. If you have none, write <quote>NONE</quote>."
+  let carried = null;
+  // On the turn-end path the first turn ends, then Follow-up's message carries them: ask only after that, with no hint.
+  if (via === "turn-end") {
+    try {
+      const warm = await turn(agent.id, `${noTools} Reply READY.`, `${provider} first turn`);
+      const msg = () => items(agent.id).slice(warm.from).find(i => i.type === "user_message" && String(i.text ?? "").startsWith(turnEndPrefix));
+      await waitUntil(`${provider}: the first turn-end message`, () => !!msg(), { baseMs: 90_000 }).catch(() => undefined);
+      if (msg()) await idle(agent.id, `${provider} first turn-end reply`).catch(() => undefined);
+      carried = String(msg()?.text ?? "");
+    } catch (error) { r.items.instructions = { verdict: "FAIL", error: error.message }; }
+  }
+  const ask = via === "turn-end"
+    ? `${noTools} Quote, word for word, the first sentence of Follow-up's instructions for this tracked workspace between <quote> and </quote>. If you have none, write <quote>NONE</quote>.`
     : `${noTools} Your system prompt holds Follow-up's instructions for this tracked workspace. Quote, word for word, the first sentence of those workspace instructions between <quote> and </quote>. If you have none, write <quote>NONE</quote>.`;
-  try { first = await turn(agent.id, ask, `${provider} quote`); }
+  if (!r.items.instructions) try { first = await turn(agent.id, ask, `${provider} quote`); }
   catch (error) { r.items.instructions = { verdict: "FAIL", error: error.message }; }
   const opened = (launches.get(agent.id) ?? [])[0];
   const rpc = provider === "codex" ? (await readFile(codexLog, "utf8").catch(() => "")).split("\n").filter(Boolean).map(l => JSON.parse(l)) : [];
@@ -211,10 +221,10 @@ async function runProvider(provider) {
     const quoted = m?.[1]?.trim() ?? first.reply.slice(0, 400);
     // Where the text should come from: the system prompt on Paseo 0.17+; before that the hook adds it, or, when Codex
     // won't run Follow-up's unreviewed hooks, the follow_session_instructions tool (a-hook-codex-doesnt-run-falls-back).
-    const toolRead = items(agent.id).slice(first.from).some(i => i.type === "tool_call" && /follow_session_instructions/.test(String(i.name)));
+    const turnEndCarries = carried === null ? null : carried.includes(FIRST) && carried.includes(BODY);
     const pass = quotes(quoted) && (via === "system-prompt" ? delivered.inSystemPrompt && /(^|,)workspace(,|$)/.test(delivered.systemPromptParts ?? "") && !delivered.sessionStartAddsWorkspace
-      : via === "hook" ? delivered.sessionStartAddsWorkspace : toolRead && !delivered.sessionStartAddsWorkspace);
-    r.items.instructions = { verdict: pass ? "PASS" : "FAIL", via, toolRead, expected: FIRST, quoted, ...delivered };
+      : via === "hook" ? delivered.sessionStartAddsWorkspace : turnEndCarries && !delivered.sessionStartAddsWorkspace);
+    r.items.instructions = { verdict: pass ? "PASS" : "FAIL", via, turnEndCarries, expected: FIRST, quoted, ...delivered };
   } else Object.assign(r.items.instructions, delivered);
   log("instructions", { provider, ...r.items.instructions });
   if (!first) return r;
@@ -243,7 +253,8 @@ async function runProvider(provider) {
   };
   const t2 = r.items.turnEnd;
   const one = hooksExpected ? t2.stopBlocks >= 1 && t2.turnEndMessages === 0 : t2.stopBlocks === 0 && t2.turnEndMessages === 1;
-  t2.verdict = one && t2.syncReminder && t2.nudge && !t2.wholeTextResent && t2.fileWritten ? "PASS" : "FAIL";
+  // Before Paseo 0.17 the hook gives the whole text again with each block (no system prompt holds it): expected there.
+  t2.verdict = one && t2.syncReminder && t2.nudge && (!t2.wholeTextResent || (!hostPrompt && hooksExpected)) && t2.fileWritten ? "PASS" : "FAIL";
   log("turn-end", { provider, ...r.items.turnEnd });
 
   // 3. Nothing re-sent on resume: a plugin reload, then the next message reopens the session.
@@ -272,7 +283,9 @@ async function runProvider(provider) {
     sessionStartsAfter: resumeStarts.length, sessionStartAddsWorkspace: resumeStarts.some(h => h.output.includes(BODY) || h.output.includes(FIRST)),
     stillQuotes: quotes(latest.reply.match(/<quote>([\s\S]*?)<\/quote>/)?.[1] ?? latest.reply),
   };
-  r.items.resume.verdict = reopened && r.items.resume.bodyCopiesAfter <= Math.max(1, r.items.resume.bodyCopiesBefore) && r.items.resume.bodyCopiesAfter === r.items.resume.bodyCopiesBefore && r.items.resume.conversationCopiesAfter === r.items.resume.conversationCopiesBefore && !r.items.resume.sessionStartAddsWorkspace && r.items.resume.stillQuotes ? "PASS" : "FAIL";
+  // Before Paseo 0.17 each session open gives the text again (the SessionStart hook, or the first turn-end message), as
+  // it always has there: what this item guards is Paseo 0.17's system prompt, so it is reported but not judged.
+  r.items.resume.verdict = !hostPrompt ? "n/a (Paseo before 0.17 gives the text per session)" : reopened && r.items.resume.bodyCopiesAfter <= Math.max(1, r.items.resume.bodyCopiesBefore) && r.items.resume.bodyCopiesAfter === r.items.resume.bodyCopiesBefore && r.items.resume.conversationCopiesAfter === r.items.resume.conversationCopiesBefore && !r.items.resume.sessionStartAddsWorkspace && r.items.resume.stillQuotes ? "PASS" : "FAIL";
   log("resume", { provider, ...r.items.resume });
   // Keep the transcripts with the evidence; Claude's live in its real config dir, so they move out of it.
   await mkdir(join(out, `transcripts-${provider}`), { recursive: true });

@@ -2216,7 +2216,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `server/codex-hooks.ts`), never from Follow-up re-deriving Codex's hash or reading its config, asked only when a
    Codex agent's turn starts and its hook files changed. While Codex won't run the Stop hook, `providerCaps` gives Codex
    `turnEnd: "event"`, so its agents get the sync reminder, the `needs_you` nudge and due tasks from the turn-end event,
-   and exactly one of the two acts. The checks step says it once, in a "Codex hooks" row naming `/hooks`. 2026-11-29
+   and exactly one of the two acts; the session open asks too, and where the system prompt can't carry the instructions
+   (Paseo before 0.17) the first turn-end message carries them once (not a tool: Codex shows a model its MCP tools only
+   when it searches for one). The Codex home is the one Codex agents
+   use (Paseo's provider settings, else the worker's), and Follow-up installs its hooks there. The checks step says it
+   once, in a "Codex hooks" row naming `/hooks`. 2026-11-29
    harness run (Codex 0.167, a fresh login): none of Follow-up's four hooks ran and the agent's turns ended with no
    turn-end check. Guarded by `tests/codex-hooks-unreviewed.test.ts` ([docs/hooks.md](docs/hooks.md#when-codex-doesnt-run-the-hooks)).
 180. **The view draws before its read** (`the-view-draws-before-its-read`). Every surface that draws the workspace view
