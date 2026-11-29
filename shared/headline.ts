@@ -167,6 +167,21 @@ export function sayNew(line: string, shown: { label?: string | null; chip?: stri
   return out === line ? line : out ? out[0].toUpperCase() + out.slice(1) : line;
 }
 
+/** What a person item is about, by its task's kind: "the conflicts on #12". */
+const PERSON_WHAT: Record<string, string> = { conflict: "the conflicts on", checks: "the failing checks on", review: "the review feedback on", restack: "the restack of" };
+/**
+ * say-it-once: a person item's headline line. The label already says whom it waits on ("Waits on a person"), so the
+ * line names what: "Part of the conflicts on #12", and on Home beside the #12 chip "Part of the conflicts". 2026-11-29:
+ * "Part of #12 waits on a person" under the "Waits on a person" label, 105 times in the live diagnostics.
+ */
+function personLine(top: Extract<NeedItem, { kind: "person" }>): string {
+  const kind = top.taskKey.slice(0, top.taskKey.indexOf(":"));
+  const number = /#(\d+)$/.exec(top.taskKey)?.[1];
+  const what = PERSON_WHAT[kind];
+  if (what && number) return top.part ? `Part of ${what} #${number}` : `${what[0].toUpperCase()}${what.slice(1)} #${number}`;
+  return top.title.replace(/:? waits on (a person|its reviewer)(, not the agent)?$/, "");
+}
+
 /** The workspace's top item, used only when the agent itself isn't flagged. */
 export function workspaceHeadline(items: NeedItem[]): Headline | null {
   if (!items.length) return null;
@@ -182,7 +197,7 @@ export function workspaceHeadline(items: NeedItem[]): Headline | null {
     case "hold": return { key: "blocked", label: "On hold", line: top.detail || top.title, source: "workspace" };
     case "retry": return { key: "blocked", label: "Repairs stuck", line: top.title, source: "workspace" };
     case "capped": return { key: "blocked", label: "Repair unchanged", line: top.title, source: "workspace" };
-    case "person": return { key: "blocked", label: top.review ? "Waits on reviewer" : "Waits on a person", line: top.title, source: "workspace" };
+    case "person": return { key: "blocked", label: top.review ? "Waits on reviewer" : "Waits on a person", line: personLine(top), source: "workspace" };
     case "check": return { key: "blocked", label: "Check PR", line: top.title, source: "workspace" };
     case "message": return { key: "blocked", label: "Message not sent", line: top.title, source: "workspace" };
     case "stuck": return { key: "blocked", label: "Stuck", line: top.title.replace(/^Stuck · /, "") || top.detail, source: "workspace" };

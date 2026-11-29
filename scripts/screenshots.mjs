@@ -4529,7 +4529,7 @@ async function advancedShots({ shoot }) {
  * to the agent, then Activity) and Home's detail (Needs you), desktop light and 390 dark.
  * a. churn: the agent answered the review blocked, then Sam added two threads and replied on one; the answer is kept
  *    (moved on: changed) and the next message, queued, says what moved.
- * b. on it: that message went out and the agent answered in_progress while it keeps working ("Sent · … is on it"); #271
+ * b. on it: that message went out and the agent answered in_progress while it keeps working ("Sent to … · already on it" on the strip, "Sent" on each row); #271
  *    got a conflict, so a repair on another PR waits.
  * c. healed: records an older release left (a changed review cancelled "No longer needed", an answer a Retry rewrote as
  *    cancelled) are healed at start-up: the plugin is disabled, they are written to state.json, and it is enabled again.
@@ -4645,7 +4645,7 @@ async function batchChurnShots({ shoot, seeded, call, home, cli }) {
   // a-running-agent-is-not-finished: the agent is on a new turn, so its last finish (no ask) leaves Needs you. The inbox
   // reads Paseo's agent list through a cache timed on the crawling clock, so step the clock past it first.
   await runningNotFinished("on-it");
-  await state("on-it", { panel: /is on it/, activity: /already on/, home: spec.title });
+  await state("on-it", { panel: /already on it/, activity: /already on/, home: spec.title });
 
   // c. Records an older release left, healed at start-up.
   await cli("plugin", "disable", "follow-up");
