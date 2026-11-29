@@ -58,6 +58,8 @@ export default function contribute(host: PluginClientContext) {
   const visibility = withButtonVisibility(host);
   const client = visibility.client;
   const openPanel = (workspaceId: string) => client.openPanel(VIEW, { workspaceId, location: "workspace" });
+  // Beside a chat the view docks in the side panel instead (invariant 135, rowOpenSteps).
+  const dockSide = (workspaceId: string) => client.openPanel(PANEL, { workspaceId, location: "explorer" });
   // A category (agents, reviewers, following) is saved first, so settings opens on it (drilled in on a phone).
   // An agent's "tonight"/"tomorrow" snooze resolves on the daemon: tell it this device's timezone (docs/needs-you.md).
   // Retried a few times, since the host may not be reachable yet while the app starts.
@@ -78,7 +80,7 @@ export default function contribute(host: PluginClientContext) {
   // "Set up Follow-up again" (Settings and ⌘K): restart the flow on the server, then open Home, which shows it.
   // `resume`: setup is already in progress, so open it where it was left instead of from the top.
   const openSetup = (resume = false) => { void (resume ? Promise.resolve() : client.rpc(setOnboardingRpc, { action: "restart" }).catch(() => undefined)).then(() => client.openScreen({ screenId: OVERVIEW, params: { setup: String(Date.now()) } })); };
-  // Report a bug (docs/report-issue.md): the sheet lives on Home, the panel and Settings; with none on screen, Home opens
+  // Report an issue (docs/report-issue.md): the sheet lives on Home, the panel and Settings; with none on screen, Home opens
   // and its host shows the request already waiting.
   setReportFallback(() => client.openScreen({ screenId: OVERVIEW }));
   setReportError((message, at) => openReportSheet({ kind: "bug", error: message, at }));
@@ -131,7 +133,7 @@ export default function contribute(host: PluginClientContext) {
     holdAnswered: agentId => inbox.holdAnswered(agentId),
   };
   const openItem = (key: string, extra: { question?: string } = {}) => client.openScreen({ screenId: OVERVIEW, params: { item: key, ...(extra.question ? { question: extra.question } : {}) } });
-  const homeDeps = { sources, openSettings, openPanel, openLog, openQueue, openCatchUp, openStats, openHome: openOverview, openItem, briefDeps, searchKey, newKey };
+  const homeDeps = { sources, openSettings, openPanel, dockSide, openLog, openQueue, openCatchUp, openStats, openHome: openOverview, openItem, briefDeps, searchKey, newKey };
   const Overview = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact}><FollowHome {...props} deps={homeDeps} />{reportHost(props)}</KeyboardRoom>;
   const Panel = (props: PluginWorkspacePanelProps) => <KeyboardRoom compact={props.layout.compact}><FollowPanel {...props} place="panel" openSettings={openSettings} openOverview={openOverview} openView={openPanel} inbox={inbox} live={store} briefDeps={briefDeps} sources={sources} />{reportHost(props)}</KeyboardRoom>;
   const ViewTab = (props: PluginWorkspacePanelProps) => <KeyboardRoom compact={props.layout.compact}><FollowPanel {...props} place="tab" openSettings={openSettings} openOverview={openOverview} inbox={inbox} live={store} briefDeps={briefDeps} sources={sources} />{reportHost(props)}</KeyboardRoom>;
@@ -160,7 +162,7 @@ export default function contribute(host: PluginClientContext) {
     client.addCommandCenterItem({ id: "follow-up-settings", title: "Follow-up: settings", icon: "Settings", keywords: ["default", "following", "project", "display", "sidebar", "pill", "header", "inbox", "questions"], context: "global", onSelect() { openSettings(); } }),
     // "Set up Follow-up again": the setup flow from the top, on Home.
     client.addCommandCenterItem({ id: "follow-up-setup", title: "Follow-up: Set up again", icon: "ListChecks", keywords: ["setup", "set up again", "restart setup", "onboarding", "getting started", "checks", "gh", "tour", "welcome"], context: "global", onSelect() { openSetup(); } }),
-    client.addCommandCenterItem({ id: "follow-up-report-issue", title: "Follow-up: Report a bug, idea or feedback", icon: "Bug", keywords: ["bug", "report", "issue", "problem", "broken", "feature request", "idea", "feedback", "github", "help"], context: "global", onSelect() { openReportSheet(); } }),
+    client.addCommandCenterItem({ id: "follow-up-report-issue", title: "Follow-up: Report an issue (bug, idea or feedback)", icon: "Bug", keywords: ["bug", "report", "issue", "problem", "broken", "feature request", "idea", "feedback", "github", "help"], context: "global", onSelect() { openReportSheet(); } }),
     // /report-issue: words go straight to this agent; with none, the sheet opens with this agent picked.
     client.addSlashCommand({ name: "report-issue", description: "Report a Follow-up bug, idea or feedback; this agent files it on GitHub after you OK it", argumentHint: "what happened", context: "agent", async onSubmit({ args, agent, workspace, rpc }) {
       if (args.trim()) await rpc(reportSendRpc, { kind: "bug", text: args.trim(), agentId: agent.id }).catch(() => openReportSheet({ agentId: agent.id, workspaceId: workspace.id }));
@@ -218,7 +220,7 @@ export default function contribute(host: PluginClientContext) {
   removers.push(searchKey.subscribe(syncSearch), () => removeSearch?.(), installSearchShortcut(client, searchKey, { screenId: OVERVIEW, focus: extras.searchFocus }, { key: newKey, open: openNewAnywhere }));
   // Phase 2: only on hosts with the sidebar-view API (Paseo main after 2026-11-07).
   const views = sidebarViewHost(host);
-  if (views) removers.push(views.addSidebarView({ id: "needs-you", title: "Follow-up: Needs you", description: "Agents that need you until you sign them off, then your workspaces.", Component: inboxSidebarView(sources, () => client.openScreen({ screenId: OVERVIEW, params: { item: OVERSEER_KEY, at: String(Date.now()) } }), openPanel) }));
+  if (views) removers.push(views.addSidebarView({ id: "needs-you", title: "Follow-up: Needs you", description: "Agents that need you until you sign them off, then your workspaces.", Component: inboxSidebarView(sources, () => client.openScreen({ screenId: OVERVIEW, params: { item: OVERSEER_KEY, at: String(Date.now()) } }), openPanel, dockSide) }));
 
   return async () => {
     setReportFallback(null); setReportError(null); setNewFallback(null);

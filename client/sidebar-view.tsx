@@ -3,7 +3,8 @@ import type { PluginClientContext, PluginHostProps } from "@getpaseo/plugin/clie
 import { useCallback, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
 import { Platform, View } from "react-native";
 import { displayValues } from "./display";
-import { rowOpens } from "../shared/display";
+import { rowOpenSteps } from "../shared/display";
+import { runOpenSteps } from "./open-steps";
 import { Text } from "./text";
 import { UndoBar, useInbox, useSidebarViewMounted } from "./inbox";
 import { HomeList, OVERSEER_KEY, type OverseerRowState } from "./home-list";
@@ -54,8 +55,11 @@ if (Platform.OS === "web") (globalThis as { document?: { addEventListener(t: str
   ?.addEventListener("pointerdown", e => { lastPress = { at: Date.now(), modified: !!(e.metaKey || e.ctrlKey) }; }, true);
 const modifiedPick = () => lastPress.modified && Date.now() - lastPress.at < 1_000;
 
-/** `openOverseerHome`: Follow-up Home with the Overseer selected, where Start and Restart live. `openView`: a workspace's view tab. */
-export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => void, openView: (workspaceId: string) => void) {
+/**
+ * `openOverseerHome`: Follow-up Home with the Overseer selected, where Start and Restart live. `openView`: a workspace's
+ * view tab. `dockSide`: the workspace view in the side panel, beside a chat (invariant 135).
+ */
+export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => void, openView: (workspaceId: string) => void, dockSide: (workspaceId: string) => void) {
   return function NeedsYouSidebar(view: SidebarViewProps) {
     const refs = sdk as unknown as RefSdk;
     useSidebarViewMounted();
@@ -103,10 +107,11 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
       if (!s && key.startsWith("ws:")) { const workspace = workspaceRef.get(key.slice(3)); if (workspace) view.navigation.openWorkspace(workspace); openView(key.slice(3)); return; }
       const agent = s?.agentId ? agentRef.get(s.agentId) : undefined;
       const workspace = s?.workspaceId ? workspaceRef.get(s.workspaceId) : undefined;
-      const opens = s ? rowOpens(s, displayValues()?.open_workspace_on, modifiedPick()) : null;
-      if (opens === "view" && s?.workspaceId) { if (workspace) view.navigation.openWorkspace(workspace); openView(s.workspaceId); }
-      else if (agent) view.navigation.openAgent(agent); else if (workspace) view.navigation.openWorkspace(workspace);
-    }, [full, agentRef, workspaceRef, view.navigation, overseer, overseerAgent]);
+      if (!s) return;
+      const steps = rowOpenSteps({ agentId: agent ? s.agentId : null, workspaceId: s.workspaceId }, displayValues()?.open_workspace_on, modifiedPick(), touch);
+      if (steps.length) runOpenSteps(steps, { agent: () => agent && view.navigation.openAgent(agent), workspace: () => workspace && view.navigation.openWorkspace(workspace), view: openView, side: dockSide });
+      else if (workspace) view.navigation.openWorkspace(workspace);
+    }, [full, agentRef, workspaceRef, view.navigation, overseer, overseerAgent, touch]);
     // The row menu, as on Home (rename among it). No omnibox here, so no Ask; Open and Answer go to the chat.
     const openKey = (s: Workstream) => onSelect(s.key);
     const menu = useRowMenu({ sources, openFull: openKey, openQuestion: openKey, overseerOn: false });

@@ -1,4 +1,5 @@
 import { FloatingSurface } from "./floating-surface";
+import { useKept } from "./kept";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Platform, View, type TextInput } from "react-native";
 import { AttachImageButton, ImageField, useImageAttachments, type ImageAttachments } from "./image-attach";
@@ -62,7 +63,7 @@ export type Omnibox = {
  * The Overseer's "Ask the Overseer: <query>" row comes last while the Overseer is on; `extraProviders` go between.
  */
 export function useOmnibox(model: HomeModel, sources: HomeSources, extraProviders: readonly OmniboxProvider[] = []): Omnibox {
-  const [query, setQueryState] = useState("");
+  const [query, setQueryState] = useKept("home:search", "");
   const [physical, setPhysical] = useState<string | null>(null);
   // null: the default row. -1: none, so Enter does nothing.
   const [active, setActive] = useState<number | null>(null);
@@ -249,7 +250,8 @@ export const OVERSEER_FIRST = "overseer:first";
  */
 export function useListFilter(model: HomeModel, sources: HomeSources, aboutOverseer: (query: string) => boolean = () => false): ListFilter {
   const [physical, setPhysical] = useState<string | null>(null);
-  const [query, setQueryState] = useState("");
+  // Kept across remounts (main's useKept); the active stop starts over with each query.
+  const [query, setQueryState] = useKept("sidebar:filter", "");
   // The active stop: 0 the first stop (the Overseer row when it's drawn, else the first result).
   const [stop, setStop] = useState(0);
   const inputRef = useRef<TextInput | null>(null);

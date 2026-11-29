@@ -22,16 +22,16 @@ test("the desktop row draws its chips through one rail, never loose beside the l
 
 test("the rail shrinks first, clips its second line, and keeps chips in priority order", async () => {
   const rail = block(await src(), "function ChipRail(");
-  for (const rule of [/flexShrink: 1000/, /minWidth: 0/, /height: 20/, /overflow: "hidden"/, /flexWrap: "wrap"/]) assert.match(rail, rule);
+  for (const rule of [/flexGrow: 1, flexShrink: 1000/, /minWidth: 0/, /height: 20/, /overflow: "hidden"/, /flexWrap: "wrap"/]) assert.match(rail, rule);
   assert.match(rail, /railChips\(s\)/, "the rail draws railChips' order: the last to fit drops first");
 });
 
-test("chips rank red, amber, green, grey: a failing check outlasts Approved", () => {
+test("chips rank red, amber, green, grey: a failing check outlasts Approved, and the PR chip leads its tone", () => {
   const pr = (tone: "danger" | "success" | "muted" | null) => ({ label: "#142", tone: "open", checks: tone ? { text: "x", tone } : null, url: null }) as unknown as Workstream["pr"];
   const order = (badges: Workstream["badges"], p: Workstream["pr"]) => railChips({ badges, pr: p }).map(c => c.kind === "badge" ? c.badge.text : "PR");
   assert.deepEqual(order([{ text: "Asks you", tone: "warning" }, { text: "Approved", tone: "success" }], pr("danger")), ["PR", "Asks you", "Approved"]);
-  assert.deepEqual(order([{ text: "Asks you", tone: "warning" }, { text: "Approved", tone: "success" }], pr("success")), ["Asks you", "Approved", "PR"]);
-  assert.deepEqual(order([{ text: "Merge ready", tone: "success" }, { text: "Conflict", tone: "danger" }], pr(null)), ["Conflict", "Merge ready", "PR"]);
+  assert.deepEqual(order([{ text: "Asks you", tone: "warning" }, { text: "Approved", tone: "success" }], pr("success")), ["Asks you", "PR", "Approved"]);
+  assert.deepEqual(order([{ text: "Merge ready", tone: "success" }, { text: "Conflict", tone: "danger" }], pr(null)), ["Conflict", "PR", "Merge ready"]);
   assert.deepEqual(order([{ text: "Main agent changed", tone: "muted" }], pr("muted")), ["PR", "Main agent changed"]);
   assert.deepEqual(order([], null), []);
 });

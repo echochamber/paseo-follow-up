@@ -106,7 +106,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Resource governor, never waking agents, worker memory, usage meters | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts` | [resources](docs/resources.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list | `client/panel.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
-| UI | `index.client.tsx`, `client/`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts` | [client](docs/client.md) |
+| UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
@@ -574,7 +574,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    sit in one rail (`ChipRail`, `client/home-list.tsx`) that yields before the time column moves: the rail shrinks
    first, a chip that no longer fits wraps onto a second line the rail clips (so the last chip drops first), and a lone
    chip truncates. `railChips` (`shared/home.ts`) orders them red, amber, green, grey, so a failing check or a conflict
-   outlasts "Approved". A Needs-you row's word, the PR number and the time column never shrink, and the row's
+   outlasts "Approved"; the PR chip goes before a badge of its tone. A Needs-you row's word, the PR number and the time column never shrink, and the row's
    accessibility label names every chip, shown or not. 2026-11-16: in a 1024 px window the
    list is about 400 px and a row's chips were drawn over its age. Guarded by `tests/row-chips.test.ts` and
    `scripts/screenshots.mjs --only rowchips` (CDP box models at list widths 320, 360 and 400; writes
@@ -1824,10 +1824,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    never draws the reply box and its Chat section starts folded (the developer's fold wins, invariant 132). The agent
    card puts the Chat section (the peek's `TurnView` rows) and the reply box together, reading the saved transcript for an
    unloaded agent (invariant 1). Amber is Needs you's alone; permissions sit in it. Opening a workspace from the
-   sidebar list or Home's Open follows `open_workspace_on` (`view` by default; Cmd/Ctrl opens the other). The larger
+   sidebar list or Home's Open follows `open_workspace_on` (`view` by default; Cmd/Ctrl opens the other), every surface
+   through one plan, `rowOpenSteps` (`shared/display.ts`, run by `runOpenSteps`, `client/open-steps.ts`): the view opens as
+   the tab alone; the chat (and Home's Enter) opens with the view docked in the side panel beside it (`dockSide`, `follow-up`
+   at `explorer`), never the tab (2026-11-29, the developer: either the view by itself, or the agent's tab and the side
+   panel; 2.6.0-beta.11's Home opened the tab beside the chat, the sidebar list docked nothing). The larger
    view (`LARGE_SCREEN`) is retired: its id only redirects to the tab. 2026-11-27, the developer: one view instead of
    the panel, the larger view and Home's pane each laying out the same workspace differently. Guarded by
-   `tests/workspace-view.test.ts` and `scripts/screenshots.mjs --only workspace-view`.
+   `tests/workspace-view.test.ts` and `scripts/screenshots.mjs --only workspace-view,side-panel`.
 141. **One Home model per store change** (`one-home-model-per-change`). Home's model (`buildHome`, `shared/home.ts`) is
    built once per change to the stores it reads, and every surface that draws it shares that one object: Home, Catch
    up, the sidebar view and the sidebar item's badge all read `useHomeModel` (`client/home-data.ts`), whose
@@ -2215,6 +2219,65 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    same), and where its card is narrow (a phone, a card under `NARROW_ASK_PX`) the age moves to a meta line under the
    title. 2026-11-29 polish audit (P2-3, P2-5): one Q1 read 39m, 34m and "Asked 40m ago", and its title
    "fail with card_declined retry" squeezed to three lines in the 320 panel. Guarded by `tests/one-age-per-ask.test.ts`.
+176. **A row says it once** (`a-row-chip-says-what-the-word-does-not`, `the-line-wins-the-width`). A Home row's chips add
+   facts its word doesn't say: the headline's kind (Permission, Question, Error, Paused) is the word and never a badge
+   too, and `SAID_BY_WORD` (`wordSays`, `shared/home.ts`) drops what a word already covers ("Merge ready" on Merge, "No
+   reviewers" on Add reviewers, "Approved" beside Merged or PR closed, which read as a contradiction). The desktop line
+   starts at its own width (5.6 px a character, measured) up to `LINE_KEEPS` (`lineBasis`), never `flex: 1`'s zero basis, so in a narrow column the
+   chip rail yields before the line is cut to a word; with room the line grows only to its own text (`lineWidth`) and the
+   rail takes the rest, so no chip drops beside blank line. Invariant 34 still holds. The line's reserve leaves room for the rail's first, most telling
+   chip (`railKeeps`, up to `RAIL_KEEPS`; `the-rail-keeps-its-first-chip`), so a long line never cuts a failing
+   check: a question row whose line is the whole question read "#142+1" with its "✗ 1" cut at 1280. Spare room goes to the line
+   first (it grows a thousand times faster than the rail, up to `lineWidth`), so a line is never cut beside an empty rail: the rail's own basis is its first chip (`railKeeps`), never every
+   chip side by side, since a chip that wraps out of a narrow rail would still hold its width (r6: "auto-send is off h…" beside
+   80 px of blank). 2026-11-29 polish audit (P2-2): rows
+   read "Permission · Acce… [Needs approval] [Merge ready]" and "Merged … [Approved]". Guarded by
+   `tests/home-rows-say-once.test.ts` and `tests/row-chips.test.ts`.
+177. **The blocking bar is per row** (`the-blocking-bar-is-per-row`). The amber edge marks exactly the rows `blocksOn`
+   picks (Needs you, tier 0), on Home, the sidebar view and phones alike (one `HomeList`), and the Overseer row while it
+   asks or failed. It is `BlockingBar`, inset from the row's top and bottom, so two blocking rows side by side are two
+   marks, never one bracket; no row draws it as a full-height border. Group heads speak one case on desktop, the sidebar
+   view included: Home's small caps (`one-group-head-case`); phones keep sentence case. The Overseer row has one
+   subtitle while nothing happens (`OVERSEER_INVITE`), on every surface. 2026-11-29 polish audit (P2-11, P3-19, P3-20).
+   Guarded by `tests/home-rows-say-once.test.ts`.
+178. **An answer in flight reads as a state** (`an-answer-in-flight-reads-as-a-state`). Activity's answer row says
+   "Answered: <answer> · took 18m" only once the answer reached the agent; before that it is "<state> · <answer>"
+   ("Sending · Something else · \"use a cron\""): the state as a word, no "…:" and no "took", since nothing finished.
+   2026-11-29: an answer still sending read 'Sending…: Something else · "…" · took 18m'. Guarded by
+   `tests/home-rows-say-once.test.ts`.
+180. **The view draws before its read** (`the-view-draws-before-its-read`). Every surface that draws the workspace view
+   (the side panel, the tab, Home's open row) draws it at once from what the client holds: the last full read of this
+   workspace in the app session (kept `DETAIL_KEEP_MS` after its view closes, read again in the background), else the
+   list copy shaped as a full workspace (`provisionalWorkspace`, `shared/list.ts`), whose dropped fields hold values
+   that draw nothing, never something false. While it draws the list copy (`useWorkspace`'s `partial`, the
+   `DetailPending` context), a spot that shows a detail the list leaves out draws a skeleton shaped like it, as tall as
+   its text (`SkeletonText`, `client/motion.tsx`): a due or stale task's note, an opened task's note, the next message's
+   text; the PR and question sheets open when the read lands. Needs you, the header's live line, the status, repairs,
+   the message strip and the task rows read the same from the list copy as from the read, so nothing moves when it
+   lands. The one-block skeleton is gone: only with no copy at all (the app just started) does the view draw its own
+   shape in skeleton rows. A failed read keeps what is drawn and says so in the header. No poll, no new read
+   (invariant 150). 2026-11-29: the server read was fast, yet a big workspace's view showed one grey block for a
+   couple of seconds: the client held the whole view behind that reply's trip, parse and first draw. Guarded by `tests/view-first-frame.test.ts`.
+184. **Open work survives a view rebuild** (`open-work-survives-a-view-rebuild`). Paseo rebuilds Follow-up's view
+   whenever the window crosses its compact breakpoint (768 px: a phone or tablet rotated, a desktop window narrowed),
+   and every component under it mounts again. What the developer has open or typed comes back: an open PR, question,
+   spec or Later sheet and every draft on the workspace surfaces live in `useKept` (`client/kept.ts`), keyed by place
+   and thing, never in a component's `useState`. Back to its initial value (a sheet closed, a draft sent) an entry is
+   forgotten; memory only, so a reload starts clean. The reply box's draft keeps its own store (invariant 173).
+   2026-11-29 polish audit: a probe showed the view node replaced at 1440→390 and portrait→landscape, and the open PR
+   sheet gone with it. Guarded by `tests/kept-state.test.ts` (a remount reads the value back; any `useState` named like
+   a sheet or a draft fails unless exempt with why).
+185. **An image in text is never its link** (`an-image-in-text-is-never-its-link`). A `![alt](src)` in text Follow-up
+   shows (a message with an attached image, a tool's image, an agent's Markdown) is drawn by every RichText, Markdown
+   mode or not: a small thumbnail that opens the image viewer when the source loads here, else a quiet "Image" chip
+   (the alt text when it says more), never the raw link (`shared/markdown.ts` image spans, `client/text-image.tsx`). A
+   Paseo attachment loads through `follow.attachment-image`, the one read of it, which takes only Paseo's attachment
+   path shape (`attachmentImagePath`), requires the real path to sit directly in a `paseo-attachments[-x]` folder (or its
+   `user-<uid>/` folder) of the host's temp dir, checks the extension, the bytes and the 5 MB cap, and refuses
+   everything else; a remote image is
+   a chip that links out, never loaded in place. 2026-11-29, after #409: the Chat section showed a developer message's
+   attachment as `![Image](file:///tmp/paseo-attachments-…/<hash>.png)`. Guarded by `tests/image-in-text.test.ts`.
+
 ## Bugs
 
 Every bug is fixed for its whole class:

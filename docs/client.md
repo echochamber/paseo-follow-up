@@ -88,6 +88,7 @@ Nothing polls while the app is hidden.
 | `client/home-view.ts` | Home's derived model: sort choice, priorities, titles for search, limits. |
 | `client/home-data.ts` | Paseo's own workspace list, for untracked rows (Quiet) and header buttons; `useHomeModel`, Home's model for every surface that draws it (Home, Catch up, the sidebar view, the sidebar item's badge), built once per store change and shared (`sharedHome`, invariant 141). |
 | `client/sidebar-view.tsx`, `client/sidebar-visibility.ts` | Home's list as Paseo's sidebar (on hosts that support it), and its registration. |
+| `client/open-steps.ts` | Runs a picked row's open steps (`rowOpenSteps`, invariant 135): the workspace view's tab alone, or the agent's chat with the view docked in the side panel. |
 | `client/row-badges.tsx`, `shared/row-badges.ts` | Paseo 0.17.1+: Follow-up's badges on Paseo's own sidebar workspace rows (`addWorkspaceRowBadgeItem`). One item, "Follow-up: Done" in the sidebar's Show menu: a green Done where Home shows the workspace as Done, read from the live store (no poll of its own). It replaces the worker's Done label there; older hosts register nothing and keep the label (invariant 113). |
 | `client/panel.tsx` | The workspace view (`WorkspaceView`) and its two panels: this workspace only. In more than one column the cards' measured heights and placement live in `Columns`, so a card that changes height (a question picked or closed) redraws the columns and no other card (invariant `a-card-resize-redraws-no-other-card`, `tests/card-resize.test.ts`). |
 | `client/fold.tsx` | The one fold (panel-sections-fold): `useFold` (open or closed per device, per section) and `FoldButton` (the header button with its expanded state), used by every panel section (`Card`'s `fold`, Your questions) and settings' `Disclosure`. Section ids are `PANEL_FOLDS` (`shared/settings-nav.ts`). |
@@ -141,6 +142,7 @@ Nothing polls while the app is hidden.
 | `client/scroll-allowlist.ts` | The React Native ScrollView/FlatList imports allowed to stay native, each with why it never renders inside a host sheet or popover; every other scroll view is the kit's (invariant `sheet-content-scrolls-with-the-sheet`, `tests/sheet-scroll.test.ts`). |
 | `client/kit.tsx`, `client/motion.tsx`, `shared/motion.ts`, `client/theme.ts`, `client/keys.ts` | The type scale, motion (and the first-render reduced-motion read), theme helpers and query keys. |
 | `client/rich-text.tsx`, `shared/links.ts`, `shared/markdown.ts` | The one renderer for agent-written text, the linkifier behind it, and its Markdown parser. |
+| `client/text-image.tsx` | An image in agent text ([Images in agent text](#images-in-agent-text)): `TextImage` (a thumbnail, or the chip) and `ImageChip`. |
 | `client/text.tsx`, `client/text-rules.ts` | Follow-up's own `Text` and `Pressable`: text is selectable on web and desktop, except a control's label (a Pressable with a button, link, tab or option role). Surfaces never import react-native's. |
 | `client/toasts.tsx`, `client/toast-store.ts`, `client/pending-answers.ts` | The toast host, `runAction` for quick actions, and answers kept until the server has them. |
 
@@ -269,6 +271,17 @@ detail pane (`place` "home"), the right side panel (`follow-up`, "panel") and a 
 | 760 to 1399 | two columns, the left at 55%: Needs you's while it has items, else the agent's | 8 |
 | 1400 and up | three columns, the left one Needs you's or the agent's as in two | 10 |
 
+### Opening it: drawn at once, detail fills in place
+
+The view never waits on `follow.get` to draw (invariant 180, `the-view-draws-before-its-read`). `useWorkspace`
+(`client/workspace-data.ts`) returns `shown`: the full read when it has one (the last one stays `DETAIL_KEEP_MS`, 30
+minutes, after the view closes, so reopening draws it and reads again in the background), else the list copy as a full
+workspace (`provisionalWorkspace`, `shared/list.ts`), with `partial` true. `WorkspaceView` puts `partial` in the
+`DetailPending` context, and the few spots that show a field the list leaves out read it and draw `SkeletonText`
+rows of the text's own height (a due or stale task's note, an opened task's note, the next message's text in the
+Messages card and its preview); the PR and question sheets open once the read lands. With no copy at all
+(the app just started), `PanelSkeleton` draws the view's shape in rows: the header, the agent card, the PR card.
+
 The head spans every column; nothing is centred in a max-width box. In one column the order is Shipped, Needs you, the
 agent card, Messages to the agent, Your questions, the shipped history, Pull requests, Agent's tasks, Activity, then
 Spec, agent and recovery. In more columns the left column (the wide one in two) holds Shipped, the agent card, Messages
@@ -340,7 +353,10 @@ pasted survives a fold, leaving, a remount and a reload, and Send clears it.
 ## Section hints
 
 A section's help sits behind a small ? after its title (`client/hint.tsx`; `Card`'s `hint`), never as text in its
-body. Desktop shows it on hover or focus; touch opens it on a tap and closes it on a tap elsewhere. The bubble draws
+body or a line under its field: Your questions' "The answer lands here" and More context's note on what happens while
+the agent answers live there too. Where several ? share a screen, each names its section (`label`, "About Your
+questions"). A section whose first content is the field the hint is about draws its bubble above the header
+(`HintBubble` `place="above"`, Your questions), so the bubble never hides that field. Desktop shows it on hover or focus; touch opens it on a tap and closes it on a tap elsewhere. The bubble draws
 under the header, over the section's content, so nothing moves.
 
 ## Panel sections fold
@@ -502,6 +518,34 @@ group no longer counts it, the same as the Done card (a transform can only repla
   reader over the real shapes in `tests/fixtures/paseo-tool-results.ts` (`tests/tool-result.test.ts`).
 
 
+## Images in agent text
+
+A message can carry an image as Markdown, `![alt](src)`: Paseo writes an image the developer attached, or one a tool
+made, as `![Image](<path>)` to a content-hashed file in its private temp folder. Invariant 185
+(`an-image-in-text-is-never-its-link`): every RichText, Markdown mode or not, draws it, never the raw link. The parser
+(`shared/markdown.ts`) makes it an image span for any source; `client/text-image.tsx` draws it:
+
+- **A thumbnail** (96 px tall, its own shape, on its own line; a click or tap opens the image viewer,
+  `client/image-viewer.tsx`) when the text has room (not `plain`, and no clamp under 4 lines) and the source loads here:
+  a Paseo attachment, read on the host through `follow.attachment-image` (only Paseo's attachment path shape,
+  `attachmentImagePath` in `shared/images.ts`; the real path, symlinks resolved, must sit directly in a
+  `paseo-attachments` or `paseo-attachments-<x>` folder, or its `user-<uid>/` folder, of the host's temp dir; then a
+  regular file, an image by its bytes that matches its extension, at most 5 MB), or a `data:image/...` URI. While it reads, the frame
+  holds the thumbnail's place. Reads are cached per source in the client (24 MB at most).
+- **A quiet "Image" chip** (inline, muted, an image glyph before its words; the alt text, up to 40 characters, when it
+  says more) otherwise: a clamped or inert line, a read the host refused (Paseo clears its temp folder when it
+  restarts), bytes that don't draw, another local path. It says why on hover and to screen readers ("This image is no
+  longer on this machine." for an attachment, else "Can't show this image here.").
+- **A remote http(s) image** is a chip that opens it in the browser (the link colour, an external-link glyph after its
+  words, no fill), never loaded in place: loading it on render would tell whatever host the text names (an agent
+  quoting a PR, an issue or a thread) that the developer looked, and when, with no click from them. On its own line a
+  chip gets a phone's tap height.
+- A thumbnail is drawn outside a clamp's line budget, whole, and the clamp's estimate (`overflows`,
+  `shared/turn-clamp.ts`) reads an image as its alt words, so a short message with an image has no "…" or Show more.
+
+The words around an image stay as written. A one-line string RichText doesn't draw (a title, a label) reads an image as
+its alt words (`imagesAsWords`).
+
 ## Pasted images
 
 Every field whose words reach an agent takes pasted images through one component, `client/image-attach.tsx`
@@ -592,6 +636,21 @@ Paseo's composer passes a provider command. The Overseer's box has no list.
 - **Instant after the first open.** The client keeps each agent's list for the app session and reads it again at most
   once a minute when the list opens; the worker keeps it five minutes (`COMMANDS_FRESH_MS`) before asking the agent
   again. Guarded by `tests/agent-commands.test.ts`.
+
+## Open work survives a view rebuild
+
+Paseo rebuilds Follow-up's view whenever the window crosses its compact breakpoint (768 px): a phone or tablet rotated,
+a desktop window narrowed. Every component under the view mounts again, so state held in one is lost. What the developer
+has open or typed lives in `client/kept.ts` instead: `useKept(key, initial)` is `useState` whose value lives in the
+module, so a remount under the same key reads it back (memory only; a reload starts clean). Keys name the place and the
+thing (`panel:<workspace>:sheet`, `answer:<workspace>:<question>:words`, `ask:<workspace>`), so the side panel and the tab,
+or two workspaces, never share one. Setting a value back to its initial one (a sheet closed, a draft sent) forgets it.
+
+Kept: the PR, question, spec and Later sheets (the panel, Home's pane, the pill, the brief card, PR stats, What's new),
+and the drafts in the question card, Your questions (ask and reply), Catch up's note, More context, Report an issue,
+Dispatch's field, the spec sheet's fields, and Home's search and the sidebar filter. `tests/kept-state.test.ts` fails a
+`useState` named like a sheet or a draft (`KEPT_NAMES`) unless it is listed in `EXEMPT` with why (Settings screens, the
+phone-only peek sheet, Dispatch's highlighted row). The reply box's draft has its own store (invariant 173).
 
 ## Agent peek
 

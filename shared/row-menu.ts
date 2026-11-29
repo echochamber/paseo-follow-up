@@ -40,6 +40,7 @@ export const ROW_ACTIONS = {
   stop_following: { tool: "set_follow_settings" },
   report: { tool: "report_issue", note: "workspace_id=<id>; the developer's report goes to an agent through report_send with workspaceId, as the sheet's Send does." },
   archive: { exempt: "Paseo's own archive_workspace tool archives a workspace for an agent; this item sends Paseo that same request." },
+  settings: { exempt: "Navigation: opens Follow-up's settings and changes nothing." },
 } as const satisfies Record<string, { tool: string; note?: string } | { exempt: string }>;
 export type RowActionId = keyof typeof ROW_ACTIONS;
 
@@ -152,13 +153,18 @@ export type RowMenuInput = {
    * host without pins: no Pin item.
    */
   pinnedAt?: string | null;
+  /**
+   * The menu stands in for the surface's own settings gear (the workspace view's More, P2-9: one gear per view), so it
+   * lists Follow-up settings.
+   */
+  settings?: boolean;
 };
 
 const MAX_ANSWERS = 2;
 
 /** The row's menu, in sections: triage, answer, fix, go, copy and tidy. Only what applies to this row is listed. */
 export function rowMenu(input: RowMenuInput): RowMenuSection[] {
-  const { s, flagged, snoozedUntil, w, needs = [], branch, canAsk, workspaceLater, archive, pinnedAt, now = new Date() } = input;
+  const { s, flagged, snoozedUntil, w, needs = [], branch, canAsk, workspaceLater, archive, pinnedAt, settings, now = new Date() } = input;
   const sections: RowMenuSection[] = [];
   const add = (key: string, items: (RowMenuItem | null | false | undefined)[]) => {
     const kept = items.filter((x): x is RowMenuItem => !!x);
@@ -205,6 +211,8 @@ export function rowMenu(input: RowMenuInput): RowMenuSection[] {
     canAsk && { key: "ask_overseer", action: "ask_overseer", label: "Ask the Overseer", icon: "MessagesSquare" },
     // Paseo's own words and pin: it shows in Paseo's sidebar and in Follow-up's Pinned alike.
     !!s.workspaceId && pinnedAt !== undefined && (pinnedAt ? { key: "unpin", action: "unpin", label: "Unpin", icon: "PinOff" } : { key: "pin", action: "pin", label: "Pin to top", icon: "Pin" }),
+    // Follow-up's own settings, where the menu stands in for the view's second gear.
+    !!settings && { key: "settings", action: "settings", label: "Follow-up settings", icon: "Settings" },
   ]);
 
   // 5. Copy and tidy.
@@ -220,8 +228,8 @@ export function rowMenu(input: RowMenuInput): RowMenuSection[] {
     !archiveFirst && archiveItem,
   ]);
 
-  // 6. Report a bug about this workspace (invariant 154): the Report sheet, already about it. Last, out of the way.
-  add("report", [!!s.workspaceId && { key: "report", action: "report", label: "Report a bug…", icon: "Bug" }]);
+  // 6. Report an issue about this workspace (invariant 154): the Report sheet, already about it. Last, out of the way.
+  add("report", [!!s.workspaceId && { key: "report", action: "report", label: "Report an issue…", icon: "Bug" }]);
   return sections;
 }
 

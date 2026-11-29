@@ -57,7 +57,7 @@ function LiveGlyph({ icon, colors }: { icon: LiveIcon; colors: Colors }) {
   }
 }
 
-export function WorkspaceHeader({ workspace: w, theme, compact, now, onSettings, onRefresh, refreshing, onAuto, autoPending, notice, onOpenPr, resize, hideTitle = false, onHome, more, openAgent, agentLines = false, dense = false, titleLead, titleTail, actions, forceTitle = false, moves }: {
+export function WorkspaceHeader({ workspace: w, theme, compact, now, onSettings, onRefresh, refreshing, onAuto, autoPending, notice, onOpenPr, resize, hideTitle = false, onHome, more, openAgent, agentLines = false, titleLead, titleTail, actions, forceTitle = false, moves }: {
   workspace: Workspace; theme: Theme; compact: boolean; now: number; onSettings: (category?: SettingsCategory) => void; onRefresh: () => void; refreshing: boolean; onAuto: (next: boolean) => void; autoPending: boolean; notice: string | null; onOpenPr?: (key: string) => void;
   /** The place's icon action: the side panel's "Open in a tab", the tab's "Open chat". */
   resize?: { icon: "Maximize2" | "Minimize2" | "MessageSquare"; label: string; onPress: () => void } | null;
@@ -65,14 +65,12 @@ export function WorkspaceHeader({ workspace: w, theme, compact, now, onSettings,
   hideTitle?: boolean;
   /** Phones: the panel's Home link joins the header's own bar, one 44px row instead of two. */
   onHome?: () => void;
-  /** The More button (client/panel-menu.tsx), before the gear. */
+  /** The More button (client/panel-menu.tsx). It lists Follow-up settings, so the header has no gear beside it. */
   more?: ReactNode;
   /** Why it matters' Ask the Overseer opens the Overseer's chat with the draft in it. */
   openAgent?: (agentId: string) => void;
   /** Each agent's line is drawn below (client/now-lines.tsx), so "Main agent is working (on 1 repair)" isn't said twice. */
   agentLines?: boolean;
-  /** The dense tier (shared/workspace-layout.ts): under 560 px of content. */
-  dense?: boolean;
   /** Home's title line: before the title (Back, the row's glyph), after it (" › agent"), and its Open. */
   titleLead?: ReactNode; titleTail?: ReactNode; actions?: ReactNode;
   /** Home: the title shows on a phone too (its host header says Follow-up, not the workspace). */
@@ -90,8 +88,8 @@ export function WorkspaceHeader({ workspace: w, theme, compact, now, onSettings,
   const controls = <View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginVertical: compact ? -12 : -4, marginRight: compact ? -10 : -4 }}>
     {actions}
     {resize && <IconButton icon={resize.icon} label={resize.label} onPress={resize.onPress} theme={theme} compact={compact} />}
-    {more}
-    <IconButton icon="Settings" label="Follow-up settings" onPress={() => onSettings()} theme={theme} compact={compact} />
+    {/* One gear per view (P2-9): with a More menu, Follow-up settings is in it. */}
+    {more ?? <IconButton icon="Settings" label="Follow-up settings" onPress={() => onSettings()} theme={theme} compact={compact} />}
   </View>;
   const tail = <>
     {!(agentLines && (live.icon === "spinner" || live.icon === "sent")) && <View style={{ flexDirection: "row", gap: 6, marginTop: 2 }}>
@@ -108,7 +106,7 @@ export function WorkspaceHeader({ workspace: w, theme, compact, now, onSettings,
       <Text numberOfLines={1} style={[t.small, { flexShrink: 1 }, stale && !w.githubOff ? { color: c.statusWarning } : null]}>{w.githubOff ? "Not checking GitHub" : checked ? `Checked ${ago(checked, now)}${stale ? " · may be out of date" : ""}` : "Checks GitHub every 15s"}</Text>
       <IconButton icon="RefreshCw" label={w.githubOff ? "Check GitHub again" : "Refresh PR status"} onPress={onRefresh} theme={theme} compact={compact} disabled={refreshing} spinning={refreshing} />
       <View style={{ flex: 1 }} />
-      <Switch theme={theme} compact={compact} label={dense ? "Auto" : "Auto-send"} accessibilityLabel="Auto-send repairs" hint="Send repairs to the main agent on its own when the agent is idle. Off means each message waits for your click."
+      <Switch theme={theme} compact={compact} label="Auto-send" accessibilityLabel="Auto-send repairs" hint="Send repairs to the main agent on its own when the agent is idle. Off means each message waits for your click."
         value={w.enable_auto_sends} disabled={autoPending} onChange={onAuto} />
     </View>
     {moves}

@@ -73,8 +73,11 @@ export function activity(w: Workspace): Activity[] {
     if (q.answer) {
       // "Answered" only once it reached the agent; until then the shared state ("Copied · not sent yet"…), answerStatus.
       const s = answerStatus(q)!;
-      const said = !s.delivered ? s.label : q.answer.by === "agent" ? "Answered in chat" : "Answered";
-      rows.push({ key: `answered:${q.id}`, at: q.answer.at, icon: "MessageCircleReply", tone: s.delivered ? "success" : "muted", text: ref, detail: `${said}: ${answerLabel(q, q.answer.choice, q.answer.words)}`, took: duration(q.askedAt, q.answer.at) });
+      // an-answer-in-flight-reads-as-a-state (2026-11-29): until it reached the agent, the row is "<state> · <answer>":
+      // the state as a word (no "Sending…:" ellipsis and colon) and no "took", since nothing is done yet.
+      const label = answerLabel(q, q.answer.choice, q.answer.words);
+      const detail = s.delivered ? `${q.answer.by === "agent" ? "Answered in chat" : "Answered"}: ${label}` : `${s.label.replace(/…$/, "")} · ${label}`;
+      rows.push({ key: `answered:${q.id}`, at: q.answer.at, icon: "MessageCircleReply", tone: s.delivered ? "success" : "muted", text: ref, detail, took: s.delivered ? duration(q.askedAt, q.answer.at) : null });
     }
     if (q.closed) rows.push({ key: `withdrawn:${q.id}`, at: q.closed.at, icon: "MessageCircleOff", tone: "muted", text: ref, detail: closedLine(q), took: null });
   }

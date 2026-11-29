@@ -1,4 +1,5 @@
 import { PriorityLine } from "./home-chrome";
+import { useKept } from "./kept";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useGrowHeight } from "./grow";
 import { Platform, View, useWindowDimensions, type ViewStyle } from "react-native";
@@ -438,7 +439,8 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
   const readAgents = (i: Parameters<typeof calls.readAgents>[0]) => rpcs.current.readAgents(i);
   const [sources, setSources] = useState<DispatchSources | null>(null);
   const [listError, setListError] = useState<string | null>(null);
-  const [query, setQuery] = useState(request.source ?? "");
+  // The words typed survive a view rebuild; a request bringing its own source (a pasted link) starts from that source.
+  const [query, setQuery] = useKept(`dispatch:query:${request.source ?? ""}`, request.source ?? "");
   const [searched, setSearched] = useState<{ query: string; sources: DispatchSources } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<Overrides>({});
@@ -520,7 +522,7 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
     try {
       const images = img.uploads();
       const out = await send({ source, actionId, ...overrides, note: overrides.note || undefined, ...(images ? { images } : {}) }) as { dispatchId: string; record: DispatchRecord };
-      setRecord(out.record); setPhase({ kind: "record", id: out.dispatchId }); img.clear();
+      setRecord(out.record); setPhase({ kind: "record", id: out.dispatchId }); img.clear(); setQuery(request.source ?? "");
     } catch (e) { setPhase({ kind: "edit" }); setPlanError(errorText(e)); }
   };
   const openWorkspace = (workspaceId: string) => { navigation?.openWorkspace({ workspaceId }); onClose(); };

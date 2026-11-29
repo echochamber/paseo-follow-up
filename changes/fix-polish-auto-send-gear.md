@@ -1,0 +1,2 @@
+- The Auto-send switch has one name everywhere, and Settings says the default is for new workspaces.
+- The workspace view has one settings gear; Follow-up settings is also in its More menu.
