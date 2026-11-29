@@ -56,7 +56,7 @@ function fixDetail(w: Workspace, fallback: string): string {
 export function browserWorkspaceState(w: Workspace, agent: BrowserAgent | null, now = Date.now()): BrowserWorkspaceView {
   const row = buildHome({ rows: [], tracked: [w], paseo: [], now }).byKey.get(`ws:${w.id}`);
   const group = row?.group ?? "quiet";
-  // The row's word says why it needs the developer; its chips only add facts the word doesn't (invariant 168).
+  // The row's word says why it needs the developer; its chips only add facts the word doesn't (invariant 176).
   if (group === "needs") return { group, state: `${GROUP_TITLE.needs} · ${row!.word ?? row!.badges[0]?.text ?? "Action"}`, tone: TONE[row!.word ? row!.tone : row!.badges[0]?.tone ?? row!.tone] };
   if (!agent) {
     // The main agent is closed. Done work has nothing left to do; anything else needs the developer to pick an agent.
