@@ -2132,7 +2132,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    facts its word doesn't say: the headline's kind (Permission, Question, Error, Paused) is the word and never a badge
    too, and `SAID_BY_WORD` (`wordSays`, `shared/home.ts`) drops what a word already covers ("Merge ready" on Merge, "No
    reviewers" on Add reviewers, "Approved" beside Merged or PR closed, which read as a contradiction). The desktop line
-   starts at its own width up to `LINE_KEEPS` (`lineBasis`), never `flex: 1`'s zero basis, so in a narrow column the
+   starts at its own width (5.6 px a character, measured) up to `LINE_KEEPS` (`lineBasis`), never `flex: 1`'s zero basis, so in a narrow column the
    chip rail yields before the line is cut to a word; invariant 34 still holds. 2026-11-29 polish audit (P2-2): rows
    read "Permission · Acce… [Needs approval] [Merge ready]" and "Merged … [Approved]". Guarded by
    `tests/home-rows-say-once.test.ts` and `tests/row-chips.test.ts`.

@@ -52,11 +52,12 @@ export const blocksOn = (s: Pick<Workstream, "group" | "tier">): boolean => s.gr
 
 /**
  * the-line-wins-the-width: how much of a desktop row's line holds its place before the chip rail yields: its own width
- * (12 px text, about 6.5 px a character) up to LINE_KEEPS, about 40 characters. A short line never takes chips' room
+ * (12 px text measured 5.45 px a character in the 1280 render; 5.6 keeps a hair of slack) up to LINE_KEEPS, about 46
+ * characters. An overestimate reserves empty room beside a line and truncates chips that fit ("Mer…"). A short line never takes chips' room
  * it doesn't use; a long one keeps 40 characters, then grows into whatever the rail leaves.
  */
 export const LINE_KEEPS = 260;
-export const lineBasis = (text: string): number => Math.min(LINE_KEEPS, Math.ceil(text.length * 6.5));
+export const lineBasis = (text: string): number => Math.min(LINE_KEEPS, Math.ceil(text.length * 5.6));
 export type BadgeTone = "warning" | "danger" | "success" | "merged" | "muted";
 export type Badge = { text: string; tone: BadgeTone };
 /**

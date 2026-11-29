@@ -35,8 +35,8 @@ test("a-row-chip-says-what-the-word-does-not: no badge repeats the row's word", 
   for (const key of HEADLINE_KEYS) for (const b of texts(key, approved, [mergeItem, reviewersItem])) assert.ok(!wordSays(key, b), `${key} restates ${b}`);
 });
 
-test("the-line-wins-the-width: the line holds its own width (up to about 40 characters) before the chips", async () => {
-  assert.equal(lineBasis("Working 1h"), 65, "a short line never takes room it doesn't use");
+test("the-line-wins-the-width: the line holds its own width (up to about 46 characters) before the chips", async () => {
+  assert.equal(lineBasis("Working 1h"), 56, "a short line never takes room it doesn't use");
   assert.equal(lineBasis("x".repeat(200)), LINE_KEEPS);
   const row = block(await src("client/home-list.tsx"), "const Row = memo(");
   const desktop = row.slice(row.indexOf("</View> : <View style={{ flex: 1"));
