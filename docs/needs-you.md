@@ -255,11 +255,11 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
 - **Search, sort and colour:**
   - `shared/search.ts`: the client-side omnibox index. `rowHit` turns a hit into what the list Row shows (in-place
     highlights, or line 2 as "<Field> · excerpt" for a field the row hides); search results are that Row
-    (`search-row-is-the-list-row`). `filterHome` is the sidebar view's "Filter workspaces": the same matcher, applied
-    in place to the grouped list (groups kept, empty groups dropped, archived left out). Both order by one rank
+    (`search-row-is-the-list-row`). `homeSearchResults` is the one result list: Home's search and the sidebar view's
+    "Filter workspaces" both draw it, so one query shows the same rows in the same order on both, one flat list with
+    archived hits last (the sidebar leaves out only the Ask row). It orders by one rank
     (`byRank`, invariant `one-ranking-for-every-workspace-search`): a title match first (a whole word or word start
-    above a match inside a word), then linked items, branch and PR, then the rest of the row. Search breaks a tie by
-    score; the filter keeps the list's own order for a tie, inside each group.
+    above a match inside a word), then linked items, branch and PR, then the rest of the row. A tie breaks by score.
   - `shared/sort.ts`: Priority, Recent, Oldest waiting, Name. Sorting applies within each group or project. The
     chosen order is the Display setting `home_sort` (`shared/display.ts`) for Home and `sidebar_sort` for the sidebar
     view, each on every device; `homeSortSync` reads both, and the first client to load moves its old per-device choice

@@ -2,81 +2,90 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import type { HomeModel } from "../shared/home";
-import { filterHome, homeSearchDocs, indexDocs, search, type SearchHit } from "../shared/search";
+import { filterStop, homeSearchDocs, searchFooter, homeSearchResults, indexDocs, omniboxResults, workspaceProvider } from "../shared/search";
 import { listEntries, type ListEntriesInput } from "../shared/list-entries";
-import { walkOrder } from "../shared/list-keys";
 
-// one-ranking-for-every-workspace-search: the sidebar filter and Home's search rank a match the same way.
+// sidebar-filter-uses-home-search: while the sidebar's "Filter workspaces" holds a query, it lists exactly what Home's
+// search lists for that query, as one flat list in the same order (one-ranking-for-every-workspace-search).
 const NOW = Date.parse("2026-11-09T09:50:00.000Z");
 const ago = (m: number) => new Date(NOW - m * 60_000).toISOString();
 const item = (id: string, title: string, line: string, group: string, minutes = 30) =>
-  ({ key: `ws:${id}`, agentId: `agent-${id}`, workspaceId: id, title, agent: null, project: "example/app", group, tier: null, line, at: ago(minutes), activityAt: ago(minutes) });
+  ({ key: `ws:${id}`, agentId: `agent-${id}`, workspaceId: id, title, agent: null, project: "acme/app", group, tier: null, line, at: ago(minutes), activityAt: ago(minutes) });
 
-/** A Needs-you group where rows that match only in their second line come before rows whose title matches. */
-function fixture(): { model: HomeModel; index: ReturnType<typeof indexDocs> } {
+/** Needs you holds rows that match "usage" only in their second line; the title match lives in a lower group. */
+function fixture() {
   const needs = [
-    item("invoices", "Invoice export", "Waiting on others · Follow-up doesn't wake it", "needs", 5),
-    item("audit", "Audit log retention", "Ask: should the export follow the retention window?", "needs", 10),
+    item("invoices", "Invoice export", "Ask: should usage rows be split by team?", "needs", 5),
+    item("audit", "Audit log retention", "Decision · Keep usage events for 90 days?", "needs", 10),
     item("hooks", "Webhook retries", "Permission · Run the migration on dev-box", "needs", 15),
-    item("playbook", "Unfollow flow", "Review the copy", "needs", 18),
-    item("onboard", "Follow-up email for new accounts", "Decision · Send it after the first login?", "needs", 20),
-    item("digest", "Weekly digest follow up", "Review the template", "needs", 25),
   ];
-  const waiting = [
-    item("reports", "Usage reports", "Follow-up keeps watching the checks", "waiting", 40),
-    item("followers", "Followers count", "Checks are running", "waiting", 50),
-  ];
+  const waiting = [item("reports", "Usage reports", "Checks are running", "waiting", 40), item("digest", "Weekly digest", "Review the template", "waiting", 50)];
   const groups = [{ id: "needs", title: "Needs you", items: needs }, { id: "waiting", title: "Waiting on others", items: waiting }];
   const model = { groups, needs: needs.length, byKey: new Map([...needs, ...waiting].map(s => [s.key, s])) } as unknown as HomeModel;
-  const paseo = [{ id: "hooks", name: "Webhook retries", project: "example/app", activityAt: ago(15), branch: "feat/follow-redirects" }];
-  return { model, index: indexDocs(homeSearchDocs({ model, paseo, tracked: [] })) };
+  const archived = [{ id: "legacy", title: "Usage meter (old)", updatedAt: ago(9000), prs: [] }] as never;
+  const docs = homeSearchDocs({ model, paseo: [], tracked: [], archived });
+  return { model, index: indexDocs(docs) };
 }
-const keysOf = (m: HomeModel, group: string) => m.groups.find(g => g.id === group)!.items.map(s => s.key);
 
-test("the sidebar filter ranks a title match above a match only in the row's second line, inside each group", () => {
-  const { model, index } = fixture();
-  const { model: narrowed } = filterHome(model, index, "follow", NOW);
-  assert.deepEqual(keysOf(narrowed, "needs"), [
-    // Title, whole word or word start, in the list's own order.
-    "ws:onboard", "ws:digest",
-    // Title, inside a word.
-    "ws:playbook",
-    // Branch.
-    "ws:hooks",
-    // The second line only, in the list's own order.
-    "ws:invoices", "ws:audit",
-  ]);
-  // Groups keep their order; the ranking applies inside each one.
-  assert.deepEqual(narrowed.groups.map(g => g.id), ["needs", "waiting"]);
-  assert.deepEqual(keysOf(narrowed, "waiting"), ["ws:followers", "ws:reports"]);
+test("the sidebar filter lists Home's search results: one flat list, the best match first, whatever its group", () => {
+  const { index } = fixture();
+  const home = omniboxResults([workspaceProvider(index, NOW)], "usage");
+  const sidebar = homeSearchResults(index, "usage", { now: NOW });
+  assert.deepEqual(sidebar.map(r => r.key), home.map(r => r.key), "same rows, same order");
+  // The title match in Waiting on others comes first, above Needs you's second-line matches; archived last.
+  assert.deepEqual(sidebar.map(r => r.key), ["ws:reports", "ws:invoices", "ws:audit", "ws:legacy"]);
+  assert.equal(sidebar.at(-1)!.hit?.group, "archived", "archived hits are listed, as Home lists them");
 });
 
-test("Home's search and the filter rank with one scorer: the same tiers, the list's order only breaking ties", () => {
-  const { model, index } = fixture();
-  const found = search(index, "follow", NOW, Infinity);
-  const tierOf = new Map(found.map(h => [h.key, h.rank!.tier]));
-  const { model: narrowed } = filterHome(model, index, "follow", NOW);
-  for (const g of narrowed.groups) {
-    const ranks = g.items.map(s => tierOf.get(s.key)!);
-    assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b), `${g.id}: tiers never go back up`);
+test("Home's search and the sidebar filter call one function; only Home adds the Overseer ask", async () => {
+  const { index } = fixture();
+  const home = homeSearchResults(index, "usage", { now: NOW, askOn: true });
+  assert.equal(home.at(-1)!.provider, "overseer");
+  assert.deepEqual(home.filter(r => !r.ask).map(r => r.key), homeSearchResults(index, "usage", { now: NOW }).map(r => r.key));
+  const chrome = await readFile(new URL("../client/home-chrome.tsx", import.meta.url), "utf8");
+  const omnibox = chrome.slice(chrome.indexOf("export function useOmnibox"), chrome.indexOf("export function SearchField"));
+  const filter = chrome.slice(chrome.indexOf("export function useListFilter"), chrome.indexOf("export function FilterField"));
+  for (const hook of [omnibox, filter]) {
+    assert.match(hook, /homeSearchResults\(/, "one result list for both surfaces");
+    assert.match(hook, /archived: sources\.live\.archived\(\)/, "both index archived workspaces");
+    assert.doesNotMatch(hook, /byRank|tokenMatch|\.sort\(/, "no ranking of its own");
   }
-  // Home search puts every title match above every other match.
-  const titleFirst = found.map(h => h.rank!.tier === 0);
-  assert.deepEqual(titleFirst, [...titleFirst].sort((a, b) => Number(b) - Number(a)));
-  assert.ok(found.slice(0, 2).every(h => ["ws:onboard", "ws:digest", "ws:followers"].includes(h.key)), found.map(h => h.key).join());
+  const search = await readFile(new URL("../shared/search.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(search, /export function filterHome/, "the grouped in-place filter is gone");
 });
 
-test("the keyboard walk follows the ranked order the filter draws", () => {
+test("drawn, the filter is Home's result list: no group headers, the Overseer row first only when it's asked for", () => {
   const { model, index } = fixture();
-  const { model: narrowed, hits } = filterHome(model, index, "follow", NOW);
-  const input: ListEntriesInput = { model: narrowed, closed: new Set(), openProjects: new Set(), pages: {}, briefLine: undefined, results: null,
-    hits: hits as Map<string, SearchHit>, filter: null, overseer: false, touch: false, afterNeeds: false } as ListEntriesInput;
-  assert.deepEqual(walkOrder(listEntries(input)), [...keysOf(narrowed, "needs"), ...keysOf(narrowed, "waiting")]);
+  const results = homeSearchResults(index, "usage", { now: NOW });
+  const base = { model, closed: new Set(), openProjects: new Set(), pages: {}, briefLine: undefined, results, hits: null, filter: null, touch: false, afterNeeds: false } as unknown as ListEntriesInput;
+  const sidebar = listEntries({ ...base, overseer: true, overseerInResults: true });
+  assert.ok(!sidebar.some(e => e.type === "header" || e.type === "section"), "no group headers");
+  assert.deepEqual(sidebar.filter(e => e.type === "result" || e.type === "overseer").map(e => e.type === "result" ? e.item.key : e.key), ["overseer", "ws:reports", "ws:invoices", "ws:audit", "ws:legacy"]);
+  // Home's search draws no Overseer row (its ask row stands for it).
+  assert.ok(!listEntries({ ...base, overseer: true }).some(e => e.type === "overseer"));
 });
 
-test("the filter has no ranking of its own", async () => {
-  const src = await readFile(new URL("../shared/search.ts", import.meta.url), "utf8");
-  const fn = src.slice(src.indexOf("export function filterHome"));
-  assert.match(fn, /byRank/);
-  assert.doesNotMatch(fn, /FIELD_WEIGHT|tokenMatch|\.score/, "the filter reuses search's rank, never a score of its own");
+test("the sidebar's field steps and opens results like Home's search field", async () => {
+  const chrome = await readFile(new URL("../client/home-chrome.tsx", import.meta.url), "utf8");
+  const field = chrome.slice(chrome.indexOf("export function FilterField"), chrome.indexOf("/** Kept outside the textbox"));
+  assert.match(field, /onArrow=\{filter\.move\}/);
+  assert.match(field, /onSubmit=/);
+  assert.match(field, /listKeys=\{!filter\.query\.trim\(\)\}/, "arrows walk the list only while the filter is empty, as on Home");
+});
+
+test("the Overseer row drawn first is the first stop of the arrows and Enter (one-keyboard-walk-for-every-list)", () => {
+  assert.deepEqual(filterStop(true, 3, 0), { stops: 4, active: -1, overseerActive: true });
+  assert.deepEqual(filterStop(true, 3, 1), { stops: 4, active: 0, overseerActive: false });
+  assert.deepEqual(filterStop(true, 3, 9), { stops: 4, active: 2, overseerActive: false }, "clamped to the last result");
+  assert.deepEqual(filterStop(false, 3, 0), { stops: 3, active: 0, overseerActive: false }, "no Overseer row: Home's first result");
+  assert.deepEqual(filterStop(true, 0, 0), { stops: 1, active: -1, overseerActive: true }, "only the Overseer matches");
+});
+
+test("the sidebar's results say what a search covers: every workspace, past Display's filters", async () => {
+  assert.equal(searchFooter(false, false), "Searching all workspaces · Esc clears");
+  assert.equal(searchFooter(true, false), "Searching all workspaces, past your filters · Esc clears");
+  assert.equal(searchFooter(true, true), "Searching all workspaces, past your filters", "no Esc on touch");
+  const sidebar = await readFile(new URL("../client/sidebar-view.tsx", import.meta.url), "utf8");
+  assert.match(sidebar, /searchFooter\(homeViewFiltered\(display\), touch\)/);
+  assert.doesNotMatch(sidebar, /Filtering this list/, "the old in-place wording is gone");
 });
