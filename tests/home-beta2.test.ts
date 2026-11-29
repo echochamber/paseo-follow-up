@@ -8,8 +8,7 @@ import type { InboxRow, Reason } from "../shared/inbox";
 import type { State, Workspace } from "../shared/model";
 import { followsByDefault, migrateFollowEvery, FOLLOW_EVERY_MIGRATION } from "../shared/settings";
 import { applyDiscovery } from "../server/discovery";
-import { byRank, excerpt, filterHome, homeSearchDocs, indexDocs, omniboxResults, rowHit, search, tokenMatch, withinOneEdit, workspaceProvider, type OmniboxProvider } from "../shared/search";
-import { readFile } from "node:fs/promises";
+import { excerpt, homeSearchDocs, homeSearchResults, indexDocs, omniboxResults, rowHit, search, tokenMatch, withinOneEdit, workspaceProvider, type OmniboxProvider } from "../shared/search";
 import { SORT_MODES, type SortMode } from "../shared/sort";
 import { freshPriorities, mergePriorities, priorityNote, PRIORITY_FRESH_MS, type Priority } from "../shared/priorities";
 import { fromAccountRows, fromBudget, fromSubscriptions, meters, meterText, toneOf, type Usage } from "../shared/usage";
@@ -120,31 +119,17 @@ test("results highlight the title or say where they matched, and providers list 
 });
 
 /**
- * The sidebar view's filter and Home's search answer the same question the same way: `filterHome` keeps exactly the
- * live workspaces `search` finds, in the list's own groups, ranked like `search` (sidebar-filter-uses-home-search).
+ * The sidebar view's filter and Home's search answer the same question the same way: one result list
+ * (`homeSearchResults`), so the sidebar shows Home's rows in Home's order (sidebar-filter-uses-home-search).
  */
-test("the sidebar filter keeps exactly what Home search finds (one matcher), in the list's groups, ranked like it", async () => {
-  const { index, model } = fixture();
-  for (const q of ["okta", "1402", "acme-1312", "saml", "chore", "nothing-like-this"]) {
-    const found = new Set(search(index, q, NOW, Infinity).filter(h => h.group !== "archived").map(h => h.key));
-    const { model: narrowed, hits } = filterHome(model, index, q, NOW);
-    const kept = narrowed.groups.flatMap(g => g.items.map(s => s.key));
-    assert.deepEqual(new Set(kept), found, `"${q}": same rows as Home search`);
-    assert.deepEqual([...hits!.keys()].sort(), [...found].sort());
-    for (const g of narrowed.groups) {
-      assert.ok(g.items.length, "a group with no match drops out");
-      // Inside a group: Home search's rank first (one-ranking-for-every-workspace-search), then the chosen sort.
-      const listed = model.groups.find(x => x.id === g.id)!.items.map(s => s.key).filter(k => found.has(k));
-      const order = [...listed].sort((a, b) => byRank(hits!.get(a), hits!.get(b)));
-      assert.deepEqual(g.items.map(s => s.key), order, "rank, then the chosen sort");
-    }
+test("the sidebar filter and Home's search return the same rows in the same order", () => {
+  const { index } = fixture();
+  for (const q of ["okta", "1402", "acme-1312", "saml", "chore", "legacy connector", "nothing-like-this"]) {
+    const home = omniboxResults([workspaceProvider(index, NOW)], q).map(r => r.key);
+    assert.deepEqual(homeSearchResults(index, q, { now: NOW }).map(r => r.key), home, `"${q}": Home's rows, Home's order`);
   }
-  assert.ok(!filterHome(model, index, "legacy connector", NOW).model.groups.length, "archived workspaces stay out of the filter");
-  assert.equal(filterHome(model, index, "  ", NOW).model, model, "no query: the list as it is");
-  const view = await readFile(new URL("../client/home-chrome.tsx", import.meta.url), "utf8");
-  const hook = view.slice(view.indexOf("export function useListFilter"), view.indexOf("export function FilterField"));
-  assert.match(hook, /homeSearchDocs\(/); assert.match(hook, /filterHome\(/);
-  assert.doesNotMatch(hook, /tokenMatch|includes\(|toLowerCase/, "no matcher of its own");
+  assert.ok(homeSearchResults(index, "legacy connector", { now: NOW }).some(r => r.hit?.group === "archived"), "archived hits are listed, as on Home");
+  assert.deepEqual(homeSearchResults(index, "  ", { now: NOW }), [], "no query: nothing to list (the grouped list stays)");
 });
 
 test("excerpt never starts inside an id, and keeps the match visible", () => {
