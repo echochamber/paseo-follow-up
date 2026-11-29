@@ -212,6 +212,15 @@ export function foldTurn(all: readonly TurnItem[], live: boolean, opts: FoldOpti
   return { rows: full ? all2 : bound(all2), empty: !rows.length && !tasks, ...(older ? { older } : {}) };
 }
 
+/**
+ * Whether the turn already shows `text` as the developer's message (capped rows end in "…"): the Overseer pane echoes an
+ * ask sent from Home's omnibox until it does.
+ */
+export function echoed(turn: Turn, text: string): boolean {
+  const want = text.trim();
+  return turn.rows.some(r => r.kind === "you" && (r.text === want || r.text.endsWith("…") && want.startsWith(r.text.slice(0, -1))));
+}
+
 /** A folded turn cut to at most `max` rows (narrow surfaces show fewer): older rows fold the same way. */
 export const fitTurn = (turn: Turn, max: number): Turn => ({ ...turn, rows: bound(turn.rows, Math.max(1, Math.min(TURN_ROWS, Math.floor(max)))) });
 

@@ -56,7 +56,10 @@
   ("Merged") when it merged and `pr_closed` ("PR closed") only when it closed unmerged; a flag stored before
   `pr_merged` existed ("#37 merged" under pr_closed) still reads Merged. A merge the agent made itself (register_pr
   `agentMerges`) flags nobody but still wakes a "until this PR merges" snooze. Invariants
-  `a-merge-the-agent-made-never-flags-the-developer` and `pr-label-matches-state`. Undo covers the last sign-off or Later: a Later's undo puts back the snooze it replaced, unless a flag broke
+  `a-merge-the-agent-made-never-flags-the-developer` and `pr-label-matches-state`. A merged or closed PR, like a finish
+  without an ask, is news: an open question, decision or unsent answer in the workspace, or the agent's asking brief,
+  headlines over it (`an-ask-outranks-a-pr-flag`, `FYI_KEYS` in `shared/headline.ts`), and the pill's popover then leads
+  with that ask, Sign off below it as a secondary button. Undo covers the last sign-off or Later: a Later's undo puts back the snooze it replaced, unless a flag broke
   that snooze since. The Undo bar and the pill say which one it was ("Signed off", "Later · until 09:00").
 - **A PR flag fires once per transition** (`a-pr-flag-fires-once-per-transition`). Each entry keeps, per tracked
   PR, the state every PR flag kind last notified (`notified`: `end` MERGED/CLOSED, `checks` and `conflict` the head,
@@ -233,6 +236,10 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
 - **Grouping** (`shared/home.ts`): every workstream in one list, grouped by what it needs (`HOME_GROUPS`: needs,
   sending, running, waiting, later, quiet). A tracked workspace's group comes from `trackedGroup`, which reads the
   status model ([workspaces.md](workspaces.md#status-model)).
+- **A row's age** (`one-age-per-ask`): a row headlined by a question is as old as the question (`askedAt`), so Home,
+  the sidebar, Catch up's meta line and the card's "Asked 39m ago" agree; `age` and `ago` count the same floored
+  minutes. Question titles start with a capital (`questionTitle`), and a narrow card (a phone, under `NARROW_ASK_PX`)
+  puts the age on a meta line under the title.
 - **Sending** (Q51, `shared/sending.ts`; it replaced "Follow-up is fixing"): a message out with the agent (send glyph)
   or queued to go out on its own (clock glyph), never Running's spinner. `sendingOf` gives each row its line (count,
   then when and why, never the workspace's or agent's title), and Send now only where the server would take the
