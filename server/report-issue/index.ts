@@ -1,11 +1,11 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { extname } from "node:path";
 import { z } from "zod";
 import { Redactor, looksSecret, type RedactionContext, type Replacement } from "./redact";
 import { FIELD_HELP, RECOMMENDED, REPORT_KINDS, REQUIRED, labelsFor, missingFields, newIssueUrl, renderBody, renderDiagnostics, slug, type Diagnostics, type DiagnosticsSection, type ReportFields, type ReportKind } from "./render";
-import { ASSETS_REPO, ReportAuthError, addComment, assetPaths, createIssue, existingIssue, findDuplicates, publicRepos, uploadAssets, whoAmI, type Duplicate, type ReportGithub } from "./github";
+import { ASSETS_REPO, ReportAuthError, ReportRefusedError, addComment, assetPaths, createIssue, existingIssue, findDuplicates, ownRecentComments, ownRecentIssues, publicRepos, reportMarker, uploadAssets, whoAmI, type Duplicate, type Filed, type ReportGithub } from "./github";
 
 /**
  * Report an issue: a plugin-agnostic module that lets an agent file a bug, feature request or feedback about a plugin
@@ -100,6 +100,8 @@ export const reportToolPropertiesFor = (subjectParam?: string) => subjectParam ?
 const IMAGE = new Map([[".png", "png"], [".jpg", "jpg"], [".jpeg", "jpg"], [".gif", "gif"], [".webp", "webp"]]);
 const MAX_IMAGE = 10 * 1024 * 1024;
 const PLAN_TTL = 20 * 60_000;
+/** How far back the same report counts as already filed (invariant `a-report-files-once`). */
+const RECENT = 24 * 3_600_000;
 const FIELDS: (keyof ReportFields)[] = ["title", "what_happened", "steps", "expected", "actual", "problem", "proposal", "alternatives", "feedback", "context", "findings"];
 
 type Subject = { id: string; local: Record<string, unknown>; section: DiagnosticsSection; privateTitles?: readonly string[] };
@@ -111,10 +113,21 @@ type Plan = {
   comment: { number: number; url: string } | null;
   assetFolder: string;
   assetPaths: string[];
+  /** Same kind, title, fields and target → same fingerprint, across dry runs. Ends the filed body as a hidden marker. */
+  fingerprint: string;
 };
+
+/** What the same report already filed is checked against: the worker's own record, then GitHub's REST list. */
+type Seen = { found: Filed | null; known: boolean };
+const recordKey = (p: { title: string; fingerprint: string; comment: { number: number } | null }) => p.comment ? `comment:${p.comment.number}:${p.fingerprint}` : `issue:${p.title.trim().toLowerCase()}`;
+const withMarker = (body: string, fingerprint: string) => `${body}\n${reportMarker(fingerprint)}\n`;
 
 export class Reporter {
   private plans = new Map<string, Plan>();
+  /** What this worker filed, by `recordKey`: a repeat is caught even before GitHub lists it. */
+  private filed = new Map<string, Filed>();
+  /** Reports whose last post failed with no answer and no way to check: never posted again until GitHub can be read. */
+  private uncertain = new Set<string>();
   private visibility = new Map<string, { public: boolean; at: number }>();
   private now: () => number;
   constructor(private c: ReportPluginConfig) { this.now = c.now ?? Date.now; }
@@ -170,6 +183,19 @@ export class Reporter {
       } } : {}),
       next: `Interview the developer, then call ${t} with kind="${k}"${about ? `, ${this.c.subject!.param}="${about.id}"` : ""} and fields.`,
     };
+  }
+
+  /** The same report filed recently: this worker's record first, then the reporter's own issues or comments (REST). */
+  private async seen(p: { title: string; fingerprint: string; comment: { number: number } | null }, login: string | null): Promise<Seen> {
+    const since = new Date(this.now() - RECENT).toISOString();
+    for (const [key, f] of this.filed) if (Date.parse(f.at) < Date.parse(since)) this.filed.delete(key);
+    const mine = this.filed.get(recordKey(p));
+    if (mine) return { found: mine, known: true };
+    if (!login) return { found: null, known: false };
+    const list = p.comment
+      ? await ownRecentComments(this.c.github, this.c.repo, p.comment.number, login, since, p.fingerprint)
+      : await ownRecentIssues(this.c.github, this.c.repo, login, since, { title: p.title, fingerprint: p.fingerprint });
+    return list ? { found: list[0] ?? null, known: true } : { found: null, known: false };
   }
 
   private async redactor(allow: string[], extraTitles: readonly string[] = []): Promise<Redactor> {
@@ -229,10 +255,13 @@ export class Reporter {
     const paths = assetPaths(this.c.assetsFolder, date, slug(title), shots.out);
     const folder = `${this.c.assetsFolder}/${date}-${slug(title)}`;
     const labels = labelsFor(k);
-    const body = renderBody(k, clean, { plugin: this.c.name, diagnostics: block, screenshots: descriptions.map((s, i) => ({ description: s.description, url: `https://raw.githubusercontent.com/<you>/${ASSETS_REPO}/main/${paths[i]}` })), comment: !!comment });
+    const fingerprint = createHash("sha256").update(JSON.stringify([k, title.toLowerCase(), clean, comment?.number ?? null])).digest("hex").slice(0, 12);
+    const target = { title, fingerprint, comment };
+    const earlier = (await this.seen(target, await whoAmI(this.c.github))).found;
+    const body = withMarker(renderBody(k, clean, { plugin: this.c.name, diagnostics: block, screenshots: descriptions.map((s, i) => ({ description: s.description, url: `https://raw.githubusercontent.com/<you>/${ASSETS_REPO}/main/${paths[i]}` })), comment: !!comment }), fingerprint);
     if (looksSecret(body) || looksSecret(title)) throw new Error(`${this.c.toolName}: the issue still looks like it carries a secret after redaction. Remove it from the fields and try again.`);
     for (const [key, p] of this.plans) if (p.expiresAt <= this.now()) this.plans.delete(key);
-    const plan: Plan = { id: randomUUID(), caller, expiresAt: this.now() + PLAN_TTL, kind: k, title, labels, fields: clean, diagnostics: block, screenshots: descriptions, comment: comment ? { number: comment.number, url: comment.url } : null, assetFolder: folder, assetPaths: paths };
+    const plan: Plan = { id: randomUUID(), caller, expiresAt: this.now() + PLAN_TTL, kind: k, title, labels, fields: clean, diagnostics: block, screenshots: descriptions, comment: comment ? { number: comment.number, url: comment.url } : null, assetFolder: folder, assetPaths: paths, fingerprint };
     this.plans.set(plan.id, plan);
     const redacted = describe(r.summary());
     return {
@@ -240,6 +269,7 @@ export class Reporter {
       action: comment ? `comment on #${comment.number} (${comment.title})` : "create a new issue",
       title: comment ? null : title, labels: comment ? [] : labels, body,
       ...(missing.recommended.length ? { recommendedMissing: missing.recommended } : {}),
+      ...(earlier ? { alreadyFiled: `${comment ? `This comment is already on #${comment.number}` : `You already filed this as #${earlier.number}`} (${earlier.at}): ${earlier.url}` } : {}),
       duplicates: duplicates.map(d => `#${d.number} "${d.title}" · ${d.state}${d.stateReason ? ` (${d.stateReason})` : ""} · ${d.comments} comment${d.comments === 1 ? "" : "s"} · ${d.url}`),
       redacted: redacted || "nothing",
       ...(descriptions.length ? { screenshots: {
@@ -248,7 +278,7 @@ export class Reporter {
         where: `public repository <your GitHub login>/${ASSETS_REPO} (created with a short README if missing), folder ${folder}`,
         ask: "These images become public and can't be redacted like the text. Ask the developer to check them for repository or company names, hostnames, Slack or email text, or people, and to say yes or no to uploading them for this report.",
       } } : {}),
-      next: `Show the developer the ${comment ? "comment" : "title, labels and body"} above exactly${duplicates.length ? ", the possible duplicates (offer comment_on)" : ""} and what was redacted. File only after an explicit yes: ${this.c.toolName} with confirm=true, planId=${plan.id}${descriptions.length ? ", screenshot_consent=true or false" : ""}, within 20 minutes.`,
+      next: earlier ? `Don't file this again: it's already on GitHub (${earlier.url}). Give the developer that link${comment ? "" : `; to add new details, call ${this.c.toolName} again with comment_on=${earlier.number}`}.` : `Show the developer the ${comment ? "comment" : "title, labels and body"} above exactly${duplicates.length ? ", the possible duplicates (offer comment_on)" : ""} and what was redacted. File only after an explicit yes: ${this.c.toolName} with confirm=true, planId=${plan.id}${descriptions.length ? ", screenshot_consent=true or false" : ""}, within 20 minutes.`,
     };
   }
 
@@ -263,6 +293,11 @@ export class Reporter {
     this.plans.delete(plan.id);
     const login = await whoAmI(this.c.github);
     if (!login) return this.fallback(plan, "No GitHub sign-in was found for this machine (gh auth login).");
+    const key = recordKey(plan);
+    const before = await this.seen(plan, login);
+    if (before.found) return this.already(plan, before.found);
+    if (!before.known && this.uncertain.has(key)) throw new Error(`${t}: an earlier try at this report got no answer from GitHub, and GitHub can't be read right now to check whether it went through. Nothing was posted now. Run the dry run again in a minute; it shows the ${plan.comment ? "comment" : "issue"} if it's there.`);
+    this.uncertain.delete(key);
     let urls: (string | null)[] = plan.screenshots.map(() => null);
     let images: Record<string, unknown> | null = null;
     if (plan.screenshots.length) {
@@ -279,19 +314,40 @@ export class Reporter {
         }
       }
     }
-    const body = renderBody(plan.kind, plan.fields, { plugin: this.c.name, diagnostics: plan.diagnostics, screenshots: plan.screenshots.map((s, i) => ({ description: s.description, url: urls[i] })), comment: !!plan.comment });
-    try {
-      const out = plan.comment ? await addComment(this.c.github, this.c.repo, plan.comment.number, body) : await createIssue(this.c.github, this.c.repo, { title: plan.title, body, labels: plan.labels });
+    const body = withMarker(renderBody(plan.kind, plan.fields, { plugin: this.c.name, diagnostics: plan.diagnostics, screenshots: plan.screenshots.map((s, i) => ({ description: s.description, url: urls[i] })), comment: !!plan.comment }), plan.fingerprint);
+    const done = (out: { number: number; url: string }, lost?: string) => {
+      this.filed.set(key, { number: out.number, url: out.url, at: new Date(this.now()).toISOString() });
       const dragIn = plan.screenshots.length && !urls.every(Boolean);
       return {
         filed: true, action: plan.comment ? "commented" : "created", url: out.url, number: out.number,
+        ...(lost ? { note: `GitHub's answer was lost (${lost}), but the ${plan.comment ? "comment" : "issue"} is there.` } : {}),
         ...(images ? { screenshots: images } : {}),
         next: dragIn ? `Give the developer ${out.url} and ask them to drag the ${plan.screenshots.length} screenshot(s) into ${plan.comment ? "a comment there" : "the issue"} (the body describes each one).` : `Give the developer the link: ${out.url}`,
       };
+    };
+    try {
+      return done(plan.comment ? await addComment(this.c.github, this.c.repo, plan.comment.number, body) : await createIssue(this.c.github, this.c.repo, { title: plan.title, body, labels: plan.labels }));
     } catch (error) {
       if (error instanceof ReportAuthError) return this.fallback(plan, error.message);
-      throw new Error(`${t}: ${error instanceof Error ? error.message : String(error)} Nothing was filed; the dry run can be run again.`);
+      const why = error instanceof Error ? error.message : String(error);
+      // Only a refusal GitHub stated means nothing was posted. Anything else may have posted it: look before answering.
+      if (error instanceof ReportRefusedError) throw new Error(`${t}: ${why} Nothing was filed; the dry run can be run again.`);
+      const after = await this.seen(plan, login);
+      if (after.found) return done(after.found, why);
+      if (after.known) throw new Error(`${t}: ${why} GitHub lists no such ${plan.comment ? "comment" : "issue"} from you, so nothing was filed; the dry run can be run again.`);
+      this.uncertain.add(key);
+      throw new Error(`${t}: ${why} It isn't known whether it was filed, and GitHub can't be read to check. Don't file it again yet: run the dry run again in a minute; it shows the ${plan.comment ? "comment" : "issue"} if it went through.`);
     }
+  }
+
+  /** A confirm of a report already on GitHub: the link, never a second post. */
+  private already(plan: Plan, f: Filed) {
+    return {
+      filed: false, alreadyFiled: true, action: plan.comment ? "already commented" : "already created", url: f.url, number: f.number, at: f.at,
+      next: plan.comment
+        ? `Nothing was posted: this comment is already on #${f.number}. Give the developer ${f.url}.`
+        : `Nothing was posted: the developer already filed this as #${f.number} (${f.url}). Give them that link; to add new details, call ${this.c.toolName} again with comment_on=${f.number}.`,
+    };
   }
 
   /** Without GitHub auth: the prefilled new-issue link and the full markdown to paste. */
