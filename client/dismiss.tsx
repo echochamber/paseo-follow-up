@@ -1,3 +1,4 @@
+import { removedMessage } from "../shared/outside-run";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, View, type StyleProp, type ViewProps, type ViewStyle } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
@@ -79,7 +80,7 @@ export function useDismiss(after?: () => void): (target: DismissTarget, options?
       // Already gone (merged, answered, sent elsewhere): nothing to say, the surface shows what happened.
       reconcile: () => refresh(t),
       success: r => {
-        const message = `Removed ${r.name}. The agent wasn't messaged.`;
+        const message = removedMessage(r.name, "owner" in r ? r.owner : undefined);
         if (!hasToastHost()) return message;
         pushToast("success", message, [{ label: "Undo", onPress: () => undo(t, r.name) }], { durationMs: DISMISS_UNDO_MS, keep: true });
         return null;

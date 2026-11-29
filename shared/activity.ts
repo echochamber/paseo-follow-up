@@ -6,6 +6,7 @@ import { followUpObligations, recoveryBatch } from "./follow-up";
 import { shortRefs } from "./attention";
 import { isGithubFlow, prRefs } from "./pr-actions";
 import { answerLabel, answerStatus, closedLine } from "./questions";
+import { runActivity } from "./outside-run";
 
 export type ActivityTone = "merged" | "success" | "warning" | "danger" | "muted";
 export type Activity = { key: string; at: string; icon: string; tone: ActivityTone; text: string; detail: string | null; took: string | null };
@@ -80,6 +81,8 @@ export function activity(w: Workspace): Activity[] {
   // Finished tasks live here, not in Tasks (the Tasks card's footer points here): when, and the agent's evidence.
   for (const o of followUpObligations(w)) if (finishedTask(o) && o.finishedAt)
     rows.push({ key: `task:${o.id}`, at: o.finishedAt, icon: o.status === "done" ? "ListChecks" : "CircleSlash", tone: o.status === "done" ? "success" : "muted", text: `${o.status === "done" ? "Task done" : "Task waived"} · ${o.title}`, detail: o.evidence?.trim() || null, took: null });
+  // Another plugin's run: when it started and finished, in its owner's name (shared/outside-run.ts runActivity).
+  rows.push(...runActivity(w.outsideRun));
   if (w.completion) rows.push({ key: "done", at: w.completion.declaredAt, icon: "CircleCheck", tone: "success", text: "Main agent declared Done", detail: null, took: null });
   return rows.filter(r => Number.isFinite(Date.parse(r.at))).sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || newestId(a.key, b.key));
 }
