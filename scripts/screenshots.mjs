@@ -49,7 +49,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["badges", "enter-send", "chat-section", "own-sort", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress"];
+const REVIEW_SHOTS = ["badges", "enter-send", "chat-section", "own-sort", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -2863,6 +2863,14 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("panel-folds")) await panelFoldShots({ shoot });
   if (only.includes("question-links")) await questionLinksShots({ shoot, call, seeded, home });
   if (only.includes("workspace-view")) await workspaceViewShots({ shoot, call, seeded });
+  if (only.includes("slash-commands")) await slashCommandShots({ shoot, seeded, home, restart: async () => {
+    // A daemon restart closes every agent (Paseo reads them as unloaded), so the list can't be asked for.
+    daemon.kill("SIGTERM");
+    for (let i = 0; i < 100 && daemon.exitCode === null; i++) await new Promise(r => setTimeout(r, 100));
+    if (daemon.exitCode === null) daemon.kill("SIGKILL");
+    await respawnDaemon();
+    for (let i = 0; ; i++) { try { await call("follow.inbox-list", {}); break; } catch { if (i > 240) throw new Error("the worker did not come back"); await new Promise(r => setTimeout(r, 250)); } }
+  } });
   if (only.includes("steps-md")) await stepsMarkdownShots({ shoot });
   if (only.includes("own-answer")) await ownAnswerShots({ shoot });
   if (only.includes("optimistic-answers")) await optimisticAnswerShots({ shoot });
@@ -5261,6 +5269,71 @@ async function workspaceViewShots({ shoot, call, seeded }) {
     });
   }
   await actPlanned(call, agent, "set_display", { values: { home_detail_fraction: 0.42 } });
+}
+/**
+ * The reply box's `/` list (`--only slash-commands`, docs/client.md#slash-commands): Home's pane for a workspace, `/`
+ * typed in its reply box, desktop and phone, light and dark: every command, filtered, no match, and an agent never seen
+ * loaded. The list is seeded as the agent's saved list (`commands.json`), so no agent is asked or woken. Each shot fails
+ * when the rows are missing, the field lost focus, or the page scrolls sideways; the pick shot checks Enter put the
+ * command in the box.
+ */
+async function slashCommandShots({ shoot, seeded, home, restart }) {
+  const billing = seeded.workspaces.find(w => w.key === "billing").agentId;
+  const at = new Date().toISOString();
+  const commands = [
+    { name: "review", description: "Review the current branch for bugs", argumentHint: "[pr]" },
+    { name: "compact", description: "Clear history but keep a summary in context", argumentHint: "<instructions>" },
+    { name: "security-review", description: "Complete a security review of pending changes", argumentHint: "" },
+    { name: "pr-comments", description: "Get comments from a GitHub pull request", argumentHint: "" },
+    { name: "init", description: "Initialize a new CLAUDE.md file", argumentHint: "" },
+    { name: "acme-release", description: "Cut a release of example/app with notes", argumentHint: "<version>", kind: "skill" },
+    { name: "simplify", description: "Review changed code for reuse and quality", argumentHint: "", kind: "skill" },
+    { name: "loop", description: "Run a prompt on a recurring interval", argumentHint: "[interval] <prompt>", kind: "skill" },
+  ];
+  await fs.writeFile(join(home, "plugin-data", "follow-up", "commands.json"), JSON.stringify({ agents: { [billing]: { commands, at } } }));
+  const box = page => page.getByLabel(/^Reply to /).filter({ visible: true }).first();
+  const rows = page => page.getByRole("button", { name: /^\// }).filter({ visible: true });
+  const open = (title, typed, want) => async page => {
+    await openHome(page); await (await homeRow(page, title)).click();
+    const field = box(page); await field.waitFor({ timeout: 60_000 }); await field.click(); await field.pressSequentially(typed);
+    if (want === "rows") await rows(page).first().waitFor({ timeout: 15_000 });
+    else await page.getByText(want).filter({ visible: true }).first().waitFor({ timeout: 15_000 });
+    if (!await field.evaluate(el => el === document.activeElement)) throw new Error(`${typed}: the field lost focus`);
+    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${typed}: scrolls sideways`);
+  };
+  for (const theme of ["light", "dark"]) {
+    for (const [tag, size] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+      const fit = drive => async page => { await page.setViewportSize(size); await drive(page); };
+      await shoot(`slash-all-${tag}-${theme}`, size, theme, fit(async page => {
+        await open("Billing retries", "/", "rows")(page);
+        await page.waitForTimeout(300);
+        const best = rows(page).filter({ hasText: "/review" }).first();
+        if (await best.getAttribute("aria-selected") !== "true") throw new Error("/review, the first command, isn't the highlighted row");
+        const [b, list] = [await best.boundingBox(), await page.getByRole("list", { name: "Agent commands" }).filter({ visible: true }).first().boundingBox()];
+        if (!b || !list || b.y < list.y || b.y + b.height > list.y + list.height + 1) throw new Error("the highlighted row isn't in view");
+      }));
+      await shoot(`slash-filter-${tag}-${theme}`, size, theme, fit(async page => {
+        await open("Billing retries", "/re", "rows")(page);
+        await page.keyboard.press("ArrowUp");
+      }));
+      await shoot(`slash-nomatch-${tag}-${theme}`, size, theme, fit(open("Billing retries", "/zzz", "No command matches /zzz")));
+    }
+  }
+  await shoot("slash-picked-desktop-light", DESKTOP, "light", async page => {
+    await open("Billing retries", "/sec", "rows")(page);
+    await page.keyboard.press("Enter");
+    const value = await box(page).inputValue();
+    if (value !== "/security-review ") throw new Error(`Enter put "${value}" in the box`);
+    if (await rows(page).count()) throw new Error("the list stayed open after the pick");
+  });
+  // After a daemon restart no agent is loaded: Invoice PDFs, never seen loaded, has no list and says why (asking would
+  // load it); Billing retries answers from the list it gave while loaded.
+  await restart();
+  for (const theme of ["light", "dark"]) {
+    await shoot(`slash-unloaded-desktop-${theme}`, DESKTOP, theme, open("Invoice PDFs", "/", "Commands show once this agent is running"));
+    await shoot(`slash-saved-desktop-${theme}`, DESKTOP, theme, open("Billing retries", "/", "rows"));
+  }
+  await shoot("slash-unloaded-phone-dark", PHONE, "dark", async page => { await page.setViewportSize(PHONE); await open("Invoice PDFs", "/", "Commands show once this agent is running")(page); });
 }
 /**
  * Every panel section folds (`--only panel-folds`, panel-sections-fold): one workspace's panel with every section
