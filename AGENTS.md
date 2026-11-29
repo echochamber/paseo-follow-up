@@ -2129,7 +2129,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    8 calls in an hour failed with "Obligation does not exist" because a context-compaction summary had shortened every
    task id to its first group and the agent kept using it. Guarded by `tests/task-id.test.ts`.
 
-168. **One age per ask** (`one-age-per-ask`). An ask is as old as the ask: a row headlined by a question (Home, the
+171. **One age per ask** (`one-age-per-ask`). An ask is as old as the ask: a row headlined by a question (Home, the
    sidebar, Catch up's meta line) carries the question's `askedAt` (`askedAt`, `shared/home.ts`), never the flag's or the
    workspace's time, and every age counts the same whole minutes, floored (`age` in `shared/inbox.ts`, `ago` in
    `shared/attention.ts`), so "39m" and "Asked 39m ago" agree. A question's title starts with a capital wherever it is
