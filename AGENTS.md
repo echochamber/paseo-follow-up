@@ -1952,7 +1952,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    from a remote address. Every limit (12 cards a workspace, 12 blocks, 50 rows by 8 columns, 8 MB an image, 60 MB a
    video, 80 MB a card, 200 MB a workspace, 64 KB of JSON) refuses with the limit and what to do, and a refused call
    leaves the card as it was; a missing file draws as missing rather than failing the card. Card text reaching another
-   agent comes wrapped as content an agent wrote for the developer (`CARDS_NOTE`). Guarded by `tests/cards.test.ts`.
+   agent comes wrapped as content an agent wrote for the developer (`CARDS_NOTE`). On screen a card always says it is
+   an agent's: its header has a muted ? beside the ⋯ whose words (`cardHint`, `shared/card-view.ts`, one source) say
+   which agent made it to show its work and that ⋯ → Remove takes it away, shown on hover, focus or a tap.
+   2026-11-30, Tom: a card should say what it is "so the user won't think 'what the hell is this'". Guarded by
+   `tests/cards.test.ts`, `tests/card-view.test.ts` (the words) and `tests/native-render.test.ts` (the real card's ?,
+   its tap and another agent's name).
 
 147. **One place for what Follow-up tells agents; one turn-end decision** (`one-place-for-agent-text`,
    `one-turn-end-decision`). Every word Follow-up puts in an agent's context (the workspace instructions, the role

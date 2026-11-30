@@ -367,7 +367,8 @@ pasted survives a fold, leaving, a remount and a reload, and Send clears it.
 
 A section's help sits behind a small ? after its title (`client/hint.tsx`; `Card`'s `hint`), never as text in its
 body or a line under its field: Your questions' "The answer lands here" and More context's note on what happens while
-the agent answers live there too. Where several ? share a screen, each names its section (`label`, "About Your
+the agent answers live there too, and so does each agent card's "who made this" beside its ⋯ (`beside`, `align="end"`,
+docs/cards.md). Where several ? share a screen, each names its section (`label`, "About Your
 questions"). A section whose first content is the field the hint is about draws its bubble above the header
 (`HintBubble` `place="above"`, Your questions), so the bubble never hides that field. Desktop shows it on hover or focus; touch opens it on a tap and closes it on a tap elsewhere. The bubble draws
 under the header, over the section's content, so nothing moves.
