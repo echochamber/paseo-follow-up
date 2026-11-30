@@ -49,6 +49,20 @@ const AGENT_FIELDS = [
   /\bfeatured\.detail\b/, /\bitem\.detail\b/, // Needs-you rows (a question's body)
   /\bstep\.text\b/, // the Overseer's replies
   /\b(?:r|l)\.detail\b/, // activity rows: answers, results
+  // Invariant 187: titles and lines agents write, drawn one line in rows (RichText plain keeps their marks styled).
+  /\b(?:card|listed)\.title\b/, // cards an agent shows
+  /\btitleText\b/, /\bs\.title\b/, // PR titles
+  /\bws\.title\b/, // workspace titles (an agent renames them)
+  /\br\.text\b/, // Activity's timeline lines ("Task done · <the agent's title>"), turn rows
+];
+
+/** Matches that hold Follow-up's own copy or already-parsed runs: file, the snippet's field, why. */
+const EXEMPT: [string, RegExp, string][] = [
+  ["updates.tsx", /\bs\.title\b/, "an update step's title"],
+  ["catch-up.tsx", /^\{s\.title\}$/, "Catch up's section names"],
+  ["morning-brief-settings.tsx", /\bcard\.title\b/, "a Settings card's heading"],
+  ["card-blocks.tsx", /\br\.text\b/, "runs shared/card-md.ts already parsed"],
+  ["release-notes.tsx", /\br\.text\b/, "runs shared/changelog.ts already parsed"],
 ];
 
 async function clientFiles(): Promise<string[]> {
@@ -68,7 +82,8 @@ function plainTextViolations(source: string): { line: number; snippet: string }[
     // Only this element's own children up to its first nested <Text, so a nested RichText-free child is checked on its own.
     const nested = source.indexOf("<Text", start);
     const body = source.slice(start, nested >= 0 && nested < end ? nested : end);
-    const expressions = body.match(/\{[\s\S]*?\}/g) ?? [];
+    // A field already inside a nested <RichText> is drawn by it.
+    const expressions = body.replace(/<RichText\b[\s\S]*?<\/RichText>/g, "").match(/\{[\s\S]*?\}/g) ?? [];
     if (expressions.some(e => AGENT_FIELDS.some(f => f.test(e)))) {
       out.push({ line: source.slice(0, m.index).split("\n").length, snippet: body.trim().slice(0, 120) });
     }
@@ -89,7 +104,8 @@ test("every agent-written field in the client renders through RichText", async (
   const found: string[] = [];
   for (const file of await clientFiles()) {
     if (file.endsWith("rich-text.tsx")) continue;
-    for (const v of plainTextViolations(await readFile(file, "utf8"))) found.push(`${file.split("/client/")[1]}:${v.line} ${v.snippet}`);
+    const name = file.split("/client/")[1];
+    for (const v of plainTextViolations(await readFile(file, "utf8"))) if (!EXEMPT.some(([f, re]) => f === name && re.test(v.snippet))) found.push(`${name}:${v.line} ${v.snippet}`);
   }
   assert.deepEqual(found, [], `Render these with <RichText> (or <RichText plain> inside a pressable row):\n${found.join("\n")}`);
 });

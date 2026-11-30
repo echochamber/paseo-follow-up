@@ -9,7 +9,8 @@ import { AskRow, PriorityLine } from "./home-chrome";
 import { age, wakeLabel, wakeShort } from "../shared/inbox";
 import { headlineColor, mergedColor, readable, runningColor, tint, toneColor, withAlpha, type Colors } from "./theme";
 import { useMinute } from "./home-data";
-import { marked } from "./rich-text";
+import { marked, RichText } from "./rich-text";
+import { looksLikeMarkdown } from "../shared/markdown";
 import { Spinner } from "./motion";
 import { Button, focusRing, rowDomId, type Theme } from "./kit";
 import { useListKeys } from "./list-keys";
@@ -367,9 +368,13 @@ export function Age({ iso, c, size = 12 }: { iso: string | null; c: Colors; size
 }
 
 /** Matched words, highlighted inside a line of text: the hit colour, semibold, on a light warning tint. */
+/**
+ * A row's words (a title, the ask line, an excerpt) with a search hit's `ranges` highlighted. Agent-written, so they
+ * read as Markdown through RichText (invariant 187): code and bold styled, never a raw backtick or `**`.
+ */
 export function marks(text: string, ranges: Range[] | null | undefined, c: Colors): ReactNode {
-  if (!ranges?.length) return text;
-  return marked(text, 0, ranges, c);
+  if (!looksLikeMarkdown(text)) return ranges?.length ? marked(text, 0, ranges, c) : text;
+  return <RichText plain marks={ranges?.length ? { ranges, colors: c } : undefined}>{text}</RichText>;
 }
 
 
@@ -425,7 +430,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
   // Desktop rows are one line beside badges and the PR chip: the ask and the "<Field> · excerpt" line are cut around the
   // match (about 44 characters, the match near the start), so the highlight is never past the "…". Phones and the
   // sidebar view wrap to two lines and keep more.
-  const shownLine = hit?.lineRanges ? (() => { const e = excerpt(s.line, hit.lineRanges, touch ? 140 : dense ? 90 : 44); return marks(e.text, e.ranges, c); })() : s.line;
+  const shownLine = hit?.lineRanges ? (() => { const e = excerpt(s.line, hit.lineRanges, touch ? 140 : dense ? 90 : 44); return marks(e.text, e.ranges, c); })() : marks(s.line, null, c);
   // What the agent is working on (shared/now.ts) leads, in the title's colour; its place ("2 of 4") and the state stay muted.
   const lead = s.lead ? <><Text style={{ color: muted ? c.foregroundMuted : c.foreground }}>{s.lead.text}</Text>{s.lead.position ? `\u00a0${s.lead.position}` : ""}{s.line ? " · " : ""}</> : null;
   const line: ReactNode = s.word && s.group !== "needs" ? (s.line ? <>{s.word} · {lead}{shownLine}</> : s.word) : <>{lead}{shownLine}</>;

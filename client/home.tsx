@@ -564,7 +564,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   // line (state, age, project, PRs as text) that ellipsizes instead of wrapping, with Open full as an icon at its end.
   // While typing (DockedPane yields) the phone head keeps only the title, so the form gets the height.
   const header = ({ yields: writing }: DockState) => compact ? <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 2, borderBottomWidth: 1, borderBottomColor: c.border }}>
-    <Text accessibilityRole="header" numberOfLines={writing ? 1 : 3} style={t.title}>{s.title}</Text>
+    <RichText plain accessibilityRole="header" numberOfLines={writing ? 1 : 3} style={t.title}>{s.title}</RichText>
     {/* The Summary: what this workspace is for, right under its name. */}
     {!writing && s.workspaceId && w && <View style={{ marginTop: 4 }}><SummaryLine key={s.workspaceId} workspace={w} theme={theme} compact /></View>}
     {!writing && s.workspaceId && w && <View style={{ marginTop: 6 }}><ReferencesLine key={`refs:${s.workspaceId}`} workspace={w} theme={theme} compact /></View>}
@@ -583,7 +583,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       {onBack && <IconButton theme={theme} compact icon="ChevronLeft" label="Back to Home" onPress={onBack} />}
       <Icon name={s.icon} size={16} color={color} />
-      <Text accessibilityRole="header" numberOfLines={2} style={[t.title, { flex: 1, fontSize: 16 }]}>{s.title}{s.agent ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` › ${s.agent}`}</Text> : null}</Text>
+      <Text accessibilityRole="header" numberOfLines={2} style={[t.title, { flex: 1, fontSize: 16 }]}><RichText plain>{s.title}</RichText>{s.agent ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` › ${s.agent}`}</Text> : null}</Text>
       <Button theme={theme} compact={compact} icon="PanelRightOpen" title="Open full" keyHint="↵" accessibilityHint="Opens the agent's chat and docks this list beside it (Enter)" onPress={() => openFull(s)} />
     </View>
     {s.workspaceId && w && <SummaryLine key={s.workspaceId} workspace={w} theme={theme} compact={false} />}

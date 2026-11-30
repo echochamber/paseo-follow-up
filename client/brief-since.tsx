@@ -1,4 +1,5 @@
 import { queueMoved } from "../shared/linear-queue";
+import { RichText } from "./rich-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PagedRows } from "./paged-list";
 import { Platform, View } from "react-native";
@@ -186,7 +187,7 @@ function QueueRow({ i, change, c, compact, timeZone, navigation }: { i: QueueIss
           <Text style={[t.meta, { color: chip.warn ? c.statusWarning : c.foreground }]}>{chip.text}</Text>
         </View>}
         {/* Phones: the workspace is a word on the meta line; the row itself opens it. */}
-        {compact && ws && <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Icon name="Folder" size={12} color={c.foregroundMuted} /><Text numberOfLines={1} style={[t.meta, { color: c.foreground }]}>{ws.title}</Text></View>}
+        {compact && ws && <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Icon name="Folder" size={12} color={c.foregroundMuted} /><RichText plain numberOfLines={1} style={[t.meta, { color: c.foreground }]}>{ws.title}</RichText></View>}
       </View>
     </View>
   </View>;
@@ -202,7 +203,7 @@ function QueueRow({ i, change, c, compact, timeZone, navigation }: { i: QueueIss
     ? <Pressable accessibilityRole="button" accessibilityLabel={`Open ${ws.title}`} disabled={!navigation} onPress={open}
       style={(s: Hover) => ({ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: s.pressed ? c.surface2 : s.hovered ? c.surface1 : "transparent", maxWidth: 240, ...focusRing(c, s.focused) })}>
       <Icon name="Folder" size={14} color={c.foregroundMuted} />
-      <Text numberOfLines={1} style={[t.small, { fontSize: 12, color: c.foreground, flexShrink: 1 }]}>{ws.title}</Text>
+      <RichText plain numberOfLines={1} style={[t.small, { fontSize: 12, color: c.foreground, flexShrink: 1 }]}>{ws.title}</RichText>
       <Icon name="ChevronRight" size={14} color={c.foregroundMuted} />
     </Pressable>
     : <Pressable accessibilityRole="button" accessibilityLabel={`Start ${i.key} in ${NEW_NAME}`} onPress={open}
