@@ -5742,12 +5742,14 @@ async function cardsShots({ shoot, call, seeded }) {
     const hintWords = page => page.getByText(/made this to show you its work/).filter({ visible: true }).first();
     const hintShots = [["tab", DESKTOP, async page => { await tab(page, DESKTOP.width); await page.setViewportSize(DESKTOP); }], ["panel", DESKTOP, async page => { await sidePanel(page); await page.setViewportSize(DESKTOP); }], ["phone", PHONE, page => phoneHome(page, PHONE)]];
     for (const [where, size, open] of hintShots) {
-      await shoot(`card-hint-${where}-rest-${theme}`, size, theme, async page => { await open(page); await toCard(page, "renders"); await hintQ(page).waitFor(); });
+      // The phone shots run with touch (no hover there: a tap pins the words); the hover shot keeps the pointer on the ?.
+      const touch = where === "phone" ? { mobile: true } : {};
+      await shoot(`card-hint-${where}-rest-${theme}`, size, theme, async page => { await open(page); await toCard(page, "renders"); await hintQ(page).waitFor(); }, touch);
       await shoot(`card-hint-${where}-shown-${theme}`, size, theme, async page => {
         await open(page); await toCard(page, "renders");
-        if (where === "phone") await hintQ(page).tap(); else await hintQ(page).hover();
+        if (where === "phone") await hintQ(page).tap(); else { await hintQ(page).hover(); page.keepPointer = true; page.keepFocus = true; }
         await hintWords(page).waitFor(); await page.waitForTimeout(300);
-      });
+      }, touch);
     }
     // The ⋯ menu, then Remove's confirm in place.
     await shoot(`cards-menu-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await sidePanel(page); await toCard(page, "perf"); await page.getByRole("button", { name: /^More actions for Checkout API latency/ }).first().click(); await page.getByText("Open large").first().waitFor(); });
