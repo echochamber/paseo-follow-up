@@ -6006,6 +6006,8 @@ async function slashCommandShots({ shoot, seeded, home, restart }) {
       if (!under && now.list.top < Math.max(now.card.top, now.viewTop) - 0.5) broken.push(`the list draws ${Math.round(Math.max(now.card.top, now.viewTop) - now.list.top)}px past the card's top`);
       if (!under && now.list.bottom > now.field.top) broken.push("the list covers the field");
       if (under && now.list.bottom > now.viewBottom + 0.5) broken.push("the list runs past the bottom of the screen");
+      // Nothing paints over it: the list's own rows are what's on top at its middle.
+      if (!await page.evaluate(() => { const l = [...document.querySelectorAll('[data-testid="slash-list"]')].find(el => el.getClientRects().length); const r = l.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && l.contains(hit); })) broken.push("something paints over the list");
     }
     if (!await field.evaluate(el => el === document.activeElement)) broken.push("the field lost focus");
     if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) broken.push("scrolls sideways");

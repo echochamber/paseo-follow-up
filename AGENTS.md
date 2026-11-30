@@ -2360,7 +2360,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    rises over the chat above it, best match nearest the words: opening or filtering it never changes the size of the
    card or pane holding the box, and the field never moves. When fewer than three rows (or the whole list, if shorter)
    fit above and below has more room, it opens below the box instead (`listPlacement`): best match at the top, the
-   agent card letting it out past its edge over the cards after it (`client/float-over.ts`), ↑/↓ moving the way the
+   agent card letting it out past its edge over the cards after it, its column slot rising with it (`client/float-over.ts`), ↑/↓ moving the way the
    rows look (`arrowOnScreen`); native opens above only. Its height is capped to whole rows within the room between the box and the
    nearest edge above that clips it (the agent card, a scroll view, the visible viewport over a phone keyboard;
    `roomAbove`, `listHeight`), at least one row, so it never draws past the card. It stays in the composer's tree, not

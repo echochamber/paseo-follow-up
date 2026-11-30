@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView as NativeScrollView } from "react-native";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { usePaseo } from "@getpaseo/plugin/client";
@@ -9,7 +9,7 @@ import { AgentLines } from "./now-lines";
 import { FoldButton, PANEL_FOLDS, useFold } from "./fold";
 import { HintBubble, HintIcon, useHint } from "./hint";
 import { ReplyBox } from "./home";
-import { LetListOut } from "./float-over";
+import { LetListOut, RaiseSlot } from "./float-over";
 import { TurnView, useTurn } from "./turn-view";
 import { useMarkTimelineOnScreen } from "./on-screen";
 import { Spinner } from "./motion";
@@ -64,6 +64,9 @@ export function AgentCard({ workspace: w, inbox, theme, compact, steps, now, pla
   // The reply box's `/` list open below the box draws past the card's edge, like the hint (client/float-over.ts).
   const [listOut, setListOut] = useState(false);
   const out = hintOpen || listOut;
+  // In columns the card sits in its own slot: the slot rises with it, over the cards after it.
+  const raise = useContext(RaiseSlot);
+  useEffect(() => { raise?.(out); }, [raise, out]);
   // Beside that same agent's chat (the side panel next to Paseo's agent view), Chat would repeat what's on screen, so
   // the card keeps its agent rows and leaves Chat out (a-chat-beside-isn-t-repeated). Another agent's Chat still shows.
   const beside = useChatBeside(place === "panel" ? selected : null);
