@@ -81,6 +81,7 @@ Agents can show you their work right in Follow-up, Follow-up can be your sidebar
 - The brief card drops lines that only say where it came from, such as "Stated by the agent". A line that says where to act stays, and on phones it shows under the header with no ⓘ to tap.
 - Your questions is more compact: Add image and Send are small icons inside the ask field, and the note about where answers land sits behind a ? beside the title.
 - More context matches: Add image is an icon inside its field, and its note about what happens while the agent answers sits behind a ? beside its title.
+- The agent card in the workspace view has one header line: the agent and its state on the left, the chat's help, fold and open buttons on the right.
 
 ### Repairs and PRs
 
