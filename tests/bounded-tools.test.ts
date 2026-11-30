@@ -213,14 +213,14 @@ test("finished lifecycle preserves every pending answer and live dependency, but
   for (const status of ["pending", "waiting", "working", "blocked"]) assert.equal(finishedTask({ status }), false);
 });
 
-test("closed PR history agrees with list_prs while completion still requires its disposition", async () => {
+test("closed PR history agrees with list_prs and completion: no disposition needed", async () => {
   const w = workspaceSchema.parse(closedHistory());
   const p = w.prs.find(p => p.snapshot?.state === "CLOSED")!;
   assert.equal(finishedPr(p), true);
-  assert.equal(settled(p), false, "closed without a disposition is not completed work");
+  assert.equal(settled(p), true, "closed is settled, disposition or not (closed-prs-are-settled)");
   assert.equal(finishedPr({ snapshot: null }), false, "an unknown PR is live");
   assert.equal(finishedPr(pr()), false, "an open PR is live");
-  assert.ok(completionGate(w, clock).blockers.some(b => b.text === `Settle ${p.repo}#${p.number} with a disposition`));
+  assert.ok(!completionGate(w, clock).blockers.some(b => b.text.includes(`${p.repo}#${p.number}`)));
   const a = agent({ version: 1, workspaces: [w] } as State);
   const out = await a.run("orchestrator", "list_prs", { include_closed: true }) as any;
   assert.equal(out.closed.total, w.prs.length);

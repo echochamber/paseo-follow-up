@@ -1,4 +1,4 @@
-import { finishedTask } from "./finished";
+import { finishedPr, finishedTask } from "./finished";
 import { sendItems } from "./send-words";
 import { GITHUB_OFF } from "./github-setup";
 import { z } from "zod";
@@ -315,8 +315,12 @@ export type Batch = z.infer<typeof batchSchema>;
 export type Workspace = z.infer<typeof workspaceSchema>;
 export type State = z.infer<typeof stateSchema>;
 
-export function settled(pr: ListPr): boolean {
-  return pr.snapshot?.state === "MERGED" || (pr.snapshot?.state === "CLOSED" && !!pr.disposition);
+/**
+ * A PR nothing waits on any more: merged or closed (`closed-prs-are-settled`). A disposition on a closed PR is optional
+ * context the agent may give; nothing waits for it. The same fact as history's `finishedPr`, one definition.
+ */
+export function settled(pr: Pick<ListPr, "snapshot">): boolean {
+  return finishedPr(pr);
 }
 /**
  * What stands between a workspace and Done, and who can move it:
@@ -337,7 +341,7 @@ export function completionGate(w: ListWorkspace, now = Date.now()): CompletionGa
   const add = (owner: BlockerOwner, text: string, contrary?: true) => blockers.push(contrary ? { owner, text, contrary } : { owner, text });
   for (const pr of w.prs) {
     const ref = `${pr.repo}#${pr.number}`;
-    // Merged (or closed with a disposition) is permanent: a later observation failure can't undo it.
+    // Merged or closed is permanent: a later observation failure can't undo it.
     if (pr.snapshot?.complete && settled(pr)) {
       const deploy = deployState(pr, now);
       if (deploy === "not-deployed") add("wait", `Wait for ${ref} to reach ${pr.snapshot.deployment?.environment || "production"}`, true);
@@ -345,8 +349,7 @@ export function completionGate(w: ListWorkspace, now = Date.now()): CompletionGa
       continue;
     }
     if (pr.error || !pr.snapshot?.complete || !pr.snapshot.observedAt || now - Date.parse(pr.snapshot.observedAt) > OBSERVATION_FRESH_MS) { add("wait", `Refresh status for ${ref}`); continue; }
-    if (pr.snapshot.state === "CLOSED") add("agent", `Settle ${ref} with a disposition`);
-    else add("developer", `Settle ${ref}`);
+    add("developer", `Settle ${ref}`);
   }
   for (const o of followUpObligations(w).filter(o => !finishedTask(o))) add(waitsOnDeveloper(o, w.questions ?? []) ? "developer" : "agent", o.title);
   for (const o of followUpObligations(w).filter(o => o.status === "done" && o.communication && !replyRecorded(o.communication))) add("agent", `Record the sent reply for ${o.title}`);
