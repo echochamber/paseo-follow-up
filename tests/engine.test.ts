@@ -161,11 +161,12 @@ test("a rollback before delivery cancels the post-deploy batch", async t => {
   f.observe("example/app#1", snapshot({ state: "MERGED", deployment: { state: "pending", environment: "production", commits: ["older-commit"], evidence: "Rolled back", observedAt: new Date(clock).toISOString() } })); f.advance(61_000); await f.engine.tick();
   assert.equal((await f.get()).batches[0].state, "cancelled"); assert.equal(f.sends.length, 0);
 });
-test("background work, unknown PR state, and closed PR without disposition block Done", async t => {
-  const f = await fixture(t, workspace({ prs: [pr({ snapshot: snapshot({ state: "CLOSED" }) })] }));
+test("background work and unknown PR state block Done; a closed PR without a disposition doesn't", async t => {
+  // The closed PR stays settled offline too (merged or closed is permanent); the open one needs a fresh read.
+  const f = await fixture(t, workspace({ prs: [pr({ snapshot: snapshot({ state: "CLOSED" }) }), pr({ key: "example/app#2", number: 2 })] }));
   f.runtime({ busy: true, reason: null, archived: false, backgroundBusy: true });
-  const result = await f.engine.declareDone("main-agent", "Finished"); assert.ok(result.blockers.some(b => b.includes("disposition"))); assert.ok(result.blockers.some(b => b.includes("background")));
-  f.offline(); const offline = await f.engine.declareDone("main-agent", "Finished"); assert.ok(offline.blockers.some(b => b.includes("Refresh")));
+  const result = await f.engine.declareDone("main-agent", "Finished"); assert.ok(!result.blockers.some(b => b.includes("disposition"))); assert.ok(result.blockers.some(b => b.includes("background")));
+  f.offline(); const offline = await f.engine.declareDone("main-agent", "Finished"); assert.ok(offline.blockers.some(b => b.includes("Refresh status for example/app#2"))); assert.ok(!offline.blockers.some(b => b.includes("example/app#1")));
 });
 test("explicit stop and archived workspaces reject clicked sends", async t => {
   const f = await fixture(t, workspace({ hold: "You stopped the agent", prs: [pr({ snapshot: snapshot({ conflict: true }) })] }));

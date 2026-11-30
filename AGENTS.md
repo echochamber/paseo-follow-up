@@ -988,8 +988,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    an answer still awaiting delivery stays live, and a delivered answer still read by a live task stays as context.
    Completed, cancelled (including never sent) and superseded batches are history without needing a settlement
    timestamp; blocked batches with no settlement or supersession still need action.
-   Merged and closed PRs are history regardless of disposition; `settled` remains the stricter workspace-completion
-   check, since a closed PR can still need a disposition. On 2026-11-27, closed unanswered questions consumed the
+   Merged and closed PRs are history regardless of disposition, and settled everywhere (`closed-prs-are-settled`):
+   `settled` is `finishedPr`, so display, stack order, counts ("2 of 6 PRs merged, 1 closed", `prCountText`), the
+   stack bar (closed fills in a muted ink) and the Done gate agree; a disposition is optional context nothing waits
+   for. 2026-11-29, the developer: "also closed PR should be marked as settled, it doesn't seem like that"; closed
+   PRs read "0 of 6 merged" and blocked Done until the agent gave a disposition. Guarded by
+   `tests/closed-prs-settled.test.ts`. On 2026-11-27, closed unanswered questions consumed the
    live budget and reduced every recent-history glance to zero. The regression seed must retain `PAGE.recentDone`
    of every kind while fitting `TOOL_BUDGET`, and history pages must remain usable.
    2026-11-27: budget the representation actually sent, after summary compaction, never the larger intermediate RPC.

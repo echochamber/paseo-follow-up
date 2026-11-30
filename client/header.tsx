@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import type { Workspace } from "../shared/model";
-import { ago, barMarks, headline, headerLine, stackBar, type LiveIcon } from "../shared/attention";
+import { ago, barMarks, headline, headerLine, prCountText, stackBar, type LiveIcon } from "../shared/attention";
 import { Button, IconButton, Switch, text, type Theme } from "./kit";
 import { VersionMark } from "./updates";
 import { IconSwap, Spinner } from "./motion";
@@ -28,7 +28,7 @@ export function StackBar({ workspace, theme, height = 6, onOpen }: { workspace: 
   if (!bar.total) return null;
   // The label says what the marks show, so a phone's bar (no per-mark buttons) still tells a screen reader what is red (failed checks or a conflict: the header's "to fix").
   const failing = bar.segments.filter(s => s.tone === "danger").length;
-  return <View accessibilityRole="progressbar" accessibilityLabel={`${bar.merged} of ${bar.total} PRs merged${failing ? `, ${failing} to fix` : ""}`} accessibilityValue={{ min: 0, max: bar.total, now: bar.merged }}
+  return <View accessibilityRole="progressbar" accessibilityLabel={`${prCountText(bar)}${failing ? `, ${failing} to fix` : ""}`} accessibilityValue={{ min: 0, max: bar.total, now: bar.merged + bar.closed }}
     style={{ flexDirection: "row", gap: 2, height, borderRadius: height / 2, overflow: onOpen ? "visible" : "hidden" }}>
     {barMarks(bar.segments).map((s, i, marks) => {
       const paint = segmentPaint(theme.colors, s.tone);

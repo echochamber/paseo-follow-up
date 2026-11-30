@@ -7,7 +7,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import type { Pr, Workspace } from "../shared/model";
 import { compactPrStatus, githubWaitLine, orderedStacks, settledForDisplay } from "../shared/presentation";
 import { githubOffLine } from "../shared/github-setup";
-import { mergeQueued, prTone, quietFold, stackOrder, type StackItem } from "../shared/attention";
+import { doneFoldWords, mergeQueued, prCountText, prTone, quietFold, stackOrder, type StackItem } from "../shared/attention";
 import { reviewersMissing } from "../shared/pr-workflow";
 import { isGithubFlow } from "../shared/pr-actions";
 import { Card, FoldRow, text, type Theme } from "./kit";
@@ -98,14 +98,15 @@ function StackRows({ name, prs, theme, open, toggle, onOpen, compact, workspaceR
   const showDone = settled || open(foldKey);
   const rows = hits ? ordered.filter(p => hits.has(p)) : settled ? ordered : [...active, ...(showDone ? done : [])];
   const fold = !hits && !settled && done.length > 0;
+  const foldWords = doneFoldWords(done.filter(p => p.snapshot?.state !== "CLOSED").length, done.filter(p => p.snapshot?.state === "CLOSED").length);
   // A long stack folds its quiet runs (a-long-stack-shows-its-problems); a search shows its hits as they are.
   const items: StackItem<Pr>[] = hits || settled ? rows.map(pr => ({ kind: "pr", pr })) : [...quietFold(active, open), ...(showDone ? done : []).map(pr => ({ kind: "pr" as const, pr }))];
   if (!rows.length) return null;
-  const merged = prs.filter(p => p.snapshot?.state === "MERGED").length;
+  const counts = { merged: prs.filter(p => p.snapshot?.state === "MERGED").length, closed: prs.filter(p => p.snapshot?.state === "CLOSED").length, total: prs.length };
   return <View style={{ borderTopWidth: 1, borderTopColor: c.border }}>
     <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, paddingHorizontal: 12, paddingTop: 9, paddingBottom: 3 }}>
       <Text numberOfLines={1} style={[t.label, { flex: 1, fontSize: 12, lineHeight: 17 }]}>{name}</Text>
-      <Text style={[t.small, { fontVariant: ["tabular-nums"] }]}>{settled ? `${prs.length} PR${prs.length === 1 ? "" : "s"}` : `${merged} of ${prs.length} merged`}</Text>
+      <Text style={[t.small, { fontVariant: ["tabular-nums"] }]}>{settled ? `${prs.length} PR${prs.length === 1 ? "" : "s"}` : prCountText(counts, false)}</Text>
     </View>
     {/* A stack's rows page (client/paged-list.tsx); the rail's ends are the stack's own, so it runs on across a page break. */}
     <PagedRows items={items} resetKey={hits ? "search" : ""} theme={theme} compact={compact} noun="PRs" row={(item, i) => {
@@ -129,7 +130,7 @@ function StackRows({ name, prs, theme, open, toggle, onOpen, compact, workspaceR
         </View>
       </Pressable>;
     }} />
-    {fold && <Pressable accessibilityRole="button" aria-expanded={showDone} accessibilityState={{ expanded: showDone }} accessibilityLabel={`${showDone ? "Hide" : "Show"} ${done.length} merged PR${done.length === 1 ? "" : "s"} in ${name}`} onPress={() => toggle(foldKey)}
+    {fold && <Pressable accessibilityRole="button" aria-expanded={showDone} accessibilityState={{ expanded: showDone }} accessibilityLabel={`${showDone ? "Hide" : "Show"} ${foldWords.spoken} in ${name}`} onPress={() => toggle(foldKey)}
       style={state => ({ flexDirection: "row", gap: 10, paddingHorizontal: 12, minHeight: compact ? 44 : 30, backgroundColor: state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
       <View style={{ width: NODE, alignItems: "center" }}>
         <View style={{ width: 2, height: 7, backgroundColor: c.border }} />
@@ -137,7 +138,7 @@ function StackRows({ name, prs, theme, open, toggle, onOpen, compact, workspaceR
           <Icon name={showDone ? "ChevronUp" : "GitMerge"} size={10} color={showDone ? c.foregroundMuted : mergedColor(c)} />
         </View>
       </View>
-      <Text style={[t.meta, { paddingTop: 7, fontVariant: ["tabular-nums"] }]}>{showDone ? "Hide merged" : `${done.length} more merged`}</Text>
+      <Text style={[t.meta, { paddingTop: 7, fontVariant: ["tabular-nums"] }]}>{showDone ? foldWords.hide : foldWords.show}</Text>
     </Pressable>}
     <View style={{ height: 6 }} />
   </View>;
