@@ -5,7 +5,7 @@ import { compareVersions } from "../shared/version";
 
 // Invariant (whats-new-after-every-stable-update): What's new opens after a stable update that brings new release notes, unless the switch is off; betas never do.
 // New notes means a CHANGELOG section newer than the version the device last saw; with none, no sheet ("no-notes").
-// It opens once per device (a major's rc carries the major's section and counts as its release). A first install, onboarding, a downgrade, a beta and the
+// It opens once per device (an rc carries its version's section and counts as its release). A first install, onboarding, a downgrade, a beta and the
 // switch off are recorded quietly; the switch off records the installed version, so turning it back on never brings
 // old notes. whatsNew in shared/changelog.ts is the one rule; the grid below enforces it.
 // Home's "Follow-up X is available" line announces every newer stable (update-notice-every-stable,

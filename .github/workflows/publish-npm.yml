@@ -140,7 +140,7 @@ jobs:
             exit 0
           fi
           # Every release gets notes in one format (scripts/release-body.mjs): a beta renders its own changes/
-          # fragments, a stable version or a major's rc its curated CHANGELOG.md section. Versions with a prerelease
+          # fragments, a stable version or an rc its curated CHANGELOG.md section. Versions with a prerelease
           # part (v1.1.0-beta.0, v2.0.0-rc.0) are GitHub prereleases and never "Latest".
           case "$RELEASE_TAG" in
             *-*) channel=(--prerelease --latest=false) ;;

@@ -11,8 +11,8 @@
 //
 //   <verification sentence, only when that tag's publish workflow ran those checks>
 //
-// Only the notes differ. A stable version or a major's rc gets its CURATED CHANGELOG.md section (an rc carries the
-// major's, see notesVersion), including the collapsed "Full changelog" under it. A beta renders the changes/
+// Only the notes differ. A stable version or an rc gets its CURATED CHANGELOG.md section (an rc carries its
+// version's, see notesVersion), including the collapsed "Full changelog" under it. A beta renders the changes/
 // fragments added since the previous tag, as they are; they stay in changes/ for the next stable or rc. Betas from
 // before fragments existed use their own CHANGELOG.md section where one was written. This is the GitHub page only:
 // What's new in the app shows a stable's or an rc's curated section after the update; betas stay quiet there.

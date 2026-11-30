@@ -25,7 +25,7 @@ stop.
      notes"). Run `npm run release:version` and ask Tom for that exact version. Features ship in a minor, never a
      patch, and a minor or patch gets one intro line and at most 6 bullets; a minor may add up to 3 screenshots
      (image lines, not counted toward its characters).
-   - **A stable version or a major's rc is curated.** `npm run release:notes <version>` (`scripts/release-notes.mjs`)
+   - **A stable version or an rc is curated.** `npm run release:notes <version>` (`scripts/release-notes.mjs`)
      writes a DRAFT section: the fragments as starting material under a `<!-- DRAFT … -->` line, then a generated
      "Full changelog since <last stable>" in a collapsed `<details>` block (every fragment, deduplicated and grouped by
      area), and deletes the fragments. Rewrite the draft into a short section grouped by what a user gets, lead with
@@ -37,16 +37,18 @@ stop.
      raw.githubusercontent.com at a full commit hash, never `main`, so re-shooting a screenshot never changes notes
      already shipped. Commit the image first, pin to that commit, and merge with a merge commit (not squash or rebase),
      so the commit stays in `main`'s history; `tests/changelog.test.ts` fails otherwise. Pass `-- --allow-empty` for a release with nothing user-facing.
-   - **A major's rc** (`2.0.0-rc.N`) carries the major's own section (`## 2.0.0`). A later rc or the final `2.0.0`
-     keeps the curated text as written and adds its new fragments to the full list. In the app, `notesVersion`
-     (`shared/changelog.ts`) maps an rc to that section, so 1.x → rc.0 shows What's new once, and rc.N → 2.0.0
-     doesn't show it again. The parser skips each `<details>` list up to its `</details>`, so a full list never reaches What's new and every
+   - **An rc** (`2.6.0-rc.N`, `3.0.0-rc.N`) carries its version's own section (`## 2.6.0`), a minor's or a patch's as
+     much as a major's (Q205=A, 2026-11-30: any rc shows its version's notes). A later rc or the final `2.6.0` keeps
+     the curated text as written and adds its new fragments to the full list (the final release finds its rc by the
+     `v2.6.0-rc.*` tag). In the app, `notesVersion` (`shared/changelog.ts`, mirrored in `scripts/release-notes.mjs`)
+     maps an rc to that section, so 2.5.1 → 2.6.0-rc.0 shows What's new once, and rc.N → 2.6.0 doesn't show it
+     again. Betas stay quiet. The parser skips each `<details>` list up to its `</details>`, so a full list never reaches What's new and every
      stable section above or below one still does.
-   - **Reread the plugin page** for a stable or a major's rc: `OVERVIEW.md` and the one description in `package.json`
+   - **Reread the plugin page** for a stable or an rc: `OVERVIEW.md` and the one description in `package.json`
      and `paseo-plugin.json` are what Paseo's plugin listing shows. Do they name this section's headline features?
      `tests/plugin-page.test.ts` (invariant 122) catches length, version labels and a second description, not a
      missing feature.
-   - `check:notes` also fails when a stable version or a major's rc has no section of its own. Never edit a released
+   - `check:notes` also fails when a stable version or an rc has no section for the version it carries. Never edit a released
      section, except to fix wording.
 3. In the same commit, bump the version in `package.json` and `package-lock.json` together, commit
    `chore: release paseo-follow-up vX.Y.Z`, and push an immutable `vX.Y.Z` tag. Never move a published tag.
@@ -63,7 +65,7 @@ stop.
    - A GitHub release follows (a prerelease for any version with a prerelease part). **Every release page has
      notes, in one format** from `scripts/release-body.mjs`: an install line on top, `## What's new`, then
      `## Install` and the verification sentence. The notes are the version's curated CHANGELOG.md section for a
-     stable or a major's rc (the collapsed full changelog included), and for a beta the `changes/` fragments added
+     stable or an rc (the collapsed full changelog included), and for a beta the `changes/` fragments added
      since the previous tag, as written. A beta only renders its fragments; they stay in `changes/` for the next
      curated section. A beta with no fragments says "Maintenance release; no user-visible changes." The install
      command appears once, at the top; `## Install` holds the update command, the dist-tag note, the Paseo floor and,

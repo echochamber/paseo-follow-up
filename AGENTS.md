@@ -2447,10 +2447,11 @@ See [docs/releasing.md](docs/releasing.md). In short:
 - The orchestrator (Tom, or the coordinating agent he runs releases from), not the feature PR, runs
   `npm run release:notes <version>`, then bumps the version in the same release commit, tags `vX.Y.Z`, and lets the
   npm workflow publish. Versions with a prerelease part (`1.4.0-beta.24`) publish under the `beta` dist-tag.
-  Betas get no CHANGELOG section; a stable or a major's rc gets a CURATED one (release:notes writes a draft that
-  check:notes refuses until it's rewritten). A major's rc (`2.0.0-rc.0`) carries the major's section, `## 2.0.0`.
+  Betas get no CHANGELOG section; a stable or an rc gets a CURATED one (release:notes writes a draft that
+  check:notes refuses until it's rewritten). Any rc carries its version's section: `2.6.0-rc.0` carries `## 2.6.0`,
+  `3.0.0-rc.0` `## 3.0.0` (Q205=A, 2026-11-30, the developer: any rc shows its version's notes, not only a major's).
 - Every GitHub release has notes in one format (`scripts/release-body.mjs`): a beta's page renders the fragments
-  added since the previous tag, a stable's or an rc's its curated section. In-app, What's new opens after a stable update that brings new release notes, unless the switch is off; betas never do.
+  added since the previous tag, a stable's or an rc's its curated section. In-app, What's new opens after a stable update or an rc that brings new release notes, unless the switch is off; betas never do.
 - **An accepted publication waits for registry visibility** (`accepted-publish-waits-for-registry`): verify integrity
   and the dist-tag with cache-bypassed reads for up to 45 minutes after npm accepts a version. A visibility timeout
   is pending publication, never permission to rewrite its tag or cut a replacement version. Release notes wait for

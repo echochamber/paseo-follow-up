@@ -10,7 +10,7 @@ import { LEGACY_PLUGIN_ID } from "../shared/legacy";
 
 // Tom: "the beta releases on github don't display release notes, make sure every github release displays proper clean
 // release notes in the same format". Every GitHub release body comes from scripts/release-body.mjs: betas render their
-// own fragments, a stable or a major's rc its curated CHANGELOG.md section.
+// own fragments, a stable or an rc its curated CHANGELOG.md section.
 
 /** A scratch repository with tagged commits; `files` per tag is what the tree holds at that tag. */
 function repo(t: TestContext, tags: [string, Record<string, string | null>][]) {
@@ -51,7 +51,7 @@ test("a beta's body is its own fragments in the shared format, never boilerplate
   for (const tag of ["v1.1.0-beta.0", "v1.1.0-beta.1", "v1.1.0-beta.2"]) assert.ok(hasNotes(releaseBody(tag, src)), `${tag} has notes`);
 });
 
-test("a stable version and a major's rc carry the curated section, full changelog included; betas before fragments say so", t => {
+test("a stable version and an rc (a major's or a minor's) carry the curated section, full changelog included; betas before fragments say so", t => {
   const curated = "Follow-up is a plugin.\n\n![Home](https://example.com/h.png)\n\n### One list\n\nHome lists everything.\n\n<details><summary>Full changelog since 1.0.1</summary>\n\n### Fixes\n\n- A fix.\n\n</details>";
   const src = repo(t, [
     ["v1.0.1", { "paseo-plugin.json": manifest(">=0.14.0"), "CHANGELOG.md": "# R\n\n## 1.0.1\n\n- Old.\n" }],
@@ -69,6 +69,10 @@ test("a stable version and a major's rc carry the curated section, full changelo
   assert.match(stable, /## Install\n\nAlready installed: `paseo plugin update follow-up`\. Needs Paseo 0\.15\.0 or newer\.\n$/);
   assert.equal((stable.match(/paseo plugin install/g) ?? []).length, 1, "the install command appears once");
   assert.equal(releaseNotes("v1.1.0-beta.0", src).notes, UNWRITTEN, "a beta from before changes/ existed, with no section, says no notes were written");
+  const minor = repo(t, [["v2.5.1", { "paseo-plugin.json": manifest(">=0.15.0"), "CHANGELOG.md": "# R\n\n## 2.5.1\n\n- Old.\n" }], ["v2.6.0-rc.0", { "CHANGELOG.md": `# R\n\n## 2.6.0 (2026-11-30)\n\n${curated}\n\n## 2.5.1\n\n- Old.\n`, "changes/README.md": "rules", "changes/y.md": "- Raw minor fragment.\n" }]]);
+  const minorRc = releaseBody("v2.6.0-rc.0", minor);
+  assert.ok(minorRc.includes(`## What's new\n\n${curated}\n\n## Install`), "a minor's rc carries its version's curated section too (Q205=A)");
+  assert.doesNotMatch(minorRc, /Raw minor fragment/);
   assert.throws(() => releaseNotes("v1.0.1", repo(t, [["v1.0.1", { "CHANGELOG.md": "# R\n" }]])), /no 1\.0\.1 section/, "a stable without its section never renders boilerplate");
 });
 

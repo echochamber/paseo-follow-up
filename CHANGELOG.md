@@ -124,6 +124,7 @@ Agents can show you their work right in Follow-up, Follow-up can be your sidebar
 - Agents can update a task by the short start of its id, and a wrong id now lists the open tasks to pick from instead of a dead end.
 - What's new is wider on desktop, so screenshots in the notes are easier to read. It still fits small windows, and phones keep the full-width sheet.
 - Progress 1.19 runs show correctly: when Progress rewrites its run file to keep only a job's latest report, Follow-up reads the new file again instead of losing the update.
+- A release candidate now opens What's new with its version's notes, as a stable release does. Betas stay quiet.
 
 ### Performance
 
