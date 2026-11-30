@@ -282,6 +282,12 @@ detail pane (`place` "home"), the right side panel (`follow-up`, "panel") and a 
 | 760 to 1399 | two columns, the left at 55%: Needs you's while it has items, else the agent's | 8 |
 | 1400 and up | three columns, the left one Needs you's or the agent's as in two | 10 |
 
+### A card that can't be drawn
+
+Each card and sheet in the view draws inside `CardBoundary` (`client/card-boundary.tsx`). When one throws while it
+renders (data the client wasn't built for, a bug in that card), it becomes one line, "This card couldn't be shown",
+with the error, and the rest of the view keeps working; new data for the workspace tries it again (invariant 189).
+
 ### Opening it: drawn at once, detail fills in place
 
 The view never waits on `follow.get` to draw (invariant 180, `the-view-draws-before-its-read`). `useWorkspace`
