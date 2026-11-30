@@ -5976,6 +5976,117 @@ async function slashCommandShots({ shoot, seeded, home, restart }) {
     if (value !== "/security-review ") throw new Error(`Enter put "${value}" in the box`);
     if (await rows(page).count()) throw new Error("the list stayed open after the pick");
   });
+  // the-slash-list-floats: the list floats over the chat above the box. Opening it leaves the card (or pane) holding the
+  // box the same size and the field where it was, and the list stays inside the nearest edge that clips it and the
+  // visible viewport. `--before` logs what breaks instead of failing, for the before shots.
+  // The card holding the box: the agent card, or on a phone (Home's dock) the page. Field offsets are measured inside
+  // it, so a pane that scrolls the focused field into view doesn't read as the list moving it.
+  const geometry = page => box(page).evaluate(field => {
+    const card = field.closest("[data-follow-agent-card]") ?? document.documentElement;
+    const rect = el => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height }; };
+    const c = rect(card), f = rect(field);
+    const list = [...document.querySelectorAll('[data-testid="slash-list"]')].find(el => el.getClientRects().length);
+    const vv = window.visualViewport;
+    return { card: c, field: f, offset: f.top - c.top, list: list ? rect(list) : null, viewTop: vv?.offsetTop ?? 0, viewBottom: vv ? vv.offsetTop + vv.height : innerHeight };
+  });
+  const floats = (name, typed = "/", { side } = {}) => async page => {
+    page.keepFocus = true;
+    const field = box(page); await field.waitFor({ timeout: 60_000 }); await field.click(); await page.waitForTimeout(600);
+    const was = await geometry(page);
+    await field.pressSequentially(typed); await rows(page).first().waitFor({ timeout: 15_000 }).catch(e => { if (!argv.includes("--before")) throw e; }); await page.waitForTimeout(300);
+    const now = await geometry(page);
+    const broken = [];
+    if (Math.abs(now.card.height - was.card.height) > 0.5) broken.push(`the card grew ${Math.round(now.card.height - was.card.height)}px when the list opened`);
+    if (Math.abs(now.offset - was.offset) > 0.5) broken.push(`the field moved ${Math.round(now.offset - was.offset)}px in the card`);
+    if (!now.list) broken.push("no floating list");
+    else {
+      // Above the box: inside the card's top and the viewport. Below it (no room above): inside the viewport.
+      const under = now.list.top >= now.field.bottom;
+      if (side && side !== (under ? "below" : "above")) broken.push(`the list opened ${under ? "below" : "above"} the box, not ${side}`);
+      if (!under && now.list.top < Math.max(now.card.top, now.viewTop) - 0.5) broken.push(`the list draws ${Math.round(Math.max(now.card.top, now.viewTop) - now.list.top)}px past the card's top`);
+      if (!under && now.list.bottom > now.field.top) broken.push("the list covers the field");
+      if (under && now.list.bottom > now.viewBottom + 0.5) broken.push("the list runs past the bottom of the screen");
+      // Nothing paints over it: the list's own rows are what's on top at its middle.
+      if (!await page.evaluate(() => { const l = [...document.querySelectorAll('[data-testid="slash-list"]')].find(el => el.getClientRects().length); const r = l.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && l.contains(hit); })) broken.push("something paints over the list");
+    }
+    if (!await field.evaluate(el => el === document.activeElement)) broken.push("the field lost focus");
+    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) broken.push("scrolls sideways");
+    console.log(`${name}: card ${Math.round(was.card.height)}→${Math.round(now.card.height)}px, list ${now.list ? Math.round(now.list.height) : 0}px tall ${now.list && now.list.top >= now.field.bottom ? "below" : "above"}, ${broken.length ? broken.join("; ") : "floats"}`);
+    if (broken.length && !argv.includes("--before")) throw new Error(`${name}: ${broken.join("; ")}`);
+  };
+  const homeAt = (width, title = "Billing retries") => async page => { await page.setViewportSize({ width, height: 900 }); await openHome(page); await (await homeRow(page, title)).click(); };
+  // Scrolls the pane until the box sits `room` px under the scroll view's top: a chat with little room above.
+  const cramp = room => page => page.evaluate(want => {
+    const field = document.activeElement;
+    for (let el = field.parentElement; el; el = el.parentElement) {
+      if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) {
+        el.scrollTop += field.getBoundingClientRect().top - el.getBoundingClientRect().top - want; return;
+      }
+    }
+  }, room);
+  for (const theme of ["light", "dark"]) {
+    for (const width of [1280, 1440]) await shoot(`slash-float-home-${width}-${theme}`, { width, height: 900 }, theme, async page => { await homeAt(width)(page); await floats(`slash-float-home-${width}-${theme}`)(page); });
+    // The workspace view's tab beside Paseo's sidebar, its box scrolled near the top of the column: fewer than three
+    // rows fit above and the column is free below, so the list opens below the box, over the cards after it.
+    await shoot(`slash-float-tab-1280-${theme}`, { width: 1280, height: 900 }, theme, async page => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await openChat(page, "Billing retries", WORKSPACES.find(w => w.key === "billing").prompt);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      await page.locator('[data-testid="follow-up-view-tab"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      const field = box(page); await field.waitFor({ timeout: 60_000 }); await field.click(); await cramp(70)(page); await page.waitForTimeout(300);
+      await floats(`slash-float-tab-1280-${theme}`, "/", { side: argv.includes("--before") ? undefined : "below" })(page);
+      if (theme === "dark" && !argv.includes("--before")) {
+        // Below the box ↓ moves down the rows, away from the best match at the top.
+        await page.keyboard.press("ArrowDown");
+        const first = await rows(page).first().getAttribute("aria-selected");
+        if (first === "true") throw new Error("ArrowDown below the box didn't move off the top row");
+        await page.keyboard.press("ArrowUp");
+      }
+    });
+    // `/` mid-message, after a space (the-slash-list-floats): skills only, and a pick keeps the words before it.
+    await shoot(`slash-float-midmessage-1440-${theme}`, { width: 1440, height: 900 }, theme, async page => {
+      await homeAt(1440)(page);
+      await floats(`slash-float-midmessage-1440-${theme}`, "Check the retry first, then /")(page);
+      if (argv.includes("--before")) return;
+      const names = await rows(page).allInnerTexts();
+      if (names.some(n => /\/(review|compact|init)\b/.test(n))) throw new Error(`mid-message lists a command, not only skills: ${names.join(", ")}`);
+      if (theme === "dark") {
+        await page.keyboard.type("sim"); await page.keyboard.press("Enter");
+        const value = await box(page).inputValue();
+        if (value !== "Check the retry first, then /simplify ") throw new Error(`the mid-message pick left "${value}"`);
+        await page.keyboard.type("/");
+        await rows(page).first().waitFor({ timeout: 15_000 });
+        await page.keyboard.press("Escape");
+        if (await rows(page).count()) throw new Error("Esc didn't close the mid-message list");
+        await page.keyboard.type("lo");
+        // Typing on after Esc reopens it, filtered to the new word.
+        await rows(page).filter({ hasText: "/loop" }).first().waitFor({ timeout: 15_000 }).catch(async e => {
+          console.log("slash-float-midmessage: no list after Esc and typing on", JSON.stringify(await page.evaluate(() => ({ value: document.activeElement?.value, at: document.activeElement?.selectionStart, tag: document.activeElement?.tagName, lists: [...document.querySelectorAll('[data-testid="slash-list"]')].map(el => el.textContent) }))));
+          throw e;
+        });
+      }
+    });
+    // Little room above: the box scrolled up near the pane's top, so the list caps its height to the room.
+    await shoot(`slash-float-cramped-1440-${theme}`, { width: 1440, height: 900 }, theme, async page => {
+      await homeAt(1440)(page); const field = box(page); await field.waitFor({ timeout: 60_000 }); await field.click(); await cramp(150)(page); await page.waitForTimeout(300);
+      await floats(`slash-float-cramped-1440-${theme}`)(page);
+    });
+    // A phone with its keyboard up (as keyboard-room draws it: the visual viewport shrinks to 508 over the page).
+    await shoot(`slash-float-phone-kb-${theme}`, PHONE, theme, async page => {
+      await page.setViewportSize(PHONE); await openHome(page); await (await homeRow(page, "Billing retries")).click();
+      const field = box(page); await field.waitFor({ timeout: 60_000 }); await field.click();
+      page.keepFocus = true;
+      await page.evaluate(top => {
+        Object.defineProperty(VisualViewport.prototype, "height", { configurable: true, get() { return top; } });
+        const k = document.createElement("div"); k.setAttribute("aria-hidden", "true");
+        Object.assign(k.style, { position: "fixed", left: "0", right: "0", top: `${top}px`, bottom: "0", zIndex: "2147483647", pointerEvents: "none",
+          background: "repeating-linear-gradient(90deg, #8e8e93 0 34px, #6c6c70 34px 39px)", opacity: "0.94", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", font: "600 15px system-ui" });
+        k.textContent = "keyboard"; document.body.appendChild(k); window.visualViewport.dispatchEvent(new Event("resize"));
+      }, 508);
+      await page.waitForTimeout(900);
+      await floats(`slash-float-phone-kb-${theme}`)(page);
+    });
+  }
   // After a daemon restart no agent is loaded: Invoice PDFs, never seen loaded, has no list and says why (asking would
   // load it); Billing retries answers from the list it gave while loaded.
   await restart();

@@ -97,6 +97,13 @@ export function raised(colors: Colors): ViewStyle {
     : { boxShadow: "0px 0px 0px 1px rgba(255, 255, 255, 0.08)" } as ViewStyle;
 }
 
+/** A floating surface: Home's raised ring (DESIGN.md) plus a lift that still reads on a near-black page. */
+export function floating(c: Colors): ViewStyle {
+  return { boxShadow: isLight(c)
+    ? "0px 0px 0px 1px rgba(0, 0, 0, 0.08), 0px 4px 12px rgba(0, 0, 0, 0.10), 0px 12px 32px rgba(0, 0, 0, 0.10)"
+    : "0px 0px 0px 1px rgba(255, 255, 255, 0.12), 0px 8px 28px rgba(0, 0, 0, 0.55)" } as ViewStyle;
+}
+
 /** Paseo's merged purple. The plugin SDK omits statusMerged, so match the host's light and dark values. */
 export function mergedColor(colors: Colors): string {
   const provided = (colors as Colors & { statusMerged?: string }).statusMerged;
