@@ -50,7 +50,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["badges", "enter-send", "chat-section", "own-sort", "sidebar-search", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "cards", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame"];
+const REVIEW_SHOTS = ["closed-settled", "cards", "badges", "enter-send", "chat-section", "own-sort", "sidebar-search", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -211,6 +211,20 @@ function pulls() {
     // gets a conflict (#271). `replies`: a thread's last comment time, by index (default 08:30).
     270: { title: "Sign outgoing webhook payloads", state: "OPEN", author: "dana", changes: ["sam"], threads: 2, checks: [ok("test"), ok("lint")] },
     271: { title: "Document webhook signature checks", state: "OPEN", author: "dana", reviewers: ["sam"], checks: [ok("test"), ok("lint")] },
+    // closed-settled only (closed-prs-are-settled): an all-closed workspace and one with merged, closed and open PRs.
+    ...(only.includes("closed-settled") ? {
+      301: { title: "Parse the legacy CSV importer format", state: "CLOSED", author: "dana", checks: [ok("test"), ok("lint")] },
+      302: { title: "Map legacy importer columns", state: "CLOSED", author: "dana", base: "branch-301", checks: [ok("test"), ok("lint")] },
+      303: { title: "Import legacy files in the background", state: "CLOSED", author: "dana", base: "branch-302", checks: [ok("test"), ok("lint")] },
+      304: { title: "Cache rate lookups in memory", state: "CLOSED", author: "dana", checks: [ok("test"), ok("lint")] },
+      305: { title: "Expire cached rates hourly", state: "CLOSED", author: "dana", base: "branch-304", checks: [ok("test"), ok("lint")] },
+      311: { title: "Add the ledger export schema", state: "MERGED", author: "dana", checks: [ok("test"), ok("lint")] },
+      312: { title: "Write ledger rows to CSV", state: "MERGED", author: "dana", base: "branch-311", checks: [ok("test"), ok("lint")] },
+      313: { title: "Zip large ledger exports", state: "CLOSED", author: "dana", base: "branch-312", checks: [ok("test"), ok("lint")] },
+      314: { title: "Email the export link when ready", state: "OPEN", author: "dana", base: "branch-312", reviewers: ["ravi"], checks: [ok("test"), ok("lint")] },
+      315: { title: "Try a streaming batch writer", state: "CLOSED", author: "dana", checks: [ok("test"), ok("lint")] },
+      316: { title: "Benchmark the batch writer", state: "CLOSED", author: "dana", base: "branch-315", checks: [ok("test"), ok("lint")] },
+    } : {}),
     // question-links only (checks-say-what-they-are-doing): an upstream fork PR whose required checks never start.
     ...(only.includes("question-links") ? { 8811: { title: "Cap retries for forked builds", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [] } } : {}),
     ...(only.includes("pr-now") ? Object.fromEntries([8801, 8802, 8803, 8804].map(number => [number, { repo: number > 8802 ? "acme/widgets" : "example/app", title: number % 2 ? "Review the retry cap" : "Check the retry cap", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [number % 2 ? ok("test") : running("test"), ok("lint")] }])) : {}),
@@ -1110,6 +1124,27 @@ const MERGE_CLICK_STATES = [
       msg("Opened example/app#256; it's approved and green.")] },
 ];
 
+/** closed-settled only (closed-prs-are-settled): every stack closed; and merged + closed + open mixed. */
+const CLOSED_SETTLED_STATES = [
+  { key: "cs-closed", title: "Legacy importer", minute: 181, prompt: "APP-210: import legacy CSV files, or drop the importer if the rates cache covers it.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "APP-210 Legacy importer" }),
+      rpc("follow.register-pr", { repo: "example/app", number: 301, stack: "Legacy importer" }),
+      rpc("follow.register-pr", { repo: "example/app", number: 302, stack: "Legacy importer", parentNumber: 301 }),
+      rpc("follow.register-pr", { repo: "example/app", number: 303, stack: "Legacy importer", parentNumber: 302 }),
+      rpc("follow.register-pr", { repo: "example/app", number: 304, stack: "Rates cache" }),
+      rpc("follow.register-pr", { repo: "example/app", number: 305, stack: "Rates cache", parentNumber: 304, disposition: "Superseded by the shared cache" }),
+      msg("Closed #301 to #305: the importer isn't needed after all.")] },
+  { key: "cs-mixed", title: "Ledger export", minute: 182, prompt: "APP-211: export the ledger as CSV and email the link.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "APP-211 Ledger export" }),
+      rpc("follow.register-pr", { repo: "example/app", number: 311, stack: "Ledger export" }),
+      rpc("follow.register-pr", { repo: "example/app", number: 312, stack: "Ledger export", parentNumber: 311 }),
+      rpc("follow.register-pr", { repo: "example/app", number: 313, stack: "Ledger export", parentNumber: 312 }),
+      rpc("follow.register-pr", { repo: "example/app", number: 314, stack: "Ledger export", parentNumber: 312 }),
+      rpc("follow.register-pr", { repo: "example/app", number: 315, stack: "Batch writer spike" }),
+      rpc("follow.register-pr", { repo: "example/app", number: 316, stack: "Batch writer spike", parentNumber: 315 }),
+      msg("#311 and #312 merged, #313 closed, #314 is in review.")] },
+];
+
 /** done-brief only (a-done-brief-is-never-an-ask): the agent's turn ends "nothing needed" while its PR's merge flags the row. */
 const DONE_BRIEF = [
   { key: "db-merged", title: "Export streaming", minute: 177, prompt: "APP-195: stream large invoice exports instead of building them in memory.",
@@ -1137,7 +1172,7 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("cards") ? CARD_STATES : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("cards") ? CARD_STATES : [])];
   // Keyboard shots need the answer workspace and the Home fixtures, without unrelated held repair turns.
   if ((only.includes("keyboard-room") || only.includes("enter-send"))) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
   if (only.includes("overseer-pane")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key)));
@@ -2825,6 +2860,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("deploy-check")) await deployCheckShots({ shoot, call });
   if (only.includes("pr-link")) await prLinkShots({ shoot, billing });
   if (only.includes("merge-click")) await mergeClickShots({ shoot, billing });
+  if (only.includes("closed-settled")) await closedSettledShots({ shoot });
   if (only.includes("reviewers-click")) await reviewersClickShots({ shoot });
   if (only.includes("catch-up")) await catchUpShots({ shoot, call, out });
   if (only.includes("dictation")) await dictationShots({ shoot });
@@ -4617,6 +4653,35 @@ async function prLinkShots({ shoot, billing }) {
 }
 
 /**
+ * closed-settled (closed-prs-are-settled): an all-closed workspace and a merged + closed + open one, the panel at 1280
+ * and Home's detail pane at 420, light and dark, each waiting for its header bar's words.
+ */
+async function closedSettledShots({ shoot }) {
+  const WIDE = { width: 1280, height: 1000 }, NARROW_PHONE = { width: 420, height: 900 };
+  const cases = [
+    { ...CLOSED_SETTLED_STATES[0], key: "closed", header: "All 5 PRs closed" },
+    { ...CLOSED_SETTLED_STATES[1], key: "mixed", header: "2 of 4 PRs merged, 1 closed" },
+  ];
+  const bar = (page, r) => page.getByRole("progressbar", { name: r.header }).filter({ visible: true }).first().waitFor({ timeout: 90_000 });
+  // The Pull requests card, its settled-stacks fold opened: the stack rows' counts and the closed rows.
+  const prCard = async page => {
+    const fold = page.getByRole("button", { name: /settled stacks? · / }).filter({ visible: true }).first();
+    await fold.waitFor({ timeout: 60_000 });
+    if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
+    const card = page.getByRole("button", { name: /^Pull requests(,|$)/ }).filter({ visible: true }).first();
+    await card.evaluate(el => el.scrollIntoView({ block: "start" })); await page.waitForTimeout(400);
+  };
+  const panel = async (page, r) => { await page.setViewportSize(WIDE); await openChat(page, r.title, r.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); await bar(page, r); await settle(page); };
+  const phone = async (page, r) => { await openHome(page); await page.setViewportSize(NARROW_PHONE); await (await homeRow(page, r.title)).click(); await bar(page, r); await settle(page); };
+  for (const theme of ["light", "dark"]) for (const r of cases) {
+    await shoot(`cs-${r.key}-panel-1280-${theme}`, WIDE, theme, page => panel(page, r));
+    await shoot(`cs-${r.key}-home-420-${theme}`, NARROW_PHONE, theme, page => phone(page, r));
+    await shoot(`cs-${r.key}-prs-1280-${theme}`, WIDE, theme, async page => { await panel(page, r); await prCard(page); });
+    await shoot(`cs-${r.key}-prs-420-${theme}`, NARROW_PHONE, theme, async page => { await phone(page, r); await prCard(page); });
+  }
+}
+
+/**
  * merge-click (a-click-on-merge-merges): Search filters' "#151 is approved" row before the click, while it merges
  * (the fake gh takes 6 s) and after (the toast); Export filters' stack row, "Merge 3 PRs". The panel on desktop and
  * Home's detail pane on phone, light and dark. A merge leaves #151 open in the fake, and Follow-up offers it again 30 s
@@ -4625,7 +4690,7 @@ async function prLinkShots({ shoot, billing }) {
 async function mergeClickShots({ shoot, billing }) {
   const TALL = { width: DESKTOP.width, height: 1100 };
   const single = { title: "Search filters", prompt: WORKSPACES.find(w => w.key === "search").prompt, button: "Merge pull request #151", merged: /Merged #151/, gone: true };
-  const stackRow = { title: MERGE_CLICK_STATES[0].title, prompt: MERGE_CLICK_STATES[0].prompt, button: "Merge 3 pull requests in order: #250, #251, then #252", merged: /Merged #250, #251, then #252/, header: "3 of 3 PRs merged" };
+  const stackRow = { title: MERGE_CLICK_STATES[0].title, prompt: MERGE_CLICK_STATES[0].prompt, button: "Merge 3 pull requests in order: #250, #251, then #252", merged: /Merged #250, #251, then #252/, header: "All 3 PRs merged" };
   const button = (page, name) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first();
   const panel = async (page, r) => { await page.setViewportSize(TALL); await openChat(page, r.title, r.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); await button(page, r.button).waitFor({ timeout: 60_000 }); };
   const phone = async (page, r) => { await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, r.title)).click(); await button(page, r.button).waitFor({ timeout: 60_000 }); };
@@ -4655,7 +4720,7 @@ async function mergeClickShots({ shoot, billing }) {
   };
   await shoot("mc-done-home-phone-light", PHONE, "light", click(single, "light", phone, "home-phone"));
   await shoot("mc-done-panel-dark", TALL, "dark", click(stackRow, "dark", panel, "panel"));
-  const receipts = { title: MERGE_CLICK_STATES[1].title, prompt: MERGE_CLICK_STATES[1].prompt, button: "Merge pull request #255", merged: /Merged #255/, header: "1 of 1 PRs merged" };
+  const receipts = { title: MERGE_CLICK_STATES[1].title, prompt: MERGE_CLICK_STATES[1].prompt, button: "Merge pull request #255", merged: /Merged #255/, header: "PR merged" };
   await shoot("mc-done-panel-light", TALL, "light", click(receipts, "light", panel, "panel"));
   const digest = { title: MERGE_CLICK_STATES[2].title, prompt: MERGE_CLICK_STATES[2].prompt, button: "Merge pull request #256", merged: /Merged #256/, gone: true };
   await shoot("mc-done-home-phone-dark", PHONE, "dark", click(digest, "dark", phone, "home-phone"));

@@ -1,0 +1,2 @@
+- A closed pull request now counts as done everywhere: it sits with finished work, fills the progress bar in a muted tone, and the counts say how many merged and how many closed.
+- Done no longer waits for the agent to explain why a pull request was closed.

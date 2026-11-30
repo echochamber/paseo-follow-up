@@ -3,7 +3,8 @@ import { answerStatus, type Question } from "./questions";
 /**
  * History lifecycle, shared by wire bounds and their readers. A closed record is terminal even when an old
  * task still points at it. A delivered answer kept as a live task's context remains available until that task ends.
- * This is separate from workspace completion: a closed PR may still need a disposition or deployment evidence.
+ * A merged or closed PR is finished: the same rule as `settled` (`closed-prs-are-settled`); a merged PR's deploy check
+ * is the completion gate's, never history's.
  */
 export const finishedPr = (p: { snapshot?: { state: string } | null }): boolean => p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED";
 export const finishedTask = (o: { status: string }): boolean => o.status === "done" || o.status === "waived";

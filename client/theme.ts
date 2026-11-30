@@ -125,6 +125,8 @@ export function toneColor(colors: Colors, tone: PrTone): string {
  */
 export function segmentPaint(colors: Colors, tone: PrTone): { fill: string; line: string | null } {
   if (tone === "merged") return { fill: mergedColor(colors), line: null };
+  // Closed is done too (closed-prs-are-settled): a filled slot like merged, in a muted ink so it never reads as merged.
+  if (tone === "closed") return { fill: withAlpha(colors.foregroundMuted, isLight(colors) ? 0.5 : 0.62), line: null };
   const fill = withAlpha(colors.foregroundMuted, isLight(colors) ? 0.16 : 0.22);
   switch (tone) {
     case "approved": case "danger": case "warning": return { fill, line: toneColor(colors, tone) };
