@@ -64,6 +64,17 @@ export class AgentHooks {
     const failed = results.flatMap(result => result.status === "rejected" ? [String((result.reason as Error)?.message ?? result.reason)] : []);
     if (failed.length) throw new Error(`Could not register all agent hooks. Check Claude/Codex hook settings; tracking is still available. ${failed.join(" ")}`);
   }
+  /**
+   * Also installs Follow-up's hooks in another Codex home a Codex agent uses (its provider settings' CODEX_HOME), once,
+   * so the developer has hooks there to review in Codex's /hooks (a-hook-codex-doesnt-run-falls-back); stop() removes
+   * them there too. The temp-dir rule of `install` still holds.
+   */
+  async addCodexHome(home: string): Promise<void> {
+    const path = join(home, "hooks.json");
+    if (this.paths.includes(path)) return;
+    this.paths.push(path);
+    await install(path, join(this.directory, "agent-hook.mjs"), this.directory);
+  }
   heartbeat(): Promise<void> { return atomic(join(this.directory, "hooks-enabled.json"), { expiresAt: Date.now() + 120_000, clientEntry: this.clientEntry }); }
   async confirm(workspaceId: string, agentId: string, summary: string): Promise<void> {
     if (!/^[\w-]+$/.test(agentId)) throw new Error("Unsupported agent identity");
