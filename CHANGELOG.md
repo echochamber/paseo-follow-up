@@ -82,6 +82,7 @@ Agents can show you their work right in Follow-up, Follow-up can be your sidebar
 - Your questions is more compact: Add image and Send are small icons inside the ask field, and the note about where answers land sits behind a ? beside the title.
 - More context matches: Add image is an icon inside its field, and its note about what happens while the agent answers sits behind a ? beside its title.
 - The agent card in the workspace view has one header line: the agent and its state on the left, the chat's help, fold and open buttons on the right.
+- An image you open from an agent's card now covers the whole window, above the other cards, with Previous and Next at the bottom. Before, in the two-column view it opened under the next column's cards, shifted and cropped.
 
 ### Repairs and PRs
 
@@ -168,6 +169,7 @@ Agents can show you their work right in Follow-up, Follow-up can be your sidebar
 - `/` now works mid-message too, after a space or a new line, as in Paseo's own composer: it lists the agent's skills, and picking one replaces just that word and keeps the rest of your message.
 - Code in agent text draws in a monospace font on Linux, where it could fall back to a proportional one.
 - What an agent shows you in the workspace view has a small ? beside its ⋯ menu. Hover or tap it to see which agent made it and that Remove in the ⋯ menu takes it away.
+- Images you attach to a reply and New's dialog open the same way, at the top of the page.
 
 ### Fixes
 

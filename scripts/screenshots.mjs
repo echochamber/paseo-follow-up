@@ -2856,7 +2856,15 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       // Review evidence for the notes dialog (one reading column at every window size) and the image viewer, both entry points.
       if (argv.includes("--notes-review")) {
         const BIG = { width: 2560, height: 1440 }; const NARROW = { width: 1180, height: 800 };
-        const HOME_ALT = /^Follow-up Home: every workspace/; const PANEL_ALT = /^The Follow-up panel on a workspace/;
+        // The screenshots in the newest stable's section (the notes on top), by their alt text: the first is opened on
+        // desktop, the second (or the first again) on the phone. Fixed alts broke once 2.0.0's images were no longer
+        // on top (2.6.0's notes carry their own), so they're read from the changelog the shots run on.
+        const section = changelog.slice(changelog.search(new RegExp(`^## ${WHATS_NEW_TO.replace(/\./g, "\\.")}\\b`, "m")));
+        const next = section.slice(3).search(/^## /m);
+        const alts = [...(next < 0 ? section : section.slice(0, next + 3)).matchAll(/^!\[([^\]]+)\]\(/gm)].map(m => m[1]);
+        if (!alts.length) throw new Error(`--notes-review needs a screenshot in ${WHATS_NEW_TO}'s section`);
+        const altRe = alt => new RegExp(`^${alt.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+        const HOME_ALT = altRe(alts[0]); const PANEL_ALT = altRe(alts[1] ?? alts[0]);
         const images = page => page.waitForFunction(() => [...document.images].every(i => i.complete), null, { timeout: 30000 });
         const whatsNewAt = vp => async page => {
           await openHome(page, { keepDialogs: true });
@@ -2893,7 +2901,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
           await page.getByRole("button", { name: "Close image" }).waitFor({ state: "detached", timeout: 3000 });
           if (!(await page.getByRole("button", { name: HOME_ALT }).first().isVisible())) throw new Error("Esc closed the notes along with the viewer");
           const focused = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "");
-          if (!/^Follow-up Home/.test(focused)) throw new Error(`focus did not return to the screenshot (it is on "${focused}")`);
+          if (!HOME_ALT.test(focused)) throw new Error(`focus did not return to the screenshot (it is on "${focused}")`);
           await page.getByRole("button", { name: HOME_ALT }).first().click();
           await page.getByRole("button", { name: "Close image" }).waitFor();
           await page.mouse.click(20, 20);
