@@ -6,6 +6,7 @@ import { Platform, View, useWindowDimensions, type ViewStyle } from "react-nativ
 import { Pressable, Text } from "./text";
 import { useRpc, type PluginHostProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
+import { BRAND_ICONS } from "./brand-icons";
 import { ScrollView } from "./keyboard";
 import { Field as TextField } from "./field";
 import { AttachImageButton, ImageField, useImageAttachments, type ImageAttachments } from "./image-attach";
@@ -88,6 +89,26 @@ function Chip({ label, icon, onPress, c, compact, dashed, mono, accessibilityLab
   </Pressable>;
 }
 
+/** The ambiguous project's chips: the first CHOICES_SHOWN candidates, then "Other…" when there are more. */
+function ProjectChips({ plan, c, compact, onPick, other }: { plan: DispatchPlan; c: Colors; compact: boolean; onPick: (projectId: string) => void; other: { open: boolean; onPress: () => void } }) {
+  return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+    {plan.where.candidates.slice(0, CHOICES_SHOWN).map(p => <Chip key={p.id} c={c} compact={compact} icon="Folder" choice label={p.name} tag={p.lastUsed ? "last used" : undefined} accessibilityLabel={`Start in ${p.name}`} onPress={() => onPick(p.id)} />)}
+    {plan.where.candidates.length > CHOICES_SHOWN && <Chip c={c} compact={compact} label="Other…" open={other.open} accessibilityLabel="Another project" onPress={other.onPress} />}
+  </View>;
+}
+
+/**
+ * The phone dock's ask while the project is unknown (D-P2-1): the preview card's question and chips, in thumb reach on
+ * the list screen. "Other…" opens the preview, where the full list is.
+ */
+function ProjectAsk({ plan, c, compact, onPick, onOther }: { plan: DispatchPlan; c: Colors; compact: boolean; onPick: (projectId: string) => void; onOther: () => void }) {
+  const { ask } = ambiguousNote(plan.source.team, plan.where.reason);
+  return <View style={{ gap: 8 }}>
+    <Text accessibilityRole="header" style={{ color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{ask}</Text>
+    <ProjectChips plan={plan} c={c} compact={compact} onPick={onPick} other={{ open: false, onPress: onOther }} />
+  </View>;
+}
+
 function EditLine({ value, onDone, c, compact, mono, label }: { value: string; onDone: (next: string | null) => void; c: Colors; compact: boolean; mono?: boolean; label: string }) {
   const [text, setText] = useState(value);
   return <TextField autoFocus value={text} onChangeText={setText} accessibilityLabel={label} onSubmitEditing={() => onDone(text.trim() || null)} onBlur={() => onDone(text.trim() || null)}
@@ -108,6 +129,14 @@ function Field({ label, children, c, compact, reason }: { label: string; childre
 
 // ---------- the preview (right pane on desktop, the second screen on a phone) ----------
 
+/**
+ * Where a source came from. Linear is its own mark (as linked items draw it), never the half circle that means
+ * In Progress in the list, so a Todo issue's header doesn't read as started.
+ */
+function KindGlyph({ kind, size = 14, color }: { kind: DispatchPlan["source"]["kind"]; size?: number; color: string }) {
+  return kind === "linear" ? <Icon icon={BRAND_ICONS.linear} size={size - 2} color={color} /> : <Icon name={kindIcon(kind)} size={size} color={color} />;
+}
+
 type Overrides = { projectId?: string; base?: string; branch?: string; title?: string; workspace?: "worktree" | "local"; agent?: ActionAgent; note?: string };
 type Open = null | "project" | "base" | "workspace" | "branch" | "title" | "agent" | "note";
 
@@ -117,9 +146,10 @@ function SourceCard({ plan, c, compact, images = 0 }: { plan: DispatchPlan; c: C
   const body = s.kind === "text" ? "" : s.body.replace(/\s+/g, " ").trim();
   return <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 10, padding: compact ? 14 : 14, gap: 6, backgroundColor: c.surface1 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-      <Icon name={kindIcon(s.kind)} size={14} color={c.foregroundMuted} />
+      <KindGlyph kind={s.kind} color={c.foregroundMuted} />
       <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{sourceLine(s)}{images ? ` · ${imagesWord(images)}` : ""}</Text>
-      {s.state && <View style={{ paddingHorizontal: 6, borderRadius: 4, backgroundColor: tint(c.statusWarning, c) }}><Text style={{ color: c.foreground, fontSize: 12 }}>{s.state}</Text></View>}
+      {/* Linear's state is a fact, not an ask: neutral like the team tag (amber is the project card's alone). */}
+      {s.state && <View style={{ paddingHorizontal: 6, borderRadius: 4, backgroundColor: c.surface2 }}><Text style={{ color: c.foreground, fontSize: 12 }}>{s.state}</Text></View>}
       {s.team && <View style={{ paddingHorizontal: 6, borderRadius: 4, backgroundColor: c.surface2 }}><Text style={{ color: c.foregroundMuted, fontSize: 12 }}>Team {s.team}</Text></View>}
     </View>
     <Text accessibilityRole="header" numberOfLines={3} style={{ color: c.foreground, fontSize: compact ? 16 : 15, lineHeight: compact ? 22 : 21, fontWeight: "600" }}>{s.kind === "text" ? s.body || s.title : s.title}</Text>
@@ -161,10 +191,7 @@ function Preview({ plan, overrides, setOverrides, c, compact, busy, catalog, loa
     {ambiguous ? <View style={{ gap: 8, padding: 12, borderRadius: 8, borderWidth: 1, borderColor: withAlpha(c.statusWarning, 0.5), backgroundColor: tint(c.statusWarning, c) }}>
       <Text style={{ color: c.foreground, fontSize: 13, fontWeight: "600" }}>{askLine}</Text>
       {!!noteLine && <Text style={{ color: c.foreground, fontSize: 12 }}>{noteLine}</Text>}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {plan.where.candidates.slice(0, CHOICES_SHOWN).map(p => <Chip key={p.id} c={c} compact={compact} icon="Folder" choice label={p.name} tag={p.lastUsed ? "last used" : undefined} accessibilityLabel={`Start in ${p.name}`} onPress={() => set({ projectId: p.id })} />)}
-        {plan.where.candidates.length > CHOICES_SHOWN && <Chip c={c} compact={compact} label="Other…" open={open === "project"} accessibilityLabel="Another project" onPress={() => { loadProjects(); toggle("project"); }} />}
-      </View>
+      <ProjectChips plan={plan} c={c} compact={compact} onPick={projectId => set({ projectId })} other={{ open: open === "project", onPress: () => { loadProjects(); toggle("project"); } }} />
     </View>
       : <Field c={c} compact={compact} label="Project" reason={<Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{plan.where.guess ? "Guess: last used project" : plan.where.how === "picked" && plan.source.team ? `Saved for ${plan.source.team} · change it in Settings → ${NEW_WORK}` : plan.where.reason}</Text>}>
         <Chip c={c} compact={compact} icon="Folder" label={plan.where.projectName ?? "Pick"} dashed={plan.where.guess} open={open === "project"} accessibilityLabel={`Project: ${plan.where.projectName}. Change`} onPress={() => { loadProjects(); toggle("project"); }} />
@@ -178,7 +205,7 @@ function Preview({ plan, overrides, setOverrides, c, compact, busy, catalog, loa
       {!pr && <Field c={c} compact={compact} label="Workspace">
         <Chip c={c} compact={compact} icon={plan.workspace === "local" ? "Folder" : "GitFork"} label={plan.workspace === "local" ? "Project directory" : "New worktree"} open={open === "workspace"} accessibilityLabel="Workspace. Change" onPress={() => toggle("workspace")} />
       </Field>}
-      {open === "workspace" && <Choices c={c} compact={compact} items={[{ id: "worktree" as const, label: "New worktree", hint: "its own branch and folder", on: plan.workspace === "worktree" }, { id: "local" as const, label: "Project directory", hint: "work in the checkout itself", on: plan.workspace === "local" }]} onPick={id => { set({ workspace: id }); setOpen(null); }} />}
+      {open === "workspace" && <Choices c={c} compact={compact} items={[...(plan.takesWorktree !== false || plan.workspace === "worktree" ? [{ id: "worktree" as const, label: "New worktree", hint: "its own branch and folder", on: plan.workspace === "worktree" }] : []), { id: "local" as const, label: "Project directory", hint: "work in the checkout itself", on: plan.workspace === "local" }]} onPick={id => { set({ workspace: id }); setOpen(null); }} />}
       {plan.branch && <Field c={c} compact={compact} label="Branch">
         {open === "branch" ? <EditLine c={c} compact={compact} mono label="Branch" value={plan.branch} onDone={v => { setOpen(null); if (v && v !== plan.branch) set({ branch: v }); }} />
           : <Pressable accessibilityRole="button" accessibilityLabel={`Branch ${plan.branch}. Edit`} onPress={() => toggle("branch")} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: compact ? 44 : 30, flexShrink: 1 }}>
@@ -267,7 +294,8 @@ function RecordPane({ record, c, compact, now }: { record: DispatchRecord; c: Co
 
 // ---------- the list ----------
 
-function ListRow({ row, selected, c, compact, onPress, chevron }: { row: NewRow; selected: boolean; c: Colors; compact: boolean; onPress: () => void; chevron: boolean }) {
+/** `picked`: the project picked for the selected row in this dialog ("→ web"), which its route line shows at once. */
+function ListRow({ row, selected, c, compact, onPress, chevron, picked }: { row: NewRow; selected: boolean; c: Colors; compact: boolean; onPress: () => void; chevron: boolean; picked?: string | null }) {
   const base = (s: Hover): ViewStyle => ({ flexDirection: "row", alignItems: "flex-start", gap: 10, paddingVertical: compact ? 12 : 9, paddingHorizontal: compact ? 16 : 12, borderLeftWidth: 2,
     borderLeftColor: selected ? c.foreground : "transparent", backgroundColor: selected ? c.surface2 : s.hovered ? c.surface1 : "transparent", borderRadius: compact ? 0 : 6, minHeight: compact ? 56 : 0 });
   if (row.kind === "search") return <Pressable accessibilityRole="button" accessibilityLabel={`Search all of Linear for ${row.query}`} onPress={onPress} style={base}>
@@ -283,7 +311,7 @@ function ListRow({ row, selected, c, compact, onPress, chevron }: { row: NewRow;
     {chevron && <Icon name="ChevronRight" size={16} color={c.foregroundMuted} />}
   </Pressable>;
   if (row.kind === "pasted") return <Pressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`Pasted: ${row.title}`} onPress={onPress} style={base}>
-    <Icon name={row.icon} size={15} color={c.foregroundMuted} />
+    <KindGlyph kind={row.sourceKind} size={15} color={c.foregroundMuted} />
     <View style={{ flex: 1, minWidth: 0 }}>
       <Text numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 15 : 13 }}>{row.title}</Text>
       <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12 }}>Pasted</Text>
@@ -296,20 +324,22 @@ function ListRow({ row, selected, c, compact, onPress, chevron }: { row: NewRow;
     <Icon name={row.open ? "ChevronDown" : "ChevronRight"} size={15} color={c.foregroundMuted} />
     <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: compact ? 14 : 12, flex: 1 }}>{row.title}</Text>
   </Pressable>;
-  const routeColor = row.route.tone === "warn" ? c.statusWarning : row.route.tone === "open" && !row.taken ? c.foreground : c.foregroundMuted;
+  // D-P3-3: "→ which project?" stays muted like any route; the amber ask is the preview's card, said once.
+  const route = selected && picked && !row.taken ? { text: picked, tone: "plain" as const } : row.route;
+  const routeColor = route.tone === "open" && !row.taken ? c.foreground : c.foregroundMuted;
   // A taken issue (inside the open fold) is muted: it's somebody's work already, and ↵ opens its workspace.
   const ink = row.taken && !selected ? c.foregroundMuted : c.foreground;
   const meta = [row.state, row.age].filter(Boolean).join(" · ");
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`${row.key} ${row.title}, ${row.reason ? `${row.reason}, from Compass, ` : ""}${row.state ? `${row.state}, ` : ""}${row.taken ? `already in ${row.route.text}` : row.route.text}`} onPress={onPress} style={base}>
-    <View style={{ paddingTop: 2 }}><Icon name={row.icon} size={15} color={row.icon === "Contrast" && !row.taken ? c.statusWarning : c.foregroundMuted} /></View>
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`${row.key} ${row.title}, ${row.reason ? `${row.reason}, from Compass, ` : ""}${row.state ? `${row.state}, ` : ""}${row.taken ? `already in ${route.text}` : route.text}`} onPress={onPress} style={base}>
+    <View style={{ paddingTop: 2 }}><Icon name={row.icon} size={15} color={c.foregroundMuted} /></View>
     <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
       <Text numberOfLines={compact ? 2 : 1} style={{ color: ink, fontSize: compact ? 15 : 13 }}><Text style={{ color: c.foregroundMuted }}>{row.key}  </Text>{row.title}</Text>
       {/* A Compass suggestion says why it's on top, as Home's rows do (the reason line with its source). */}
       {!!row.reason && <PriorityLine reason={row.reason} source={{ kind: "compass", label: "Compass" }} c={c} size={12} lines={compact ? 2 : 1} />}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
         {!!meta && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{meta} · </Text>}
-        {row.route.tone === "open" && <Icon name="ExternalLink" size={12} color={routeColor} />}
-        <Text numberOfLines={1} style={{ color: routeColor, fontSize: 12, flexShrink: 1 }}>{row.route.text}</Text>
+        {route.tone === "open" && <Icon name="ExternalLink" size={12} color={routeColor} />}
+        <Text numberOfLines={1} style={{ color: routeColor, fontSize: 12, flexShrink: 1 }}>{route.text}</Text>
         {row.tag && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}> · {row.tag}</Text>}
       </View>
     </View>
@@ -351,7 +381,9 @@ function TaskField({ query, setQuery, img, c, compact }: { query: string; setQue
   </ImageField>;
 }
 
-function SourcesPane({ sources, rows, selected, query, setQuery, onRow, onRefresh, c, compact, error, searching, chevrons, empty, img, field = true }: {
+function SourcesPane({ sources, rows, selected, query, setQuery, onRow, onRefresh, c, compact, error, searching, chevrons, empty, img, field = true, picked }: {
+  /** The selected row's project picked in this dialog, as its route line ("→ web"). */
+  picked?: string | null;
   /** False on desktop, where the task field sits across the top of the dialog instead. */
   field?: boolean;
   /** The dialog's pasted images: a paste or drop on the task field adds them; their thumbnails show under it. */
@@ -364,7 +396,7 @@ function SourcesPane({ sources, rows, selected, query, setQuery, onRow, onRefres
     {field && <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 }}><TaskField query={query} setQuery={setQuery} img={img} c={c} compact={compact} /></View>}
     <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: compact ? 16 : 16, paddingVertical: 6, gap: 6 }}>
       <Text style={{ color: c.foregroundMuted, fontSize: compact ? 13 : 11, fontWeight: "600", letterSpacing: compact ? 0 : 0.5, textTransform: compact ? "none" : "uppercase" }}>{searching ? "Linear" : status === "missing" ? "Start from" : "My issues"}</Text>
-      <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, flex: 1 }}>{searching ? `· “${searching}”` : status === "missing" ? "· a link or your words" : compact ? "· Linear" : "· Linear · in progress and todo"}</Text>
+      <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, flex: 1 }}>{searching ? `· “${searching}”` : status === "missing" ? "· a link or your words" : "· Linear · in progress and todo"}</Text>
       {status === "ok" && <Pressable accessibilityRole="button" accessibilityLabel="Read Linear again" hitSlop={8} onPress={onRefresh} style={{ width: compact ? 44 : 28, height: compact ? 44 : 28, alignItems: "center", justifyContent: "center" }}><Icon name="RefreshCw" size={14} color={c.foregroundMuted} /></Pressable>}
     </View>
     {!sources && !error ? <View style={{ padding: 16 }}><Spinner color={c.foregroundMuted} size={14} label="Reading your Linear issues" /></View>
@@ -382,7 +414,7 @@ function SourcesPane({ sources, rows, selected, query, setQuery, onRow, onRefres
         </View>}
         {!!empty && <Text style={{ color: c.foreground, fontSize: 13, paddingHorizontal: compact ? 16 : 12, paddingTop: 4, paddingBottom: 8 }}>{empty}</Text>}
         {rows.map((row, i) => <View key={row.id} style={compact && i ? { borderTopWidth: 1, borderTopColor: c.border, marginHorizontal: 16 } : undefined}>
-          <View style={compact && i ? { marginHorizontal: -16 } : undefined}><ListRow row={row} selected={row.id === selected} c={c} compact={compact} chevron={chevrons} onPress={() => onRow(row)} /></View>
+          <View style={compact && i ? { marginHorizontal: -16 } : undefined}><ListRow row={row} selected={row.id === selected} c={c} compact={compact} chevron={chevrons} picked={picked} onPress={() => onRow(row)} /></View>
         </View>)}
         {status === "ok" && !rows.length && !query && <Text style={{ color: c.foregroundMuted, fontSize: 12, paddingHorizontal: 16, paddingVertical: 8 }}>No issues in progress or todo. Describe the task, or paste a link.</Text>}
         {!!sources?.recent.length && !query && <View style={{ paddingHorizontal: compact ? 16 : 8, paddingTop: 14, gap: 4 }}>
@@ -493,6 +525,8 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
   // The preview on screen is the selected row's: another row's shows nothing until its own arrives, and the same row
   // keeps its last preview while the next one loads (typing never blanks it, preview-stays-while-typing).
   const planNow = steadyPlan(planFor, source, rowId);
+  // A project picked here shows on the selected row at once, not only in the preview (the list's routes are the server's).
+  const pickedRoute = overrides.projectId && planNow?.where.projectName ? `→ ${planNow.where.projectName}` : null;
   // Pasted images (every-agent-field-takes-images), one model for the task field and the note: they go with the new
   // agent's first message. Who takes them is the agent this dispatch starts (the Agent chip, else the action's).
   const imageProvider = overrides.agent?.provider ?? planNow?.agentPick.picked?.provider ?? null;
@@ -539,6 +573,8 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
   const failed = phase.kind === "record" && record?.state === "failed";
   const remedy = failed && record ? failureRemedy(record) : null;
   const busy = phase.kind !== "edit";
+  // Say it once: while the project is asked (the preview's card, or the phone's dock), the bar adds no "Pick a project first".
+  const asking = planNow?.where.how === "ambiguous";
 
   // Desktop keys: one capture listener while the dialog is open (web).
   const live = useRef({ rows, selected, bar, created, row, busy });
@@ -603,6 +639,7 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
 
   if (compact) {
     const onPreview = screen === "preview" || phase.kind === "record";
+    const askInDock = !onPreview && planNow?.where.how === "ambiguous";
     return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
       {/* Paseo's own header (with its back) sits above: this row is slim, and its one back arrow only ever means
           "back to the list" (the preview screen); × closes New. */}
@@ -611,19 +648,25 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
           <Icon name="ChevronLeft" size={22} color={c.foreground} />
         </Pressable>}
         <Text accessibilityRole="header" numberOfLines={1} style={{ color: c.foreground, fontSize: 16, fontWeight: "600", flex: 1 }}>{onPreview && planNow?.source.key ? planNow.source.key : NEW_NAME}</Text>
-        {openSettings && <Pressable accessibilityRole="button" accessibilityLabel={`${NEW_OF} actions in Settings`} onPress={openSettings} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><Icon name="Settings" size={20} color={c.foreground} /></Pressable>}
+        {/* D-P3-6: named as on desktop ("Actions"), never a bare gear. */}
+        {openSettings && <Pressable accessibilityRole="button" accessibilityLabel={`${NEW_OF} actions in Settings`} onPress={openSettings} style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 44, paddingHorizontal: 10 }}>
+          <Icon name="Settings" size={18} color={c.foregroundMuted} /><Text style={{ color: c.foregroundMuted, fontSize: 14 }}>Actions</Text>
+        </Pressable>}
         <Pressable accessibilityRole="button" accessibilityLabel={`Close ${NEW_NAME}`} onPress={onClose} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}><Icon name="X" size={20} color={c.foreground} /></Pressable>
       </View>
       {onPreview ? <ScrollView ref={pane as never} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">{right}{errorLine}</ScrollView>
-        : <SourcesPane sources={shown} rows={rows} selected={selected} query={query} setQuery={setQuery} onRow={onRow} onRefresh={() => load(true)} c={c} compact error={listError} searching={searched && searched.query === query.trim() ? searched.query : null} chevrons empty={empty} img={img} />}
+        : <SourcesPane sources={shown} rows={rows} selected={selected} query={query} setQuery={setQuery} onRow={onRow} onRefresh={() => load(true)} c={c} compact error={listError} searching={searched && searched.query === query.trim() ? searched.query : null} chevrons empty={empty} img={img} picked={pickedRoute} />}
       {(recordBar || planNow || planError) && <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface1, padding: 16, paddingBottom: Platform.OS === "ios" ? 34 : 16, gap: 8 }}>
         {recordBar ?? <>
-          {planNow && <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
-            <Icon name={kindIcon(planNow.source.kind)} size={14} color={c.foregroundMuted} />
+          {/* D-P2-1: "Pick a project first" never shows without a way to pick one. On the list screen the preview's
+              project chips aren't on screen, so the dock asks itself: the question, then the same chips. */}
+          {planNow && askInDock ? <ProjectAsk plan={planNow} c={c} compact onPick={projectId => setOverrides({ ...overrides, projectId })} onOther={() => setScreen("preview")} />
+            : planNow && <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
+            <KindGlyph kind={planNow.source.kind} color={c.foregroundMuted} />
             <Text numberOfLines={2} style={{ color: c.foregroundMuted, fontSize: 13, flex: 1 }}>{[targetLine(planNow), img.images.length ? imagesWord(img.images.length) : ""].filter(Boolean).join(" · ")}</Text>
           </View>}
           {!onPreview && errorLine}
-          {planNow ? <ActionRow bar={bar} c={c} compact onAction={id => void start(id)} onOpen={openWorkspace} more={more} setMore={setMore} /> : null}
+          {planNow ? <ActionRow bar={bar} c={c} compact reason={!asking} onAction={id => void start(id)} onOpen={openWorkspace} more={more} setMore={setMore} /> : null}
         </>}
       </View>}
     </View>;
@@ -639,17 +682,18 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
         <Icon name="X" size={17} color={c.foregroundMuted} />
       </Pressable>
     </View>
-    <View style={{ alignItems: "center", paddingHorizontal: 24, paddingTop: 20, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: c.border, opacity: busy ? 0.55 : 1 }} pointerEvents={busy ? "none" : "auto"}>
-      <View style={{ width: "100%", maxWidth: 760 }}><TaskField query={query} setQuery={setQuery} img={img} c={c} compact={false} /></View>
+    {/* D-P3-8: the field spans the dialog on the list's and the bar's 16px edge, not a centred island over them. */}
+    <View style={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: c.border, opacity: busy ? 0.55 : 1 }} pointerEvents={busy ? "none" : "auto"}>
+      <TaskField query={query} setQuery={setQuery} img={img} c={c} compact={false} />
     </View>
     <View style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
       <View style={{ width: 360, borderRightWidth: 1, borderRightColor: c.border, opacity: busy ? 0.55 : 1 }} pointerEvents={busy ? "none" : "auto"}>
-        <SourcesPane field={false} sources={shown} rows={rows} selected={selected} query={query} setQuery={setQuery} onRow={onRow} onRefresh={() => load(true)} c={c} compact={false} error={listError} searching={searched && searched.query === query.trim() ? searched.query : null} chevrons={false} empty={empty} img={img} />
+        <SourcesPane field={false} sources={shown} rows={rows} selected={selected} query={query} setQuery={setQuery} onRow={onRow} onRefresh={() => load(true)} c={c} compact={false} error={listError} searching={searched && searched.query === query.trim() ? searched.query : null} chevrons={false} empty={empty} img={img} picked={pickedRoute} />
       </View>
       <ScrollView ref={pane as never} style={{ flex: 1 }} contentContainerStyle={{ padding: 20, gap: 12 }} keyboardShouldPersistTaps="handled">{right}{errorLine}</ScrollView>
     </View>
     <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: c.border }}>
-      <View style={{ flex: 1 }}>{recordBar ?? (planNow ? <ActionRow bar={bar} c={c} compact={false} onAction={id => void start(id)} onOpen={openWorkspace} more={more} setMore={setMore} /> : null)}</View>
+      <View style={{ flex: 1 }}>{recordBar ?? (planNow ? <ActionRow bar={bar} c={c} compact={false} reason={!asking} onAction={id => void start(id)} onOpen={openWorkspace} more={more} setMore={setMore} /> : null)}</View>
       {!recordBar && Platform.OS === "web" && <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingBottom: 8 }}>
         <Kbd c={c} label="↑" /><Kbd c={c} label="↓" /><Text style={{ color: c.foregroundMuted, fontSize: 12, marginRight: 8 }}>move</Text>
         <Kbd c={c} label="esc" /><Text style={{ color: c.foregroundMuted, fontSize: 12 }}>close</Text>

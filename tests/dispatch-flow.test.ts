@@ -236,6 +236,24 @@ test("nothing is created without a dispatch: preview and sources read only, and 
   assert.deepEqual(linearCalls, ["list", "list", "list", "list", "list"], "no get_issue: no action renders {body}, the list row has the title");
 });
 
+test("a project that isn't a Git repository defaults to its folder, so the plan never blocks itself", async t => {
+  const notes = { id: "notes", name: "notes", repo: null, worktree: false, path: "/work/notes" };
+  const { service } = await setup(t, { projects: async () => [...projects, notes] });
+  // The developer's click and the agent's dry run share this one default (both go through preview).
+  const plan = await service.preview({ source: "Write the release checklist.", projectId: "notes" });
+  assert.equal(plan.workspace, "local");
+  assert.equal(plan.base, null);
+  assert.equal(plan.takesWorktree, false, "the dialog doesn't offer a worktree here");
+  assert.deepEqual(plan.blockers, []);
+  // Asking for a worktree there is still refused, with the reason.
+  const forced = await service.preview({ source: "Write the release checklist.", projectId: "notes", workspace: "worktree" });
+  assert.ok(forced.blockers.some(b => /isn't a Git repository/.test(b)));
+  // A Git project keeps the action's own default.
+  const git = await service.preview({ source: "Write the release checklist.", projectId: "web" });
+  assert.equal(git.workspace, "worktree");
+  assert.equal(git.takesWorktree, true);
+});
+
 test("the Overseer's gate blocks its dispatch with the gate's reason", async t => {
   const { service, fake } = await setup(t, { gate: async actor => actor.kind === "agent" ? "Ask the developer first." : null });
   await assert.rejects(service.dispatch({ source: "ACME-142", projectId: "web" }, { kind: "agent", agentId: "overseer-1", title: null }), /Ask the developer first/);
