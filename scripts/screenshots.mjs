@@ -1384,6 +1384,23 @@ async function noRealHost(page) {
   assertNoRealNames(await page.evaluate(() => `${document.title}\n${document.body.innerText}`), "the page");
 }
 
+/**
+ * A shot is the scheme its name says (2026-11-30: a review read side-panel "-dark" renders as light): the PNG's most
+ * common tone, its background, is dark for a dark shot and light for a light one, else the shot fails before it is
+ * saved. Measures pixels, so it catches any cause (a context without the scheme, a stored theme, a mislabelled loop).
+ */
+async function checkScheme(page, png, colorScheme, name) {
+  const bg = await page.evaluate(async png => {
+    const img = new Image(); img.src = `data:image/png;base64,${png}`; await img.decode();
+    const c = document.createElement("canvas"); c.width = 96; c.height = 96;
+    const g = c.getContext("2d"); g.drawImage(img, 0, 0, 96, 96);
+    const px = g.getImageData(0, 0, 96, 96).data; const buckets = new Array(16).fill(0);
+    for (let i = 0; i < px.length; i += 4) buckets[Math.min(15, Math.floor((0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 16))]++;
+    return (buckets.indexOf(Math.max(...buckets)) + 0.5) / 16;
+  }, png.toString("base64"));
+  if ((colorScheme === "dark") !== (bg < 0.5)) throw new Error(`${name} is labelled ${colorScheme} but its background is ${bg < 0.5 ? "dark" : "light"} (luminance ${bg.toFixed(2)})`);
+}
+
 const failures = [];
 function makeShooter({ browser, port, out, scheme: forced, optimiser, results, crashed }) {
   /** Opens the web app in a fresh context, runs `drive`, and returns the PNG (optionally clipped to what drive returns). */
@@ -1413,6 +1430,7 @@ function makeShooter({ browser, port, out, scheme: forced, optimiser, results, c
       await noRealHost(page);
       // Spinners and other endless animations stop at their first frame, and the caret is hidden.
       const png = await page.screenshot({ ...(clip ? { clip } : {}), animations: "disabled", caret: "hide" });
+      await checkScheme(page, png, colorScheme, name);
       // Undo what the shot set that outlives its browser context (the cards' folds), after the frame is taken.
       if (after) await after(page);
       return { png, colorScheme };
@@ -1440,7 +1458,7 @@ function makeShooter({ browser, port, out, scheme: forced, optimiser, results, c
   const shotFilter = argv.includes("--shot") ? new RegExp(argv[argv.indexOf("--shot") + 1]) : null;
   const shoot = guard(async (name, viewport, theme, drive, options) => { if (shotFilter && !shotFilter.test(name)) return; const { png, colorScheme } = await capture(name, viewport, theme, drive, options); await save(name, png, colorScheme); });
   /** A frame taken mid-drive (merge-click's "Merging…"), saved like a shot. */
-  shoot.now = async (name, page, theme) => save(name, await page.screenshot({ animations: "disabled" }), forced ?? theme);
+  shoot.now = async (name, page, theme) => { const png = await page.screenshot({ animations: "disabled" }); await checkScheme(page, png, forced ?? theme, name); await save(name, png, forced ?? theme); };
   /** Several captures side by side on one canvas (the phone shot: the list and a detail). */
   shoot.side = guard(async (name, theme, frames) => {
     const shots = [];
