@@ -65,8 +65,10 @@ stop.
    - A GitHub release follows (a prerelease for any version with a prerelease part). **Every release page has
      notes, in one format** from `scripts/release-body.mjs`: an install line on top, `## What's new`, then
      `## Install` and the verification sentence. The notes are the version's curated CHANGELOG.md section for a
-     stable or an rc (the collapsed full changelog included), and for a beta the `changes/` fragments added
-     since the previous tag, as written. A beta only renders its fragments; they stay in `changes/` for the next
+     stable or an rc (the collapsed full changelog included), and for a beta the `changes/` fragments any
+     commit added since the previous tag, as written, even ones folded into a curated section before the tag (read
+     as last seen before the fold; the net diff would list none, and 2.6.0-beta.13's page would have read as a
+     maintenance release after 2.6.0's notes folded all 10). A beta only renders its fragments; they stay in `changes/` for the next
      curated section. A beta with no fragments says "Maintenance release; no user-visible changes." The install
      command appears once, at the top; `## Install` holds the update command, the dist-tag note, the Paseo floor and,
      only when that run did those checks, the verification sentence. Preview a body

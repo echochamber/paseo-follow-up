@@ -23,7 +23,8 @@ function repo(t: TestContext, tags: [string, Record<string, string | null>][]) {
       if (content === null) { rmSync(join(dir, path), { force: true }); continue; }
       mkdirSync(join(dir, path, ".."), { recursive: true }); writeFileSync(join(dir, path), content);
     }
-    git(["add", "-A"]); git(["commit", "-q", "--allow-empty", "-m", tag]); git(["tag", tag]);
+    // A name without a leading "v" is a plain commit (no tag): work that lands between two releases.
+    git(["add", "-A"]); git(["commit", "-q", "--allow-empty", "-m", tag]); if (tag.startsWith("v")) git(["tag", tag]);
   }
   return gitSource(git);
 }
@@ -49,6 +50,28 @@ test("a beta's body is its own fragments in the shared format, never boilerplate
   assert.doesNotMatch(b1, /Home has a search box/, "an earlier beta's fragment stays with that beta");
   assert.match(releaseBody("v1.1.0-beta.2", src), new RegExp(`## What's new\\n\\n${MAINTENANCE}\\n`), "no fragments says so in one line");
   for (const tag of ["v1.1.0-beta.0", "v1.1.0-beta.1", "v1.1.0-beta.2"]) assert.ok(hasNotes(releaseBody(tag, src)), `${tag} has notes`);
+});
+
+// A beta's notes are the fragments any commit since the previous tag added, read as they were before they were folded.
+// 2026-11-30: 2.6.0's notes PR folded the 10 fragments added since v2.6.0-beta.12 into the curated section, so the net
+// diff v2.6.0-beta.12..v2.6.0-beta.13 added none, and beta.13's page would have read "Maintenance release".
+test("a beta lists fragments added since the previous tag even when a later commit folded them into a curated section", t => {
+  const src = repo(t, [
+    ["v2.5.1", { "paseo-plugin.json": manifest(">=0.15.0"), "CHANGELOG.md": "# R\n\n## 2.5.1\n\n- Old.\n", "changes/README.md": "rules" }],
+    ["add-early", { "changes/feat-early.md": "- Early work, folded before beta.0.\n" }],
+    ["fold-early", { "changes/feat-early.md": null, "CHANGELOG.md": "# R\n\n## 2.6.0\n\n- Early work.\n\n## 2.5.1\n\n- Old.\n" }],
+    ["v2.6.0-beta.0", {}],
+    ["add-cards", { "changes/feat-cards.md": "- Agents can show cards.\n" }],
+    ["edit-cards", { "changes/feat-cards.md": "- Agents can show cards in the workspace view.\n" }],
+    ["add-kept", { "changes/fix-kept.md": "- A row no longer flickers.\n" }],
+    ["fold", { "changes/feat-cards.md": null, "CHANGELOG.md": "# R\n\n## 2.6.0\n\n- Early work.\n- Cards.\n\n## 2.5.1\n\n- Old.\n" }],
+    ["v2.6.0-beta.1", {}],
+  ]);
+  const { notes, source } = releaseNotes("v2.6.0-beta.1", src);
+  assert.equal(notes, "- Agents can show cards in the workspace view.\n- A row no longer flickers.", "folded and kept fragments, as last seen");
+  assert.match(source, /2 fragment\(s\) since v2\.6\.0-beta\.0/);
+  assert.doesNotMatch(releaseNotes("v2.6.0-beta.1", src).notes, /Early work/, "a fragment added and folded before the previous tag belongs to that one");
+  assert.match(releaseNotes("v2.6.0-beta.0", src).notes, /Early work, folded before beta\.0/, "and shows on the beta it was added for");
 });
 
 test("a stable version and an rc (a major's or a minor's) carry the curated section, full changelog included; betas before fragments say so", t => {
