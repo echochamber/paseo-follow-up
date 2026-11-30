@@ -5739,6 +5739,8 @@ async function cardsShots({ shoot, call, seeded }) {
     await page.keyboard.press("Escape"); await page.waitForTimeout(400);
     if (await open()) bad.push("Esc didn't close it");
     else { await reopen(); await page.getByRole("button", { name: "Close" }).last().click(); await page.waitForTimeout(400); if (await open()) bad.push("Close didn't close it"); }
+    // A click outside the image (the dimmed backdrop, the window's bottom left corner) closes it too.
+    if (!(await open())) { await reopen(); const vp = page.viewportSize(); await page.mouse.click(6, vp.height - 6); await page.waitForTimeout(400); if (await open()) bad.push("a click outside didn't close it"); }
     return { keys: bad.length ? bad : "ok" };
   };
   for (const theme of ["light", "dark"]) {
@@ -5792,7 +5794,7 @@ async function cardsShots({ shoot, call, seeded }) {
     // The viewer covers the window (a-full-window-layer-covers-the-window), wherever the card sits: the tab's left and
     // right columns at 1440x900 and 1280x800, the side panel, Home's pane and a phone; a single image (a files row), a
     // before/after pair and a gallery. `--only cards --shot card-viewer` shoots just these; writes card-viewer.json.
-    const VIEWED = { single: ["report", /^Dashboard at peak$/], pair: ["renders", /^2 · Answer in seconds, after/], gallery: ["limits", /^Screen 3$/] };
+    const VIEWED = { single: ["report", /^Dashboard at peak$/], pair: ["renders", /^2 · Answer in seconds, after/], gallery: ["limits", /^A wide banner$/] };
     const viewerPlaces = [
       ...[DESKTOP, { width: 1280, height: 800 }].map(size => [`tab-${size.width}`, size, async page => { await tab(page, size.width); await page.setViewportSize(size); }]),
       ["panel", DESKTOP, sidePanel],

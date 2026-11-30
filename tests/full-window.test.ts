@@ -48,6 +48,22 @@ test("a card's image viewer opens at the top of the page on the web, desktop and
   assert.deepEqual(layer(r), { inModal: true, position: "absolute" }, "in a Modal, filling it; never a fixed layer inside the card");
 });
 
+// 2026-11-30, the developer: "I'd expect it to be a convenient image popup": the app dimmed behind it, and a click
+// outside the image closes it, as the X and Esc do.
+test("a card's image viewer dims the app behind it and closes on a click outside the image", async t => {
+  let closed = 0;
+  const r = await render(t, createElement(MediaViewer, { viewed: { items, index: 0 } as never, workspaceId: "ws-1", theme, onClose() { closed++; } }));
+  const dialog = r.root.findAll(n => typeof n.type === "string" && n.props.role === "dialog")[0];
+  const backdrop = r.root.findAll(n => n.type === "Pressable" && n.props.importantForAccessibility === "no" && typeof n.props.onPress === "function")[0];
+  assert.ok(backdrop, "a backdrop fills the viewer behind its content");
+  const fill = [backdrop.props.style].flat(Infinity).filter(Boolean).reduce((a: object, s: object) => ({ ...a, ...s }), {}) as { backgroundColor?: string; position?: string };
+  assert.equal(fill.position, "absolute"); assert.match(String(fill.backgroundColor), /^rgba\(0,\s*0,\s*0,\s*0\.[5-9]\d*\)$/, "dimmed, not opaque: the app shows behind");
+  await act(() => { backdrop.props.onPress(); });
+  assert.equal(closed, 1);
+  assert.ok(dialog.props.children, "the dialog holds the backdrop and the rows");
+  assert.ok(r.root.findAll(n => n.type === "View" && n.props.pointerEvents === "box-none").length >= 3, "the header, image and control rows over the backdrop let a click outside the controls through");
+});
+
 test("the attached-image and notes viewer opens at the top of the page on the web", async t => {
   const r = await render(t, createElement(ImageViewer, { image: { url: "data:image/png;base64,AA==", label: "Pasted image", width: 400, aspect: 2 } as never, onClose() {} }));
   assert.deepEqual(layer(r), { inModal: true, position: "absolute" });
