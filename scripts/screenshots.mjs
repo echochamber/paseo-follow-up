@@ -50,7 +50,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["closed-settled", "cards", "badges", "enter-send", "chat-section", "own-sort", "sidebar-search", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit"];
+const REVIEW_SHOTS = ["closed-settled", "cards", "badges", "enter-send", "chat-section", "own-sort", "sidebar-search", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -121,7 +121,7 @@ if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Pase
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 /** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
 const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("cards") || only.includes("side-panel") || only.includes("sidebar-search") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("cards") || only.includes("side-panel") || only.includes("agent-card") || only.includes("sidebar-search") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -1019,6 +1019,26 @@ const RS_STATES = [
       tool("Edit", { type: "edit", filePath: "src/exports/refunds.test.ts" }), bash("pnpm test exports --runInBand", "pass 19"), bash("pnpm export:diff acme-north", "columns identical"), msg(RS_LONG_REPLY)] },
 ];
 
+/**
+ * The agent card's one header line (`--only agent-card`, invariant 135): one agent working with stated steps, one idle,
+ * and a workspace with a main agent plus a contributor (`helpers`: more root agents in the same workspace, created after
+ * the main agent's turn). Fictional data only.
+ */
+const AC_STATES = [
+  { key: "ac-solo", project: "app", title: "Charge retries", minute: 171, prompt: "APP-171: cap the gap between charge retries so a flaky gateway can't double-charge.", waitFor: "running",
+    steps: [rpc("follow.enroll", { goal: "APP-171 Cap the retry gap" }),
+      rpc("follow.sync", { summary: "Starting on the cap.", milestone: { now: "Capping the retry gap", done: ["Reading the gateway logs"], next: ["Shipping the fix", "Verifying in staging"] } }),
+      think("Cap the gap at 45 s and test the boundary."), bash("pnpm test retry-policy", "pass 22"), { hold: true }] },
+  { key: "ac-quiet", project: "web", title: "Footer links", minute: 173, prompt: "WEB-61: the footer's legal links 404 on the German site.",
+    steps: [rpc("follow.enroll", { goal: "WEB-61 Footer links work" }), tool("Grep", { type: "search", query: "legalLinks" }), tool("Edit", { type: "edit", filePath: "src/footer/links.ts" }),
+      bash("pnpm test footer", "pass 9"), msg("Fixed: the German footer now links /de/impressum and /de/datenschutz. 9 tests pass.")] },
+  { key: "ac-crew", project: "app", title: "Ledger export", minute: 175, prompt: "APP-190: add a monthly ledger export for acme-north's finance team.",
+    steps: [rpc("follow.enroll", { goal: "APP-190 Monthly ledger export" }), tool("Read", { type: "read", filePath: "src/exports/ledger.ts" }),
+      msg("The export's shape is done. A second agent is writing the fixture data while I wire the schedule.")],
+    helpers: [{ title: "Ledger fixtures", prompt: "Write fixture data for the ledger export: three months, two currencies.", waitFor: "running",
+      steps: [rpc("follow.sync", { summary: "Writing fixtures.", milestone: { now: "Writing the ledger fixtures" } }), tool("Edit", { type: "edit", filePath: "tests/fixtures/ledger.json" }), { hold: true }] }] },
+];
+
 /** PR fallback review: own and other repositories, in review and checking (invariant 128). */
 const PR_NOW_STATES = [8801, 8802, 8803, 8804].map((number, i) => ({
   key: `pr-now-${number}`, project: "app", title: ["Review retry cap", "Check retry cap", "Review widget retry", "Check widget retry"][i],
@@ -1159,6 +1179,13 @@ const DONE_BRIEF = [
       rpc("follow.needs-you", { kind: "done", ask: "Nothing needed: #240 is merged and exports stream." })] },
 ];
 
+/** A fixture agent in workspace `w`. The client's socket can be between reconnects (the crawling clock): that one error is retried for up to 20 s. */
+async function createFixtureAgent(w, title) {
+  for (let tries = 0; ; tries++) {
+    try { return await w.agents.create({ config: { provider: "followup-fixture/fixture", model: "fixture", modeId: "default" }, title }); }
+    catch (error) { if (tries >= 20 || !/Transport not connected/.test(String(error?.message))) throw error; await new Promise(r => setTimeout(r, 1000)); }
+  }
+}
 async function seed({ call, home }) {
   // A fixed (empty) project folder: Paseo derives the project's avatar color from it, so a random temp path would
   // recolor the sidebar on every run.
@@ -1178,7 +1205,7 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("cards") ? CARD_STATES : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("cards") ? CARD_STATES : []), ...(only.includes("agent-card") ? AC_STATES : [])];
   // Keyboard shots need the answer workspace and the Home fixtures, without unrelated held repair turns.
   if ((only.includes("keyboard-room") || only.includes("enter-send"))) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
   if (only.includes("overseer-pane")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key)));
@@ -1192,19 +1219,32 @@ async function seed({ call, home }) {
       { key: "smart", flag: false, project: "app", title: "Smart Session", minute: 0, prompt: "Keep the session working", steps: [rpc("follow.enroll", { goal: "Keep the session working" }), msg("Waiting for review.")] },
       { key: "invoice", flag: false, project: "app", title: "Invoice exports", minute: 1, prompt: "Export invoices", steps: [rpc("follow.enroll", { goal: "Export invoices" }), msg("Waiting for review.")] });
   }
-  await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(Object.fromEntries(specs.flatMap(w => [...(w.earlier ?? []).map(e => [e.prompt, e.steps]), [w.prompt, w.steps]]))));
+  await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(Object.fromEntries(specs.flatMap(w => [...(w.earlier ?? []).map(e => [e.prompt, e.steps]), [w.prompt, w.steps], ...(w.helpers ?? []).map(h => [h.prompt, h.steps])]))));
   const workspaces = [];
   const progress = only.includes("progress") ? await progressSeeder({ home, root: repos.app }) : null;
   for (const spec of specs) {
     await setDaemonClock(at(spec.minute));
     const w = await api.workspaces.create({ title: spec.title, source: { kind: "directory", path: repos[spec.project ?? "app"] } });
-    const agent = await w.agents.create({ config: { provider: "followup-fixture/fixture", model: "fixture", modeId: "default" }, title: spec.title });
+    const agent = await createFixtureAgent(w, spec.title);
     // Discovery can miss an agent created a moment ago on a loaded machine: retry that one error for up to 20 s.
     for (let tries = 0; ; tries++) {
       try { await call("follow.activate", { workspaceId: w.id }); break; }
       catch (error) { if (tries >= 20 || !/no available main agent/.test(String(error?.message))) throw error; await new Promise(r => setTimeout(r, 1000)); }
     }
     await call("follow.control", { workspaceId: w.id, enable_auto_sends: false });
+    // `helpers`: more root agents in the same workspace (its contributors), each with its own turn, created once the
+    // main agent is recorded (so they join as contributors) and before its turn, while no clock step is pending.
+    const helpers = [];
+    for (const [n, h] of (spec.helpers ?? []).entries()) {
+      const helper = await createFixtureAgent(w, h.title);
+      await client.sendMessage(helper.id, h.prompt, { messageId: `shots-${spec.key}-helper-${n}` });
+      const said = [...h.steps].reverse().find(s => s.item?.type === "assistant_message")?.item.text;
+      await until(`${spec.key} helper ${n} turn`, async () => {
+        const entries = (await client.fetchAgentTimeline(helper.id, { projection: "canonical", limit: 50 })).entries;
+        return h.waitFor === "running" ? entries.some(e => e.item.type === "tool_call") : (await client.fetchAgent(helper.id)).agent?.status === "idle" && entries.some(e => e.item.type === "assistant_message" && e.item.text === said);
+      });
+      helpers.push({ title: h.title, prompt: h.prompt, agentId: helper.id });
+    }
     // Earlier turns (the Chat section's scroll-back): each sent and finished before the spec's own.
     for (const [n, e] of (spec.earlier ?? []).entries()) {
       await client.sendMessage(agent.id, e.prompt, { messageId: `shots-${spec.key}-earlier-${n}` });
@@ -1237,7 +1277,7 @@ async function seed({ call, home }) {
     await setDaemonClock(at(spec.minute + (spec.worked ?? 0)) + 61_000);
     if (spec.waitFor !== "running" && spec.flag !== false) await until(`${spec.key} inbox flag`, async () => (await call("follow.inbox-list", {})).rows.some(r => r.agentId === agent.id && r.needs), { tries: 120, every: 500 });
     await inboxTicks(home, 2);
-    workspaces.push({ key: spec.key, title: spec.title, workspaceId: w.id, agentId: agent.id });
+    workspaces.push({ key: spec.key, title: spec.title, workspaceId: w.id, agentId: agent.id, ...(helpers.length ? { helpers } : {}) });
   }
   // AI priority off: the ranker would call a real model (and Home would show its spinner). Through the agent tool,
   // planned then confirmed, like any agent would.
@@ -3049,6 +3089,14 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("workspace-view")) await workspaceViewShots({ shoot, call, seeded });
   if (only.includes("cards")) await cardsShots({ shoot, call, seeded });
   if (only.includes("side-panel")) await sidePanelShots({ shoot, call, seeded });
+  if (only.includes("agent-card")) await agentCardShots({ shoot, call, seeded, restart: async () => {
+    // A daemon restart closes every agent: each card then reads its agent asleep, from what was saved.
+    daemon.kill("SIGTERM");
+    for (let i = 0; i < 100 && daemon.exitCode === null; i++) await new Promise(r => setTimeout(r, 100));
+    if (daemon.exitCode === null) daemon.kill("SIGKILL");
+    await respawnDaemon();
+    for (let i = 0; ; i++) { try { await call("follow.inbox-list", {}); break; } catch { if (i > 240) throw new Error("the worker did not come back"); await new Promise(r => setTimeout(r, 250)); } }
+  } });
   if (only.includes("slash-commands")) await slashCommandShots({ shoot, seeded, home, restart: async () => {
     // A daemon restart closes every agent (Paseo reads them as unloaded), so the list can't be asked for.
     daemon.kill("SIGTERM");
@@ -5768,6 +5816,81 @@ async function cardsShots({ shoot, call, seeded }) {
   if (failed.length) throw new Error(`cards guard: ${failed.map(f => `${f.shot}: ${f.bad.join("; ")}`).join(" | ")}`);
 }
 
+/**
+ * The agent card's one header line (`--only agent-card`, invariant 135): who and their state on the left, Chat's ?, caption,
+ * fold and Open chat on the right, in the main tab (1440x900), the side panel and a 390x844 phone, light and dark. One
+ * agent working (stated steps, "2 of 4"), folded and with the ? open; one idle; a main agent with a contributor, then
+ * switched to the contributor, and in the side panel beside the contributor's chat (so the main agent's Chat shows);
+ * then everything asleep after a daemon restart. Each shot fails when the card draws a second header line (a "Chat"
+ * title), the fold or Open chat is missing, a phone target is under 44 px, or the page scrolls sideways.
+ */
+async function agentCardShots({ shoot, call, seeded, restart }) {
+  const TAB = { width: 1440, height: 900 };
+  const spec = key => AC_STATES.find(s => s.key === key);
+  const fold = page => page.getByRole("button", { name: /^Chat(,|$)/ }).filter({ visible: true }).first();
+  // --agent-card-before: the same shots on the old code (two header lines); the checks only log there.
+  const fail = msg => { if (argv.includes("--agent-card-before")) console.log(`before: ${msg}`); else throw new Error(msg); };
+  const check = name => async (page, { folded = false, chat = true, phone = false } = {}) => {
+    if (chat) {
+      await fold(page).waitFor({ timeout: 60_000 });
+      if (folded && (await fold(page).getAttribute("aria-expanded")) !== "false") await fold(page).click();
+      if (!folded && (await fold(page).getAttribute("aria-expanded")) === "false") await fold(page).click();
+      await page.waitForTimeout(900);
+      // One header line: no "Chat" title left over from the old second line, in any visible card.
+      // ("Chat" inside the fold button names it; a "Chat" outside any button is the old title line.)
+      const titles = await page.evaluate(() => [...document.querySelectorAll("div, span")].filter(n => n.childElementCount === 0 && n.textContent === "Chat" && n.getClientRects().length && !n.closest('[role="button"]')).length);
+      if (titles) fail(`${name}: the card still draws a "Chat" title line`);
+      if (!await page.getByRole("button", { name: /^Open .*'s chat$/ }).filter({ visible: true }).count()) fail(`${name}: no Open chat button`);
+      if (phone) for (const b of [fold(page), page.getByRole("button", { name: /^Open .*'s chat$/ }).filter({ visible: true }).first(), page.getByRole("button", { name: /^About (Chat|this section)$/ }).filter({ visible: true }).first()]) {
+        const box = await b.boundingBox(); if (box && (box.width < 44 || box.height < 44)) fail(`${name}: a header target is ${Math.round(box.width)}x${Math.round(box.height)}`);
+      }
+    } else await page.waitForTimeout(1500);
+    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`);
+  };
+  // A workspace with a contributor opens on whichever agent Paseo shows first: wait for either agent's prompt.
+  const openWs = async (page, s) => {
+    const row = page.getByText(s.title, { exact: true }).first();
+    for (let i = 0; i < 4 && !await row.isVisible().catch(() => false); i++) { const more = page.getByText("Show more", { exact: true }).filter({ visible: true }).first(); if (!await more.isVisible().catch(() => false)) break; await more.click(); }
+    await row.click({ timeout: 30000 });
+    await [s.prompt, ...(s.helpers ?? []).map(h => h.prompt)].map(t => page.getByText(t).first()).reduce((a, b) => a.or(b)).first().waitFor();
+  };
+  const tab = (s, phone = false) => async page => {
+    await page.setViewportSize(TAB); await openWs(page, s);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    if (phone) await page.setViewportSize(PHONE);
+  };
+  // `agentTab`: the agent tab to put the side panel beside (a contributor's), by its title.
+  const panel = (s, agentTab = null) => async page => {
+    await page.setViewportSize(TAB); await openWs(page, s);
+    if (agentTab) { await page.mouse.move(900, 600); await page.getByText(agentTab).last().click({ force: true }); await page.waitForTimeout(800); }
+    await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+    await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+    await page.locator('[data-testid="follow-up-view-panel"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+  };
+  const crew = seeded.workspaces.find(w => w.key === "ac-crew");
+  const helper = crew?.helpers?.[0];
+  const hint = async page => { const q = page.getByRole("button", { name: /^About (Chat|this section)$/ }).filter({ visible: true }).first(); await q.hover(); await page.waitForTimeout(400); };
+  const toHelper = async page => { await page.getByRole("button", { name: /Writing the ledger fixtures/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(1200); };
+  const shots = asleep => [
+    [`solo-working`, TAB, async page => { await tab(spec("ac-solo"))(page); await page.getByText("Capping the retry gap").filter({ visible: true }).first().waitFor({ timeout: 60_000 }); await check("solo-working")(page); }],
+    [`solo-folded`, TAB, async page => { await tab(spec("ac-solo"))(page); await check("solo-folded")(page, { folded: true }); }],
+    [`solo-hint`, TAB, async page => { await tab(spec("ac-solo"))(page); await check("solo-hint")(page); page.keepPointer = true; await hint(page); }],
+    [`solo-phone`, PHONE, async page => { await tab(spec("ac-solo"), true)(page); await check("solo-phone")(page, { phone: true }); }],
+    [`solo-phone-folded`, PHONE, async page => { await tab(spec("ac-solo"), true)(page); await check("solo-phone-folded")(page, { phone: true, folded: true }); }],
+    [`solo-panel`, TAB, async page => { await panel(spec("ac-solo"))(page); await check("solo-panel")(page, { chat: false }); }],
+    [`idle`, TAB, async page => { await tab(spec("ac-quiet"))(page); await check("idle")(page); }],
+    [`idle-phone`, PHONE, async page => { await tab(spec("ac-quiet"), true)(page); await check("idle-phone")(page, { phone: true }); }],
+    ...(helper ? [
+      [`crew`, TAB, async page => { await tab(spec("ac-crew"))(page); await check("crew")(page); }],
+      [`crew-switched`, TAB, async page => { await tab(spec("ac-crew"))(page); await check("crew-switched")(page); await toHelper(page); await check("crew-switched")(page); }],
+      [`crew-panel`, TAB, async page => { await panel(spec("ac-crew"), helper.title)(page); await check("crew-panel")(page); }],
+      [`crew-phone`, PHONE, async page => { await tab(spec("ac-crew"), true)(page); await check("crew-phone")(page, { phone: true }); }],
+    ] : []),
+  ].filter(([name]) => !asleep || ["solo-working", "solo-phone", "crew"].includes(name)).map(([name, size, drive]) => [asleep ? name.replace("solo-working", "solo").concat("-asleep") : name, size, drive]);
+  for (const theme of ["light", "dark"]) for (const [name, size, drive] of shots(false)) await shoot(`ac-${name}-${theme}`, size, theme, drive);
+  await restart();
+  for (const theme of ["light", "dark"]) for (const [name, size, drive] of shots(true)) await shoot(`ac-${name}-${theme}`, size, theme, drive);
+}
 /**
  * The workspace view (`--only workspace-view`, one-workspace-view): one view in Home's pane, the side panel and the main
  * tab, every width tier (Home's pane at 430, 600, 820 and 1280; the tab at about 850, 1000, 1250 and 1900; the side

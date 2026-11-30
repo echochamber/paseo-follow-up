@@ -307,8 +307,15 @@ developer, Needs you takes the left column under Shipped instead and the agent c
 the next, so the decision reads first as it does in one column. Activity and Spec go to the shorter column
 (`placeCards`, with 32 px of hysteresis so a card never flips back and forth).
 
-- **The agent card** (`client/agent-card.tsx`): each agent's row (a row selects it, Cmd/Ctrl opens its chat), then
-  The Chat section, the peek's `TurnView` rows for the selected agent, and the reply box under them. The Chat section reads
+- **The agent card** (`client/agent-card.tsx`): one header line, then the Chat section and the reply box. The header
+  is the selected agent's row (who and their state on the left, the work it stated leading when it stated one), with
+  Chat's controls at its right end: the ? hint (its words open under it), the fold ("Chat · live", "Chat · saved
+  chat", "Chat · couldn't refresh" or just "Chat", with its chevron; one button, named "Chat, <caption>"; it folds the
+  body and the reply box, the rows stay), and Open chat.
+  With several agents (the main agent and contributors) every agent keeps its row, so each one's state shows at a
+  glance; a row selects its agent (Cmd/Ctrl opens its chat), and the controls move to the selected row. When no agent
+  has a row yet, a plain "Chat" line carries them. Below the header, the peek's `TurnView` rows for the selected agent,
+  then the reply box. The Chat section reads
   live while shown and an unloaded agent's saved transcript otherwise (`follow.agent-turn`), never waking it
   (invariant 1). "live" shows only while the agent works. See [the Chat section](#chat-section) for its body and
   [The reply draft](#the-reply-draft) for the box; typing `/` at the start of
@@ -340,7 +347,7 @@ The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-
 - **Scroll back.** Show earlier messages at the top reads one more turn back (`follow.agent-turn` with `turns`, or a
   longer live tail; at most `MAX_TURNS`), never waking the agent, and keeps what was on screen where it was. How far
   back is kept per agent for the session.
-- **Open the chat.** The header's expand button (`Open <agent>'s chat`, a hover tooltip on desktop) opens the agent's
+- **Open the chat.** The header line's expand button (`Open <agent>'s chat`, a hover tooltip on desktop) opens the agent's
   own tab through the surface's `openAgent`, on every surface that has one, phones included.
 - **Not beside its own chat.** In the side panel next to Paseo's view of the same agent, the card leaves Chat out and
   keeps its agent rows (`useChatBeside`, `client/composers.ts`: Paseo's focused composer is that agent's; the panel
