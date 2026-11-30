@@ -181,8 +181,6 @@ refuse to render when 600 draws no heavier than 400. `scripts/daemon-counter.mjs
   `scripts/harness-hostname.cjs` first on `NODE_OPTIONS` (after a caller's `set` and `strip`), so every harness
   process's `os.hostname()` and `HOSTNAME` read `HARNESS_HOST`. `tests/harness-env.test.ts` fails when a harness
   process can read the real name.
-- **A shot is the scheme it is named for** (`checkScheme`, `scripts/screenshots.mjs`): before a shot is saved, the
-  PNG's most common tone (its background) must be dark for a dark shot and light for a light one, else the shot fails.
 - **Fictional names everywhere** (`no-real-names-in-renders-or-fixtures`). Fixtures use `acme-*` names (the project
   `acme-project`, the repository `acme/acme-poc`, `linear.app/acme`, `acme.slack.com`), never the company's. Every
   render path (`screenshots.mjs`, `check-recovery-background.mjs`, `check-project-settings.mjs`,
