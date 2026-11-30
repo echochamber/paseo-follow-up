@@ -175,7 +175,7 @@ export function MediaBlock({ block, ctx }: { block: Extract<Block, { type: "medi
       ? singles.map((it, i) => <SingleImage key={i} item={it} ctx={ctx} onOpen={() => setViewing({ items: singles, index: i })} />)
       : <Grid items={singles} ctx={ctx} onOpen={i => setViewing({ items: singles, index: i })} />)}
     {videos.map((v, i) => <VideoView key={i} item={v} ctx={ctx} />)}
-    {viewing && <MediaViewer viewed={viewing} workspaceId={ctx.workspaceId} theme={ctx.theme} compact={ctx.compact} onClose={() => setViewing(null)} />}
+    {viewing && <MediaViewer viewed={viewing} workspaceId={ctx.workspaceId} theme={ctx.theme} onClose={() => setViewing(null)} />}
   </View>;
 }
 
@@ -549,7 +549,7 @@ function FilesBlock({ block, ctx }: { block: Extract<Block, { type: "files" }>; 
       const right = f.gone ? "moved or deleted" : f.url ? (cardMode(ctx.width, ctx.compact).freshInSubtitle ? null : "opens in your browser") : bytesLabel(f.bytes);
       const note = f.gone ? `Not found: ${f.path}. Ask the agent to show it again.` : f.url ? [f.note, shownAddress(f.url)].filter(Boolean).join(" · ") : f.note ?? f.path;
       const act = f.gone ? null : f.url ? () => open(f.url!, ctx)
-        : f.media && kind === "image" ? () => setViewing({ items: [{ src: f.media! }], index: 0 })
+        : f.media && kind === "image" ? () => setViewing({ items: [{ src: f.media!, label: name, caption: f.note }], index: 0 })
         : f.media && kind === "video" ? () => setPlaying(playing === f ? null : f)
         : () => { void copyText(f.path!).then(() => notice(`Copied ${f.path}`), () => undefined); };
       const hint = f.url ? `Opens ${shownAddress(f.url)} in your browser` : f.media ? "Opens it here" : "Copies its path, to open in your editor";
@@ -568,7 +568,7 @@ function FilesBlock({ block, ctx }: { block: Extract<Block, { type: "files" }>; 
         {playing === f && f.media && <View style={{ paddingBottom: 8 }}><VideoView item={{ src: f.media as Extract<MediaSource, { hash: string }>, label: name }} ctx={ctx} /></View>}
       </View>;
     })}
-    {viewing && <MediaViewer viewed={viewing} workspaceId={ctx.workspaceId} theme={ctx.theme} compact={ctx.compact} onClose={() => setViewing(null)} />}
+    {viewing && <MediaViewer viewed={viewing} workspaceId={ctx.workspaceId} theme={ctx.theme} onClose={() => setViewing(null)} />}
   </View>;
 }
 

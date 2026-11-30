@@ -1,0 +1,2 @@
+- An image you open from an agent's card now covers the whole window, above the other cards, with Previous and Next at the bottom. Before, in the two-column view it opened under the next column's cards, shifted and cropped.
+- Images you attach to a reply and New's dialog open the same way, at the top of the page.
