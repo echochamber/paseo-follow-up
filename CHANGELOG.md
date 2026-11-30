@@ -16,7 +16,7 @@ Agents can show you their work right in Follow-up, Follow-up can be your sidebar
 ![An agent's card in the workspace view: before and after latency as bars for p50, p95 and p99, a table of endpoints with the change, and a link to a flame graph](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/ea45a1394e99759323d7015e7f35810f51f8ad85/docs/screenshots/follow-up-notes-260-cards.png#550x441)
 
 - **Ask an agent something** from the panel or Home, or with /ask in its chat. The answer stays in Your questions.
-- **See what an agent is up to.** Each agent's line says what it's working on, and resting the pointer on it shows its latest steps. Type / in a reply box for its commands.
+- **See what an agent is up to.** Each agent's line says what it's working on, and resting the pointer on it shows its latest steps. Type / in a reply box for its commands and skills, also mid-message.
 - **Works with any agent Paseo runs**, not only Claude Code and Codex. Repairs also reach agents Paseo put to sleep, things open faster, and plenty of smaller fixes.
 
 <details><summary>Full changelog since 2.5.1</summary>
@@ -162,7 +162,8 @@ Agents can show you their work right in Follow-up, Follow-up can be your sidebar
 - The reply box grows with what you write, then scrolls; on desktop you can also drag it taller.
 - Reporting a bug about a busy workspace works again: the agent gets a short view of that workspace (open work in full, finished work as the newest few and a count) instead of a reply too big to read.
 - While a workspace's Follow-up tab is showing, the side panel shows one line (its title and "Showing in the tab") instead of a second copy of the view. Behind another tab, the panel shows the full view.
-- The `/` list in a reply box opens as a popover above the box, and typing `/` mid-message opens it too.
+- Typing `/` in a reply box no longer stretches the chat card: the command list now floats over the chat just above the box (or below it when there's no room above), and the box keeps its place and its keys.
+- `/` now works mid-message too, after a space or a new line, as in Paseo's own composer: it lists the agent's skills, and picking one replaces just that word and keeps the rest of your message.
 - Code in agent text draws in a monospace font on Linux, where it could fall back to a proportional one.
 - What an agent shows you in the workspace view has a small ? beside its ⋯ menu. Hover or tap it to see which agent made it and that Remove in the ⋯ menu takes it away.
 
