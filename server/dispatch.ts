@@ -204,9 +204,12 @@ export class DispatchService {
     if (!where.projectId) blockers.push(`${where.reason}${where.candidates.length ? ` Projects: ${where.candidates.slice(0, 8).map(c => `${c.name} (${c.id})`).join(", ")}.` : ""}`);
     const project = where.projectId ? projects.find(p => p.id === where.projectId) ?? null : null;
     const pr = source.kind === "pr";
-    const workspace = pr ? "worktree" : input.workspace ?? action?.workspace ?? "worktree";
-    if (workspace === "local" && !await this.d.multiplicity().catch(() => false)) blockers.push("This Paseo can't start another workspace in the project folder. Use a worktree.");
-    if (workspace === "worktree" && project && !project.worktree) blockers.push(`${project.name} isn't a Git repository, so it can't take a worktree. Use the project folder.`);
+    // A project that isn't a Git repository can't take a worktree: its folder is the default, for the dialog and an
+    // agent's dry run alike, so the plan never blocks on a default it chose itself. An explicit worktree is still refused.
+    const takesWorktree = !project || project.worktree;
+    const workspace = pr ? "worktree" : input.workspace ?? (takesWorktree ? action?.workspace ?? "worktree" : "local");
+    if (workspace === "local" && !await this.d.multiplicity().catch(() => false)) blockers.push("This Paseo can't start another workspace in Project directory. Use New worktree.");
+    if (workspace === "worktree" && project && !project.worktree) blockers.push(`${project.name} isn't a Git repository, so it can't take a worktree. Use Project directory.`);
     const savedBase = project ? file.bases[project.id] : undefined;
     const detected = project && !input.base && !savedBase ? await this.d.defaultBase(project.id).catch(() => null) : null;
     const base = workspace === "worktree" && !pr ? { name: input.base?.trim() || savedBase || detected || "main", reason: input.base ? "Your pick" : baseReason(!!savedBase, !!detected) } : null;
@@ -225,7 +228,7 @@ export class DispatchService {
     return {
       source, action: action ? { id: action.id, name: action.name } : null,
       actions: offered.map(a => ({ id: a.id, name: a.name, icon: a.icon, description: a.description })),
-      where, base, branch, title, workspace, agent: agent.label,
+      where, base, branch, title, workspace, takesWorktree, agent: agent.label,
       agentPick: { picked: agent.picked ?? null, isDefault: !input.agent && !action?.agent && agent.isDefault !== false }, instructions, hash: textHash(instructions),
       existing: existing ? { workspaceId: existing.workspaceId, title: existing.title, state: existing.state } : null, blockers,
     };
