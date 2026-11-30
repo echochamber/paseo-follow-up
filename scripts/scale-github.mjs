@@ -12,18 +12,22 @@ const states = process.env.SCALE_GH_STATES ? JSON.parse(require("fs").readFileSy
 // SCALE_GH_EPOCH (scale-check --cycles): a file holding the burst number; each burst moves some PRs' heads, checks and
 // review threads, so the worker reads real PR and check updates.
 const epoch = process.env.SCALE_GH_EPOCH ? Number(require("fs").readFileSync(process.env.SCALE_GH_EPOCH, "utf8")) || 0 : 0;
+// SCALE_GH_NOW (scale-check sets it once per run): the run's now. Every date below is an age from it, so the seed never
+// ages: a merged PR is 14 days old and review comments 12 days, as when the peak budget's readings were taken
+// (2026-11-23 to 25). Fixed dates (merged "2026-11-10") aged a day per day (seed-dates-are-ages).
+const NOW = Number(process.env.SCALE_GH_NOW) || Date.now(); const DAY = 86400e3;
 const stateOf = n => states?.[process.env.GH_REPO + "#" + n] ?? (n % 9 === 0 ? "MERGED" : "OPEN");
 const node = n => ({
   number: n, title: "Synthetic change " + n + ": retry backoff for the billing ledger reconcile job", url: "https://github.com/" + process.env.GH_REPO + "/pull/" + n,
   state: stateOf(n), headRefOid: sha(n + ((n + epoch) % 4 === 0 ? epoch * 1000 : 0)), headRefName: "feat/synthetic-" + n, baseRefName: n % 3 === 0 ? "main" : "feat/synthetic-" + (n - 1),
   isDraft: false, mergeable: n % 7 === 0 ? "CONFLICTING" : "MERGEABLE", mergeStateStatus: n % 7 === 0 ? "DIRTY" : "BLOCKED", reviewDecision: n % 2 ? "APPROVED" : "REVIEW_REQUIRED",
-  mergedAt: stateOf(n) === "MERGED" ? "2026-11-10T10:00:00Z" : null, mergeCommit: stateOf(n) === "MERGED" ? { oid: sha(n + 1) } : null, isInMergeQueue: false, autoMergeRequest: null,
+  mergedAt: stateOf(n) === "MERGED" ? new Date(NOW - 14 * DAY).toISOString() : null, mergeCommit: stateOf(n) === "MERGED" ? { oid: sha(n + 1) } : null, isInMergeQueue: false, autoMergeRequest: null,
   author: { login: "fixture-dev" },
   reviewRequests: { pageInfo: { hasNextPage: false }, nodes: [{ requestedReviewer: { __typename: "User", login: "reviewer-one" } }, { requestedReviewer: { __typename: "Team", slug: "platform" } }] },
   latestReviews: { pageInfo: { hasNextPage: false }, nodes: [{ state: "APPROVED", author: { __typename: "User", login: "reviewer-two" } }, { state: "COMMENTED", author: { __typename: "User", login: "reviewer-three" } }] },
   baseRef: { branchProtectionRule: { requiredStatusCheckContexts: ["ci / job 0 (node 22, shard 0)", "ci / job 1 (node 22, shard 1)"] }, rules: { pageInfo: { hasNextPage: false }, nodes: [] },
     associatedPullRequests: { nodes: Array.from({ length: 20 }, (_, k) => ({ number: n - k - 1, headRefName: "feat/synthetic-" + (n - k - 1), state: "OPEN", headRepository: { nameWithOwner: process.env.GH_REPO } })) } },
-  reviewThreads: { pageInfo: { hasNextPage: false }, nodes: Array.from({ length: 6 }, (_, k) => ({ id: "PRRT_" + sha(n * 10 + k).slice(0, 20), isResolved: k > 1, comments: { nodes: [{ updatedAt: new Date(Date.parse("2026-11-12T00:00:00Z") + (k + epoch) * 3600e3).toISOString() }] } })) },
+  reviewThreads: { pageInfo: { hasNextPage: false }, nodes: Array.from({ length: 6 }, (_, k) => ({ id: "PRRT_" + sha(n * 10 + k).slice(0, 20), isResolved: k > 1, comments: { nodes: [{ updatedAt: new Date((NOW - 12 * DAY) + (k + epoch) * 3600e3).toISOString() }] } })) },
   commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: checks(n) } } } }] },
 });
 const repository = { defaultBranchRef: { name: "main", branchProtectionRule: { requiredStatusCheckContexts: ["ci / job 0 (node 22, shard 0)"] }, rules: { pageInfo: { hasNextPage: false }, nodes: [] } },
