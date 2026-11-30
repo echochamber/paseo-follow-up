@@ -74,6 +74,18 @@ export function idleBudgetMb(value) {
 export const CI_PEAK_P50_MB = 304;
 export const CI_PEAK_SD_MB = 4.7;
 export const REALISTIC_PEAK_BUDGET_MB = CI_PEAK_P50_MB + SPREAD_SDS * CI_PEAK_SD_MB;
+/**
+ * The peak is judged on several cold starts (peak-is-judged-on-several-cold-starts): test:scale starts the worker
+ * PEAK_COLD_STARTS times on the same seed and judges the median of their peaks, each read COLD_START_WINDOW_MS after the
+ * worker appears (the cold-start tick peaks 1-3 s in). Placeholder: derived below once CI's per-start readings land.
+ */
+export const PEAK_COLD_STARTS = 5;
+export const COLD_START_WINDOW_MS = 30_000;
+/** The peak verdict: the cold starts' peaks and their median, judged against `budgetMb` (0: report only). */
+export function peakVerdict(peaksMb, budgetMb) {
+  const medianMb = Math.round(median(peaksMb));
+  return { peaksMb: [...peaksMb], medianMb, over: !!budgetMb && peaksMb.length > 0 && medianMb > budgetMb };
+}
 /** A named budget for scale-check's --rss-budget: `realistic` (test:scale) or a number of MB. */
 export const PEAK_BUDGETS = { realistic: REALISTIC_PEAK_BUDGET_MB };
 export function peakBudgetMb(value) {
