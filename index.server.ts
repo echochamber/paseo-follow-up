@@ -70,6 +70,7 @@ import { applyDiscovery, mainWorkDue, markMainWork } from "./server/discovery";
 import { lifecycleOnly, recoveryBatch } from "./shared/follow-up";
 import { Deployments } from "./server/deployments";
 import { AgentHooks } from "./server/agent-hooks";
+import { CodexHooks } from "./server/codex-hooks";
 import { withSessionMcp } from "./server/session-mcp";
 import { nativeTools, nativeToolsAvailable, type Invoke, type Live } from "./server/native-tools";
 import { compact } from "./server/mcp.mjs";
@@ -233,6 +234,17 @@ export default function contribute(server: PluginServerContext) {
   // (settled), which would wait on this very queue forever (harness 2026-11-11: follow.answer-question timed out).
   store.onChanged = async state => { await writeScopes(state); void inbox.questionsChanged(state.workspaces).catch(() => undefined); feeds.workspaces(); };
   const agentHooks = new AgentHooks(directory, clientEntry());
+  // Whether Codex runs Follow-up's hooks (it skips one the developer hasn't reviewed in its /hooks): asked when a Codex
+  // agent's turn starts, never at start-up (a-hook-codex-doesnt-run-falls-back).
+  const codexHooks = new CodexHooks({ script: join(directory, "agent-hook.mjs") });
+  /** How long a Codex session's open waits for Codex to say whether it runs Follow-up's hooks. */
+  const CODEX_OPEN_WAIT_MS = 5_000;
+  // The Codex home Codex agents use: the CODEX_HOME in Paseo's provider settings for Codex, else the worker's own.
+  let codexHomeNow = codexHooks.codexHome;
+  const codexHomeFor = async () => {
+    const config = await paseoConfig() as { agents?: { providers?: Record<string, { env?: Record<string, string> } | null> } } | null;
+    return codexHomeNow = config?.agents?.providers?.codex?.env?.CODEX_HOME || codexHooks.codexHome;
+  };
   const historyCache = HistoryCache.at(directory);
   const gateway = new PaseoGateway(undefined, undefined, undefined, historyCache);
   /** The daemon as the inbox sees it; its turnItems is the one timeline read per turn end (engine and inbox). */
@@ -509,6 +521,7 @@ export default function contribute(server: PluginServerContext) {
       return file ? turnPrint(file, gateway.workspaceCwds.get(w!.id)?.[0] ?? null) : null;
     },
     runLine: (agentId, say) => runLineFor(agentId, say),
+    hooksRun: provider => provider === "codex" ? codexHooks.hooksRun(codexHomeNow) : null,
   });
   /**
    * Stores a field's pasted images, runs the action with their refs, and removes any the action didn't queue (a
@@ -2337,6 +2350,16 @@ export default function contribute(server: PluginServerContext) {
     return view;
   });
   // Readiness checks for the setup flow: gh, the helper providers and whether tools attach. On demand only, cached.
+  /**
+   * Whether Codex runs Follow-up's hooks in the home Codex agents use, asked now (at most CODEX_OPEN_WAIT_MS; unknown
+   * keeps the hook, as before), with Follow-up's hooks installed there first. Returns that home.
+   */
+  const askCodex = async () => {
+    const home = await codexHomeFor();
+    if (home !== codexHooks.codexHome && hooksStarted) await agentHooks.addCodexHome(home).catch(() => undefined);
+    await Promise.race([codexHooks.refresh(home), new Promise(resolve => setTimeout(resolve, CODEX_OPEN_WAIT_MS).unref())]);
+    return home;
+  };
   const readiness = new ReadinessChecks({
     // GitHub is optional (works-without-github): the setup's own check, then the signed-in login over the same
     // in-process client every read uses. Check again re-checks, so a gh installed meanwhile is picked up.
@@ -2357,7 +2380,12 @@ export default function contribute(server: PluginServerContext) {
       if (on.enable_ranker !== false) add(roles.ranker.provider, "AI priority");
       return use;
     },
-    tools: async () => ({ config: await paseoConfig(), nativeAgents: await nativeAgentCount(directory), hookError }),
+    // Setup asks Codex too when Paseo has it on, so the "Codex hooks" row shows before any Codex agent runs; a provider
+    // Paseo has off is never run.
+    tools: async () => {
+      if ((await providerCatalog.read().catch(() => null))?.providers.some(p => p.id === "codex" && p.available)) await askCodex().catch(() => undefined);
+      return { config: await paseoConfig(), nativeAgents: await nativeAgentCount(directory), hookError, codexHooksOff: codexHooks.notRunning() };
+    },
   });
   handle(rpc.onboardingChecksRpc, async ({ fresh }, { paseo }) => { await requireReady(); seen(paseo); return readiness.run(!!fresh); });
 
@@ -2375,6 +2403,10 @@ export default function contribute(server: PluginServerContext) {
   const hostPrompt = hostFeature("checkoutWorktreeList", () => withDaemon(async client => (client as ServerInfoClient).getLastServerInfoMessage?.()));
   let codexPrompt: Promise<boolean> | null = null;
   const promptDeps: PromptDeps = {
+    // A Codex session: Follow-up's hooks in the home it uses, and whether Codex runs them, asked before the session
+    // opens (at most CODEX_OPEN_WAIT_MS; unknown keeps the hook, as before).
+    hooksRun: async request => request.provider === "codex" ? codexHooks.hooksRun(await askCodex()) : null,
+    pending: (agentId, text) => turnEnd.pending(agentId, text),
     acp: async provider => isAcp(provider, await paseoConfig() as Parameters<typeof isAcp>[1]),
     hostSupports: hostPrompt,
     providerSupports: async provider => provider === "claude" || provider === "codex" && await (codexPrompt ??= codexVersion().then(v => atLeast(v, CODEX_PROMPT_MIN))),
@@ -2410,7 +2442,7 @@ export default function contribute(server: PluginServerContext) {
     // The shared directory learns from events instead of polling Paseo (see DaemonDirectory). Registered first so the
     // handlers below read the patched rows.
     server.on("agent.turn_started", async event => gateway.directory.turnStarted(event.agent, event.turnId)),
-    server.on("agent.turn_started", async event => turnEnd.turnStarted(event.agent.id, event.agent.provider)),
+    server.on("agent.turn_started", async event => { turnEnd.turnStarted(event.agent.id, event.agent.provider); if (event.agent.provider === "codex") void codexHomeFor().then(home => codexHooks.refresh(home)).catch(() => undefined); }),
     server.on("agent.turn_ended", async event => gateway.directory.turnEnded(event.agent, event.outcome)),
     server.on("agent.permission_requested", async event => gateway.directory.permissionRequested(event.agent.id, event.request as { id?: string })),
     server.on("agent.permission_resolved", async event => gateway.directory.permissionResolved(event.agent.id, event.requestId)),
