@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView as NativeScrollView } from "react-native";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { usePaseo } from "@getpaseo/plugin/client";
@@ -33,15 +33,18 @@ export const STEPS_HINT = "The agent's chat: live while it's awake, or its saved
 const HOME_REPLY_HINT = " Sending clears Needs you; Sign off & next moves on without a reply.";
 
 /**
- * The agent card (docs/client.md#the-workspace-view): one row per agent (client/now-lines.tsx), then the Chat section (the
- * peek's rows, client/turn-view.tsx: the developer's messages, the agent's replies, steps grouped) and the reply box
- * right under them, so reading and replying are one place. A row switches the steps and the box to its agent; Cmd/Ctrl
- * opens its chat. The Chat section reads live while shown and an unloaded agent's saved transcript otherwise, never waking
- * it (invariant 1). Its fold (the arrow on the Chat section line) folds the steps and the box; the rows stay.
+ * The agent card (docs/client.md#the-workspace-view): one row per agent (client/now-lines.tsx), then the Chat section's body
+ * (the peek's rows, client/turn-view.tsx: the developer's messages, the agent's replies, steps grouped) and the reply box
+ * right under it, so reading and replying are one place. The card has one header line: the selected agent's row carries
+ * the Chat controls at its right end (the ? hint, the caption, the fold and Open chat), so who and their state lead and
+ * what to do with their chat follows on the same line. With several agents every agent keeps its row (each one's state
+ * at a glance) and a row switches the body and the box to its agent, its controls moving with the selection; Cmd/Ctrl
+ * opens its chat. The body reads live while shown and an unloaded agent's saved transcript otherwise, never waking it
+ * (invariant 1). The fold folds the body and the box; the rows stay.
  *
- * The side panel (`place` "panel") sits beside the workspace's chat, so it never draws the reply box and its Recent
- * steps start folded; the developer's own fold choice wins everywhere (invariant 132). Home's pane and the main tab mark
- * the selected agent's timeline as on screen while its steps show, so its status-line peek stays shut.
+ * The side panel (`place` "panel") sits beside the workspace's chat, so it never draws the reply box and its Chat
+ * starts folded; the developer's own fold choice wins everywhere (invariant 132). Home's pane and the main tab mark
+ * the selected agent's timeline as on screen while its body shows, so its status-line peek stays shut.
  */
 export function AgentCard({ workspace: w, inbox, theme, compact, steps, now, place, openAgent, onSent, reply }: {
   workspace: Workspace; inbox?: InboxStore; theme: Theme; compact: boolean;
@@ -60,79 +63,128 @@ export function AgentCard({ workspace: w, inbox, theme, compact, steps, now, pla
   useEffect(() => { setSelected(w.mainAgentId); }, [w.mainAgentId]);
   const name = selected === w.mainAgentId ? "the main agent" : rows.find(r => r.agentId === selected)?.title?.trim() || w.taskAgents?.[selected]?.title?.trim() || "the agent";
   const pick = (agentId: string, chat: boolean) => { if (chat && openAgent) openAgent(agentId); else setSelected(agentId); };
-  const [hintOpen, setHintOpen] = useState(false);
-  // The reply box's `/` list open below the box draws past the card's edge, like the hint (client/float-over.ts).
-  const [listOut, setListOut] = useState(false);
-  const out = hintOpen || listOut;
-  // In columns the card sits in its own slot: the slot rises with it, over the cards after it.
-  const raise = useContext(RaiseSlot);
-  useEffect(() => { raise?.(out); }, [raise, out]);
   // Beside that same agent's chat (the side panel next to Paseo's agent view), Chat would repeat what's on screen, so
   // the card keeps its agent rows and leaves Chat out (a-chat-beside-isn-t-repeated). Another agent's Chat still shows.
   const beside = useChatBeside(place === "panel" ? selected : null);
+  const chat = useChat(selected, place, !beside);
+  // The reply box's `/` list open below the box draws past the card's edge, like the hint (client/float-over.ts).
+  const [listOut, setListOut] = useState(false);
+  const out = chat.hintOpen || listOut;
+  // In columns the card sits in its own slot: the slot rises with it, over the cards after it.
+  const raise = useContext(RaiseSlot);
+  useEffect(() => { raise?.(out); }, [raise, out]);
+  const controls = beside ? undefined : (offset: number) => <ChatControls chat={chat} agentId={selected} name={name} theme={theme} compact={compact} openAgent={openAgent} reply={reply} offset={offset} />;
+  // No agent has a row (nothing known about it yet): the plain Chat header keeps the controls.
+  const plain = beside ? null : <ChatHeader chat={chat} theme={theme} compact={compact}><ChatControls chat={chat} agentId={selected} name={name} theme={theme} compact={compact} openAgent={openAgent} reply={reply} named={false} /></ChatHeader>;
   return <View {...({ dataSet: { followAgentCard: "" } } as object)} style={[{ marginHorizontal: compact ? 16 : 12, marginTop: 12, borderRadius: 8, overflow: out ? "visible" : "hidden", zIndex: out ? 30 : undefined, backgroundColor: c.surface0 }, raised(c)]}>
     <LetListOut.Provider value={setListOut}>
-    <AgentLines workspace={w} inbox={inbox} theme={theme} compact={compact} now={now} openAgent={openAgent} peek={place === "panel"} bare selected={selected} onSelect={pick} />
-    {!beside && <View style={{ borderTopWidth: 1, borderTopColor: c.border }}>
-      <RecentSteps agentId={selected} name={name} theme={theme} compact={compact} steps={steps} place={place} reply={reply} prs={w.prs} onSent={onSent} onHint={setHintOpen} openAgent={openAgent} />
+    <View style={{ zIndex: chat.hintOpen ? 30 : undefined }}>
+      <AgentLines workspace={w} inbox={inbox} theme={theme} compact={compact} now={now} openAgent={openAgent} peek={place === "panel"} bare selected={selected} onSelect={pick}
+        controls={controls} raised={chat.hintOpen} fallback={plain} />
+    </View>
+    {!beside && chat.open && <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: 4 }}>
+      <ChatBody chat={chat} agentId={selected} name={name} theme={theme} compact={compact} steps={steps} reply={reply} prs={w.prs} onSent={onSent} />
     </View>}
     </LetListOut.Provider>
   </View>;
 }
 
-/**
- * The Chat section for one agent, with its fold, its ? hint and (when `reply`) the reply box under it: the agent card's
- * lower half, and on its own in Home's pane for a row with no workspace and for the Overseer. Never wakes the agent.
- */
-export function RecentSteps({ agentId, name, theme, compact, steps, place, reply, prs = [], onSent, onHint, empty, openAgent }: {
-  agentId: string | null; name: string; theme: Theme; compact: boolean; steps: number; place: ViewPlace; reply: boolean;
-  prs?: Workspace["prs"]; onSent?: () => void;
-  /** The ? hint opened or closed (the card lets it draw past its edge). */
-  onHint?: (open: boolean) => void;
-  /** What an empty turn says; the default points at the reply box or the chat. */
-  empty?: string;
-  /** Opens the agent's own chat tab (the header's button); the one way the surface already navigates. */
-  openAgent?: (agentId: string) => void;
-}) {
-  const c = theme.colors;
+/** One agent's Chat state: its fold, its read (never waking it), how far back it reads, and its ? hint. */
+function useChat(agentId: string | null, place: ViewPlace, shown = true, onHint?: (open: boolean) => void) {
   const fold = useFold(PANEL_FOLDS.steps, place !== "panel");
   const open = fold.open;
   useMarkTimelineOnScreen(place !== "panel" && open ? agentId : null);
   // How many turns back it reads (Show earlier messages), per agent for the app session, so a remount keeps it.
   const [turns, setTurns] = useState(() => readBack(agentId));
   useEffect(() => { setTurns(readBack(agentId)); }, [agentId]);
-  const turn = useTurn(agentId, open, turns);
+  const turn = useTurn(agentId, open && shown, turns);
   const earlier = () => { if (!agentId) return; const next = Math.min(MAX_TURNS, turns + 1); turnsBack.set(agentId, next); setTurns(next); };
-  const paseo = usePaseo();
   const [hintOpen, setHintOpen] = useState(false);
   const help = useHint(next => { setHintOpen(next); onHint?.(next); });
   // A failed refresh keeps the rows it has and says so in the caption; with nothing read yet, the error takes their place.
   const stale = !!turn.error && !!turn.turn;
   const caption = stale ? "couldn't refresh" : turn.running ? "live" : turnSource(turn);
-  const hint = STEPS_HINT + (place === "home" && reply ? HOME_REPLY_HINT : "");
-  return <View style={{ zIndex: hintOpen ? 30 : undefined }}>
-    <View style={{ zIndex: hintOpen ? 30 : undefined, flexDirection: "row", alignItems: "center" }}>
-      <FoldButton open={open} onToggle={fold.toggle} label={caption ? `Chat, ${caption}` : "Chat"} theme={theme} chevron="end"
-        style={(hovered, pressed) => ({ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: compact ? 14 : 12, paddingVertical: 8, minHeight: compact ? 44 : undefined, backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent" })}>
-        <Text numberOfLines={1} style={{ flexShrink: 0, color: c.foreground, fontSize: compact ? 13 : 12, fontWeight: "600" }}>Chat</Text>
-        <HintIcon hint={help} text={hint} theme={theme} compact={compact} />
-        <View style={{ flex: 1, minWidth: 0, flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 5 }}>
-          {turn.running && !stale && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: runningColor(c) }} />}
-          {!!caption && <Text numberOfLines={1} style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: 12 }}>{caption}</Text>}
-        </View>
+  return { fold, open, turn, turns, earlier, help, hintOpen, stale, caption, place };
+}
+type ChatState = ReturnType<typeof useChat>;
+
+const chatHint = (chat: ChatState, reply: boolean) => STEPS_HINT + (chat.place === "home" && reply ? HOME_REPLY_HINT : "");
+
+/**
+ * Chat's controls, at the right end of a header line (the agent card's selected row, or the plain Chat header): the
+ * ? hint, the fold (the caption "live", "saved chat" or "couldn't refresh" with its chevron; its name stays "Chat,
+ * <caption>") and Open chat. The hint bubble opens under the line they sit on.
+ */
+function ChatControls({ chat, agentId, name, theme, compact, openAgent, reply = false, offset = 0, named = true }: {
+  chat: ChatState; agentId: string | null; name: string; theme: Theme; compact: boolean; openAgent?: (agentId: string) => void; reply?: boolean;
+  /** Drawn this far down (the agent row's first line). */
+  offset?: number;
+  /** The fold names its section ("Chat · live"): on an agent's row, where nothing else says what it folds. */
+  named?: boolean;
+}) {
+  const c = theme.colors;
+  const hint = chatHint(chat, reply);
+  return <>
+    <View style={{ flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: compact ? 0 : 2, paddingLeft: 8, paddingRight: compact ? 4 : 6, marginTop: offset }}>
+      <HintIcon hint={chat.help} text={hint} theme={theme} compact={compact} label="About Chat" />
+      <FoldButton open={chat.open} onToggle={chat.fold.toggle} label={chat.caption ? `Chat, ${chat.caption}` : "Chat"} theme={theme} chevron="end"
+        style={(hovered, pressed) => ({ flexShrink: 1, minWidth: compact ? 44 : 28, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 5, paddingHorizontal: compact ? 10 : 6, minHeight: compact ? 44 : 28, borderRadius: 6, backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent" })}>
+        {named && <Text numberOfLines={1} style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: 12, fontWeight: "500" }}>Chat</Text>}
+        {named && !!chat.caption && <Text style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: 12 }}>·</Text>}
+        {chat.turn.running && !chat.stale && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: runningColor(c) }} />}
+        {!!chat.caption && <Text numberOfLines={1} style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: 12 }}>{chat.caption}</Text>}
       </FoldButton>
-      {openAgent && agentId && <View style={{ paddingRight: compact ? 4 : 6 }}>
-        <IconButton icon="Maximize2" label={`Open ${name}'s chat`} theme={theme} compact={compact} tooltip onPress={() => openAgent(agentId)} />
-      </View>}
-      <HintBubble hint={help} text={hint} theme={theme} />
+      {openAgent && agentId && <IconButton icon="Maximize2" label={`Open ${name}'s chat`} theme={theme} compact={compact} tooltip onPress={() => openAgent(agentId)} />}
     </View>
-    {open && <View style={{ paddingHorizontal: compact ? 14 : 12, paddingBottom: reply ? 0 : 12 }}>
-      <StepsBody key={agentId ?? ""} height={stepsHeight(steps, compact)} theme={theme} compact={compact} turn={turn.turn} error={turn.turn ? null : turn.error} waiting={!!agentId && !turn.turn && !turn.error}
+    <HintBubble hint={chat.help} text={hint} theme={theme} align="end" />
+  </>;
+}
+
+/** A header line titled "Chat", for where no agent row carries the controls (Home's pane without a workspace, the Overseer). */
+function ChatHeader({ chat, theme, compact, children }: { chat: ChatState; theme: Theme; compact: boolean; children: ReactNode }) {
+  const c = theme.colors;
+  return <View style={{ zIndex: chat.hintOpen ? 30 : undefined, flexDirection: "row", alignItems: "center", minHeight: compact ? 56 : 40 }}>
+    <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, paddingLeft: compact ? 14 : 12, color: c.foreground, fontSize: compact ? 13 : 12, fontWeight: "600" }}>Chat</Text>
+    {children}
+  </View>;
+}
+
+/** Chat's body and (when `reply`) the reply box under it. */
+function ChatBody({ chat, agentId, name, theme, compact, steps, reply, prs = [], onSent, empty }: {
+  chat: ChatState; agentId: string | null; name: string; theme: Theme; compact: boolean; steps: number; reply: boolean; prs?: Workspace["prs"]; onSent?: () => void; empty?: string;
+}) {
+  const paseo = usePaseo();
+  return <>
+    <View style={{ paddingHorizontal: compact ? 14 : 12, paddingBottom: reply ? 0 : 12 }}>
+      <StepsBody key={agentId ?? ""} height={stepsHeight(steps, compact)} theme={theme} compact={compact} turn={chat.turn.turn} error={chat.turn.turn ? null : chat.turn.error} waiting={!!agentId && !chat.turn.turn && !chat.turn.error}
         empty={empty ?? (reply ? "No messages yet. Write to the agent below, or open its chat." : "No messages yet. Open its chat to write to it.")}
-        prs={prs} turns={turns} onEarlier={earlier} />
-    </View>}
-    {open && reply && agentId && <ReplyBox theme={theme} compact={compact} agentName={name} hint={null} placeholder={`Reply to ${name}`} target={{ kind: "agent", agentId }} draft={agentId}
+        prs={prs} turns={chat.turns} onEarlier={chat.earlier} />
+    </View>
+    {reply && agentId && <ReplyBox theme={theme} compact={compact} agentName={name} hint={null} placeholder={`Reply to ${name}`} target={{ kind: "agent", agentId }} draft={agentId}
       onSend={async (text, images) => { await paseo.agents.ref(agentId).send(text, images?.length ? { images } : undefined); onSent?.(); }} />}
+  </>;
+}
+
+/**
+ * The Chat section on its own, for one agent, under a plain "Chat" header with the same controls: Home's pane for a
+ * row with no workspace and the Overseer. Never wakes the agent.
+ */
+export function RecentSteps({ agentId, name, theme, compact, steps, place, reply, prs = [], onSent, onHint, empty, openAgent }: {
+  agentId: string | null; name: string; theme: Theme; compact: boolean; steps: number; place: ViewPlace; reply: boolean;
+  prs?: Workspace["prs"]; onSent?: () => void;
+  /** The ? hint opened or closed (the owner lets it draw past its edge). */
+  onHint?: (open: boolean) => void;
+  /** What an empty turn says; the default points at the reply box or the chat. */
+  empty?: string;
+  /** Opens the agent's own chat tab (the header's button); the one way the surface already navigates. */
+  openAgent?: (agentId: string) => void;
+}) {
+  const chat = useChat(agentId, place, true, onHint);
+  return <View style={{ zIndex: chat.hintOpen ? 30 : undefined }}>
+    <ChatHeader chat={chat} theme={theme} compact={compact}>
+      <ChatControls chat={chat} agentId={agentId} name={name} theme={theme} compact={compact} openAgent={openAgent} reply={reply} named={false} />
+    </ChatHeader>
+    {chat.open && <ChatBody chat={chat} agentId={agentId} name={name} theme={theme} compact={compact} steps={steps} reply={reply} prs={prs} onSent={onSent} empty={empty} />}
   </View>;
 }
 
