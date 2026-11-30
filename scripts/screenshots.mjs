@@ -2391,6 +2391,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         }
         pinned = true;
       }
+      if (!width) { await page.waitForTimeout(400); return view; }
       // Paseo's own resize handle, dragged past either end: it clamps to its min or max.
       const handle = page.getByTestId("left-sidebar-resize-handle").first();
       const h = await handle.boundingBox();
@@ -2420,6 +2421,14 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         if (rows !== n) throw new Error(`${label}: the list shows ${rows} rows`);
       }
     };
+    // 2.6.0's notes image (`--shot '^notes-sidebar'`): the sidebar view at Paseo's default width, its status row, the
+    // filter, Pinned and the groups under it; CHANGELOG.md pins it to a commit, never main.
+    if (!before) await shoot("notes-sidebar", SIDEBAR, "dark", async page => {
+      const view = await badgesView(page, null);
+      await view.getByTestId("follow-up-status-badges").waitFor();
+      const b = await view.boundingBox();
+      return { x: Math.max(0, b.x - 1), y: Math.max(0, b.y - 1), width: b.width + 2, height: Math.min(720, b.height) };
+    }, { scale: 2 });
     for (const width of ["narrow", "wide"]) for (const scheme of ["dark", "light"]) {
       await shoot(`badges-${before ? "before" : "after"}-${width}-${scheme}`, SIDEBAR, scheme, async page => {
         const view = await badgesView(page, width);
@@ -2779,6 +2788,24 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
           await shoot(`whats-new-phone-pending${sfx}`, PHONE, scheme, pendingAt(true), { seen: WHATS_NEW_TO });
         }
         await fs.rm(join(home, "plugin-data/follow-up/updates-demo.json"), { force: true });
+      }
+      // Review evidence for the wider dialog (2026-11-30, "widen the release notes popup a bit"): What's new with the
+      // newest notes at 1440x900, 1280x800, 1000x800 and the phone, light and dark; the dialog never past the window.
+      if (argv.includes("--popup-review")) {
+        for (const vp of [DESKTOP, { width: 1280, height: 800 }, { width: 1000, height: 800 }, PHONE]) for (const scheme of ["light", "dark"]) {
+          await shoot(`popup-${vp.width}x${vp.height}-${scheme}`, vp, scheme, async page => {
+            await sheet(vp.width < 768)(page);
+            if (vp.width >= 768) {
+              await page.setViewportSize(vp);
+              const box = await page.getByRole("dialog").last().boundingBox();
+              if (!box || box.x < 0 || box.x + box.width > vp.width || box.width > 768 + 1) throw new Error(`the notes dialog is ${JSON.stringify(box)} in ${vp.width}x${vp.height}`);
+              log(`popup ${vp.width}x${vp.height}: dialog ${Math.round(box.width)} px wide`);
+            }
+            const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+            if (over > 0) throw new Error(`the page scrolls sideways by ${over}px`);
+            await page.waitForFunction(() => [...document.images].every(i => i.complete), null, { timeout: 30000 });
+          }, { seen: WHATS_NEW_FROM });
+        }
       }
       // Review evidence for the notes dialog (one reading column at every window size) and the image viewer, both entry points.
       if (argv.includes("--notes-review")) {
@@ -5712,6 +5739,15 @@ async function cardsShots({ shoot, call, seeded }) {
     await openHome(page); await page.setViewportSize(size); await (await homeRow(page, spec.title)).click();
     await card(page, "renders").waitFor({ timeout: 60_000 });
   };
+  // 2.6.0's notes image (`--shot '^notes-cards'`): the workspace view's tab at about 1000 wide, the benchmark card (bars
+  // and a table) cropped to the card; CHANGELOG.md pins it to a commit, never main.
+  await shoot("notes-cards", { width: 1320, height: 900 }, "dark", async page => {
+    await tab(page, 1320); await page.setViewportSize({ width: 1320, height: 900 });
+    await toCard(page, "perf"); await guard("notes-cards")(page);
+    // The card alone, with a little of the view around it (the column beside it holds the stress-test card).
+    const b = await card(page, "perf").boundingBox();
+    return { x: b.x - 12, y: Math.max(0, b.y - 12), width: b.width + 24, height: Math.min(900 - Math.max(0, b.y - 12), b.height + 24) };
+  }, { scale: 2 });
   const IDS = ["renders", "queue", "perf", "matrix", "migrate", "findings", "report", "limits", "notes"];
   for (const theme of ["light", "dark"]) {
     // The tab: window less Paseo's sidebar (320): about 1000, 1440 and 1900 wide (two, two and three columns).
