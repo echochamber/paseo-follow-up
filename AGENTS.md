@@ -2399,7 +2399,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    workspace's Follow-up tab showed only "Plugin failed: Cannot read property 'trim' of undefined" while web drew it;
    the trigger was gone by the time it was read (its data, its live replies and every sheet it could keep open rendered
    under the native stand-in and under Hermes, on main and beta.12). Guarded by `tests/phone-tab.test.ts` (a card whose
-   data its renderer can't draw becomes one line and the PR card still draws; the whole tab of a busy fictional
+   data its renderer can't draw becomes one line and the PR card still draws; a permission choice with no label; the whole tab of a busy fictional
    workspace, every fold open, and every sheet it keeps open, under the native stand-in).
 
 ## Bugs

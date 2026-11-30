@@ -844,7 +844,9 @@ export function PermissionBlock({ p, theme, compact, busy, primary, onRespond, n
   const c = theme.colors; const t = text(c, compact);
   const command = permissionText(p);
   // Provider-defined choices ("Always for this session") show as extra secondaries; Allow and Deny always exist.
-  const extra = (p.actions ?? []).filter(a => !/^(allow|deny|reject)$/i.test(a.label.trim()));
+  // Paseo's agent data reaches the client unvalidated (no RPC contract parses it): an action without a label is skipped,
+  // never trimmed (one-card-never-takes-the-view-down, invariant 189).
+  const extra = (p.actions ?? []).filter(a => typeof a?.label === "string" && !!a.label.trim() && !/^(allow|deny|reject)$/i.test(a.label.trim()));
   return <View accessibilityRole="alert" style={flat ? { gap: 8 } : { padding: 14, gap: 10, borderRadius: 10, borderWidth: 1, borderColor: withAlpha(c.statusWarning, 0.5), backgroundColor: withAlpha(c.statusWarning, isLight(c) ? 0.06 : 0.08) }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <Icon name="ShieldQuestion" size={15} color={c.statusWarning} />

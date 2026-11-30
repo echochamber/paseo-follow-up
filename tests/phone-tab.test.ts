@@ -88,3 +88,16 @@ test("the phone's Follow-up tab on a busy workspace renders under the phone's ru
   }
   native.tabState.override = null; forgetKept();
 });
+
+// Paseo's agent data (a pending permission's actions) reaches the client with no RPC contract parsing it, so a field its
+// type promises can be missing on some host. A choice without a label is skipped; Allow and Deny stay.
+test("a pending permission whose provider choice has no label draws on a phone, Allow and Deny included", async () => {
+  const { PermissionBlock } = await import("../client/home");
+  const p = { id: "p1", name: "Bash", title: "Run a command", detail: { command: "npm test" }, actions: [{ id: "a1", behavior: "allow" }, { id: "a2", label: "Always for this session", behavior: "allow" }] };
+  let r: ReturnType<typeof create> | undefined; let error: unknown = null;
+  try { await act(async () => { r = create(createElement(PermissionBlock, { p, theme, compact: true, busy: false, primary: true, onRespond: () => {} })); }); } catch (e) { error = e; }
+  assert.equal(error, null, `the permission failed on a phone: ${(error as Error)?.message}`);
+  const shown = texts(r!);
+  for (const word of ["Allow", "Deny", "Always for this session"]) assert.match(shown, new RegExp(word));
+  await act(async () => { r!.unmount(); });
+});

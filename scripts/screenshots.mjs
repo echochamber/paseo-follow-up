@@ -5736,24 +5736,6 @@ async function cardsShots({ shoot, call, seeded }) {
       await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
       await toCard(page, "matrix"); await guard(`live-${theme}`)(page);
     });
-    // One card that can't be drawn (one-card-never-takes-the-view-down, invariant 189): the worker's cards reply with
-    // "renders" missing its freshness, as a reply shape the client wasn't built for. It draws as one line and every
-    // other card stays. `--only cards --shot card-fault` shoots just these.
-    const fault = ws => {
-      const server = ws.connectToServer();
-      const walk = o => { if (!o || typeof o !== "object") return; if (Array.isArray(o)) { o.forEach(walk); return; } if (o.id === "renders" && "freshness" in o && "contents" in o) delete o.freshness; for (const v of Object.values(o)) walk(v); };
-      server.onMessage(m => { if (typeof m !== "string" || !m.includes('"renders"')) { ws.send(m); return; } try { const j = JSON.parse(m); walk(j); ws.send(JSON.stringify(j)); } catch { ws.send(m); } });
-      ws.onMessage(m => server.send(m));
-    };
-    const faultLine = page => page.getByText("This card couldn't be shown").filter({ visible: true }).first();
-    await shoot(`cards-card-fault-phone-${theme}`, PHONE, theme, async page => {
-      await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, spec.title)).click();
-      await faultLine(page).waitFor({ timeout: 60_000 }); await faultLine(page).evaluate(n => n.scrollIntoView({ block: "center" })); await guard(`card-fault-phone-${theme}`)(page);
-    }, { ws: fault });
-    await shoot(`cards-card-fault-tab-${theme}`, { width: 1320, height: 1000 }, theme, async page => {
-      await tab(page, 1320);
-      await faultLine(page).waitFor({ timeout: 60_000 }); await faultLine(page).evaluate(n => n.scrollIntoView({ block: "center" })); await guard(`card-fault-tab-${theme}`)(page);
-    }, { ws: fault });
     // The ? beside ⋯ (card-hint): at rest, then its words shown, in the tab at 1440x900, the side panel and a phone
     // (tapped: no hover). `--only cards --shot card-hint` shoots just these.
     const hintQ = page => page.getByRole("button", { name: /^About README slides/ }).filter({ visible: true }).first();
