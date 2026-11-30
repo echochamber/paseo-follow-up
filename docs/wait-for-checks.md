@@ -65,7 +65,9 @@ and the developer decides when those go out.
   (`checksSeen` 0; a skipped or neutral review bot doesn't count) never passes on the 60 s settle: the watch waits for
   checks on that head, or 10 min of quiet (`WATCH_NO_CHECKS_MS`), then says "no checks ran on <head>". Actions can
   create a run 88 s or more after a push (#375's shape). `observedAt` is when the query was sent,
-  not answered, so a read in flight across the agent's push predates the watch. Guarded by `tests/checks-head.test.ts`.
+  not answered, so a read in flight across the agent's push predates the watch. A verdict held for a running turn is
+  checked again when it goes: if the PR's head moved meanwhile it is dropped and the wait goes on to the new head (the
+  agent's own new wait, or the old one re-armed until its limit). Guarded by `tests/checks-head.test.ts`.
 - **The tool call owns its own verdict.** While the call answers, its watches are `answering` and passes skip them, so a
   verdict in the reply isn't also messaged. A worker that stops mid-call clears the flag on load.
 

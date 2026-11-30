@@ -4,6 +4,12 @@ import { Github, fingerprint, parsePr } from "../server/github";
 import type { GithubApi } from "../server/github-api";
 import { WATCH_NO_CHECKS_MS, WATCH_SETTLE_MS, watchVerdict, type CheckWatch, type WatchedPr } from "../shared/check-watch";
 import { pr } from "./fixtures";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CheckWatches, type WatchAgent } from "../server/check-watches";
+import { rm, trackPersistence } from "./support/store-temp-dir";
+import { testQueue } from "./support/queue";
 
 // Invariant checks-belong-to-the-current-head (152): a pass, a failure or a conflict is reported only for results read
 // for the PR's current head. 2026-11-28 01:15Z, example/app#375 shape: the head moved h1 -> h2, GitHub's
@@ -153,3 +159,46 @@ test("checks-belong-to-the-current-head: a repository with no CI hears 'no check
   const { checksSeen: _, ...old } = empty.snapshot!;
   assert.equal(watchVerdict(w, watched(old), T0 + WATCH_SETTLE_MS, T0).fire?.kind, "passed");
 });
+
+// 2026-11-29 shape (three PRs): the wait fired on the old head while the waiting agent's turn ran, so
+// the queue held the message ("waits for the agent's turn to end"). The agent pushed a new head and waited again
+// meanwhile; minutes later the held message arrived: "all checks passed on" / "a merge conflict ... on" the old head.
+for (const [kind, old, waitsAgain] of [["passed", {}, true], ["conflict", { conflict: true }, true], ["passed", {}, false]] as const) {
+  test(`checks-belong-to-the-current-head: a ${kind} held for a busy agent is never sent once the head moved; the wait goes on to the new head (${waitsAgain ? "the agent waits again" : "no new wait"})`, async t => {
+    const directory = await mkdtemp(join(tmpdir(), "checks-head-")); t.after(() => rm(directory, { recursive: true, force: true }));
+    const clock = { now: T0 };
+    const snap = (s: Partial<NonNullable<WatchedPr["snapshot"]>>) => ({ url: "https://github.com/example/app/pull/375", state: "OPEN" as const, head: "h1aaaaaaaa", conflict: false, complete: true,
+      observedAt: iso(clock.now), failedChecks: [], otherFailedChecks: [], checksPending: false, checksRunning: false, checksHead: s.head ?? "h1aaaaaaaa", checksSeen: 2, ...s });
+    const state = { workspaces: [{ id: "ws1", mainAgentId: "a1", contributorAgentIds: [], enable_tracking: true, archived: false, enable_auto_sends: false, batches: [], prs: [watched(null)] }] };
+    const setPr = (s: Partial<NonNullable<WatchedPr["snapshot"]>>) => { state.workspaces[0].prs = [watched(snap(s))]; };
+    let agent: WatchAgent = { status: "running", archived: false, workspaceId: "ws1" };
+    const store = trackPersistence(directory, new CheckWatches(directory, { snapshot: async () => state as never, agent: async () => agent, quietSince: () => T0 - 600_000, now: () => clock.now }));
+    const q = await testQueue(directory, { start: T0 }); store.attachQueue(q.queue); q.queue.start();
+    t.after(async () => { q.queue.stop(); await q.queue.writer.flush().catch(() => undefined); await store.flush(); });
+
+    // The wait on h1, whose checks then finish (or whose base moves on): the verdict fires while the agent works.
+    const first = await store.add({ agentId: "a1", workspaceId: "ws1", prKey: "example/app#375", url: "", ms: 3 * 3600_000 });
+    await store.answered(first.id, false);
+    clock.now += 30_000; setPr({ ...old, observedAt: iso(clock.now) });
+    await store.evaluate(); await q.queue.idle();
+    assert.equal(q.delivered.length, 0, "held: the agent's turn is still running");
+
+    // The agent pushes h2 and waits again; Follow-up reads h2 with its checks running.
+    clock.now += 60_000;
+    if (waitsAgain) { const again = await store.add({ agentId: "a1", workspaceId: "ws1", prKey: "example/app#375", url: "", ms: 3 * 3600_000 }); await store.answered(again.id, false); }
+    clock.now += 5_000; setPr({ head: "h2bbbbbbbb", checksHead: "h2bbbbbbbb", checksRunning: true, checksPending: true, observedAt: iso(clock.now) });
+    await store.evaluate();
+
+    // The turn ends: the held message goes out now, and must not name h1.
+    agent = { status: "idle", archived: false, workspaceId: "ws1" };
+    for (let i = 0; i < 6 && q.timers.pending.length; i++) { await q.timers.fire(); await q.queue.idle(); }
+    assert.deepEqual(q.delivered.map(d => d.text).filter(text => text.includes("h1aaaaa")), [], "nothing about the superseded head");
+    assert.equal((await store.list("a1")).length, 1, "one wait on the PR, now for h2");
+
+    // h2's checks finish: the one message is about h2.
+    clock.now += 300_000; setPr({ head: "h2bbbbbbbb", checksHead: "h2bbbbbbbb", observedAt: iso(clock.now) });
+    await store.evaluate(); await q.queue.idle();
+    for (let i = 0; i < 6 && q.timers.pending.length; i++) { await q.timers.fire(); await q.queue.idle(); }
+    assert.deepEqual(q.delivered.map(d => d.text), ["Follow-up checks example/app#375: all checks passed on h2bbbbb."]);
+  });
+}
