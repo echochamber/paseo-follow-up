@@ -97,6 +97,22 @@ test("strict lines: bad lines are skipped, an unknown version or type turns the 
   assert.match(l.unknown!, /version 2/);
 });
 
+test("1.19's progress reports: ticket.update's progress, eta and detail hold as Progress checks them, and show nowhere", () => {
+  const at = "2026-11-28T10:00:00.000Z";
+  const update = (fields: Record<string, unknown>) => parseProgressLine(JSON.stringify({ v: 1, ts: at, ws: "wks_aaaaaaaaaaaaaaaa", by: "agent-main", type: "ticket.update", id: "T01", ...fields }));
+  assert.ok(update({ progress: 73, eta: "2026-11-28T10:25:00.000Z", detail: "Step 26000/36400" }).event);
+  assert.ok(update({ progress: "", eta: "", detail: "" }).event, "\"\" clears each");
+  assert.ok(update({ progress: 101 }).skip, "past 100 is a line Progress skips too");
+  assert.ok(update({ eta: "in 25 minutes" }).skip);
+  assert.ok(update({ status: "done", progress: "73" }).skip, "a bad field skips the whole line, its status too");
+  const l = log(line("run.start", { title: "Run" }), line("ticket.add", { id: "T01", title: "Ticket 01: Train", estimateMin: 60, status: "working" }),
+    line("ticket.update", { id: "T01", progress: 40, detail: "Step 10/25" }));
+  assert.equal(l.unknown, null);
+  const run = reduceProgressRun(l.view(null))!;
+  assert.equal(run.now, "Ticket 01: Train");
+  assert.equal(run.done, 0, "a reported share is not a done ticket");
+});
+
 test("lines are fed incrementally; an unfinished last line waits", () => {
   const whole = [line("run.start", { title: "Run" }), line("ticket.add", { id: "T01", title: "Ticket 01: A", estimateMin: 5, status: "working" })].join("\n") + "\n";
   const cut = whole.length - 10;

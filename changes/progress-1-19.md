@@ -1,0 +1,1 @@
+- Progress 1.19 runs show correctly: when Progress rewrites its run file to keep only a job's latest report, Follow-up reads the new file again instead of losing the update.

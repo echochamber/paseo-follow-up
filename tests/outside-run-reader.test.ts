@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appendFile, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readFileSync, readdirSync } from "node:fs";
@@ -128,4 +128,24 @@ test("no Progress, no cost: a host without Progress's state folder names no run 
   assert.equal(await runs.read({ id: WS }, [repo]), null);
   assert.deepEqual([runs.file(WS), changed, (await runs.status()).seen], [null, 0, false], "no runFile for scopes.json, so the hook takes no tree print");
   await assert.rejects(stat(progressState(home)), "and nothing created");
+});
+
+test("a-rewritten-run-file-reads-whole: Progress 1.19 replacing its run file (a compacted report) reads from the start", async t => {
+  // Progress 1.19's compactRepeated: a newer ticker or progress report replaces the earlier line, and the file is
+  // renamed into place whole, often longer than before. Read as an append from the old offset, that is half a line.
+  const s = await setup(t);
+  const runs = new OutsideRuns(s.home);
+  const head = await readFile(s.file, "utf8");
+  await appendFile(s.file, line("ticker.set", { text: "Wiring the field" }));
+  assert.equal((await runs.read({ id: WS }, [join(s.repo, "src")]))?.now, "Wiring the field");
+  const temp = join(s.folder, "progress.jsonl.tmp");
+  await writeFile(temp, head + line("ticker.set", { text: "Wiring the coupon field into the checkout total" }));
+  await rename(temp, s.file);
+  assert.equal((await runs.read({ id: WS }, [join(s.repo, "src")]))?.now, "Wiring the coupon field into the checkout total", "a renamed file is a new file");
+  // The same kind of rewrite in place (same file, longer, earlier bytes changed) is caught by the bytes before the offset.
+  await writeFile(s.file, head + line("ticker.set", { text: "Totals: coupon applied before tax, rounding checked" }));
+  assert.equal((await runs.read({ id: WS }, [join(s.repo, "src")]))?.now, "Totals: coupon applied before tax, rounding checked", "a file rewritten in place reads again");
+  // A plain append still reads only what was added.
+  await appendFile(s.file, line("ticker.clear"));
+  assert.equal((await runs.read({ id: WS }, [join(s.repo, "src")]))?.now, "Ticket 01: Coupon field");
 });

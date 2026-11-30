@@ -1,7 +1,7 @@
 # Outside runs
 
 Another plugin's run in a workspace, read by Follow-up and shown where the developer already looks: the agent line,
-Needs you, the brief card and agents' reads. Progress (1.17) is the first and, today, only reader. Follow-up only
+Needs you, the brief card and agents' reads. Progress (1.17 on, proven against 1.19.2) is the first and, today, only reader. Follow-up only
 reads: it never writes the other plugin's files, runs its scripts or calls its tools
 (`an-outside-run-is-read-only`).
 
@@ -26,20 +26,22 @@ Nothing else from the file is kept.
 ## Reading Progress
 
 `server/outside-runs/progress.ts` (`ProgressReader`) and the pure core in `shared/progress-run.mjs` (ported from
-Progress 1.17.1, MIT; see THIRD_PARTY_NOTICES.md):
+Progress 1.17.1 and checked against 1.19.2, MIT; see THIRD_PARTY_NOTICES.md):
 
 - **Where.** A workspace's folder is the nearest directory with a `.git` entry above any of its root agents' working
   directories (`findRoot`, from the agent list the tick already holds). Its run file is
   `~/.local/state/paseo-progress/<basename(realpath(root))>-<sha1(realpath(root))[0:8]>/progress.jsonl`.
 - **Strict parse.** Every line is `{v:1, ts, by?, ws?, type, …}`. A malformed line is skipped. A line version other than
-  1, or an event type 1.17 doesn't have, is an unknown format (below).
+  1, or an event type 1.19 doesn't have, is an unknown format (below). 1.19's progress reports (`ticket.update`'s
+  `progress`, `eta`, `detail`) are checked as Progress checks them and shown nowhere.
 - **Per workspace.** Progress 1.17's rule: a workspace sees its own lines (`ws`) plus the folder's lines from before it
   forked. A workspace that never wrote a line sees the folder's run unless that run was left behind (carried on by a fork,
   or finished after any fork). Only the latest run counts. A differential run against Progress's own `workspaceView`
   agreed on 20,000 random files.
 - **When.** On the tick that already observes the workspace (`Engine.applyOutside`): one `stat` per workspace, a read
-  from the last offset only when the file moved (a shrink or an mtime change at the same size reads it again from the
-  start), and a write to the state only when the reduced run changed (compared by identity, then by value once). The
+  from the last offset only when the file moved and only grew (`a-rewritten-run-file-reads-whole`: another inode or
+  device, a shrink, an mtime change at the same size, or changed bytes just before the offset read it again from the
+  start; Progress 1.19 replaces the file whole when a newer ticker or progress report replaces the earlier line), and a write to the state only when the reduced run changed (compared by identity, then by value once). The
   reader keeps only each workspace's latest-run lines. Dormant workspaces aren't read. A turn end re-reads its agent's
   workspace at once.
 - **answers.json.** `~/.local/state/paseo-progress/answers.json` is a strict array of
