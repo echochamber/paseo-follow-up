@@ -83,7 +83,7 @@ const deep = new Proxy(function Stub() {}, { get: (_t, k) => typeof k === "symbo
   apply: (_t, _self, args) => args[0] && typeof args[0] === "object" && !Array.isArray(args[0]) && args.length <= 2 ? pass(args[0]) : deep });
 const View = R.forwardRef((p, _ref) => pass(p));
 const FlatList = p => R.createElement(R.Fragment, null, ...(p.data ?? []).map((item, index) => R.createElement(R.Fragment, { key: p.keyExtractor ? p.keyExtractor(item, index) : index }, p.renderItem({ item, index }))));
-const special = { View, FlatList, Platform: { OS: "web", select: o => o.web ?? o.default }, StyleSheet: { create: s => s, hairlineWidth: 1, flatten: s => s }, AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false, addEventListener: () => ({ remove() {} }) },
+const special = { View, FlatList, useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }), Platform: { OS: "web", select: o => o.web ?? o.default }, StyleSheet: { create: s => s, hairlineWidth: 1, flatten: s => s }, AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false, addEventListener: () => ({ remove() {} }) },
   useRpc: c => async () => { host().calls.push(c.name); const a = host().answers[c.name]; return typeof a === "function" ? a() : a ?? {}; }, useToast: () => ({ show() {}, error() {} }), useTabState: (_k, _schema, init) => R.useState(init), useAgent: () => null, useSubscription: () => undefined };
 for (const name of ${JSON.stringify([...names])}) exports[name] = special[name] ?? deep;`);
   const out = join(dir, "panel.mjs");

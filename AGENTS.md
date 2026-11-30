@@ -107,7 +107,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Resource governor, never waking agents, worker memory, usage meters | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts` | [resources](docs/resources.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list | `client/panel.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
-| UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
+| UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
@@ -702,6 +702,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Something else opened its field, because the dock hid its Sign off row only while its own reply box had focus.
    Guarded by `tests/dock-in-view.test.ts` and `scripts/screenshots.mjs --only dock-in-view` (390 wide, the keyboard
    down and up).
+   **A dialog's actions stay in view** in a short window too: every dialog or sheet whose content ends in a row of
+   actions draws through `DialogFrame` (`client/dialog-frame.tsx`). On desktop its body scrolls inside the height the
+   window leaves (`dialogBodyMax`, `shared/dialog-fit.ts`: Paseo's desktop card, 85 % of the window less its overlay's
+   padding, less its title bar and the measured footer) and the actions sit under it, outside the scroll, with a hairline
+   above them while the body has more below; on a phone they end the sheet or dock through DockedPane
+   (`pinOnPhone`). Dispatch, setup and release notes size their own frames to the window. 2026-11-29 (the kept-state
+   critique): at 844×390, which a landscape phone reaches as the desktop tier, the PR sheet's "Open on GitHub" sat below
+   the window's edge and scrolled with the body. Guarded by `tests/dialog-fit.test.ts` and `scripts/screenshots.mjs
+   --only dialog-fit` (844×390 and 1280×600: each dialog's actions inside the window).
 44. **A queued message never stops short** (`a-queued-message-never-stops-short`). Every way out of a send ends in
    exactly one of: delivered (confirmed, or found in the agent's chat), a scheduled next try, or Failed because its
    target can't take messages (its conversation is gone: `gone` and `GONE_REASON`, shown with Retry). An arrival check

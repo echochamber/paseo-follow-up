@@ -14,6 +14,7 @@ import { Spinner } from "./motion";
 import { hasToastHost, pushToast, runAction } from "./toast-store";
 import { createHostSlot } from "./host-slot";
 import { Field } from "./field";
+import { DialogFrame } from "./dialog-frame";
 
 /**
  * Rename title with AI (docs/ai-roles.md#rename-title-with-ai): one dialog for every entry point (row menus, the panel's More
@@ -103,8 +104,24 @@ export function RenameDialog({ request, theme, compact, onClose }: { request: Re
   const showCounter = counter > NAME_MAX_CHARS - 15;
   const waiting = phase === "suggesting" && !name;
   return <Modal title="Rename title with AI" icon={<Icon name="Sparkles" size={18} color={c.foregroundMuted} />} open onOpenChange={next => { if (!next) onClose(); }}>
-    <Modal.Content contentContainerStyle={{ padding: compact ? 16 : 20 }}>
-      <SubmitScope enabled={canRename} onSubmit={apply} style={{ gap: compact ? 16 : 14, maxWidth: 520 }}>
+    {/* Rename and Undo stay under the body in a short window (invariant 43, DialogFrame). */}
+    <DialogFrame compact={compact} edge={c.border} scope={inner => <SubmitScope enabled={canRename} onSubmit={apply}>{inner}</SubmitScope>}
+      contentContainerStyle={{ padding: compact ? 16 : 20, gap: compact ? 16 : 14, maxWidth: 520 }}
+      footer={<View style={{ gap: compact ? 16 : 14, maxWidth: 520, paddingHorizontal: compact ? 16 : 20, paddingBottom: compact ? 16 : 20 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+          {/* After a failed suggestion with nothing typed, Try again is the likely next step, so it leads. */}
+          {phase === "error" && !canRename
+            ? <Button theme={theme} compact={compact} kind="primary" icon="RefreshCw" title="Try again" onPress={() => void suggest()} />
+            : <>
+              <Button shortcut={canRename} theme={theme} compact={compact} kind="primary" icon="Check" title="Rename" disabled={!canRename} onPress={apply} />
+              <Button theme={theme} compact={compact} kind="ghost" icon="RefreshCw" title={phase === "error" ? "Try again" : "Suggest another"} disabled={phase === "suggesting"} onPress={() => void suggest()} />
+            </>}
+        </View>
+        {info?.last && <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: compact ? 12 : 10, flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <Text style={[t.small, { flex: 1, minWidth: 160 }]} numberOfLines={2}>Renamed from {info.last.from} {ago(info.last.at)}</Text>
+          <Button theme={theme} compact={compact} kind="ghost" icon="Undo2" title="Undo last rename" onPress={() => { onClose(); undo(request.workspaceId); }} />
+        </View>}
+      </View>}>
         <View style={{ gap: 2 }}>
           <Text style={t.small}>Now</Text>
           <Text numberOfLines={2} style={t.body}>{now || "…"}</Text>
@@ -139,20 +156,6 @@ export function RenameDialog({ request, theme, compact, onClose }: { request: Re
           {(!edited || !name.trim()) && !invalidHint && phase !== "error" && <Text style={t.small}>{NAME_RULE}</Text>}
           {phase === "ready" && !edited && !!info?.notice && <Text accessibilityLiveRegion="polite" style={[t.small, { color: c.statusWarning }]}>{info.notice}</Text>}
         </View>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-          {/* After a failed suggestion with nothing typed, Try again is the likely next step, so it leads. */}
-          {phase === "error" && !canRename
-            ? <Button theme={theme} compact={compact} kind="primary" icon="RefreshCw" title="Try again" onPress={() => void suggest()} />
-            : <>
-              <Button shortcut={canRename} theme={theme} compact={compact} kind="primary" icon="Check" title="Rename" disabled={!canRename} onPress={apply} />
-              <Button theme={theme} compact={compact} kind="ghost" icon="RefreshCw" title={phase === "error" ? "Try again" : "Suggest another"} disabled={phase === "suggesting"} onPress={() => void suggest()} />
-            </>}
-        </View>
-        {info?.last && <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: compact ? 12 : 10, flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <Text style={[t.small, { flex: 1, minWidth: 160 }]} numberOfLines={2}>Renamed from {info.last.from} {ago(info.last.at)}</Text>
-          <Button theme={theme} compact={compact} kind="ghost" icon="Undo2" title="Undo last rename" onPress={() => { onClose(); undo(request.workspaceId); }} />
-        </View>}
-      </SubmitScope>
-    </Modal.Content>
+    </DialogFrame>
   </Modal>;
 }

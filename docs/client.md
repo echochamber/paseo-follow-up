@@ -28,6 +28,13 @@ Nothing polls while the app is hidden.
   light and dark.
 - `npm run preview` starts an isolated daemon with the packed plugin ([testing.md](testing.md)).
 - User copy says "Summary" for the `about` feature.
+- A dialog or sheet whose content ends in a row of actions draws through `DialogFrame` (`client/dialog-frame.tsx`),
+  never a bare `Modal.Content`, whose scroll carries the actions away with the body. On desktop the body scrolls
+  inside `dialogBodyMax` (`shared/dialog-fit.ts`: Paseo's desktop card, 85 % of the window less its overlay's padding,
+  less its title bar and the measured footer) and the actions stay under it, with an `edge` hairline while the body has
+  more below; on a phone they end the sheet, or dock through DockedPane with `pinOnPhone` (Report an
+  issue). `footer` brings its own padding, and `scope` wraps body and footer in one SubmitScope. Invariant 43;
+  `tests/dialog-fit.test.ts` fails on a Modal.Content that ends in Buttons.
 - **Text a person may copy is selectable** (`client/text.tsx`). react-native-web sets user-select on a Text only when
   `selectable` is passed, and Paseo's containers set none, so text inherited none. Follow-up's `Text` is selectable on
   web unless it labels a control-role `Pressable`; `tests/selectable-text.test.ts` keeps every surface on it. Content

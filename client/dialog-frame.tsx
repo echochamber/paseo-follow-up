@@ -1,0 +1,41 @@
+import { useState, type ReactNode } from "react";
+import { useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
+import { Modal, ScrollView } from "@getpaseo/plugin/client/ui";
+import { DockedPane } from "./docked-pane";
+import { dialogBodyMax } from "../shared/dialog-fit";
+
+/**
+ * The body of every Follow-up dialog and sheet that ends in a row of actions (`a-focused-field-and-its-send-stay-in-view`,
+ * invariant 43). The actions never scroll away. On desktop the body scrolls inside the height the window leaves
+ * (`dialogBodyMax`) and the footer sits under it, outside the scroll, so a short window (a landscape phone at 844×390
+ * is the desktop tier; a 1280×600 laptop) keeps its actions on screen. While the body has more below, a hairline in
+ * `edge` marks where it is cut, so a line clipped by the scroll never reads as text under the actions (a footer that
+ * draws its own top rule passes none). On a phone the footer is docked under the body through DockedPane where
+ * `pinOnPhone` asks for it, else it ends the sheet's own scroll as before (a phone's sheet is tall). `footer` brings its
+ * own padding; `scope` wraps body and footer together (a SubmitScope, so ⌘↩ still submits). Dialogs without an action
+ * row use Modal.Content directly: the host already bounds and scrolls a body.
+ */
+export function DialogFrame({ compact, footer, pinOnPhone = false, edge, scope = n => n, contentContainerStyle, children }: {
+  compact: boolean; footer: ReactNode; pinOnPhone?: boolean; edge?: string; scope?: (inner: ReactNode) => ReactNode;
+  contentContainerStyle?: StyleProp<ViewStyle>; children: ReactNode;
+}) {
+  const win = useWindowDimensions();
+  const [footerHeight, setFooterHeight] = useState(0);
+  const [box, setBox] = useState({ height: 0, content: 0 });
+  if (compact && pinOnPhone) return <Modal.Content scrollable={false} contentContainerStyle={{ padding: 0, gap: 0 }} style={{ flex: 1 }}>
+    {scope(<DockedPane compact dock={() => footer} style={{ flex: 1 }} contentContainerStyle={contentContainerStyle}>{children}</DockedPane>)}
+  </Modal.Content>;
+  if (compact) return <Modal.Content contentContainerStyle={{ padding: 0, gap: 0 }}>{scope(<><View style={contentContainerStyle}>{children}</View>{footer}</>)}</Modal.Content>;
+  const max = dialogBodyMax(win.height, footerHeight);
+  const cut = box.content > box.height + 1;
+  // The host's own (scrollable) body, never `scrollable={false}`: that one is a bounded body, and Paseo gives its card a
+  // fixed height, so a short dialog stood at 85 % of the window with empty space under its actions (the dialog-fit
+  // renders, 2026-11-29). Body and footer fit inside the card by `dialogBodyMax`, so the host's scroll never moves.
+  return <Modal.Content contentContainerStyle={{ padding: 0, gap: 0 }}>{scope(<>
+    <ScrollView testID="dialog-body" style={{ maxHeight: max, flexGrow: 0 }} contentContainerStyle={contentContainerStyle}
+      onLayout={e => { const height = e.nativeEvent.layout.height; setBox(b => b.height === height ? b : { ...b, height }); }}
+      onContentSizeChange={(_, content) => setBox(b => b.content === content ? b : { ...b, content })}>{children}</ScrollView>
+    <View testID="dialog-footer" style={edge ? { borderTopWidth: 1, borderTopColor: cut ? edge : "transparent", paddingTop: 12 } : null}
+      onLayout={e => { const h = Math.ceil(e.nativeEvent.layout.height); setFooterHeight(old => old === h ? old : h); }}>{footer}</View>
+  </>)}</Modal.Content>;
+}
