@@ -56,7 +56,8 @@ export function MediaViewer({ viewed, workspaceId, theme, onClose }: { viewed: V
   const layer = <View role="dialog" aria-modal aria-label={label} accessibilityViewIsModal style={FILL}>
     {/* The dimmed app behind: a click or tap outside the image and the controls closes it, as the X and Esc do. */}
     <Pressable accessible={false} focusable={false} importantForAccessibility="no" onPress={onClose} style={{ ...FILL, backgroundColor: "rgba(0,0,0,0.88)" }} />
-    <View pointerEvents="box-none" style={{ height: top, flexDirection: "row", alignItems: "center", paddingHorizontal: phone ? 8 : 16, gap: 8 }}>
+    {/* The title row reads on its own band: the dimmed app's own text never shows through beside it. */}
+    <View pointerEvents="box-none" style={{ height: top, flexDirection: "row", alignItems: "center", paddingHorizontal: phone ? 8 : 16, gap: 8, backgroundColor: "rgba(0,0,0,0.72)" }}>
       <View style={{ flex: 1, minWidth: 0, paddingLeft: phone ? 8 : 0 }}>
         <Text numberOfLines={1} style={{ color: "#ffffff", fontSize: phone ? 15 : 14, lineHeight: 20, fontWeight: "600" }}>{label}</Text>
         <Text numberOfLines={1} style={{ color: "rgba(255,255,255,0.7)", fontSize: 12, lineHeight: 16 }}>{[count > 1 ? `${index + 1} of ${count}` : null, item.caption ?? null].filter(Boolean).join(" · ")}</Text>
