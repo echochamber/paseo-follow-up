@@ -2,6 +2,198 @@
 
 What changed in each version of Follow-up, newest first. Follow-up shows "What's new" after an update that brings new release notes: the curated part of each stable release since you last looked (betas install quietly; Settings → General can turn it off), and every version's notes from Home's version line.
 
+## 2.6.0 (2026-11-30)
+
+Agents can show you their work right in Follow-up, Follow-up can be your sidebar, and lots of small stuff got fixed.
+
+- **Follow-up can be your sidebar.** Pick it in Paseo's sidebar settings. It looks like Paseo's own list, with your pins on top and status counts you tap to filter.
+
+![Follow-up as Paseo's sidebar: status counts under the filter, the Overseer and two pinned workspaces on top, then Needs you and Sending](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/d9105867c1ce3f69be5ebe141cffd4310b406791/docs/screenshots/follow-up-notes-260-sidebar.png#321x720)
+
+- **One workspace view everywhere.** Home's pane, the side panel and its own tab show the same view, laid out for the width. Sections fold, and each agent's chat sits right there with a reply box.
+- **Agents can show you things.** Screenshots, before and after shots, benchmarks, tables or a report show up as cards in the workspace view, next to the question they're about.
+
+![An agent's card in the workspace view: before and after latency as bars for p50, p95 and p99, a table of endpoints with the change, and a link to a flame graph](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/d9105867c1ce3f69be5ebe141cffd4310b406791/docs/screenshots/follow-up-notes-260-cards.png#550x441)
+
+- **Ask an agent something** from the panel or Home, or with /ask in its chat. The answer stays in Your questions.
+- **See what an agent is up to.** Each agent's line says what it's working on, and resting the pointer on it shows its latest steps. Type / in a reply box for its commands.
+- **Works with any agent Paseo runs**, not only Claude Code and Codex. Repairs also reach agents Paseo put to sleep, things open faster, and plenty of smaller fixes.
+
+<details><summary>Full changelog since 2.5.1</summary>
+
+### Home and Needs you
+
+- What an agent shows sits in the workspace view under its own title: a question's evidence right under Needs you, the rest after your questions. Each one folds, can be opened large, kept or removed with Undo.
+- Rest the pointer on an agent's line in the panel or on Home to see what it is doing right now: its current steps, its latest reply and any permission waiting on you. On a phone, tap the line.
+- Double-click a workspace in Home to open its chat, including from search results.
+- Answering is instant: send, copy or put an answer in chat and the question leaves Needs you, with every count. If the send fails, it comes back with your pick, words and images, the reason, and Retry.
+- Progress runs show in Follow-up: the agent line reads the Progress ticket and count, and Progress questions and stuck tickets appear in Needs you, answerable from there.
+- Progress questions answer from Home, the panel, Catch up and the phone with Progress's own reply, and Copy gives that same reply.
+- Follow-up's pill leaves Progress questions to Progress's own pill while Progress is on, and Activity shows when a Progress run started and finished.
+- A one-time line on Home says Progress runs now show here, and Settings → Agents says which plugin's question setting applies to which questions.
+- Every section of the workspace panel now collapses, like Agent's tasks, Needs you included.
+- The sidebar view and Home each remember their own sort, so the sidebar can show Recent while Home shows Priority. Your current sort stays on both until you change one.
+- The sidebar view looks and works like Paseo's sidebar: your Paseo pins are a Pinned section on top, with the Overseer first, and each row adds Follow-up's line under the title.
+- Home and the sidebar view share one Display menu: group by status, project or nothing, sort, show the branch name as the title, pick what each row shows, and filter by project or label.
+- The sidebar view shows a small row of status counts under the filter bar, like "12 Needs you" and "4 Working". Tap one to show only that status, tap it again to show everything.
+- Home's status counts now match the list when a Project or Labels filter is on.
+- Every running workspace says what each agent is working on and what it's doing now, on Home and at the top of the panel: "Capping the retry gap 2 of 4 · working 6m".
+- A first install opens a welcome popup with what Follow-up does and a Set up button, and setup now runs inside it. Close it any time: Home shows Finish setup, which opens it again where you left off.
+- One workspace view in Home's pane, the right side panel and a new main-area tab, laid out from its width (one to three columns). Each agent's Chat section and the reply box sit together, read without waking the agent.
+- Opening a workspace from Follow-up's sidebar list opens its view or its main agent's chat (Settings → Inbox & display → Opening a workspace); Cmd/Ctrl-click opens the other.
+- Permissions appear in Needs you with Allow and Deny; amber now marks only what needs you, and section help sits behind a ? icon.
+- Your questions: ask an agent from the panel or Home, or type /ask in its chat, and the answer stays with Done, Reply and Make a task for 30 days.
+- An answer you haven't read shows in Needs you and Catch up. When the agent answers in its chat instead, Follow-up keeps its reply as the answer.
+- An agent you unarchive and talk to again shows up in Follow-up again: its workspace is followed again, a Done workspace goes back to working when you give it new work, and its questions and decisions reach Needs you.
+- When a workspace has an open question, its row, the pill and the pill's popover lead with the question instead of a merged PR, and Sign off steps back below it.
+- Home rows say it once: no chip repeats the row's word ("Asks you" beside Question, "Approved" beside Merged), and in a narrow Home the line keeps its words while a failing check's chip stays whole.
+- On a phone, Home's status counts wrap onto a second line when they don't fit, so the last one is never cut off at the edge. The Later choices in the pill wrap the same way.
+- Agent text shows its formatting everywhere: questions and their titles, agent replies in Needs you, Activity notes, card and PR titles read code and bold instead of raw backticks and asterisks.
+- Menus and popovers stay visible above the sidebar footer and other app chrome, flip at window edges, and scroll when space is tight.
+- The Overseer on Home shows its recent conversation even while it's resting, read from its saved transcript, the same way an agent's chat shows in the workspace view. It is never woken just to show it.
+- The agent peek on Home and in the panel now closes once your pointer is off the line and the peek. Before, it could stay open until you pressed Esc or clicked somewhere else.
+- Later is named in Home's item pane at every width, and Catch up's key hint is one quiet "S keys".
+- "Needs you" stays on one line in the messages strip, and Merge's blockers read as a plain list ("A missing approval, failed required checks").
+- The reply box under Chat keeps your draft per agent through folds, leaving and reloads. On Paseo 0.16 and later its words are the agent's own composer draft, so the chat tab shows the same text; pasted images stay in the box.
+- Opening Follow-up asks the server for less: settings, usage and your Linear queue are each read once when Home opens, not two or three times.
+- Opening Home, Catch up, Settings or a chat is faster: Follow-up works out what needs you once per change instead of once for every place that shows it.
+- Long lists open in pages now. Show all on Activity, tasks, pull requests and the long lists in Home, Settings and What's new shows 25 at a time with Previous and Next, instead of drawing every row and stretching the sidebar.
+- Searching a list still finds matches on every page.
+- Typing in Home's search keeps up with you: each key shows at once, and only the results whose highlight changed are drawn again.
+- A workspace's Follow-up view opens at once, even in a big workspace: it shows what Follow-up already knows right away and fills in the rest, like task notes, in place a moment later.
+- Open chat from the workspace view's More menu (Home's pane and the side panel) and the tab's Open chat now dock Follow-up in the side panel beside the chat, like Home's Enter. Before, they opened the chat alone.
+
+### Questions and answers
+
+- Agents show you what they want you to see right in the workspace view: before and after renders, options side by side, benchmarks, a test matrix, migration steps or a report. It reads on phones too and stays current.
+- A question can point at what it is about, so the evidence sits right under it.
+- A question you ask an agent in its chat now lands in Your questions by itself: the agent puts it there before it starts answering, and its answer is kept with it.
+- The chat shows one quiet line, "Added to Your questions". An answer that arrives while you're looking at that chat counts as read; otherwise it counts once you write in that chat again.
+- On the card, a chat answer shows its first 3 lines, with Read all for the rest.
+- Brief cards wait until their agent is loaded again, and outdated cards are dropped while waiting.
+- Agent status keeps recent history visible in busy workspaces with many withdrawn or removed questions and cancelled or superseded messages. Closed PRs are included in paged history too.
+- With a Codex agent, an answer Follow-up keeps from its chat is the whole final reply, without a stray line at the top.
+- A question you ask in an agent's chat shows on Your questions without a leading "Also," or similar.
+- Recent workspace history stays visible even when current tasks and questions carry long notes. Complete evidence stays available a page at a time.
+- Activity shows an answer still on its way as "Sending · <answer>", without a "took" time.
+- Question titles start with a capital letter, and a question shows one age everywhere: its row, Catch up and its card agree. On a phone or a narrow panel the age moves under the title so the title keeps its width.
+- Enter in Follow-up's reply and answer boxes now works like Paseo's message box: on desktop it sends and Shift+Enter adds a line, or, if Paseo is set to send with ⌘↵, only ⌘↵ (Ctrl+Enter elsewhere) sends.
+- The brief card drops lines that only say where it came from, such as "Stated by the agent". A line that says where to act stays, and on phones it shows under the header with no ⓘ to tap.
+- Your questions is more compact: Add image and Send are small icons inside the ask field, and the note about where answers land sits behind a ? beside the title.
+- More context matches: Add image is an icon inside its field, and its note about what happens while the agent answers sits behind a ? beside its title.
+
+### Repairs and PRs
+
+- Repairs now go out on their own to any agent you messaged in the last 3 days, even one Paseo has put to sleep. Before, most repairs waited because the agent had been idle for an hour.
+- At most 2 repairs run at once across your workspaces, so waking agents never overloads Paseo. The rest go out as those finish. Change both in Settings → Following → Advanced.
+- A closed pull request now counts as done everywhere: it sits with finished work, fills the progress bar in a muted tone, and the counts say how many merged and how many closed.
+- Codex agents get Follow-up's end-of-turn reminders before you approve its hooks in Codex's /hooks: they come as a message after the turn. Setup's checks say how to approve the hooks.
+- In a short window, such as a phone turned sideways, a dialog's buttons stay on screen. Open on GitHub, Turn on, Rename and Send to agent sit under the content, which scrolls.
+- Dispatch sends a GitHub issue or PR to the project that has its repository, and asks when none does, instead of guessing the last project you used.
+- Dispatch shows the workspace already working on a GitHub issue or link you paste.
+- The Auto-send switch has one name everywhere, and Settings says the default is for new workspaces.
+- A PR whose required checks never started says "Checks not started" instead of "Waiting on CI".
+- Scheduled check-backs and requested checks results now arrive after an hour idle, even when Paseo has unloaded the agent. Archived workspaces and agents still cancel delivery.
+- A workspace waiting on a person says what part waits, such as part of the conflicts on a pull request, instead of repeating "waits on a person".
+- The pull request chip counts every PR with failing checks, including one whose latest GitHub read was incomplete.
+- Agent lines and pull request rows share the same status words and name the repository for PRs outside the workspace’s own repository.
+- Internal: CI's scale check is steadier.
+
+### The Overseer and AI priority
+
+- Every helper and agent feature now works with any agent provider Paseo runs, not only Claude Code and Codex. With only Pi or OpenCode you get AI priority, Compass, Summaries' linked items, turn-end reminders and waiting for long commands.
+
+### Providers and helper agents
+
+- Setup lists only the providers you have or use, never Claude and Codex as missing.
+- Settings → Agents → Show Progress runs turns it off.
+
+### Agents and tools
+
+- When a workspace is still archived, an agent's tools tell it so and what to do instead of quietly doing nothing.
+- An agent that calls a Follow-up action from the command line where it can't run is now told why and where to run it, instead of "Unknown tool".
+- Agents load far fewer of Follow-up's tools: each gets what its role uses and looks up the rest, so a main agent's tool list is about a quarter of its old size.
+- Background jobs reliably report their result after the agent’s shell closes, including on Codex and the desktop app.
+
+### Setup, Settings and updates
+
+- The plugin listing keeps requirements and setup guidance without repeating installation instructions.
+- The workspace view has one settings gear; Follow-up settings is also in its More menu.
+- On a phone, Settings scrolls the tab you're on into view instead of leaving it cut off at the edge.
+- Settings reads more plainly: the Compass warning says why in everyday words, and a few labels and notes were tidied.
+- Agents can update a task by the short start of its id, and a wrong id now lists the open tasks to pick from instead of a dead end.
+- What's new is wider on desktop, so screenshots in the notes are easier to read. It still fits small windows, and phones keep the full-width sheet.
+
+### Performance
+
+- Agents spend less of their context on Follow-up: its instructions are given once per session, not again after every compaction, every resume or, on Codex, every turn.
+- Opening a workspace's Follow-up panel downloads its details once instead of two or three times, so a phone does much less work in the seconds after it opens.
+
+### Phone
+
+- Before and after images compare at a glance on a phone: one switch flips them in place, or press and hold the image.
+- Dispatch on a phone asks for the project above the actions.
+- On a phone, tapping an agent line in the side panel opens what the agent is doing, as it does elsewhere, instead of only selecting it.
+- Catch up's button says what it counts ("Catch up · 6 asks"), and on a phone its bottom bar names each move.
+- On a phone, Report an issue keeps Cancel and Send pinned at the bottom instead of below the fold.
+- Rotating a phone or tablet, or resizing a window past the phone width, keeps open sheets and typed drafts instead of closing and clearing them.
+
+### More
+
+- You can see at a glance whether it is still current: a live dot while the agent works, an amber note when it stopped, and a thin edge on rows that just changed.
+- Typing `/` in an agent's reply box lists that agent's commands and skills, like Paseo's own composer. Use the arrow keys and Enter or Tab to pick one, or Esc to close the list.
+- Agents on Copilot, Cursor, Kimi, Kiro and other ACP agents now get Follow-up's instructions too.
+- In Paseo's desktop app, a localhost link (such as http://localhost:8787) opens in Paseo's own browser, in its workspace, so it reaches pages served on the machine your agents run on. Other links still open in your browser.
+- A collapsed section still shows its count and a short line, and stays as you left it on this device.
+- Report a bug about a workspace from its ⋯ menu. The agent that files it looks at that workspace to diagnose, and the public issue gets only counts and states, never names or text.
+- Pin to top and Unpin are in each row's menu, and the Running group is now called Working.
+- Agents can name what they're working on, with the steps before and after it, when they sync. Nothing is shown when they haven't, and the line costs no AI.
+- Internal test cleanup waits for Compass reads to finish.
+- Disabled actions look disabled; "which project?" is muted.
+- A project that isn't a Git repo starts in its folder.
+- Bold around inline code at the start of a bullet now reads bold, not wrapped in asterisks.
+- Codex agents are now reminded to say what they need from you when a turn ends, the same as Claude Code agents.
+- A button you can't press yet is grey instead of a faded green, and drops its keyboard hint.
+- Report a bug and Report an issue are one name: Report an issue.
+- Recent steps shows agent replies and your messages as formatted text: inline code, bold and italics, links, lists, quotes and code blocks, instead of raw Markdown marks.
+- Chat has a steady height and scrolls inside: it stays on the newest step (Latest takes you back if you scrolled up), Show earlier messages reads further back without waking the agent, and Show more opens a long message in place.
+- Chat's header has a button that opens the agent's own chat tab. Beside that agent's chat, the side panel leaves Chat out, since the chat is already on screen.
+- The reply box grows with what you write, then scrolls; on desktop you can also drag it taller.
+- Reporting a bug about a busy workspace works again: the agent gets a short view of that workspace (open work in full, finished work as the newest few and a count) instead of a reply too big to read.
+- While a workspace's Follow-up tab is showing, the side panel shows one line (its title and "Showing in the tab") instead of a second copy of the view. Behind another tab, the panel shows the full view.
+- The `/` list in a reply box opens as a popover above the box, and typing `/` mid-message opens it too.
+
+### Fixes
+
+- An agent that asked through Progress, or only updated its Progress run, no longer gets the turn-end reminder.
+- The larger view no longer fails when Spec, agent and recovery is open.
+- A row that waits on someone else now says who: Reviewer or Person, instead of Blocked.
+- An image attached to a message now shows as a small thumbnail in Chat, Recent steps, Your questions and every other place Follow-up shows an agent's or your words, instead of a raw image link. Click it to see it larger.
+- When the image is no longer on the host, or comes from the web, it shows as a quiet "Image" chip; a web image opens in your browser instead of loading by itself.
+- Waiting for checks no longer reports a result right after a push from the previous commit, or before the new commit's checks start. When a repository runs no checks, it says so.
+- Done no longer waits for the agent to explain why a pull request was closed.
+- When an agent compacts its conversation, Follow-up no longer marks it finished or replaces its last ask. The ask stays open as it was.
+- A suggested project no longer flips after Paseo starts.
+- The amber mark on blocking rows is one per row, so two asks side by side no longer read as one bracket; the sidebar view's group heads match Home's, and the Overseer row has one subtitle everywhere.
+- On a phone, the keyboard no longer covers what you're typing: the Overseer's reply box, Home, the workspace panel and Settings move up above it, like Paseo's own message box.
+- With another plugin that asks you questions, an agent no longer asks the same decision again as a Follow-up card at the end of its turn.
+- A waiting task's line no longer repeats what it waits for when its title already says it.
+- A question in the chat now shows its note, links and task, the same as in the panel.
+- Recent steps is now called Chat, and it no longer collapses and loads again: folding, unfolding and the card moving column keep the messages on screen and refresh them quietly.
+- Reporting an issue through an agent no longer files the same report twice. A repeat points at the issue already filed, and a lost answer from GitHub is checked before anyone is told nothing was filed.
+- Answering, dismissing or scheduling through an agent no longer returns the whole workspace's history.
+- On a phone with a large font size, Home's search hint no longer breaks onto a cut-off second line. A field too narrow for its hint shows a shorter one, like "Search or ask".
+- Opening a workspace on its agent's chat now docks Follow-up in the side panel beside it, from the sidebar list and from Home. Home no longer opens a second Follow-up tab next to the chat.
+- Filtering the sidebar now shows the same results as Home's search: one list, closest match first, archived workspaces included.
+- A repair the agent is already working on now says "Sent", and the line above the repairs names the agent once instead of repeating its name on every row.
+- An agent that asks you something through another plugin's question tool is no longer told to sync Follow-up for that turn on providers without Follow-up's hook.
+- Waiting for checks no longer reports on a commit you already replaced. A result that waited for the agent's turn to end is dropped if a newer commit was pushed meanwhile, and the wait carries on to the new one.
+- Follow-up stays quieter while you read: it no longer resends whole workspaces every time it checks your pull requests, so taps and scrolling no longer stutter when a check lands, most of all on phones and in big workspaces.
+- Busy workspaces load faster: the app no longer downloads a workspace's whole question and message history to draw it.
+- Picking or closing a question in Needs you no longer redraws the whole workspace view on the desktop: only the card you touched changes.
+
+</details>
+
 ## 2.5.1 (2026-11-28)
 
 One fix for 2.5.0.

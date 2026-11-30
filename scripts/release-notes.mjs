@@ -138,6 +138,13 @@ export const isBeta = version => isPrerelease(version) && notesVersion(version) 
  */
 export const CURATED_MAX_BULLETS = 6;
 export const CURATED_MAX_CHARS = 1200;
+/**
+ * A minor may carry a few screenshots (image lines, `![alt](url#WxH)`), which don't count toward its characters; a
+ * patch carries none. 2026-11-30, the developer on 2.6.0: "screenshots for major UI changes like the new sidebar maybe".
+ */
+export const CURATED_MAX_IMAGES = 3;
+const IMAGE_LINE = /^\s*!\[[^\]]*\]\(\s*\S+?\s*\)\s*$/;
+export const isMinor = version => /^\d+\.\d+\.0$/.test(version) && !isMajor(version);
 export const isMajor = version => /^\d+\.0\.0$/.test(version);
 /** The curated part of a version's section: its lines up to its <details> list or the next heading. */
 export function curatedPart(changelog, version) {
@@ -202,8 +209,11 @@ async function check() {
   for (const v of seen) {
     if (isPrerelease(v) || isMajor(v) || draftIn(changelog, v)) continue;
     const part = curatedPart(changelog, v);
-    const bullets = part.filter(l => /^[-*]\s/.test(l)).length, chars = part.join(" ").length, headings = part.filter(l => /^#{3,6}\s/.test(l)).length;
+    const images = part.filter(l => IMAGE_LINE.test(l)).length, text = part.filter(l => !IMAGE_LINE.test(l));
+    const bullets = text.filter(l => /^[-*]\s/.test(l)).length, chars = text.join(" ").length, headings = text.filter(l => /^#{3,6}\s/.test(l)).length;
     if (bullets > CURATED_MAX_BULLETS || chars > CURATED_MAX_CHARS || headings) problems.push(`CHANGELOG.md ${v}: a minor or patch's notes are one intro line and at most ${CURATED_MAX_BULLETS} bullets (${CURATED_MAX_CHARS} characters, no headings); this one has ${bullets} bullets, ${chars} characters, ${headings} headings. See AGENTS.md, "Release notes".`);
+    const maxImages = isMinor(v) ? CURATED_MAX_IMAGES : 0;
+    if (images > maxImages) problems.push(`CHANGELOG.md ${v}: ${isMinor(v) ? `a minor's notes carry at most ${CURATED_MAX_IMAGES} screenshots` : "a patch's notes carry no screenshots"}; this one has ${images}. See AGENTS.md, "Release notes".`);
   }
   let pending = [];
   try { pending = await fragments(); } catch (e) { problems.push(e.message); }

@@ -1,2 +1,0 @@
-- On a phone, Settings scrolls the tab you're on into view instead of leaving it cut off at the edge.
-- Settings reads more plainly: the Compass warning says why in everyday words, and a few labels and notes were tidied.

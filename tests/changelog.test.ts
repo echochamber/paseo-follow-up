@@ -240,6 +240,16 @@ test("release notes script: a minor or patch's notes stay short, and a patch nev
   await assert.rejects(run("--check"), /1\.1\.0: a minor or patch's notes are one intro line and at most 6 bullets/);
   await writeFile(join(dir, "CHANGELOG.md"), "# Release notes\n\n## 1.1.0 (2026-11-14)\n\nIntro.\n\n- One.\n- Two.\n\n<details><summary>Full changelog since 1.0.0</summary>\n\n### More\n\n" + Array.from({ length: 20 }, (_, i) => `- Listed ${i}.`).join("\n") + "\n\n</details>\n\n## 1.0.0 (2026-01-01)\n\n- Old.\n");
   await run("--check"); // the full list below <details> doesn't count
+  // A minor may carry up to 3 screenshots, which don't count toward its characters; a patch carries none (2026-11-30).
+  const img = (n: number) => `![A screenshot of the sidebar view with its status counts, number ${n}](https://raw.githubusercontent.com/example/app/${"a".repeat(40)}/docs/screenshots/shot-${n}.png#600x400)`;
+  const withImages = (version: string, n: number) => `# Release notes\n\n## ${version} (2026-11-30)\n\n${"Intro words. ".repeat(60)}\n\n- One.\n\n${Array.from({ length: n }, (_, i) => img(i)).join("\n\n")}\n\n- Two.\n\n<details><summary>Full changelog since 1.0.0</summary>\n\n### More\n\n- Listed.\n\n</details>\n\n## 1.0.0 (2026-01-01)\n\n- Old.\n`;
+  await writeFile(join(dir, "CHANGELOG.md"), withImages("1.1.0", 3));
+  await run("--check");
+  await writeFile(join(dir, "CHANGELOG.md"), withImages("1.1.0", 4));
+  await assert.rejects(run("--check"), /1\.1\.0: a minor's notes carry at most 3 screenshots; this one has 4/);
+  await writeFile(join(dir, "package.json"), JSON.stringify({ version: "1.1.1", files: ["CHANGELOG.md"] }));
+  await writeFile(join(dir, "CHANGELOG.md"), withImages("1.1.1", 1));
+  await assert.rejects(run("--check"), /1\.1\.1: a patch's notes carry no screenshots; this one has 1/);
 });
 
 test("release notes script: a curated section is never regrouped or relabeled; 0 fragments is a no-op, 1 adds one line", async () => {

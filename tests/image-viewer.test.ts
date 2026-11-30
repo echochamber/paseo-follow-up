@@ -72,6 +72,8 @@ test("the notes dialog is as wide as its reading column, so everything in it sha
   const notes = await source("release-notes.tsx");
   assert.doesNotMatch(notes, /MeasureContext|useMeasure|maxWidth: m\b|WIDE_CARD|TEXT_MEASURE/, "no text-only cap inside the dialog");
   assert.match(notes, /width=\{Math\.min\(NOTES_COLUMN \+ 2 \* DIALOG_INSET, win\.width - 48\)\}/, "the dialog fits the column");
+  // 2026-11-30, the developer: "widen the release notes popup a bit, so these get in nice" (2.6.0's screenshots).
+  assert.match(notes, /const NOTES_COLUMN = 720;/, "a 720px reading column on desktop, never past the window less 48");
   assert.match(notes, /paddingLeft: DIALOG_INSET, paddingRight: DIALOG_INSET - 8,/, "the header's icons (8px padding) end at the column's edge");
   assert.match(notes, /contentContainerStyle=\{\{ paddingHorizontal: DIALOG_INSET,/, "the body uses the same inset");
 });

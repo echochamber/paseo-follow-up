@@ -23,7 +23,8 @@ stop.
      release shows them as they are.
    - **Pick the version right before releasing, and keep the notes short** (AGENTS.md, "Versioning" and "Release
      notes"). Run `npm run release:version` and ask Tom for that exact version. Features ship in a minor, never a
-     patch, and a minor or patch gets one intro line and at most 6 bullets.
+     patch, and a minor or patch gets one intro line and at most 6 bullets; a minor may add up to 3 screenshots
+     (image lines, not counted toward its characters).
    - **A stable version or a major's rc is curated.** `npm run release:notes <version>` (`scripts/release-notes.mjs`)
      writes a DRAFT section: the fragments as starting material under a `<!-- DRAFT … -->` line, then a generated
      "Full changelog since <last stable>" in a collapsed `<details>` block (every fragment, deduplicated and grouped by

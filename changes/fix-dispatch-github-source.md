@@ -1,2 +1,0 @@
-- Dispatch sends a GitHub issue or PR to the project that has its repository, and asks when none does, instead of guessing the last project you used.
-- Dispatch shows the workspace already working on a GitHub issue or link you paste.
