@@ -9,6 +9,7 @@ import { AgentLines } from "./now-lines";
 import { FoldButton, PANEL_FOLDS, useFold } from "./fold";
 import { HintBubble, HintIcon, useHint } from "./hint";
 import { ReplyBox } from "./home";
+import { LetListOut } from "./float-over";
 import { TurnView, useTurn } from "./turn-view";
 import { useMarkTimelineOnScreen } from "./on-screen";
 import { Spinner } from "./motion";
@@ -60,14 +61,19 @@ export function AgentCard({ workspace: w, inbox, theme, compact, steps, now, pla
   const name = selected === w.mainAgentId ? "the main agent" : rows.find(r => r.agentId === selected)?.title?.trim() || w.taskAgents?.[selected]?.title?.trim() || "the agent";
   const pick = (agentId: string, chat: boolean) => { if (chat && openAgent) openAgent(agentId); else setSelected(agentId); };
   const [hintOpen, setHintOpen] = useState(false);
+  // The reply box's `/` list open below the box draws past the card's edge, like the hint (client/float-over.ts).
+  const [listOut, setListOut] = useState(false);
+  const out = hintOpen || listOut;
   // Beside that same agent's chat (the side panel next to Paseo's agent view), Chat would repeat what's on screen, so
   // the card keeps its agent rows and leaves Chat out (a-chat-beside-isn-t-repeated). Another agent's Chat still shows.
   const beside = useChatBeside(place === "panel" ? selected : null);
-  return <View {...({ dataSet: { followAgentCard: "" } } as object)} style={[{ marginHorizontal: compact ? 16 : 12, marginTop: 12, borderRadius: 8, overflow: hintOpen ? "visible" : "hidden", zIndex: hintOpen ? 30 : undefined, backgroundColor: c.surface0 }, raised(c)]}>
+  return <View {...({ dataSet: { followAgentCard: "" } } as object)} style={[{ marginHorizontal: compact ? 16 : 12, marginTop: 12, borderRadius: 8, overflow: out ? "visible" : "hidden", zIndex: out ? 30 : undefined, backgroundColor: c.surface0 }, raised(c)]}>
+    <LetListOut.Provider value={setListOut}>
     <AgentLines workspace={w} inbox={inbox} theme={theme} compact={compact} now={now} openAgent={openAgent} peek={place === "panel"} bare selected={selected} onSelect={pick} />
     {!beside && <View style={{ borderTopWidth: 1, borderTopColor: c.border }}>
       <RecentSteps agentId={selected} name={name} theme={theme} compact={compact} steps={steps} place={place} reply={reply} prs={w.prs} onSent={onSent} onHint={setHintOpen} openAgent={openAgent} />
     </View>}
+    </LetListOut.Provider>
   </View>;
 }
 

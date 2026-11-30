@@ -86,7 +86,7 @@ Nothing polls while the app is hidden.
 | --- | --- |
 | `client/home.tsx` | Home: the list and the detail pane, the Overseer card, setup's Finish setup line. `DisplaySplit` is a ResizableSplit whose width is a Display field (Home's right pane, Catch up's rail). |
 | `client/catch-up.tsx` | Catch up ([needs-you.md](needs-you.md#catch-up)): Needs you one card at a time over the pure session in `shared/catch-up.ts`. Each card renders the shared components (QuestionBody, NeedsYouList, BriefCard, the permission block); More context asks through `follow.context-ask` and parks the workstream; answers arrive on Home's feed (`extras.context`). Phones: one card with the moves in thumb reach, swipe to skip or go back. Desktop: the queue rail in a `DisplaySplit` (`catch_up_rail_fraction`) and the keys. `CatchUpButton` is Home's way in. |
-| `client/slash-commands.tsx`, `shared/agent-commands.ts` | The reply box's `/` list ([Slash commands](#slash-commands)): `useSlashCommands` (reads, cache, keys on the field) and `SlashCommandList`; the pure filter, query and key rules. |
+| `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts` | The reply box's `/` list ([Slash commands](#slash-commands)): `useSlashCommands` (reads, cache, keys on the field) and `SlashCommandList`; the pure filter, query and key rules. |
 | `client/image-attach.tsx` | Pasted images ([Pasted images](#pasted-images)): `useImageAttachments`, `ImageField`, `ImageAttachmentsRow`, `useImagePaste`. The one component every agent-bound field uses. |
 | `client/more-context.tsx` | More context for every question surface ([needs-you.md](needs-you.md#more-context)): `MorePanel`, `MoveResult` and `ContextAnswer` (Catch up's), and `QuestionMoreContext`, the quiet link `QuestionBody` draws on an open question outside Catch up. Reads the asks from one store, Home's extras (`setContextSource`, set in `index.client.tsx`). |
 | `client/feeds.ts` | `openFeed`, `hasFeeds`: the stores subscribe to the worker's feeds on Paseo 0.16 (resubscribing after a worker restart) and poll on 0.15. See [Feeds](#feeds). |
@@ -646,8 +646,11 @@ command. The Overseer's box has no list.
   absolutely above the composer's top edge, so the card or pane keeps its size and the field stays put; best match
   nearest the words, at most six rows tall, then scrolling. Its height is capped to the room up to the nearest edge
   that clips it (the agent card, a scroll view, the visible viewport over a phone keyboard), measured while it's open
-  (`roomAbove`; native measures the box in the window). It stays in the composer's tree, not a portal: a modal portal
-  (`FloatingSurface`) would take focus from the field.
+  (`roomAbove`; native measures the box in the window). When fewer than three rows fit above and below has more room
+  (`roomBelow`: down to the scroll view or the viewport, past the agent card), it opens below the box instead
+  (`listPlacement`), best match at the top; the agent card lets it out over the cards after it (`LetListOut`,
+  `client/float-over.ts`, as it does for its ? hint), and ↑/↓ move the way the rows look (`arrowOnScreen`). It stays in
+  the composer's tree, not a portal: a modal portal (`FloatingSurface`) would take focus from the field.
 - **Never wakes the agent.** Paseo's `list_commands` loads an unloaded agent to answer, so `follow.agent-commands`
   asks only while the agent is loaded (`DaemonDirectory.confirmLoaded`) and otherwise answers with the last list the
   agent gave while loaded (`commands.json`, `server/agent-commands.ts`). An agent never seen loaded says "Commands show

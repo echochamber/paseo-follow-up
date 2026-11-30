@@ -5986,9 +5986,10 @@ async function slashCommandShots({ shoot, seeded, home, restart }) {
     const rect = el => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height }; };
     const c = rect(card), f = rect(field);
     const list = [...document.querySelectorAll('[data-testid="slash-list"]')].find(el => el.getClientRects().length);
-    return { card: c, field: f, offset: f.top - c.top, list: list ? rect(list) : null, viewTop: window.visualViewport?.offsetTop ?? 0 };
+    const vv = window.visualViewport;
+    return { card: c, field: f, offset: f.top - c.top, list: list ? rect(list) : null, viewTop: vv?.offsetTop ?? 0, viewBottom: vv ? vv.offsetTop + vv.height : innerHeight };
   });
-  const floats = (name, typed = "/") => async page => {
+  const floats = (name, typed = "/", { side } = {}) => async page => {
     page.keepFocus = true;
     const field = box(page); await field.waitFor({ timeout: 60_000 }); await field.click(); await page.waitForTimeout(600);
     const was = await geometry(page);
@@ -5999,12 +6000,16 @@ async function slashCommandShots({ shoot, seeded, home, restart }) {
     if (Math.abs(now.offset - was.offset) > 0.5) broken.push(`the field moved ${Math.round(now.offset - was.offset)}px in the card`);
     if (!now.list) broken.push("no floating list");
     else {
-      if (now.list.top < Math.max(now.card.top, now.viewTop) - 0.5) broken.push(`the list draws ${Math.round(Math.max(now.card.top, now.viewTop) - now.list.top)}px past the card's top`);
-      if (now.list.bottom > now.field.top) broken.push("the list covers the field");
+      // Above the box: inside the card's top and the viewport. Below it (no room above): inside the viewport.
+      const under = now.list.top >= now.field.bottom;
+      if (side && side !== (under ? "below" : "above")) broken.push(`the list opened ${under ? "below" : "above"} the box, not ${side}`);
+      if (!under && now.list.top < Math.max(now.card.top, now.viewTop) - 0.5) broken.push(`the list draws ${Math.round(Math.max(now.card.top, now.viewTop) - now.list.top)}px past the card's top`);
+      if (!under && now.list.bottom > now.field.top) broken.push("the list covers the field");
+      if (under && now.list.bottom > now.viewBottom + 0.5) broken.push("the list runs past the bottom of the screen");
     }
     if (!await field.evaluate(el => el === document.activeElement)) broken.push("the field lost focus");
     if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) broken.push("scrolls sideways");
-    console.log(`${name}: card ${Math.round(was.card.height)}→${Math.round(now.card.height)}px, list ${now.list ? Math.round(now.list.height) : 0}px tall, ${broken.length ? broken.join("; ") : "floats"}`);
+    console.log(`${name}: card ${Math.round(was.card.height)}→${Math.round(now.card.height)}px, list ${now.list ? Math.round(now.list.height) : 0}px tall ${now.list && now.list.top >= now.field.bottom ? "below" : "above"}, ${broken.length ? broken.join("; ") : "floats"}`);
     if (broken.length && !argv.includes("--before")) throw new Error(`${name}: ${broken.join("; ")}`);
   };
   const homeAt = (width, title = "Billing retries") => async page => { await page.setViewportSize({ width, height: 900 }); await openHome(page); await (await homeRow(page, title)).click(); };
@@ -6019,13 +6024,22 @@ async function slashCommandShots({ shoot, seeded, home, restart }) {
   }, room);
   for (const theme of ["light", "dark"]) {
     for (const width of [1280, 1440]) await shoot(`slash-float-home-${width}-${theme}`, { width, height: 900 }, theme, async page => { await homeAt(width)(page); await floats(`slash-float-home-${width}-${theme}`)(page); });
-    // The workspace view's tab beside Paseo's sidebar.
+    // The workspace view's tab beside Paseo's sidebar, its box scrolled near the top of the column: fewer than three
+    // rows fit above and the column is free below, so the list opens below the box, over the cards after it.
     await shoot(`slash-float-tab-1280-${theme}`, { width: 1280, height: 900 }, theme, async page => {
       await page.setViewportSize({ width: 1280, height: 900 });
       await openChat(page, "Billing retries", WORKSPACES.find(w => w.key === "billing").prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
       await page.locator('[data-testid="follow-up-view-tab"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
-      await floats(`slash-float-tab-1280-${theme}`)(page);
+      const field = box(page); await field.waitFor({ timeout: 60_000 }); await field.click(); await cramp(70)(page); await page.waitForTimeout(300);
+      await floats(`slash-float-tab-1280-${theme}`, "/", { side: argv.includes("--before") ? undefined : "below" })(page);
+      if (theme === "dark" && !argv.includes("--before")) {
+        // Below the box ↓ moves down the rows, away from the best match at the top.
+        await page.keyboard.press("ArrowDown");
+        const first = await rows(page).first().getAttribute("aria-selected");
+        if (first === "true") throw new Error("ArrowDown below the box didn't move off the top row");
+        await page.keyboard.press("ArrowUp");
+      }
     });
     // `/` mid-message, after a space (the-slash-list-floats): skills only, and a pick keeps the words before it.
     await shoot(`slash-float-midmessage-1440-${theme}`, { width: 1440, height: 900 }, theme, async page => {

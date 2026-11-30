@@ -141,3 +141,25 @@ export function listHeight({ rows, rowHeight, room }: { rows: number; rowHeight:
   // Capped: whole rows only, so the edge row never shows cut in half and the list reads as one that scrolls.
   return rowHeight * Math.max(1, Math.floor((room - 8) / rowHeight)) + 8;
 }
+
+/** Fewer whole rows than this fitting above the box, with more room below, opens the list below it. */
+export const MIN_ROWS_ABOVE = 3;
+/**
+ * Where the list opens and how tall (the-slash-list-floats): above the box, unless fewer than MIN_ROWS_ABOVE rows (or
+ * the whole list, when shorter) fit there and below has more room; then below it, as a popover would. Either side is
+ * capped to whole rows of its own room (`listHeight`). Unmeasured rooms open above.
+ */
+export function listPlacement({ rows, rowHeight, above, below }: { rows: number; rowHeight: number; above: number | null; below: number | null }): { side: "above" | "below"; height: number } {
+  const need = rowHeight * Math.min(Math.max(rows, 1), MIN_ROWS_ABOVE) + 8;
+  const side = above === null || below === null || above >= need || below <= above ? "above" : "below";
+  return { side, height: listHeight({ rows, rowHeight, room: side === "above" ? above : below }) };
+}
+
+/**
+ * An arrow key as the list reads it. Rows run best match nearest the box: above the box that's the bottom row, below it
+ * the top row. `nextIndex` reads ArrowUp as "away from the box"; below the box the screen's Up is toward it, so the
+ * keys swap and ↑/↓ always move the way they look.
+ */
+export function arrowOnScreen(key: "ArrowUp" | "ArrowDown", side: "above" | "below"): "ArrowUp" | "ArrowDown" {
+  return side === "below" ? (key === "ArrowUp" ? "ArrowDown" : "ArrowUp") : key;
+}

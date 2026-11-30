@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Platform, View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { agentCommandsRpc } from "../shared/contracts";
-import { activeSlash, filterCommands, listHeight, listKey, nextIndex, offeredCommands, pickCommand, type AgentCommand, type CommandSource } from "../shared/agent-commands";
+import { activeSlash, arrowOnScreen, filterCommands, listPlacement, listKey, nextIndex, offeredCommands, pickCommand, type AgentCommand, type CommandSource } from "../shared/agent-commands";
 import { ScrollView } from "./keyboard";
 import { Pressable, Text } from "./text";
 import { type Theme } from "./kit";
 import { floating, isLight, withAlpha } from "./theme";
 import { Spinner } from "./motion";
+import { LetListOut } from "./float-over";
 
 /**
  * The reply box's `/` list (docs/client.md#slash-commands), like Paseo's composer: a `/` word at the caret (the start
@@ -52,11 +53,17 @@ type DomKey = { key: string; shiftKey?: boolean; altKey?: boolean; metaKey?: boo
 type DomNode = { addEventListener(t: string, f: (e: DomKey) => void, capture?: boolean): void; removeEventListener(t: string, f: (e: DomKey) => void, capture?: boolean): void; focus?(): void;
   selectionStart?: number | null; value?: string; setSelectionRange?(a: number, b: number): void };
 
-type Rect = { top: number };
-type El = { getBoundingClientRect(): Rect; parentElement: El | null };
-type Win = { getComputedStyle?(el: El): { overflow: string; overflowY: string }; visualViewport?: { offsetTop: number } | null };
-/** Between the list and the edge above it. */
+type Rect = { top: number; bottom: number };
+type El = { getBoundingClientRect(): Rect; parentElement: El | null; hasAttribute?(name: string): boolean };
+type Win = { getComputedStyle?(el: El): { overflow: string; overflowY: string }; visualViewport?: { offsetTop: number; height: number } | null; innerHeight?: number };
+/** Between the list and the box, and between the list and the edge it stops at. */
 export const LIST_GAP = 8;
+/** The agent card: it lets an open list out past its edges (below the box), but the list never rises past its top. */
+const CARD = "data-follow-agent-card";
+const clips = (el: El, win: Win) => {
+  const s = win.getComputedStyle?.(el);
+  return !!s && /hidden|auto|scroll|clip/.test(`${s.overflow} ${s.overflowY}`);
+};
 /**
  * The room above the box on the web: from its top edge up to the nearest edge that would clip a list floating over it,
  * the lowest top of every clipping ancestor (the agent card, a scroll view, a pane) and of the visible viewport (a phone
@@ -66,11 +73,23 @@ export function roomAbove(node: El, win: Win): number {
   const top = node.getBoundingClientRect().top;
   let edge = win.visualViewport?.offsetTop ?? 0;
   for (let el = node.parentElement; el; el = el.parentElement) {
-    const s = win.getComputedStyle?.(el);
-    if (s && /hidden|auto|scroll|clip/.test(`${s.overflow} ${s.overflowY}`)) edge = Math.max(edge, el.getBoundingClientRect().top);
+    if (el.hasAttribute?.(CARD) || clips(el, win)) edge = Math.max(edge, el.getBoundingClientRect().top);
   }
   // A gap below the list (above the box) and one above it, so its top edge and corners never meet the clipping edge.
   return top - edge - 2 * LIST_GAP;
+}
+/**
+ * The room below the box on the web: down to the highest bottom of every clipping ancestor except the agent card (it
+ * lets the open list out, over the cards after it) and of the visible viewport (a phone keyboard's top), less the gaps.
+ */
+export function roomBelow(node: El, win: Win): number {
+  const bottom = node.getBoundingClientRect().bottom;
+  const vv = win.visualViewport;
+  let edge = vv ? vv.offsetTop + vv.height : win.innerHeight ?? Infinity;
+  for (let el = node.parentElement; el; el = el.parentElement) {
+    if (!el.hasAttribute?.(CARD) && clips(el, win)) edge = Math.min(edge, el.getBoundingClientRect().bottom);
+  }
+  return edge - bottom - 2 * LIST_GAP;
 }
 
 export type SlashModel = {
@@ -81,6 +100,8 @@ export type SlashModel = {
   status: string | null;
   pick(command: AgentCommand): void;
   hover(index: number): void;
+  /** Where the list is drawn (set by SlashCommandList as it places itself), so ↑/↓ move the way the rows look. */
+  side: { current: "above" | "below" };
   /** For the field's onSelectionChange (native): where the caret is, so the list follows the `/` word at it. */
   onSelectionChange(e: { nativeEvent: { selection: { start: number; end: number } } }): void;
 };
@@ -151,6 +172,7 @@ export function useSlashCommands({ agentId, text, setText, inputRef }: { agentId
     place.current = null;
     if (Platform.OS === "web" && node?.value === text) node.setSelectionRange?.(want.caret, want.caret);
   }, [text, inputRef]);
+  const side = useRef<"above" | "below">("above");
   const latest = useRef({ open, options, index, pick, text });
   latest.current = { open, options, index, pick, text };
   useEffect(() => {
@@ -163,7 +185,7 @@ export function useSlashCommands({ agentId, text, setText, inputRef }: { agentId
       if (!k) return;
       e.preventDefault(); e.stopPropagation();
       if (k.kind === "close") setDismissed(s.text);
-      else if (k.kind === "move") setSelected(nextIndex(s.index, s.options.length, k.key));
+      else if (k.kind === "move") setSelected(nextIndex(s.index, s.options.length, arrowOnScreen(k.key, side.current)));
       else { const c = s.options[s.index]; if (c) s.pick(c); }
     };
     node.addEventListener("keydown", onKey);
@@ -187,7 +209,7 @@ export function useSlashCommands({ agentId, text, setText, inputRef }: { agentId
     const node = inputRef.current as DomNode | null;
     setCaret({ at: e.nativeEvent.selection.end, text: typeof node?.value === "string" ? node.value : textRef.current });
   }, [inputRef]);
-  return { open, options, selected: index, status, pick, hover, onSelectionChange };
+  return { open, options, selected: index, status, pick, hover, side, onSelectionChange };
 }
 
 const ROW = 36;
@@ -195,20 +217,22 @@ const ROW = 36;
 type Measurable = { measureInWindow?(f: (x: number, y: number, w: number, h: number) => void): void };
 type Events = { addEventListener(t: string, f: () => void, capture?: boolean): void; removeEventListener(t: string, f: () => void, capture?: boolean): void };
 /**
- * The room above the box while the list is open, kept current as the page scrolls, resizes or a phone keyboard moves
+ * The room above and below the box while the list is open, kept current as the page scrolls, resizes or a phone keyboard moves
  * the viewport. Web reads the clipping edges (`roomAbove`); native measures the box in the window.
  */
-function useRoom(anchor: RefObject<unknown> | undefined, open: boolean): number | null {
-  const [room, setRoom] = useState<number | null>(null);
+type Room = { above: number; below: number };
+function useRoom(anchor: RefObject<unknown> | undefined, open: boolean): Room | null {
+  const [room, setRoom] = useState<Room | null>(null);
   useEffect(() => {
     if (!open || !anchor) { setRoom(null); return; }
     const win = globalThis as unknown as Win & Events & { visualViewport?: Events & { offsetTop: number }; ResizeObserver?: new (f: () => void) => { observe(n: unknown): void; disconnect(): void } };
-    const save = (next: number) => setRoom(old => old !== null && Math.abs(old - next) < 1 ? old : next);
+    const save = (next: Room) => setRoom(old => old && Math.abs(old.above - next.above) < 1 && Math.abs(old.below - next.below) < 1 ? old : next);
     const measure = () => {
       const node = anchor.current as (El & Measurable) | null;
       if (!node) return;
-      if (Platform.OS === "web" && typeof node.getBoundingClientRect === "function") save(roomAbove(node, win));
-      else node.measureInWindow?.((_x, y) => save(y - 2 * LIST_GAP));
+      if (Platform.OS === "web" && typeof node.getBoundingClientRect === "function") save({ above: roomAbove(node, win), below: roomBelow(node, win) });
+      // Native: above only (the keyboard sits below the box there).
+      else node.measureInWindow?.((_x, y) => save({ above: y - 2 * LIST_GAP, below: 0 }));
     };
     measure();
     if (Platform.OS !== "web" || !win.addEventListener) return;
@@ -222,46 +246,57 @@ function useRoom(anchor: RefObject<unknown> | undefined, open: boolean): number 
 }
 
 /**
- * The list, floating over the chat above the box it belongs to (the-slash-list-floats), best match nearest the words.
- * `anchor` is the composer it rises from: drawn inside it, absolutely, above its top edge, so opening it never changes
- * the size of the card or pane holding the box. Its height is capped to the room above the box (the nearest edge that
- * clips it: the agent card, a scroll view, the visible viewport), so it never draws past the card. Not a portal: a
- * modal portal would take focus from the field, and the field keeps its keys.
+ * The list, floating over the chat by the box it belongs to (the-slash-list-floats), best match nearest the words.
+ * `anchor` is the composer: the list is drawn inside it, absolutely, above its top edge (or below its bottom edge when
+ * fewer than three rows fit above and below has more room, `listPlacement`), so opening it never changes the size of
+ * the card or pane holding the box. Above, its height is capped to whole rows of the room up to the nearest clipping
+ * edge (the agent card's top, a scroll view, the visible viewport); below, to the room down to the scroll view or the
+ * viewport, the card letting it out over the cards after it. Not a portal: a modal portal would take focus from the
+ * field, and the field keeps its keys.
  */
 export function SlashCommandList({ model, theme, compact, anchor }: { model: SlashModel; theme: Theme; compact: boolean; anchor?: RefObject<unknown> }) {
   const c = theme.colors;
   const room = useRoom(anchor, model.open);
-  if (!model.open) return null;
   const rowHeight = compact ? 44 : ROW;
-  const float = [{ position: "absolute" as const, left: 0, right: 0, bottom: "100%" as const, marginBottom: LIST_GAP, zIndex: 40, borderRadius: compact ? 12 : 10, backgroundColor: c.surface1, overflow: "hidden" as const }, floating(c)];
+  const place = listPlacement({ rows: model.status ? 1 : model.options.length, rowHeight, above: room?.above ?? null, below: room?.below ?? null });
+  const below = model.open && place.side === "below";
+  model.side.current = place.side;
+  // Below the box the list draws past the agent card's edge: the card lets it out while it's there.
+  const letOut = useContext(LetListOut);
+  useEffect(() => { letOut?.(below); }, [letOut, below]);
+  useEffect(() => () => letOut?.(false), [letOut]);
+  if (!model.open) return null;
+  const edge = below ? { top: "100%" as const, marginTop: LIST_GAP } : { bottom: "100%" as const, marginBottom: LIST_GAP };
+  const float = [{ position: "absolute" as const, left: 0, right: 0, ...edge, zIndex: 40, borderRadius: compact ? 12 : 10, backgroundColor: c.surface1, overflow: "hidden" as const }, floating(c)];
   if (model.status) return <View testID="slash-list" style={[...float, { flexDirection: "row", alignItems: "center", gap: 8, minHeight: rowHeight, paddingHorizontal: 12 }]}>
     {model.status.startsWith("Reading") ? <Spinner color={c.foregroundMuted} size={12} label={model.status} /> : <Text style={{ flex: 1, color: c.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{model.status}</Text>}
   </View>;
-  // Best match last, so it sits against the words; the list opens scrolled to it.
-  return <View testID="slash-list" style={float}><Rows model={model} theme={theme} compact={compact} rowHeight={rowHeight} viewport={listHeight({ rows: model.options.length, rowHeight, room })} /></View>;
+  // Best match against the words: last above the box, first below it; the list opens scrolled to it.
+  return <View testID="slash-list" style={float}><Rows model={model} theme={theme} compact={compact} rowHeight={rowHeight} viewport={place.height} below={below} /></View>;
 }
 
 /** The highlighted row: Enter picks it, so it must read at a glance; surface2 alone barely shows on a light surface1. */
 const selectedFill = (c: Theme["colors"]) => isLight(c) ? withAlpha(c.foreground, 0.08) : c.surface2;
 
 type Scroller = { scrollTo?(o: { y: number; animated: boolean }): void; scrollToEnd?(o: { animated: boolean }): void };
-function Rows({ model, theme, compact, rowHeight, viewport }: { model: SlashModel; theme: Theme; compact: boolean; rowHeight: number; viewport: number }) {
+function Rows({ model, theme, compact, rowHeight, viewport, below }: { model: SlashModel; theme: Theme; compact: boolean; rowHeight: number; viewport: number; below: boolean }) {
   const c = theme.colors;
-  const rows = [...model.options].reverse();
+  const rows = below ? model.options : [...model.options].reverse();
   const scroller = useRef<Scroller | null>(null);
-  // Keep the highlighted row in view: the list rests at its end (the best match), and an arrow past the edge scrolls.
+  // Keep the highlighted row in view: the list rests at the best match (its end above the box, its start below), and an
+  // arrow past the edge scrolls.
   const offset = useRef<number | null>(null);
   const want = useRef(0);
   const reveal = (force: boolean) => {
-    const top = 4 + (rows.length - 1 - model.selected) * rowHeight;
+    const top = 4 + (below ? model.selected : rows.length - 1 - model.selected) * rowHeight;
     const end = Math.max(0, rows.length * rowHeight + 8 - viewport);
-    const at = offset.current ?? end;
+    const at = offset.current ?? (below ? 0 : end);
     const y = top < at ? top - 4 : top + rowHeight > at + viewport ? top + rowHeight - viewport + 4 : at;
     const next = Math.min(end, Math.max(0, y));
     want.current = next;
     if (force || next !== offset.current) { offset.current = next; scroller.current?.scrollTo?.({ y: next, animated: false }); }
   };
-  useEffect(() => reveal(false), [model.selected, rows.length, rowHeight, viewport]);
+  useEffect(() => reveal(false), [model.selected, rows.length, rowHeight, viewport, below]);
   return <View accessibilityRole="list" accessibilityLabel="Agent commands">
     <ScrollView ref={scroller as never} onScroll={e => { offset.current = e.nativeEvent.contentOffset.y; }} onContentSizeChange={() => { offset.current = null; reveal(true); }} scrollEventThrottle={32} style={{ maxHeight: viewport }} contentContainerStyle={{ paddingVertical: 4 }} keyboardShouldPersistTaps="always">
       {rows.map(cmd => {

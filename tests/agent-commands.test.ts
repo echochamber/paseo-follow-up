@@ -9,7 +9,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createElement as ce, useRef, useState } from "react";
-import { activeSlash, cleanCommands, filterCommands, listHeight, listKey, nextIndex, pickCommand, slashQuery, type AgentCommand } from "../shared/agent-commands";
+import { activeSlash, arrowOnScreen, listPlacement, cleanCommands, filterCommands, listHeight, listKey, nextIndex, pickCommand, slashQuery, type AgentCommand } from "../shared/agent-commands";
 import { AgentCommands, CommandsStore, COMMANDS_FRESH_MS, COMMANDS_KEPT } from "../server/agent-commands";
 import { trackPersistence, rm } from "./support/store-temp-dir";
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
@@ -155,7 +155,7 @@ type Root = { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): voi
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown, o?: unknown) => Root; act: (f: () => Promise<void> | void) => Promise<void> };
 const { View, Platform } = await import("./support/native/react-native.mjs" as string) as { View: unknown; Platform: { OS: string } };
 const client = await import("./support/native/plugin-client.mjs" as string) as { rpc: { reply: (name: string, input: unknown) => unknown }; rpcCalls: { name: string; input: unknown }[] };
-const { useSlashCommands, SlashCommandList, resetCommandCache, roomAbove } = await import("../client/slash-commands");
+const { useSlashCommands, SlashCommandList, resetCommandCache, roomAbove, roomBelow } = await import("../client/slash-commands");
 const colors = new Proxy({}, { get: () => "#888888" });
 const theme = new Proxy({ colors }, { get: (tt, k) => (k in tt ? tt[k as keyof typeof tt] : colors) }) as never;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -375,4 +375,42 @@ test("Esc closes the mid-message list until the words change; typing on reopens 
   assert.equal(b.rows().length, 0);
   await b.type("ship it, then /acme:deploy /ac");
   assert.deepEqual(b.rows().map(n => n.props.accessibilityLabel), ["/acme:deploy, acme:deploy it"]);
+});
+
+// ---------- a real popover: it opens below the box when above is cramped (invariant 188) ----------
+// Review of #447: with the box near the top of its scroll view only one row fit above, while ~800 px sat free below.
+
+test("the list opens above unless fewer than 3 rows fit there and below has more room; then below, same whole-row cap", () => {
+  const p = (above: number | null, below: number | null, rows = 8) => listPlacement({ rows, rowHeight: 36, above, below });
+  assert.deepEqual(p(600, 600), { side: "above", height: 6 * 36 + 8 }, "room above: above, as before");
+  assert.deepEqual(p(3 * 36 + 8, 800), { side: "above", height: 3 * 36 + 8 }, "3 rows fit above: stays above");
+  assert.deepEqual(p(60, 800), { side: "below", height: 6 * 36 + 8 }, "1 row above, plenty below: flips below");
+  assert.deepEqual(p(60, 150), { side: "below", height: 3 * 36 + 8 }, "below is capped to whole rows too");
+  assert.deepEqual(p(60, 40), { side: "above", height: 36 + 8 }, "below has less room: stays above");
+  assert.deepEqual(p(2 * 36 + 8, 800, 2), { side: "above", height: 2 * 36 + 8 }, "a 2-row list that fits above stays above");
+  assert.deepEqual(p(null, null), { side: "above", height: 6 * 36 + 8 }, "not measured: above");
+});
+
+test("arrows follow the screen: below, the best match is at the top, so Down moves away from the box", () => {
+  assert.equal(arrowOnScreen("ArrowUp", "above"), "ArrowUp");
+  assert.equal(arrowOnScreen("ArrowDown", "above"), "ArrowDown");
+  assert.equal(arrowOnScreen("ArrowUp", "below"), "ArrowDown");
+  assert.equal(arrowOnScreen("ArrowDown", "below"), "ArrowUp");
+  // nextIndex: index 0 is the best match; "ArrowUp" (above) moves to a worse one.
+  assert.equal(nextIndex(0, 5, arrowOnScreen("ArrowDown", "below")), 1, "below: Down goes to the next, worse match");
+});
+
+test("the room below runs to the nearest clipping edge under the box, past the agent card (it lets the open list out)", () => {
+  type El = { top: number; bottom: number; overflow: string; card?: boolean; parent?: El };
+  const el = (top: number, bottom: number, overflow: string, parent?: El, card = false): El => ({ top, bottom, overflow, parent, card });
+  const page = el(0, 900, "visible");
+  const scroller = el(40, 860, "auto", page);
+  const card = el(100, 300, "hidden", scroller, true);
+  const box = el(220, 280, "visible", card);
+  type Dom = { getBoundingClientRect(): { top: number; bottom: number }; readonly parentElement: Dom | null; hasAttribute(n: string): boolean; __el: El };
+  const dom = (n: El): Dom => ({ getBoundingClientRect: () => ({ top: n.top, bottom: n.bottom }), get parentElement(): Dom | null { return n.parent ? dom(n.parent) : null; }, hasAttribute: (a: string) => a === "data-follow-agent-card" && !!n.card, __el: n });
+  const win = { getComputedStyle: (d: { __el: El }) => ({ overflow: d.__el.overflow, overflowY: d.__el.overflow }), visualViewport: { offsetTop: 0, height: 900 }, innerHeight: 900 };
+  assert.equal(roomBelow(dom(box) as never, win as never), 860 - 280 - 16, "the scroll view's bottom, not the card's");
+  assert.equal(roomBelow(dom(box) as never, { ...win, visualViewport: { offsetTop: 0, height: 500 } } as never), 500 - 280 - 16, "a phone keyboard's top");
+  assert.equal(roomAbove(dom(box) as never, win as never), 220 - 100 - 16, "above still stops at the card's top");
 });
