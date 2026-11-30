@@ -1,7 +1,7 @@
 import type { Submission } from "./submissions";
 import type { Artifact } from "../shared/spec";
 import { mergeArtifacts } from "./spec";
-import type { State, Workspace } from "../shared/model";
+import { settled, type State, type Workspace } from "../shared/model";
 import { autoSendsByDefault, followsByDefault } from "../shared/settings";
 import { developerWords, messageSender } from "../shared/message-sender";
 import { interruptionHold } from "../shared/status";
@@ -86,7 +86,7 @@ export function checkMainClaim(w: Workspace, target: string, requested: "develop
   if (requested === "developer") return { blockers, rule: blockers.length ? null : "asked by the developer" };
   if (inMainCooldown(w, now)) blockers.push("The main agent changed less than 30 minutes ago. Ask the developer if it should change again.");
   if (w.mainHistory?.some(c => c.from === target && now - Date.parse(c.at) < MAIN_RECLAIM_MS)) blockers.push("This agent lost the main role less than 2 hours ago and can't take it back on its own. Ask the developer.");
-  const open = w.prs.filter(p => !p.disposition && !["MERGED", "CLOSED"].includes(p.snapshot?.state ?? "OPEN"));
+  const open = w.prs.filter(p => !settled(p));
   const rule = !main || main.archivedAt ? "the main agent is archived or gone"
     : main.status === "closed" && w.mainClosedSince && now - Date.parse(w.mainClosedSince) >= MAIN_CHANGE_COOLDOWN_MS ? "the main agent has been closed for 30 minutes"
     : open.length && open.every(p => p.registeredAgentId === target) && !!w.mainWorkAt && now - Date.parse(w.mainWorkAt) >= MAIN_IDLE_MS ? "it registered every open PR and the main agent has been idle for 24 hours"

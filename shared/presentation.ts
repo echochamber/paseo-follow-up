@@ -30,7 +30,8 @@ export function prLinksByNumber(prs: readonly Pick<Pr, "key" | "repo" | "number"
 export { prPresentation, compactPrStatus } from "./pr-status";
 import { prPresentation } from "./pr-status";
 export function settledForDisplay(pr: Pr): boolean {
-  return statusKnown(pr) && !!settled(pr) && (!pr.snapshot.deployment?.environment || deployed(pr));
+  // A closed PR never deploys, so only a merged one waits for its deploy check.
+  return statusKnown(pr) && settled(pr) && (pr.snapshot.state === "CLOSED" || !pr.snapshot.deployment?.environment || deployed(pr));
 }
 /** The quiet line a known PR gets when its latest read failed: when its status was last read. Null otherwise. */
 export function staleHint(pr: Pr, ago: (iso: string) => string): string | null {
@@ -39,7 +40,7 @@ export function staleHint(pr: Pr, ago: (iso: string) => string): string | null {
 export function orderedStacks<P extends Pr>(prs: P[]): { name: string; prs: P[] }[] {
   const groups = new Map<string, P[]>();
   for (const pr of prs) { const rows = groups.get(pr.stack) ?? []; rows.push(pr); groups.set(pr.stack, rows); }
-  const priority = (rows: Pr[]) => rows.every(settledForDisplay) ? 2 : rows.some(p => prPresentation(p).tone === "warning" || !statusKnown(p) || p.snapshot.state === "CLOSED" && !settled(p)) ? 0 : 1;
+  const priority = (rows: Pr[]) => rows.every(settledForDisplay) ? 2 : rows.some(p => prPresentation(p).tone === "warning" || !statusKnown(p)) ? 0 : 1;
   return [...groups].map(([name, prs]) => ({ name, prs })).sort((a, b) => priority(a.prs) - priority(b.prs));
 }
 

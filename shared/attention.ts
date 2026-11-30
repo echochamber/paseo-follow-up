@@ -73,13 +73,14 @@ export function stackOrder<P extends Pr>(prs: readonly P[]): P[] {
 
 export type Segment = { key: string; number: number; stack: string; tone: PrTone };
 /** The header bar: one segment per PR in active stacks, or every PR once everything has settled. */
-export function stackBar(w: Pick<Workspace, "prs">): { segments: Segment[]; merged: number; total: number } {
+export function stackBar(w: Pick<Workspace, "prs">): { segments: Segment[]; merged: number; closed: number; total: number } {
   const stacks = orderedStacks(w.prs);
   const active = stacks.filter(s => !s.prs.every(settledForDisplay));
   const shown = (active.length ? active : stacks).flatMap(s => stackOrder(s.prs));
   return {
     segments: shown.map(p => ({ key: p.key, number: p.number, stack: p.stack, tone: prTone(p) })),
     merged: shown.filter(p => p.snapshot?.state === "MERGED").length,
+    closed: shown.filter(p => p.snapshot?.state === "CLOSED").length,
     total: shown.length,
   };
 }
@@ -457,6 +458,28 @@ export function heldMerges(w: Workspace, now = Date.now()): { pr: Pr; by: Pr; li
 }
 
 export type HeadlinePart = { text: string; tone?: "warning" | "danger" | "success" };
+/**
+ * Where a set of PRs stands, merged and closed both counted as done (`closed-prs-are-settled`): "2 of 6 PRs merged,
+ * 1 closed", "All 3 PRs closed", "4 PRs merged, 2 closed". `noun` false drops "PRs" for a stack row ("2 of 6 merged").
+ */
+export function prCountText({ merged, closed, total }: { merged: number; closed: number; total: number }, noun = true): string {
+  const prs = (n: number) => noun ? plural(n, "PR") : `${n}`;
+  if (merged + closed < total) return `${merged} of ${prs(total)} merged${closed ? `, ${closed} closed` : ""}`;
+  if (!closed || !merged) {
+    const word = closed ? "closed" : "merged";
+    return total === 1 ? (noun ? `PR ${word}` : `1 ${word}`) : `All ${prs(total)} ${word}`;
+  }
+  return `${prs(merged)} merged, ${closed} closed`;
+}
+/**
+ * A stack's fold of its finished PRs, merged and closed counted apart (`closed-prs-are-settled`): "3 more merged",
+ * "3 more: 2 merged, 1 closed", "2 more closed"; opened, "Hide merged", "Hide merged and closed", "Hide closed".
+ */
+export function doneFoldWords(merged: number, closed: number): { show: string; hide: string; spoken: string } {
+  const n = merged + closed;
+  const what = merged && closed ? "merged and closed" : closed ? "closed" : "merged";
+  return { show: merged && closed ? `${n} more: ${merged} merged, ${closed} closed` : `${n} more ${what}`, hide: `Hide ${what}`, spoken: `${n} ${what} PR${n === 1 ? "" : "s"}` };
+}
 /** "2 of 6 PRs merged, 3 need you, 1 to fix": counts that say where the work stands. */
 export function headline(w: Workspace, now = Date.now()): HeadlinePart[] {
   const bar = stackBar(w);
@@ -464,12 +487,12 @@ export function headline(w: Workspace, now = Date.now()): HeadlinePart[] {
   const state = summary(w, now);
   if (state.status === "done") {
     const unconfirmed = w.completion?.unconfirmed ?? [];
-    return unconfirmed.length ? [{ text: `Done · ${plural(w.prs.length, "PR")} merged`, tone: "success" }, { text: `deploy unconfirmed for ${unconfirmedRefs(unconfirmed)}`, tone: "warning" }]
-      : [{ text: `Done · ${plural(w.prs.length, "PR")} shipped`, tone: "success" }];
+    const closed = w.prs.filter(p => p.snapshot?.state === "CLOSED").length, shipped = w.prs.length - closed;
+    const done = (verb: string) => `Done · ${shipped || !closed ? `${plural(shipped, "PR")} ${verb}${closed ? `, ${closed} closed` : ""}` : `${plural(closed, "PR")} closed`}`;
+    return unconfirmed.length ? [{ text: done("merged"), tone: "success" }, { text: `deploy unconfirmed for ${unconfirmedRefs(unconfirmed)}`, tone: "warning" }]
+      : [{ text: done("shipped"), tone: "success" }];
   }
-  if (!bar.total) parts.push({ text: "No PRs registered yet" });
-  else if (bar.merged === bar.total) parts.push({ text: bar.total === 1 ? "PR merged" : `All ${bar.total} PRs merged` });
-  else parts.push({ text: `${bar.merged} of ${plural(bar.total, "PR")} merged` });
+  parts.push({ text: bar.total ? prCountText(bar) : "No PRs registered yet" });
   const need = needsYou(w, now).length;
   if (need) parts.push({ text: `${need} need${need === 1 ? "s" : ""} you`, tone: "warning" });
   // A PR whose only open condition waits on a person (a-human-only-outcome-is-a-human-item) isn't the agent's to fix.
