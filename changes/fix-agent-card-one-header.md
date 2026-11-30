@@ -1,0 +1,1 @@
+- The agent card in the workspace view has one header line: the agent and its state on the left, the chat's help, fold and open buttons on the right.
