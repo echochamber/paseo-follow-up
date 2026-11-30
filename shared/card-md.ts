@@ -3,6 +3,9 @@
  * bullet and numbered lists, bold, italics, inline code and links. Raw HTML is never parsed: it stays text. A link keeps
  * its address so the view can show it; only http(s) links are links (javascript:, data: and the rest stay text).
  */
+import { parseInline } from "./markdown";
+import { linkify } from "./links";
+
 export type Run = { text: string; bold?: boolean; italic?: boolean; code?: boolean; url?: string };
 export type MdBlock = { kind: "p"; runs: Run[] } | { kind: "li"; marker: string; runs: Run[] } | { kind: "h"; runs: Run[] };
 
@@ -27,20 +30,18 @@ export function parseMd(md: string): MdBlock[] {
 
 const safe = (url: string) => { try { return ["http:", "https:"].includes(new URL(url).protocol) ? url : null; } catch { return null; } };
 
-/** Inline marks: `code` first (nothing inside it is a mark), then [label](url), **bold**, *italic* / _italic_, bare URLs. */
+/**
+ * Inline marks, read by the one inline Markdown parser (shared/markdown.ts `parseInline`, invariant 187): `code`,
+ * [label](url), **bold**, *italic* / _italic_, and bare URLs (shared/links.ts) in the plain words.
+ */
 export function inline(text: string): Run[] {
   const runs: Run[] = [];
-  const re = /`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\s][^*]*)\*|(?<![\w])_([^_\s][^_]*)_(?![\w])|(https?:\/\/[^\s)]+)/g;
-  let at = 0;
-  for (const m of text.matchAll(re)) {
-    if (m.index! > at) runs.push({ text: text.slice(at, m.index) });
-    if (m[1] !== undefined) runs.push({ text: m[1], code: true });
-    else if (m[2] !== undefined) { const url = safe(m[3]); runs.push(url ? { text: m[2], url } : { text: m[2] }); }
-    else if (m[4] !== undefined || m[5] !== undefined) runs.push(...inline(m[4] ?? m[5]).map(r => ({ ...r, bold: true })));
-    else if (m[6] !== undefined || m[7] !== undefined) runs.push(...inline(m[6] ?? m[7]).map(r => ({ ...r, italic: true })));
-    else if (m[8] !== undefined) { const url = safe(m[8].replace(/[.,;:]+$/, "")); const tail = m[8].slice(url?.length ?? m[8].length); runs.push(url ? { text: url, url } : { text: m[8] }); if (tail) runs.push({ text: tail }); }
-    at = m.index! + m[0].length;
+  for (const s of parseInline(text)) {
+    const look: Omit<Run, "text"> = { ...(s.bold ? { bold: true } : null), ...(s.italic ? { italic: true } : null), ...(s.code ? { code: true } : null) };
+    if (s.image) { runs.push({ text: s.text, ...look }); continue; }
+    if (s.url) { const url = safe(s.url); runs.push(url ? { text: s.text, ...look, url } : { text: s.text, ...look }); continue; }
+    if (s.code) { runs.push({ text: s.text, ...look }); continue; }
+    for (const r of linkify(s.text)) { const url = r.url && safe(r.url); runs.push(url ? { text: r.text, ...look, url } : { text: r.text, ...look }); }
   }
-  if (at < text.length) runs.push({ text: text.slice(at) });
   return runs;
 }
