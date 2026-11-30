@@ -27,6 +27,7 @@ import { Spinner } from "./motion";
 import { pushToast } from "./toast-store";
 import { tint, withAlpha, type Colors, type Theme } from "./theme";
 import { createHostSlot } from "./host-slot";
+import { FILL, FullWindow } from "./full-window";
 import { NEW_NAME, NEW_OF, NEW_WORK } from "../shared/new-name";
 
 /**
@@ -704,7 +705,7 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
 }
 
 /**
- * Mount on Home: the host on screen shows New while it's open (pickNewHost). Desktop web: a dialog over everything (fixed, one
+ * Mount on Home: the host on screen shows New while it's open (pickNewHost). Desktop web: a dialog over everything (FullWindow, one
  * scrim across Paseo's sidebar too). Phones: a full screen over Home.
  */
 export function NewHost({ theme, layout, navigation, openSettings }: { theme: Theme; layout: PluginHostProps["layout"]; navigation?: { openWorkspace(i: { workspaceId: string }): void }; openSettings?: () => void }) {
@@ -715,10 +716,10 @@ export function NewHost({ theme, layout, navigation, openSettings }: { theme: Th
   const dialog = <NewDialog key={request.token} request={request} theme={theme} layout={layout} navigation={navigation} onClose={closeNew} openSettings={openSettings && (() => { closeNew(); openSettings(); })} />;
   if (layout.compact) return <>{anchor}<View role="dialog" aria-modal aria-label={NEW_NAME} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, backgroundColor: c.surface0 }}>{dialog}</View></>;
   const width = Math.min(1060, win.width - 64), height = Math.min(796, win.height - 64);
-  return <>{anchor}<View role="dialog" aria-modal aria-label={NEW_NAME} style={{ position: (Platform.OS === "web" ? "fixed" : "absolute") as ViewStyle["position"], top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000, alignItems: "center", justifyContent: "center" }}>
+  return <>{anchor}<FullWindow onClose={closeNew}><View role="dialog" aria-modal aria-label={NEW_NAME} style={{ ...FILL, alignItems: "center", justifyContent: "center" }}>
     <Pressable accessible={false} focusable={false} importantForAccessibility="no" onPress={closeNew} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.42)" }} />
     <View style={{ width, height, borderRadius: 12, overflow: "hidden", backgroundColor: c.surface0, borderWidth: 1, borderColor: c.border, boxShadow: "0px 24px 64px rgba(0,0,0,0.28)" } as ViewStyle}>{dialog}</View>
-  </View></>;
+  </View></FullWindow></>;
 }
 
 // ---------- Home's row for recent dispatches ----------

@@ -5803,6 +5803,36 @@ async function cardsShots({ shoot, call, seeded }) {
     return { x: b.x - 12, y: Math.max(0, b.y - 12), width: b.width + 24, height: Math.min(900 - Math.max(0, b.y - 12), b.height + 24) };
   }, { scale: 2 });
   const IDS = ["renders", "queue", "perf", "matrix", "migrate", "findings", "report", "limits", "notes"];
+  const viewerResults = []; let reopenViewer = async () => {};
+  /** The open viewer: topmost at its four corners and centre, covering the window, its Previous/Next at the bottom. */
+  const viewerHit = page => page.evaluate(() => {
+    const dialogs = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter(d => d.checkVisibility());
+    const dialog = dialogs.at(-1); const W = innerWidth, H = innerHeight; const bad = [];
+    if (!dialog) return { ok: false, bad: ["no viewer on screen"] };
+    const r = dialog.getBoundingClientRect();
+    if (r.left > 1 || r.top > 1 || r.right < W - 1 || r.bottom < H - 1) bad.push(`covers ${Math.round(r.left)},${Math.round(r.top)} to ${Math.round(r.right)},${Math.round(r.bottom)} of ${W}x${H}`);
+    for (const [x, y, at] of [[3, 3, "top left"], [W - 3, 3, "top right"], [3, H - 3, "bottom left"], [W - 3, H - 3, "bottom right"], [W / 2, H / 2, "centre"]]) {
+      const el = document.elementFromPoint(x, y);
+      if (!el || !dialog.contains(el)) bad.push(`${at}: ${el ? `${el.tagName} "${(el.textContent || "").slice(0, 30)}"` : "nothing"} is on top`);
+    }
+    const nav = [...dialog.querySelectorAll('[aria-label="Previous"],[aria-label="Next"]')].map(b => b.getBoundingClientRect());
+    for (const b of nav) if (b.bottom < H - 120 || b.top > H) bad.push(`Previous/Next at ${Math.round(b.top)} of ${H}`);
+    const img = [...dialog.querySelectorAll("img")].map(i => i.getBoundingClientRect()).find(i => i.width > 40);
+    if (img && (img.left < -1 || img.right > W + 1 || img.top < -1 || img.bottom > H + 1)) bad.push(`image cropped: ${Math.round(img.left)},${Math.round(img.top)} to ${Math.round(img.right)},${Math.round(img.bottom)}`);
+    return { ok: !bad.length, bad, rect: [r.left, r.top, r.width, r.height].map(Math.round), nav: nav.length };
+  });
+  /** After the frame: the arrows step a gallery, Esc closes, and the X closes once it's open again. */
+  const viewerKeys = async (page, kind, reopen) => {
+    const bad = []; const title = () => page.locator('[role="dialog"][aria-modal="true"]').last().innerText().catch(() => "");
+    const open = () => page.locator('[role="dialog"][aria-modal="true"]').filter({ visible: true }).count();
+    if (kind !== "single") { const before = await title(); await page.keyboard.press("ArrowRight"); await page.waitForTimeout(300); if ((await title()) === before) bad.push("ArrowRight didn't step"); await page.keyboard.press("ArrowLeft"); await page.waitForTimeout(300); if ((await title()) !== before) bad.push("ArrowLeft didn't step back"); }
+    await page.keyboard.press("Escape"); await page.waitForTimeout(400);
+    if (await open()) bad.push("Esc didn't close it");
+    else { await reopen(); await page.getByRole("button", { name: "Close" }).last().click(); await page.waitForTimeout(400); if (await open()) bad.push("Close didn't close it"); }
+    // A click outside the image (the dimmed backdrop, the window's bottom left corner) closes it too.
+    if (!(await open())) { await reopen(); const vp = page.viewportSize(); await page.mouse.click(6, vp.height - 6); await page.waitForTimeout(400); if (await open()) bad.push("a click outside didn't close it"); }
+    return { keys: bad.length ? bad : "ok" };
+  };
   for (const theme of ["light", "dark"]) {
     // The tab: window less Paseo's sidebar (320): about 1000, 1440 and 1900 wide (two, two and three columns).
     for (const width of [1320, 1760, 2220]) {
@@ -5851,8 +5881,39 @@ async function cardsShots({ shoot, call, seeded }) {
     // The phone viewer: a pair, then held to see the before.
     await shoot(`cards-phone-viewer-${theme}`, { width: 360, height: 780 }, theme, async page => { await phoneHome(page, { width: 360, height: 780 }); await toCard(page, "renders"); await page.getByRole("button", { name: /^2 · Answer in seconds, after/ }).filter({ visible: true }).first().click(); await page.getByText("Press and hold the image").first().waitFor(); await page.waitForTimeout(800); });
     await shoot(`cards-phone-viewer-before-${theme}`, { width: 360, height: 780 }, theme, async page => { await phoneHome(page, { width: 360, height: 780 }); await toCard(page, "renders"); await page.getByRole("button", { name: /^2 · Answer in seconds, after/ }).filter({ visible: true }).first().click(); await page.getByRole("radio", { name: "Before" }).last().click(); await page.waitForTimeout(800); });
+    // The viewer covers the window (a-full-window-layer-covers-the-window), wherever the card sits: the tab's left and
+    // right columns at 1440x900 and 1280x800, the side panel, Home's pane and a phone; a single image (a files row), a
+    // before/after pair and a gallery. `--only cards --shot card-viewer` shoots just these; writes card-viewer.json.
+    const VIEWED = { single: ["report", /^Dashboard at peak$/], pair: ["renders", /^2 · Answer in seconds, after/], gallery: ["limits", /^A wide banner$/] };
+    const viewerPlaces = [
+      ...[DESKTOP, { width: 1280, height: 800 }].map(size => [`tab-${size.width}`, size, async page => { await tab(page, size.width); await page.setViewportSize(size); }]),
+      ["panel", DESKTOP, sidePanel],
+      ["home", DESKTOP, async page => { await openHome(page); await (await homeRow(page, spec.title)).click(); await card(page, "renders").waitFor({ timeout: 60_000 }); }],
+      ["phone", PHONE, page => phoneHome(page, PHONE)],
+    ];
+    for (const [where, size, open] of viewerPlaces) for (const [kind, [id, name]] of Object.entries(VIEWED)) {
+      if (where === "phone" && kind === "pair") continue; // cards-phone-viewer-* above
+      const shot = `card-viewer-${where}-${kind}-${theme}`;
+      await shoot(shot, size, theme, async page => {
+        await open(page); await toCard(page, id);
+        const opener = card(page, id).getByRole("button", { name }).filter({ visible: true }).first();
+        reopenViewer = async () => { await opener.click(); await page.getByRole("button", { name: "Close" }).last().waitFor(); await page.waitForTimeout(300); };
+        await opener.scrollIntoViewIfNeeded();
+        const column = await card(page, id).evaluate(el => { const r = el.getBoundingClientRect(); const v = (el.closest('[data-testid^="follow-up-view-"]') ?? document.body).getBoundingClientRect(); return r.left + r.width / 2 < v.left + v.width / 2 ? "left" : "right"; });
+        await opener.click();
+        await page.getByRole("button", { name: "Close" }).last().waitFor();
+        await page.waitForTimeout(600);
+        viewerResults.push({ shot, column, ...(await viewerHit(page)) });
+      }, { after: async page => { const r = viewerResults.at(-1); if (r?.shot === shot) Object.assign(r, await viewerKeys(page, kind, reopenViewer)); } });
+    }
   }
   await fs.writeFile(join(out, "cards.json"), JSON.stringify(results, null, 2));
+  if (viewerResults.length) {
+    await fs.writeFile(join(out, "card-viewer.json"), JSON.stringify(viewerResults, null, 2));
+    const vf = viewerResults.filter(r => r.bad?.length || (r.keys && r.keys !== "ok"));
+    log(`card viewer: ${viewerResults.length - vf.length}/${viewerResults.length} ok`);
+    if (vf.length) throw new Error(`card viewer: ${vf.map(f => `${f.shot}: ${[...(f.bad ?? []), ...(f.keys === "ok" ? [] : f.keys ?? [])].join("; ")}`).join(" | ")}`);
+  }
   const failed = results.filter(r => !r.ok);
   log(`cards: ${results.length - failed.length}/${results.length} guard checks passed`);
   if (failed.length) throw new Error(`cards guard: ${failed.map(f => `${f.shot}: ${f.bad.join("; ")}`).join(" | ")}`);

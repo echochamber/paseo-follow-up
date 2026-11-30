@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useRef } from "react";
-import { Animated, Image, Modal as RNModal, Platform, ScrollView, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { Image, Platform, ScrollView, View, useWindowDimensions } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable } from "./text";
-import { useReducedMotion } from "./motion";
+import { FILL, FullWindow } from "./full-window";
 import { fitImage, type ViewedImage } from "../shared/image-fit";
 export type { ViewedImage };
 
@@ -21,24 +21,18 @@ export const ImageViewerContext = createContext<((image: ViewedImage, from: unkn
 export const useImageViewer = () => useContext(ImageViewerContext);
 
 /**
- * The viewer. `inline`: drawn in place with fixed positioning (desktop web, inside a dialog whose focus trap and Esc
- * handling must keep working); otherwise in a React Native Modal of its own (phones and the native app).
+ * The viewer, always at the top of the page in a Modal of its own (FullWindow, a-full-window-layer-covers-the-window):
+ * over the notes dialog it is the topmost Modal, so Esc and the dim close it before the notes.
  */
-export function ImageViewer({ image, onClose, inline }: { image: ViewedImage; onClose: () => void; inline: boolean }) {
+export function ImageViewer({ image, onClose }: { image: ViewedImage; onClose: () => void }) {
   const win = useWindowDimensions();
   const { width, height, phone } = fitImage(image, win);
   const close = useRef<View>(null);
-  const reduced = useReducedMotion();
-  const fade = useRef(new Animated.Value(reduced || !inline ? 1 : 0)).current;
-  useEffect(() => {
-    if (inline && !reduced) Animated.timing(fade, { toValue: 1, duration: 160, useNativeDriver: Platform.OS !== "web" }).start();
-    // Focus lands on the X, so Tab, Enter and screen readers start in the viewer.
-    (close.current as unknown as { focus?: () => void } | null)?.focus?.();
-  }, [fade, inline, reduced]);
+  // Focus lands on the X, so Tab, Enter and screen readers start in the viewer.
+  useEffect(() => { (close.current as unknown as { focus?: () => void } | null)?.focus?.(); }, []);
   const zoomable = Platform.OS === "ios";
   const picture = <Image source={{ uri: image.url }} accessibilityLabel={image.label} accessibilityIgnoresInvertColors resizeMode="contain" style={{ width, height, borderRadius: phone ? 0 : 6 }} />;
-  const layer = <Animated.View role="dialog" aria-modal aria-label={image.label} accessibilityViewIsModal
-    style={[{ position: (inline ? "fixed" : "absolute") as ViewStyle["position"], top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000, alignItems: "center", justifyContent: "center", opacity: fade }]}>
+  return <FullWindow onClose={onClose}><View role="dialog" aria-modal aria-label={image.label} accessibilityViewIsModal style={{ ...FILL, alignItems: "center", justifyContent: "center" }}>
     {/* The backdrop closes on a click anywhere, the image included; it is not a second button for screen readers. */}
     <Pressable accessible={false} focusable={false} importantForAccessibility="no" onPress={onClose} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.9)" }} />
     {zoomable
@@ -51,13 +45,8 @@ export function ImageViewer({ image, onClose, inline }: { image: ViewedImage; on
         backgroundColor: state.pressed ? "rgba(255,255,255,0.18)" : (state as { hovered?: boolean }).hovered ? "rgba(255,255,255,0.1)" : "transparent" })}>
       <Icon name="X" size={phone ? 22 : 18} color="#ffffff" />
     </Pressable>
-  </Animated.View>;
-  if (inline) return layer;
-  return <RNModal transparent visible animationType={reduced ? "none" : "fade"} statusBarTranslucent onRequestClose={onClose}>{layer}</RNModal>;
+  </View></FullWindow>;
 }
-
-/** Inline (fixed in place) on desktop web; a Modal of its own on phones, where the host's bottom sheet moves. */
-export const viewerInline = (compact: boolean) => Platform.OS === "web" && !compact;
 
 /** Keeps the opener so focus goes back to the screenshot the viewer was opened from. */
 export function refocus(from: unknown) {
