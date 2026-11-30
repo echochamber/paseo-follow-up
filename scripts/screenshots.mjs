@@ -7757,6 +7757,27 @@ async function galleryShots({ shoot, call, home, billing }) {
     await dialog.getByRole("button", { name: /^WEB-31 Invoice/ }).filter({ visible: true }).first().waitFor();
     await page.waitForTimeout(600);
   });
+  // Dispatch's review set (`--dispatch-review`, with `--shot '^dispatch-'`): 1440, 1280 and 390, light and dark, with no
+  // project picked (OPS-12 asks) and with one picked from the ask's own chip (the dock's on a phone, the card's on desktop).
+  if (G && argv.includes("--dispatch-review")) for (const [width, height] of [[1440, 900], [1280, 800], [390, 844]]) for (const theme of ["light", "dark"]) for (const picked of [false, true]) {
+    await shoot(`dispatch-${width}-${theme}${picked ? "-picked" : ""}`, { width, height }, theme, async page => {
+      await openHome(page); await narrow(page, { width, height });
+      await page.getByRole("button", { name: new RegExp(`^${NEW_NAME}( \\(.+\\))?$`) }).filter({ visible: true }).last().click();
+      const dialog = page.locator(`[role="dialog"][aria-label="${NEW_NAME}"]`).filter({ visible: true }).first();
+      await dialog.waitFor();
+      // OPS has no rule and no history, so OPS-12 asks. On a phone a tap opens its preview; back shows the list screen
+      // with OPS-12 still selected, whose bottom bar asks.
+      await dialog.getByRole("button", { name: /^OPS-12 Rotate/ }).filter({ visible: true }).first().click();
+      if (width < 768) await dialog.getByRole("button", { name: "Back to the list" }).filter({ visible: true }).first().click();
+      await dialog.getByRole("button", { name: "Start in web" }).filter({ visible: true }).first().waitFor();
+      if (picked) { await dialog.getByRole("button", { name: "Start in web" }).filter({ visible: true }).first().click(); await dialog.getByText(/^OPS-12 · web/).or(dialog.getByText("Workspace", { exact: true })).filter({ visible: true }).first().waitFor(); }
+      await page.waitForTimeout(600);
+      // Picked, the bar is live (web isn't a Git repository, so its folder is the default, never a worktree it refuses);
+      // unpicked keeps the disabled look covered.
+      if (picked && await dialog.getByText(/isn't a Git repository|Pick a project first/).filter({ visible: true }).count()) throw new Error(`dispatch-${width}: the picked plan is still blocked`);
+      if (await page.evaluate(() => document.documentElement.scrollWidth) > width) throw new Error(`dispatch-${width} scrolls sideways`);
+    });
+  }
   // The sidebar view (Paseo 0.16+): Follow-up's list as Paseo's sidebar, with a chat beside it.
   const sidebarDrive = async (page, vp) => {
     await page.goto(`${ORIGIN}/settings/sidebar`);

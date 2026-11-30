@@ -22,7 +22,7 @@ test("an empty field lists the issues you could start, the first preselected; on
   assert.equal(empty, null);
   assert.deepEqual(rows.map(r => r.kind === "issue" ? [r.key, r.icon, r.age, r.route.text, r.route.tone] : [r.id]), [
     ["ACME-142", "Contrast", "2h", "→ acme/web", "plain"],
-    ["WEB-77", "Circle", "2h", "→ which project?", "warn"],
+    ["WEB-77", "Circle", "2h", "→ which project?", "plain"],
     ["taken"],
   ]);
   const open = newRows(sources, "", NOW, true);
@@ -77,6 +77,8 @@ test("the bar: ↵ is always the first action, ⌥↵ the second, the rest under
 
 test("the phone bar names what the primary starts", () => {
   assert.equal(targetLine({ source: { kind: "linear", key: "ACME-142", title: "Retry" } as never, where: where("rule"), base: { name: "main", reason: "" }, agent: "Opus 5.5 bypass" }), "ACME-142 · acme/web from main · Opus 5.5 bypass");
+  // D-P3-5: with no project the line is the key and the question; the agent fills in with the project, as on desktop.
+  assert.equal(targetLine({ source: { kind: "linear", key: "WEB-31", title: "Invoice" } as never, where: where("ambiguous"), base: null, agent: "Fixture agent" }), "WEB-31 · which project?");
 });
 
 const record = (over: Partial<DispatchRecord>): DispatchRecord => ({
@@ -119,7 +121,8 @@ test("keys: ↵ primary, ⌥↵ second, ⇧↵ a new line, arrows, ⌘I; a field
 
 test("ages and routes", () => {
   assert.deepEqual([shortAge("2026-11-20T11:59:40.000Z", NOW), shortAge("2026-11-20T11:55:00.000Z", NOW), shortAge("2026-11-17T12:00:00.000Z", NOW), shortAge(null, NOW)], ["now", "5m", "3d", ""]);
-  assert.equal(routeText(undefined).tone, "warn");
+  // D-P3-3: an unknown project is muted in the row; the amber ask is the preview's card, said once.
+  assert.deepEqual(routeText(undefined), { text: "→ which project?", tone: "plain" });
 });
 
 test("the which-project note never says the heading or the saved line twice", () => {

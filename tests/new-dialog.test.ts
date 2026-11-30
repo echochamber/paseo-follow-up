@@ -23,7 +23,7 @@ const plan = {
   source: { kind: "linear", key: "ACME-142", title: "Retry failed charges", url: null, body: "Charges that fail are never retried.", team: "ACME", repo: null, number: null, branchHint: null, state: "In Progress", read: true },
   action: { id: "pr", name: "Create PR" }, actions: [{ id: "pr", name: "Create PR", icon: "git-pull-request", description: "" }, { id: "plan", name: "Plan as artifact", icon: "file-text", description: "" }, { id: "investigate", name: "Investigate", icon: "search", description: "" }],
   where: { projectId: "web", projectName: "acme/web", how: "learned", reason: "9 ACME workspaces started here", guess: false, candidates: [] },
-  base: { name: "main", reason: "The repository's default branch" }, branch: "alice/acme-142-retry", title: "ACME-142 Retry failed charges", workspace: "worktree",
+  base: { name: "main", reason: "The repository's default branch" }, branch: "alice/acme-142-retry", title: "ACME-142 Retry failed charges", workspace: "worktree", takesWorktree: true,
   agent: "Claude", agentPick: { picked: { provider: "claude", mode: "bypassPermissions" }, isDefault: true }, instructions: "Work on ACME-142.", hash: "h", existing: null, blockers: [],
 };
 const record = (over: Record<string, unknown>) => ({ id: "d1", at: new Date().toISOString(), by: "developer", source: { kind: "linear", key: "ACME-142", title: "Retry failed charges", url: null }, actionId: "pr", actionName: "Create PR", projectId: "web", projectName: "acme/web", workspace: "worktree", base: "main", branch: "acme-142", prNumber: null, title: "ACME-142 Retry failed charges", agentLabel: "Claude", agent: null, promptHash: "h", prompt: null, state: "queued", step: null, workspaceId: null, agentId: null, error: null, leftBehind: null, attempts: 0, nextTryAt: null, undoUntil: null, ...over });
@@ -149,4 +149,31 @@ test("typing never blanks the preview: the last one stays until the next arrives
   await act(async () => { await new Promise(res => setTimeout(res, 400)); });
   const previews = rpcCalls.filter(c => c.name === "follow.dispatch-preview").length;
   assert.ok(previews <= 3, `typing asks for the preview once it settles, not per keystroke (${previews})`);
+});
+
+test("D-P2-1: on a phone, an unknown project is asked in the dock on the list screen, and a chip there picks it", async () => {
+  const ambiguous = { ...plan, where: { projectId: null, projectName: null, how: "ambiguous", reason: "Which project for ACME? Your pick is saved for ACME.", guess: false, candidates: [{ id: "web", name: "acme/web", lastUsed: false }, { id: "app", name: "acme/app", lastUsed: false }] } };
+  const before = rpc.reply;
+  const asked: Record<string, unknown>[] = [];
+  rpc.reply = (name: string, input?: unknown) => {
+    if (name === "follow.dispatch-preview") { asked.push(input as Record<string, unknown>); return (input as { projectId?: string })?.projectId ? plan : ambiguous; }
+    return before(name, input as never);
+  };
+  // Words an earlier test typed are kept across mounts (useKept); this one opens on an empty field.
+  const { forgetKept } = await import("../client/kept");
+  forgetKept("dispatch:");
+  let r: Awaited<ReturnType<typeof render>>["r"] | undefined;
+  try {
+    const out = await render(createElement(NewDialog, { request: {}, theme, layout: phone, onClose: () => {} }));
+    r = out.r;
+    assert.equal(out.error, null);
+    const texts = r.root.findAll(n => typeof n.type === "string" && typeof n.props.children === "string").map(n => n.props.children as string);
+    assert.ok(texts.includes("Which project for ACME?"), "the dock asks the question on the list screen");
+    assert.ok(!texts.includes("Pick a project first; the actions start there."), "never \"Pick a project first\" with no picker in view");
+    assert.ok(byLabel(r, /^ACME-142 Retry failed charges/).length, "still the list screen");
+    await press(byLabel(r, "Start in acme/web")[0]);
+    await act(async () => { await new Promise(res => setTimeout(res, 200)); });
+    assert.equal(asked.at(-1)?.projectId, "web", "the dock's chip picks the project for the preview");
+    assert.ok(byLabel(r, /^ACME-142 Retry failed charges, .*→ acme\/web$/).length, "the selected row says the picked project at once");
+  } finally { rpc.reply = before; r?.unmount(); }
 });
