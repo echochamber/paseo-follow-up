@@ -34,3 +34,12 @@ test("P2-10: both primary buttons paint disabled with the token, at full opacity
   assert.match(brief, /primary && disabled \? disabledPrimary\(c\)/);
   assert.match(brief, /shortcut && !disabled &&/);
 });
+
+test("D-P2-2: Dispatch's bar buttons read as off while the actions wait: the token on the primary, flat outlined ones, no key hints", async () => {
+  const row = await readFile("client/action-row.tsx", "utf8");
+  assert.match(row, /const off = primary && disabled \? disabledPrimary\(c\) : null;/);
+  assert.match(row, /: off \? \{ backgroundColor: off\.fill, borderWidth: 1, borderColor: withAlpha\(c\.border, 0\.6\) \}/, "a disabled primary is the token's tint in the outlined ones' light hairline");
+  assert.match(row, /: disabled \? \{ borderWidth: 1, borderColor: withAlpha\(c\.border, 0\.6\), backgroundColor: "transparent" \}/, "an outlined one goes flat");
+  assert.match(row, /fontWeight: disabled \? "500" : "600"/, "every disabled label drops the bold");
+  assert.match(row, /\{b\.key && !disabled && !compact/, "no ↵ or Alt ↵ on a button that can't run");
+});
