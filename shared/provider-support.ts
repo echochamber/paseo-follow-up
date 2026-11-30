@@ -9,7 +9,9 @@
  *   non-ACP providers through the system prompt (appendSystemPrompt); ACP agents through a tool (Paseo doesn't pass a
  *   plugin's system prompt to them yet): `follow_session_instructions`, which every tool description points at.
  * - Turn-end checks (the sync, needs_you and due-task reminders): Claude Code and Codex through the Stop hook; every
- *   other provider through Paseo's turn-end event (server/turn-end.ts): one message, only when something is due.
+ *   other provider through Paseo's turn-end event (server/turn-end.ts): one message, only when something is due. So
+ *   does a Codex whose Follow-up Stop hook Codex won't run (not reviewed in its /hooks, or changed since:
+ *   server/codex-hooks.ts).
  * - Wait: every provider with a shell tool. Claude Code backgrounds the command itself; any other provider runs a
  *   command that detaches itself (server/wait-jobs.ts).
  * - Read-only jobs (a job that reads words other people wrote, sources-are-read-only): only where the provider itself
@@ -66,8 +68,10 @@ export function isAcp(provider: string, config?: ProviderConfig): boolean {
  * custom provider id the developer added is guarded only when it *is* one of the guarded providers: an `extends`
  * chain can point at a different command, so nothing is assumed from it.
  */
-export function providerCaps(provider: string, opts: { config?: ProviderConfig; acp?: boolean } = {}): ProviderCaps {
-  const hooks = hasHooks(provider);
+export function providerCaps(provider: string, opts: { config?: ProviderConfig; acp?: boolean; hooksRun?: boolean | null } = {}): ProviderCaps {
+  // A hook provider whose hooks it won't run (Codex skips one the developer hasn't reviewed in its /hooks) is a provider
+  // without the hook: the turn-end event covers it (a-hook-codex-doesnt-run-falls-back). Unknown (null) keeps the hook.
+  const hooks = hasHooks(provider) && opts.hooksRun !== false;
   const acp = opts.acp ?? isAcp(provider, opts.config);
   return {
     hooks,

@@ -11,7 +11,8 @@ import { compactionOnly } from "./inbox-classifier";
 /**
  * Turn-end checks for a provider without Follow-up's hook (an-agent-on-any-provider-gets-follow-up). Claude Code and
  * Codex get them from the Stop hook (server/agent-hook.mjs); every other provider gets the same checks from Paseo's
- * turn-end event, with the hook's own words: the sync reminder after a turn that changed something and didn't sync,
+ * turn-end event, with the hook's own words, and so does a Codex that won't run the Stop hook (not reviewed in its
+ * /hooks, or changed since: a-hook-codex-doesnt-run-falls-back): the sync reminder after a turn that changed something and didn't sync,
  * the needs_you nudge, and the due tasks.
  *
  * The Stop hook blocks the stop; an event can't, so the checks go as one queued message (invariant 36) after the turn,
@@ -51,7 +52,20 @@ export type TurnEndInput = {
   bookkeeping?: boolean;
   /** The outside run's line, when it changed since the agent last got it: it rides a message that goes anyway. */
   runLine?: string | null;
+  /**
+   * Whether the provider runs Follow-up's Stop hook: false when Codex won't (not reviewed in its /hooks, or changed
+   * since; server/codex-hooks.ts), so this event covers the agent instead. Null or absent: the hook covers it.
+   */
+  hooksRun?: boolean | null;
+  /**
+   * The session's instructions no hook or system prompt gave it (a Codex that skips Follow-up's hooks on Paseo 0.15 and
+   * 0.16: server/session-prompt.ts), carried once by this message, even on a turn with nothing else due.
+   */
+  instructions?: string | null;
 };
+
+/** What leads a turn-end message that carries the session's instructions (TurnEndInput.instructions). */
+export const INSTRUCTIONS_LEAD = "Follow-up's instructions for this session, which its hooks couldn't give you: keep to them from now on.";
 
 /**
  * A tool call that isn't Follow-up's own (a shell, an edit, a write…): the turn changed something worth syncing. One
@@ -78,7 +92,7 @@ export function turnPrompt(items: readonly unknown[] | null): "developer" | "tur
 
 /** What the turn end says, or null for nothing (the common case), and the due-task receipt to keep. Pure. */
 export function turnEndCheck(i: TurnEndInput): { text: string | null; receipt: NudgeReceipt | null } {
-  if (providerCaps(i.provider).turnEnd !== "event" || !i.entry || i.entry.role === "recovery") return { text: null, receipt: null };
+  if (providerCaps(i.provider, { hooksRun: i.hooksRun }).turnEnd !== "event" || !i.entry || i.entry.role === "recovery") return { text: null, receipt: null };
   const prompt = turnPrompt(i.items);
   // The reply to our own message is never checked (the loop guard that survives a restart).
   if (prompt === "turn-end") return { text: null, receipt: null };
@@ -92,7 +106,9 @@ export function turnEndCheck(i: TurnEndInput): { text: string | null; receipt: N
     needsYouCalled: i.needsYouAt !== null && i.needsYouAt >= since, askedElsewhere: askedElsewhere(i.items) || !!(i.entry.run?.open && i.entry.run.asks.length), bookkeeping: i.bookkeeping === true,
     due: i.entry.due ?? [], receipt: i.receipt, now: i.now,
   });
-  return d.any ? { text: [turnEndMessage(d), i.runLine].filter(Boolean).join("\n\n"), receipt: d.receipt } : { text: null, receipt: null };
+  const told = i.instructions ? `${INSTRUCTIONS_LEAD}\n\n${i.instructions}` : null;
+  if (!d.any) return told ? { text: `${TURN_END_PREFIX} nothing is due now; stop without repeating your reply.\n\n${told}`, receipt: null } : { text: null, receipt: null };
+  return { text: [turnEndMessage(d), i.runLine, told].filter(Boolean).join("\n\n"), receipt: d.receipt };
 }
 
 export type TurnEndDeps = {
@@ -104,6 +120,8 @@ export type TurnEndDeps = {
   print?(agentId: string): Promise<TurnPrint | null>;
   /** The outside run's line if it changed since the agent last got it, recorded as said when `say`. */
   runLine?(agentId: string, say: boolean): Promise<string | null>;
+  /** Whether this provider runs Follow-up's Stop hook (server/codex-hooks.ts); null or absent: it does, or not known yet. */
+  hooksRun?(provider: string): boolean | null;
   now?: () => number;
 };
 
@@ -112,20 +130,28 @@ export class TurnEnd {
   private started = new Map<string, number>();
   /** Agents whose next turn was started by a turn-end message: that turn is never checked. */
   private answering = new Set<string>();
+  /** Instructions each session still has to get from a turn-end message (TurnEndInput.instructions), by agent. */
+  private instructions = new Map<string, string>();
   constructor(private d: TurnEndDeps) {}
+  /** Who runs this provider's turn-end checks now: the Stop hook, or this event when the provider won't run the hook. */
+  private byEvent(provider: string): boolean { return providerCaps(provider, { hooksRun: this.d.hooksRun?.(provider) ?? null }).turnEnd === "event"; }
+
+  /** A session that opened without its instructions: its next turn-end message carries them (replacing any older ones). */
+  pending(agentId: string, text: string): void { this.instructions.set(agentId, text); }
 
   private prints = new Map<string, Promise<TurnPrint | null>>();
   turnStarted(agentId: string, provider?: string): void {
     this.started.set(agentId, (this.d.now ?? Date.now)());
     // Only a provider without the hook: the Stop hook takes its own print.
-    if (this.d.print && provider && providerCaps(provider).turnEnd === "event") this.prints.set(agentId, this.d.print(agentId).catch(() => null));
+    if (this.d.print && provider && this.byEvent(provider)) this.prints.set(agentId, this.d.print(agentId).catch(() => null));
   }
 
   async turnEnded(agent: { id: string; provider: string; parentAgentId: string | null }, outcome: { kind: string }, turnId: string | null, items: readonly unknown[] | null): Promise<string | null> {
     const startedAt = this.started.get(agent.id) ?? null;
     this.started.delete(agent.id);
     const before = this.prints.get(agent.id); this.prints.delete(agent.id);
-    if (providerCaps(agent.provider).turnEnd !== "event" || agent.parentAgentId) return null;
+    const hooksRun = this.d.hooksRun?.(agent.provider) ?? null;
+    if (!this.byEvent(agent.provider) || agent.parentAgentId) return null;
     // The reply to our own message: never checked, so a check can't start a loop.
     if (this.answering.delete(agent.id)) return null;
     if (outcome.kind !== "completed") return null;
@@ -138,13 +164,14 @@ export class TurnEnd {
     const start = before ? await before : null;
     const bookkeeping = !!start && !!this.d.print && bookkeepingTurn(start, await this.d.print(agent.id).catch(() => null), turnCalls(items).some((c: unknown) => FOLLOW_UP_TOOL.test(String((c as { name?: unknown }).name ?? ""))));
     const runLine = base.entry.run ? await this.d.runLine?.(agent.id, false).catch(() => null) ?? null : null;
-    const { text, receipt } = turnEndCheck({ ...base, provider: agent.provider, items, startedAt, now, bookkeeping, runLine });
+    const { text, receipt } = turnEndCheck({ ...base, provider: agent.provider, items, startedAt, now, bookkeeping, runLine, hooksRun, instructions: this.instructions.get(agent.id) ?? null });
     if (text && runLine) await this.d.runLine?.(agent.id, true).catch(() => null);
     if (!text) return null;
     if (receipt) await this.d.saveReceipt(base.entry.workspaceId, receipt).catch(() => undefined);
     this.answering.add(agent.id);
     try { await this.d.send(agent.id, base.entry.workspaceId, text, turnId); }
     catch { this.answering.delete(agent.id); return null; }
+    this.instructions.delete(agent.id);
     return text;
   }
 }
