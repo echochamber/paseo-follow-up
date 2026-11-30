@@ -13,7 +13,7 @@ import { Pressable, Text } from "./text";
 import { text, type Theme } from "./kit";
 import { withAlpha } from "./theme";
 import { imageSupportRpc } from "../shared/contracts";
-import { ImageViewer, refocus, viewerInline, type ViewedImage } from "./image-viewer";
+import { ImageViewer, refocus, type ViewedImage } from "./image-viewer";
 import { base64Bytes, IMAGE_TYPES, imageRefusal, MAX_IMAGES, imageTargetKey, mb, type ImageSupport, type ImageTarget, type ImageUpload } from "../shared/images";
 import { unsentImages, updateUnsentImages } from "./unsent-images";
 import { keptImages, loadImages, setImages as saveDraftImages } from "./reply-draft";
@@ -289,6 +289,6 @@ export function ImageAttachmentsRow({ model, theme, compact = false }: { model: 
     </View>}
     {/* A refusal adds nothing of what was pasted (the whole paste is refused), so it says so. */}
     {!!(refusal || blocked) && <Text accessibilityRole="alert" style={[t.meta, { color: blocked ? c.statusDanger : c.statusWarning }]}>{refusal ? `${refusal} Nothing was added.` : blocked}</Text>}
-    {viewed && <ImageViewer image={viewed.image} inline={viewerInline(compact)} onClose={() => { const from = viewed.from; setViewed(null); refocus(from); }} />}
+    {viewed && <ImageViewer image={viewed.image} onClose={() => { const from = viewed.from; setViewed(null); refocus(from); }} />}
   </View>;
 }

@@ -14,7 +14,7 @@ import { Button, text, type Theme } from "./kit";
 import { useOnboarding } from "./onboarding";
 import { useReducedMotion } from "./motion";
 import { NOTES_SCROLL_ATTR, notesScrollbarCss } from "../shared/notes-scrollbar";
-import { ImageViewer, ImageViewerContext, refocus, useImageViewer, viewerInline, type ViewedImage } from "./image-viewer";
+import { ImageViewer, ImageViewerContext, refocus, useImageViewer, type ViewedImage } from "./image-viewer";
 
 /**
  * Release notes on the client: What's new, one scroll of every stable version's notes, shown after an update and from
@@ -71,7 +71,7 @@ function NoteImage({ block, theme, compact }: { block: Extract<NoteBlock, { kind
       onError={() => setFailed(true)}
       onLoad={e => { const src = (e.nativeEvent as { source?: { width?: number; height?: number } } | undefined)?.source; if (!block.aspect && src?.width && src?.height) setAspect(src.width / src.height); }} />
   </Pressable>
-  {own && <ImageViewer image={image} inline={false} onClose={() => { setOwn(false); refocus(self.current); }} />}
+  {own && <ImageViewer image={image} onClose={() => { setOwn(false); refocus(self.current); }} />}
   </>;
 }
 
@@ -225,13 +225,12 @@ export function WhatsNewSheet({ open, name, feed, releases, theme, compact, onCl
   if (!feed.length) return null;
   const closeViewer = () => { const from = viewing?.from; setViewing(null); refocus(from); };
   const dismiss = () => { if (viewing) closeViewer(); else onClose(); };
-  const viewer = viewing && <ImageViewer image={viewing.image} inline={viewerInline(compact)} onClose={closeViewer} />;
+  const viewer = viewing && <ImageViewer image={viewing.image} onClose={closeViewer} />;
   const body = <ImageViewerContext.Provider value={(image, from) => setViewing({ image, from })}>
     <NotesFeed feed={feed} theme={theme} compact={compact} />
   </ImageViewerContext.Provider>;
   const title = notesTitle(name);
-  // The viewer always sits outside the scroll view: react-native-web's ScrollView sets translateZ(0), which would trap
-  // the viewer's fixed position inside the dialog.
+  // The viewer is a Modal of its own over the notes (FullWindow), so Esc and the dim close it first.
   if (!compact) return <NotesDialog title={title} open={open} onDismiss={dismiss} theme={theme} releases={releases} openUrl={openUrl}
     width={Math.min(NOTES_COLUMN + 2 * DIALOG_INSET, win.width - 48)} overlay={viewer}>{body}</NotesDialog>;
   return <Modal title={title} open={open} onOpenChange={next => { if (!next) dismiss(); }}>
