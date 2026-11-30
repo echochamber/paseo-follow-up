@@ -46,12 +46,17 @@ function LinkRun({ url, label, linkColor, open, children }: { url: string; label
  * result. The one way Follow-up renders it (tests/rich-text.test.ts fails on a plain <Text> around such a field), so a
  * URL or `owner/repo#123` anywhere in it is a link: underlined, keyboard-focusable on web, opened in the browser.
  *
+ * Every RichText reads the text as the Markdown agents write (shared/markdown.ts, `agent-text-renders-its-markdown`):
+ * inline code, bold, italic, links, lists, code blocks, quotes and paragraphs, never HTML and never a raw mark. Short
+ * text (`plain`, a search hit's `marks`, or `numberOfLines` of 3 or fewer without `markdown`) stays one <Text> that
+ * clamps exactly: the inline marks styled, blocks run together on its lines. Longer text, and any text given
+ * `markdown`, lays out its blocks, and `numberOfLines` then bounds the whole block, not one line of text.
+ *
  * `plain` keeps the text inert, for a one-line title inside a row that is itself pressable (a link inside a row's tap
  * target is a trap); the row opens a surface that shows the same text with its links.
  *
- * `markdown` (the theme's colours) reads the text as the Markdown agents write (shared/markdown.ts): inline code,
- * bold, italic, links, lists, code blocks, quotes and paragraphs, never HTML. `numberOfLines` then bounds the whole
- * block, not one line of text.
+ * `markdown` passes the theme's colours for code tints, quote and rule lines; without it they use a neutral tint that
+ * reads on light and dark.
  */
 export function RichText({ children, style, linkColor, numberOfLines, selectable, plain = false, accessibilityRole, tooltip, marks, markdown }: {
   children: string | null | undefined; style?: StyleProp<TextStyle>; linkColor?: string; numberOfLines?: number; selectable?: boolean; plain?: boolean; accessibilityRole?: "header" | "text"; tooltip?: string;
@@ -64,8 +69,12 @@ export function RichText({ children, style, linkColor, numberOfLines, selectable
   const open = useOpenLink();
   // An image (`![alt](src)`) is a thumbnail where the text has room for one, else an inline chip: never its raw link.
   const thumbs = !plain && (numberOfLines === undefined || numberOfLines >= THUMB_LINES);
-  if (markdown && !plain && !marks?.ranges.length && looksLikeMarkdown(children ?? "")) {
-    return <MarkdownText source={children ?? ""} style={style} linkColor={linkColor} numberOfLines={numberOfLines} selectable={selectable} colors={markdown} prs={prs} open={open} thumbs={thumbs} />;
+  if (looksLikeMarkdown(children ?? "")) {
+    const p: MdProps = { style, linkColor, selectable, colors: markdown, prs, open, thumbs, plain };
+    if (plain || marks?.ranges.length || (!markdown && numberOfLines !== undefined && numberOfLines <= INLINE_LINES)) {
+      return <InlineMarkdown source={children ?? ""} numberOfLines={numberOfLines} accessibilityRole={accessibilityRole} tooltip={tooltip} marks={marks} {...p} />;
+    }
+    return <MarkdownText source={children ?? ""} numberOfLines={numberOfLines} {...p} />;
   }
   if (hasImage(children ?? "")) {
     const parts = imageParts(children ?? "");
@@ -93,6 +102,9 @@ export function RichText({ children, style, linkColor, numberOfLines, selectable
       : mark ? <Text key={i}>{marked(r.text, offsets[i], mark.ranges, mark.colors)}</Text> : r.text) : mark ? marked(children ?? "", 0, mark.ranges, mark.colors) : children ?? ""}
   </Text>;
 }
+
+/** Text clamped to this many lines or fewer stays one <Text> (InlineMarkdown), so a row's title or detail line clamps exactly. */
+const INLINE_LINES = 3;
 
 /** Below this many lines (and in `plain`) an image is a chip, so a clamped line never grows a thumbnail's height. */
 const THUMB_LINES = 4;
@@ -122,21 +134,28 @@ const preWrap: TextStyle = Platform.OS === "web" ? { whiteSpace: "pre-wrap", ove
 /** Roughly how many lines a paragraph takes, to spend `numberOfLines` across blocks (a guess; the last block clamps exactly). */
 const CHARS_PER_LINE = 60; // shared/turn-clamp.ts overflows() counts the same, so Show more and the cut agree
 
-type MdProps = { style?: StyleProp<TextStyle>; linkColor?: string; selectable?: boolean; colors: Colors; prs: ReadonlyMap<number, NumberedPr> | undefined; open: (url: string) => void; thumbs?: boolean };
+type MdProps = { style?: StyleProp<TextStyle>; linkColor?: string; selectable?: boolean; colors: Colors | undefined; prs: ReadonlyMap<number, NumberedPr> | undefined; open: (url: string) => void; thumbs?: boolean; plain?: boolean };
 
-/** Spans inside one <Text>: styled runs, Markdown links, and bare URLs or PR refs linked by shared/links.ts. */
-function Spans({ spans, colors: c, linkColor, prs, open, style }: { spans: MdSpan[] } & MdProps) {
+/** Tints for code, quotes and rules: the theme's when the caller passed it, else a grey that reads on light and dark. */
+const NEUTRAL = "#8a8a8a";
+const tintOf = (c: Colors | undefined, alpha: number) => withAlpha(c?.foregroundMuted ?? NEUTRAL, alpha);
+const lineOf = (c: Colors | undefined) => withAlpha(c?.border ?? NEUTRAL, c ? 0.8 : 0.45);
+
+/** Spans inside one <Text>: styled runs, Markdown links, and bare URLs or PR refs linked by shared/links.ts (`plain`: no links, the words only). */
+function Spans({ spans, colors: c, linkColor, prs, open, style, plain, mark }: { spans: MdSpan[]; mark?: (text: string, i: number) => ReactNode } & MdProps) {
   return <>{spans.map((s, i) => {
-    if (s.image) return <ImageChip key={i} alt={s.text} src={s.image} colors={c} linkColor={linkColor} open={open} style={style} />;
+    if (s.image) return <ImageChip key={i} alt={s.text} src={s.image} colors={c} linkColor={linkColor} open={plain ? undefined : open} style={style} />;
     const look: TextStyle = {
       ...(s.bold ? { fontWeight: "600" } : null),
       ...(s.italic ? { fontStyle: "italic" } : null),
       ...(s.strike ? { textDecorationLine: "line-through" } : null),
-      ...(s.code ? { fontFamily: monoFamily, fontSize: 12, backgroundColor: withAlpha(c.foregroundMuted, 0.16), borderRadius: 3, ...(Platform.OS === "web" ? { paddingHorizontal: 3 } : null) } : null),
+      ...(s.code ? { fontFamily: monoFamily, fontSize: 12, backgroundColor: tintOf(c, 0.16), borderRadius: 3, ...(Platform.OS === "web" ? { paddingHorizontal: 3 } : null) } : null),
     };
+    const words = mark ? mark(s.text, i) : s.text;
+    if (plain) return Object.keys(look).length || mark ? <Text key={i} style={look}>{words}</Text> : s.text;
     if (s.url) return <Text key={i} style={look}><LinkRun url={s.url} linkColor={linkColor} open={open}>{s.text}</LinkRun></Text>;
     const runs = s.code ? [{ text: s.text } as { text: string; url?: string; label?: string }] : linkify(s.text, prs);
-    if (!runs.some(r => r.url)) return Object.keys(look).length ? <Text key={i} style={look}>{s.text}</Text> : s.text;
+    if (!runs.some(r => r.url)) return Object.keys(look).length || mark ? <Text key={i} style={look}>{words}</Text> : s.text;
     return <Text key={i} style={look}>{runs.map((r, j) => r.url ? <LinkRun key={j} url={r.url} label={r.label ?? `Open ${r.text}`} linkColor={linkColor} open={open}>{r.text}</LinkRun> : r.text)}</Text>;
   })}</>;
 }
@@ -164,6 +183,38 @@ function trimEnds(spans: MdSpan[]): MdSpan[] {
   return out.filter(s => s.text);
 }
 
+/**
+ * Short text as one <Text>: every block's spans in order, one block per line (one line: a space between them), a list
+ * item after its marker, a code block as inline code. A search hit's `marks` (offsets into the source) highlight the
+ * span words they cover.
+ */
+function InlineMarkdown({ source, numberOfLines, accessibilityRole, tooltip, marks, ...p }: { source: string; numberOfLines?: number; accessibilityRole?: "header" | "text"; tooltip?: string; marks?: { ranges: readonly Range[]; colors: Colors } } & MdProps) {
+  const spans = flatSpans(parseMarkdown(source), numberOfLines === 1 || !!p.plain ? " " : "\n");
+  // Each span's words sit in the source in order (escapes aside), so a span's offset is where its words next appear.
+  let at = 0;
+  const offsets = spans.map(s => { const o = s.image ? -1 : source.indexOf(s.text, at); if (o >= 0) at = o + s.text.length; return o; });
+  const mark = marks?.ranges.length ? (text: string, i: number) => offsets[i]! >= 0 ? marked(text, offsets[i]!, marks.ranges, marks.colors) : text : undefined;
+  return <Text style={[p.style, wrap]} numberOfLines={numberOfLines} selectable={p.selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
+    <Spans spans={spans} mark={mark} {...p} />
+  </Text>;
+}
+
+/** Blocks to one span list for InlineMarkdown, `sep` between blocks and list items. */
+function flatSpans(blocks: MdBlock[], sep: string): MdSpan[] {
+  const out: MdSpan[] = [];
+  const add = (spans: MdSpan[]) => { if (out.length) out.push({ text: sep }); out.push(...spans); };
+  for (const b of blocks) {
+    switch (b.kind) {
+      case "paragraph": case "heading": add(b.spans); break;
+      case "list": for (const it of b.items) add([{ text: `${it.marker} ` }, ...it.spans]); break;
+      case "code": add([{ text: sep === " " ? b.text.replace(/\s*\n\s*/g, " ") : b.text, code: true }]); break;
+      case "quote": add(flatSpans(b.blocks, sep)); break;
+      case "rule": break;
+    }
+  }
+  return out;
+}
+
 function MarkdownText({ source, numberOfLines, ...p }: { source: string; numberOfLines?: number } & MdProps) {
   const blocks = parseMarkdown(source);
   // One paragraph stays one <Text>, so it sits inline like plain RichText and clamps exactly.
@@ -187,7 +238,7 @@ const spanLines = (spans: MdSpan[], thumbs?: boolean) => { const words = spans.f
  */
 function renderBlocks(blocks: MdBlock[], budget: number, p: MdProps, muted = false): { nodes: ReactNode[]; used: number; cut: boolean } {
   const c = p.colors;
-  const base: StyleProp<TextStyle> = [p.style, wrap, muted ? { color: c.foregroundMuted } : null];
+  const base: StyleProp<TextStyle> = [p.style, wrap, muted ? (c ? { color: c.foregroundMuted } : { opacity: 0.75 }) : null];
   const out: ReactNode[] = [];
   const bounded = Number.isFinite(budget);
   let left = budget;
@@ -212,7 +263,7 @@ function renderBlocks(blocks: MdBlock[], budget: number, p: MdProps, muted = fal
           const n = spanLines(it.spans, p.thumbs);
           const block = SpanBlock({ spans: it.spans, textStyle: base, numberOfLines: bounded ? left : undefined, ...p });
           rows.push(<View key={j} style={{ flexDirection: "row", gap: 6, paddingLeft: it.depth * 14, minWidth: 0 }}>
-            <Text style={[base, { flexShrink: 0, minWidth: b.ordered ? 18 : 10, color: c.foregroundMuted }]}>{it.marker}</Text>
+            <Text style={[base, { flexShrink: 0, minWidth: b.ordered ? 18 : 10 }, c ? { color: c.foregroundMuted } : { opacity: 0.75 }]}>{it.marker}</Text>
             {block ?? <Text style={[base, { flex: 1, minWidth: 0 }]} numberOfLines={bounded ? left : undefined} selectable={p.selectable}><Spans spans={it.spans} {...p} /></Text>}
           </View>);
           if (n > left) cut = true;
@@ -224,22 +275,22 @@ function renderBlocks(blocks: MdBlock[], budget: number, p: MdProps, muted = fal
       case "code": {
         const all = b.text.split("\n");
         const shown = bounded ? all.slice(0, Math.max(1, left)) : all;
-        out.push(<View key={i} style={{ minWidth: 0, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: withAlpha(c.foregroundMuted, 0.1), borderWidth: 1, borderColor: withAlpha(c.border, 0.8) }}>
-          <Text selectable style={[{ color: c.foreground, fontFamily: monoFamily, fontSize: 12, lineHeight: 17 }, preWrap]}>{shown.join("\n") + (shown.length < all.length ? "\n…" : "")}</Text>
+        out.push(<View key={i} style={{ minWidth: 0, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: tintOf(c, 0.1), borderWidth: 1, borderColor: lineOf(c) }}>
+          <Text selectable style={[c ? { color: c.foreground } : p.style, { fontFamily: monoFamily, fontSize: 12, lineHeight: 17 }, preWrap]}>{shown.join("\n") + (shown.length < all.length ? "\n…" : "")}</Text>
         </View>);
         if (shown.length < all.length) return { nodes: out, used: budget, cut: false }; // the block already says "…"
         left -= lines(b.text); break;
       }
       case "quote": {
         const inner = renderBlocks(b.blocks, left, p, true);
-        out.push(<View key={i} style={{ minWidth: 0, borderLeftWidth: 2, borderLeftColor: withAlpha(c.foregroundMuted, 0.4), paddingLeft: 8, gap: 4 }}>{inner.nodes}</View>);
+        out.push(<View key={i} style={{ minWidth: 0, borderLeftWidth: 2, borderLeftColor: tintOf(c, 0.4), paddingLeft: 8, gap: 4 }}>{inner.nodes}</View>);
         if (inner.cut) return { nodes: out, used: budget, cut: false };
         left -= inner.used; break;
       }
-      case "rule": out.push(<View key={i} style={{ height: 1, backgroundColor: withAlpha(c.border, 0.8), marginVertical: 2 }} />); left -= 1; break;
+      case "rule": out.push(<View key={i} style={{ height: 1, backgroundColor: lineOf(c), marginVertical: 2 }} />); left -= 1; break;
     }
   }
   // Cut between blocks (or a block cut short): one muted "…" so the reply doesn't look complete.
-  if (cut && !muted) out.push(<Text key="more" accessibilityLabel="More below" style={[base, { color: c.foregroundMuted }]}>…</Text>);
+  if (cut && !muted) out.push(<Text key="more" accessibilityLabel="More below" style={[base, c ? { color: c.foregroundMuted } : { opacity: 0.75 }]}>…</Text>);
   return { nodes: out, used: budget - Math.max(0, left), cut };
 }

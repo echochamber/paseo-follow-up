@@ -201,12 +201,12 @@ function RowView({ r, c, compact, full = false }: { r: TurnRow; c: Colors; compa
     case "notice": return <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: size.row }}>
       <View style={{ flex: 1, height: 1, backgroundColor: withAlpha(c.border, 0.8) }} />
       {r.live ? <Spinner color={c.foregroundMuted} size={12} label={r.text} /> : <Icon name="Minimize2" size={12} color={c.foregroundMuted} />}
-      <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{r.text}</Text>
+      <RichText plain style={{ color: c.foregroundMuted, fontSize: 12 }}>{r.text}</RichText>
       <View style={{ flex: 1, height: 1, backgroundColor: withAlpha(c.border, 0.8) }} />
     </View>;
     case "error": return <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
       <View style={{ width: size.slot, alignItems: "center", paddingTop: 2 }}><Icon name="CircleAlert" size={size.icon} color={c.statusDanger} /></View>
-      <Text numberOfLines={3} style={{ flex: 1, color: c.statusDanger, fontSize: 13, lineHeight: 18 }}>{r.text}</Text>
+      <RichText numberOfLines={3} style={{ flex: 1, color: c.statusDanger, fontSize: 13, lineHeight: 18 }}>{r.text}</RichText>
     </View>;
   }
 }

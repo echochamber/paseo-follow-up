@@ -1,4 +1,5 @@
 import { PriorityLine } from "./home-chrome";
+import { RichText } from "./rich-text";
 import { useKept } from "./kept";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useGrowHeight } from "./grow";
@@ -152,7 +153,7 @@ function SourceCard({ plan, c, compact, images = 0 }: { plan: DispatchPlan; c: C
       {s.state && <View style={{ paddingHorizontal: 6, borderRadius: 4, backgroundColor: c.surface2 }}><Text style={{ color: c.foreground, fontSize: 12 }}>{s.state}</Text></View>}
       {s.team && <View style={{ paddingHorizontal: 6, borderRadius: 4, backgroundColor: c.surface2 }}><Text style={{ color: c.foregroundMuted, fontSize: 12 }}>Team {s.team}</Text></View>}
     </View>
-    <Text accessibilityRole="header" numberOfLines={3} style={{ color: c.foreground, fontSize: compact ? 16 : 15, lineHeight: compact ? 22 : 21, fontWeight: "600" }}>{s.kind === "text" ? s.body || s.title : s.title}</Text>
+    <RichText plain accessibilityRole="header" numberOfLines={3} style={{ color: c.foreground, fontSize: compact ? 16 : 15, lineHeight: compact ? 22 : 21, fontWeight: "600" }}>{s.kind === "text" ? s.body || s.title : s.title}</RichText>
     {!!body && <Text numberOfLines={2} style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 18 }}>{body}</Text>}
     {!s.read && s.kind === "linear" && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>Linear couldn't be read: the agent gets the key and link and reads it itself.</Text>}
   </View>;
