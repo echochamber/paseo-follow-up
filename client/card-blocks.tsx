@@ -175,7 +175,7 @@ export function MediaBlock({ block, ctx }: { block: Extract<Block, { type: "medi
       ? singles.map((it, i) => <SingleImage key={i} item={it} ctx={ctx} onOpen={() => setViewing({ items: singles, index: i })} />)
       : <Grid items={singles} ctx={ctx} onOpen={i => setViewing({ items: singles, index: i })} />)}
     {videos.map((v, i) => <VideoView key={i} item={v} ctx={ctx} />)}
-    {viewing && <MediaViewer viewed={viewing} workspaceId={ctx.workspaceId} theme={ctx.theme} compact={ctx.compact} onClose={() => setViewing(null)} />}
+    {viewing && <MediaViewer viewed={viewing} workspaceId={ctx.workspaceId} theme={ctx.theme} onClose={() => setViewing(null)} />}
   </View>;
 }
 
@@ -568,7 +568,7 @@ function FilesBlock({ block, ctx }: { block: Extract<Block, { type: "files" }>; 
         {playing === f && f.media && <View style={{ paddingBottom: 8 }}><VideoView item={{ src: f.media as Extract<MediaSource, { hash: string }>, label: name }} ctx={ctx} /></View>}
       </View>;
     })}
-    {viewing && <MediaViewer viewed={viewing} workspaceId={ctx.workspaceId} theme={ctx.theme} compact={ctx.compact} onClose={() => setViewing(null)} />}
+    {viewing && <MediaViewer viewed={viewing} workspaceId={ctx.workspaceId} theme={ctx.theme} onClose={() => setViewing(null)} />}
   </View>;
 }
 

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Image, Modal as RNModal, Platform, View, useWindowDimensions } from "react-native";
+import { Image, Platform, View, useWindowDimensions } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
-import { Spinner, useReducedMotion } from "./motion";
+import { Spinner } from "./motion";
+import { FILL, FullWindow } from "./full-window";
 import type { Theme } from "./kit";
 import { fitInto } from "../shared/card-view";
 import type { MediaSource } from "../shared/cards";
@@ -21,9 +22,8 @@ export type Viewed = { items: { src: MediaSource; before?: MediaSource; label?: 
 const hashOf = (s: MediaSource | undefined) => s && "hash" in s ? s.hash : null;
 const SIDE_BY_SIDE_MIN = 900;
 
-export function MediaViewer({ viewed, workspaceId, theme, compact, onClose }: { viewed: Viewed; workspaceId: string; theme: Theme; compact: boolean; onClose: () => void }) {
+export function MediaViewer({ viewed, workspaceId, theme, onClose }: { viewed: Viewed; workspaceId: string; theme: Theme; onClose: () => void }) {
   const win = useWindowDimensions();
-  const reduced = useReducedMotion();
   const [index, setIndex] = useState(viewed.index);
   const [side, setSide] = useState<"before" | "after">("after");
   const [holding, setHolding] = useState(false);
@@ -52,7 +52,7 @@ export function MediaViewer({ viewed, workspaceId, theme, compact, onClose }: { 
   const top = phone ? 56 : 60; const bottom = pair && !wide ? (phone ? 112 : 96) : count > 1 ? 72 : 32; const sideGap = phone ? 0 : 56;
   const box = wide ? { width: Math.floor((win.width - 2 * sideGap - 16) / 2), height: win.height - top - bottom } : { width: win.width - 2 * sideGap, height: win.height - top - bottom };
   const label = item.label ?? (item.src as { name?: string }).name ?? "Image";
-  const layer = <View role="dialog" aria-modal aria-label={label} accessibilityViewIsModal style={{ position: Platform.OS === "web" ? "fixed" as never : "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000, backgroundColor: "#08080a" }}>
+  const layer = <View role="dialog" aria-modal aria-label={label} accessibilityViewIsModal style={{ ...FILL, backgroundColor: "#08080a" }}>
     <View style={{ height: top, flexDirection: "row", alignItems: "center", paddingHorizontal: phone ? 8 : 16, gap: 8 }}>
       <View style={{ flex: 1, minWidth: 0, paddingLeft: phone ? 8 : 0 }}>
         <Text numberOfLines={1} style={{ color: "#ffffff", fontSize: phone ? 15 : 14, lineHeight: 20, fontWeight: "600" }}>{label}</Text>
@@ -81,8 +81,9 @@ export function MediaViewer({ viewed, workspaceId, theme, compact, onClose }: { 
       {pair && !wide && <Text style={{ color: "rgba(255,255,255,0.7)", fontSize: 12, lineHeight: 16 }}>Press and hold the image to see the other one</Text>}
     </View>
   </View>;
-  if (Platform.OS === "web" && !compact) return layer;
-  return <RNModal transparent visible animationType={reduced ? "none" : "fade"} statusBarTranslucent onRequestClose={onClose}>{layer}</RNModal>;
+  // Always at the top of the page (a-full-window-layer-covers-the-window): drawn in its card, the next column's cards
+  // drew over it and its column slot moved and clipped it.
+  return <FullWindow onClose={onClose}>{layer}</FullWindow>;
 }
 
 function Nav({ icon, label, onPress }: { icon: string; label: string; onPress: () => void }) {

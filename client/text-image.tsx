@@ -141,6 +141,6 @@ export function TextImage({ alt, src, colors, linkColor, open, style }: { alt: s
     </Pressable>
     {/* Its own Modal everywhere: a chat row sits inside panes whose layout traps a fixed-position layer (2026-11-29 render:
         the inline viewer drew inside the Chat card, clipped). A notes dialog's viewer (the context) stays its own. */}
-    {viewed && <ImageViewer image={viewed} inline={false} onClose={() => { setViewed(null); refocus(self.current); }} />}
+    {viewed && <ImageViewer image={viewed} onClose={() => { setViewed(null); refocus(self.current); }} />}
   </>;
 }
