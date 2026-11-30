@@ -37,6 +37,7 @@ import { VersionMark } from "./updates";
 import { Reveal, Skeleton } from "./motion";
 import { WorkspaceHeader } from "./header";
 import { PanelMore } from "./panel-menu";
+import { openRowChat, type StepOpeners } from "./open-steps";
 import type { HomeSources } from "./home-data";
 import { NeedsYouBlock, overviewKey, workspaceKey } from "./needs-you";
 import { YourQuestionsCard, useWorkspaceRunning } from "./your-questions";
@@ -59,10 +60,17 @@ import { ViewSync } from "./view-store";
 import { RichText } from "./rich-text";
 import { ToastHost, useQuestionOpener } from "./toasts";
 import { useShownCards } from "./shown-cards";
+import { useReportTabShowing, useTabShowing } from "./tab-showing";
 
 export { overviewKey, workspaceKey };
 
-export type PanelLinks = { openSettings: (category?: SettingsCategory) => void; openOverview: () => void; /** Opens the workspace view as a tab in the main area (`follow-up-view`). */ openView?: (workspaceId: string) => void };
+/** The steps Open chat runs from the workspace view (`openRowChat`): the agent's chat, then the view docked beside it. */
+function chatOpeners(navigation: NonNullable<PluginWorkspacePanelProps["navigation"]>, links: Pick<PanelLinks, "openView" | "dockSide">): StepOpeners {
+  return { agent: agentId => navigation.openAgent({ agentId }), workspace: workspaceId => navigation.openWorkspace({ workspaceId }), view: id => links.openView?.(id), side: id => links.dockSide?.(id) };
+}
+
+export type PanelLinks = { openSettings: (category?: SettingsCategory) => void; openOverview: () => void; /** Opens the workspace view as a tab in the main area (`follow-up-view`). */ openView?: (workspaceId: string) => void;
+  /** Docks the workspace view in the side panel (`follow-up` at `explorer`): beside a chat Open chat opens (invariant 135). */ dockSide?: (workspaceId: string) => void };
 /** `place`: the side panel (`follow-up`) or the main area's tab (`follow-up-view`); the same view, its controls differ. */
 type PanelProps = PluginWorkspacePanelProps & PanelLinks & { inbox?: InboxStore; live?: LiveStore; briefDeps?: BriefDeps; sources?: HomeSources; place: "panel" | "tab" };
 
@@ -72,12 +80,17 @@ type PanelProps = PluginWorkspacePanelProps & PanelLinks & { inbox?: InboxStore;
  * tasks, questions, spec, activity and Details. What needs you elsewhere lives on Home.
  */
 export function FollowPanel(props: PanelProps) {
-  return <><ViewSync /><PanelBody {...props} /><WhatsNewGate surface="panel" theme={props.theme} compact={props.layout.compact} /><SetupGate surface="panel" theme={props.theme} compact={props.layout.compact} deps={{ openSettings: props.openSettings, openHome: props.openOverview }} /><ToastHost theme={props.theme} compact={props.layout.compact} /></>;
+  // The tab reports whether it is on screen, so the side panel's copy can step aside (`ShowingInTab`, Q198).
+  const root = useRef<View>(null);
+  useReportTabShowing(props.workspaceId, root, props.place === "tab" && !props.layout.compact);
+  const body = props.place === "tab" ? <View ref={root} collapsable={false} style={{ flex: 1 }}><PanelBody {...props} /></View> : <PanelBody {...props} />;
+  return <><ViewSync />{body}<WhatsNewGate surface="panel" theme={props.theme} compact={props.layout.compact} /><SetupGate surface="panel" theme={props.theme} compact={props.layout.compact} deps={{ openSettings: props.openSettings, openHome: props.openOverview }} /><ToastHost theme={props.theme} compact={props.layout.compact} /></>;
 }
 
 export function PanelBody(props: PanelProps) {
   // Paints from the client's live store; one small read of this workspace on open, no poll (1.4.0).
   const query = useWorkspace(props.live, props.workspaceId);
+  const tabShowing = useTabShowing(props.workspaceId);
   const c = props.theme.colors;
   const base = { flex: 1, backgroundColor: c.surface0 };
   if (query.pending) return <PanelSkeleton theme={props.theme} compact={props.layout.compact} />;
@@ -90,10 +103,23 @@ export function PanelBody(props: PanelProps) {
     </Card>
   </View>;
   if (!query.shown) return <NothingYet {...props} loadError={query.loadError} />;
+  // Q198: the tab already shows this view, so the side panel says so in one line; hidden or unknown, the full view.
+  if (props.place === "panel" && !props.layout.compact && tabShowing) return <ShowingInTab theme={props.theme} title={query.shown.title} />;
   // the-view-draws-before-its-read: the list copy draws the whole view at once; detail fills in place when the read
   // lands. A failed read keeps what is drawn and says so (the header's notice and its Refresh), never a blank view.
   const failed = query.error ? query.partial ? `Couldn't read this workspace's details: ${errorText(query.error)}` : "Refresh failed. Showing the last saved state." : null;
   return <PanelWorkspace {...props} workspace={query.shown} partial={query.partial && !query.error} loadError={failed ?? query.loadError} />;
+}
+
+/** The side panel while the workspace's Follow-up tab is on screen (invariant 135): its title and where the view is. */
+function ShowingInTab({ theme, title }: { theme: Theme; title: string }) {
+  const c = theme.colors;
+  return <View testID="follow-up-view-panel-in-tab" style={{ flex: 1, backgroundColor: c.surface0 }}>
+    <View accessible accessibilityLabel={`${title}, showing in the Follow-up tab`} style={{ flexDirection: "row", alignItems: "baseline", gap: 6, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.border }}>
+      <Text numberOfLines={1} style={{ flexShrink: 1, color: c.foreground, fontSize: 13, fontWeight: "600" }}>{title}</Text>
+      <Text numberOfLines={1} style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: 12 }}>Showing in the tab</Text>
+    </View>
+  </View>;
 }
 
 /**
@@ -203,7 +229,7 @@ function PanelWorkspace(props: PanelProps & { workspace: Workspace; partial?: bo
   const ask = brief && props.briefDeps ? { brief, card: <BriefCard {...({ item: { data: brief }, theme: props.theme, layout: { compact }, agentId: props.workspace.mainAgentId, deps: props.briefDeps, bare: true } as unknown as Parameters<typeof BriefCard>[0])} /> } : null;
   // The side panel opens the full view as a tab; the tab opens the main agent's chat.
   const resize = place === "panel" ? (openView ? { icon: "Maximize2" as const, label: "Open in a tab", onPress: () => openView(props.workspaceId) } : null)
-    : navigation ? { icon: "MessageSquare" as const, label: "Open chat", onPress: () => navigation.openAgent({ agentId: props.workspace.mainAgentId }) } : null;
+    : navigation ? { icon: "MessageSquare" as const, label: "Open chat", onPress: () => openRowChat({ agentId: props.workspace.mainAgentId, workspaceId: props.workspace.id }, compact, chatOpeners(navigation, props)) } : null;
   return <WorkspaceView {...props} top={top} ask={ask} folds={{ isOpen, toggle }} resize={resize} />;
 }
 
@@ -434,7 +460,7 @@ function AgentPermissions({ agentId, theme, compact }: { agentId: string; theme:
 export function WorkspaceView(props: Parameters<typeof WorkspaceViewBody>[0] & { partial?: boolean }) {
   return <DetailPending.Provider value={!!props.partial}><LinkWorkspaceProvider workspaceId={props.workspace.id}><WorkspaceViewBody {...props} /></LinkWorkspaceProvider></DetailPending.Provider>;
 }
-function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError, openSettings, openOverview, folds: { isOpen, toggle }, resize, top, ask, sources, paseo, inbox, place, head, moves, dock, onSent }: PluginHostProps & {
+function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError, openSettings, openOverview, openView, dockSide, folds: { isOpen, toggle }, resize, top, ask, sources, paseo, inbox, place, head, moves, dock, onSent }: PluginHostProps & Pick<PanelLinks, "openView" | "dockSide"> & {
   /** The inbox rows' store, for each agent's line (client/now-lines.tsx). Absent: the lines read the record alone. */
   inbox?: InboxStore;
   navigation?: PluginWorkspacePanelProps["navigation"]; workspace: Workspace; loadError?: string | null; openSettings: (category?: SettingsCategory) => void; openOverview: () => void;
@@ -492,7 +518,7 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
   const header = <WorkspaceHeader workspace={w} theme={theme} compact={compact} now={now} onSettings={openSettings} onRefresh={() => update.mutate()} refreshing={update.isPending} onAuto={next => auto.mutate(next)} autoPending={auto.isPending} notice={loadError ?? null} onOpenPr={openPr}
     resize={resize} onHome={compact && place === "panel" ? openOverview : undefined} openAgent={openAgent} agentLines={!done}
     titleLead={head?.lead} titleTail={head?.tail} actions={head?.actions} forceTitle={place === "home"} moves={moves?.(lay)}
-    more={sources ? <PanelMore w={w} sources={sources} theme={theme} compact={compact} openAgent={openAgent} openQuestion={setQuestion} openSettings={() => openSettings()} showMenu={setMoreMenu} /> : undefined} />;
+    more={sources ? <PanelMore w={w} sources={sources} theme={theme} compact={compact} openChat={navigation ? row => openRowChat(row, compact, chatOpeners(navigation, { openView, dockSide })) : undefined} openQuestion={setQuestion} openSettings={() => openSettings()} showMenu={setMoreMenu} /> : undefined} />;
   const running = useWorkspaceRunning(sources?.paseo ?? paseo, w.id);
   const rows = useInbox(inbox ?? NO_INBOX, () => inbox?.rows() ?? NO_ROWS);
   // A pending permission is the developer's to answer: first in Needs you, with Allow and Deny; the agent's row says so.
