@@ -50,7 +50,11 @@ test("nothing-hides-past-the-edge: Home's phone status strip wraps, never scroll
 
 test("nothing-hides-past-the-edge: no client view scrolls sideways unless it says so", async () => {
   // A sideways scroller is allowed only with a visible sign that more is there, named here with why.
-  const ALLOWED: Record<string, string> = {};
+  const ALLOWED: Record<string, string> = {
+    // A card's table too wide for its card: the first column stays pinned, the cut edge fades, a scrollbar shows and the
+    // label says "scrolls sideways" (shared/card-view.ts tableLayout; the cards harness guard checks it really scrolls).
+    "client/card-blocks.tsx:ScrollView": "a wide table in a shown card, with a pinned first column and an edge fade",
+  };
   const root = join(import.meta.dirname, "..");
   const files = ["index.client.tsx", ...(await readdir(join(root, "client"))).filter(f => /\.tsx?$/.test(f)).map(f => `client/${f}`)];
   const found: string[] = [];
