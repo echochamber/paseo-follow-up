@@ -228,7 +228,9 @@ test("P3-14: one name, Report an issue, wherever the sheet is opened from", asyn
 
 test("P2-6: on a phone the sheet's moves are pinned under the scroll, above the bottom inset", async () => {
   const sheet = await readFile("client/report-issue.tsx", "utf8");
-  assert.match(sheet, /<Modal\.Content scrollable=\{false\}[^>]*>\s*\{scope\(<DockedPane compact dock=\{\(\) => footer\}/, "the phone frame docks the footer");
+  assert.match(sheet, /<DialogFrame compact=\{compact\} pinOnPhone footer=\{footer\}/, "the frame pins the footer on phones (DialogFrame)");
+  const frame = await readFile("client/dialog-frame.tsx", "utf8");
+  assert.match(frame, /if \(compact && pinOnPhone\) return <Modal\.Content scrollable=\{false\}[^>]*>\s*\{scope\(<DockedPane compact dock=\{\(\) => footer\}/, "the phone frame docks the footer");
   assert.match(sheet, /flexDirection: "column-reverse"[^\]]*\}, bottomInset\(true\)\]/, "the phone footer clears the gesture bar");
   assert.equal((sheet.match(/<SheetFrame /g) ?? []).length, 2, "the edit and the sent phase both use the frame");
 });

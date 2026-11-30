@@ -10,7 +10,7 @@ import { ABOUT_LINE, NEW_AGENT, NEW_WORKSPACE, PICKER_MAX, reportAbout, defaultC
 import { errorText } from "../shared/errors";
 import { BRAND_ICONS } from "./brand-icons";
 import { bottomInset, Button, SubmitScope, text } from "./kit";
-import { DockedPane } from "./docked-pane";
+import { DialogFrame } from "./dialog-frame";
 import { Spinner } from "./motion";
 import { tint, type Theme } from "./theme";
 import { createHostSlot } from "./host-slot";
@@ -198,16 +198,13 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
 }
 
 /**
- * The sheet's body and its moves. On a phone the moves are pinned under the scroll (P2-6: they sat below the fold, so
- * a long Send to list hid Send), through DockedPane like setup's footer, with the bottom inset. On desktop the dialog
- * is short enough to scroll as one.
+ * The sheet's body and its moves, through DialogFrame (invariant 43): on a phone the moves are pinned under the scroll
+ * (P2-6: they sat below the fold, so a long Send to list hid Send) through DockedPane, with the bottom inset; on desktop
+ * the body scrolls inside the window's height and the moves stay under it, so a short window never hides Send.
  */
 function SheetFrame({ compact, footer, submit, children }: { compact: boolean; footer: React.ReactNode; submit?: { enabled: boolean; onSubmit: () => void }; children: React.ReactNode }) {
-  const scope = (inner: React.ReactNode) => submit ? <SubmitScope enabled={submit.enabled} onSubmit={submit.onSubmit} style={compact ? { flex: 1 } : undefined}>{inner}</SubmitScope> : inner;
-  if (!compact) return <Modal.Content contentContainerStyle={{ padding: 0, gap: 0 }}>{scope(<>{children}{footer}</>)}</Modal.Content>;
-  return <Modal.Content scrollable={false} contentContainerStyle={{ padding: 0, gap: 0 }} style={{ flex: 1 }}>
-    {scope(<DockedPane compact dock={() => footer} style={{ flex: 1 }}>{children}</DockedPane>)}
-  </Modal.Content>;
+  const scope = submit ? (inner: React.ReactNode) => <SubmitScope enabled={submit.enabled} onSubmit={submit.onSubmit} style={compact ? { flex: 1 } : undefined}>{inner}</SubmitScope> : undefined;
+  return <DialogFrame compact={compact} pinOnPhone footer={footer} scope={scope}>{children}</DialogFrame>;
 }
 
 function Footer({ children, compact, theme }: { children: React.ReactNode; compact: boolean; theme: Theme }) {
