@@ -142,11 +142,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    - `test:scale` budgets (the gate in `verify`), on the realistic seed (`--realistic`: 140 workspaces, ~280 agents,
      three PRs with full snapshots per workspace, a fake GitHub with live-sized PR bodies): **`REALISTIC_PEAK_BUDGET_MB` peak RSS**
      of the worker's cold start (VmHWM 30 s after it appears, so the cold-start tick counts), judged as the median of
-     `PEAK_COLD_STARTS` (5) starts on the same seed (`peak-is-judged-on-several-cold-starts`, `peakVerdict`; 316: CI's
-     median 304 plus 4 standard deviations of that median, `medianSpreadMb` over main's own CI readings, at least
+     `PEAK_COLD_STARTS` (5) starts on the same seed (`peak-is-judged-on-several-cold-starts`, `peakVerdict`; 330.5: CI's
+     median 318.5 plus 4 standard deviations of that median, `medianSpreadMb` over CI's own readings, at least
      `MIN_READINGS` of them, checked against `tests/fixtures/ci-peak-rss.txt`). One start is allocator luck
      (2026-11-30: one run's five starts read 314-324 MB); judged on one start the gate never failed at a steady level
-     but caught 2026-11-28's real +13 MB step in only 7 of 58 runs, so a regression looked like a flake.
+     but caught 2026-11-28's real +13 MB step in only 7 of 58 runs, so a regression looked like a flake. When CI's level
+     moves without the code (2026-11-30: 79b9994f read 308, then 314-317 hours later), the budget is re-derived from
+     readings at the new level, with the probe that shows the old code moved too.
      **Seed dates are ages** (`seed-dates-are-ages`): every date the harness seeds (merged PRs, review comments, due
      dates) is an age from the run's start, never a fixed day, or the measured cold start moves with the calendar.
      **`REALISTIC_IDLE_BUDGET_MB` idle RSS** (235.4: CI's median 217 plus 4 standard deviations, `scripts/scale-budget.mjs`, checked against `tests/fixtures/ci-idle-rss.txt`),
