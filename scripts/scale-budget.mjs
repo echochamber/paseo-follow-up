@@ -1,6 +1,6 @@
 // The scale check's verdicts, kept pure so tests can feed them synthetic runs (tests/scale-budget.test.ts).
 //
-// Budgets judge the typical cost; one sample decides nothing except the lifetime cap. The idle window's RSS is a GC
+// Budgets judge the typical cost; one sample decides nothing, the peak included (the median of several cold starts). The idle window's RSS is a GC
 // sawtooth (main alone swung 17 MB between runs, and CI once peaked at 279 MB on an idle median near 215), so the idle
 // budget reads the window's median. Growth that lasts moves the median and still fails. The idle peak is reported.
 
@@ -73,11 +73,22 @@ export function idleBudgetMb(value) {
  */
 export const CI_PEAK_P50_MB = 304;
 export const CI_PEAK_SD_MB = 4.7;
-export const REALISTIC_PEAK_BUDGET_MB = CI_PEAK_P50_MB + SPREAD_SDS * CI_PEAK_SD_MB;
+/**
+ * CI_PEAK_MEDIAN_SD_MB: the spread of the judged peak, the median of PEAK_COLD_STARTS starts (medianSpreadMb over the
+ * fixture: 3.0 against one start's 4.7). The budget is SPREAD_SDS of it over the median, so noise still never fails
+ * while a real step fails more runs and fails them sooner. With the fixture shifted by a step, judged on one start
+ * against 322.8 or on five against 316: +12 MB failed 14 % of runs before and 40 % now, +15 33 % → 83 %, +18 44 % →
+ * 99 %. 2026-11-28's real regression (+13 MB, one git spawn per project) failed 7 of 58 runs on one start.
+ */
+export const CI_PEAK_MEDIAN_SD_MB = 3.0;
+export const REALISTIC_PEAK_BUDGET_MB = CI_PEAK_P50_MB + SPREAD_SDS * CI_PEAK_MEDIAN_SD_MB;
+/** One start's limit, for a probe that can read only one (scale-check --title-index): 4 sd of one start, 322.8. */
+export const ONE_START_PEAK_MB = CI_PEAK_P50_MB + SPREAD_SDS * CI_PEAK_SD_MB;
 /**
  * The peak is judged on several cold starts (peak-is-judged-on-several-cold-starts): test:scale starts the worker
  * PEAK_COLD_STARTS times on the same seed and judges the median of their peaks, each read COLD_START_WINDOW_MS after the
- * worker appears (the cold-start tick peaks 1-3 s in). Placeholder: derived below once CI's per-start readings land.
+ * worker appears (the cold-start tick peaks 1-3 s in). One start's peak is allocator luck: 2026-11-30, one CI run's five
+ * starts read 314-324 MB, as wide as the spread between runs, so the noise is per start and a median of five halves it.
  */
 export const PEAK_COLD_STARTS = 5;
 export const COLD_START_WINDOW_MS = 30_000;
@@ -85,6 +96,25 @@ export const COLD_START_WINDOW_MS = 30_000;
 export function peakVerdict(peaksMb, budgetMb) {
   const medianMb = Math.round(median(peaksMb));
   return { peaksMb: [...peaksMb], medianMb, over: !!budgetMb && peaksMb.length > 0 && medianMb > budgetMb };
+}
+/**
+ * The standard deviation of the median of `k` (odd) independent cold starts, each drawn from `readings` (one start per
+ * reading): exact, from the readings' own distribution (P(median <= x) = P(at least (k+1)/2 of k draws <= x)).
+ */
+export function medianSpreadMb(readings, k) {
+  const xs = [...readings].sort((a, b) => a - b); const n = xs.length; const need = (k + 1) / 2;
+  const choose = (a, b) => { let r = 1; for (let i = 1; i <= b; i++) r = r * (a - b + i) / i; return r; };
+  const atMost = f => { let p = 0; for (let j = need; j <= k; j++) p += choose(k, j) * f ** j * (1 - f) ** (k - j); return p; };
+  const values = [...new Set(xs)]; let prev = 0; const mass = values.map(v => { const c = atMost(xs.filter(x => x <= v).length / n); const m = c - prev; prev = c; return m; });
+  const mean = values.reduce((t, v, i) => t + v * mass[i], 0);
+  return Math.sqrt(values.reduce((t, v, i) => t + mass[i] * (v - mean) ** 2, 0));
+}
+/** How often a step of `stepMb` fails the gate: P(the median of `k` starts, each a reading plus the step, > `budgetMb`). */
+export function stepFailRate(readings, stepMb, k, budgetMb) {
+  const f = readings.filter(x => x + stepMb <= budgetMb).length / readings.length; const need = (k + 1) / 2;
+  const choose = (a, b) => { let r = 1; for (let i = 1; i <= b; i++) r = r * (a - b + i) / i; return r; };
+  let pass = 0; for (let j = need; j <= k; j++) pass += choose(k, j) * f ** j * (1 - f) ** (k - j);
+  return 1 - pass;
 }
 /** A named budget for scale-check's --rss-budget: `realistic` (test:scale) or a number of MB. */
 export const PEAK_BUDGETS = { realistic: REALISTIC_PEAK_BUDGET_MB };

@@ -33,7 +33,7 @@ import { seedProgressRuns } from "./scale-progress.mjs";
 import { harnessEnv, harnessConfig } from "./harness-env.mjs";
 import { fakeGithub } from "./fake-github.mjs";
 import { scaleGh } from "./scale-github.mjs";
-import { ACK_READ_MS, BUSY_GROWTH_BUDGET_MB, BUSY_ITEM_BYTES, BUSY_TURN_ITEMS, BUSY_TURNS_PER_MIN, BURST_RETURN_BUDGET_MB, burstBaselineMb, burstReturnVerdict, BURST_RETURN_GROWTH_MB, busyVerdict, feedIdleVerdict, listPollEvent, pagedReplyVerdict, DRAIN_BOUND_MS, DRAIN_QUIET_MS, drainPlan, drainState, idleBudgetMb, idleVerdict, peakBudgetMb, peakVerdict, COLD_START_WINDOW_MS, PEAK_COLD_STARTS, LIVE_MALLOC_ENV, REALISTIC_PEAK_BUDGET_MB, SEND_SETTLE_MS, settleBoundMs, settleState } from "./scale-budget.mjs";
+import { ACK_READ_MS, BUSY_GROWTH_BUDGET_MB, BUSY_ITEM_BYTES, BUSY_TURN_ITEMS, BUSY_TURNS_PER_MIN, BURST_RETURN_BUDGET_MB, burstBaselineMb, burstReturnVerdict, BURST_RETURN_GROWTH_MB, busyVerdict, feedIdleVerdict, listPollEvent, pagedReplyVerdict, DRAIN_BOUND_MS, DRAIN_QUIET_MS, drainPlan, drainState, idleBudgetMb, idleVerdict, peakBudgetMb, peakVerdict, COLD_START_WINDOW_MS, PEAK_COLD_STARTS, LIVE_MALLOC_ENV, ONE_START_PEAK_MB, SEND_SETTLE_MS, settleBoundMs, settleState } from "./scale-budget.mjs";
 
 const exec = promisify(execFile);
 // The check drives a real Paseo daemon, so it needs the paseo CLI (CI installs @getpaseo/cli). Without it, local
@@ -90,7 +90,8 @@ if (REALISTIC) { await mkdir(join(root, "bin"), { recursive: true }); await writ
 const RETAIN_MB = Number(arg("retain-mb", "0"));
 // --leak-mb-per-min <n>: a synthetic leak; every plugin process keeps n MB more each minute (scripts/scale-retain.cjs).
 const LEAK_MB = Number(arg("leak-mb-per-min", "0"));
-// The run's now: the fake GitHub's dates and the seeded Linear queue's due dates are ages from it (seed-dates-are-ages).
+// The run's now: the fake GitHub's dates and the seeded Linear queue's due dates are ages from it (seed-dates-are-ages),
+// at the ages they had on 2026-11-29 12:00 UTC (due "2026-12-01": two days out).
 const RUN_AT = Date.now();
 const preloads = [(RETAIN_MB > 0 || LEAK_MB > 0) && `--require ${join(dirname(fileURLToPath(import.meta.url)), "scale-retain.cjs")}`];
 // The live host's allocator env (LIVE_MALLOC_ENV), whatever the caller's shell has: CI and a local run measure alike.
@@ -169,7 +170,7 @@ try {
     // The Morning brief's Linear queue at a busy developer's size: ~200 issues in two complete sweeps and a 14-day log
     // (fictional ACME keys). Idle, it must cost nothing but the 15 s loop's due check (the-brief-has-one-timer).
     const issues = Object.fromEntries(Array.from({ length: 200 }, (_, n) => [`ACME-${n + 1}`, { key: `ACME-${n + 1}`, title: `Synthetic queue issue ${n + 1} about retrying failed charges and webhooks`, priority: n % 5,
-      state: n % 3 ? "Todo" : "Backlog", stateType: n % 3 ? "unstarted" : "backlog", due: n % 7 ? null : new Date(RUN_AT + 7 * 86_400_000).toISOString().slice(0, 10), team: "ACME", project: n % 2 ? "Billing" : null, milestone: null,
+      state: n % 3 ? "Todo" : "Backlog", stateType: n % 3 ? "unstarted" : "backlog", due: n % 7 ? null : new Date(RUN_AT + 2 * 86_400_000).toISOString().slice(0, 10), team: "ACME", project: n % 2 ? "Billing" : null, milestone: null,
       url: `https://linear.app/acme/issue/ACME-${n + 1}`, updatedAt: now }]));
     const day = 86_400_000; const at = k => new Date(Date.now() - k * day).toISOString();
     const log = Array.from({ length: 60 }, (_, n) => ({ at: at(n % 13), key: `ACME-${n + 1}`, title: `Synthetic queue issue ${n + 1}`, url: null, before: { priority: 4, due: null, state: "Todo" }, after: { priority: 2, due: null, state: "Todo" }, left: null }));
@@ -287,11 +288,11 @@ try {
         if (indexedBytes !== previousOffset) { maxAdvance = Math.max(maxAdvance, indexedBytes - previousOffset); previousOffset = indexedBytes; }
         await sleep(20);
       }
-      titleProbe = { indexedBytes, maxAdvance, replies: durations.length, replyMaxMs: Math.round(Math.max(...durations)), peakRssMb: Math.round(await rss("VmHWM")), peakBudgetMb: REALISTIC_PEAK_BUDGET_MB };
+      titleProbe = { indexedBytes, maxAdvance, replies: durations.length, replyMaxMs: Math.round(Math.max(...durations)), peakRssMb: Math.round(await rss("VmHWM")), peakBudgetMb: ONE_START_PEAK_MB };
       assert.ok(indexedBytes >= 8 * 1024 * 1024, "at least two boosted title-index ticks ran");
       assert.equal(maxAdvance, 4 * 1024 * 1024, "the backlog tick reads 4 MB");
       assert.ok(titleProbe.replyMaxMs < 300, `replies during boosted ticks stay under 300 ms: ${titleProbe.replyMaxMs}`);
-      assert.ok(titleProbe.peakRssMb <= REALISTIC_PEAK_BUDGET_MB, "boosted index stays within the realistic peak budget");
+      assert.ok(titleProbe.peakRssMb <= ONE_START_PEAK_MB, "boosted index stays within one start's peak limit");
       console.error(`title-index: ${JSON.stringify(titleProbe)}`);
     }
     // --busy <s>: live's busy load first (scripts/scale-budget.mjs BUSY_*): awake agents end turns with live-sized
@@ -465,7 +466,7 @@ try {
     worker.coldPeaks = peakVerdict([first, ...later], budget.rssMb);
     console.log(`scale-diag ${JSON.stringify({ peakMb: worker.lifetimePeakRssMb, coldPeaksMb: worker.coldPeaks.peaksMb, judgedPeakMb: worker.coldPeaks.medianMb, idleMedianMb: worker.idleMedianRssMb, peakSplit: trace.peakSplit, heapTotalMb: trace.peakHeapTotalMb, runner: worker.runner })}`);
   }
-  // The budget is the worker's lifetime peak (VmHWM), start-up tick included: 2026-11-12's spike was over before idle began.
+  // The peak budget judges the cold starts' median (coldPeaks, below), start-up tick included: 2026-11-12's spike was over before idle began.
   // The idle budget judges the window's median (a GC sawtooth's one spike decides nothing); the peak is reported.
   if (budget.idleRssMb && worker && idleVerdict(worker.idleSamplesMb, budget.idleRssMb).over) { over(`Worker idle RSS median ${worker.idleMedianRssMb} MB (peak ${worker.idlePeakRssMb}), over ${budget.idleRssMb} MB`); }
   // The busy window's growth (2026-11-13: live stepped 315 → 405 MB under agent turns while an idle check passed).
