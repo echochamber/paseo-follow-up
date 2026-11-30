@@ -35,31 +35,49 @@ export function progressFolder(root: string, home = homedir()): string {
 
 /** Bytes kept past the last newline at most: a line longer than this is not one Progress writes. */
 const REST_MAX = 1_000_000;
-type Tail = { size: number; mtimeMs: number; offset: number; rest: Buffer; log: ProgressLog; reduced: Map<string, { version: number; run: ProgressRun | null }> };
+/** Bytes before the read offset kept to check, on the next read, that the file only grew. */
+const SEAM = 256;
+type Tail = {
+  ino: number; dev: number; size: number; mtimeMs: number; offset: number; rest: Buffer; seam: Buffer;
+  log: ProgressLog; reduced: Map<string, { version: number; run: ProgressRun | null }>;
+};
 
-/** One file's log, fed from its last offset (the file is append-only); shrunk or rewritten in place starts again. */
+/**
+ * One file's log, fed from its last offset only while the file only grew (`a-rewritten-run-file-reads-whole`). Progress
+ * appends, but since 1.19 it also replaces the file whole (a newer ticker or progress report replaces the earlier line,
+ * renamed into place, often longer). Another file (inode or device), a shrink, an mtime change at the same size, or
+ * bytes before the offset that changed all read it again from the start.
+ */
 async function feed(path: string, tail: Tail | undefined): Promise<Tail | null> {
   const s = await stat(path).catch(() => null);
   if (!s?.isFile()) return null;
-  if (tail && tail.size === s.size && tail.mtimeMs === s.mtimeMs) return tail;
-  const fresh = !tail || s.size < tail.offset + tail.rest.length || (s.size === tail.offset + tail.rest.length && s.mtimeMs !== tail.mtimeMs);
-  const t: Tail = fresh || !tail ? { size: 0, mtimeMs: 0, offset: 0, rest: Buffer.alloc(0), log: new ProgressLog(), reduced: new Map() } : tail;
-  const from = t.offset + t.rest.length;
-  const length = s.size - from;
-  if (length > 0) {
-    const handle = await open(path, "r");
-    try {
+  const same = !!tail && tail.ino === s.ino && tail.dev === s.dev;
+  if (same && tail.size === s.size && tail.mtimeMs === s.mtimeMs) return tail;
+  const fresh = (): Tail => ({ ino: s.ino, dev: s.dev, size: 0, mtimeMs: 0, offset: 0, rest: Buffer.alloc(0), seam: Buffer.alloc(0), log: new ProgressLog(), reduced: new Map() });
+  let t: Tail = same && s.size > tail.offset + tail.rest.length ? tail : fresh();
+  const handle = await open(path, "r");
+  try {
+    if (t.seam.length) {
+      const seen = Buffer.alloc(t.seam.length);
+      const { bytesRead } = await handle.read(seen, 0, seen.length, t.offset + t.rest.length - t.seam.length);
+      if (bytesRead !== seen.length || !seen.equals(t.seam)) t = fresh();
+    }
+    const from = t.offset + t.rest.length;
+    const length = s.size - from;
+    if (length > 0) {
       const chunk = Buffer.alloc(length);
       const { bytesRead } = await handle.read(chunk, 0, length, from);
-      const all = Buffer.concat([t.rest, chunk.subarray(0, bytesRead)]);
+      const read = chunk.subarray(0, bytesRead);
+      const all = Buffer.concat([t.rest, read]);
       const end = all.lastIndexOf(0x0a);
       // A newline never falls inside a UTF-8 character, so cutting at the last one leaves whole characters on both sides.
       if (end >= 0) t.log.feed(all.subarray(0, end).toString("utf8").split("\n"));
       t.rest = end >= 0 ? Buffer.from(all.subarray(end + 1)) : all;
       if (t.rest.length > REST_MAX) t.rest = Buffer.alloc(0);
       t.offset = from + bytesRead - t.rest.length;
-    } finally { await handle.close(); }
-  }
+      t.seam = Buffer.from(Buffer.concat([t.seam, read]).subarray(-SEAM));
+    }
+  } finally { await handle.close(); }
   t.size = s.size; t.mtimeMs = s.mtimeMs;
   return t;
 }
@@ -83,7 +101,7 @@ function savedEntry(v: unknown): v is ProgressSaved {
  */
 export class ProgressReader {
   private tails = new Map<string, Tail>();
-  private answersCache: { size: number; mtimeMs: number; value: ProgressSaved[] | "unknown" } | null = null;
+  private answersCache: { ino: number; size: number; mtimeMs: number; value: ProgressSaved[] | "unknown" } | null = null;
   /** Whether Progress's state folder exists on this host, re-checked at most every PROGRESS_STATE_RECHECK_MS. */
   private installed: { at: number; exists: boolean } | null = null;
   constructor(readonly home = homedir()) {}
@@ -130,13 +148,13 @@ export class ProgressReader {
     const path = join(progressState(this.home), "answers.json");
     const s = await stat(path).catch(() => null);
     if (!s) { this.answersCache = null; return []; }
-    if (this.answersCache && this.answersCache.size === s.size && this.answersCache.mtimeMs === s.mtimeMs) return this.answersCache.value;
+    if (this.answersCache && this.answersCache.ino === s.ino && this.answersCache.size === s.size && this.answersCache.mtimeMs === s.mtimeMs) return this.answersCache.value;
     let value: ProgressSaved[] | "unknown";
     try {
       const raw = JSON.parse(await readFile(path, "utf8"));
       value = Array.isArray(raw) && raw.every(savedEntry) ? raw : "unknown";
     } catch { value = "unknown"; }
-    this.answersCache = { size: s.size, mtimeMs: s.mtimeMs, value };
+    this.answersCache = { ino: s.ino, size: s.size, mtimeMs: s.mtimeMs, value };
     return value;
   }
 

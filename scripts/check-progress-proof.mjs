@@ -1,6 +1,6 @@
 // Follow-up reading a Progress run, on a real Claude agent (docs/outside-runs.md), Paseo 0.17.
 //
-// Packs Follow-up and installs it, with Progress 1.17.1 from a local unpacked package (--progress <dir>; its npm scripts
+// Packs Follow-up and installs it, with Progress (1.17.1 or later) from a local unpacked package (--progress <dir>; its npm scripts
 // never run), into an isolated in-process Paseo daemon (its own PASEO_HOME, HOME, CLAUDE_CONFIG_DIR; the agent MCP on;
 // PASEO_BIN the harness CLI, which Progress's tools call). One real Claude agent (Haiku by default) in its own tracked
 // synthetic git workspace (fictional names). Four items:
@@ -18,7 +18,7 @@
 // the installed hooks, Follow-up's each through a logging shim. Its transcripts move out of that config dir afterwards.
 //
 //   HARNESS_PASEO=system ~/paseo-harness/tools/harness-slot node scripts/check-progress-proof.mjs \
-//     --progress <unpacked Progress 1.17.1 package> [--model haiku] [--out <dir>]
+//     --progress <unpacked Progress package, 1.17.1 or later> [--model haiku] [--out <dir>]
 // Writes report.json, the hook log, the run file and the transcript to --out. Real model calls: a few cents.
 // Never touches the live daemon, ~/.paseo, ~/.local/state/paseo-progress or a live plugin.
 import assert from "node:assert/strict";
