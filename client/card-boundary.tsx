@@ -25,7 +25,7 @@ export class CardBoundary extends Component<{ theme: Theme; compact: boolean; na
     const { theme, compact, name } = this.props; const c = theme.colors;
     return <View accessible accessibilityLabel={`This card couldn't be shown: ${errorText(this.state.error)}`} testID={`card-failed-${name}`}
       style={{ flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: compact ? 16 : 12, marginTop: 12, paddingHorizontal: 12, paddingVertical: 10, minHeight: compact ? 44 : undefined, borderRadius: 8, borderWidth: 1, borderColor: c.border }}>
-      <Icon name="TriangleAlert" size={14} color={c.statusWarning} />
+      <Icon name="CircleAlert" size={14} color={c.foregroundMuted} />
       <Text numberOfLines={2} style={{ flex: 1, color: c.foregroundMuted, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18 }}>
         <Text style={{ color: c.foreground, fontWeight: "600" }}>This card couldn't be shown</Text>{` · ${errorText(this.state.error)}`}
       </Text>
