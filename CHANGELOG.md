@@ -199,6 +199,7 @@ Agents can show you their work right in Follow-up, Follow-up can be your sidebar
 - Follow-up stays quieter while you read: it no longer resends whole workspaces every time it checks your pull requests, so taps and scrolling no longer stutter when a check lands, most of all on phones and in big workspaces.
 - Busy workspaces load faster: the app no longer downloads a workspace's whole question and message history to draw it.
 - Picking or closing a question in Needs you no longer redraws the whole workspace view on the desktop: only the card you touched changes.
+- A card in the workspace view that can't be drawn now shows "This card couldn't be shown" with the reason, and the rest of the view keeps working, instead of the whole Follow-up tab failing on a phone.
 
 </details>
 
