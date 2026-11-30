@@ -7,10 +7,11 @@ import { NEW_WORK } from "./new-name";
  * New's dialog, as pure data (client/new.tsx draws it; tests/new-view.test.ts pins it): the left list (My issues, a
  * pasted source, "Start from your words", "Search all of Linear"), which row is selected and what it sends to the
  * preview, the action bar (↵, ⌥↵, More, or Open it), the four steps of a dispatch in progress and the keys.
- * new-never-switches-the-project-silently: a row whose project is unknown says "which project?", never a guess.
+ * new-never-switches-the-project-silently: a row whose project is unknown says "which project?", never a guess. It
+ * says it in the row's muted meta: the one amber ask is the preview's "Which project for …?" card (or the phone dock).
  */
 
-export type RowTone = "plain" | "warn" | "open";
+export type RowTone = "plain" | "open";
 export type NewRow =
   | { kind: "issue"; id: string; key: string; title: string; icon: string; state: string; age: string; route: { text: string; tone: RowTone }; tag: string | null; taken: boolean;
     /** A Compass suggestion's reason line ("Dana: renewal call Thu"): it sorts first in My issues and says why. */
@@ -32,7 +33,8 @@ export function stateIcon(stateType: string | null): string {
     default: return "Circle";
   }
 }
-const KIND_ICON: Record<SourceKind, string> = { linear: "Contrast", issue: "CircleDot", pr: "GitPullRequest", link: "Link", text: "Type" };
+/** The client draws Linear with its own mark (`KindGlyph`); "Ticket" stands in where only a Lucide name fits. */
+const KIND_ICON: Record<SourceKind, string> = { linear: "Ticket", issue: "CircleDot", pr: "GitPullRequest", link: "Link", text: "Type" };
 export const kindIcon = (kind: SourceKind) => KIND_ICON[kind];
 
 /** Action icons are stored kebab-case (data, shared/dispatch.ts ACTION_ICONS); Lucide's names are Pascal-case. */
@@ -54,7 +56,7 @@ export function shortAge(iso: string | null, now: number): string {
 /** A row's "→ project": the project ↵ would use, "which project?" when New would ask, or the live workspace that has it. */
 export function routeText(route: SourceRoute | undefined): { text: string; tone: RowTone } {
   if (route?.existing) return { text: `${route.existing.title} · ${route.existing.state === "tracked" ? "running" : "open"}`, tone: "open" };
-  if (!route?.project) return { text: "→ which project?", tone: "warn" };
+  if (!route?.project) return { text: "→ which project?", tone: "plain" };
   return { text: `→ ${route.project}`, tone: "plain" };
 }
 
@@ -181,14 +183,18 @@ export function actionBar(plan: Pick<DispatchPlan, "actions" | "where" | "blocke
   return { kind: "actions", primary: buttons[0] ?? null, second: buttons[1] ?? null, more: buttons.slice(2), disabled };
 }
 
-/** The phone bar's line naming what the primary starts: "ACME-142 · acme/web from main · Opus 5.5 bypass". */
+/**
+ * The phone bar's line naming what the primary starts: "ACME-142 · acme/web from main · Opus 5.5 bypass". With no
+ * project yet it is the key and "which project?" only: the agent, like From and the branch, fills in once a project is
+ * picked (as on desktop), so the line never ends in an unlabelled name.
+ */
 export function targetLine(plan: Pick<DispatchPlan, "source" | "where" | "base" | "agent"> & { agentPick?: DispatchPlan["agentPick"] } | null): string {
   if (!plan) return "";
   const what = plan.source.key ?? plan.source.title;
   const where = plan.where.projectName ? `${plan.where.projectName}${plan.base ? ` from ${plan.base.name}` : ""}` : "which project?";
   // The agent and its mode: what starts, and with which permissions, is on screen before the click.
   const mode = plan.agentPick?.picked?.mode;
-  return [what, where, plan.agent ? `${plan.agent}${mode ? ` ${mode}` : ""}` : ""].filter(Boolean).join(" · ");
+  return [what, where, plan.agent && plan.where.projectName ? `${plan.agent}${mode ? ` ${mode}` : ""}` : ""].filter(Boolean).join(" · ");
 }
 
 /** The source card's first line: "Linear · ACME-142", "GitHub issue · example/app#77", "Your words". */

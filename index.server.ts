@@ -109,7 +109,7 @@ import { RenameService, RenameStore, renameDaemon } from "./server/rename";
 import { DispatchService, DispatchStore, type ActionChange, type DispatchPaseo, type DispatchProject } from "./server/dispatch";
 import { LinearIssues } from "./server/linear-issues";
 import { LinearQueue, LinearQueueStore } from "./server/linear-queue";
-import { teamOf } from "./shared/linked";
+import { learnedTeams } from "./shared/dispatch";
 import { issueWorkspaces, sourceHolder } from "./shared/issue-workspace";
 import { currentSummary } from "./shared/about";
 import { RpcTiming } from "./server/rpc-timing";
@@ -1629,20 +1629,16 @@ export default function contribute(server: PluginServerContext) {
       return { title: j.title, body: typeof j.body === "string" ? j.body : null, state: j.merged_at ? "merged" : typeof j.state === "string" ? j.state : null };
     },
     projects: dispatchProjects,
-    // Team → project → workspaces with an issue of that team linked: where the developer already starts that team's work.
+    // Team → project → workspaces that took an issue of that team (linked, or named by the record itself): where the
+    // developer already starts that team's work (learnedTeams, D-P3-4).
     learned: async () => {
-      const rows = await gateway.directory.read().catch(() => null);
+      const [rows, file, state] = await Promise.all([gateway.directory.read().catch(() => null), linkedStore.read(), store.snapshot()]);
       const projectOf = new Map((rows?.workspaces ?? []).map(w => [w.id, (w as { projectId?: string | null }).projectId ?? null]));
-      const out: Record<string, Record<string, number>> = {};
-      for (const [workspaceId, links] of await linkedOf()) {
-        const projectId = projectOf.get(workspaceId);
-        if (!projectId) continue;
-        for (const team of new Set(links.items.filter(i => i.kind === "linear").map(i => teamOf(i.key)))) {
-          const t = out[team] ??= {};
-          t[projectId] = (t[projectId] ?? 0) + 1;
-        }
-      }
-      return out;
+      return learnedTeams({
+        linked: Object.entries(file.workspaces).map(([id, l]) => [id, l.items.filter(i => i.kind === "linear").map(i => i.key)] as const),
+        records: state.workspaces.map(w => [w.id, workspaceRefs(w).map(r => r.raw)] as const),
+        projectOf: id => projectOf.get(id), rejected: file.rejected,
+      });
     },
     existing: async source => {
       const state = await store.snapshot();
