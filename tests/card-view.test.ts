@@ -133,9 +133,9 @@ test("cards-facts-long-value: a facts value up to 200 characters takes the whole
   assert.equal(factWidth("x".repeat(CARD_VIEW.factShort), 140, 328), 140, "the threshold itself still fits a cell");
 });
 
-test("card-hint: the ? beside ⋯ says an agent made it, why, and that ⋯ → Remove takes it away unannounced", () => {
-  assert.equal(cardHint(null), "The agent made this to show you its work. If you don't need it, remove it from the ⋯ menu; the agent isn't told.");
-  assert.equal(cardHint("Docs writer"), "Docs writer made this to show you its work. If you don't need it, remove it from the ⋯ menu; the agent isn't told.");
+test("card-hint: the ? beside ⋯ says an agent made it, why, and that ⋯ → Remove takes it away", () => {
+  assert.equal(cardHint(null), "The agent made this to show you its work. If you don't need it, remove it from the ⋯ menu.");
+  assert.equal(cardHint("Docs writer"), "Docs writer made this to show you its work. If you don't need it, remove it from the ⋯ menu.");
   // No concept names as labels: the words never call it a card or a panel.
   assert.doesNotMatch(cardHint(null), /\b(card|panel|widget)s?\b/i);
 });

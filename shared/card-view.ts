@@ -231,7 +231,7 @@ export const foldedBudget = (compact: boolean) => compact ? 96 : 76;
  * agent's name when another agent than the workspace's main one wrote it, else null.
  */
 export const cardHint = (by: string | null) =>
-  `${by ?? "The agent"} made this to show you its work. If you don't need it, remove it from the ⋯ menu; the agent isn't told.`;
+  `${by ?? "The agent"} made this to show you its work. If you don't need it, remove it from the ⋯ menu.`;
 
 /**
  * The view's order of cards in a section: newest update first when the view opens, then stable. A card that updates

@@ -280,7 +280,7 @@ test("a shown card on a phone renders under the phone's rules: all eight blocks,
         const labels = r!.root.findAll(n => typeof n.type === "string" && typeof n.props.accessibilityLabel === "string").map(n => n.props.accessibilityLabel as string);
         assert.ok(labels.some(l => /more|menu|actions/i.test(l)), `the ⋯ menu button: ${labels.join(" | ")}`);
         // The ? beside ⋯ (card-hint): named for the card, its words as the hint, and a tap (no hover on a phone) shows them.
-        const words = "The agent made this to show you its work. If you don't need it, remove it from the ⋯ menu; the agent isn't told.";
+        const words = "The agent made this to show you its work. If you don't need it, remove it from the ⋯ menu.";
         const q = r!.root.findAll(n => typeof n.type === "string" && n.props.accessibilityLabel === "About Checkout redesign")[0];
         assert.ok(q, `the ? beside ⋯: ${labels.join(" | ")}`);
         assert.equal(q.props.accessibilityHint, words);
