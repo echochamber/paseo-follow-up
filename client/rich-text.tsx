@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { useOpenLink } from "./open-link";
-import { Platform, View, type StyleProp, type TextStyle } from "react-native";
+import { Platform, StyleSheet, View, type StyleProp, type TextStyle } from "react-native";
 import { Text } from "./text";
 import { linkify, type NumberedPr } from "../shared/links";
 import { highlightRuns, type Range } from "../shared/search";
@@ -143,13 +143,17 @@ const lineOf = (c: Colors | undefined) => withAlpha(c?.border ?? NEUTRAL, c ? 0.
 
 /** Spans inside one <Text>: styled runs, Markdown links, and bare URLs or PR refs linked by shared/links.ts (`plain`: no links, the words only). */
 function Spans({ spans, colors: c, linkColor, prs, open, style, plain, mark }: { spans: MdSpan[]; mark?: (text: string, i: number) => ReactNode } & MdProps) {
+  // Inline code a step smaller than the words around it (a 17 px title, 13 px meta), never a fixed 12 beside them.
+  const around = StyleSheet.flatten(style)?.fontSize;
+  const codeSize = typeof around === "number" ? Math.max(11, Math.round(around * 0.9)) : 12;
   return <>{spans.map((s, i) => {
     if (s.image) return <ImageChip key={i} alt={s.text} src={s.image} colors={c} linkColor={linkColor} open={plain ? undefined : open} style={style} />;
     const look: TextStyle = {
-      ...(s.bold ? { fontWeight: "600" } : null),
+      // A one-line row's code keeps regular weight: semibold on a tint reads as a search hit there (hitStyle).
+      ...(s.bold && !(plain && s.code) ? { fontWeight: "600" } : null),
       ...(s.italic ? { fontStyle: "italic" } : null),
       ...(s.strike ? { textDecorationLine: "line-through" } : null),
-      ...(s.code ? { fontFamily: monoFamily, fontSize: 12, backgroundColor: tintOf(c, 0.16), borderRadius: 3, ...(Platform.OS === "web" ? { paddingHorizontal: 3 } : null) } : null),
+      ...(s.code ? { fontFamily: monoFamily, fontSize: codeSize, backgroundColor: tintOf(c, 0.16), borderRadius: 3, ...(Platform.OS === "web" ? { paddingHorizontal: 3 } : null) } : null),
     };
     const words = mark ? mark(s.text, i) : s.text;
     if (plain) return Object.keys(look).length || mark ? <Text key={i} style={look}>{words}</Text> : s.text;

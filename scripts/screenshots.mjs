@@ -6074,11 +6074,11 @@ async function chatImageShots({ shoot }) {
 }
 /**
  * No raw Markdown mark in Follow-up's view (agent-text-renders-its-markdown): no backtick and no `**` in any visible
- * text, the Chat section, Needs you, Tasks and Activity alike. Only Follow-up's view: Paseo's own chat shows the
- * developer's prompt as typed.
+ * text, Home's rows and the workspace view's Chat section, Needs you, Tasks and Activity alike. Only Follow-up's
+ * screens: Paseo's own chat shows the developer's prompt as typed.
  */
 async function rawMarks(page, name) {
-  const raw = await page.locator('[data-testid^="follow-up-view-"]').evaluateAll(views => views.flatMap(v => (v.innerText || "").split("\n")).filter(l => /`|\*\*/.test(l)));
+  const raw = await page.locator('[data-testid^="follow-up-view-"], [data-testid="follow-up-home-split"]').evaluateAll(views => views.flatMap(v => (v.innerText || "").split("\n")).filter(l => /`|\*\*/.test(l)));
   if (raw.length) throw new Error(`${name}: raw Markdown on screen: ${raw.slice(0, 3).join(" | ")}`);
 }
 /**

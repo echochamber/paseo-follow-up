@@ -99,6 +99,7 @@ const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(
 type Node = { type: unknown; props: Record<string, unknown>; children: (Node | string)[] };
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; toJSON(): unknown }; act: (f: () => Promise<void>) => Promise<void> };
 const { RichText } = await import("../client/rich-text");
+const { Text } = await import("../client/text");
 const colors = new Proxy({}, { get: () => "#888888" }) as never;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -189,6 +190,19 @@ test("every RichText reads Markdown: default, one-line, plain titles and search 
   assert.equal(hit.text, "Ship acme-web today", "a search hit inside code: its backticks gone");
   const lit = hit.r.root.findAll(n => typeof n.type !== "string" && (n.props.style as { borderRadius?: number } | undefined)?.borderRadius === 2);
   assert.ok(lit.some(n => n.props.children === "acme-web"), "and its words highlighted");
+});
+
+test("Home's rows read their title and ask line as Markdown, search hit or not", async () => {
+  // 2.6.0-beta.12 renders: the workspace view drew Q1 clean while Home's row beside it showed **`maxBackoffMs`**.
+  const { marks } = await import("../client/home-list");
+  for (const ranges of [null, [[22, 34]] as [number, number][]]) {
+    let r: ReturnType<typeof create> | undefined;
+    await act(async () => { r = create(createElement(Text, null, marks("Which cap should **`maxBackoffMs`** default to?", ranges, colors))); });
+    const words: string[] = [];
+    const walk = (j: unknown) => { if (typeof j === "string") words.push(j); else if (j && typeof j === "object") for (const c of (j as { children?: unknown[] }).children ?? []) walk(c); };
+    walk(r!.toJSON());
+    assert.equal(words.join(""), "Which cap should maxBackoffMs default to?", `ranges ${JSON.stringify(ranges)}`);
+  }
 });
 
 test("one inline Markdown parser: only rich-text.tsx and card-md.ts read Markdown, and card-md has no marks regex of its own", async () => {
