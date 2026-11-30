@@ -75,7 +75,7 @@ export function AgentCard({ workspace: w, inbox, theme, compact, steps, now, pla
   useEffect(() => { raise?.(out); }, [raise, out]);
   const controls = beside ? undefined : (offset: number) => <ChatControls chat={chat} agentId={selected} name={name} theme={theme} compact={compact} openAgent={openAgent} reply={reply} offset={offset} />;
   // No agent has a row (nothing known about it yet): the plain Chat header keeps the controls.
-  const plain = controls ? <ChatHeader chat={chat} theme={theme} compact={compact}>{controls(0)}</ChatHeader> : null;
+  const plain = beside ? null : <ChatHeader chat={chat} theme={theme} compact={compact}><ChatControls chat={chat} agentId={selected} name={name} theme={theme} compact={compact} openAgent={openAgent} reply={reply} named={false} /></ChatHeader>;
   return <View {...({ dataSet: { followAgentCard: "" } } as object)} style={[{ marginHorizontal: compact ? 16 : 12, marginTop: 12, borderRadius: 8, overflow: out ? "visible" : "hidden", zIndex: out ? 30 : undefined, backgroundColor: c.surface0 }, raised(c)]}>
     <LetListOut.Provider value={setListOut}>
     <View style={{ zIndex: chat.hintOpen ? 30 : undefined }}>
@@ -115,24 +115,28 @@ const chatHint = (chat: ChatState, reply: boolean) => STEPS_HINT + (chat.place =
  * ? hint, the fold (the caption "live", "saved chat" or "couldn't refresh" with its chevron; its name stays "Chat,
  * <caption>") and Open chat. The hint bubble opens under the line they sit on.
  */
-function ChatControls({ chat, agentId, name, theme, compact, openAgent, reply = false, offset = 0 }: {
+function ChatControls({ chat, agentId, name, theme, compact, openAgent, reply = false, offset = 0, named = true }: {
   chat: ChatState; agentId: string | null; name: string; theme: Theme; compact: boolean; openAgent?: (agentId: string) => void; reply?: boolean;
   /** Drawn this far down (the agent row's first line). */
   offset?: number;
+  /** The fold names its section ("Chat · live"): on an agent's row, where nothing else says what it folds. */
+  named?: boolean;
 }) {
   const c = theme.colors;
   const hint = chatHint(chat, reply);
   return <>
-    <View style={{ flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: compact ? 0 : 2, paddingRight: compact ? 4 : 6, marginTop: offset }}>
+    <View style={{ flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: compact ? 0 : 2, paddingLeft: 8, paddingRight: compact ? 4 : 6, marginTop: offset }}>
       <HintIcon hint={chat.help} text={hint} theme={theme} compact={compact} label="About Chat" />
       <FoldButton open={chat.open} onToggle={chat.fold.toggle} label={chat.caption ? `Chat, ${chat.caption}` : "Chat"} theme={theme} chevron="end"
         style={(hovered, pressed) => ({ flexShrink: 1, minWidth: compact ? 44 : 28, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 5, paddingHorizontal: compact ? 10 : 6, minHeight: compact ? 44 : 28, borderRadius: 6, backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent" })}>
+        {named && <Text numberOfLines={1} style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: 12, fontWeight: "500" }}>Chat</Text>}
+        {named && !!chat.caption && <Text style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: 12 }}>·</Text>}
         {chat.turn.running && !chat.stale && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: runningColor(c) }} />}
         {!!chat.caption && <Text numberOfLines={1} style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: 12 }}>{chat.caption}</Text>}
       </FoldButton>
       {openAgent && agentId && <IconButton icon="Maximize2" label={`Open ${name}'s chat`} theme={theme} compact={compact} tooltip onPress={() => openAgent(agentId)} />}
     </View>
-    <HintBubble hint={chat.help} text={hint} theme={theme} />
+    <HintBubble hint={chat.help} text={hint} theme={theme} align="end" />
   </>;
 }
 
@@ -178,7 +182,7 @@ export function RecentSteps({ agentId, name, theme, compact, steps, place, reply
   const chat = useChat(agentId, place, true, onHint);
   return <View style={{ zIndex: chat.hintOpen ? 30 : undefined }}>
     <ChatHeader chat={chat} theme={theme} compact={compact}>
-      <ChatControls chat={chat} agentId={agentId} name={name} theme={theme} compact={compact} openAgent={openAgent} reply={reply} />
+      <ChatControls chat={chat} agentId={agentId} name={name} theme={theme} compact={compact} openAgent={openAgent} reply={reply} named={false} />
     </ChatHeader>
     {chat.open && <ChatBody chat={chat} agentId={agentId} name={name} theme={theme} compact={compact} steps={steps} reply={reply} prs={prs} onSent={onSent} empty={empty} />}
   </View>;

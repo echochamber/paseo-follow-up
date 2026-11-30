@@ -5837,7 +5837,8 @@ async function agentCardShots({ shoot, call, seeded, restart }) {
       if (!folded && (await fold(page).getAttribute("aria-expanded")) === "false") await fold(page).click();
       await page.waitForTimeout(900);
       // One header line: no "Chat" title left over from the old second line, in any visible card.
-      const titles = await page.getByText("Chat", { exact: true }).filter({ visible: true }).count();
+      // ("Chat" inside the fold button names it; a "Chat" outside any button is the old title line.)
+      const titles = await page.evaluate(() => [...document.querySelectorAll("div, span")].filter(n => n.childElementCount === 0 && n.textContent === "Chat" && n.getClientRects().length && !n.closest('[role="button"]')).length);
       if (titles) fail(`${name}: the card still draws a "Chat" title line`);
       if (!await page.getByRole("button", { name: /^Open .*'s chat$/ }).filter({ visible: true }).count()) fail(`${name}: no Open chat button`);
       if (phone) for (const b of [fold(page), page.getByRole("button", { name: /^Open .*'s chat$/ }).filter({ visible: true }).first(), page.getByRole("button", { name: /^About (Chat|this section)$/ }).filter({ visible: true }).first()]) {

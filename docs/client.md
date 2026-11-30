@@ -303,8 +303,9 @@ the next, so the decision reads first as it does in one column. Activity and Spe
 
 - **The agent card** (`client/agent-card.tsx`): one header line, then the Chat section and the reply box. The header
   is the selected agent's row (who and their state on the left, the work it stated leading when it stated one), with
-  Chat's controls at its right end: the ? hint, the caption ("live", "saved chat", "couldn't refresh") with the fold
-  chevron (one button, named "Chat, <caption>"; it folds the body and the reply box, the rows stay), and Open chat.
+  Chat's controls at its right end: the ? hint (its words open under it), the fold ("Chat · live", "Chat · saved
+  chat", "Chat · couldn't refresh" or just "Chat", with its chevron; one button, named "Chat, <caption>"; it folds the
+  body and the reply box, the rows stay), and Open chat.
   With several agents (the main agent and contributors) every agent keeps its row, so each one's state shows at a
   glance; a row selects its agent (Cmd/Ctrl opens its chat), and the controls move to the selected row. When no agent
   has a row yet, a plain "Chat" line carries them. Below the header, the peek's `TurnView` rows for the selected agent,
