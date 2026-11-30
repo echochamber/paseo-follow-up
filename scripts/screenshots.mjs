@@ -836,7 +836,7 @@ async function progressShots({ shoot: shootAll, call, seeded, progress, cli }) {
   // Catch up's Progress card.
   await each("catch-up", async (page, phone) => {
     await home(page, phone);
-    await page.getByRole("button", { name: /^Catch up on \d+ things? that need you/ }).filter({ visible: true }).first().click();
+    await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
     for (let i = 0; i < 20 && !await vis(page, /Should a coupon apply to items that are already on sale/).isVisible().catch(() => false); i++) { if (phone) await page.getByRole("button", { name: /^Skip (?!workspace)/ }).filter({ visible: true }).last().click(); else await page.keyboard.press("j"); await page.waitForTimeout(600); }
     await vis(page, /Should a coupon apply to items that are already on sale/).waitFor({ timeout: 10_000 });
   });
