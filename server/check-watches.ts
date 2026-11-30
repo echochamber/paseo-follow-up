@@ -7,6 +7,8 @@ import type { State, Workspace } from "../shared/model";
 import { WATCHES_PER_AGENT, checkWatchFileSchema, coveredByRepair, watchVerdict, type CheckWatch, type Verdict } from "../shared/check-watch";
 
 export const WATCH_FILE = "check-watches.json";
+/** Verdicts about one head: a held one is dropped when the PR's head moved before it went out. */
+const HEAD_VERDICTS = new Set<Verdict["kind"]>(["passed", "failed", "conflict"]);
 export const checksItemId = (w: Pick<CheckWatch, "agentId" | "id">) => `checks:${w.agentId}:${w.id}`;
 
 /** What the channel needs to know about the agent when the message goes: nothing here loads it. */
@@ -84,6 +86,13 @@ export class CheckWatches {
     if (next.length !== watches.length) this.save(next);
     return watches.length - next.length;
   }
+  /** A held verdict went stale: the agent keeps waiting on the PR until the original limit, unless it already waits again. */
+  private async rearm(r: { agentId: string; workspaceId: string; prKey: string; url: string; until: string }): Promise<void> {
+    const watches = await this.load();
+    const at = this.now();
+    if (watches.some(w => w.agentId === r.agentId && w.prKey === r.prKey) || !(Date.parse(r.until) > at)) return;
+    this.save([...watches, { id: randomUUID(), ...r, createdAt: new Date(at).toISOString(), answering: false, runningHead: null }]);
+  }
   /** The verdict for one watch now, from the stored PR (the tool's immediate answer). */
   async check(watch: CheckWatch): Promise<{ fire: Verdict | null; next: CheckWatch }> {
     const state = await this.deps.snapshot();
@@ -122,7 +131,9 @@ export class CheckWatches {
     const agent = await this.deps.agent(watch.agentId).catch(() => null);
     if (agent?.archived) { this.fired.push({ watch, verdict, sent: false, why: "archived" }); return; }
     if (!this.queue) { this.fired.push({ watch, verdict, sent: false, why: "no queue" }); return; }
-    this.queue.enqueue({ id: checksItemId(watch), kind: "checks", key: watch.workspaceId, ref: { agentId: watch.agentId, workspaceId: watch.workspaceId, prKey: watch.prKey },
+    // A verdict about a head (passed, failed, a conflict) names it, so the send can tell when the PR moved on (resolve).
+    const head: Record<string, string> = HEAD_VERDICTS.has(verdict.kind) && verdict.head ? { head: verdict.head, until: watch.until } : {};
+    this.queue.enqueue({ id: checksItemId(watch), kind: "checks", key: watch.workspaceId, ref: { agentId: watch.agentId, workspaceId: watch.workspaceId, prKey: watch.prKey, ...head },
       messageId: `checks-${watch.id}-${Date.parse(watch.createdAt).toString(36)}`, text: verdict.text, priority: "now", state: "queued" });
     this.fired.push({ watch, verdict, sent: true, why: "queued" });
   }
@@ -137,6 +148,14 @@ export class CheckWatches {
         try { agent = await this.deps.agent(item.ref.agentId!); }
         catch { return { defer: "Paseo unreachable" }; }
         if (!agent || agent.archived) return { cancel: "The agent was archived, so the checks result wasn't sent." };
+        // checks-belong-to-the-current-head: a verdict held for a busy turn whose PR has a new head since says nothing
+        // about it. It is never sent; the wait goes on to the new head (the agent's own new wait, or this one again).
+        const pr = item.state === "queued" && item.ref.head ? w.prs.find(p => p.key === item.ref.prKey)?.snapshot : null;
+        const current = pr?.head;
+        if (current && current !== item.ref.head) {
+          await this.rearm({ agentId: item.ref.agentId!, workspaceId: item.ref.workspaceId!, prKey: item.ref.prKey!, url: pr?.url ?? "", until: item.ref.until ?? "" });
+          return { cancel: `The PR's head moved from ${item.ref.head!.slice(0, 7)} to ${current.slice(0, 7)} before this was sent, so Follow-up waits on the new head instead.` };
+        }
         if (item.state === "queued" && ["running", "initializing"].includes(agent.status)) return { defer: "waits for the agent's turn to end" };
         return { target: { workspaceId: agent.workspaceId, recipients: [item.ref.agentId!] } };
       },

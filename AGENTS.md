@@ -2021,7 +2021,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    was answered, so a read in flight across a push can't decide a wait made after it. 2026-11-27/28: three messages
    named a result the PR's head didn't have: "all checks passed on" the new head while its run was in progress (GitHub:
    only a skipped review bot on the head for 88 s after the push, the Actions run created after the 60 s settle), "all checks passed on" and "conflict on" an old head after a push. Guarded by
-   `tests/checks-head.test.ts` ([docs/wait-for-checks.md](docs/wait-for-checks.md)).
+   `tests/checks-head.test.ts`. The same holds when the message goes: a verdict about a head (passed, failed, a
+   conflict) carries it, and one held for a running turn (`waits for the agent's turn to end`) whose PR has another head
+   by then is never sent; the wait goes on to the new head (the agent's own new wait, or the old one re-armed to its
+   limit). 2026-11-29: three verdicts held for a busy agent arrived minutes later, after its push and new wait, naming
+   the old head (`passed`, `passed`, `conflict`) ([docs/wait-for-checks.md](docs/wait-for-checks.md)).
 
 150. **Opening reads the workspace once** (`opening-reads-the-workspace-once`). Opening the workspace view (the side
    panel, the tab, Home's pane) reads the whole workspace (`follow.get`) once. Nothing reads it again on a timer or in
