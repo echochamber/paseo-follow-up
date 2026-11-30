@@ -33,8 +33,9 @@ export function AgentLines({ workspace: w, inbox, theme, compact, now, openAgent
   /**
    * The agent card's Chat controls (? hint, caption, fold, open chat), drawn at the right end of the selected agent's
    * row (the only row when there is one agent), so the card has one header line (docs/client.md#the-workspace-view).
+   * `offset`: how far down to draw them, so they line up with the row's first line.
    */
-  controls?: ReactNode;
+  controls?: (offset: number) => ReactNode;
   /** The controls' ? hint is open: that row draws over its neighbours so the bubble isn't covered. */
   raised?: boolean;
   /** Drawn instead of the rows when no agent has one (the agent card's plain Chat header, so its controls stay). */
@@ -55,7 +56,7 @@ export function AgentLines({ workspace: w, inbox, theme, compact, now, openAgent
   return <View style={{ marginHorizontal: compact ? 16 : 12, marginTop: 12, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, overflow: "hidden" }}>{drawn}</View>;
 }
 
-function AgentLine({ n, who, first, theme, compact, openAgent, peek, selected = false, onSelect, controls, raised = false }: { n: Now; who: string; first: boolean; theme: Theme; compact: boolean; openAgent?: (agentId: string) => void; peek: boolean; selected?: boolean; onSelect?: (agentId: string, chat: boolean) => void; controls?: ReactNode; raised?: boolean }) {
+function AgentLine({ n, who, first, theme, compact, openAgent, peek, selected = false, onSelect, controls, raised = false }: { n: Now; who: string; first: boolean; theme: Theme; compact: boolean; openAgent?: (agentId: string) => void; peek: boolean; selected?: boolean; onSelect?: (agentId: string, chat: boolean) => void; controls?: (offset: number) => ReactNode; raised?: boolean }) {
   const c = theme.colors; const t = text(c, compact);
   const ref = useRef<View>(null);
   // Desktop: hover or focus shows the agent's turn; a phone's tap opens it in a sheet with Open chat. Click still opens the chat.
@@ -91,10 +92,11 @@ function AgentLine({ n, who, first, theme, compact, openAgent, peek, selected = 
   </Pressable>;
   // The row's frame (divider, selection mark) holds the line and, on the selected row, the Chat controls beside it:
   // two press targets side by side, never a button inside a button.
-  return <View style={{ flexDirection: "row", alignItems: "center", zIndex: raised ? 30 : undefined,
+  // With two lines (the work, then who and the state) the controls line up with the first.
+  return <View style={{ flexDirection: "row", alignItems: meta && !compact ? "flex-start" : "center", zIndex: raised ? 30 : undefined,
     borderTopWidth: first ? 0 : 1, borderTopColor: c.border, borderLeftWidth: onSelect ? 2 : 0, borderLeftColor: selected ? c.foregroundMuted : "transparent",
     backgroundColor: selected ? c.surface1 : "transparent" }}>
     {line}
-    {controls}
+    {controls?.(meta && !compact ? 4 : 0)}
   </View>;
 }

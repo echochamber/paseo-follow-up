@@ -1179,6 +1179,13 @@ const DONE_BRIEF = [
       rpc("follow.needs-you", { kind: "done", ask: "Nothing needed: #240 is merged and exports stream." })] },
 ];
 
+/** A fixture agent in workspace `w`. The client's socket can be between reconnects (the crawling clock): that one error is retried for up to 20 s. */
+async function createFixtureAgent(w, title) {
+  for (let tries = 0; ; tries++) {
+    try { return await w.agents.create({ config: { provider: "followup-fixture/fixture", model: "fixture", modeId: "default" }, title }); }
+    catch (error) { if (tries >= 20 || !/Transport not connected/.test(String(error?.message))) throw error; await new Promise(r => setTimeout(r, 1000)); }
+  }
+}
 async function seed({ call, home }) {
   // A fixed (empty) project folder: Paseo derives the project's avatar color from it, so a random temp path would
   // recolor the sidebar on every run.
@@ -1218,13 +1225,26 @@ async function seed({ call, home }) {
   for (const spec of specs) {
     await setDaemonClock(at(spec.minute));
     const w = await api.workspaces.create({ title: spec.title, source: { kind: "directory", path: repos[spec.project ?? "app"] } });
-    const agent = await w.agents.create({ config: { provider: "followup-fixture/fixture", model: "fixture", modeId: "default" }, title: spec.title });
+    const agent = await createFixtureAgent(w, spec.title);
     // Discovery can miss an agent created a moment ago on a loaded machine: retry that one error for up to 20 s.
     for (let tries = 0; ; tries++) {
       try { await call("follow.activate", { workspaceId: w.id }); break; }
       catch (error) { if (tries >= 20 || !/no available main agent/.test(String(error?.message))) throw error; await new Promise(r => setTimeout(r, 1000)); }
     }
     await call("follow.control", { workspaceId: w.id, enable_auto_sends: false });
+    // `helpers`: more root agents in the same workspace (its contributors), each with its own turn, created once the
+    // main agent is recorded (so they join as contributors) and before its turn, while no clock step is pending.
+    const helpers = [];
+    for (const [n, h] of (spec.helpers ?? []).entries()) {
+      const helper = await createFixtureAgent(w, h.title);
+      await client.sendMessage(helper.id, h.prompt, { messageId: `shots-${spec.key}-helper-${n}` });
+      const said = [...h.steps].reverse().find(s => s.item?.type === "assistant_message")?.item.text;
+      await until(`${spec.key} helper ${n} turn`, async () => {
+        const entries = (await client.fetchAgentTimeline(helper.id, { projection: "canonical", limit: 50 })).entries;
+        return h.waitFor === "running" ? entries.some(e => e.item.type === "tool_call") : (await client.fetchAgent(helper.id)).agent?.status === "idle" && entries.some(e => e.item.type === "assistant_message" && e.item.text === said);
+      });
+      helpers.push({ title: h.title, prompt: h.prompt, agentId: helper.id });
+    }
     // Earlier turns (the Chat section's scroll-back): each sent and finished before the spec's own.
     for (const [n, e] of (spec.earlier ?? []).entries()) {
       await client.sendMessage(agent.id, e.prompt, { messageId: `shots-${spec.key}-earlier-${n}` });
@@ -1257,19 +1277,6 @@ async function seed({ call, home }) {
     await setDaemonClock(at(spec.minute + (spec.worked ?? 0)) + 61_000);
     if (spec.waitFor !== "running" && spec.flag !== false) await until(`${spec.key} inbox flag`, async () => (await call("follow.inbox-list", {})).rows.some(r => r.agentId === agent.id && r.needs), { tries: 120, every: 500 });
     await inboxTicks(home, 2);
-    // `helpers`: more root agents in the same workspace (its contributors), each with its own turn.
-    const helpers = [];
-    for (const [n, h] of (spec.helpers ?? []).entries()) {
-      const helper = await w.agents.create({ config: { provider: "followup-fixture/fixture", model: "fixture", modeId: "default" }, title: h.title });
-      await client.sendMessage(helper.id, h.prompt, { messageId: `shots-${spec.key}-helper-${n}` });
-      const said = [...h.steps].reverse().find(s => s.item?.type === "assistant_message")?.item.text;
-      await until(`${spec.key} helper ${n} turn`, async () => {
-        const entries = (await client.fetchAgentTimeline(helper.id, { projection: "canonical", limit: 50 })).entries;
-        return h.waitFor === "running" ? entries.some(e => e.item.type === "tool_call") : (await client.fetchAgent(helper.id)).agent?.status === "idle" && entries.some(e => e.item.type === "assistant_message" && e.item.text === said);
-      });
-      helpers.push({ title: h.title, prompt: h.prompt, agentId: helper.id });
-    }
-    if (helpers.length) { await call("follow.refresh", {}); await inboxTicks(home, 2); }
     workspaces.push({ key: spec.key, title: spec.title, workspaceId: w.id, agentId: agent.id, ...(helpers.length ? { helpers } : {}) });
   }
   // AI priority off: the ranker would call a real model (and Home would show its spinner). Through the agent tool,
@@ -5824,13 +5831,22 @@ async function agentCardShots({ shoot, call, seeded, restart }) {
     } else await page.waitForTimeout(1500);
     if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`);
   };
+  // A workspace with a contributor opens on whichever agent Paseo shows first: wait for either agent's prompt.
+  const openWs = async (page, s) => {
+    const row = page.getByText(s.title, { exact: true }).first();
+    for (let i = 0; i < 4 && !await row.isVisible().catch(() => false); i++) { const more = page.getByText("Show more", { exact: true }).filter({ visible: true }).first(); if (!await more.isVisible().catch(() => false)) break; await more.click(); }
+    await row.click({ timeout: 30000 });
+    await [s.prompt, ...(s.helpers ?? []).map(h => h.prompt)].map(t => page.getByText(t).first()).reduce((a, b) => a.or(b)).first().waitFor();
+  };
   const tab = (s, phone = false) => async page => {
-    await page.setViewportSize(TAB); await openChat(page, s.title, s.prompt);
+    await page.setViewportSize(TAB); await openWs(page, s);
     await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
     if (phone) await page.setViewportSize(PHONE);
   };
-  const panel = (title, prompt) => async page => {
-    await page.setViewportSize(TAB); await openChat(page, title, prompt);
+  // `agentTab`: the agent tab to put the side panel beside (a contributor's), by its title.
+  const panel = (s, agentTab = null) => async page => {
+    await page.setViewportSize(TAB); await openWs(page, s);
+    if (agentTab) { await page.mouse.move(900, 600); await page.getByText(agentTab).last().click({ force: true }); await page.waitForTimeout(800); }
     await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
     await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
     await page.locator('[data-testid="follow-up-view-panel"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
@@ -5845,13 +5861,13 @@ async function agentCardShots({ shoot, call, seeded, restart }) {
     [`solo-hint`, TAB, async page => { await tab(spec("ac-solo"))(page); await check("solo-hint")(page); page.keepPointer = true; await hint(page); }],
     [`solo-phone`, PHONE, async page => { await tab(spec("ac-solo"), true)(page); await check("solo-phone")(page, { phone: true }); }],
     [`solo-phone-folded`, PHONE, async page => { await tab(spec("ac-solo"), true)(page); await check("solo-phone-folded")(page, { phone: true, folded: true }); }],
-    [`solo-panel`, TAB, async page => { await panel(spec("ac-solo").title, spec("ac-solo").prompt)(page); await check("solo-panel")(page, { chat: false }); }],
+    [`solo-panel`, TAB, async page => { await panel(spec("ac-solo"))(page); await check("solo-panel")(page, { chat: false }); }],
     [`idle`, TAB, async page => { await tab(spec("ac-quiet"))(page); await check("idle")(page); }],
     [`idle-phone`, PHONE, async page => { await tab(spec("ac-quiet"), true)(page); await check("idle-phone")(page, { phone: true }); }],
     ...(helper ? [
       [`crew`, TAB, async page => { await tab(spec("ac-crew"))(page); await check("crew")(page); }],
       [`crew-switched`, TAB, async page => { await tab(spec("ac-crew"))(page); await check("crew-switched")(page); await toHelper(page); await check("crew-switched")(page); }],
-      [`crew-panel`, TAB, async page => { await panel(helper.title, helper.prompt)(page); await check("crew-panel")(page); }],
+      [`crew-panel`, TAB, async page => { await panel(spec("ac-crew"), helper.title)(page); await check("crew-panel")(page); }],
       [`crew-phone`, PHONE, async page => { await tab(spec("ac-crew"), true)(page); await check("crew-phone")(page, { phone: true }); }],
     ] : []),
   ].filter(([name]) => !asleep || ["solo-working", "solo-phone", "crew"].includes(name)).map(([name, size, drive]) => [asleep ? name.replace("solo-working", "solo").concat("-asleep") : name, size, drive]);

@@ -66,9 +66,9 @@ export function AgentCard({ workspace: w, inbox, theme, compact, steps, now, pla
   // the card keeps its agent rows and leaves Chat out (a-chat-beside-isn-t-repeated). Another agent's Chat still shows.
   const beside = useChatBeside(place === "panel" ? selected : null);
   const chat = useChat(selected, place, !beside);
-  const controls = beside ? undefined : <ChatControls chat={chat} agentId={selected} name={name} theme={theme} compact={compact} openAgent={openAgent} reply={reply} />;
+  const controls = beside ? undefined : (offset: number) => <ChatControls chat={chat} agentId={selected} name={name} theme={theme} compact={compact} openAgent={openAgent} reply={reply} offset={offset} />;
   // No agent has a row (nothing known about it yet): the plain Chat header keeps the controls.
-  const plain = beside ? null : <ChatHeader chat={chat} theme={theme} compact={compact}>{controls}</ChatHeader>;
+  const plain = controls ? <ChatHeader chat={chat} theme={theme} compact={compact}>{controls(0)}</ChatHeader> : null;
   return <View style={[{ marginHorizontal: compact ? 16 : 12, marginTop: 12, borderRadius: 8, overflow: chat.hintOpen ? "visible" : "hidden", zIndex: chat.hintOpen ? 30 : undefined, backgroundColor: c.surface0 }, raised(c)]}>
     <View style={{ zIndex: chat.hintOpen ? 30 : undefined }}>
       <AgentLines workspace={w} inbox={inbox} theme={theme} compact={compact} now={now} openAgent={openAgent} peek={place === "panel"} bare selected={selected} onSelect={pick}
@@ -106,13 +106,15 @@ const chatHint = (chat: ChatState, reply: boolean) => STEPS_HINT + (chat.place =
  * ? hint, the fold (the caption "live", "saved chat" or "couldn't refresh" with its chevron; its name stays "Chat,
  * <caption>") and Open chat. The hint bubble opens under the line they sit on.
  */
-function ChatControls({ chat, agentId, name, theme, compact, openAgent, reply = false }: {
+function ChatControls({ chat, agentId, name, theme, compact, openAgent, reply = false, offset = 0 }: {
   chat: ChatState; agentId: string | null; name: string; theme: Theme; compact: boolean; openAgent?: (agentId: string) => void; reply?: boolean;
+  /** Drawn this far down (the agent row's first line). */
+  offset?: number;
 }) {
   const c = theme.colors;
   const hint = chatHint(chat, reply);
   return <>
-    <View style={{ flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: compact ? 0 : 2, paddingRight: compact ? 4 : 6 }}>
+    <View style={{ flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: compact ? 0 : 2, paddingRight: compact ? 4 : 6, marginTop: offset }}>
       <HintIcon hint={chat.help} text={hint} theme={theme} compact={compact} label="About Chat" />
       <FoldButton open={chat.open} onToggle={chat.fold.toggle} label={chat.caption ? `Chat, ${chat.caption}` : "Chat"} theme={theme} chevron="end"
         style={(hovered, pressed) => ({ flexShrink: 1, minWidth: compact ? 44 : 28, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 5, paddingHorizontal: compact ? 10 : 6, minHeight: compact ? 44 : 28, borderRadius: 6, backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent" })}>
