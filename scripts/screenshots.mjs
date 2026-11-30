@@ -76,9 +76,37 @@ const ONBOARDING_VARIANTS = {
   "codex": { gh: true, providers: ["codex"] },
   "other": { gh: true, providers: ["fixture"] },
   "none": { gh: false, providers: [] },
+  // Codex as a new user has it: Follow-up's hooks in its hooks.json, not yet approved in /hooks (the "Codex hooks" row),
+  // and the same host once they are. The stand-in answers hooks/list from that hooks.json, as Codex's app server does.
+  "codex-hooks-off": { gh: true, providers: ["codex"], codexTrust: "untrusted" },
+  "codex-hooks-on": { gh: true, providers: ["codex"], codexTrust: "trusted" },
 };
+/** `--onboarding-steps checks,...`: shoot only these steps (the rest still count for the step numbers). */
+const onboardingSteps = arg("--onboarding-steps")?.split(",").map(s => s.trim()).filter(Boolean) ?? null;
 const variantName = arg("--variant", "no-gh");
 const variant = only.includes("onboarding") ? ONBOARDING_VARIANTS[variantName] ?? fail(`unknown --variant "${variantName}" (known: ${Object.keys(ONBOARDING_VARIANTS).join(", ")})`) : null;
+/**
+ * A Codex stand-in whose app server answers `hooks/list` (server/codex-hooks.ts) from $CODEX_HOME/hooks.json, every
+ * hook with `trust` as its status, and every other request (Paseo's provider probe) with an empty result. No model.
+ */
+function codexHooksStandIn(trust) {
+  return `#!${process.execPath}
+const { readFileSync } = require("node:fs"); const { join } = require("node:path");
+const arg = process.argv[2];
+if (arg === "--version" || arg === "-v") { console.log("codex-cli 1.0.0 (stand-in)"); process.exit(0); }
+if (arg !== "app-server") { process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); return; }
+const file = join(process.env.CODEX_HOME || join(process.env.HOME, ".codex"), "hooks.json");
+const list = () => { let groups = {}; try { groups = JSON.parse(readFileSync(file, "utf8")).hooks || {}; } catch {}
+  return Object.entries(groups).flatMap(([event, gs]) => (gs || []).flatMap((g, gi) => (g.hooks || []).map((h, hi) => ({ key: file + ":" + event + ":" + gi + ":" + hi, eventName: event[0].toLowerCase() + event.slice(1), command: h.command, enabled: true, trustStatus: ${JSON.stringify(trust)} })))); };
+let buf = ""; process.stdin.setEncoding("utf8");
+process.stdin.on("data", c => { buf += c; let i; while ((i = buf.indexOf("\\n")) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); let m; try { m = JSON.parse(line); } catch { continue; }
+  if (m.id === undefined) continue;
+  // hooks/list from the hooks.json; Paseo's own probes (initialize, model/list, config reads…) get an empty answer.
+  const result = m.method === "hooks/list" ? { data: [{ hooks: list() }] } : /\\/list$/.test(m.method || "") ? { data: [] } : {};
+  process.stdout.write(JSON.stringify({ id: m.id, result }) + "\\n"); } });
+process.stdin.on("end", () => process.exit(0));
+`;
+}
 function fail(message) { console.error(`screenshots: ${message}`); process.exit(1); }
 
 // ---------- preflight ----------
@@ -3902,7 +3930,13 @@ async function shootOnboarding({ shoot, call }) {
   const checks = [];
   const check = (name, okay, detail = {}) => { checks.push({ name, ok: !!okay, ...detail }); if (!okay) failures.push(`onboarding: ${name}`); log(`onboarding check ${okay ? "ok" : "FAILED"}: ${name} ${JSON.stringify(detail)}`); };
   // What the host looks like to setup, in the run's log and JSON: the evidence for each variant's frames.
-  const host = await call("follow.onboarding-checks", { fresh: true });
+  let host = await call("follow.onboarding-checks", { fresh: true });
+  // The Codex hooks variants: let Paseo finish loading its providers first, as the step does (it checks again every few
+  // seconds while one is pending), so the frames show what the developer sees once it settles.
+  for (const until = Date.now() + 60_000; variant.codexTrust && Date.now() < until && host.checks.some(r => r.state === "pending" && r.id.startsWith("provider-"));) {
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    host = await call("follow.onboarding-checks", { fresh: true });
+  }
   log("onboarding host:", host.checks.map(r => `${r.id}=${r.state}`).join(" "));
   checks.push({ name: "host", ok: true, rows: host.checks.map(r => ({ id: r.id, state: r.state, detail: r.detail })) });
   // The steps this host shows (shared/onboarding.ts setupSteps), from the same facts the client reads.
@@ -3916,6 +3950,7 @@ async function shootOnboarding({ shoot, call }) {
   checks.push({ name: "steps", ok: true, steps });
   const BROKEN = /undefined|NaN|\[object|null\b|Error:|TypeError|Something went wrong|Couldn't read Paseo/;
   for (const [i, step] of steps.entries()) {
+    if (onboardingSteps && !onboardingSteps.includes(step)) continue;
     for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) for (const theme of ["light", "dark"]) {
       const name = `onb-${variantName}-${i + 1}-${step}-${device}-${theme}`;
       let end = null;
@@ -7973,7 +8008,7 @@ try {
   if (only.includes("pr-stats")) await seedPrStats(join(home, "plugin-data", "follow-up"));
   if (!variant || variant.gh) { await fs.writeFile(join(bin, "gh"), fakeGh(join(home, "gh-fixture.json"))); await fs.chmod(join(bin, "gh"), 0o700); }
   // Stand-ins Paseo finds on PATH (it only checks the binary resolves): never the host's real CLI, and they never run a model.
-  for (const id of (variant?.providers ?? []).filter(p => p === "claude" || p === "codex")) { await fs.writeFile(join(bin, id), `#!/bin/sh\ncase "$1" in --version|-v) echo "${id} 1.0.0 (stand-in)"; exit 0;; esac\nexec cat >/dev/null\n`); await fs.chmod(join(bin, id), 0o700); }
+  for (const id of (variant?.providers ?? []).filter(p => p === "claude" || p === "codex")) { await fs.writeFile(join(bin, id), id === "codex" && variant.codexTrust ? codexHooksStandIn(variant.codexTrust) : `#!/bin/sh\ncase "$1" in --version|-v) echo "${id} 1.0.0 (stand-in)"; exit 0;; esac\nexec cat >/dev/null\n`); await fs.chmod(join(bin, id), 0o700); }
   // PR reads go over HTTPS (server/github-api.ts) to this fake, which answers with the same fixture gh.
   if (variant?.gh) {
     // A stranger's gh is signed in with an active account (gh auth token answers without --user) and knows who it is.

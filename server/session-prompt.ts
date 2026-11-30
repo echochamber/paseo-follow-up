@@ -111,6 +111,17 @@ export type PromptDeps = {
   record?(agentId: string, hash: string): Promise<void>;
   /** Paseo runs this provider over ACP (shared/provider-support.ts isAcp, from Paseo's config): it drops a plugin's system prompt. */
   acp?(provider: string): Promise<boolean>;
+  /**
+   * Whether the provider runs Follow-up's hook for this session: false when Codex won't (not reviewed in its /hooks, or
+   * changed since; server/codex-hooks.ts), so nothing adds the text unless this does. Null or absent: it does.
+   */
+  hooksRun?(request: OpenRequest): Promise<boolean | null>;
+  /**
+   * Hands this session's instructions to the turn-end message (server/turn-end.ts TurnEnd.pending): a Codex whose hooks
+   * Codex won't run, on a host that can't take a system prompt (Paseo 0.15 and 0.16). Codex shows a model its MCP tools
+   * only when it searches for them, so a tool can't carry them there.
+   */
+  pending?(agentId: string, text: string): void;
 };
 
 /**
@@ -123,14 +134,28 @@ export async function withSystemPrompt<R extends OpenRequest>(request: R, deps: 
   if (options.background) return request;
   if (request.purpose !== "interactive") return request;
   const native = request.env.FOLLOW_UP_TOOLS === "native";
-  const hooked = hasHooks(request.provider);
+  const hookProvider = hasHooks(request.provider);
+  // A hook provider that won't run the hook (a-hook-codex-doesnt-run-falls-back) is a provider without it here too.
+  const hooked = hookProvider && (deps.hooksRun ? await deps.hooksRun(request).catch(() => null) : null) !== false;
   // An ACP agent never receives appendSystemPrompt (Paseo 0.17.4): the same text goes in a tool it is told to read
   // first (instructionsTool), and no env claims a system prompt it never got.
-  const acp = !hooked && await (deps.acp?.(request.provider) ?? Promise.resolve(isAcp(request.provider))).catch(() => isAcp(request.provider));
+  const acp = !hookProvider && await (deps.acp?.(request.provider) ?? Promise.resolve(isAcp(request.provider))).catch(() => isAcp(request.provider));
   // The workspace instructions go in the system prompt for every provider (one delivery path).
   const workspace = request.env.FOLLOW_UP_RECOVERY === "1" || !request.agentId || !deps.workspace ? null : await deps.workspace(request.agentId, native).catch(() => null);
   const wanted = hooklessParts(request.env, !!workspace);
   if (!wanted.length && !workspace) return request;
+  // Whether the system prompt can carry it: Paseo 0.17+, and for a hook provider one that takes it (Codex from 0.121).
+  const promptTakes = !acp && await deps.hostSupports().catch(() => false) && (!hookProvider || await deps.providerSupports(request.provider).catch(() => false));
+  // Where it can't (Paseo 0.15 and 0.16, an older Codex) and Codex won't run the hook, the first turn-end message
+  // carries the text, once (Codex lists MCP tools to a model only when it searches, so a tool can't). With the hook, the
+  // hook adds it all, as before.
+  if (hookProvider && !hooked && !promptTakes) {
+    const bridge = await deps.bridge().catch(() => null);
+    if (!bridge || !request.agentId || !deps.pending) return request;
+    const { parts, text } = promptText(wanted, bridge, native);
+    if (parts.length || workspace) deps.pending(request.agentId, [...(workspace ? [workspace] : []), ...text].join("\n\n"));
+    return request;
+  }
   if (acp) {
     if (!Array.isArray(request.tools) || request.tools.some(t => t.name === INSTRUCTIONS_TOOL)) return request;
     const bridge = await deps.bridge().catch(() => null);
@@ -139,8 +164,7 @@ export async function withSystemPrompt<R extends OpenRequest>(request: R, deps: 
     if (!parts.length && !workspace) return request;
     return { ...request, tools: [...request.tools, instructionsTool([...(workspace ? [workspace] : []), ...text].join("\n\n"))] };
   }
-  if (!(await deps.hostSupports().catch(() => false))) return request;
-  if (hooked && !(await deps.providerSupports(request.provider).catch(() => false))) return request;
+  if (!promptTakes) return request;
   const bridge = await deps.bridge().catch(() => null);
   if (!bridge) return request;
   const { parts, text } = promptText(wanted, bridge, native);

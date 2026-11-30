@@ -98,7 +98,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity | `server/mcp.mjs`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
-| Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision | `server/agent-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
+| Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision; whether Codex runs the hooks | `server/agent-hooks.ts`, `server/codex-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
 | Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `shared/settings-nav.ts` | [settings](docs/settings.md) |
@@ -2216,7 +2216,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`a-row-word-names-who-it-waits-on`): a person item's row reads "Reviewer" or "Person", never the generic "Blocked"
    (`Headline.word`, read through `rowWord` on Home and the sidebar). Guarded by `tests/ask-outranks-pr-flag.test.ts` and
    `INVARIANTS` (`askOutranksFlagViolations`).
-
 175. **One age per ask** (`one-age-per-ask`). An ask is as old as the ask: a row headlined by a question (Home, the
    sidebar, Catch up's meta line) carries the question's `askedAt` (`askedAt`, `shared/home.ts`), never the flag's or the
    workspace's time, and every age counts the same whole minutes, floored (`age` in `shared/inbox.ts`, `ago` in
@@ -2251,6 +2250,19 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    ("Sending · Something else · \"use a cron\""): the state as a word, no "…:" and no "took", since nothing finished.
    2026-11-29: an answer still sending read 'Sending…: Something else · "…" · took 18m'. Guarded by
    `tests/home-rows-say-once.test.ts`.
+179. **A hook Codex doesn't run falls back** (`a-hook-codex-doesnt-run-falls-back`). Codex runs a `hooks.json` hook only
+   after the developer reviews it in its `/hooks`, and skips one never reviewed or changed since, silently. Whether
+   Codex runs Follow-up's hooks comes from Codex itself (`hooks/list` through a short-lived `codex app-server`,
+   `server/codex-hooks.ts`), never from Follow-up re-deriving Codex's hash or reading its config, asked only when a
+   Codex session opens, a Codex turn starts or setup's checks run with Codex on, and its hook files changed. While Codex won't run the Stop hook, `providerCaps` gives Codex
+   `turnEnd: "event"`, so its agents get the sync reminder, the `needs_you` nudge and due tasks from the turn-end event,
+   and exactly one of the two acts; the session open asks too, and where the system prompt can't carry the instructions
+   (Paseo before 0.17) the first turn-end message carries them once (not a tool: Codex shows a model its MCP tools only
+   when it searches for one). The Codex home is the one Codex agents
+   use (Paseo's provider settings, else the worker's), and Follow-up installs its hooks there. The checks step says it
+   once, in a "Codex hooks" row naming `/hooks`. 2026-11-29
+   harness run (Codex 0.167, a fresh login): none of Follow-up's four hooks ran and the agent's turns ended with no
+   turn-end check. Guarded by `tests/codex-hooks-unreviewed.test.ts` ([docs/hooks.md](docs/hooks.md#when-codex-doesnt-run-the-hooks)).
 180. **The view draws before its read** (`the-view-draws-before-its-read`). Every surface that draws the workspace view
    (the side panel, the tab, Home's open row) draws it at once from what the client holds: the last full read of this
    workspace in the app session (kept `DETAIL_KEEP_MS` after its view closes, read again in the background), else the
