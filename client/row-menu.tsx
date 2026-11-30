@@ -6,7 +6,7 @@ import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { flatItems, isMenuKey, moveFocus, sheetArmed, type RowMenuItem, type RowMenuSection } from "../shared/row-menu";
 import type { Workstream } from "../shared/home";
 import { Button, text, type Theme } from "./kit";
-import { isLight, readable, withAlpha, type Colors } from "./theme";
+import { floating, isLight, readable, withAlpha, type Colors } from "./theme";
 import { MenuItemContent, menuItemRow } from "./menu-item";
 
 /**
@@ -235,9 +235,3 @@ function ConfirmText({ theme, item, touch }: { theme: Theme; item: RowMenuItem; 
   </View>;
 }
 
-/** A floating surface: Home's raised ring (DESIGN.md) plus a lift that still reads on a near-black page. */
-function floating(c: Colors): ViewStyle {
-  return { boxShadow: isLight(c)
-    ? "0px 0px 0px 1px rgba(0, 0, 0, 0.08), 0px 4px 12px rgba(0, 0, 0, 0.10), 0px 12px 32px rgba(0, 0, 0, 0.10)"
-    : "0px 0px 0px 1px rgba(255, 255, 255, 0.12), 0px 8px 28px rgba(0, 0, 0, 0.55)" } as ViewStyle;
-}

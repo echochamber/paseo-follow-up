@@ -86,7 +86,7 @@ Nothing polls while the app is hidden.
 | --- | --- |
 | `client/home.tsx` | Home: the list and the detail pane, the Overseer card, setup's Finish setup line. `DisplaySplit` is a ResizableSplit whose width is a Display field (Home's right pane, Catch up's rail). |
 | `client/catch-up.tsx` | Catch up ([needs-you.md](needs-you.md#catch-up)): Needs you one card at a time over the pure session in `shared/catch-up.ts`. Each card renders the shared components (QuestionBody, NeedsYouList, BriefCard, the permission block); More context asks through `follow.context-ask` and parks the workstream; answers arrive on Home's feed (`extras.context`). Phones: one card with the moves in thumb reach, swipe to skip or go back. Desktop: the queue rail in a `DisplaySplit` (`catch_up_rail_fraction`) and the keys. `CatchUpButton` is Home's way in. |
-| `client/slash-commands.tsx`, `shared/agent-commands.ts` | The reply box's `/` list ([Slash commands](#slash-commands)): `useSlashCommands` (reads, cache, keys on the field) and `SlashCommandList`; the pure filter, query and key rules. |
+| `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts` | The reply box's `/` list ([Slash commands](#slash-commands)): `useSlashCommands` (reads, cache, keys on the field) and `SlashCommandList`; the pure filter, query and key rules. |
 | `client/image-attach.tsx` | Pasted images ([Pasted images](#pasted-images)): `useImageAttachments`, `ImageField`, `ImageAttachmentsRow`, `useImagePaste`. The one component every agent-bound field uses. |
 | `client/more-context.tsx` | More context for every question surface ([needs-you.md](needs-you.md#more-context)): `MorePanel`, `MoveResult` and `ContextAnswer` (Catch up's), and `QuestionMoreContext`, the quiet link `QuestionBody` draws on an open question outside Catch up. Reads the asks from one store, Home's extras (`setContextSource`, set in `index.client.tsx`). |
 | `client/feeds.ts` | `openFeed`, `hasFeeds`: the stores subscribe to the worker's feeds on Paseo 0.16 (resubscribing after a worker restart) and poll on 0.15. See [Feeds](#feeds). |
@@ -98,6 +98,7 @@ Nothing polls while the app is hidden.
 | `client/home-view.ts` | Home's derived model: sort choice, priorities, titles for search, limits. |
 | `client/home-data.ts` | Paseo's own workspace list, for untracked rows (Quiet) and header buttons; `useHomeModel`, Home's model for every surface that draws it (Home, Catch up, the sidebar view, the sidebar item's badge), built once per store change and shared (`sharedHome`, invariant 141). |
 | `client/sidebar-view.tsx`, `client/sidebar-visibility.ts` | Home's list as Paseo's sidebar (on hosts that support it), and its registration. |
+| `client/tab-showing.ts` | Whether a workspace's Follow-up tab is on screen (`useTabShowing`); the tab reports its root (`useReportTabShowing`, web only), and the side panel then draws one line instead of a second copy (invariant 135). Pure part: `shared/tab-showing.ts`. |
 | `client/open-steps.ts` | Runs a picked row's open steps (`rowOpenSteps`, invariant 135): the workspace view's tab alone, or the agent's chat with the view docked in the side panel; `openRowChat` is Open chat's plan wherever it's offered (the view's More, the tab's Open chat). |
 | `client/row-badges.tsx`, `shared/row-badges.ts` | Paseo 0.17.1+: Follow-up's badges on Paseo's own sidebar workspace rows (`addWorkspaceRowBadgeItem`). One item, "Follow-up: Done" in the sidebar's Show menu: a green Done where Home shows the workspace as Done, read from the live store (no poll of its own). It replaces the worker's Done label there; older hosts register nothing and keep the label (invariant 113). |
 | `client/panel.tsx` | The workspace view (`WorkspaceView`) and its two panels: this workspace only. In more than one column the cards' measured heights and placement live in `Columns`, so a card that changes height (a question picked or closed) redraws the columns and no other card (invariant `a-card-resize-redraws-no-other-card`, `tests/card-resize.test.ts`). |
@@ -372,7 +373,8 @@ pasted survives a fold, leaving, a remount and a reload, and Send clears it.
 
 A section's help sits behind a small ? after its title (`client/hint.tsx`; `Card`'s `hint`), never as text in its
 body or a line under its field: Your questions' "The answer lands here" and More context's note on what happens while
-the agent answers live there too. Where several ? share a screen, each names its section (`label`, "About Your
+the agent answers live there too, and so does each agent card's "who made this" beside its ⋯ (`beside`, `align="end"`,
+docs/cards.md). Where several ? share a screen, each names its section (`label`, "About Your
 questions"). A section whose first content is the field the hint is about draws its bubble above the header
 (`HintBubble` `place="above"`, Your questions), so the bubble never hides that field. Desktop shows it on hover or focus; touch opens it on a tap and closes it on a tap elsewhere. The bubble draws
 under the header, over the section's content, so nothing moves.
@@ -633,18 +635,28 @@ Home’s search chip sets its hover title on its DOM node because React Native W
 ## Slash commands
 
 An agent's reply box (`ReplyBox`, every box whose target is an agent: the agent card, Home's item pane) lists the
-agent's slash commands and skills when the box starts with `/`, as Paseo's composer does (`client/slash-commands.tsx`,
-pure logic in `shared/agent-commands.ts`). It filters by name as you type (a prefix first, then a later word's prefix,
-then anywhere) and closes at the first space. ↑/↓ move (wrapping), Enter or Tab pick, Esc closes until the words
-change; ⌘↵ and ⇧↵ stay the box's. Picking puts `/name ` in the box, and Send sends the words as they are, which is how
-Paseo's composer passes a provider command. The Overseer's box has no list.
+agent's slash commands and skills for the `/` word at the caret, as Paseo's composer does (`client/slash-commands.tsx`,
+pure logic in `shared/agent-commands.ts`, `activeSlash` mirrors Paseo's `findActiveSlashCommand`): a `/` at the start
+of the box or after a space or newline anywhere in it, up to the caret, with no space, slash or quote in the name so far
+(a path like `/tmp/app` or `and/or` never opens it). At the start it lists every command and skill; mid-message only
+skills, as Paseo does. It filters by name as you type (a prefix first, then a later word's prefix, then anywhere) and
+closes at the first space. ↑/↓ move (wrapping), Enter or Tab pick, Esc closes until the words change; ⌘↵ and ⇧↵ stay
+the box's. Picking replaces only that word with `/name` (and a space when it ends the text), keeps the rest of the
+message and puts the caret after it; Send sends the words as they are, which is how Paseo's composer passes a provider
+command. The Overseer's box has no list.
 
 - **One hook, one spot.** `useSlashCommands` takes the field's ref and listens for keydown on the field's own element,
   so while the list is open an Enter it takes (preventDefault and stopPropagation) never reaches a submit listener
   above the field. `ReplyBox` calls the hook once and draws `SlashCommandList` once.
-- **Inside the composer, not a popover.** The rows sit above the words where pasted images sit, best match nearest the
-  words, at most six rows tall, then scrolling. A popover would be clipped by the agent card, and a modal portal
-  (`FloatingSurface`) would take focus from the field.
+- **Floats over the chat, never grows the card** (invariant 188, `the-slash-list-floats`). The list is drawn
+  absolutely above the composer's top edge, so the card or pane keeps its size and the field stays put; best match
+  nearest the words, at most six rows tall, then scrolling. Its height is capped to the room up to the nearest edge
+  that clips it (the agent card, a scroll view, the visible viewport over a phone keyboard), measured while it's open
+  (`roomAbove`; native measures the box in the window). When fewer than three rows fit above and below has more room
+  (`roomBelow`: down to the scroll view or the viewport, past the agent card), it opens below the box instead
+  (`listPlacement`), best match at the top; the agent card lets it out over the cards after it (`LetListOut`,
+  `client/float-over.ts`, as it does for its ? hint), and ↑/↓ move the way the rows look (`arrowOnScreen`). It stays in
+  the composer's tree, not a portal: a modal portal (`FloatingSurface`) would take focus from the field.
 - **Never wakes the agent.** Paseo's `list_commands` loads an unloaded agent to answer, so `follow.agent-commands`
   asks only while the agent is loaded (`DaemonDirectory.confirmLoaded`) and otherwise answers with the last list the
   agent gave while loaded (`commands.json`, `server/agent-commands.ts`). An agent never seen loaded says "Commands show

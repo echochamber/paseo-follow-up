@@ -105,7 +105,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `shared/settings-nav.ts` | [settings](docs/settings.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts` | [resources](docs/resources.md) |
-| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list | `client/panel.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
+| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list | `client/panel.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
@@ -141,8 +141,16 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    - Extras stop at critical (≥ 85 %).
    - `test:scale` budgets (the gate in `verify`), on the realistic seed (`--realistic`: 140 workspaces, ~280 agents,
      three PRs with full snapshots per workspace, a fake GitHub with live-sized PR bodies): **`REALISTIC_PEAK_BUDGET_MB` peak RSS**
-     from the worker's start (VmHWM, so the cold-start tick counts; 322.8: CI's median 304 plus 4 standard deviations of
-     main's own CI readings, at least `MIN_READINGS` of them, checked against `tests/fixtures/ci-peak-rss.txt`),
+     of the worker's cold start (VmHWM 30 s after it appears, so the cold-start tick counts), judged as the median of
+     `PEAK_COLD_STARTS` (5) starts on the same seed (`peak-is-judged-on-several-cold-starts`, `peakVerdict`; 330.5: CI's
+     median 318.5 plus 4 standard deviations of that median, `medianSpreadMb` over CI's own readings, at least
+     `MIN_READINGS` of them, checked against `tests/fixtures/ci-peak-rss.txt`). One start is allocator luck
+     (2026-11-30: one run's five starts read 314-324 MB); judged on one start the gate never failed at a steady level
+     but caught 2026-11-28's real +13 MB step in only 7 of 58 runs, so a regression looked like a flake. When CI's level
+     moves without the code (2026-11-30: 79b9994f read 308, then 314-317 hours later), the budget is re-derived from
+     readings at the new level, with the probe that shows the old code moved too.
+     **Seed dates are ages** (`seed-dates-are-ages`): every date the harness seeds (merged PRs, review comments, due
+     dates) is an age from the run's start, never a fixed day, or the measured cold start moves with the calendar.
      **`REALISTIC_IDLE_BUDGET_MB` idle RSS** (235.4: CI's median 217 plus 4 standard deviations, `scripts/scale-budget.mjs`, checked against `tests/fixtures/ci-idle-rss.txt`),
      both read with the daemon on the live host's allocator env (`LIVE_MALLOC_ENV`, the `MALLOC_*` lines of Paseo's env
      file), which `test:scale` always sets (`scale-runner-facts`): without it glibc's arena count is a race in the
@@ -170,7 +178,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      memory fix alike, ~100 MB JS heap and ~220 MB native. Never loosen a `test:scale` budget to pass it.
    - **Budgets judge the typical cost** (`scale-budgets-judge-the-typical-cost`): an idle budget reads the idle window's
      median, because RSS there is a GC sawtooth (main swung 17 MB between runs; CI once peaked at 279 MB over a ~215 MB
-     median). One sample decides nothing except the lifetime cap (VmHWM ≤ `REALISTIC_PEAK_BUDGET_MB`). The idle peak is still reported.
+     median). One sample decides nothing, the peak included (the median of several cold starts); the lifetime VmHWM and the idle peak are still reported.
      The send phase's bound comes from the worker's send schedule (`SETTLE_MS`, `POLL_IDLE_MS`, `NO_PROGRESS_CAP`) plus
      a named margin, timed from the worker loading the seed, never a literal that equals a normal run's length.
      Guarded by `tests/scale-budget.test.ts`.
@@ -1853,10 +1861,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    panel; 2.6.0-beta.11's Home opened the tab beside the chat, the sidebar list docked nothing). Every other Open chat
    runs the chat plan too (`openRowChat`): the view's More menu (Home's pane, the side panel, the tab) and the tab's
    Open chat (2.6.0-beta.12 live: the More menu's Open chat called `openAgent` alone, so Home's pane menu never docked,
-   while the harness clicked only Open). The larger
+   while the harness clicked only Open). Never two copies on screen: while the workspace's tab shows, the side panel's
+   copy is one line, its title and "Showing in the tab" (`ShowingInTab`); behind another tab, on a phone or when not
+   known, the full view. Paseo 0.18.1 gives a panel no visibility signal, so the tab reports its root's visibility on
+   web (`watchShown`, `shared/tab-showing.ts`: IntersectionObserver plus `offsetParent`, since a tab behind another is
+   `display: none`); plugins can't close a tab or collapse the panel (Q198). The larger
    view (`LARGE_SCREEN`) is retired: its id only redirects to the tab. 2026-11-27, the developer: one view instead of
    the panel, the larger view and Home's pane each laying out the same workspace differently. Guarded by
-   `tests/workspace-view.test.ts` and `scripts/screenshots.mjs --only workspace-view,side-panel`.
+   `tests/workspace-view.test.ts`, `tests/side-panel-one-line.test.ts` and `scripts/screenshots.mjs --only workspace-view,side-panel`.
 141. **One Home model per store change** (`one-home-model-per-change`). Home's model (`buildHome`, `shared/home.ts`) is
    built once per change to the stores it reads, and every surface that draws it shares that one object: Home, Catch
    up, the sidebar view and the sidebar item's badge all read `useHomeModel` (`client/home-data.ts`), whose
@@ -1942,7 +1954,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    from a remote address. Every limit (12 cards a workspace, 12 blocks, 50 rows by 8 columns, 8 MB an image, 60 MB a
    video, 80 MB a card, 200 MB a workspace, 64 KB of JSON) refuses with the limit and what to do, and a refused call
    leaves the card as it was; a missing file draws as missing rather than failing the card. Card text reaching another
-   agent comes wrapped as content an agent wrote for the developer (`CARDS_NOTE`). Guarded by `tests/cards.test.ts`.
+   agent comes wrapped as content an agent wrote for the developer (`CARDS_NOTE`). On screen a card always says it is
+   an agent's: its header has a muted ? beside the ⋯ whose words (`cardHint`, `shared/card-view.ts`, one source) say
+   which agent made it to show its work and that ⋯ → Remove takes it away, shown on hover, focus or a tap.
+   2026-11-30, Tom: a card should say what it is "so the user won't think 'what the hell is this'". Guarded by
+   `tests/cards.test.ts`, `tests/card-view.test.ts` (the words) and `tests/native-render.test.ts` (the real card's ?,
+   its tap and another agent's name).
 
 147. **One place for what Follow-up tells agents; one turn-end decision** (`one-place-for-agent-text`,
    `one-turn-end-decision`). Every word Follow-up puts in an agent's context (the workspace instructions, the role
@@ -2160,8 +2177,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 162. **An outside run turns off when unknown** (`an-outside-run-turns-off-when-unknown`). A run file of a line version
    or event type the reader doesn't know turns the reader off for the host until restart: no item, agent line or run
    line, and Settings → Agents says why. It never guesses. An `answers.json` of an unknown shape turns off only
-   "Answered in Progress" and the pre-send re-check. Guarded by `tests/outside-run-reader.test.ts` and
-   `tests/progress-run.test.ts`.
+   "Answered in Progress" and the pre-send re-check. A file that was replaced or rewritten rather than appended to (since
+   Progress 1.19 compacts repeated reports by renaming a new file into place) is read again from the start, never from
+   the old offset (`a-rewritten-run-file-reads-whole`: inode, device, size, mtime and the bytes before the offset). 
+   Guarded by `tests/outside-run-reader.test.ts` and `tests/progress-run.test.ts`.
 163. **An open run speaks before a stated milestone** (`an-open-run-speaks-before-a-stated-milestone`). While an
    outside run is open, the agent line's source is the run ("Ticket 03: Coupon field · 2 of 6 done"), ahead of the
    agent's own `milestone`, so a milestone left from before the run can't contradict it (`NOW_SOURCES`,
@@ -2347,6 +2366,26 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    with bold inline code showed its asterisks (the closing-marker scan started one past the opening backtick and
    skipped the closing `**`). Guarded by `tests/markdown.test.ts` (the parser case, every RichText mode, the one-parser
    scan) and `tests/rich-text.test.ts` (agent-written fields, titles included, never in a plain `<Text>`).
+
+188. **The `/` list floats over the chat** (`the-slash-list-floats`). The reply box's `/` list (`SlashCommandList`,
+   `client/slash-commands.tsx`) is drawn out of the layout flow, anchored to the top of the composer it belongs to, and
+   rises over the chat above it, best match nearest the words: opening or filtering it never changes the size of the
+   card or pane holding the box, and the field never moves. When fewer than three rows (or the whole list, if shorter)
+   fit above and below has more room, it opens below the box instead (`listPlacement`): best match at the top, the
+   agent card letting it out past its edge over the cards after it, its column slot rising with it (`client/float-over.ts`), ↑/↓ moving the way the
+   rows look (`arrowOnScreen`); native opens above only. Its height is capped to whole rows within the room between the box and the
+   nearest edge above that clips it (the agent card, a scroll view, the visible viewport over a phone keyboard;
+   `roomAbove`, `listHeight`), at least one row, so it never draws past the card. It stays in the composer's tree, not
+   a portal, so the field keeps focus and its keys (↑/↓, Enter, Tab, Esc). Every reply box gets it (Home's pane, the
+   tab, Home's phone dock, a card's reply); the side panel draws no reply box. It follows the `/` word at the caret
+   anywhere in the message, as Paseo's composer reads it (`activeSlash`, Paseo's `findActiveSlashCommand`): a `/` at
+   the start or after whitespace, no space, slash or quote up to the caret (a path or `and/or` never opens it);
+   mid-message it offers skills only; a pick replaces only that word and keeps the rest of the message. 2026-11-30:
+   typing `/` grew the whole chat card while the list was open and shrank it after (the list sat in the composer's
+   flow), and a `/` after a space or newline mid-message showed nothing (`slashQuery` matched the whole text). Guarded
+   by `tests/agent-commands.test.ts` (out of the flow, the height cap, the clipping edges, the `/` word at the caret,
+   the in-place pick) and the `slash-float-*` shots (`--only slash-commands`: card height and field position
+   unchanged, list inside the card, the mid-message list).
 
 ## Bugs
 

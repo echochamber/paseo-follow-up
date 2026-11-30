@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView as NativeScrollView } from "react-native";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { usePaseo } from "@getpaseo/plugin/client";
@@ -9,6 +9,7 @@ import { AgentLines } from "./now-lines";
 import { FoldButton, PANEL_FOLDS, useFold } from "./fold";
 import { HintBubble, HintIcon, useHint } from "./hint";
 import { ReplyBox } from "./home";
+import { LetListOut, RaiseSlot } from "./float-over";
 import { TurnView, useTurn } from "./turn-view";
 import { useMarkTimelineOnScreen } from "./on-screen";
 import { Spinner } from "./motion";
@@ -66,10 +67,17 @@ export function AgentCard({ workspace: w, inbox, theme, compact, steps, now, pla
   // the card keeps its agent rows and leaves Chat out (a-chat-beside-isn-t-repeated). Another agent's Chat still shows.
   const beside = useChatBeside(place === "panel" ? selected : null);
   const chat = useChat(selected, place, !beside);
+  // The reply box's `/` list open below the box draws past the card's edge, like the hint (client/float-over.ts).
+  const [listOut, setListOut] = useState(false);
+  const out = chat.hintOpen || listOut;
+  // In columns the card sits in its own slot: the slot rises with it, over the cards after it.
+  const raise = useContext(RaiseSlot);
+  useEffect(() => { raise?.(out); }, [raise, out]);
   const controls = beside ? undefined : (offset: number) => <ChatControls chat={chat} agentId={selected} name={name} theme={theme} compact={compact} openAgent={openAgent} reply={reply} offset={offset} />;
   // No agent has a row (nothing known about it yet): the plain Chat header keeps the controls.
   const plain = controls ? <ChatHeader chat={chat} theme={theme} compact={compact}>{controls(0)}</ChatHeader> : null;
-  return <View style={[{ marginHorizontal: compact ? 16 : 12, marginTop: 12, borderRadius: 8, overflow: chat.hintOpen ? "visible" : "hidden", zIndex: chat.hintOpen ? 30 : undefined, backgroundColor: c.surface0 }, raised(c)]}>
+  return <View {...({ dataSet: { followAgentCard: "" } } as object)} style={[{ marginHorizontal: compact ? 16 : 12, marginTop: 12, borderRadius: 8, overflow: out ? "visible" : "hidden", zIndex: out ? 30 : undefined, backgroundColor: c.surface0 }, raised(c)]}>
+    <LetListOut.Provider value={setListOut}>
     <View style={{ zIndex: chat.hintOpen ? 30 : undefined }}>
       <AgentLines workspace={w} inbox={inbox} theme={theme} compact={compact} now={now} openAgent={openAgent} peek={place === "panel"} bare selected={selected} onSelect={pick}
         controls={controls} raised={chat.hintOpen} fallback={plain} />
@@ -77,6 +85,7 @@ export function AgentCard({ workspace: w, inbox, theme, compact, steps, now, pla
     {!beside && chat.open && <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: 4 }}>
       <ChatBody chat={chat} agentId={selected} name={name} theme={theme} compact={compact} steps={steps} reply={reply} prs={w.prs} onSent={onSent} />
     </View>}
+    </LetListOut.Provider>
   </View>;
 }
 

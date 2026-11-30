@@ -1,9 +1,10 @@
 # Using Follow-up with Progress
 
-[Progress](https://www.npmjs.com/package/paseo-progress) is another Paseo plugin: it keeps a run of tickets for a
+[Progress](https://www.npmjs.com/package/@stevecastaneda/paseo-progress) is another Paseo plugin: it keeps a run of tickets for a
 workspace, with its own panel, pill, questions and settings. With both installed, Follow-up shows each workspace's
 Progress run where you already look, and never changes Progress. This page says what shows where, who owns what, how
 answers travel, what agents are told and how to turn it off. The server side is [outside-runs.md](outside-runs.md).
+Proven against Progress 1.17.1 and 1.19.2.
 
 ## What shows where
 
