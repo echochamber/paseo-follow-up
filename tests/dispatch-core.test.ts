@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import {
   BODY_MAX_BYTES, BUILTIN_ACTIONS, LEARN_MIN, actionsFor, branchFor, builtinAction, clipBytes, effectiveActions, firstSentence, freeBranch,
-  githubRepoOf, parseSource, renderAction, resolveWhere, titleFor, unknownPlaceholders, utf8Length, validateAction, type WhereInput, type WhereProject,
+  githubRepoOf, learnedTeams, parseSource, renderAction, resolveWhere, titleFor, unknownPlaceholders, utf8Length, validateAction, type WhereInput, type WhereProject,
 } from "../shared/dispatch";
 import { parseIssue, parseIssuePage, salvageArray, toLinearIssue } from "../shared/linear-issues";
 
@@ -168,4 +169,23 @@ test("Linear replies: a page, a cut-off page, one issue, and not found", () => {
   assert.equal(parseIssue(JSON.stringify({ ...issue, description: "Charges fail on retry." }))?.description, "Charges fail on retry.");
   assert.equal(parseIssue("Entity not found: Issue"), null);
   assert.equal(toLinearIssue({ id: "nope", title: "x" }), null);
+});
+
+test("D-P3-4: a workspace counts toward its team's project from what its record names, not once the linked loop confirms it", async () => {
+  // Billing has its issue linked; Webhook signing names APP-160 only in its PR's title, which the linked loop would
+  // confirm 90 s after start. The row's project must already be the one those two workspaces say.
+  const projectOf = (id: string) => ({ billing: "app", webhooks: "app", invoices: "web" } as Record<string, string>)[id];
+  const learned = learnedTeams({
+    linked: [["billing", ["ACME-142"]]],
+    records: [["webhooks", ["ACME-160", "https://example.com/docs/signing"]], ["invoices", ["WEB-12"]], ["billing", ["ACME-142"]]],
+    projectOf,
+  });
+  assert.deepEqual(learned, { ACME: { app: 2 }, WEB: { web: 1 } }, "one count per workspace and team, linked or named");
+  const where = resolveWhere({ source: { kind: "linear", team: "ACME", repo: null }, projects: [P("web", "acme/web"), P("app", "example/app")], rules: {}, learned, lastProjectId: null, noTeam: "last" });
+  assert.deepEqual([where.how, where.projectId], ["learned", "app"]);
+  // A key Linear rejected (a goal's "UTF-8") never counts; a workspace Paseo can't place doesn't either.
+  assert.deepEqual(learnedTeams({ linked: [], records: [["a", ["UTF-8"]], ["gone", ["ACME-1"]]], projectOf: id => id === "a" ? "app" : null, rejected: { "UTF-8": "not found" } }), {});
+  // The server reads it this way: linked items and the records, never the linked items alone.
+  const server = await readFile("index.server.ts", "utf8");
+  assert.match(server, /learned: async \(\) => \{[\s\S]{0,600}learnedTeams\(\{[\s\S]{0,300}records: state\.workspaces\.map\(w => \[w\.id, workspaceRefs\(w\)/);
 });

@@ -325,7 +325,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    state yourself: desktop and 390×844, light and dark, no horizontal overflow. DESIGN.md and PRODUCT.md set the
    system and voice. User-facing copy calls the `about` feature "Summary". A 44px bar holds icons only: chips and counts go on
    their own wrapping line, so nothing pushes settings off-screen at 390pt. Never offer an action the server will
-   refuse (an Add row at a cap): refuse up front with the reason. Search never fuzzes numbers: ids match exactly
+   refuse (an Add row at a cap): refuse up front with the reason, and never default to one: Dispatch's Workspace is
+   the project folder for a project that isn't a Git repository and offers no worktree there (`takesWorktree`, the
+   same preview an agent's dry run reads; `tests/dispatch-flow.test.ts`). Search never fuzzes numbers: ids match exactly
    or by prefix.
 9. **No root treatment for background agents.** A Paseo 0.16 `background: true` agent is another plugin's helper.
    Follow-up gives it no tools, no Wait, no `needs_you` or Stop-hook nudge, no inbox rows and no directory row
@@ -1299,8 +1301,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 92. **New never switches the project silently** (`new-never-switches-the-project-silently`). Every project New picks
    comes with how and why (`resolveWhere`: the pick, the link's repository, the live workspace, the team's rule, learned,
    last used as a guess, the only one), and a guess is drawn as one. When none of those holds, New asks ("Which
-   project?") and saves the answer as the team's rule; a rule naming a project that is gone asks again. Guarded by
-   `tests/dispatch-core.test.ts` and `tests/new-view.test.ts`.
+   project?") and saves the answer as the team's rule; a rule naming a project that is gone asks again. The answer
+   doesn't change behind the developer's back: learned counts a workspace from what its own record names, not once a
+   background loop confirms it (`learnedTeams`). Rows say "→ which project?" muted; the amber ask is said once (the
+   preview's card, or the phone's dock on the list screen), and the action bar doesn't repeat it; a project picked
+   there shows on the selected row at once.
+   Guarded by `tests/dispatch-core.test.ts`, `tests/new-view.test.ts` and `tests/new-dialog.test.ts`.
 93. **A failed dispatch leaves nothing behind** (`a-failed-dispatch-leaves-nothing-behind`). A workspace Paseo refused
    is not retried; an agent that can't start archives the workspace just created, and the record says what was left (or
    where to look if the archive failed too). A worker restarted mid-create marks the dispatch failed and never creates

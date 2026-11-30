@@ -1,0 +1,4 @@
+- Dispatch on a phone asks for the project above the actions.
+- Disabled actions look disabled; "which project?" is muted.
+- A suggested project no longer flips after Paseo starts.
+- A project that isn't a Git repo starts in its folder.
