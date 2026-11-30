@@ -41,8 +41,9 @@ test("panel-sections-fold: every element the panel lays out is a folded section 
     assert.match(await source(s.file), s.mark, `${name} folds through the shared fold as "${s.fold}"`);
   }
   // The panel turns the fold on for the components Home's detail pane also draws (there they stay open).
-  assert.match(view, /<NeedsYouBlock [^\n]*\bfold \/>;/);
-  assert.match(view, /<YourQuestionsCard [^\n]*\bfold \/>;/);
+  // Each sits in its card boundary (invariant 189), `guard(name, <Card … fold />)`.
+  assert.match(view, /= guard\("needs", <NeedsYouBlock [^\n]*\bfold \/>\);/);
+  assert.match(view, /= guard\("questions", <YourQuestionsCard [^\n]*\bfold \/>\);/);
   assert.deepEqual(Object.keys(PANEL_FOLDS).sort(), [...new Set(Object.values(SECTIONS).flatMap(s => "fold" in s ? [s.fold] : []))].sort(), "every fold id has its section");
 });
 
@@ -102,6 +103,7 @@ test("panel-sections-fold: one arrow, in one place: only FoldButton draws a fold
 test("panel-sections-fold: Home's pane opens Spec, agent and recovery without Paseo's panel-only state", async () => {
   // Remembered per device, a section opened in the panel opens in Home's pane too, a screen where useAgent throws.
   const panel = await source("client/panel.tsx");
-  assert.match(panel, /const extras = place === "home" \? <AgentTitleSource\.Provider value=\{noClientState\}>\{workspaceCard\}/);
+  assert.match(panel, /const extrasBare = place === "home" \? <AgentTitleSource\.Provider value=\{noClientState\}>\{workspaceCard\}/);
+  assert.match(panel, /const extras = guard\("workspace", extrasBare\);/, "what the view lays out is the Home-wrapped card, in its boundary");
   assert.equal([...panel.matchAll(/\buseAgent\(/g)].length, 1, "useAgent is read only through AgentTitleSource");
 });

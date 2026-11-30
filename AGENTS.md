@@ -105,7 +105,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `shared/settings-nav.ts` | [settings](docs/settings.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts` | [resources](docs/resources.md) |
-| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list | `client/panel.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
+| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list | `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
@@ -818,7 +818,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    2.2.0-beta.4 in the phone app: tapping More context in Catch up crashed Paseo; its sheet (`MoveResult`) was
    `accessibilityRole="dialog"`. Guarded by `tests/native-roles.test.ts` (every client file, the enum read from
    react-native's source) and `tests/native-render.test.ts` (Catch up's More context and Later sheets, the end screen,
-   every context answer and the keys sheet; add a phone path there when you add one).
+   every context answer and the keys sheet; add a phone path there when you add one) and `tests/phone-tab.test.ts`
+   (the workspace view's tab with every sheet it keeps open). The stand-in follows React Native where React does: an empty
+   string child draws nothing (React makes no text node for it), `useTabState` is Paseo's `(tab, schema, default)`, and
+   `Image.getSize` exists.
 52. **A pinned clock reaches every instance** (`a-pinned-clock-reaches-every-instance`). A test that gives a class a
    pinned clock (`() => now`) gives that clock to every instance of the class it builds, its fixtures included: a
    reopened store left on the default `Date.now` compares the test's pinned dates with today, and fails on the day a
@@ -2398,6 +2401,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    by `tests/agent-commands.test.ts` (out of the flow, the height cap, the clipping edges, the `/` word at the caret,
    the in-place pick) and the `slash-float-*` shots (`--only slash-commands`: card height and field position
    unchanged, list inside the card, the mid-message list).
+
+189. **One card never takes the view down** (`one-card-never-takes-the-view-down`). Every card and sheet the workspace
+   view draws (the side panel, the tab, Home's pane: shipped, Needs you, pointed and shown cards, the agent card,
+   messages, Your questions, the PR stack, tasks, Activity, the workspace card, and the PR, question and spec sheets)
+   draws inside `CardBoundary` (`client/card-boundary.tsx`, through `guard` in `client/panel.tsx`): a JS error thrown
+   while one renders turns that card into one line, "This card couldn't be shown · <the error>", and every other card
+   keeps working; new data (the workspace's `updatedAt`) tries it again. Paseo's own boundary wraps the whole plugin
+   surface, so without these one card's throw blanked the tab. Native crashes (invariant 51's Android roles) happen
+   outside JS and stay that invariant's. 2026-11-30, the developer on 2.6.0-beta.12 in the Android app: one busy
+   workspace's Follow-up tab showed only "Plugin failed: Cannot read property 'trim' of undefined" while web drew it;
+   the trigger was gone by the time it was read (its data, its live replies and every sheet it could keep open rendered
+   under the native stand-in and under Hermes, on main and beta.12). Guarded by `tests/phone-tab.test.ts` (a card whose
+   data its renderer can't draw becomes one line and the PR card still draws; a permission choice with no label; the whole tab of a busy fictional
+   workspace, every fold open, and every sheet it keeps open, under the native stand-in).
 
 ## Bugs
 

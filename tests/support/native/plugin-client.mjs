@@ -17,7 +17,10 @@ export const useRpc = contract => {
   return callers.get(contract);
 };
 export const useSettings = () => ({ data: undefined });
-export const useTabState = (_k, init) => [init, () => {}];
+// Paseo's signature: (tab, schema, defaultState) -> [state, set].
+/** `tabState.override` replaces every tab's default state (a test that opens every fold, tests/phone-tab.test.ts). */
+export const tabState = { override: null };
+export const useTabState = (_tab, _schema, init) => [tabState.override ?? init, () => {}];
 /**
  * Paseo's dictation hook: absent by default, as on a Paseo without it (0.16). `dictationHost.set(hook)` adds a fake,
  * `set(undefined)` removes it again; the live binding is what `import * as client` reads.

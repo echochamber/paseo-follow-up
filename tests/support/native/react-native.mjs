@@ -19,7 +19,8 @@ function checkRole(props) {
 }
 function checkText(children, name) {
   const walk = c => {
-    if (typeof c === "string" || typeof c === "number") throw new Error(`Text strings must be rendered within a <Text> component (in <${name}>: ${JSON.stringify(c)})`);
+    // React makes no text node for an empty string (reconcileChildFibers skips ""), so the phone never sees one.
+    if ((typeof c === "string" && c !== "") || typeof c === "number") throw new Error(`Text strings must be rendered within a <Text> component (in <${name}>: ${JSON.stringify(c)})`);
     if (c && c.type === Fragment) Children.forEach(c.props.children, walk);
   };
   Children.forEach(children, walk);
@@ -41,7 +42,8 @@ export const Text = host("Text", { text: true });
 export const TextInput = host("TextInput", { text: true });
 export const Pressable = host("Pressable");
 export const ScrollView = host("ScrollView");
-export const Image = host("Image");
+// React Native's static Image.getSize(uri, success, failure): the stand-in has no decoder, so it reports a fixed size.
+export const Image = Object.assign(host("Image"), { getSize: (_uri, ok) => { setTimeout(() => ok?.(1200, 800), 0); }, prefetch: async () => true });
 export const ActivityIndicator = host("ActivityIndicator");
 export const Modal = host("Modal");
 export const Platform = { OS: "android", Version: 34, select: o => ("android" in o ? o.android : "native" in o ? o.native : o.default) };
