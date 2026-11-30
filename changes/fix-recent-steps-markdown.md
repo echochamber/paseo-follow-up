@@ -1,1 +1,0 @@
-- Recent steps shows agent replies and your messages as formatted text: inline code, bold and italics, links, lists, quotes and code blocks, instead of raw Markdown marks.

@@ -6,9 +6,9 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { LEGACY_BASELINE, announcesUpdate, imageBlock, inlineRuns, notesFeed, notesSince, releasesUrl, releaseNoteSchema, notesVersion, parseChangelog, recentNotes, recentUpdate, whatsNew } from "../shared/changelog";
+import { LEGACY_BASELINE, announcesUpdate, isRc, quietRelease, imageBlock, inlineRuns, notesFeed, notesSince, releasesUrl, releaseNoteSchema, notesVersion, parseChangelog, recentNotes, recentUpdate, whatsNew } from "../shared/changelog";
 // @ts-expect-error plain ESM script without types
-import { CURATED_MAX_BULLETS, DRAFT_MARKER, featuresInPatch, fragmentBullets, isMajor, lintBullet, nextVersion } from "../scripts/release-notes.mjs";
+import { CURATED_MAX_BULLETS, DRAFT_MARKER, featuresInPatch, fragmentBullets, isBeta, isMajor, lintBullet, nextVersion, notesVersion as scriptNotesVersion } from "../scripts/release-notes.mjs";
 
 const exec = promisify(execFile);
 const SAMPLE = `# Release notes
@@ -204,6 +204,63 @@ test("release notes script: an rc of a major writes the major's section, consume
   assert.equal((await changelog()).match(/^## 2\.0\.0/gm)?.length, 1);
 });
 
+// Q205=A (2026-11-30): any rc shows its version's notes, not only a major's. 2.6.0-rc.0 carries 2.6.0's section on
+// GitHub and opens What's new on install; betas stay quiet. The app and the script agree on every shape.
+test("any rc carries its version's notes: minor rc, major rc and patch rc; a patch its own; betas none", () => {
+  const cases: [string, string, boolean][] = [
+    ["2.6.0-rc.0", "2.6.0", false], ["2.6.0-rc.3", "2.6.0", false], ["3.0.0-rc.1", "3.0.0", false],
+    ["2.5.2-rc.0", "2.5.2", false], ["2.5.1", "2.5.1", false], ["2.6.0", "2.6.0", false],
+    ["2.6.0-beta.6", "2.6.0-beta.6", true], ["3.0.0-beta.0", "3.0.0-beta.0", true],
+  ];
+  for (const [v, carries, beta] of cases) {
+    assert.equal(notesVersion(v), carries, `app: ${v}`); assert.equal(scriptNotesVersion(v), carries, `script: ${v}`);
+    assert.equal(isBeta(v), beta, `script beta: ${v}`); assert.equal(quietRelease(v), beta, `app quiet: ${v}`);
+    assert.equal(isRc(v), /-rc\./.test(v), `isRc: ${v}`);
+  }
+  const notes = parseChangelog("## 2.6.0 (2026-11-30)\n\n- Six.\n\n## 2.5.1 (2026-11-20)\n\n- Five one.\n\n## 2.5.0 (2026-11-10)\n\n- Five.\n");
+  const at = (installed: string, seen: string) => whatsNew({ installed, deviceSeen: seen, previous: null, onboarding: false, notes });
+  const rc = at("2.6.0-rc.0", "2.5.1");
+  assert.ok(rc.show && rc.notes.map(n => n.version).join() === "2.6.0", "a minor rc opens What's new with its version's notes");
+  assert.ok(at("2.6.0-rc.0", "2.6.0-beta.6").show, "from a beta of it too");
+  assert.deepEqual(at("2.6.0-rc.1", "2.6.0-rc.0"), { show: false, reason: "no-notes", record: "2.6.0-rc.1" }, "a later rc doesn't pop again");
+  assert.deepEqual(at("2.6.0", "2.6.0-rc.1"), { show: false, reason: "no-notes", record: "2.6.0" }, "nor the final release");
+  assert.deepEqual(at("2.6.0-beta.6", "2.5.1"), { show: false, reason: "prerelease", record: "2.6.0-beta.6" }, "a beta stays quiet");
+  const patch = at("2.5.1", "2.5.0");
+  assert.ok(patch.show && patch.notes.map(n => n.version).join() === "2.5.1", "a patch shows its own notes");
+  assert.deepEqual(notesFeed(notes, "2.6.0-rc.0").map(n => [n.version, n.installed]), [["2.6.0", true], ["2.5.1", false], ["2.5.0", false]], "the feed marks 2.6.0 installed on its rc");
+});
+
+test("release notes script: a minor rc writes its version's section; a later rc and the final release add to it", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "notes-minor-rc-"));
+  await mkdir(join(dir, "scripts")); await mkdir(join(dir, "changes"));
+  await cp("scripts/release-notes.mjs", join(dir, "scripts/release-notes.mjs"));
+  const pkg = (version: string) => writeFile(join(dir, "package.json"), JSON.stringify({ version, files: ["CHANGELOG.md"] }));
+  const run = (...a: string[]) => exec("node", [join(dir, "scripts/release-notes.mjs"), ...a]);
+  const changelog = () => readFile(join(dir, "CHANGELOG.md"), "utf8");
+  const git = (...a: string[]) => exec("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", ...a]);
+  await writeFile(join(dir, "CHANGELOG.md"), "# Release notes\n\n## 2.5.1 (2026-11-20)\n\n- Old.\n");
+  await writeFile(join(dir, "changes/feat-a.md"), "- Agents can show cards.\n");
+  await pkg("2.6.0-beta.6"); await run("--check");
+  await pkg("2.6.0-rc.0");
+  await assert.rejects(run("--check"), /no section for 2\.6\.0, which package\.json's 2\.6\.0-rc\.0 carries/);
+  await run("2.6.0-rc.0", "--date", "2026-11-30");
+  assert.match(await changelog(), /^## 2\.6\.0 \(2026-11-30\)\n\n<!-- DRAFT/m, "## 2.6.0, not ## 2.6.0-rc.0");
+  await assert.rejects(run("--check"), /2\.6\.0 is still the draft/);
+  await writeFile(join(dir, "CHANGELOG.md"), "# Release notes\n\n## 2.6.0 (2026-11-30)\n\nAgents show cards.\n\n<details><summary>Full changelog since 2.5.1</summary>\n\n### More\n\n- Agents can show cards.\n\n</details>\n\n## 2.5.1 (2026-11-20)\n\n- Old.\n");
+  await run("--check");
+  await writeFile(join(dir, "changes/fix-b.md"), "- A row no longer flickers.\n");
+  await run("2.6.0-rc.1");
+  assert.match(await changelog(), /Agents show cards\.\n\n<details>[\s\S]*- A row no longer flickers\.\n\n<\/details>/, "a later rc adds to the full list, curated text as written");
+  // The final 2.6.0 adds to the section its rc wrote; a minor without an rc tag still refuses a second section.
+  await writeFile(join(dir, "changes/fix-c.md"), "- Undo works twice.\n");
+  await assert.rejects(run("2.6.0"), /already has 2\.6\.0/, "no rc tagged: a re-run is a mistake");
+  await git("init", "-q"); await git("add", "-A"); await git("commit", "-qm", "x"); await git("tag", "v2.6.0-rc.1");
+  await run("2.6.0"); await pkg("2.6.0"); await run("--check");
+  const out = await changelog();
+  assert.equal(out.match(/^## 2\.6\.0/gm)?.length, 1);
+  assert.match(out, /- Undo works twice\./);
+});
+
 test("release:version picks the next stable from what it carries, never from the betas' number", async () => {
   // AGENTS.md "Versioning" (version-is-picked-at-release). 2026-11-14: 2.0.1 kept its betas' number and shipped features.
   const changelog = "# R\n\n## 2.0.1 (2026-11-14)\n\n- Short.\n\n<details><summary>Full changelog since 2.0.0</summary>\n\n## 9.0.0 (2026-01-01)\n\n</details>\n\n## 2.0.0 (2026-11-11)\n\n- Home.\n";
@@ -240,6 +297,16 @@ test("release notes script: a minor or patch's notes stay short, and a patch nev
   await assert.rejects(run("--check"), /1\.1\.0: a minor or patch's notes are one intro line and at most 6 bullets/);
   await writeFile(join(dir, "CHANGELOG.md"), "# Release notes\n\n## 1.1.0 (2026-11-14)\n\nIntro.\n\n- One.\n- Two.\n\n<details><summary>Full changelog since 1.0.0</summary>\n\n### More\n\n" + Array.from({ length: 20 }, (_, i) => `- Listed ${i}.`).join("\n") + "\n\n</details>\n\n## 1.0.0 (2026-01-01)\n\n- Old.\n");
   await run("--check"); // the full list below <details> doesn't count
+  // A minor may carry up to 3 screenshots, which don't count toward its characters; a patch carries none (2026-11-30).
+  const img = (n: number) => `![A screenshot of the sidebar view with its status counts, number ${n}](https://raw.githubusercontent.com/example/app/${"a".repeat(40)}/docs/screenshots/shot-${n}.png#600x400)`;
+  const withImages = (version: string, n: number) => `# Release notes\n\n## ${version} (2026-11-30)\n\n${"Intro words. ".repeat(60)}\n\n- One.\n\n${Array.from({ length: n }, (_, i) => img(i)).join("\n\n")}\n\n- Two.\n\n<details><summary>Full changelog since 1.0.0</summary>\n\n### More\n\n- Listed.\n\n</details>\n\n## 1.0.0 (2026-01-01)\n\n- Old.\n`;
+  await writeFile(join(dir, "CHANGELOG.md"), withImages("1.1.0", 3));
+  await run("--check");
+  await writeFile(join(dir, "CHANGELOG.md"), withImages("1.1.0", 4));
+  await assert.rejects(run("--check"), /1\.1\.0: a minor's notes carry at most 3 screenshots; this one has 4/);
+  await writeFile(join(dir, "package.json"), JSON.stringify({ version: "1.1.1", files: ["CHANGELOG.md"] }));
+  await writeFile(join(dir, "CHANGELOG.md"), withImages("1.1.1", 1));
+  await assert.rejects(run("--check"), /1\.1\.1: a patch's notes carry no screenshots; this one has 1/);
 });
 
 test("release notes script: a curated section is never regrouped or relabeled; 0 fragments is a no-op, 1 adds one line", async () => {
@@ -314,7 +381,7 @@ test("what's new: 1.x to 2.0.0-rc.0 shows 2.0's notes once; later rcs and 2.0.0 
   assert.deepEqual(at("2.0.0", "2.0.0-rc.1"), { show: false, reason: "no-notes", record: "2.0.0" }, "the final 2.0.0 doesn't pop again");
   assert.ok(at("2.0.0", "1.4.0-beta.32").show, "but someone skipping the rc still sees 2.0 once");
   assert.deepEqual(at("2.0.0-beta.1", "1.4.0-beta.32"), { show: false, reason: "prerelease", record: "2.0.0-beta.1" }, "a beta of 2.0 stays quiet");
-  assert.equal(notesVersion("2.0.0-rc.3"), "2.0.0"); assert.equal(notesVersion("2.0.0-beta.1"), "2.0.0-beta.1"); assert.equal(notesVersion("2.1.0-rc.0"), "2.1.0-rc.0");
+  assert.equal(notesVersion("2.0.0-rc.3"), "2.0.0"); assert.equal(notesVersion("2.0.0-beta.1"), "2.0.0-beta.1"); assert.equal(notesVersion("2.1.0-rc.0"), "2.1.0");
   assert.equal(announcesUpdate("2.0.0-rc.0", "2.0.0"), true); assert.equal(announcesUpdate("1.4.0-beta.32", "2.0.0-rc.0"), false);
   assert.deepEqual(recentNotes({ version: "2.0.0-rc.0", previous: "2.0.0-rc.0", notes: majors }).map(n => n.version), ["2.0.0"], "opened by hand, the rc shows 2.0's notes");
   assert.equal(recentUpdate({ version: "2.0.0-rc.0", previous: "1.4.0-beta.32", updatedAt: 1, notes: majors }, 2), true, "Home's Updated to 2.0.0-rc.0 · What's new line");
@@ -402,14 +469,14 @@ test("the notes feed: a version past the installed one shows only from the updat
   assert.deepEqual(ahead.map(n => n.installed), [false, false, true, false, false], "Installed sits on the running version, below what's out");
 });
 
-test("the notes feed: betas never appear (they ship no curated notes); a beta or a major's rc install marks only what it carries", () => {
+test("the notes feed: betas never appear (they ship no curated notes); a beta or an rc install marks only what it carries", () => {
   const log = parseChangelog(`${FEED_LOG}\n## 2.4.0-beta.3 (2026-11-23)\n\n- A beta's line.\n`);
   assert.deepEqual(notesFeed(log, "2.4.2").map(n => n.version), ["2.4.2", "2.4.1", "2.4.0", "2.0.0"], "no beta section, even if one is in the file");
   const onBeta = notesFeed(log, "2.5.0-beta.1");
   assert.deepEqual(onBeta.map(n => n.version), ["2.4.2", "2.4.1", "2.4.0", "2.0.0"], "a beta install still reads every stable before it");
   assert.ok(onBeta.every(n => !n.installed), "no stable section is the beta, so none says Installed");
   const rc = notesFeed(parseChangelog(FEED_LOG), "2.0.0-rc.1");
-  assert.deepEqual(rc.map(n => [n.version, n.installed]), [["2.0.0", true]], "a major's rc carries the major's section");
+  assert.deepEqual(rc.map(n => [n.version, n.installed]), [["2.0.0", true]], "an rc carries its version's section");
 });
 
 test("the notes feed opens the release pages from the repository in package.json, or nowhere", () => {

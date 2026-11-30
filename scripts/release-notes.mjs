@@ -2,19 +2,21 @@
 // Release notes: `node scripts/release-notes.mjs <version> [--date yyyy-mm-dd] [--allow-empty]` moves changes/*.md
 // under a new `## <version> (<date>)` heading at the top of CHANGELOG.md and deletes those fragments. Betas (any
 // version with a prerelease part) get no section: the fragments stay in changes/ for the next stable release.
-// A release candidate of a major (2.0.0-rc.0) is not a beta: it writes or requires that major's section (`## 2.0.0`),
-// the one the rc and the final 2.0.0 both carry. When that section already exists (written by hand, or by an earlier
-// rc), its text stays as written and new fragments join its "Full changelog" list.
+// A release candidate (2.0.0-rc.0, 2.6.0-rc.0) is not a beta: it writes or requires its version's section (`## 2.6.0`),
+// the one the rc and the final 2.6.0 both carry (Q205=A, 2026-11-30: any rc shows its version's notes, not only a
+// major's). When that section already exists (written by hand, or by an earlier rc), its text stays as written and new
+// fragments join its "Full changelog" list.
 // `node scripts/release-notes.mjs --check` validates CHANGELOG.md and pending fragments without writing.
 //
 // Two tiers. A beta's notes are its fragments, rendered as they are on its GitHub release (scripts/release-body.mjs in
-// the publish workflow). A stable version or a major's rc is CURATED: a short, hand-written section grouped by what a
+// the publish workflow). A stable version or an rc is CURATED: a short, hand-written section grouped by what a
 // user gets, which What's new shows. release:notes writes a DRAFT of it (the fragments, under DRAFT_MARKER) plus the
 // generated "Full changelog" (every fragment, grouped by area, inside <details>), and check:notes fails while the
 // version's section still carries the marker. Curating means rewriting the draft and deleting the marker line.
 import { readFile, readdir, writeFile, unlink } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CHANGELOG = join(ROOT, "CHANGELOG.md");
@@ -123,12 +125,19 @@ function versionsIn(changelog) {
   return changelog.split("\n").map(l => HEADING.exec(l)?.[1]).filter(Boolean);
 }
 
-/** The section a version carries: X.0.0-rc.N carries X.0.0's (see notesVersion in shared/changelog.ts). */
+/** The section a version carries: X.Y.Z-rc.N carries X.Y.Z's (see notesVersion in shared/changelog.ts). */
 export function notesVersion(version) {
-  const m = /^(\d+)\.0\.0-rc\.\d+$/.exec(version);
-  return m ? `${m[1]}.0.0` : version;
+  const m = /^(\d+\.\d+\.\d+)-rc\.\d+$/.exec(version);
+  return m ? m[1] : version;
 }
-/** Betas (any prerelease that isn't a major's rc) get no notes. */
+/** A release candidate: X.Y.Z-rc.N. */
+export const isRc = version => notesVersion(version) !== version;
+/** Whether X.Y.Z had an rc tagged (its final release then adds to the section the rc wrote). */
+function hadRc(target) {
+  const r = spawnSync("git", ["tag", "--list", `v${target}-rc.*`], { cwd: ROOT, encoding: "utf8" });
+  return r.status === 0 && r.stdout.trim() !== "";
+}
+/** Betas (any prerelease that isn't an rc) get no notes. */
 export const isBeta = version => isPrerelease(version) && notesVersion(version) === version;
 
 /**
@@ -138,6 +147,13 @@ export const isBeta = version => isPrerelease(version) && notesVersion(version) 
  */
 export const CURATED_MAX_BULLETS = 6;
 export const CURATED_MAX_CHARS = 1200;
+/**
+ * A minor may carry a few screenshots (image lines, `![alt](url#WxH)`), which don't count toward its characters; a
+ * patch carries none. 2026-11-30, the developer on 2.6.0: "screenshots for major UI changes like the new sidebar maybe".
+ */
+export const CURATED_MAX_IMAGES = 3;
+const IMAGE_LINE = /^\s*!\[[^\]]*\]\(\s*\S+?\s*\)\s*$/;
+export const isMinor = version => /^\d+\.\d+\.0$/.test(version) && !isMajor(version);
 export const isMajor = version => /^\d+\.0\.0$/.test(version);
 /** The curated part of a version's section: its lines up to its <details> list or the next heading. */
 export function curatedPart(changelog, version) {
@@ -202,8 +218,11 @@ async function check() {
   for (const v of seen) {
     if (isPrerelease(v) || isMajor(v) || draftIn(changelog, v)) continue;
     const part = curatedPart(changelog, v);
-    const bullets = part.filter(l => /^[-*]\s/.test(l)).length, chars = part.join(" ").length, headings = part.filter(l => /^#{3,6}\s/.test(l)).length;
+    const images = part.filter(l => IMAGE_LINE.test(l)).length, text = part.filter(l => !IMAGE_LINE.test(l));
+    const bullets = text.filter(l => /^[-*]\s/.test(l)).length, chars = text.join(" ").length, headings = text.filter(l => /^#{3,6}\s/.test(l)).length;
     if (bullets > CURATED_MAX_BULLETS || chars > CURATED_MAX_CHARS || headings) problems.push(`CHANGELOG.md ${v}: a minor or patch's notes are one intro line and at most ${CURATED_MAX_BULLETS} bullets (${CURATED_MAX_CHARS} characters, no headings); this one has ${bullets} bullets, ${chars} characters, ${headings} headings. See AGENTS.md, "Release notes".`);
+    const maxImages = isMinor(v) ? CURATED_MAX_IMAGES : 0;
+    if (images > maxImages) problems.push(`CHANGELOG.md ${v}: ${isMinor(v) ? `a minor's notes carry at most ${CURATED_MAX_IMAGES} screenshots` : "a patch's notes carry no screenshots"}; this one has ${images}. See AGENTS.md, "Release notes".`);
   }
   let pending = [];
   try { pending = await fragments(); } catch (e) { problems.push(e.message); }
@@ -243,8 +262,8 @@ export async function release(version, date, allowEmpty, { since = null, allowFe
   const at = lines.findIndex(l => HEADING.exec(l)?.[1] === target);
   const from = since ?? lines.map(l => HEADING.exec(l)?.[1]).find(v => v && v !== target && !isPrerelease(v)) ?? "the last release";
   if (at >= 0) {
-    if (!/^\d+\.0\.0$/.test(target)) throw new Error(`CHANGELOG.md already has ${version}`);
-    // The major's section exists (curated by hand, or by an earlier rc). Nothing in it is ever regrouped or
+    if (!isRc(version) && !/^\d+\.0\.0$/.test(target) && !hadRc(target)) throw new Error(`CHANGELOG.md already has ${version}`);
+    // The section exists (curated by hand, or by an earlier rc). Nothing in it is ever regrouped or
     // relabeled: with no new fragments the file is left as it is, byte for byte, and new fragments are only added
     // (appendToFull), each under its own area, after the lines already there.
     if (!bullets.length) return { version, target, date, existing: true, bullets: 0, fragments: [] };

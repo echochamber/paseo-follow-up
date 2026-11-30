@@ -715,7 +715,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    window leaves (`dialogBodyMax`, `shared/dialog-fit.ts`: Paseo's desktop card, 85 % of the window less its overlay's
    padding, less its title bar and the measured footer) and the actions sit under it, outside the scroll, with a hairline
    above them while the body has more below; on a phone they end the sheet or dock through DockedPane
-   (`pinOnPhone`). Dispatch, setup and release notes size their own frames to the window. 2026-11-29 (the kept-state
+   (`pinOnPhone`). Dispatch, setup and release notes size their own frames to the window: the release notes' desktop
+   dialog is its 720px reading column plus its inset, never past the window less 48px, and phones keep the host's
+   full-width sheet (2026-11-30, the developer: "widen the release notes popup a bit, so these get in nice"; 2.6.0's
+   screenshots read small at 600). 2026-11-29 (the kept-state
    critique): at 844×390, which a landscape phone reaches as the desktop tier, the PR sheet's "Open on GitHub" sat below
    the window's edge and scrolled with the body. Guarded by `tests/dialog-fit.test.ts` and `scripts/screenshots.mjs
    --only dialog-fit` (844×390 and 1280×600: each dialog's actions inside the window).
@@ -2472,10 +2475,11 @@ See [docs/releasing.md](docs/releasing.md). In short:
 - The orchestrator (Tom, or the coordinating agent he runs releases from), not the feature PR, runs
   `npm run release:notes <version>`, then bumps the version in the same release commit, tags `vX.Y.Z`, and lets the
   npm workflow publish. Versions with a prerelease part (`1.4.0-beta.24`) publish under the `beta` dist-tag.
-  Betas get no CHANGELOG section; a stable or a major's rc gets a CURATED one (release:notes writes a draft that
-  check:notes refuses until it's rewritten). A major's rc (`2.0.0-rc.0`) carries the major's section, `## 2.0.0`.
+  Betas get no CHANGELOG section; a stable or an rc gets a CURATED one (release:notes writes a draft that
+  check:notes refuses until it's rewritten). Any rc carries its version's section: `2.6.0-rc.0` carries `## 2.6.0`,
+  `3.0.0-rc.0` `## 3.0.0` (Q205=A, 2026-11-30, the developer: any rc shows its version's notes, not only a major's).
 - Every GitHub release has notes in one format (`scripts/release-body.mjs`): a beta's page renders the fragments
-  added since the previous tag, a stable's or an rc's its curated section. In-app, What's new opens after a stable update that brings new release notes, unless the switch is off; betas never do.
+  added since the previous tag, a stable's or an rc's its curated section. In-app, What's new opens after a stable update or an rc that brings new release notes, unless the switch is off; betas never do.
 - **An accepted publication waits for registry visibility** (`accepted-publish-waits-for-registry`): verify integrity
   and the dist-tag with cache-bypassed reads for up to 45 minutes after npm accepts a version. A visibility timeout
   is pending publication, never permission to rewrite its tag or cut a replacement version. Release notes wait for
@@ -2515,6 +2519,10 @@ Guarded by `npm run check:notes` and `release:notes` (`scripts/release-notes.mjs
 - **Curated notes are short** (`release-notes-are-short`).
   - A minor or patch: one intro sentence, then at most 6 bullets with no headings, under 1200 characters. Lead
     with what a user gets, one line each, and fold small fixes into a final "Plus many smaller fixes."
+  - A minor may add up to 3 screenshots of its biggest visible changes, each an image line of its own
+    (`![alt](url#WxH)`, pinned to a commit like a major's); they don't count toward the 1200 characters. A patch has
+    none. 2026-11-30, the developer on 2.6.0: "screenshots for major UI changes like the new sidebar maybe, maybe also
+    an example of the new workspace view with custom panel containing a graph or something cool".
   - A major: an intro and 3 to 8 headed pillars, with screenshots if they help.
 - **Write for the person using Follow-up.** Name what they can now do or what stopped bothering them, in their words:
   no PR numbers, file names, internal terms (worker, RPC, store), or measurements nobody asked for.

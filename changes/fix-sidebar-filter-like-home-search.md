@@ -1,1 +1,0 @@
-- Filtering the sidebar now shows the same results as Home's search: one list, closest match first, archived workspaces included.

@@ -2431,6 +2431,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         }
         pinned = true;
       }
+      if (!width) { await page.waitForTimeout(400); return view; }
       // Paseo's own resize handle, dragged past either end: it clamps to its min or max.
       const handle = page.getByTestId("left-sidebar-resize-handle").first();
       const h = await handle.boundingBox();
@@ -2460,6 +2461,20 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         if (rows !== n) throw new Error(`${label}: the list shows ${rows} rows`);
       }
     };
+    // 2.6.0's notes image (`--shot '^notes-sidebar'`): the sidebar view at Paseo's default width, its status row, the
+    // filter, Pinned and the top of Needs you; CHANGELOG.md pins it to a commit, never main.
+    if (!before) await shoot("notes-sidebar", SIDEBAR, "dark", async page => {
+      const view = await badgesView(page, null);
+      await view.getByTestId("follow-up-status-badges").waitFor();
+      // Pinning leaves the list scrolled to the pinned row: back to the top, so Pinned and the Overseer show.
+      await view.evaluate(el => { for (const n of [el, ...el.querySelectorAll("*")]) if (n.scrollHeight > n.clientHeight + 1) n.scrollTop = 0; });
+      await view.getByText("Pinned", { exact: true }).first().hover();
+      await page.mouse.wheel(0, -4000); await page.waitForTimeout(400);
+      if (!(await view.getByText("Pinned", { exact: true }).first().isVisible())) throw new Error("the Pinned header is off screen");
+      const b = await view.boundingBox();
+      // Down to the first Needs you row: a taller crop filled the whole first screen of What's new (the 2.6.0 critique).
+      return { x: Math.max(0, b.x - 1), y: Math.max(0, b.y - 1), width: b.width + 2, height: Math.min(380, b.height) };
+    }, { scale: 2 });
     for (const width of ["narrow", "wide"]) for (const scheme of ["dark", "light"]) {
       await shoot(`badges-${before ? "before" : "after"}-${width}-${scheme}`, SIDEBAR, scheme, async page => {
         const view = await badgesView(page, width);
@@ -2820,10 +2835,36 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         }
         await fs.rm(join(home, "plugin-data/follow-up/updates-demo.json"), { force: true });
       }
+      // Review evidence for the wider dialog (2026-11-30, "widen the release notes popup a bit"): What's new with the
+      // newest notes at 1440x900, 1280x800, 1000x800 and the phone, light and dark; the dialog never past the window.
+      if (argv.includes("--popup-review")) {
+        for (const vp of [DESKTOP, { width: 1280, height: 800 }, { width: 1000, height: 800 }, PHONE]) for (const scheme of ["light", "dark"]) {
+          await shoot(`popup-${vp.width}x${vp.height}-${scheme}`, vp, scheme, async page => {
+            await sheet(vp.width < 768)(page);
+            if (vp.width >= 768) {
+              await page.setViewportSize(vp);
+              const box = await page.getByRole("dialog").last().boundingBox();
+              if (!box || box.x < 0 || box.x + box.width > vp.width || box.width > 768 + 1) throw new Error(`the notes dialog is ${JSON.stringify(box)} in ${vp.width}x${vp.height}`);
+              log(`popup ${vp.width}x${vp.height}: dialog ${Math.round(box.width)} px wide`);
+            }
+            const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+            if (over > 0) throw new Error(`the page scrolls sideways by ${over}px`);
+            await page.waitForFunction(() => [...document.images].every(i => i.complete), null, { timeout: 30000 });
+          }, { seen: WHATS_NEW_FROM });
+        }
+      }
       // Review evidence for the notes dialog (one reading column at every window size) and the image viewer, both entry points.
       if (argv.includes("--notes-review")) {
         const BIG = { width: 2560, height: 1440 }; const NARROW = { width: 1180, height: 800 };
-        const HOME_ALT = /^Follow-up Home: every workspace/; const PANEL_ALT = /^The Follow-up panel on a workspace/;
+        // The screenshots in the newest stable's section (the notes on top), by their alt text: the first is opened on
+        // desktop, the second (or the first again) on the phone. Fixed alts broke once 2.0.0's images were no longer
+        // on top (2.6.0's notes carry their own), so they're read from the changelog the shots run on.
+        const section = changelog.slice(changelog.search(new RegExp(`^## ${WHATS_NEW_TO.replace(/\./g, "\\.")}\\b`, "m")));
+        const next = section.slice(3).search(/^## /m);
+        const alts = [...(next < 0 ? section : section.slice(0, next + 3)).matchAll(/^!\[([^\]]+)\]\(/gm)].map(m => m[1]);
+        if (!alts.length) throw new Error(`--notes-review needs a screenshot in ${WHATS_NEW_TO}'s section`);
+        const altRe = alt => new RegExp(`^${alt.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+        const HOME_ALT = altRe(alts[0]); const PANEL_ALT = altRe(alts[1] ?? alts[0]);
         const images = page => page.waitForFunction(() => [...document.images].every(i => i.complete), null, { timeout: 30000 });
         const whatsNewAt = vp => async page => {
           await openHome(page, { keepDialogs: true });
@@ -2860,7 +2901,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
           await page.getByRole("button", { name: "Close image" }).waitFor({ state: "detached", timeout: 3000 });
           if (!(await page.getByRole("button", { name: HOME_ALT }).first().isVisible())) throw new Error("Esc closed the notes along with the viewer");
           const focused = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "");
-          if (!/^Follow-up Home/.test(focused)) throw new Error(`focus did not return to the screenshot (it is on "${focused}")`);
+          if (!HOME_ALT.test(focused)) throw new Error(`focus did not return to the screenshot (it is on "${focused}")`);
           await page.getByRole("button", { name: HOME_ALT }).first().click();
           await page.getByRole("button", { name: "Close image" }).waitFor();
           await page.mouse.click(20, 20);
@@ -5760,6 +5801,15 @@ async function cardsShots({ shoot, call, seeded }) {
     await openHome(page); await page.setViewportSize(size); await (await homeRow(page, spec.title)).click();
     await card(page, "renders").waitFor({ timeout: 60_000 });
   };
+  // 2.6.0's notes image (`--shot '^notes-cards'`): the workspace view's tab at about 1000 wide, the benchmark card (bars
+  // and a table) cropped to the card; CHANGELOG.md pins it to a commit, never main.
+  await shoot("notes-cards", { width: 1320, height: 900 }, "dark", async page => {
+    await tab(page, 1320); await page.setViewportSize({ width: 1320, height: 900 });
+    await toCard(page, "perf"); await guard("notes-cards")(page);
+    // The card alone, with a little of the view around it (the column beside it holds the stress-test card).
+    const b = await card(page, "perf").boundingBox();
+    return { x: b.x - 12, y: Math.max(0, b.y - 12), width: b.width + 24, height: Math.min(900 - Math.max(0, b.y - 12), b.height + 24) };
+  }, { scale: 2 });
   const IDS = ["renders", "queue", "perf", "matrix", "migrate", "findings", "report", "limits", "notes"];
   const viewerResults = []; let reopenViewer = async () => {};
   /** The open viewer: topmost at its four corners and centre, covering the window, its Previous/Next at the bottom. */

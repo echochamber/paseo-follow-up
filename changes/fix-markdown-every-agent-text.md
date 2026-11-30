@@ -1,2 +1,0 @@
-- Agent text shows its formatting everywhere: questions and their titles, agent replies in Needs you, Activity notes, card and PR titles read code and bold instead of raw backticks and asterisks.
-- Bold around inline code at the start of a bullet now reads bold, not wrapped in asterisks.

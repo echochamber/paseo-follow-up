@@ -11,9 +11,10 @@
 //
 //   <verification sentence, only when that tag's publish workflow ran those checks>
 //
-// Only the notes differ. A stable version or a major's rc gets its CURATED CHANGELOG.md section (an rc carries the
-// major's, see notesVersion), including the collapsed "Full changelog" under it. A beta renders the changes/
-// fragments added since the previous tag, as they are; they stay in changes/ for the next stable or rc. Betas from
+// Only the notes differ. A stable version or an rc gets its CURATED CHANGELOG.md section (an rc carries its
+// version's, see notesVersion), including the collapsed "Full changelog" under it. A beta renders the changes/
+// fragments any commit added since the previous tag, as they are (or as last seen, when folded into a curated section
+// before the tag); they stay in changes/ for the next stable or rc. Betas from
 // before fragments existed use their own CHANGELOG.md section where one was written. This is the GitHub page only:
 // What's new in the app shows a stable's or an rc's curated section after the update; betas stay quiet there.
 // Everything is read from git at the tag (CHANGELOG.md, paseo-plugin.json, changes/), so it renders old tags too.
@@ -69,8 +70,18 @@ export function gitSource(git) {
   return {
     tags: () => git(["tag", "-l", "v*"]).split("\n").map(t => t.trim()).filter(t => SEMVER.test(t.slice(1))),
     file: show,
-    added: (from, to) => git(["diff", "--name-only", "--diff-filter=A", `${from}..${to}`, "--", "changes/"]).split("\n").map(s => s.trim())
-      .filter(n => n.endsWith(".md") && !n.endsWith("/README.md")).sort(),
+    // Every fragment any commit in from..to added, not the net diff: one folded into a curated section before the tag
+    // (deleted again) still belongs to this release (2026-11-30, beta.13 after 2.6.0's notes folded all 10).
+    added: (from, to) => [...new Set(git(["log", "--diff-filter=A", "--name-only", "--format=", `${from}..${to}`, "--", "changes/"]).split("\n").map(s => s.trim())
+      .filter(n => n.endsWith(".md") && !n.endsWith("/README.md")))].sort(),
+    /** A fragment as it was last seen in from..to: at the newest commit that touched it, or just before the one that deleted it. */
+    lastSeen: (from, to, path) => {
+      for (const sha of git(["log", "--format=%H", `${from}..${to}`, "--", path]).split("\n").map(s => s.trim()).filter(Boolean)) {
+        const text = show(sha, path) ?? show(`${sha}^`, path);
+        if (text !== null) return text;
+      }
+      return null;
+    },
   };
 }
 
@@ -92,7 +103,7 @@ export function releaseNotes(tag, src) {
   if (own) return { notes: own, source: `CHANGELOG.md ${version}` };
   const prev = previousTag(src, version);
   const names = prev ? src.added(prev, tag) : [];
-  const bullets = names.flatMap(name => fragmentBullets(name, src.file(tag, name) ?? ""));
+  const bullets = names.flatMap(name => fragmentBullets(name, src.file(tag, name) ?? src.lastSeen?.(prev, tag, name) ?? ""));
   if (bullets.length) return { notes: bullets.map(b => `- ${b}`).join("\n"), source: `${names.length} fragment(s) since ${prev}` };
   // Fragments start with the betas after 1.4.0-beta.29. Before that, a beta without its own section has no notes at all.
   const hadFragments = src.file(tag, "changes/README.md") !== null;

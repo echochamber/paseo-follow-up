@@ -11,17 +11,18 @@ import { compareVersions, parseVersion } from "./version";
  * never shows in What's new. An image line (`![alt](url)`, alone on its line) becomes an image block, and a `---` line
  * a rule: what follows it (the credits) reads as a quiet footnote.
  *
- * Release candidates of a major (2.0.0-rc.0) carry that major's own section (`## 2.0.0`): betas ship no notes, and the
- * rc is where 2.0's notes first reach people. `notesVersion` maps a version to the section it carries.
+ * A release candidate (2.0.0-rc.0, 2.6.0-rc.0) carries its version's own section (`## 2.6.0`): betas ship no notes, and
+ * the rc is where a release's notes first reach people (Q205=A, 2026-11-30: any rc, not only a major's).
+ * `notesVersion` maps a version to the section it carries.
  */
 
-/** The notes section a version carries: X.0.0-rc.N carries X.0.0's; every other version its own. */
+/** The notes section a version carries: X.Y.Z-rc.N carries X.Y.Z's; every other version its own. */
 export function notesVersion(version: string): string {
   const p = parseVersion(version);
-  return p && p.minor === 0 && p.patch === 0 && p.pre[0] === "rc" ? `${p.major}.0.0` : version;
+  return p && p.pre[0] === "rc" ? `${p.major}.${p.minor}.${p.patch}` : version;
 }
-/** A release candidate of a major: X.0.0-rc.N. */
-export const isMajorRc = (version: string): boolean => notesVersion(version) !== version;
+/** A release candidate: X.Y.Z-rc.N. */
+export const isRc = (version: string): boolean => notesVersion(version) !== version;
 
 /**
  * A note's content in order. `items` keeps the bullets alone (what betas and older notes are); `blocks` adds a curated
@@ -167,15 +168,15 @@ export function announcesUpdate(from: string | null, to: string): boolean {
 }
 
 /**
- * A beta (any prerelease but a major's rc, which carries the major's curated section). Betas ship no notes of their
+ * A beta (any prerelease but an rc, which carries its version's curated section). Betas ship no notes of their
  * own in the app, so What's new records them quietly; the next stable shows everything since the device last looked.
  */
-export const quietRelease = (version: string): boolean => (parseVersion(version)?.pre.length ?? 0) > 0 && !isMajorRc(version);
+export const quietRelease = (version: string): boolean => (parseVersion(version)?.pre.length ?? 0) > 0 && !isRc(version);
 
 /**
  * Whether this device shows "What's new" now (invariant `whats-new-after-every-stable-update`): What's new opens after a stable update that brings new release notes, unless the switch is off; betas never do
  * (only stables carry notes). New means a CHANGELOG section newer than the version this device last saw; with none, no
- * sheet ("no-notes"). A major's rc carries the major's section and counts as its release. Quiet, recording the
+ * sheet ("no-notes"). An rc carries its version's section and counts as its release. Quiet, recording the
  * installed version: a first install (no baseline at all; onboarding covers it), a downgrade, a beta, and the switch
  * off (so turning it back on never brings old notes). Onboarding wins over the
  * sheet and leaves the stored version alone, so the sheet can come after onboarding ends.
@@ -261,7 +262,7 @@ export type FeedNote = ReleaseNote & { installed: boolean };
  * stable version's curated notes, newest first, each with its number and date, the running version marked Installed.
  * `notes` are the installed package's (none newer than it is shown from there); `pending` are an update's notes, from
  * the updater, for versions out but not installed, shown above it. Betas never appear: they ship no curated notes, and
- * what they carried reaches people in the next stable's section. A major's rc counts as its major (`notesVersion`).
+ * what they carried reaches people in the next stable's section. An rc counts as its version (`notesVersion`).
  */
 export function notesFeed(notes: readonly ReleaseNote[], installed: string, pending: readonly ReleaseNote[] = []): FeedNote[] {
   const running = notesVersion(installed);

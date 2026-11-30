@@ -175,9 +175,11 @@ const SHEET_INSET = 24;
  * host's Modal has a title and nothing else). The dialog is as wide as the reading column plus its inset, and nothing
  * inside caps itself: text, version rules, dates, screenshots, the credits' rule and the header's icons all share one
  * right edge (2026-11-26: an 840px dialog capped only its text at 600px, leaving a dead band right of every line, the
- * rules and icons past it). A screenshot shows larger in the image viewer.
+ * rules and icons past it). 2026-11-30, the developer: "widen the release notes popup a bit, so these get in nice":
+ * 2.6.0's screenshots read small in a 600px column, so it is 720 (about 100 characters a line at the notes' size),
+ * never past the window less 48. A screenshot shows larger in the image viewer.
  */
-const NOTES_COLUMN = 600; const DIALOG_INSET = 24;
+const NOTES_COLUMN = 720; const DIALOG_INSET = 24;
 
 /**
  * The desktop dialog, drawn like the host's (same dim, card and X) with Paseo's What's new header: a gift, the title,

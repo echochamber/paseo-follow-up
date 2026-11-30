@@ -1,3 +1,0 @@
-- On a phone, Report an issue keeps Cancel and Send pinned at the bottom instead of below the fold.
-- A button you can't press yet is grey instead of a faded green, and drops its keyboard hint.
-- Report a bug and Report an issue are one name: Report an issue.

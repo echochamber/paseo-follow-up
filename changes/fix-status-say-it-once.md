@@ -1,3 +1,0 @@
-- A repair the agent is already working on now says "Sent", and the line above the repairs names the agent once instead of repeating its name on every row.
-- A workspace waiting on a person says what part waits, such as part of the conflicts on a pull request, instead of repeating "waits on a person".
-- The pull request chip counts every PR with failing checks, including one whose latest GitHub read was incomplete.
