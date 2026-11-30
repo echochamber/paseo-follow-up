@@ -61,6 +61,7 @@ import { RichText } from "./rich-text";
 import { ToastHost, useQuestionOpener } from "./toasts";
 import { useShownCards } from "./shown-cards";
 import { useReportTabShowing, useTabShowing } from "./tab-showing";
+import { RaiseSlot } from "./float-over";
 
 export { overviewKey, workspaceKey };
 
@@ -413,7 +414,11 @@ const folds = z.object({ open: z.array(z.string()) });
 
 /** A card's slot in the layout: measured, and placed by shared/workspace-layout.ts. */
 function Slot({ id, onHeight, children }: { id: string; onHeight: (id: string, h: number) => void; children: ReactNode }) {
-  return <View onLayout={e => onHeight(id, Math.round(e.nativeEvent.layout.height))}>{children}</View>;
+  // A card drawing past its edge (the agent card's open `/` list or ? hint) raises its slot over the ones after it.
+  const [up, setUp] = useState(false);
+  return <View onLayout={e => onHeight(id, Math.round(e.nativeEvent.layout.height))} style={up ? { zIndex: 30 } : undefined}>
+    <RaiseSlot.Provider value={setUp}>{children}</RaiseSlot.Provider>
+  </View>;
 }
 
 type PanelCard = { key: string; node: ReactNode; column?: number };
