@@ -5883,7 +5883,25 @@ async function sidePanelShots({ shoot, call, seeded }) {
       await shown(page, "tab").first().waitFor({ timeout: 60_000 });
       await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
       await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
-      await shown(page, "panel").first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(1200);
+      // Q198: the tab is on screen, so the side panel's copy is one line, never the view twice.
+      await page.getByTestId("follow-up-view-panel-in-tab").filter({ visible: true }).first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(1200);
+      if (await shown(page, "panel").count()) throw new Error("side-tab-and-panel: the side panel repeats the view the tab shows");
+    });
+    // The chat in front of the tab: the side panel draws the full view again. The tab is opened from ⌘K, then the
+    // sidebar list's row (open on chat) brings the chat to the front with the panel docked.
+    await actPlanned(call, agent, "set_display", { values: { open_workspace_on: "chat" } });
+    await shoot(`side-chat-with-tab-${theme}`, size, theme, async page => {
+      const view = await sidebarList(page);
+      const row = () => view.getByRole("button", { name: new RegExp(`^${spec.title}`) }).first();
+      await row().click();
+      await chatWithSide(page, "side-chat-with-tab (first open)");
+      await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open for this workspace");
+      await page.getByText("Follow-up: open for this workspace").first().waitFor(); await page.keyboard.press("Enter");
+      await shown(page, "tab").first().waitFor({ timeout: 60_000 });
+      await page.getByTestId("follow-up-view-panel-in-tab").filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      await row().click();
+      await chatWithSide(page, "side-chat-with-tab");
+      if (await page.getByTestId("follow-up-view-panel-in-tab").filter({ visible: true }).count()) throw new Error("side-chat-with-tab: the panel stayed one line with the tab hidden");
     });
   }
 }
