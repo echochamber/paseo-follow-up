@@ -2346,7 +2346,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 188. **The `/` list floats over the chat** (`the-slash-list-floats`). The reply box's `/` list (`SlashCommandList`,
    `client/slash-commands.tsx`) is drawn out of the layout flow, anchored to the top of the composer it belongs to, and
    rises over the chat above it, best match nearest the words: opening or filtering it never changes the size of the
-   card or pane holding the box, and the field never moves. Its height is capped to the room between the box and the
+   card or pane holding the box, and the field never moves. Its height is capped to whole rows within the room between the box and the
    nearest edge above that clips it (the agent card, a scroll view, the visible viewport over a phone keyboard;
    `roomAbove`, `listHeight`), at least one row, so it never draws past the card. It stays in the composer's tree, not
    a portal, so the field keeps focus and its keys (↑/↓, Enter, Tab, Esc). Every reply box gets it (Home's pane, the

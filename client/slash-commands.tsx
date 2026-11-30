@@ -7,7 +7,7 @@ import { activeSlash, filterCommands, listHeight, listKey, nextIndex, offeredCom
 import { ScrollView } from "./keyboard";
 import { Pressable, Text } from "./text";
 import { type Theme } from "./kit";
-import { floating } from "./theme";
+import { floating, isLight, withAlpha } from "./theme";
 import { Spinner } from "./motion";
 
 /**
@@ -60,7 +60,7 @@ export const LIST_GAP = 8;
 /**
  * The room above the box on the web: from its top edge up to the nearest edge that would clip a list floating over it,
  * the lowest top of every clipping ancestor (the agent card, a scroll view, a pane) and of the visible viewport (a phone
- * keyboard can scroll the page under it), less a gap.
+ * keyboard can scroll the page under it), less a gap on each side of the list.
  */
 export function roomAbove(node: El, win: Win): number {
   const top = node.getBoundingClientRect().top;
@@ -69,7 +69,8 @@ export function roomAbove(node: El, win: Win): number {
     const s = win.getComputedStyle?.(el);
     if (s && /hidden|auto|scroll|clip/.test(`${s.overflow} ${s.overflowY}`)) edge = Math.max(edge, el.getBoundingClientRect().top);
   }
-  return top - edge - LIST_GAP;
+  // A gap below the list (above the box) and one above it, so its top edge and corners never meet the clipping edge.
+  return top - edge - 2 * LIST_GAP;
 }
 
 export type SlashModel = {
@@ -207,7 +208,7 @@ function useRoom(anchor: RefObject<unknown> | undefined, open: boolean): number 
       const node = anchor.current as (El & Measurable) | null;
       if (!node) return;
       if (Platform.OS === "web" && typeof node.getBoundingClientRect === "function") save(roomAbove(node, win));
-      else node.measureInWindow?.((_x, y) => save(y - LIST_GAP));
+      else node.measureInWindow?.((_x, y) => save(y - 2 * LIST_GAP));
     };
     measure();
     if (Platform.OS !== "web" || !win.addEventListener) return;
@@ -240,6 +241,9 @@ export function SlashCommandList({ model, theme, compact, anchor }: { model: Sla
   return <View testID="slash-list" style={float}><Rows model={model} theme={theme} compact={compact} rowHeight={rowHeight} viewport={listHeight({ rows: model.options.length, rowHeight, room })} /></View>;
 }
 
+/** The highlighted row: Enter picks it, so it must read at a glance; surface2 alone barely shows on a light surface1. */
+const selectedFill = (c: Theme["colors"]) => isLight(c) ? withAlpha(c.foreground, 0.08) : c.surface2;
+
 type Scroller = { scrollTo?(o: { y: number; animated: boolean }): void; scrollToEnd?(o: { animated: boolean }): void };
 function Rows({ model, theme, compact, rowHeight, viewport }: { model: SlashModel; theme: Theme; compact: boolean; rowHeight: number; viewport: number }) {
   const c = theme.colors;
@@ -267,7 +271,7 @@ function Rows({ model, theme, compact, rowHeight, viewport }: { model: SlashMode
         return <Pressable key={cmd.name} accessibilityRole="button" accessibilityState={{ selected: active }} aria-selected={active}
           accessibilityLabel={cmd.description ? `/${cmd.name}, ${cmd.description}` : `/${cmd.name}`}
           onHoverIn={() => model.hover(i)} onPress={() => model.pick(cmd)}
-          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: rowHeight, paddingHorizontal: 12, backgroundColor: active || pressed ? c.surface2 : "transparent" })}>
+          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: rowHeight, paddingHorizontal: 12, backgroundColor: active || pressed ? selectedFill(c) : "transparent" })}>
           <Icon name={skill ? "Sparkles" : "SquareSlash"} size={14} color={c.foregroundMuted} />
           <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "60%", color: c.foreground, fontSize: 13 }}>/{cmd.name}</Text>
           {!compact && !!cmd.argumentHint && <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "30%", color: c.foregroundMuted, fontSize: 12, fontFamily: Platform.OS === "web" ? "ui-monospace, monospace" : undefined }}>{cmd.argumentHint}</Text>}

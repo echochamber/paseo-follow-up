@@ -132,10 +132,12 @@ export function listKey(e: { key: string; shiftKey?: boolean; altKey?: boolean; 
 export const MAX_ROWS = 6;
 /**
  * The floating list's height (the-slash-list-floats): as tall as its rows, at most MAX_ROWS, and never taller than the
- * room between the box and the nearest edge above that clips it, so it never draws past the card. At least one row,
- * so a box with almost no room still shows its best match; `room` null is not measured yet.
+ * room between the box and the nearest edge above that clips it, so it never draws past the card. Capped, it shows
+ * whole rows; at least one, so a box with almost no room still shows its best match; `room` null is not measured yet.
  */
 export function listHeight({ rows, rowHeight, room }: { rows: number; rowHeight: number; room: number | null }): number {
   const want = rowHeight * Math.min(Math.max(rows, 1), MAX_ROWS) + 8;
-  return room === null ? want : Math.max(rowHeight + 8, Math.min(want, Math.floor(room)));
+  if (room === null || want <= room) return want;
+  // Capped: whole rows only, so the edge row never shows cut in half and the list reads as one that scrolls.
+  return rowHeight * Math.max(1, Math.floor((room - 8) / rowHeight)) + 8;
 }

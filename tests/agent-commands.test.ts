@@ -300,7 +300,7 @@ test("the list's height is capped by the room above the box, and keeps a row whe
   // 6 rows of 36 plus padding when there's room.
   assert.equal(listHeight({ rows: 8, rowHeight: 36, room: 900 }), 6 * 36 + 8);
   assert.equal(listHeight({ rows: 2, rowHeight: 36, room: 900 }), 2 * 36 + 8, "a short list is as tall as its rows");
-  assert.equal(listHeight({ rows: 8, rowHeight: 36, room: 150 }), 150, "a short chat: no taller than the room above");
+  assert.equal(listHeight({ rows: 8, rowHeight: 36, room: 150 }), 3 * 36 + 8, "a short chat: the whole rows that fit the room above");
   assert.equal(listHeight({ rows: 8, rowHeight: 44, room: 10 }), 44 + 8, "never less than one row");
   assert.equal(listHeight({ rows: 8, rowHeight: 36, room: null }), 6 * 36 + 8, "not measured yet (native first frame)");
 });
@@ -320,11 +320,11 @@ test("the room above is up to the nearest edge that clips the box: the card, a s
     __el: n,
   });
   const win = { getComputedStyle: (d: { __el: El }) => ({ overflow: d.__el.overflow!, overflowY: d.__el.overflow! }), visualViewport: { offsetTop: 0 } };
-  assert.equal(roomAbove(dom(box) as never, win as never), 600 - 120 - 8, "the card's top edge, less a gap");
+  assert.equal(roomAbove(dom(box) as never, win as never), 600 - 120 - 16, "the card's top edge, less a gap above and below the list");
   card.top = -300; // the card scrolled up past the scroll view's top
-  assert.equal(roomAbove(dom(box) as never, win as never), 600 - 40 - 8, "the scroll view's top");
+  assert.equal(roomAbove(dom(box) as never, win as never), 600 - 40 - 16, "the scroll view's top");
   scroller.top = -500; card.top = -500;
-  assert.equal(roomAbove(dom(box) as never, { ...win, visualViewport: { offsetTop: 200 } } as never), 600 - 200 - 8, "the visible viewport's top (a phone keyboard scrolled the page)");
+  assert.equal(roomAbove(dom(box) as never, { ...win, visualViewport: { offsetTop: 200 } } as never), 600 - 200 - 16, "the visible viewport's top (a phone keyboard scrolled the page)");
 });
 
 // ---------- the `/` word at the caret, anywhere in the message (invariant 188) ----------

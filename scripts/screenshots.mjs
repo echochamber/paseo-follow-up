@@ -5930,24 +5930,24 @@ async function slashCommandShots({ shoot, seeded, home, restart }) {
   // the-slash-list-floats: the list floats over the chat above the box. Opening it leaves the card (or pane) holding the
   // box the same size and the field where it was, and the list stays inside the nearest edge that clips it and the
   // visible viewport. `--before` logs what breaks instead of failing, for the before shots.
-  const geometry = page => page.evaluate(() => {
-    const field = document.activeElement;
-    const clips = el => { const s = getComputedStyle(el); return /hidden|auto|scroll|clip/.test(`${s.overflow} ${s.overflowY}`); };
-    let card = field.parentElement;
-    while (card && !(clips(card) && card.getBoundingClientRect().height > 120)) card = card.parentElement;
-    const rect = el => { const r = (el ?? document.documentElement).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height }; };
+  // The card holding the box: the agent card, or on a phone (Home's dock) the page. Field offsets are measured inside
+  // it, so a pane that scrolls the focused field into view doesn't read as the list moving it.
+  const geometry = page => box(page).evaluate(field => {
+    const card = field.closest("[data-follow-agent-card]") ?? document.documentElement;
+    const rect = el => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height }; };
+    const c = rect(card), f = rect(field);
     const list = [...document.querySelectorAll('[data-testid="slash-list"]')].find(el => el.getClientRects().length);
-    return { card: rect(card), field: rect(field), list: list ? rect(list) : null, viewTop: window.visualViewport?.offsetTop ?? 0 };
+    return { card: c, field: f, offset: f.top - c.top, list: list ? rect(list) : null, viewTop: window.visualViewport?.offsetTop ?? 0 };
   });
   const floats = (name, typed = "/") => async page => {
     page.keepFocus = true;
-    const field = box(page); await field.waitFor({ timeout: 60_000 }); await field.click();
+    const field = box(page); await field.waitFor({ timeout: 60_000 }); await field.click(); await page.waitForTimeout(600);
     const was = await geometry(page);
     await field.pressSequentially(typed); await rows(page).first().waitFor({ timeout: 15_000 }).catch(e => { if (!argv.includes("--before")) throw e; }); await page.waitForTimeout(300);
     const now = await geometry(page);
     const broken = [];
     if (Math.abs(now.card.height - was.card.height) > 0.5) broken.push(`the card grew ${Math.round(now.card.height - was.card.height)}px when the list opened`);
-    if (Math.abs(now.field.top - was.field.top) > 0.5) broken.push(`the field moved ${Math.round(now.field.top - was.field.top)}px`);
+    if (Math.abs(now.offset - was.offset) > 0.5) broken.push(`the field moved ${Math.round(now.offset - was.offset)}px in the card`);
     if (!now.list) broken.push("no floating list");
     else {
       if (now.list.top < Math.max(now.card.top, now.viewTop) - 0.5) broken.push(`the list draws ${Math.round(Math.max(now.card.top, now.viewTop) - now.list.top)}px past the card's top`);
@@ -5996,7 +5996,7 @@ async function slashCommandShots({ shoot, seeded, home, restart }) {
         await page.keyboard.type("lo");
         // Typing on after Esc reopens it, filtered to the new word.
         await rows(page).filter({ hasText: "/loop" }).first().waitFor({ timeout: 15_000 }).catch(async e => {
-          console.log("DEBUG", JSON.stringify(await page.evaluate(() => ({ value: document.activeElement?.value, at: document.activeElement?.selectionStart, tag: document.activeElement?.tagName, lists: [...document.querySelectorAll('[data-testid="slash-list"]')].map(el => el.textContent) }))));
+          console.log("slash-float-midmessage: no list after Esc and typing on", JSON.stringify(await page.evaluate(() => ({ value: document.activeElement?.value, at: document.activeElement?.selectionStart, tag: document.activeElement?.tagName, lists: [...document.querySelectorAll('[data-testid="slash-list"]')].map(el => el.textContent) }))));
           throw e;
         });
       }
