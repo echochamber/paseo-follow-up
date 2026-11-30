@@ -1,0 +1,2 @@
+- Typing `/` in a reply box no longer stretches the chat card: the command list now floats over the chat just above the box, stays inside the card, and the box keeps its place and its keys.
+- `/` now works mid-message too, after a space or a new line, as in Paseo's own composer: it lists the agent's skills, and picking one replaces just that word and keeps the rest of your message.

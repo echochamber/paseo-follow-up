@@ -40,13 +40,37 @@ export function cleanCommands(raw: unknown): AgentCommand[] {
   return out;
 }
 
+/** The `/` word being typed: where it starts, where it ends (the caret), the name so far, and whether it starts the text. */
+export type SlashRange = { start: number; end: number; query: string; position: "start" | "inline" };
+const NOT_IN_QUERY = /[/\s"']/;
 /**
- * The query when the box holds a command being typed: `/` first, then the name so far (no space, slash or quote), the
- * way Paseo's composer reads a command at the start. Null otherwise: a space after the name closes the list.
+ * The `/` word that ends at the caret, as Paseo's composer reads it (findActiveSlashCommand): a `/` at the start of the
+ * text or after whitespace (a space, a newline), then the name so far with no space, slash or quote. So a path
+ * (`read /tmp/app`) or a slash inside a word (`and/or`) never opens it, and a space after the name closes it.
  */
+export function activeSlash(text: string, caret = text.length): SlashRange | null {
+  const end = Math.max(0, Math.min(caret, text.length));
+  const before = text.slice(0, end);
+  for (let at = before.lastIndexOf("/"); at >= 0; at = at === 0 ? -1 : before.lastIndexOf("/", at - 1)) {
+    if (at > 0 && !/\s/.test(text[at - 1])) continue;
+    const query = before.slice(at + 1);
+    if (NOT_IN_QUERY.test(query)) continue;
+    return { start: at, end, query, position: at === 0 ? "start" : "inline" };
+  }
+  return null;
+}
+/** The name so far when the whole box is a command being typed (the start case), else null. */
 export function slashQuery(text: string): string | null {
-  const m = /^\/([^\s/"']*)$/.exec(text);
-  return m ? m[1] : null;
+  const r = activeSlash(text);
+  return r && r.position === "start" ? r.query : null;
+}
+
+/**
+ * What the list offers for a `/` word: at the start of the message every command and skill; mid-message only skills,
+ * as Paseo's composer does (a provider runs a command only at the start of a message).
+ */
+export function offeredCommands(commands: readonly AgentCommand[], position: SlashRange["position"]): AgentCommand[] {
+  return position === "start" ? [...commands] : commands.filter(c => c.kind === "skill");
 }
 
 /** How well a name matches: 0 a prefix, 1 a prefix of a later word (`-`, `_`, `:` or `.`), 2 anywhere; null none. */
@@ -72,9 +96,15 @@ export function filterCommands(commands: readonly AgentCommand[], query: string)
   return scored.sort((a, b) => a.r - b.r || a.c.name.length - b.c.name.length || a.c.name.localeCompare(b.c.name)).map(s => s.c);
 }
 
-/** The box's words after picking `name`: the command and a space, ready for its arguments. */
-export function pickCommand(name: string): string {
-  return `/${name} `;
+/**
+ * The box after picking `name` for the `/` word `range`: only that word is replaced, the rest of the message kept. At
+ * the end of the text a space follows, ready for arguments (Paseo's applySlashCommandReplacement); the caret lands
+ * after the command (and its space).
+ */
+export function pickCommand(text: string, range: SlashRange, name: string): { text: string; caret: number } {
+  const tail = range.end >= text.length;
+  const word = `/${name}${tail ? " " : ""}`;
+  return { text: text.slice(0, range.start) + word + text.slice(range.end), caret: range.start + word.length };
 }
 
 /**
@@ -96,4 +126,16 @@ export function listKey(e: { key: string; shiftKey?: boolean; altKey?: boolean; 
   if (e.key === "ArrowUp" || e.key === "ArrowDown") return { kind: "move", key: e.key };
   if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey) return { kind: "pick" };
   return null;
+}
+
+/** The most rows the list shows before it scrolls. */
+export const MAX_ROWS = 6;
+/**
+ * The floating list's height (the-slash-list-floats): as tall as its rows, at most MAX_ROWS, and never taller than the
+ * room between the box and the nearest edge above that clips it, so it never draws past the card. At least one row,
+ * so a box with almost no room still shows its best match; `room` null is not measured yet.
+ */
+export function listHeight({ rows, rowHeight, room }: { rows: number; rowHeight: number; room: number | null }): number {
+  const want = rowHeight * Math.min(Math.max(rows, 1), MAX_ROWS) + 8;
+  return room === null ? want : Math.max(rowHeight + 8, Math.min(want, Math.floor(room)));
 }

@@ -627,17 +627,24 @@ Home’s search chip sets its hover title on its DOM node because React Native W
 ## Slash commands
 
 An agent's reply box (`ReplyBox`, every box whose target is an agent: the agent card, Home's item pane) lists the
-agent's slash commands and skills when the box starts with `/`, as Paseo's composer does (`client/slash-commands.tsx`,
-pure logic in `shared/agent-commands.ts`). It filters by name as you type (a prefix first, then a later word's prefix,
-then anywhere) and closes at the first space. ↑/↓ move (wrapping), Enter or Tab pick, Esc closes until the words
-change; ⌘↵ and ⇧↵ stay the box's. Picking puts `/name ` in the box, and Send sends the words as they are, which is how
-Paseo's composer passes a provider command. The Overseer's box has no list.
+agent's slash commands and skills for the `/` word at the caret, as Paseo's composer does (`client/slash-commands.tsx`,
+pure logic in `shared/agent-commands.ts`, `activeSlash` mirrors Paseo's `findActiveSlashCommand`): a `/` at the start
+of the box or after a space or newline anywhere in it, up to the caret, with no space, slash or quote in the name so far
+(a path like `/tmp/app` or `and/or` never opens it). At the start it lists every command and skill; mid-message only
+skills, as Paseo does. It filters by name as you type (a prefix first, then a later word's prefix, then anywhere) and
+closes at the first space. ↑/↓ move (wrapping), Enter or Tab pick, Esc closes until the words change; ⌘↵ and ⇧↵ stay
+the box's. Picking replaces only that word with `/name` (and a space when it ends the text), keeps the rest of the
+message and puts the caret after it; Send sends the words as they are, which is how Paseo's composer passes a provider
+command. The Overseer's box has no list.
 
 - **One hook, one spot.** `useSlashCommands` takes the field's ref and listens for keydown on the field's own element,
   so while the list is open an Enter it takes (preventDefault and stopPropagation) never reaches a submit listener
   above the field. `ReplyBox` calls the hook once and draws `SlashCommandList` once.
-- **Inside the composer, not a popover.** The rows sit above the words where pasted images sit, best match nearest the
-  words, at most six rows tall, then scrolling. A popover would be clipped by the agent card, and a modal portal
+- **Floats over the chat, never grows the card** (invariant 188, `the-slash-list-floats`). The list is drawn
+  absolutely above the composer's top edge, so the card or pane keeps its size and the field stays put; best match
+  nearest the words, at most six rows tall, then scrolling. Its height is capped to the room up to the nearest edge
+  that clips it (the agent card, a scroll view, the visible viewport over a phone keyboard), measured while it's open
+  (`roomAbove`; native measures the box in the window). It stays in the composer's tree, not a portal: a modal portal
   (`FloatingSurface`) would take focus from the field.
 - **Never wakes the agent.** Paseo's `list_commands` loads an unloaded agent to answer, so `follow.agent-commands`
   asks only while the agent is loaded (`DaemonDirectory.confirmLoaded`) and otherwise answers with the last list the

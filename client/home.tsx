@@ -883,6 +883,8 @@ export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Ans
   const keep = target ? `reply:${imageTargetKey(target)}` : undefined;
   const img = useImageAttachments({ target, keep, draft });
   const inputRef = useRef<TextInput | null>(null);
+  // The composer the `/` list floats above (the-slash-list-floats).
+  const composerRef = useRef<View | null>(null);
   // Focus when asked to (⌘K), never on a plain mount. The closing command palette hands focus back to where it was,
   // after us, so keep claiming it for a moment until it sticks.
   useEffect(() => {
@@ -922,11 +924,13 @@ export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Ans
   return <SubmitScope message compact={compact} enabled={!!value.trim() && !sending && !img.blocked} onSubmit={() => void send()} style={{ padding: compact ? 12 : 14, gap: 6, ...(docked ? {} : { borderTopWidth: 1, borderTopColor: c.border }) }}>
     {/* The images sit inside the composer, above the words, so they read as part of the message Send sends. */}
     <ImageField model={img} theme={theme} compact={compact} row={false} attach="inline">
-    <View style={{ borderRadius: compact ? 12 : 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
+    {/* The `/` list floats over the chat above this box (the-slash-list-floats): drawn out of the flow, so the card
+        or pane keeps its size while it's open; the box raises itself so the list paints over what sits above it. */}
+    <View ref={composerRef} style={{ borderRadius: compact ? 12 : 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, zIndex: slash.open ? 40 : undefined }}>
+    <SlashCommandList model={slash} theme={theme} compact={compact} anchor={composerRef} />
     {(!!img.images.length || !!img.refusal) && <View style={{ paddingHorizontal: 12, paddingTop: 10 }}><ImageAttachmentsRow model={img} theme={theme} compact={compact} /></View>}
-    <SlashCommandList model={slash} theme={theme} compact={compact} />
     <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, paddingLeft: 12, paddingRight: compact ? 1 : 6, paddingVertical: compact ? 0 : 6 }}>
-      <Field ref={r => { inputRef.current = r; grow.ref.current = r; }} onContentSizeChange={grow.onContentSizeChange} accessibilityLabel={`Reply to ${agentName}`} accessibilityHint={compact && hint ? hint : undefined} onFocus={() => onFocusChange?.(true)} onBlur={() => onFocusChange?.(false)} value={value} onChangeText={setValue} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} multiline
+      <Field ref={r => { inputRef.current = r; grow.ref.current = r; }} onContentSizeChange={grow.onContentSizeChange} onSelectionChange={slash.onSelectionChange} accessibilityLabel={`Reply to ${agentName}`} accessibilityHint={compact && hint ? hint : undefined} onFocus={() => onFocusChange?.(true)} onBlur={() => onFocusChange?.(false)} value={value} onChangeText={setValue} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} multiline
         numberOfLines={compact ? 1 : undefined}
         style={{ flex: 1, height: grow.height, color: c.foreground, fontSize: 14, lineHeight: 20, paddingVertical: compact ? 13 : 6, textAlignVertical: "top", ...grow.resizeStyle, ...(Platform.OS === "web" ? { outlineStyle: "none" } as object : {}) }} />
       <AttachImageButton model={img} theme={theme} compact={compact} />
