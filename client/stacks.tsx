@@ -54,7 +54,7 @@ export function PrRow({ pr, theme, first, last, workspaceRepo, onOpen, compact, 
   ].filter(Boolean) as string[];
   const titleText = s?.title ?? `${pr.repo} pull request`;
   const titleStyle = [t.body, s?.state !== "OPEN" && s ? { color: c.foregroundMuted } : null];
-  const title = hit ? <Marked numberOfLines={2} text={titleText} ranges={s?.title ? hit.ranges[0] : undefined} theme={theme} style={titleStyle} /> : <Text numberOfLines={2} style={titleStyle}>{titleText}</Text>;
+  const title = hit ? <Marked numberOfLines={2} text={titleText} ranges={s?.title ? hit.ranges[0] : undefined} theme={theme} style={titleStyle} /> : <RichText plain numberOfLines={2} style={titleStyle}>{titleText}</RichText>;
   const ref = prReference(pr, workspaceRepo);
   const offset = ref.length - `#${pr.number}`.length;
   const number = hit ? <Marked text={ref} ranges={hit.ranges[1]?.map(([start, end]) => [start + offset, end + offset])} theme={theme} style={null} /> : ref;

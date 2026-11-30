@@ -99,6 +99,7 @@ const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(
 type Node = { type: unknown; props: Record<string, unknown>; children: (Node | string)[] };
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; toJSON(): unknown }; act: (f: () => Promise<void>) => Promise<void> };
 const { RichText } = await import("../client/rich-text");
+const { Text } = await import("../client/text");
 const colors = new Proxy({}, { get: () => "#888888" }) as never;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -153,4 +154,68 @@ test("the Chat section's agent replies and message bubbles render through RichTe
   }
   const clamped = src.slice(src.indexOf("function Clamped"), src.indexOf("function RowView"));
   assert.match(clamped, /<RichText markdown=\{c\}[^>]*>\{text\}<\/RichText>/, "Show more's text is Markdown too");
+});
+
+// ---------- invariant 187: agent text renders its Markdown everywhere ----------
+
+test("bold around inline code closes on its own marker, at the start of a bullet and twice on a line", () => {
+  // 2.6.0-beta.12: the scan for the closing `**` started one past the opening backtick, read the code's closing
+  // backtick as an opening one and jumped past the `**`, so the asterisks stayed on screen.
+  for (const [md, want] of [
+    ["- **`acme-web`** — ships `v2` next", ["acme-web", " — ships ", "v2", " next"]],
+    ["**`a`**: one and **`b`**", ["a", ": one and ", "b"]],
+    ["**``x`y``** done", ["x`y", " done"]],
+  ] as const) {
+    const spans = parseMarkdown(md).flatMap(b => b.kind === "list" ? b.items.flatMap(it => it.spans) : b.kind === "paragraph" ? b.spans : []);
+    assert.deepEqual(spans.map(s => s.text), want, md);
+    assert.ok(spans.every(s => !s.text.includes("**")), `no raw ** in ${md}`);
+    assert.ok(spans[0]!.code && spans[0]!.bold, `the first code is bold in ${md}`);
+  }
+});
+
+test("every RichText reads Markdown: default, one-line, plain titles and search hits show no raw marks", async () => {
+  const md = "Rename `acme-cli` to **`acme`**, see _the notes_";
+  const words = "Rename acme-cli to acme, see the notes";
+  for (const props of [{ markdown: undefined }, { markdown: undefined, numberOfLines: 1 }, { markdown: undefined, numberOfLines: 3 }, { markdown: undefined, plain: true, numberOfLines: 1 }, { markdown: undefined, numberOfLines: 2, marks: { ranges: [[7, 15]], colors } }]) {
+    const { r, text } = await render(md, props);
+    assert.equal(text, words, JSON.stringify(props));
+    const code = r.root.findAll(n => typeof n.type !== "string" && JSON.stringify(n.props.style ?? null).includes("monospace"));
+    assert.ok(code.length >= 1, `inline code keeps its look: ${JSON.stringify(props)}`);
+  }
+  // A one-line title stays one line of text: a list or a heading runs inline, with no block views.
+  const { r, text } = await render("## Fix `login`\n- one\n- two", { markdown: undefined, plain: true, numberOfLines: 1 });
+  assert.equal(text, "Fix login • one • two");
+  assert.equal(r.root.findAll(n => n.props.accessibilityRole === "list").length, 0, "no list block in a one-line title");
+  const hit = await render("Ship `acme-web` today", { markdown: undefined, numberOfLines: 2, marks: { ranges: [[6, 14]], colors } });
+  assert.equal(hit.text, "Ship acme-web today", "a search hit inside code: its backticks gone");
+  const lit = hit.r.root.findAll(n => typeof n.type !== "string" && (n.props.style as { borderRadius?: number } | undefined)?.borderRadius === 2);
+  assert.ok(lit.some(n => n.props.children === "acme-web"), "and its words highlighted");
+});
+
+test("Home's rows read their title and ask line as Markdown, search hit or not", async () => {
+  // 2.6.0-beta.12 renders: the workspace view drew Q1 clean while Home's row beside it showed **`maxBackoffMs`**.
+  const { marks } = await import("../client/home-list");
+  for (const ranges of [null, [[22, 34]] as [number, number][]]) {
+    let r: ReturnType<typeof create> | undefined;
+    await act(async () => { r = create(createElement(Text, null, marks("Which cap should **`maxBackoffMs`** default to?", ranges, colors))); });
+    const words: string[] = [];
+    const walk = (j: unknown) => { if (typeof j === "string") words.push(j); else if (j && typeof j === "object") for (const c of (j as { children?: unknown[] }).children ?? []) walk(c); };
+    walk(r!.toJSON());
+    assert.equal(words.join(""), "Which cap should maxBackoffMs default to?", `ranges ${JSON.stringify(ranges)}`);
+  }
+});
+
+test("one inline Markdown parser: only rich-text.tsx and card-md.ts read Markdown, and card-md has no marks regex of its own", async () => {
+  const { readdir } = await import("node:fs/promises");
+  const allowed = new Set(["client/rich-text.tsx", "shared/card-md.ts", "shared/markdown.ts", "shared/turn-clamp.ts"]);
+  for (const dir of ["client", "shared"]) {
+    for (const f of await readdir(join(import.meta.dirname, "..", dir))) {
+      if (!/\.tsx?$/.test(f) || allowed.has(`${dir}/${f}`)) continue;
+      const code = await readFile(join(import.meta.dirname, "..", dir, f), "utf8");
+      assert.doesNotMatch(code, /\b(?:parseInline|parseMarkdown)\b/, `${dir}/${f} parses Markdown itself; draw it with RichText`);
+    }
+  }
+  const card = await readFile(join(import.meta.dirname, "..", "shared", "card-md.ts"), "utf8");
+  assert.match(card, /parseInline\(/, "card text reads its inline marks with parseInline");
+  assert.doesNotMatch(card, /\\\*\\\*/, "no second bold regex");
 });

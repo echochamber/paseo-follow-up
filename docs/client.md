@@ -45,10 +45,13 @@ Nothing polls while the app is hidden.
   and `owner/repo#123` into links (no markdown). `tests/rich-text.test.ts` fails when a field an agent or the
   developer wrote (question, option, answer words, brief ask/context, task title/evidence, summary, results,
   Overseer replies, activity details) sits in a plain `<Text>`. A one-line title inside a pressable row uses
-  `<RichText plain>`. Add new agent-written fields to the scan. `<RichText markdown={colors}>` reads the text as the
-  Markdown agents write (`shared/markdown.ts`: inline code, bold, italic, strikethrough, links, lists, fenced code,
-  quotes, rules; never HTML, nothing dropped), linking bare URLs and PR refs inside each span; `numberOfLines` then
-  bounds the whole block. The Chat section's replies and message bubbles (`TurnView`, its Show more too) use it (`tests/markdown.test.ts`).
+  `<RichText plain>`. Add new agent-written fields to the scan (titles included). Every `RichText` reads the text as
+  the Markdown agents write (`shared/markdown.ts`: inline code, bold, italic, strikethrough, links, lists, fenced code,
+  quotes, rules; never HTML, nothing dropped; invariant 187), linking bare URLs and PR refs inside each span. Short
+  text (`plain`, a search hit's `marks`, `numberOfLines` of 3 or fewer) stays one `<Text>`: marks styled, blocks run
+  inline. Longer text, and any given `markdown={colors}` (the theme's code and quote tints; without it a neutral
+  grey), lays out its blocks, and `numberOfLines` bounds the whole block. Card text reads its marks with the same
+  `parseInline` (`tests/markdown.test.ts`).
 - **Every dialog or card with a primary action is keyboard-sendable** (`tests/keyboard-send.test.ts`). Root cause of
   "I can't press command+enter to send": no card or sheet had a key handler, and the answer field is multiline. Wrap
   the body in `SubmitScope` (`client/kit.tsx`) and mark the primary Button `shortcut`. Cmd+Enter (Ctrl+Enter off a

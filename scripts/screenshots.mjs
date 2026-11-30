@@ -949,10 +949,16 @@ const tool = (name, detail, status = "completed") => ({ item: { type: "tool_call
 const STEPS_MD_STATES = [
   { key: "md-reply", project: "app", title: "Retry queue backoff", minute: 163, prompt: "APP-220: make `RetryQueue` back off **exponentially** and rebase on `main` when done.",
     steps: [rpc("follow.enroll", { goal: "APP-220 Exponential backoff in the retry queue" }), rpc("follow.register-pr", { repo: "example/app", number: 271, stack: "Retry backoff" }),
-      bash("pnpm test retry-queue", "pass 18"), msg([
+      bash("pnpm test retry-queue", "pass 18"),
+      // Agent text outside the Chat section (agent-text-renders-its-markdown): a question's title and body, a task
+      // done with its note, all with inline code and bold around code.
+      ask("Default for `maxBackoffMs`", "Which cap should **`maxBackoffMs`** default to? Both keep `RetryQueue` under the gateway's limit.", ["`30_000` ms", "`60_000` ms"]),
+      rpc("follow.obligation", { title: "Cap `RetryQueue` at `maxBackoffMs`", status: "done", evidence: "Ran **`pnpm test retry-queue`**: 18 pass, the cap holds." }),
+      msg([
         "Rebased `feat/retry-backoff` onto `main` and pushed. **Checks are green** on example/app#271.",
         "",
         "What changed:",
+        "- **`retry-backoff`** ships behind the `BACKOFF_V2` flag",
         "- `RetryQueue` now backs off *exponentially*: 1 s, 2 s, 4 s, capped at `maxBackoffMs`",
         "- New test for the cap: [retry-queue.test.ts](https://github.com/example/app/blob/main/src/billing/retry-queue.test.ts)",
         "",
@@ -6082,7 +6088,19 @@ async function chatImageShots({ shoot }) {
     });
   }
 }
-/** The Chat section with Markdown (`--only steps-md`): Home's pane and the side panel, desktop and 390x844, light and dark. */
+/**
+ * No raw Markdown mark in Follow-up's view (agent-text-renders-its-markdown): no backtick and no `**` in any visible
+ * text, Home's rows and the workspace view's Chat section, Needs you, Tasks and Activity alike. Only Follow-up's
+ * screens: Paseo's own chat shows the developer's prompt as typed.
+ */
+async function rawMarks(page, name) {
+  const raw = await page.locator('[data-testid^="follow-up-view-"], [data-testid="follow-up-home-split"]').evaluateAll(views => views.flatMap(v => (v.innerText || "").split("\n")).filter(l => /`|\*\*/.test(l)));
+  if (raw.length) throw new Error(`${name}: raw Markdown on screen: ${raw.slice(0, 3).join(" | ")}`);
+}
+/**
+ * The Chat section with Markdown (`--only steps-md`): Home's pane and the side panel, desktop and 390x844, light and
+ * dark; then the same workspace's Needs you question and Activity's task-done note (agent-text-renders-its-markdown).
+ */
 async function stepsMarkdownShots({ shoot }) {
   const spec = STEPS_MD_STATES[0];
   const steps = page => page.getByRole("button", { name: /^Chat(,|$)/ }).filter({ visible: true }).first();
@@ -6094,8 +6112,7 @@ async function stepsMarkdownShots({ shoot }) {
     if (await more.count()) await more.click();
     const code = page.getByText("caps the gap between retries", { exact: false }).filter({ visible: true }).first();
     await code.waitFor({ timeout: 60_000 }); await code.scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
-    // Only Follow-up's view: Paseo's own chat shows the developer's prompt as typed.
-    if (await page.locator('[data-testid^="follow-up-view-"]').getByText("`main`", { exact: false }).filter({ visible: true }).count()) throw new Error(`${name}: a backtick is still in the Chat section`);
+    await rawMarks(page, name);
     const over = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     if (over) throw new Error(`${name} scrolls sideways`);
   };
@@ -6108,6 +6125,26 @@ async function stepsMarkdownShots({ shoot }) {
       await ready("steps-md-panel")(page);
     });
     await shoot(`steps-md-phone-${theme}`, PHONE, theme, async page => { await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, spec.title)).click(); await ready("steps-md-phone")(page); });
+    // Needs you's question, then Activity's task-done note, in Home's pane and on a phone.
+    for (const [where, size] of [["home", { ...DESKTOP, height: 1000 }], ["phone", PHONE]]) {
+      const open = async page => { await openHome(page); if (where === "phone") await page.setViewportSize(PHONE); await (await homeRow(page, spec.title)).click(); };
+      await shoot(`steps-md-ask-${where}-${theme}`, size, theme, async page => {
+        await open(page);
+        const title = page.locator('[data-testid^="follow-up-view-"]').getByText(/Default for maxBackoffMs/).filter({ visible: true }).first();
+        await title.waitFor({ timeout: 60_000 }); await title.scrollIntoViewIfNeeded(); await page.waitForTimeout(600);
+        await rawMarks(page, `steps-md-ask-${where}`);
+      });
+      await shoot(`steps-md-activity-${where}-${theme}`, size, theme, async page => {
+        await open(page);
+        const view = page.locator('[data-testid^="follow-up-view-"]');
+        const head = view.getByRole("button", { name: /^Activity(,|$)/ }).filter({ visible: true }).first();
+        await head.waitFor({ timeout: 60_000 });
+        if ((await head.getAttribute("aria-expanded")) === "false") await head.click();
+        const done = view.getByText(/Task done · Cap RetryQueue/).filter({ visible: true }).first();
+        await done.waitFor({ timeout: 60_000 }); await done.scrollIntoViewIfNeeded(); await page.waitForTimeout(600);
+        await rawMarks(page, `steps-md-activity-${where}`);
+      });
+    }
   }
 }
 /**

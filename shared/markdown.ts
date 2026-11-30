@@ -200,14 +200,25 @@ function emphasis(text: string, i: number): { kind: "bold" | "italic" | "both" |
   if (!after || /\s/.test(after)) return null;
   // `_` inside a word (snake_case) is not emphasis.
   if (ch === "_" && i > 0 && /\w/.test(text[i - 1]!)) return null;
-  for (let j = i + n + 1; j <= text.length - n; j++) {
-    if (text[j] === "`") { const close = text.indexOf("`", j + 1); if (close > 0) { j = close; continue; } }
-    if (text.startsWith(marker, j) && !/\s/.test(text[j - 1]!) && text[j + n] !== ch) {
+  // From right after the opening marker, so a code span that starts there (`**`x`**`) is skipped whole: starting one
+  // later read its closing backtick as an opening one and jumped past the closing marker.
+  for (let j = i + n; j <= text.length - n; j++) {
+    const code = codeSpanEnd(text, j);
+    if (code > j) { j = code - 1; continue; }
+    if (j > i + n && text.startsWith(marker, j) && !/\s/.test(text[j - 1]!) && text[j + n] !== ch) {
       if (ch === "_" && j + n < text.length && /\w/.test(text[j + n]!)) continue;
       return { kind: ch === "~" ? "strike" : n === 3 ? "both" : n === 2 ? "bold" : "italic", inner: text.slice(i + n, j), end: j + n };
     }
   }
   return null;
+}
+
+/** The end of the code span opening at `i` (a run of backticks and its matching run), or `i` when none opens there. */
+function codeSpanEnd(text: string, i: number): number {
+  if (text[i] !== "`") return i;
+  const ticks = /^`+/.exec(text.slice(i))![0];
+  const end = text.indexOf(ticks, i + ticks.length);
+  return end > i ? end + ticks.length : i + ticks.length;
 }
 
 /** The words a reader sees, one line per block (tests: nothing dropped; a summary line). */

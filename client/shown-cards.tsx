@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { RichText } from "./rich-text";
 import { Platform, View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { usePaseo, type PluginScreenProps } from "@getpaseo/plugin/client";
@@ -96,7 +97,7 @@ export function ShownCard({ card, workspace: w, theme, compact, now, place = "vi
   function title() {
     return <>
       <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-        <Text accessibilityRole="header" numberOfLines={2} style={[compact ? t.label : { color: c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }, Platform.OS === "web" ? { overflowWrap: "anywhere" } as object : null]}>{card.title}</Text>
+        <RichText plain accessibilityRole="header" numberOfLines={2} style={[compact ? t.label : { color: c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" }, Platform.OS === "web" ? { overflowWrap: "anywhere" } as object : null]}>{card.title}</RichText>
         {(!!sub || mode.freshInSubtitle) && <Text numberOfLines={1} style={t.small}>
           {/* Narrow: freshness first, so a long summary is what truncates, never "Updated…". */}
           {mode.freshInSubtitle && fresh ? <Text style={{ color: freshColor }}>{fresh}{sub ? " · " : ""}</Text> : null}{sub}
@@ -166,14 +167,14 @@ export function CardLinkRow({ workspace: w, cardId, theme, compact, dense = fals
   const thumb = card ? firstImage(card.blocks) : null;
   const where = compact ? "open" : "below";
   if (dense) return <Pressable accessibilityRole="link" accessibilityLabel={`${listed.title}, ${where}`} onPress={() => goToCard(w.id, cardId, compact)}>
-    <Text numberOfLines={1} style={t.meta}><Text style={{ color: c.foreground, fontWeight: "600" }}>{listed.title}</Text> {where}</Text>
+    <Text numberOfLines={1} style={t.meta}><RichText plain style={{ color: c.foreground, fontWeight: "600" }}>{listed.title}</RichText> {where}</Text>
   </Pressable>;
   return <Pressable accessibilityRole="link" accessibilityLabel={`${listed.title}${card?.contents ? `, ${card.contents}` : ""}, ${compact ? "opens it" : "below"}`} onPress={() => goToCard(w.id, cardId, compact)}
     style={s => ({ flexDirection: "row", alignItems: "center", gap: 10, padding: 6, marginHorizontal: -6, borderRadius: 6, minHeight: compact ? 48 : undefined, backgroundColor: s.pressed ? c.surface2 : (s as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     {thumb ? <MiniThumb src={thumb} workspaceId={w.id} theme={theme} size={{ width: 48, height: 30 }} />
       : <View style={{ width: 30, height: 30, borderRadius: 6, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}><Icon name="LayoutList" size={14} color={c.foregroundMuted} /></View>}
     <View style={{ flex: 1, minWidth: 0 }}>
-      <Text numberOfLines={1} style={[t.body, { fontWeight: "600" }]}>{listed.title}</Text>
+      <RichText plain numberOfLines={1} style={[t.body, { fontWeight: "600" }]}>{listed.title}</RichText>
       {!!card?.contents && <Text numberOfLines={1} style={t.small}>{card.contents}</Text>}
     </View>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
