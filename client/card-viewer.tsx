@@ -50,14 +50,14 @@ export function MediaViewer({ viewed, workspaceId, theme, onClose }: { viewed: V
   });
   if (!item) return null;
   const phone = win.width < 768;
-  const top = phone ? 56 : 60; const bottom = pair && !wide ? (phone ? 112 : 96) : count > 1 ? 72 : 32; const sideGap = phone ? 0 : 56;
+  const top = phone ? 56 : 60; const bottom = pair && !wide ? (phone ? 112 : 96) : count > 1 ? 72 : 32; const sideGap = phone ? 12 : 56;
   const box = wide ? { width: Math.floor((win.width - 2 * sideGap - 16) / 2), height: win.height - top - bottom } : { width: win.width - 2 * sideGap, height: win.height - top - bottom };
   const label = item.label ?? (item.src as { name?: string }).name ?? "Image";
   const layer = <View role="dialog" aria-modal aria-label={label} accessibilityViewIsModal style={FILL}>
     {/* The dimmed app behind: a click or tap outside the image and the controls closes it, as the X and Esc do. */}
-    <Pressable accessible={false} focusable={false} importantForAccessibility="no" onPress={onClose} style={{ ...FILL, backgroundColor: "rgba(0,0,0,0.88)" }} />
+    <Pressable accessible={false} focusable={false} importantForAccessibility="no" onPress={onClose} style={{ ...FILL, backgroundColor: "rgba(0,0,0,0.92)" }} />
     {/* The title row reads on its own band: the dimmed app's own text never shows through beside it. */}
-    <View pointerEvents="box-none" style={{ height: top, flexDirection: "row", alignItems: "center", paddingHorizontal: phone ? 8 : 16, gap: 8, backgroundColor: "rgba(0,0,0,0.72)" }}>
+    <View pointerEvents="box-none" style={{ height: top, flexDirection: "row", alignItems: "center", paddingHorizontal: phone ? 8 : 16, gap: 8, backgroundColor: "rgba(0,0,0,0.96)" }}>
       <View style={{ flex: 1, minWidth: 0, paddingLeft: phone ? 8 : 0 }}>
         <Text numberOfLines={1} style={{ color: "#ffffff", fontSize: phone ? 15 : 14, lineHeight: 20, fontWeight: "600" }}>{label}</Text>
         <Text numberOfLines={1} style={{ color: "rgba(255,255,255,0.7)", fontSize: 12, lineHeight: 16 }}>{[count > 1 ? `${index + 1} of ${count}` : null, item.caption ?? null].filter(Boolean).join(" · ")}</Text>
@@ -103,7 +103,7 @@ function Big({ src, box, workspaceId, label, tag }: { src: MediaSource; box: { w
   return <View style={{ alignItems: "center", gap: 6 }}>
     {tag && <View style={{ paddingHorizontal: 8, borderRadius: 4, backgroundColor: "rgba(255,255,255,0.14)" }}><Text style={{ color: "#ffffff", fontSize: 12, lineHeight: 18, fontWeight: "600" }}>{tag}</Text></View>}
     <View style={{ width: drawn.width, height: drawn.height, alignItems: "center", justifyContent: "center" }}>
-      {m.uri ? <Image source={{ uri: m.uri }} accessibilityLabel={label} accessibilityIgnoresInvertColors resizeMode="contain" style={{ width: drawn.width, height: drawn.height }} />
+      {m.uri ? <Image source={{ uri: m.uri }} accessibilityLabel={label} accessibilityIgnoresInvertColors resizeMode="contain" style={{ width: drawn.width, height: drawn.height, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" }} />
         : m.error || !hashOf(src) ? <Text style={{ color: "rgba(255,255,255,0.8)", fontSize: 13 }}>{(src as { missing?: string }).missing ?? "Couldn't load this image"}</Text>
         : <Spinner color="#ffffff" size={16} label={`Loading ${label}`} />}
     </View>
