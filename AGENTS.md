@@ -1850,7 +1850,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    three), never from where it is mounted. In more than one column the left (wide) column is Needs you's while
    anything waits on the developer, else the agent card's. Only the head's controls and the reply box differ by place: the side panel
    never draws the reply box and its Chat section starts folded (the developer's fold wins, invariant 132). The agent
-   card puts the Chat section (the peek's `TurnView` rows) and the reply box together, reading the saved transcript for an
+   card has one header line, the selected agent's row with Chat's controls (? hint, caption and fold, Open chat) at its
+   right end (2026-11-30, the developer: "the 2 headers can be merged into one header"), and puts the Chat section (the
+   peek's `TurnView` rows) and the reply box together, reading the saved transcript for an
    unloaded agent (invariant 1). Amber is Needs you's alone; permissions sit in it. Opening a workspace from the
    sidebar list or Home's Open follows `open_workspace_on` (`view` by default; Cmd/Ctrl opens the other), every surface
    through one plan, `rowOpenSteps` (`shared/display.ts`, run by `runOpenSteps`, `client/open-steps.ts`): the view opens as
@@ -2233,7 +2235,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Needs you appears) or a switch back paints at once and refreshes in place, never passing through a spinner; a first
    read shows one only after 300 ms, and a failed refresh keeps the rows. Show earlier messages reads one more turn back
    (`follow.agent-turn` `turns`, at most `MAX_TURNS`, never waking the agent, invariant 1) and keeps the view where it
-   was. Every message reads in full: Show more opens a long one in place, never a dead "…". Its header has one button that opens the agent's own
+   was. Every message reads in full: Show more opens a long one in place, never a dead "…". Its header (in the agent card, the selected agent's row: one header line, never a second) has one button that opens the agent's own
    chat tab through the surface's `openAgent` (never a second way to navigate). **Beside that same agent's chat it isn't
    repeated** (`a-chat-beside-isn-t-repeated`): the side panel next to Paseo's view of the agent the card shows leaves
    Chat (and its reply box) out and keeps the agent rows; another agent's Chat, Home, the tab and phones still show it.
