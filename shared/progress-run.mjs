@@ -3,12 +3,12 @@
  * the latest run of one Paseo workspace. Read-only by construction: it takes text and returns values
  * (an-outside-run-is-read-only); the file reads live in server/outside-runs/progress.ts and the Stop hook.
  *
- * Ported from Progress 1.17.1 (MIT; its copyright and license are in THIRD_PARTY_NOTICES.md): the line format
+ * Ported from Progress 1.17.1, checked against 1.19.2 (MIT; its copyright and license are in THIRD_PARTY_NOTICES.md): the line format
  * (shared/events.ts), `parseProgress` and `latestRun` (shared/dashboard.ts), the per-workspace rule `workspaceView` and
  * `folderRunLeftBehind` (server/progress-file.ts), the stuck rule of `stuckItems` (blocked, not waiting on another
  * ticket, or set stuck; overdue is left out) and `answerMessage` (shared/answers.ts). Changed for Follow-up: the log is
  * fed incrementally and keeps only each workspace's latest run (Progress keeps every line); a line version other than
- * 1, or an event type 1.17 doesn't have, turns the reader off (an-outside-run-turns-off-when-unknown) where Progress
+ * 1, or an event type 1.19 doesn't have, turns the reader off (an-outside-run-turns-off-when-unknown) where Progress
  * lists it as an issue.
  *
  * Plain JS with no imports: the worker imports it and scripts/build.mjs inlines it into the agent hook (types:
@@ -33,12 +33,13 @@ const prOption = o => !!o && typeof o === "object" && typeof o.letter === "strin
 const prIso = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z$/.test(v) && Number.isFinite(Date.parse(v));
 export const isProgressWorkspaceId = v => typeof v === "string" && /^wks_[a-f0-9]{16}$/.test(v);
 
-/** Each event type 1.17 writes, and whether a line of it holds (the fields Progress's schema requires, typed). */
+/** Each event type 1.19 writes (1.19 adds ticket.update's progress, eta and detail; Follow-up shows none), and whether a line of it holds (the fields Progress's schema requires, typed). */
 const prChecks = {
   "run.start": e => prText(e.title) && prOptText(e.subtitle) && prOptText(e.itemLabel),
   "run.finish": e => prText(e.outcome),
   "ticket.add": e => prText(e.id) && prText(e.title) && prMinutes(e.estimateMin) && prOptEnum(e.status, prTicketStatuses) && prOptText(e.stage) && prOptText(e.waitsFor) && (e.source === undefined || prFile(e.source)),
-  "ticket.update": e => prText(e.id) && prOptText(e.title) && (e.estimateMin === undefined || prMinutes(e.estimateMin)) && prOptEnum(e.status, prTicketStatuses) && prOptString(e.stage) && prOptString(e.note) && prOptString(e.waitsFor) && (e.source === undefined || e.source === "" || prFile(e.source)),
+  "ticket.update": e => prText(e.id) && prOptText(e.title) && (e.estimateMin === undefined || prMinutes(e.estimateMin)) && prOptEnum(e.status, prTicketStatuses) && prOptString(e.stage) && prOptString(e.note) && prOptString(e.waitsFor) && (e.source === undefined || e.source === "" || prFile(e.source))
+    && (e.progress === undefined || e.progress === "" || (typeof e.progress === "number" && e.progress >= 0 && e.progress <= 100)) && (e.eta === undefined || e.eta === "" || prIso(e.eta)) && prOptString(e.detail),
   "ticket.remove": e => prText(e.id),
   "stuck.set": e => prText(e.id) && prText(e.reason) && prOptText(e.ticket),
   "stuck.clear": e => prText(e.id),
