@@ -18,6 +18,7 @@ import { useRowMenu } from "./row-actions";
 import { RenameHost } from "./rename";
 import { resortHome, type Workstream } from "../shared/home";
 import { listOverseerRow, overseerRowTarget } from "../shared/overseer";
+import type { SearchKey } from "./search-key";
 
 /**
  * Phase 2: Home's list as Paseo's sidebar (the same HomeList component Home uses). `addSidebarView` and the ref queries exist on Paseo main
@@ -59,10 +60,14 @@ const modifiedPick = () => lastPress.modified && Date.now() - lastPress.at < 1_0
  * `openOverseerHome`: Follow-up Home with the Overseer selected, where Start and Restart live. `openView`: a workspace's
  * view tab. `dockSide`: the workspace view in the side panel, beside a chat (invariant 135).
  */
-export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => void, openView: (workspaceId: string) => void, dockSide: (workspaceId: string) => void) {
+const noSubscribe = () => () => undefined;
+const noLabel = () => null;
+export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => void, openView: (workspaceId: string) => void, dockSide: (workspaceId: string) => void, searchKey?: SearchKey) {
   return function NeedsYouSidebar(view: SidebarViewProps) {
     const refs = sdk as unknown as RefSdk;
     useSidebarViewMounted();
+    // The search key's label: its first press lands in the filter (the-search-key-tries-the-sidebar-filter-first).
+    const keyLabel = useSyncExternalStore(searchKey?.subscribe ?? noSubscribe, searchKey?.label ?? noLabel, searchKey?.label ?? noLabel);
     // The sidebar keeps its own order (`sidebar_sort`): the shared model re-sorted, never rebuilt (resortHome).
     const sidebarSort = useSyncExternalStore(sources.extras.subscribe, sources.extras.sidebarSort, sources.extras.sidebarSort);
     const home = useHomeModel(sources);
@@ -128,7 +133,7 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
         // One control row: the filter takes the width, the sort is an icon. A layout hint may sit below. zIndex keeps the
         // sort menu above the list on web, where every View is its own stacking context.
         top={<View style={{ zIndex: 10, paddingHorizontal: touch ? 12 : 8, paddingVertical: touch ? 8 : 6, borderBottomWidth: 1, borderBottomColor: c.border }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: touch ? 8 : 4 }}><FilterField theme={view.theme} filter={filter} dense={touch} onEnter={key => onSelect(key === OVERSEER_FIRST ? OVERSEER_KEY : key)} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: touch ? 8 : 4 }}><FilterField theme={view.theme} filter={filter} dense={touch} step={sources.extras.filterStep} searchKey={keyLabel} onEnter={key => onSelect(key === OVERSEER_FIRST ? OVERSEER_KEY : key)} />
           <DisplayMenu theme={view.theme} mode={full.sort} onSort={sources.extras.setSidebarSort} view={display} onView={sources.extras.setView} projects={arranged.projects} labels={arranged.labels} rankedAt={full.rankedAt} touch={touch} rank={rank} onRerank={sources.extras.rankNow} /></View>
           {/* As on Home, a search lists past Display's filters, so their line steps aside while it shows. */}
           {!filter.results && <FilterLine theme={view.theme} view={display} onView={sources.extras.setView} touch={touch} />}
