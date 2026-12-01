@@ -1,3 +1,3 @@
-- The brief on Home now opens with your day: a line about its shape and today's meetings with the open stretches marked. On a phone it lists what needs you today, each line opening the thing it's about; on desktop that list is the Needs you beside it.
-- The brief's waiting line is now a count ("4 waiting on others") that opens that group, and its Catch up button no longer shows a second count.
+- The brief on Home now opens with your day: a line about its shape and today's meetings with the open stretches marked. On a phone it lists what needs you today.
+- The brief's waiting line is now a count ("4 waiting on others") that opens that group.
 - Agents can read the same brief with the daily_brief tool.
