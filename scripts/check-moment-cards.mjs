@@ -33,14 +33,8 @@ let daemon; let client; let context;
 // Paseo folds a finished turn into a summary line: open each one, like a person would.
 const unfold = async page => {
   await page.getByText("week over week", { exact: false }).first().waitFor({ timeout: 30000 }).catch(() => {});
-  for (const summary of await page.locator('[aria-expanded="false"]').all()) await summary.click({ timeout: 2000 }).catch(() => {});
-};
-// The chat scrolled to its very end, the way it sits when a turn finishes.
-const toEnd = async page => {
-  for (let i = 0; i < 4; i++) {
-    await page.evaluate(() => { for (const n of document.querySelectorAll("*")) { const st = getComputedStyle(n); if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 4) n.scrollTop = n.scrollHeight; } });
-    await page.waitForTimeout(300);
-  }
+  // Its summary line names the turn's calls; with the follow-on calls folded only the routine sync is left to name.
+  await page.getByText(/^Follow sync workspace$/).first().click({ timeout: 30000 }).catch(() => {});
 };
 try {
   await fs.writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, webUi: true })));
@@ -136,12 +130,15 @@ try {
     assert.equal(facts.bare, 0, `${form} ${scheme}: follow-on calls fold into their cards`);
     const shoot = async (name, anchor) => { await page.getByText(anchor, { exact: true }).first().scrollIntoViewIfNeeded(); await page.mouse.move(0, 0); await page.waitForTimeout(300); await page.screenshot({ path: join(out, `moments-${form}-${scheme}-${name}.png`) }); };
     if (form === "desktop") {
-      // The whole turn fits: one shot, scrolled to the end so nothing sits under the composer's pills.
-      await toEnd(page); await page.mouse.move(0, 0); await page.waitForTimeout(500);
+      // The whole turn fits: one shot from its first line, so the last card sits clear of the composer's pills.
+      await page.getByText(/^Follow sync workspace$/).first().evaluate(n => n.scrollIntoView({ block: "start" })); await page.mouse.move(0, 0); await page.waitForTimeout(500);
+      const clear = await page.evaluate(() => { const last = [...document.querySelectorAll("body *")].find(n => n.children.length === 0 && /week over week/.test(n.textContent ?? "")); const pill = [...document.querySelectorAll("body *")].find(n => n.children.length === 0 && n.textContent === "Send answer"); return !!last && !!pill && last.getBoundingClientRect().bottom < pill.getBoundingClientRect().top; });
+      assert.ok(clear, `desktop ${scheme}: the turn's last line sits above the Send answer pill`);
       await page.screenshot({ path: join(out, `moments-desktop-${scheme}.png`) });
     } else {
       await shoot("cards", "Retry latency, last 24 h");
-      await toEnd(page); await page.mouse.move(0, 0); await page.waitForTimeout(500);
+      // The question cards centred, the last of them clear of the composer's pills.
+      await page.getByText("Retry ceiling for soft declines", { exact: true }).first().evaluate(n => n.scrollIntoView({ block: "center" })); await page.mouse.move(0, 0); await page.waitForTimeout(500);
       await page.screenshot({ path: join(out, `moments-phone-${scheme}-questions.png`) });
     }
     report.push({ form, scheme, facts, errors });
@@ -157,6 +154,7 @@ try {
   await unfold(page);
   await page.getByText("Waiting for you", { exact: true }).first().click({ timeout: 30000 });
   await until("the question in the docked Follow-up view", async () => await page.getByText("Retry ceiling for soft declines", { exact: true }).filter({ visible: true }).count() >= 2, 40);
+  await page.getByText(/^Follow sync workspace$/).first().evaluate(n => n.scrollIntoView({ block: "start" })); await page.mouse.move(0, 0);
   await page.waitForTimeout(800);
   await page.screenshot({ path: join(out, "moments-desktop-light-opened-question.png") });
   await browser.close();
