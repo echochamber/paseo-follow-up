@@ -48,16 +48,25 @@ const ago = (ms: number) => { const m = Math.round(ms / 60_000); return m < 60 ?
 const onOff = (v: unknown) => v === true ? "on" : v === false ? "off" : "unknown";
 
 /** Versions and install: also what the sheet's Open on GitHub link carries (no GitHub call needed). */
-async function versionsSection(d: FollowUpReportDeps): Promise<DiagnosticsSection> {
-  const u = await d.updates().catch(() => null);
-  const info = await d.serverInfo().catch(() => null);
+export async function versionsSection(d: FollowUpReportDeps): Promise<DiagnosticsSection> {
+  // Both read through the daemon connection: when it fails, say why instead of a bare "unknown".
+  let why: string | null = null;
+  const reason = (error: unknown) => { why ??= unknownReason(error); return null; };
+  const u = await d.updates().catch(reason);
+  const info = await d.serverInfo().catch(reason);
   const daemon = typeof info?.version === "string" ? info.version : typeof info?.serverVersion === "string" ? info.serverVersion : null;
   const last = u?.history?.[0];
+  const unknown = why ? `unknown (${why})` : "unknown";
   return { title: "Versions and install", level: "versions", rows: [
-    ["Follow-up", u ? `${u.version} (${u.channel} channel, installed from ${u.installKind}, updates: ${u.mode})` : "unknown"],
+    ["Follow-up", u ? `${u.version} (${u.channel} channel, installed from ${u.installKind}, updates: ${u.mode})` : unknown],
     ...(last ? [["Last update", `${last.from ?? "?"} → ${last.to ?? "?"}, ${String(last.result)}`] as [string, string]] : []),
-    ["Paseo", `daemon ${daemon ?? "unknown"}`],
+    ["Paseo", daemon ? `daemon ${daemon}` : `daemon ${unknown}`],
   ] };
+}
+
+/** Why a version read failed, in one short line (a connection failure already reads "can't connect to Paseo at …"). */
+export function unknownReason(error: unknown): string {
+  return String(error instanceof Error ? error.message : error ?? "no answer").replace(/\s+/g, " ").trim().slice(0, 200) || "no answer";
 }
 
 async function stateSection(d: FollowUpReportDeps): Promise<DiagnosticsSection> {

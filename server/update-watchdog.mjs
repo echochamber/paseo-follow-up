@@ -10,6 +10,8 @@ import { appendFile, cp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+import { homedir } from "node:os";
+import { daemonSocketFactory } from "../shared/daemon-url.mjs";
 
 /** How long after an update a new version must run cleanly before it counts as good (shared/update-policy.ts too). */
 export const PROBATION_MS = 10 * 60_000;
@@ -37,6 +39,10 @@ export function probation({ now, appliedAt, to, plugin, heartbeat, probationMs =
 }
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+// The `ws` package beside Paseo's client, so a socket listener is reached too (daemon-clients-reach-every-listener).
+function socketOptions(clientEntry) {
+  try { const ws = createRequire(clientEntry)("ws"); return { webSocketFactory: daemonSocketFactory(ws.WebSocket ?? ws, homedir()) }; } catch { return {}; }
+}
 const clip = (text, n = 300) => String(text ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 
 /**
@@ -51,7 +57,7 @@ export async function run(job, io = {}) {
   const log = event => appendFile(join(job.directory, "updates.jsonl"), `${JSON.stringify({ at: now(), from: job.from, to: job.to, ...event })}\n`, { mode: 0o600 });
   const connect = io.connect ?? (async () => {
     const { DaemonClient } = createRequire(import.meta.url)(job.clientEntry);
-    const client = new DaemonClient({ ...job.daemon, clientId: "follow-up-updater" });
+    const client = new DaemonClient({ ...job.daemon, ...socketOptions(job.clientEntry), clientId: "follow-up-updater" });
     await client.connect();
     return client;
   });
@@ -145,7 +151,7 @@ export async function runMove(job, io = {}) {
   const log = event => appendFile(join(job.directory, "updates.jsonl"), `${JSON.stringify({ at: now(), from: job.version, to: job.version, ...event })}\n`, { mode: 0o600 });
   const connect = io.connect ?? (async () => {
     const { DaemonClient } = createRequire(import.meta.url)(job.clientEntry);
-    const client = new DaemonClient({ ...job.daemon, clientId: "follow-up-mover" });
+    const client = new DaemonClient({ ...job.daemon, ...socketOptions(job.clientEntry), clientId: "follow-up-mover" });
     await client.connect();
     return client;
   });
