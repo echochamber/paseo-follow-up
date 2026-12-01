@@ -1,5 +1,5 @@
 // The daily brief's own parts of Home's brief pane (docs/morning-brief.md#the-daily-brief): the day line and the
-// "Needs you today" list. The model is shared/daily-brief.ts (invariant 197): the pane draws dailyBrief() over Home's
+// "Needs you today" list (phones). The model is shared/daily-brief.ts (invariant 197): the pane draws dailyBrief() over Home's
 // live model, and `daily_brief` answers from the same function on the worker.
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
@@ -48,39 +48,36 @@ export function DayLineView({ day, theme, compact }: { day: DayLine; theme: Them
   </View>;
 }
 
-/** One numbered line: a title in plain words, why it's here, and where a click goes. */
-function TodayRow({ item, n, theme, compact, onSelect }: { item: TodayItem; n: number; theme: Theme; compact: boolean; onSelect: (key: string) => void }) {
-  const c = theme.colors; const t = text(c, compact);
+/** One numbered line: a title in plain words and why it's here; a tap opens its row (or Start… for an issue). */
+function TodayRow({ item, n, theme, onSelect }: { item: TodayItem; n: number; theme: Theme; onSelect: (key: string) => void }) {
+  const c = theme.colors; const t = text(c, true);
   const go = () => item.open.kind === "row" ? onSelect(item.open.key) : openNew({ source: item.open.key });
   return <Pressable accessibilityRole="button" accessibilityLabel={`${n}. ${item.title}. ${item.why}. ${item.open.kind === "issue" ? "Start" : "Open"}.`} onPress={go}
-    style={state => ({ flexDirection: "row", alignItems: "flex-start", gap: 10, minHeight: compact ? 48 : undefined, paddingVertical: compact ? 8 : 6, paddingHorizontal: 8, marginHorizontal: -8, borderRadius: 8,
+    style={state => ({ flexDirection: "row", alignItems: "flex-start", gap: 10, minHeight: 48, paddingVertical: 8, paddingHorizontal: 8, marginHorizontal: -8, borderRadius: 8,
       backgroundColor: state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     <Text style={[t.meta, { width: 14, textAlign: "right", paddingTop: 1 }]}>{n}</Text>
     <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-      <RichText plain numberOfLines={compact ? 2 : 1} style={t.label}>{item.title}</RichText>
-      {!!item.why && <RichText plain numberOfLines={compact ? 2 : 1} style={t.meta}>{item.why}</RichText>}
+      <RichText plain numberOfLines={2} style={t.label}>{item.title}</RichText>
+      {!!item.why && <RichText plain numberOfLines={2} style={t.meta}>{item.why}</RichText>}
     </View>
-    {!compact && <Text numberOfLines={1} style={[t.small, { paddingTop: 2, maxWidth: 140, flexShrink: 0 }, item.open.kind === "issue" && { color: c.foreground }]}>{item.where}</Text>}
     <View style={{ paddingTop: 2 }}><Icon name="ChevronRight" size={14} color={c.foregroundMuted} /></View>
   </Pressable>;
 }
 
-/** Desktop: how many of the list's lines the pane draws beside Home's own Needs you. */
-export const DESKTOP_LINES = 3;
-
-/** "Needs you today": one list, issues nobody's on first, then Home's Needs you, capped (shared/daily-brief.ts). */
-export function TodayList({ brief, theme, compact, onSelect, onMore }: { brief: DailyBrief; theme: Theme; compact: boolean; onSelect: (key: string) => void; onMore?: () => void }) {
-  const c = theme.colors; const t = text(c, compact);
+/**
+ * "Needs you today" on a phone, where the brief is its own screen: one list, issues nobody's on first, then Home's Needs
+ * you, capped (shared/daily-brief.ts). Desktop draws Home's Needs you right beside the pane in the same order, so the
+ * pane leaves the list out there instead of saying it twice.
+ */
+export function TodayList({ brief, theme, onSelect, onMore }: { brief: DailyBrief; theme: Theme; onSelect: (key: string) => void; onMore?: () => void }) {
+  const c = theme.colors; const t = text(c, true);
   const total = brief.today.length + brief.more;
-  // Desktop draws Home's Needs you right beside the pane, so the brief shows where to start, not the list again.
-  const shown = compact ? brief.today : brief.today.slice(0, DESKTOP_LINES);
-  const rest = total - shown.length;
   if (!total) return <Text style={[t.body, { color: c.foregroundMuted }]}>Nothing needs you today.</Text>;
   return <View style={{ gap: 0 }}>
-    <Text accessibilityRole="header" style={[t.section, { marginBottom: 2 }]}>{compact ? `Needs you today · ${total}` : "Start here"}</Text>
-    {shown.map((item, i) => <TodayRow key={item.id} item={item} n={i + 1} theme={theme} compact={compact} onSelect={onSelect} />)}
-    {rest > 0 && (onMore
-      ? <Pressable accessibilityRole="link" onPress={onMore} hitSlop={8} style={{ paddingVertical: 6, minHeight: compact ? 44 : undefined, justifyContent: "center" }}><Text style={[t.meta, { color: c.foreground }]}>+{rest} more in Needs you</Text></Pressable>
-      : <Text style={[t.meta, { paddingVertical: 6 }]}>+{rest} more in Needs you{compact ? "" : ", in the list"}</Text>)}
+    <Text accessibilityRole="header" style={[t.section, { marginBottom: 2 }]}>{`Needs you today · ${total}`}</Text>
+    {brief.today.map((item, i) => <TodayRow key={item.id} item={item} n={i + 1} theme={theme} onSelect={onSelect} />)}
+    {brief.more > 0 && (onMore
+      ? <Pressable accessibilityRole="link" onPress={onMore} hitSlop={8} style={{ paddingVertical: 6, minHeight: 44, justifyContent: "center" }}><Text style={[t.meta, { color: c.foreground }]}>+{brief.more} more in Needs you</Text></Pressable>
+      : <Text style={[t.meta, { paddingVertical: 6 }]}>+{brief.more} more in Needs you</Text>)}
   </View>;
 }

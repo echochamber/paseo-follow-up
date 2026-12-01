@@ -13,8 +13,8 @@ const NOW = Date.parse("2026-12-01T08:42:00Z");
 const at = (hhmm: string, day = "2026-12-01") => `${day}T${hhmm}:00Z`;
 const meeting = (title: string, from: string, to?: string): BriefMeetingInput => ({ title, start: at(from), end: to ? at(to) : null, url: null });
 const row = (key: string, patch: Partial<Workstream> = {}) => ({ key, agentId: key.replace(/^\w+:/, ""), workspaceId: `w-${key}`, title: key, line: "", word: null, pr: null, project: null, ...patch }) as Workstream;
-const model = (needs: Workstream[]) => ({ groups: [{ id: "needs", items: needs }, { id: "running", items: [row("agent:busy")] }] }) as never;
-const pane = { headline: "Start with acme-billing. The agent is waiting on your answer.", cleared: "2 PRs merged", away: { count: 3, top: [] }, waiting: null };
+const model = (needs: Workstream[]) => ({ groups: [{ id: "needs", items: needs }, { id: "running", items: [row("agent:busy")] }, { id: "waiting", items: [row("agent:w1"), row("agent:w2")] }] }) as never;
+const pane = { headline: "Start with acme-billing. The agent is waiting on your answer.", cleared: "2 PRs merged", away: { count: 3, top: [] } };
 const nobody = (key: string): NobodyNeed => ({ key, title: "Invoice export times out", url: null, due: null, raisedTo: 1, at: at("06:00"),
   reasons: [{ from: "queue", line: "Raised Low → Urgent", source: "Linear queue", note: null }] });
 
@@ -71,7 +71,7 @@ test("the list is Needs you in Home's order, issues nobody's on first, capped, e
   assert.equal(b.today[1].why, "Question · Retry the webhook on 5xx?");
   assert.equal(b.today[3].tool, "sign_off");
   assert.ok(!b.today.some(i => i.id === "agent:busy"), "only Needs you is listed");
-  assert.deepEqual(b.sorted, { cleared: "2 PRs merged", away: 3, waiting: null });
+  assert.deepEqual(b.sorted, { cleared: "2 PRs merged", away: 3, waiting: 2 }, "waiting is a count of Home's Waiting on others group, not its rows again");
   assert.deepEqual(b.today.slice(0, 3).map(i => i.section), [null, "needs", "work"], "each line names the workspace view section it is about");
 });
 

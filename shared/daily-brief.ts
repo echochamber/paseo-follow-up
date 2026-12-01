@@ -52,8 +52,11 @@ export type DailyBrief = {
   today: TodayItem[];
   /** Lines past the cap: "+N more in Needs you". */
   more: number;
-  /** Already sorted: what cleared since the last workday ended, what Follow-up did on its own, what waits on others. */
-  sorted: { cleared: string | null; away: number; waiting: string | null };
+  /**
+   * Already sorted: what cleared since the last workday ended, what Follow-up did on its own, and how many rows wait on
+   * others (Home's Waiting on others group, which the line opens: a count, not the group again).
+   */
+  sorted: { cleared: string | null; away: number; waiting: number };
 };
 
 /** The workspace view cards a line can open at: a subset of the redesigned view's `CardKey`s. */
@@ -164,17 +167,18 @@ function nobodyItem(n: NobodyNeed, now: number, timeZone: string): TodayItem {
  * The brief: the day's headline and line, then one list of what needs the developer today in Home's order (issues
  * nobody's on head it, as they head Needs you), capped at TODAY_MAX, then what's already sorted.
  */
-export function dailyBrief(input: { model: HomeModel; pane: Pick<BriefPaneModel, "headline" | "cleared" | "away" | "waiting">; nobody: readonly NobodyNeed[];
+export function dailyBrief(input: { model: HomeModel; pane: Pick<BriefPaneModel, "headline" | "cleared" | "away">; nobody: readonly NobodyNeed[];
   meetings: readonly BriefMeetingInput[] | null; now: number; timeZone: string }): DailyBrief {
   const { model, pane, nobody, meetings, now, timeZone } = input;
   const day = meetings ? dayLine(meetings, now, timeZone) : null;
-  const needs = model.groups.find(g => g.id === "needs")?.items ?? [];
+  const group = (id: string) => model.groups.find(g => g.id === id)?.items ?? [];
+  const needs = group("needs");
   const all = [...nobody.map(n => nobodyItem(n, now, timeZone)), ...needs.map(needsItem)];
   return {
     headline: day ? dayHeadline(day) : pane.headline,
     day,
     today: all.slice(0, TODAY_MAX),
     more: Math.max(0, all.length - TODAY_MAX),
-    sorted: { cleared: pane.cleared, away: pane.away.count, waiting: pane.waiting },
+    sorted: { cleared: pane.cleared, away: pane.away.count, waiting: group("waiting").length },
   };
 }
