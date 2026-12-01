@@ -56,7 +56,7 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 /** The JSON object in a result's text (toolResult's text: Claude's { output }, MCP content, or a plain string). */
-function json(text: string | undefined): Record<string, unknown> | null {
+export function json(text: string | undefined): Record<string, unknown> | null {
   if (!text) return null;
   const parse = (body: string) => { try { const value = JSON.parse(body); return record(value) ? value : null; } catch { return null; } };
   // Some providers wrap the reply in extra text; the receipt is the outermost JSON object.
@@ -176,25 +176,30 @@ export type MomentLedger = Map<string, string>;
 export const createMomentLedger = (): MomentLedger => new Map();
 const LEDGER_LIMIT = 500;
 
+/** One of Follow-up's tool calls, by tool name or the CLI bridge's shell form: its tool, input and result text. */
+export function followCall(item: TimelineToolCall): { tool: FollowTool; input: Record<string, unknown>; output: string | undefined; isError: boolean } | null {
+  const detail = item.detail;
+  const tool = followToolName(item.name);
+  if (tool) {
+    const input = record(detail) && record(detail.input) ? detail.input : {};
+    const output = record(detail) && "output" in detail ? toolResult(detail.output).text : undefined;
+    return { tool, input, output, isError: record(detail) && toolResult(detail.output).isError };
+  }
+  if (!record(detail) || detail.type !== "shell" || typeof detail.command !== "string") return null;
+  const call = followShellCall(detail.command);
+  if (!call) return null;
+  return { tool: call.tool, input: call.input, output: toolResult(detail.output).text || undefined, isError: toolResult(detail.output).isError };
+}
+
 /**
  * The plugin row for a Follow-up tool call, or undefined to leave it as Paseo's own grouped tool call. Pure apart from
  * the ledger, which keeps the first call that drew each Done card.
  */
 export function followTimelineItem(item: TimelineToolCall, ledger: MomentLedger): ToolRow | undefined {
-  const detail = item.detail;
-  let tool = followToolName(item.name);
-  let input: Record<string, unknown> = {};
-  let output: string | undefined;
-  if (tool) {
-    if (record(detail) && record(detail.input)) input = detail.input;
-    output = record(detail) && "output" in detail ? toolResult(detail.output).text : undefined;
-  } else if (record(detail) && detail.type === "shell" && typeof detail.command === "string") {
-    const call = followShellCall(detail.command);
-    if (!call) return undefined;
-    tool = call.tool; input = call.input; output = toolResult(detail.output).text || undefined;
-  } else return undefined;
-  if (TOOL_PRESENTATION[tool] !== "moment" || item.status !== "completed") return undefined;
-  if (record(detail) && toolResult(detail.output).isError) return undefined;
+  const call = followCall(item);
+  if (!call) return undefined;
+  const { tool, input, output } = call;
+  if (TOOL_PRESENTATION[tool] !== "moment" || item.status !== "completed" || call.isError) return undefined;
   const row = toolRow(tool, "completed", input, output);
   if (tool !== "declare_done") return row;
   if (!row.done) return undefined;
