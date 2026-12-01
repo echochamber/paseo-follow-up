@@ -1,10 +1,11 @@
 // The live-sized seed's big workspace (scripts/scale-seed.ts --live-sized: 153 PRs, 39 tasks, 300 questions, 400
 // batches), built once per test process. Synthetic data only (example/app).
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Workspace } from "../../shared/model";
+import { rmSync } from "./store-temp-dir";
 
 let cached: Workspace | null = null;
 export function liveSizedWorkspace(): Workspace {

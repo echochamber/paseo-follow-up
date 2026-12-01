@@ -1,10 +1,9 @@
 import { FAKE_SERVERS, discoveryReply, toolOf } from "./fixtures/mcpproxy-tools";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
-import { rm, testStore } from "./support/store-temp-dir";
+import { rm, testStore, tempDir } from "./support/store-temp-dir";
 import { MorningBrief, MorningBriefStore, mcpproxyChat, type ChatSearch } from "../server/morning-brief";
 import { RPC_TOOLS } from "../server/agent-parity";
 import { briefSince, type QueueFile } from "../shared/linear-queue";
@@ -37,8 +36,7 @@ function fakeChat() {
 }
 
 async function setup(t: TestContext, o: { registry?: string | null; chat?: ChatSearch | null; env?: string | null; readPlan?: (url: string) => Promise<{ title: string | null; items: unknown[] }> } = {}) {
-  const directory = await mkdtemp(join(tmpdir(), "morning-brief-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "morning-brief-");
   const registry = join(directory, "sources.json");
   if (o.registry !== null) await writeFile(registry, o.registry ?? REGISTRY);
   const time = { now: TUE };

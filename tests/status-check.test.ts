@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { statusCheck, STATUS_SWEEP_MS } from "../server/status-check";
 import { clock, workspace } from "./fixtures";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 test("the runtime self-check logs a contradiction once per change, with the workspace id", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "follow-status-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-status-");
   const file = join(dir, "status-diagnostics.jsonl");
   let found = [{ id: "on-it-means-sent", detail: "Main agent is on it" }];
   const check = statusCheck(file, () => found);
@@ -21,14 +21,14 @@ test("the runtime self-check logs a contradiction once per change, with the work
 });
 
 test("a consistent workspace writes nothing", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "follow-status-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-status-");
   const file = join(dir, "status-diagnostics.jsonl");
   await statusCheck(file)(workspace(), clock);
   await assert.rejects(readFile(file, "utf8"));
 });
 
 test("a-tick-copies-the-state-at-most-once: an unchanged workspace with unchanged inputs isn't re-checked until the sweep", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "follow-status-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-status-");
   let runs = 0;
   const check = statusCheck(join(dir, "status-diagnostics.jsonl"), () => { runs++; return []; });
   const w = workspace();

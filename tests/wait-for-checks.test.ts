@@ -1,10 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { rm, trackPersistence } from "./support/store-temp-dir";
+import { rm, trackPersistence, tempDir } from "./support/store-temp-dir";
 import { WATCH_SETTLE_MS, coveredByRepair, parsePrRef, watchVerdict, type CheckWatch, type WatchedPr } from "../shared/check-watch";
 import { CheckWatches, checksItemId, type WatchAgent } from "../server/check-watches";
 import { hostWatches, waitForChecksAnswer } from "../server/wait-for-checks";
@@ -84,7 +83,7 @@ function fakeQueue() {
 }
 const workspace = (prs: WatchedPr[], over: Record<string, unknown> = {}) => ({ id: "ws1", mainAgentId: "a1", contributorAgentIds: ["c1"], enable_tracking: true, archived: false, enable_auto_sends: false, batches: [], prs, ...over });
 async function watches(t: { after: (f: () => Promise<void>) => void }, state: { workspaces: unknown[] }, agent: (id: string) => WatchAgent = () => ({ status: "idle", archived: false, workspaceId: "ws1" }), now = () => T0) {
-  const directory = await mkdtemp(join(tmpdir(), "check-watches-")); t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "check-watches-");
   const store = trackPersistence(directory, new CheckWatches(directory, { snapshot: async () => state as never, agent: async id => agent(id), quietSince: () => T0 - 600_000, now }));
   const q = fakeQueue(); store.attachQueue(q.queue);
   return { store, q, directory };
@@ -210,7 +209,7 @@ test("the polling matcher: every polling shape, no single look", () => {
 });
 
 test("the polling nudge never blocks a command and comes at most once per turn", async t => {
-  const root = await mkdtemp(join(tmpdir(), "poll-nudge-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "poll-nudge-");
   const directory = join(root, "plugin-data/follow-up"); await mkdir(join(directory, "hook-state"), { recursive: true });
   for (const file of ["agent-hook.mjs", "mcp.mjs"]) await writeFile(join(directory, file), shipped(file));
   await writeFile(join(directory, "hooks-enabled.json"), JSON.stringify({ expiresAt: Date.now() + 60_000, clientEntry: "/fixture/client.js" }));

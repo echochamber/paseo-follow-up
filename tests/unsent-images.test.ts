@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import { createElement as ce, useEffect } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { testQueryClient } from "./support/query-client";
 import { questionSchema, OTHER, type Question } from "../shared/questions";
 import { briefSchema } from "../shared/brief";
 import { clock, workspace } from "./fixtures";
@@ -39,7 +40,7 @@ const supportOk = (name: string, input: unknown) => name === "follow.image-suppo
 async function mount(el: unknown) {
   let r!: Rendered;
   const orig = console.error; console.error = () => {};
-  try { await act(() => { r = create(createElement(QueryClientProvider, { client: new QueryClient() }, el)); }); } finally { console.error = orig; }
+  try { await act(() => { r = create(createElement(QueryClientProvider, { client: testQueryClient() }, el)); }); } finally { console.error = orig; }
   const find = (f: (n: Node) => boolean) => r.root.findAll(n => typeof n.type !== "string" && f(n))[0] ?? r.root.findAll(f)[0];
   const press = async (label: RegExp) => { const n = find(x => typeof x.props.onPress === "function" && label.test(String(x.props.accessibilityLabel ?? ""))); assert.ok(n, `a control labelled ${label}`); await act(async () => { await n.props.onPress(); }); };
   const type = async (text: string) => { const n = find(x => typeof x.props.onChangeText === "function"); assert.ok(n, "the field"); await act(() => { n.props.onChangeText(text); }); };

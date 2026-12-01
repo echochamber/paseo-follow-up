@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
+import { rm } from "./support/store-temp-dir";
 
 // scripts/harness.mjs: machine-wide slots shared with the harness-slot shell wrapper, and no orphaned daemons.
 const helper = resolve("scripts/harness.mjs");

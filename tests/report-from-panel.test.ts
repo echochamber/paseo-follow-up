@@ -5,7 +5,7 @@
 // workspace locally; the public issue gets only structural rows, never the workspace's own words.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { register } from "node:module";
@@ -24,11 +24,13 @@ import { actionTools } from "../server/mcp.mjs";
 import type { Workstream } from "../shared/home";
 import type { State, Workspace } from "../shared/model";
 import { pr, snapshot, workspace } from "./fixtures";
+import { rm } from "./support/store-temp-dir";
+import { testQueryClient } from "./support/query-client";
 
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
 register("./support/native/hooks.mjs", import.meta.url);
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: { type: unknown; props: Record<string, unknown> }) => boolean): { props: Record<string, any>; type: unknown }[] }; unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
-const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { QueryClientProvider } = await import("@tanstack/react-query");
 const { useRowMenu } = await import("../client/row-actions");
 const { ReportSheet, reportRequestNow } = await import("../client/report-issue");
 const client = await import("./support/native/plugin-client.mjs" as string) as { rpcCalls: { name: string; input: any }[]; rpc: { reply: (name: string, input: unknown) => unknown } };
@@ -148,7 +150,7 @@ test("picking it opens the Report sheet about that workspace, as a bug", async (
   let menu: ReturnType<typeof useRowMenu> | null = null;
   const sources = { inbox: { rows: () => [], refresh() {} }, live: { get: () => seeded(), refresh() {} }, paseo: { get: () => undefined } } as never;
   function Probe() { menu = useRowMenu({ sources, overseerOn: false, openFull: () => {}, openQuestion: () => {} }); return null; }
-  const qc = new QueryClient();
+  const qc = testQueryClient();
   await act(async () => { create(createElement(QueryClientProvider, { client: qc }, createElement(Probe, null))); });
   const s = { key: `ws:${WS}`, agentId: "agent-main", workspaceId: WS, title: SECRET_TEXT.title } as unknown as Workstream;
   await act(async () => { await menu!.pick(s, { key: "report", action: "report", label: "Report an issue…", icon: "Bug" }); });

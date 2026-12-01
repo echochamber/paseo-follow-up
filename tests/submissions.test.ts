@@ -1,7 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -9,6 +7,7 @@ import { submittedPrs, reconcileSubmittedStacks } from "../server/submissions";
 import { PaseoGateway, type Daemon, type Agent, type withDaemon } from "../server/daemon";
 import { applyDiscovery, extractHistory } from "../server/discovery";
 import { workspace, pr, snapshot, clock } from "./fixtures";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 const shell = (command: string, output: string, patch = {}) => ({ type: "tool_call", name: "Bash", status: "completed", error: null, detail: { type: "shell", command, output }, ...patch });
 const url = (n: number, domain = "com") => `https://app.graphite.${domain}/github/pr/example/app/${n}`;
@@ -37,7 +36,7 @@ test("submission receipts distinguish authored work from mentions, reads, failur
 });
 
 test("PRs submitted from a real secondary worktree are discovered after the workspace branch merged and its original owner disappeared", async t => {
-  const root = await mkdtemp(join(tmpdir(), "follow-cross-worktree-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-cross-worktree-");
   const exec = promisify(execFile); const git = (...args: string[]) => exec("git", ["-C", root, ...args]);
   await git("init", "-b", "workspace-branch"); await git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "Fixture");
   const secondary = join(root, "scratch", "wt2a"); await git("worktree", "add", "-b", "new-bottom", secondary);

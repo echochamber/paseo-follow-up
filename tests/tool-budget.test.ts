@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import * as bridge from "../shared/agent-text.mjs";
 import { actionTools, callableTools, findActions, lookupTools, overseerTools, resolveAction, runTool, schemas, toolList, tools, type ToolTuple } from "../server/mcp.mjs";
@@ -11,6 +10,7 @@ import { withSystemPrompt, type PromptDeps } from "../server/session-prompt";
 import { WAIT_TOOLS } from "../server/wait";
 import { shipped } from "./support/shipped";
 import { fixture as outsideHook, open as openRun } from "./support/outside-hook";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 // Invariant 139, agent-tools-by-role: each kind of agent lists the tools its role uses (ROLE_TOOLS in server/mcp.mjs),
 // and every other action stays reachable through find_action/run_action. Before (2.6.0-beta.2) every root agent listed
@@ -106,7 +106,7 @@ const NAMED_NOT_TOLD: Record<string, string[]> = { ask_question: ["untracked"] }
 const UNIVERSE = new Set([...tools, ...actionTools, ...overseerTools, ...lookupTools].map(t => t[0]).concat(WAIT_TOOLS).filter(n => n.includes("_")));
 
 async function sessionStart(t: { after: (f: () => Promise<void>) => void }, scope: object | undefined, env: Record<string, string>) {
-  const root = await mkdtemp(join(tmpdir(), "tool-budget-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "tool-budget-");
   const directory = join(root, "plugin-data/follow-up"); await mkdir(join(directory, "hook-state"), { recursive: true });
   for (const file of ["agent-hook.mjs", "mcp.mjs"]) await writeFile(join(directory, file), shipped(file));
   await writeFile(join(directory, "hooks-enabled.json"), JSON.stringify({ expiresAt: Date.now() + 60_000, clientEntry: "/fixture/client.js" }));
@@ -176,7 +176,7 @@ const textTokens = (s: string) => Math.round(s.length / 4);
 for (const provider of ["claude", "codex"])
   for (const [name, role] of Object.entries(TEXT_ROLES) as [keyof typeof TEXT_BUDGET, (typeof TEXT_ROLES)[keyof typeof TEXT_BUDGET]][]) {
     test(`one-place-for-agent-text: ${name} on ${provider} stays inside its injected-text budget`, async t => {
-      const root = await mkdtemp(join(tmpdir(), "text-budget-")); t.after(() => rm(root, { recursive: true, force: true }));
+      const root = await tempDir(t, "text-budget-");
       const directory = join(root, "plugin-data/follow-up"); await mkdir(join(directory, "hook-state"), { recursive: true });
       for (const file of ["agent-hook.mjs", "mcp.mjs"]) await writeFile(join(directory, file), shipped(file));
       await writeFile(join(directory, "hooks-enabled.json"), JSON.stringify({ expiresAt: Date.now() + 600_000, clientEntry: "/fixture/client.js" }));

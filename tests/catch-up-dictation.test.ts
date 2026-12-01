@@ -6,7 +6,8 @@ import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { createElement as ce, useState } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { testQueryClient } from "./support/query-client";
 import { questionSchema, OTHER, type Question } from "../shared/questions";
 import { hostDictationHook, insertDictated, micView, type HostDictation } from "../shared/dictation";
 import { CATCH_UP_KEYS, catchUpKey, type KeyPress } from "../shared/catch-up";
@@ -52,7 +53,7 @@ function fakeHost(init: Partial<Pick<HostDictation, "unavailable" | "status" | "
 
 async function card(props: Record<string, unknown> = { dictate: true }) {
   const w = workspace({ questions: [question] });
-  const client = new QueryClient();
+  const client = testQueryClient();
   let r!: ReturnType<typeof create>;
   const orig = console.error; console.error = () => {};
   try { await act(() => { r = create(createElement(QueryClientProvider, { client }, createElement(QuestionBody, { workspace: w, question, theme, now: clock, compact: false, ...props }))); }); }

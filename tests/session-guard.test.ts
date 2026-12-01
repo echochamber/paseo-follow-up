@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { SessionGuard, type GuardPause } from "../server/session-guard";
 import { PaseoGateway, type Agent, type Daemon, type withDaemon } from "../server/daemon";
@@ -9,10 +8,11 @@ import { DeliveryDeferred } from "../server/delivery";
 import { batchSchema } from "../shared/model";
 import { tasksFor } from "../server/tasks";
 import { clock, workspace, pr, snapshot } from "./fixtures";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 const pause = (patch: Partial<GuardPause> = {}): GuardPause => ({ id: "pause", agentId: "main-agent", workspaceId: "workspace", phase: "waiting", turnId: "turn", pausedAt: new Date(clock).toISOString(), settledAt: null, ...patch });
 async function fixture(t: any) {
-  const directory = await mkdtemp(join(tmpdir(), "follow-guard-")); t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "follow-guard-");
   let now = clock;
   const guard = new SessionGuard(directory, () => now);
   const save = (pauses: GuardPause[]) => writeFile(join(directory, "state.json"), JSON.stringify({ version: 1, pauses }));

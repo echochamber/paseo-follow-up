@@ -9,7 +9,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { createElement as ce } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { testQueryClient } from "./support/query-client";
 import { questionSchema, OTHER, type Question } from "../shared/questions";
 import { clock, workspace } from "./fixtures";
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
@@ -35,7 +36,7 @@ const typed = "Retry twice, then email the customer";
 
 async function card(props: Record<string, unknown> = {}) {
   const w = workspace({ questions: [question] });
-  const client = new QueryClient();
+  const client = testQueryClient();
   let r!: ReturnType<typeof create>;
   const orig = console.error; console.error = () => {};
   try { await act(() => { r = create(createElement(QueryClientProvider, { client }, createElement(QuestionBody, { workspace: w, question, theme, now: clock, ...props }))); }); }

@@ -4191,6 +4191,14 @@ async function newShots({ shoot, call, out, home, billing }) {
   const primary = (page, name) => dialog(page).getByRole("button", { name }).filter({ visible: true }).first();
   // The harness's Paseo makes a worktree in 30 s or more (0.15: slower each time), so a dispatch gets three minutes.
   const DISPATCH_WAIT = 180_000;
+  // A dispatch runs on the real clock (`dispatches-run-on-the-real-clock`). Under the crawling clock (1 ms a real second)
+  // Paseo 0.15.4's worktree took 3-6 real minutes and the agent after it started only when the next phase moved the
+  // clock (2026-12-01: every created/fail-worktree/fail-agent shot timed out at DISPATCH_WAIT). From the click until
+  // the record settles the clock runs at rate 1 from where it is; then it crawls again from where it got to.
+  const fakeNow = async () => { const c = JSON.parse(await fs.readFile(clockFile, "utf8")); return Math.round(c.fake + (Date.now() - c.real) * c.rate); };
+  const realSpeed = async run => { await setDaemonClock(await fakeNow(), 1); try { return await run(); } finally { await setDaemonClock(await fakeNow()); } };
+  // The record's own heading: "Started <title>", never the list's "Started from here" header beside it.
+  const startedLine = page => dialog(page).getByText(/^Started (?!from here$)/).first();
   const startWords = async (page, vp, words, action = /^Create PR/) => {
     // A worktree-failure shot saves a base that doesn't exist; a shot that died before clearing it must not fail the rest.
     if (project("app")) await call("follow.set-dispatch-settings", { bases: { [project("app").id]: null } });
@@ -4235,9 +4243,15 @@ async function newShots({ shoot, call, out, home, billing }) {
       if (!phone) {
         const field = dialog(page).getByRole("textbox", { name: FIELD }).first();
         const box = await field.boundingBox();
-        // Taller than its 96 px start, with every line in view (no scroll inside the field).
+        // Wide, with every line in view (no scroll inside the field). At the dialog's ~1000 px these words fit the
+        // 96 px start, so growth is checked with twice the words, then the shot's words go back.
         const hidden = await field.evaluate(el => el.scrollHeight - el.clientHeight);
-        check(`${theme} ${device}: the task field is wide and grew with the words`, !!box && box.width >= 600 && box.height > 96 && hidden <= 1, { box, hidden });
+        check(`${theme} ${device}: the task field is wide and shows every line`, !!box && box.width >= 600 && hidden <= 1, { box, hidden });
+        const words = await field.inputValue();
+        await field.fill(`${words} ${words}`); await page.waitForTimeout(400);
+        const grown = await field.boundingBox(); const grownHidden = await field.evaluate(el => el.scrollHeight - el.clientHeight);
+        check(`${theme} ${device}: the task field grows with the words`, !!grown && !!box && grown.height > box.height && grown.height > 96 && grownHidden <= 1, { grown, grownHidden });
+        await field.fill(words); await page.waitForTimeout(400);
         await dialog(page).getByText("Show instructions", { exact: true }).filter({ visible: true }).first().click();
         const message = (await dialog(page).getByText(/^Work on the task below\./).allInnerTexts())[0] ?? "";
         check(`${theme} ${device}: the first message says the words once`, message.split("Add a CSV export to the audit log page").length === 2, { message });
@@ -4247,17 +4261,21 @@ async function newShots({ shoot, call, out, home, billing }) {
     await shoot(name("existing"), vp, theme, async page => { await openFromHome(page, vp); await row(page, /^\d+ issues? already ha(s|ve) a workspace/).click(); await pick(page, /^APP-142 /);
       check(`${device} ${theme}: a source with a workspace offers Open it`, await primary(page, /^Open it/).count() > 0); });
     await shoot(name("ambiguous"), vp, theme, async page => { await openFromHome(page, vp); await pick(page, /^OPS-12 /); await dialog(page).getByText("Which project for OPS?").first().waitFor();
-      check(`${device} ${theme}: ambiguous blocks every action`, await dialog(page).getByText("Pick a project first; the actions start there.").count() > 0); });
+      // Say it once (client/new.tsx `asking`): the question card asks, and the bar's actions are off with no second line.
+      const actions = await dialog(page).getByRole("button", { name: /^(Create PR|Plan as artifact)/ }).filter({ visible: true }).evaluateAll(els => els.map(el => el.getAttribute("aria-disabled")));
+      check(`${device} ${theme}: ambiguous blocks every action`, actions.length > 0 && actions.every(d => d === "true"), { actions }); });
     await shoot(name("instructions"), vp, theme, async page => { await openFromHome(page, vp); if (phone) await pick(page, /^WEB-31 /); else await preview(page);
       if (phone) { const show = dialog(page).getByText("Show instructions", { exact: true }).filter({ visible: true }).first(); await show.evaluate(el => el.scrollIntoView({ block: "center" })); await show.click(); } else await page.keyboard.press("Control+i");
       await dialog(page).getByText("Follow-up then adds its usual workspace instructions.").waitFor(); });
     // A dispatch: its steps, then created (Open workspace, Undo), from the developer's words (a new workspace each time).
     await shoot(name("created"), vp, theme, async page => {
       const action = await startWords(page, vp, `Add a CSV export to the audit log page (${++n}).`);
-      await primary(page, action).click();
-      await dialog(page).getByText(/^(Starting|Started) /).first().waitFor();
-      await shoot.now(name("dispatching"), page, theme);
-      await dialog(page).getByText(/^Started /).waitFor({ timeout: DISPATCH_WAIT });
+      await realSpeed(async () => {
+        await primary(page, action).click();
+        await dialog(page).getByText(/^(Starting|Started) (?!from here$)/).first().waitFor();
+        await shoot.now(name("dispatching"), page, theme);
+        await startedLine(page).waitFor({ timeout: DISPATCH_WAIT });
+      });
       check(`${device} ${theme}: created offers Undo`, await primary(page, /^Undo/).count() > 0);
     });
     await shoot(name("fail-worktree"), vp, theme, async page => {
@@ -4265,15 +4283,14 @@ async function newShots({ shoot, call, out, home, billing }) {
       { const b = dialog(page).getByRole("button", { name: /^Base branch main/ }).filter({ visible: true }).first(); await b.scrollIntoViewIfNeeded(); await b.click(); }
       const base = dialog(page).getByRole("textbox", { name: "Base branch" }); await base.fill("release/no-such-branch"); await base.press("Enter");
       await dialog(page).getByRole("button", { name: /^Base branch release\/no-such-branch/ }).waitFor();
-      await primary(page, action).click();
-      await dialog(page).getByText(/didn't start$/).waitFor({ timeout: DISPATCH_WAIT });
+      await realSpeed(async () => { await primary(page, action).click(); await dialog(page).getByText(/didn't start$/).waitFor({ timeout: DISPATCH_WAIT }); });
       check(`${device} ${theme}: a worktree failure says nothing was created`, await dialog(page).getByText("Nothing was created.").count() > 0);
       if (project("app")) await call("follow.set-dispatch-settings", { bases: { [project("app").id]: null } });
     });
     await shoot(name("fail-agent"), vp, theme, async page => {
       await startWords(page, vp, `Tidy the audit log filters (${++n}).`);
-      await primary(page, /^More/).click(); await dialog(page).getByRole("button", { name: "Try elsewhere" }).click();
-      await dialog(page).getByText(/didn't start$/).waitFor({ timeout: DISPATCH_WAIT });
+      await primary(page, /^More/).click();
+      await realSpeed(async () => { await dialog(page).getByRole("button", { name: "Try elsewhere" }).click(); await dialog(page).getByText(/didn't start$/).waitFor({ timeout: DISPATCH_WAIT }); });
       check(`${device} ${theme}: an agent failure archives the workspace again`, await dialog(page).getByText(/archived again/).count() > 0);
     });
     // Home's row for the dispatches just made: Undo inside the window.

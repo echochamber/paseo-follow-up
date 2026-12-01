@@ -1,8 +1,8 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { shipped } from "./shipped";
+import { rm, tempDir } from "./store-temp-dir";
 
 // A shipped agent hook with an outside run (docs/outside-runs.md): a git checkout, Progress's run file outside it and
 // scopes.json naming it. Used by tests/outside-run-hook.test.ts and tests/tool-budget.test.ts. Fictional data only.
@@ -10,7 +10,7 @@ export const WS = "wks_aaaaaaaaaaaaaaaa";
 export const line = (type: string, fields: Record<string, unknown> = {}) => JSON.stringify({ v: 1, ts: new Date().toISOString(), by: "a1", type, ...fields }) + "\n";
 
 export async function fixture(t: { after(fn: () => unknown): void }, provider = "claude", extraEnv: Record<string, string> = {}) {
-  const root = await mkdtemp(join(tmpdir(), "outside-hook-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "outside-hook-");
   const directory = join(root, "plugin-data/follow-up"); await mkdir(join(directory, "hook-state"), { recursive: true });
   await writeFile(join(directory, "agent-hook.mjs"), shipped("agent-hook.mjs"));
   await writeFile(join(directory, "hooks-enabled.json"), JSON.stringify({ expiresAt: Date.now() + 600_000, clientEntry: "/fixture/client.js" }));
