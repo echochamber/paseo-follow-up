@@ -18,6 +18,12 @@ not a patch for one instance.
 - **A clean environment.** `npm test` preloads `tests/hermetic-env.mjs`, which clears the Follow-up and Paseo session
   variables (`FOLLOW_UP_*`, `PASEO_AGENT_ID`, `PASEO_HOME`…). A run from inside a live agent session then
   matches CI.
+- **Dispatches run on the real clock** (`dispatches-run-on-the-real-clock`). The harness daemon's clock crawls (1 ms a
+  real second); `screenshots.mjs --only new` runs each dispatch inside `realSpeed`, the clock at rate 1 from the click
+  until the record settles, then crawling again. Under the crawl Paseo 0.15.4 took 3-6 real minutes per worktree and the
+  agent waited for the next clock move, so every created and failure shot timed out (2026-12-01). Guarded by
+  `tests/screenshots-real-clock.test.ts` (every `DISPATCH_WAIT` wait inside `realSpeed`; no "Started" wait the list's
+  "Started from here" header satisfies).
 - **A test file exits when its tests end** (`a-test-file-exits-when-its-tests-end`). Every test builds its
   QueryClient with `testQueryClient()` (`tests/support/query-client.ts`), which forces `gcTime: Infinity` on every
   query and mutation, over a call's own option. A plain client's gc timer (`useWorkspace` sets 30 minutes) held a
