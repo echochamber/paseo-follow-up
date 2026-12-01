@@ -557,8 +557,8 @@ both), parsed by `followChatItem` (`shared/moments.ts`) and drawn by `client/mom
 | Moment | Card says | Tap opens |
 | --- | --- | --- |
 | `show_card`, the first show of each card | the card's live title; "Agent card · in Follow-up", or removed | the card (`goToCard`: scrolled to beside the chat, else its own screen) |
-| `ask_question` | Q-id and title; "Waiting for you", then "Answered" with the choice and words, or Withdrawn | Home with the question open to answer, while it is open |
-| `note_question` | the developer's question; "Asking", then "Answered" with the kept answer's first line | the workspace's Follow-up view (Your questions) |
+| `ask_question` | Q-id and title; "Waiting for you", then "Answered" with the choice and words, or Withdrawn | the workspace's Follow-up view (docked beside the chat unless that's off or on a phone), scrolled to it in Needs you, while it is open |
+| `note_question` | the developer's question; "Asking", then "Answered · answer kept in Your questions" (the answer itself is right below in the chat) | the workspace's Follow-up view (Your questions) |
 
 - **Live, no request:** a card reads the live store (`shownCards`, `questions`) and Your questions' store
   (`useContextStore`), both kept current by the feeds.

@@ -2464,8 +2464,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`ask_question`) and a question the developer asked in chat (`note_question`). One pure parser decides
    (`followChatItem`, `shared/moments.ts`), and a card reads its state live from the stores the client already keeps
    (the live list's `shownCards` and `questions`, Your questions' requests), so it makes no request of its own: Waiting
-   for you, then Answered with the choice or Withdrawn; Asking, then the kept answer's first line. A tap opens the thing
-   in Follow-up (the card, the question ready to answer, Your questions); a removed card, a settled question or one
+   for you, then Answered with the choice or Withdrawn; Asking, then Answered and kept (never the answer again: it is right
+   below in the chat). A tap opens the thing
+   in the workspace's Follow-up view (the card; the question in Needs you, docked beside the chat as Show Follow-up beside
+   the chat says; Your questions); a removed card, a settled question or one
    not read yet is words only. Never noisy: each card, question or request draws once, at its first call (re-shows,
    repeats, removes, failed and running calls stay in Paseo's group), and routine tools stay routine. The off switches
    (invariant 193) hold at both ends: Agent cards off draws no card item and Questions you ask in chat off no question

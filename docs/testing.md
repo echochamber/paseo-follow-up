@@ -127,6 +127,9 @@ they need a running `npm run preview` and read `.preview-isolated.json`. Some dr
   `scripts/browser-control-preload.cjs`: merge-when-ready through the extension.
 - `scripts/check-compact-panel.mjs`: the panel at phone width.
 - `scripts/check-chat-grouping.mjs`: a synthetic mixed turn for chat-grouping screenshots (starts its own isolated daemon).
+- `scripts/check-moment-cards.mjs`: the moment cards (invariant 195) on real Follow-up state (enroll, cards shown and
+  removed, questions asked and answered, chat questions asking and answered), replayed as a chat turn; 1440 and 390,
+  light and dark, no overflow, each card once, and a tap on the waiting question opens it. Through `harness-slot`.
 - `scripts/check-sender-steps.mjs`: Home's Chat section with one message from every sender kind; fails on a raw `<paseo-system` envelope or overflow (starts its own isolated daemon).
 - `scripts/check-optional-recovery.mjs`: recovery only on request.
 - `scripts/check-recovery-background.mjs`: the recovery agent on Paseo 0.16 (`HARNESS_PASEO=0.16`) and 0.15: background

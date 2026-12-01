@@ -94,11 +94,11 @@ test("a question asked in chat: asking, then its kept answer; opens Your questio
   const asking = momentView(card, r({}));
   assert.equal(asking.title, "Why do we cap retries at all?"); assert.equal(asking.word, "Asking"); assert.equal(asking.opens, "questions");
   const answered = momentView(card, r({ state: "chat", answer: "Unbounded retries amplify an outage.\nSecond line." }));
-  assert.equal(answered.word, "Answered"); assert.equal(answered.answer, "Unbounded retries amplify an outage."); assert.equal(answered.opens, "questions");
+  assert.equal(answered.word, "Answered"); assert.equal(answered.answer, null, "the answer is right below in the chat: never repeated"); assert.equal(answered.opens, "questions");
   assert.match(momentView(card, r({ state: "chat", answer: null })).meta, /answered in this chat/);
   assert.equal(momentView(card, r({ state: "withdrawn" })).opens, null);
   assert.equal(momentView(card, {}).opens, null);
-  assert.equal(momentLabel(answered), "Why do we cap retries at all?. Answered. Your question · answer kept in Your questions. Unbounded retries amplify an outage.");
+  assert.equal(momentLabel(answered), "Why do we cap retries at all?. Answered. Your question · answer kept in Your questions");
 });
 
 test("the client wires it: one transform, the live stores, the off switches at render, no RPC of its own", async () => {

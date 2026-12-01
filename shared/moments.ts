@@ -125,7 +125,8 @@ export function momentView(card: MomentCard, live: MomentLive): MomentView {
   if (r.state === "asking") return { title, meta: "Your question · its answer will be kept in Your questions", word: "Asking", tone: "muted", opens, answer: null };
   if (r.state === "withdrawn") return { title, meta: "Your question · removed from Your questions", word: "", tone: "muted", opens: null, answer: null };
   if (r.state === "failed") return { title, meta: "Your question · couldn't be kept", word: "", tone: "muted", opens, answer: null };
-  return { title, meta: r.answer ? "Your question · answer kept in Your questions" : "Your question · answered in this chat", word: "Answered", tone: "success", opens, answer: firstLine(r.answer) || null };
+  // The answer itself is right below in this chat: the card only says it was kept, never repeats it.
+  return { title, meta: r.answer ? "Your question · answer kept in Your questions" : "Your question · answered in this chat", word: "Answered", tone: "success", opens, answer: null };
 }
 
 /** The card's accessibility label: everything it says, in reading order. */

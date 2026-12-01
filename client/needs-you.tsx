@@ -16,6 +16,7 @@ import type { ListWorkspace as Workspace } from "../shared/list";
 import { Button, Card, CardRow, Chip, PrLinkButton, errorText, text, type Theme } from "./kit";
 import type { Colors } from "./theme";
 import { QuestionBody, QuestionDismissX, meanwhile } from "./questions";
+import { useQuestionTarget } from "./card-data";
 import { needsYouBlock } from "../shared/needs-block";
 import { age } from "../shared/inbox";
 import { isDoneOnly, questionState } from "../shared/questions";
@@ -309,6 +310,8 @@ function QuestionAsk({ workspace: w, questionId, context, theme, compact, now, o
   const pending = usePendingAnswer(w.id, questionId);
   const dismiss = useDismiss();
   const [width, setWidth] = useState(0);
+  // A chat's question card scrolls here (client/moments.tsx, invariant 195).
+  const target = useQuestionTarget(w.id, questionId);
   const q = allQuestions(w).find(x => x.id === questionId);
   if (!q) return null;
   // The open card's body says a failed send itself (Not sent · Retry, by the answer): the line above it stays on what
@@ -319,7 +322,7 @@ function QuestionAsk({ workspace: w, questionId, context, theme, compact, now, o
   // width instead of squeezing to 2-3 lines beside chip, age, chevron and x (2026-11-29 polish audit P2-5).
   const narrow = compact || (width > 0 && width < NARROW_ASK_PX);
   const ageText = age(q.askedAt, now);
-  const header = <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+  const header = <View ref={target} onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
     <View style={{ paddingTop: 2 }}><Icon name={questionState(q) === "stopped" ? "CirclePause" : q.need === "action" ? "Hand" : "MessageCircleQuestion"} size={compact ? 16 : 14} color={c.statusWarning} /></View>
     {/* An action card carries no Q chip (one-done-button): there is nothing to cite, only something to do. */}
     {!isDoneOnly(q) && <View style={{ paddingTop: 1 }}><Chip theme={theme} label={q.id} color={c.foregroundMuted} /></View>}
