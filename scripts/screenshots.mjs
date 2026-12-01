@@ -50,7 +50,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["closed-settled", "cards", "badges", "enter-send", "chat-section", "own-sort", "sidebar-search", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list"];
+const REVIEW_SHOTS = ["closed-settled", "cards", "badges", "enter-send", "chat-section", "own-sort", "sidebar-search", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "daily-brief"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -2976,6 +2976,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("split")) await splitShots({ shoot, seeded, call, out });
   if (only.includes("settings-tabs")) await settingsTabsShots({ shoot, out });
   if (only.includes("morning-brief")) await morningBriefShots({ shoot, call, home });
+  if (only.includes("daily-brief")) await dailyBriefShots({ shoot, home });
   if (only.includes("compass")) await compassShots({ shoot, call, home, seeded });
   if (only.includes("compass-suggest")) await compassSuggestShots({ shoot, call, home, seeded });
   if (only.includes("compass-readers")) await compassReadersShots({ shoot, call, home });
@@ -7316,6 +7317,43 @@ async function briefSinceShots({ shoot, call, home }) {
     await row.waitFor({ timeout: 20_000 });
     if (!phone) await row.hover();
   });
+}
+
+/**
+ * The daily brief (docs/morning-brief.md#the-daily-brief, invariant 197): Home's brief pane with today's meetings,
+ * the day line and Needs you today, desktop and phone, light and dark. The meetings are seeded as ranker.json's
+ * `calendar` (what the morning read keeps; the brief reads no calendar of its own) on the view's own day, and the queue
+ * as linear-queue.json, so a raised issue nobody's on heads the list. Fictional titles only.
+ */
+async function dailyBriefShots({ shoot, home }) {
+  const dir = join(home, "plugin-data", "follow-up");
+  const now = BASE + VIEW;
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  // Meetings as offsets from the view's start of day in the host's zone (the clock the worker reads).
+  const midnight = now - (now - new Date(`${day}T00:00:00`).getTime());
+  const at = (h, m = 0) => new Date(midnight + (h * 60 + m) * 60_000).toISOString();
+  const events = [
+    { title: "Standup", start: at(9, 30), end: at(9, 45), url: "https://calendar.example.com/e/standup" },
+    { title: "Pricing review", start: at(11), end: at(12), url: "https://calendar.example.com/e/pricing" },
+    { title: "Platform sync", start: at(16, 30), end: at(17), url: null },
+  ];
+  const seed = async () => {
+    let state = {}; try { state = JSON.parse(await fs.readFile(join(dir, "ranker.json"), "utf8")); } catch { /* fresh */ }
+    await fs.writeFile(join(dir, "ranker.json"), JSON.stringify({ version: 1, lastHash: null, lastRunAt: null, lastModelAt: null, day: null, runsToday: 0, health: {}, notStarted: [], last: null, slackSince: null, errors: {}, planning: null, prev: {}, model: null,
+      ...state, calendar: { day, at: new Date(now - 3 * 3600_000).toISOString(), events } }));
+    await fs.writeFile(join(dir, "linear-queue.json"), JSON.stringify(briefSinceQueue()));
+  };
+  for (const theme of ["light", "dark"]) for (const [device, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+    await seed();
+    await shoot(`daily-brief-${device}-${theme}`, viewport, theme, async page => {
+      await page.setViewportSize(viewport);
+      await openHome(page);
+      if (viewport.width < 768) await page.getByText("Morning brief", { exact: true }).filter({ visible: true }).first().click();
+      await page.getByText(/^Needs you today · \d+$/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
+      await page.getByLabel(/^Today's meetings:/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
+      await page.waitForTimeout(400);
+    });
+  }
 }
 
 async function settingsTabsShots({ shoot, out }) {

@@ -36,6 +36,8 @@ export type TodayItem = {
   open: BriefOpen;
   /** The agent tool that does what this line's click leads to (agent parity). */
   tool: string;
+  /** The workspace view's section the line is about, for the view to open at (null: Dispatch, no workspace yet). */
+  section: "needs-you" | "pull-requests" | null;
 };
 export type DailyBrief = {
   headline: string;
@@ -44,7 +46,8 @@ export type DailyBrief = {
   today: TodayItem[];
   /** Lines past the cap: "+N more in Needs you". */
   more: number;
-  sorted: { cleared: string | null; away: number };
+  /** Already sorted: what cleared since the last workday ended, what Follow-up did on its own, what waits on others. */
+  sorted: { cleared: string | null; away: number; waiting: string | null };
 };
 
 /** The list shows at most this many lines; the rest are Home's Needs you. */
@@ -133,19 +136,20 @@ const TOOL: Partial<Record<HeadlineKey, string>> = {
 function needsItem(w: Workstream): TodayItem {
   const key = keyOf(w.word);
   const why = [w.word, w.line].filter(Boolean).join(" · ");
-  return { id: w.key, kind: "needs", title: w.title, why, where: w.pr?.label ?? w.project ?? "Open", open: { kind: "row", key: w.key }, tool: (key && TOOL[key]) ?? "inbox_act" };
+  return { id: w.key, kind: "needs", title: w.title, why, where: w.pr?.label ?? w.project ?? "Open", open: { kind: "row", key: w.key }, tool: (key && TOOL[key]) ?? "inbox_act",
+    section: key === "merge" || key === "reviewers" || key === "review" ? "pull-requests" : "needs-you" };
 }
 
 function nobodyItem(n: NobodyNeed, now: number, timeZone: string): TodayItem {
   const row = nobodyRow(n, now, timeZone);
-  return { id: `issue:${n.key}`, kind: "nobody", title: `${n.key}: ${n.title}`, why: `${row.word} · ${row.reason}`, where: "Start…", open: { kind: "issue", key: n.key, url: n.url }, tool: "dispatch" };
+  return { id: `issue:${n.key}`, kind: "nobody", title: `${n.key}: ${n.title}`, why: `${row.word} · ${row.reason}`, where: "Start…", open: { kind: "issue", key: n.key, url: n.url }, tool: "dispatch", section: null };
 }
 
 /**
  * The brief: the day's headline and line, then one list of what needs the developer today in Home's order (issues
  * nobody's on head it, as they head Needs you), capped at TODAY_MAX, then what's already sorted.
  */
-export function dailyBrief(input: { model: HomeModel; pane: Pick<BriefPaneModel, "headline" | "cleared" | "away">; nobody: readonly NobodyNeed[];
+export function dailyBrief(input: { model: HomeModel; pane: Pick<BriefPaneModel, "headline" | "cleared" | "away" | "waiting">; nobody: readonly NobodyNeed[];
   meetings: readonly BriefMeetingInput[] | null; now: number; timeZone: string }): DailyBrief {
   const { model, pane, nobody, meetings, now, timeZone } = input;
   const day = meetings ? dayLine(meetings, now, timeZone) : null;
@@ -156,6 +160,6 @@ export function dailyBrief(input: { model: HomeModel; pane: Pick<BriefPaneModel,
     day,
     today: all.slice(0, TODAY_MAX),
     more: Math.max(0, all.length - TODAY_MAX),
-    sorted: { cleared: pane.cleared, away: pane.away.count },
+    sorted: { cleared: pane.cleared, away: pane.away.count, waiting: pane.waiting },
   };
 }

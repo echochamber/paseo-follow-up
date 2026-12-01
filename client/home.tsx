@@ -977,40 +977,35 @@ function BriefPane({ theme, compact, pane, brief, onSelect, openLog, sources, ca
     {compact && <Text style={t.meta}>Daily brief · {date} · {time}</Text>}
     {/* The day line: today's meetings from the morning read (shared/daily-brief.ts); none read today, none drawn. */}
     {brief.day && <DayLineView day={brief.day} theme={theme} compact={compact} />}
-    {catchUp && deckSize > 0 ? <CatchUpButton theme={theme} compact={compact} count={deckSize} onPress={catchUp} /> : pane.first && <Button theme={theme} compact={compact} grow={compact} kind="primary" icon="ArrowRight" title={`Open ${pane.first.title.length > 40 ? `${pane.first.title.slice(0, 40)}…` : pane.first.title}`} onPress={() => onSelect(pane.first!.key)} />}
+    {catchUp && deckSize > 0 ? <CatchUpButton theme={theme} compact={compact} count={deckSize} onPress={catchUp} /> : null}
     {/* Needs you today: one list, each line opens its own thing (a row here, Start… for an issue nobody's on). */}
     <TodayList brief={brief} theme={theme} compact={compact} onSelect={onSelect} />
     {/* The Morning brief's Linear queue: what moved since the developer last read it (client/brief-since.tsx). */}
     {queue}
-    {!!pane.waiting && <Text style={t.body}><Text style={{ color: c.foregroundMuted }}>Waiting on others: </Text>{pane.waiting}</Text>}
-    <Text style={t.body}><Text style={{ color: c.foregroundMuted }}>Cleared since {sinceLabel(now)}: </Text>{pane.cleared ?? "nothing yet"}.</Text>
-
-    {/* Phones: the section head is itself a 44 row into the log ("· N · View log ›"), not a tiny "0 · log" link. With
-        nothing done, one muted line says so instead of a header, an empty log and the same "since" twice. */}
-    {compact && !pane.away.count
-      ? <Text style={[t.meta, { marginTop: 6 }]}>Nothing done on its own since {sinceLabel(now)} · no merges, no messages to people.</Text>
-      : compact
-      ? <Pressable accessibilityRole="link" accessibilityLabel={`Done while you were away: ${pane.away.count}. View log`} onPress={openLog}
-        style={state => ({ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, marginTop: 6, marginHorizontal: -8, paddingHorizontal: 8, borderRadius: 8, backgroundColor: state.pressed ? c.surface2 : "transparent" })}>
-        <Text accessibilityRole="header" numberOfLines={1} style={[t.section, { flexShrink: 1 }]}>Done while you were away · {pane.away.count}</Text>
-        <View style={{ flex: 1 }} />
-        <Text style={[t.meta, { color: c.foreground }]}>View log</Text>
-        <Icon name="ChevronRight" size={14} color={c.foregroundMuted} />
-      </Pressable>
-      : section("Done while you were away", <Pressable accessibilityRole="link" onPress={openLog} hitSlop={8}><Text style={[t.small, { color: c.foreground }]}>{pane.away.count} · log</Text></Pressable>)}
-    {!(compact && !pane.away.count) && <>
-      {pane.away.top.length ? pane.away.top.map(l => <LogRow key={l.key} l={l} c={c} />) : <Text style={t.meta}>Follow-up didn't act on its own since {sinceLabel(now)}.</Text>}
-      <Text style={t.meta}>No merges, no messages to people. Those stay yours.</Text>
-    </>}
-
-    {section("Sources")}
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
+    {/* Already sorted: what cleared, what Follow-up did on its own (Done while away, one line into the log) and what
+        waits on others, in one block instead of three (docs/morning-brief.md#the-daily-brief). */}
+    {section("Already sorted", <Pressable accessibilityRole="link" accessibilityLabel={`View log: ${pane.away.count} things Follow-up did on its own`} onPress={openLog} hitSlop={8}
+      style={compact ? { minHeight: 44, justifyContent: "center", flexDirection: "row", alignItems: "center", gap: 4 } : { flexDirection: "row", alignItems: "center", gap: 4 }}>
+      <Text style={[t.small, { color: c.foreground }]}>View log</Text><Icon name="ChevronRight" size={12} color={c.foregroundMuted} /></Pressable>)}
+    <View style={{ gap: 4 }}>
+      {brief.sorted.cleared && <SortedLine c={c} t={t} icon="Check" text={`${brief.sorted.cleared} since ${sinceLabel(now)}`} />}
+      <SortedLine c={c} t={t} icon="Send" text={brief.sorted.away ? `Follow-up acted on its own ${brief.sorted.away === 1 ? "once" : `${brief.sorted.away} times`}; no merges, no messages to people` : `Follow-up didn't act on its own since ${sinceLabel(now)}`} />
+      {brief.sorted.waiting && <SortedLine c={c} t={t} icon="Hourglass" text={`Waiting on others: ${brief.sorted.waiting}`} />}
+    </View>
+    <View accessibilityLabel="Sources" style={{ flexDirection: "row", flexWrap: "wrap", gap: 14, marginTop: 6 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>{dot(offline === null)}<Text style={t.meta}>Paseo {offline === null ? "live" : `offline ${age(new Date(offline).toISOString(), now)}`}</Text></View>
       {githubOff
         ? <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.foregroundMuted }} /><Text style={t.meta}>{githubOff === "missing" ? "GitHub not connected" : "GitHub signed out"}</Text></View>
         : <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>{dot(!!observed && now - Date.parse(observed) < 15 * 60_000)}<Text style={t.meta}>GitHub {observed ? age(observed, now) : "no PRs yet"}</Text></View>}
     </View>
   </ScrollView>;
+}
+
+function SortedLine({ c, t, icon, text: words }: { c: Colors; t: ReturnType<typeof text>; icon: string; text: string }) {
+  return <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+    <View style={{ paddingTop: 2 }}><Icon name={icon} size={13} color={c.foregroundMuted} /></View>
+    <Text style={[t.body, { flex: 1, minWidth: 0 }]}>{words}</Text>
+  </View>;
 }
 
 function LogRow({ l, c, onOpen }: { l: LogLine; c: Colors; onOpen?: () => void }) {
