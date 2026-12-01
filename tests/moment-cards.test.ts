@@ -107,7 +107,8 @@ test("the client wires it: one transform, the live stores, the off switches at r
   const view = await readFile(new URL("../client/moments.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(view, /useRpc|client\.rpc|useQuery/, "live facts come from the stores the client keeps");
   assert.match(view, /useCardsOn\(\)/); assert.match(view, /enable_chat_questions/);
-  assert.match(view, /goToCard\(/); assert.match(view, /openQuestion\(/); assert.match(view, /openQuestions\(/);
+  assert.match(view, /goToCard\(/); assert.match(view, /openSection\(workspaceId, "needs"/); assert.match(view, /openSection\(workspaceId, "questions"/);
+  assert.equal((view.match(/deps\.openSection\(/g) ?? []).length, 2, "Follow-up opens through one target, by section role");
   const created = await readFile(new URL("../client/created.tsx", import.meta.url), "utf8");
   assert.match(created, /TimelineCard/, "the created card and the moment cards share one frame");
 });

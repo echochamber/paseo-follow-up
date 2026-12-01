@@ -4,25 +4,33 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { RichText } from "./rich-text";
 import { withAlpha } from "./theme";
 import { TimelineCard } from "./timeline-card";
-import { goToCard, revealQuestion } from "./card-data";
+import { goToCard } from "./card-data";
 import { useCardsOn, subscribeDisplay, displayValues } from "./display";
 import { useContextStore } from "./more-context";
 import { useLive, type LiveStore } from "./live";
 import { timelineSupported } from "./created";
 import { MOMENT_KIND, MOMENT_VERSION, momentCardSchema, momentLabel, momentView, type MomentCard, type MomentLive } from "../shared/moments";
 
+/** A section of the workspace's Follow-up view, by its role (the redesign's CardKey: Needs you, Your questions). */
+export type ViewSection = "needs" | "questions";
+
 export type MomentDeps = {
   store: LiveStore;
-  /** The workspace's Follow-up view with the question in Needs you: docked beside the chat, or its tab (`openQuestionInView`). */
-  openView(workspaceId: string, compact: boolean): void;
-  /** The workspace's Follow-up view, where Your questions lives. */
-  openQuestions(workspaceId: string): void;
+  /**
+   * The one way a moment card opens Follow-up: the workspace's view at a section, docked beside the chat or its tab
+   * (index.client.tsx). `focus`: a question id to scroll to in that section.
+   */
+  openSection(workspaceId: string, section: ViewSection, compact: boolean, focus?: string): void;
 };
 
-/** A question card's tap: the workspace's Follow-up view, scrolled to the question in Needs you. */
+/** A question card's tap: the workspace's view at Needs you, scrolled to the question. */
 function openQuestion(deps: MomentDeps, workspaceId: string, questionId: string, compact: boolean) {
-  deps.openView(workspaceId, compact);
-  revealQuestion(workspaceId, questionId);
+  deps.openSection(workspaceId, "needs", compact, questionId);
+}
+
+/** A chat question's tap: the workspace's view at Your questions. */
+function openQuestions(deps: MomentDeps, workspaceId: string, compact: boolean) {
+  deps.openSection(workspaceId, "questions", compact);
 }
 
 /** Questions you ask in chat, live: off only once a Display read said so (unknown is on, invariant 7). */
@@ -51,7 +59,7 @@ function MomentCardView({ item, theme, layout, deps }: PluginTimelineItemProps<M
   const tone = view.tone === "warning" ? c.statusWarning : view.tone === "success" ? c.statusSuccess : c.foregroundMuted;
   const open = view.opens === "card" && card.kind === "card" && card.workspaceId ? () => goToCard(card.workspaceId!, card.id, layout.compact)
     : view.opens === "question" && card.kind === "question" && card.workspaceId ? () => openQuestion(deps, card.workspaceId!, card.id, layout.compact)
-    : view.opens === "questions" && request?.workspaceId ? () => deps.openQuestions(request.workspaceId!)
+    : view.opens === "questions" && request?.workspaceId ? () => openQuestions(deps, request.workspaceId!, layout.compact)
     : null;
   return <TimelineCard theme={theme} compact={layout.compact} glyph={<Icon name={GLYPH[card.kind]} size={15} color={view.tone === "warning" ? c.statusWarning : c.foregroundMuted} />}
     title={view.title} titleRich strong={!!open} edge={view.tone === "warning" ? withAlpha(c.statusWarning, 0.55) : null} word={view.word} wordColor={tone} meta={view.meta} onPress={open} label={momentLabel(view)} hint={view.opens ? HINT[view.opens] : undefined}>

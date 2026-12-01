@@ -45,7 +45,7 @@ import { runAction } from "./client/toast-store";
 import { KeyboardRoom } from "./client/keyboard";
 import { ToastHost } from "./client/toasts";
 import { CardScreen } from "./client/shown-cards";
-import { bindOpenLarge } from "./client/card-data";
+import { bindOpenLarge, revealQuestion } from "./client/card-data";
 
 /** Home. The same screen id the Overview had, so the sidebar row, ⌘K and saved links land on Home. */
 const OVERVIEW = HOME_SCREEN;
@@ -192,9 +192,12 @@ export default function contribute(host: PluginClientContext) {
     // Agents and workspaces an agent creates: a card that opens them, relayed through Home (timeline items get no navigation).
     contributeCreated(client, { watchAgent: hasFeeds(client) ? extras.watchAgent : null, openAgent: briefDeps.openAgent, openWorkspace: workspaceId => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), openWorkspace: workspaceId } }) }),
     // A card shown, a question asked, a question asked in chat: a card that opens it (client/moments.tsx).
-    contributeMoments(client, { store, openQuestions: openPanel,
-      // Docked beside the chat unless Display enable_dock_beside_chat is off or it's a phone (no side panel): the tab.
-      openView: (workspaceId, compact) => { if (!compact && dockBesideChat() !== false) dockSide(workspaceId); else openPanel(workspaceId); } }),
+    // Its one target: the workspace's Follow-up view at a section (needs, questions), docked beside the chat unless Display
+    // enable_dock_beside_chat is off or it's a phone (no side panel), else the tab. Today both sections share one view.
+    contributeMoments(client, { store, openSection: (workspaceId, _section, compact, focus) => {
+      if (!compact && dockBesideChat() !== false) dockSide(workspaceId); else openPanel(workspaceId);
+      if (focus) revealQuestion(workspaceId, focus);
+    } }),
     contributeFollowUpPill(client, { inbox, live: store, openPanel, openNext }),
     // Paseo 0.17.1+: Done on sidebar workspace rows, in place of the worker's Done label (client/row-badges.tsx).
     contributeRowBadges(host, store),
