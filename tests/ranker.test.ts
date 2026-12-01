@@ -10,6 +10,7 @@ import { PriorityStore } from "../server/priorities";
 import { parseIssuePage, salvageArray } from "../shared/linear-issues";
 import { clockFor, defaultWorkdays } from "../shared/linear-queue";
 import type { WorkstreamRow } from "../shared/overseer";
+import { until } from "./support/until";
 
 const NOW = Date.parse("2026-11-10T07:30:00.000Z"); // Tuesday 09:30 in Jerusalem
 const ws = (id: string, patch: Partial<WorkstreamRow> = {}): WorkstreamRow => ({
@@ -311,7 +312,7 @@ test("codex fix 3: rank-now starts the run and returns at once; status shows it 
   assert.deepEqual(f.ranker.start({ trigger: "manual" }), { started: false }, "joins, never doubles");
   assert.equal((await f.ranker.status()).running, true);
   release();
-  for (let i = 0; i < 50 && (await f.ranker.status()).running; i++) await new Promise(r => setTimeout(r, 10));
+  await until(async () => !((await f.ranker.status()).running));
   const st = await f.ranker.status();
   assert.equal(st.running, false); assert.equal(st.last?.ok, true); assert.equal(st.last?.top, "Vendor risk CSV export", "the new top row, for the toast");
   assert.equal(st.last?.provider, "claude");

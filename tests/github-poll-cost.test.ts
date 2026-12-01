@@ -6,6 +6,7 @@ import { accountFor, ghTokens, httpApi, DEAD_BUS, type GithubApi } from "../serv
 import { Deployments } from "../server/deployments";
 import { POLL_IDLE_MS, TICK_MS, RECENT_CHANGE_MS, movingReason } from "../shared/poll";
 import { acmeDeploy, clock, pr } from "./fixtures";
+import { until } from "./support/until";
 
 // 2026-11-11 cpu-load REPORT.md §5: the live worker made ~40 gh calls/min (+6 gcloud) for ~30 PRs. Root causes:
 // ruleset checks were one REST call per base branch per minute (every stacked PR's base is a different branch), every
@@ -215,7 +216,7 @@ test("the engine's timer tick may back off; a refresh during it still gets a fre
   const engine = new Engine(store, github as any, { observe: async () => ({ busy: false, reason: null, archived: false }), send: async () => {}, prepareRecovery: async () => ({ agentId: "r", contextPath: "c" }), label: async () => {} } as any, () => clock);
   gate = new Promise(r => { release = r; });
   const background = engine.tick({ background: true });
-  await new Promise(r => setTimeout(r, 20));
+  await until(() => seen.length === 1, "the background tick to reach GitHub");
   const refresh = engine.tick({ workspaceId: "workspace" });
   gate = null; release(); await background; await refresh;
   assert.equal(seen.length, 2, "the refresh ran its own read after the background tick");

@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { once } from "node:events";
 import { OWNER_START_SLACK_MS, RECOVERY_STALE_MS, Store, workerOwner } from "../server/store";
 import { fakeServer, hangingHost } from "./support/hanging-host";
+import { until } from "./support/until";
 
 /**
  * a-new-worker-starts-once-the-old-one-exits. 2026-11-16: Paseo updated itself and restarted its daemon worker, which
@@ -145,7 +146,7 @@ test("a-new-worker-starts-once-the-old-one-exits: the worker answers that it is 
   assert.equal(during!.full, false, "and keeps the client's last list");
   await once(old, "exit");
   let after = await list();
-  for (let i = 0; i < 100 && after.error && /Waiting/.test(after.error); i++) { await new Promise(r => setTimeout(r, 200)); after = await list(); }
+  await until(async () => { if (!after.error || !/Waiting/.test(after.error)) return true; after = await list(); return false; }, "the new worker to start", 20_000);
   assert.doesNotMatch(after.error ?? "", /could not start|Waiting/, "it started once the previous worker exited");
   assert.match(await readFile(join(host.directory, "worker.lock"), "utf8"), new RegExp(`^${process.pid}:`));
 });

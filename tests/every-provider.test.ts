@@ -12,6 +12,7 @@ import { TurnEnd, turnEndCheck, TURN_END_PREFIX, STOP_REASON, type TurnEndInput 
 import { WaitJobs } from "../server/wait-jobs";
 import { INSTRUCTIONS_TOOL, withSystemPrompt } from "../server/session-prompt";
 import { messageSender } from "../shared/message-sender";
+import { until } from "./support/until";
 
 /**
  * Invariant (an-agent-on-any-provider-gets-follow-up), 2026-11-26: every Follow-up feature works on every provider
@@ -143,9 +144,8 @@ test("Wait on a provider without background Bash: the command detaches itself, a
     // What an agent's shell tool does: run it. It must return at once, before the job is done.
     const ran = spawnSync("sh", ["-c", prepared.bashCommand], { timeout: 5000 });
     assert.equal(ran.status, 0);
-    const until = Date.now() + 10_000;
     let status = await jobs.status(owner, prepared.jobId);
-    while (status.status !== "completed" && Date.now() < until) { await new Promise(r => setTimeout(r, 50)); status = await jobs.status(owner, prepared.jobId); }
+    await until(async () => (status = await jobs.status(owner, prepared.jobId)).status === "completed", "the job to complete");
     assert.equal(status.status, "completed"); assert.equal((status as { exitCode?: number }).exitCode, 0);
     assert.match(await readFile(prepared.outputPath, "utf8"), /hello-from-wait/);
     jobs.close();

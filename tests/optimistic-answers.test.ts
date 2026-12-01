@@ -21,6 +21,7 @@ import { listEntry, type ListWorkspace } from "../shared/list";
 import type { InboxRow } from "../shared/inbox";
 import type { Workspace } from "../shared/model";
 import { clock, workspace } from "./fixtures";
+import { until } from "./support/until";
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
 
 register("./support/native/hooks.mjs", import.meta.url);
@@ -142,7 +143,7 @@ function fakeClient(list: ListWorkspace[]) {
 test("the shared live store hides the question the moment the answer is kept, and settles from the server's copy", async () => {
   const store = createLiveStore(fakeClient([listEntry(ws()) as ListWorkspace]));
   try {
-    await new Promise(res => setTimeout(res, 10));
+    await until(() => store.get("w-acme") !== undefined, "the first list to land");
     assert.equal(store.get("w-acme")?.questions.filter(isOpen).length, 1);
     const v = store.version();
     pending.setPendingAnswer("w-acme", "Q5", { choice: OTHER, words: typed });

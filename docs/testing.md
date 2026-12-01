@@ -232,6 +232,17 @@ refuse to render when 600 draws no heavier than 400. `scripts/daemon-counter.mjs
 - **Live model calls** (`check-wait`) cost a few cents. Re-run single cases with
   `npm run test:wait-live -- --cases message,failure`.
 
+## Waiting in tests
+
+A test waits on an event, never on time (`a-test-waits-on-the-event`). Wait for what async work saves or does with
+`until` (`tests/support/until.ts`: polls a condition, fails with its label after a budget sized for a loaded CI runner),
+or join the work's own promise; never a fixed sleep before reading it, and never a poll that gives up after a few
+hundred milliseconds. Both pass on an idle machine and fail under load (2026-12-01: agent-commands' "a slow Paseo never
+holds the reply" waited 20 ms for a save and failed CI run 46320285886). `tests/fixed-waits.test.ts` counts every
+file's fixed waits against a list that says why time itself is the point there (mtime resolution, a window where
+nothing may happen, a fake's own duration, flushing renders inside `act`); a new one fails until it waits on the event
+or is listed with its reason.
+
 ## Screenshots
 
 `npm run shots` (`scripts/screenshots.mjs`) re-shoots every README image from the current UI. Run it through the

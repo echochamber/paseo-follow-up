@@ -12,6 +12,7 @@ import { Store } from "../server/store";
 import { tasksFor, batchPrompt } from "../server/tasks";
 import { completionBlockers, type State } from "../shared/model";
 import { clock, workspace, pr, snapshot } from "./fixtures";
+import { until } from "./support/until";
 
 test("recovers GitHub and Graphite references without treating mentions as ownership", () => {
   const history = extractHistory([
@@ -54,7 +55,7 @@ test("installation and reload are inert; activation and every send require separ
   await engine.tick(); assert.equal((await store.snapshot()).workspaces.length, 0); const first = await engine.activate("workspace");
   assert.equal(first.mainAgentId, "main-agent"); assert.equal(first.enable_tracking, true); assert.equal(first.batches.length, 0);
   now += 61_000; await engine.tick(); assert.equal(messages.length, 0); await engine.startRecovery("workspace");
-  for (let i = 0; messages.length === 0 && i < 40; i++) await new Promise(r => setTimeout(r, 10));
+  await until(() => !(messages.length === 0));
   assert.equal(messages.length, 1); assert.match(messages[0], /separate inventory agent/);
   await engine.acknowledge("recovery-agent", (await store.snapshot()).workspaces[0].batches[0].id, "completed", "Reconciled conversation, no PRs produced yet");
   const restarted = new Engine(testStore(Store, directory), github, gateway, () => now); await queueEngine(restarted, gateway, directory); await restarted.recover(); await restarted.tick();

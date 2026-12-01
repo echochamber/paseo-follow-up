@@ -9,6 +9,7 @@ import { extractHistory } from "../server/discovery";
 import { Engine, type Gateway } from "../server/engine";
 import { Store } from "../server/store";
 import { clock, workspace, pr } from "./fixtures";
+import { until } from "./support/until";
 
 // Following a workspace reads its PRs fresh and every other one with the usual backoff. Before 2026-11-19 it ran a
 // full fresh read of every tracked PR: ~100 GraphQL points per follow at 100 open PRs.
@@ -27,7 +28,7 @@ test("github-reads-scale-with-change: following a workspace doesn't re-read ever
   const engine = new Engine(store, github as never, gateway, () => clock);
   await queueEngine(engine, gateway, directory);
   await engine.activate("new");
-  for (let i = 0; !calls.length && i < 50; i++) await new Promise(r => setTimeout(r, 10));
+  await until(() => !(!calls.length));
   const read = calls.find(c => c.keys.includes("acme/app#7"));
   assert.ok(read, "the tick after following still observes the other workspace");
   assert.equal(read!.o.background, true, "with the usual backoff, not a full fresh read");

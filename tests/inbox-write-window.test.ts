@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Inbox, INBOX_WRITE_MS, InboxStore, type AgentInfo, type Directory } from "../server/inbox";
 import type { Sources } from "../server/inbox-classifier";
+import { until } from "./support/until";
 
 // Invariant the-inbox-writes-at-most-once-per-window. 2026-11-13 (run W: a copy of a live install under 20 turns a
 // minute): every inbox mutation stringified the whole inbox (133 KB) and wrote it, about twice a turn, 54 MB of
@@ -52,8 +53,7 @@ test("the-inbox-writes-at-most-once-per-window: a held change reaches the file w
   await store.mutate(s => { s.unsorted = ["agent-1"]; });
   await store.mutate(s => { s.unsorted = ["agent-1", "agent-2"]; });
   assert.equal(store.writes, 0, "held for the window");
-  const deadline = Date.now() + 2_000;
-  while (store.writes === 0 && Date.now() < deadline) await new Promise(r => setTimeout(r, 5));
+  await until(() => store.writes > 0, "the window's write");
   assert.equal(store.writes, 1, "one write for both changes");
   assert.deepEqual(JSON.parse(await readFile(join(dir, "inbox.json"), "utf8")).unsorted, ["agent-1", "agent-2"]);
 });

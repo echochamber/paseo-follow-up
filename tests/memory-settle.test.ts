@@ -6,6 +6,7 @@ import { HeapSettler, watchMemory, writeHeartbeat, type MemoryBeat } from "../se
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { until } from "./support/until";
 
 // Invariant memory-returns-after-a-burst (AGENTS.md): what a burst of work grows comes back once it ends. V8 grows its
 // young generation to its cap under a burst and keeps it (or its pages, pooled) while anything allocates; only a
@@ -73,7 +74,7 @@ test("heartbeat.json gets the worker's memory and keeps what the installer reads
   const watch = watchMemory({ heartbeatFile: file, sampleMs: 20, beatMs: 30 });
   try {
     let beat: { version?: string; at?: number; memory?: MemoryBeat } = {};
-    for (let i = 0; i < 100 && !beat.memory; i++) { await new Promise(r => setTimeout(r, 20)); beat = JSON.parse(await readFile(file, "utf8")); }
+    await until(async () => { beat = JSON.parse(await readFile(file, "utf8")); return !!beat.memory; }, "a heartbeat with memory");
     assert.equal(beat.version, "9.9.9"); assert.equal(beat.at, 1);
     const m = beat.memory!;
     assert.ok(m.rssMb > 0 && m.heapUsedMb > 0 && m.heapTotalMb >= m.heapUsedMb && m.externalMb >= 0 && m.arrayBuffersMb >= 0, JSON.stringify(m));
