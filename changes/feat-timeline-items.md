@@ -1,1 +1,2 @@
 - A card an agent shows, a question it asks you, and a question you ask in chat now appear in the chat as a compact card that stays up to date and opens it in Follow-up.
+- Follow-up's follow-on calls fold into their card: re-showing or removing a card, recording or withdrawing an answer, and the reply to your chat question no longer add a bare tool row beside it.

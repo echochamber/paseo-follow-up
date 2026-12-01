@@ -111,3 +111,35 @@ test("the client wires it: one transform, the live stores, the off switches at r
   const created = await readFile(new URL("../client/created.tsx", import.meta.url), "utf8");
   assert.match(created, /TimelineCard/, "the created card and the moment cards share one frame");
 });
+
+test("one item per moment: a drawn card's follow-on calls fold into it, so no bare row repeats what the card says", () => {
+  const ledger = createMomentLedger();
+  const folds = (c: TimelineToolCall) => followChatItem(c, ledger)?.kind === "fold";
+  assert.equal(followChatItem(shown("retry-plot", {}, { callId: "s1" }), ledger)?.kind, "moment");
+  assert.ok(folds(shown("retry-plot", { title: "Retry latency, day 2" }, { callId: "s2" })), "a re-show: the card's live title says it");
+  assert.ok(folds(call("show_card", { id: "retry-plot", remove: true }, { workspaceId: "wks_acme", id: "retry-plot", shown: false, removed: true }, { callId: "s3" })), "a remove: the card says removed");
+  assert.equal(followChatItem(call("show_card", { id: "never-drawn", remove: true }, { workspaceId: "wks_acme", id: "never-drawn", shown: false, removed: true }), ledger), undefined, "removing a card this chat never drew stays Paseo's grouped call");
+  assert.equal(followChatItem(shown("retry-plot", {}, { callId: "s4", status: "failed" } as never), ledger), undefined, "a failed follow-on stays visible");
+
+  assert.equal(followChatItem(noted("ctx-9", { callId: "n1" }), ledger)?.kind, "moment");
+  assert.ok(folds(noted("ctx-9", { callId: "n2" })), "a second note sharpens the same question");
+  assert.ok(folds(call("context_reply", { requestId: "ctx-9", text: "Because…" }, { ok: true })), "the reply: the note card says Answered");
+  assert.equal(followChatItem(call("context_reply", { requestId: "ctx-other", text: "…" }, { ok: true }), ledger), undefined, "a reply to a question asked elsewhere stays grouped");
+  assert.equal(followChatItem(call("context_reply", { requestId: "ctx-9", text: "…" }, { ok: false }), ledger), undefined, "a refused reply stays visible");
+
+  assert.equal(followChatItem(asked("Q4", { callId: "a1" }), ledger)?.kind, "moment");
+  assert.ok(folds(asked("Q4", { callId: "a2" })), "asking again returns the same question");
+  const settle = (tool: string, input: Record<string, unknown>, ws = "wks_acme") => call(tool, input, { workspaceId: ws, question: { id: "Q4", title: "Retry ceiling" } });
+  assert.ok(folds(settle("record_answer", { id: "Q4", choice: "B" })), "an answer recorded from chat: the card says Answered");
+  assert.ok(folds(settle("withdraw_question", { id: "Q4", reason: "Moot" })), "a withdrawal: the card says Withdrawn");
+  assert.equal(followChatItem(settle("withdraw_question", { id: "Q4", reason: "Moot" }, "wks_other"), ledger), undefined, "another workspace's Q4 is another question");
+
+  const off = createMomentLedger();
+  followChatItem(shown("retry-plot", {}, { callId: "o1" }), off, { enable_cards: false });
+  assert.equal(followChatItem(shown("retry-plot", {}, { callId: "o2" }), off, { enable_cards: false }), undefined, "cards off: no card drawn, so nothing folds");
+});
+
+test("the transform drops a folded call: an empty item list takes it out of Paseo's stream and its group's count", async () => {
+  const chat = await readFile(new URL("../client/chat.tsx", import.meta.url), "utf8");
+  assert.match(chat, /own\?\.kind === "fold"\) return \{ items: \[\] \}/);
+});

@@ -562,7 +562,10 @@ both), parsed by `followChatItem` (`shared/moments.ts`) and drawn by `client/mom
 
 - **Live, no request:** a card reads the live store (`shownCards`, `questions`) and Your questions' store
   (`useContextStore`), both kept current by the feeds.
-- **Once:** the ledger keeps the first call per card, question or request; later calls stay in Paseo's group.
+- **One item per moment:** the ledger keeps the first call per card, question or request. A finished follow-on call
+  to a drawn one (a re-show or remove, a repeated ask or note, `record_answer`, `withdraw_question`, the `context_reply`
+  that answers a noted question) folds into its card: the transform returns no items, so it leaves Paseo's stream and
+  its group's count, and the card's live words say what it did. Running, failed and refused calls stay in the group.
 - **Off switches:** Agent cards off and Questions you ask in chat off drop their item in the transform and at render.
 - **Skipped on purpose:** `register_pr` and `update_obligation` are frequent bookkeeping; a card would pull them out of
   the group, and PR chips already show on the created cards.

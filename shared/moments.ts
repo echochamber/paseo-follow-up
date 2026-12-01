@@ -66,14 +66,42 @@ export function momentCard(item: TimelineToolCall, ledger: MomentLedger, display
   return first(ledger, `ask\0${requestId}`, item.callId) ? { kind: "chat-question", requestId, question } : null;
 }
 
-/** What the tool_call transform draws for a Follow-up call: a moment card, the Done card or a moment row, else nothing. */
-export type ChatItem = { kind: "moment"; data: MomentCard } | { kind: "row"; data: ToolRow };
+/**
+ * A finished follow-on call to a moment this chat already drew: a drawn card shown again or removed, a question asked
+ * again, answered from chat or withdrawn, a chat question noted again or answered (context_reply). The card's live state
+ * already says what the call did, so the call folds into it: one item per moment. A call for a moment no card stands
+ * for (never drawn here, or its switch was off) stays Paseo's grouped call; so does a failed or refused one.
+ */
+export function foldsIntoMoment(item: TimelineToolCall, ledger: MomentLedger): boolean {
+  const call = followCall(item);
+  if (!call || item.status !== "completed" || call.isError) return false;
+  const { tool, input } = call;
+  const result = json(call.output);
+  const drawn = (key: string) => { const seen = ledger.get(key); return seen !== undefined && seen !== item.callId; };
+  const workspaceId = str(result?.workspaceId);
+  if (tool === "show_card") return drawn(`card\0${workspaceId}\0${str(result?.id) ?? str(input.id)}`);
+  if (tool === "ask_question" || tool === "record_answer" || tool === "withdraw_question") {
+    const q = record(result?.question) ? result!.question as Record<string, unknown> : null;
+    return drawn(`question\0${workspaceId}\0${str(q?.id) ?? str(input.id)}`);
+  }
+  if (tool === "note_question") return drawn(`ask\0${str(result?.requestId)}`);
+  if (tool === "context_reply") return result?.ok !== false && drawn(`ask\0${str(input.requestId)}`);
+  return false;
+}
+
+/**
+ * What the tool_call transform draws for a Follow-up call: a moment card, the Done card or a moment row, a fold (the
+ * call drops out of the chat: its moment's card already says it), else nothing (Paseo's own grouped call).
+ */
+export type ChatItem = { kind: "moment"; data: MomentCard } | { kind: "row"; data: ToolRow } | { kind: "fold" };
 export function followChatItem(item: TimelineToolCall, ledger: MomentLedger, display: Record<string, unknown> | null = null): ChatItem | undefined {
   const call = followCall(item);
   if (call && (CARD_TOOLS as readonly string[]).includes(call.tool)) {
     const card = momentCard(item, ledger, display);
-    return card ? { kind: "moment", data: card } : undefined;
+    if (card) return { kind: "moment", data: card };
   }
+  if (foldsIntoMoment(item, ledger)) return { kind: "fold" };
+  if (call && (CARD_TOOLS as readonly string[]).includes(call.tool)) return undefined;
   const row = followTimelineItem(item, ledger);
   return row ? { kind: "row", data: row } : undefined;
 }

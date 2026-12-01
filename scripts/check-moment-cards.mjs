@@ -30,6 +30,18 @@ const url = `ws://127.0.0.1:${port}/ws`;
 const INIT = () => { try { localStorage.setItem("@paseo:onboarding", JSON.stringify({ completedAt: "2026-03-04T09:00:00.000Z" })); } catch {} };
 const until = async (what, check, tries = 120) => { for (let i = 0; ; i++) { try { if (await check()) return; } catch {} if (i >= tries) throw new Error(`timed out: ${what}`); await new Promise(r => setTimeout(r, 500)); } };
 let daemon; let client; let context;
+// Paseo folds a finished turn into a summary line: open each one, like a person would.
+const unfold = async page => {
+  await page.getByText("week over week", { exact: false }).first().waitFor({ timeout: 30000 }).catch(() => {});
+  for (const summary of await page.locator('[aria-expanded="false"]').all()) await summary.click({ timeout: 2000 }).catch(() => {});
+};
+// The chat scrolled to its very end, the way it sits when a turn finishes.
+const toEnd = async page => {
+  for (let i = 0; i < 4; i++) {
+    await page.evaluate(() => { for (const n of document.querySelectorAll("*")) { const st = getComputedStyle(n); if (/(auto|scroll)/.test(st.overflowY) && n.scrollHeight > n.clientHeight + 4) n.scrollTop = n.scrollHeight; } });
+    await page.waitForTimeout(300);
+  }
+};
 try {
   await fs.writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, webUi: true })));
   const pack = arg("--pack") ? resolve(arg("--pack")) : join(root, JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 120000 })).stdout)[0].filename);
@@ -72,13 +84,14 @@ try {
   const say = text => ({ id: `m-${++n}`, type: "assistant_message", text });
   const turn = [
     say("I'll chart the retry latency first."),
+    tool("sync_workspace", { summary: "Backoff schedule drafted" }, { ok: true }), // routine: Paseo's own grouped call
     tool("show_card", plot, shownPlot),
-    tool("show_card", { ...plot, title: "Retry latency, last 24 h" }, shownPlot), // a re-show: no second card
+    tool("show_card", { ...plot, title: "Retry latency, last 24 h" }, shownPlot), // a re-show: folds into the card
     tool("show_card", draft, shownDraft),
     tool("show_card", { id: "rollout-notes", remove: true }, { workspaceId: shownDraft.workspaceId, id: "rollout-notes", shown: false, removed: true, blocks: 0, bytes: 0, notes: [] }),
     tool("note_question", { question: why }, notedDone),
     say("Unbounded retries hit the card network's velocity limits, so a cap keeps the account in good standing."),
-    tool("context_reply", { requestId: notedDone.requestId, text: "…" }, { ok: true }),
+    tool("context_reply", { requestId: notedDone.requestId, text: "…" }, { ok: true }), // folds into the note card
     tool("ask_question", ceiling, askedOpen),
     tool("ask_question", jitter, askedDone),
     tool("note_question", { question: how }, notedOpen),
@@ -100,7 +113,7 @@ try {
     await page.getByText("Charge retries", { exact: true }).first().click({ timeout: 30000 }).catch(async error => { await page.screenshot({ path: join(out, `${form}-${scheme}-failed-open.png`) }); throw error; });
     await page.setViewportSize(viewport);
     // A finished turn folds into its summary line; open it like a person would.
-    await page.getByText(/show card/i).first().click({ timeout: 30000 }).catch(() => {});
+    await unfold(page);
     await page.getByText("Retry latency, last 24 h", { exact: true }).first().waitFor({ timeout: 30000 }).catch(async error => { await page.screenshot({ path: join(out, `${form}-${scheme}-failed.png`) }); throw error; });
     // The live words arrive with the stores' first read.
     await page.getByText("Waiting for you", { exact: true }).first().waitFor({ timeout: 30000 });
@@ -110,6 +123,9 @@ try {
       cards: await count(/^Agent card · in Follow-up$/), removed: await count(/^Agent card · removed from Follow-up$/),
       waiting: await count(/^Waiting for you$/), answered: await count(/^Answered$/), asking: await count(/^Asking$/),
       overflow: await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+      // One item per moment: no bare Follow-up row beside a card that already says it.
+      bare: await count(/^(Follow |follow_)?(show[ _]card|context[ _]reply|note[ _]question|ask[ _]question)$/i),
+      group: await page.evaluate(() => [...document.querySelectorAll("body *")].filter(n => n.children.length === 0 && /\b(sync|tool|call)/i.test(n.textContent ?? "") && (n.textContent ?? "").length < 60).map(n => n.textContent)),
     };
     assert.equal(facts.cards, 1, `${form} ${scheme}: the re-shown card draws once`);
     assert.equal(facts.removed, 1, `${form} ${scheme}: the removed card says so`);
@@ -117,9 +133,17 @@ try {
     assert.equal(facts.waiting, 1); assert.equal(facts.asking, 0);
     assert.equal(facts.answered, 3, `${form} ${scheme}: the answered question and both chat questions`);
     assert.equal(facts.overflow, false, `${form} ${scheme}: no horizontal overflow`);
+    assert.equal(facts.bare, 0, `${form} ${scheme}: follow-on calls fold into their cards`);
     const shoot = async (name, anchor) => { await page.getByText(anchor, { exact: true }).first().scrollIntoViewIfNeeded(); await page.mouse.move(0, 0); await page.waitForTimeout(300); await page.screenshot({ path: join(out, `moments-${form}-${scheme}-${name}.png`) }); };
-    await shoot("cards", "Retry latency, last 24 h");
-    await shoot("questions", "Retry ceiling for soft declines");
+    if (form === "desktop") {
+      // The whole turn fits: one shot, scrolled to the end so nothing sits under the composer's pills.
+      await toEnd(page); await page.mouse.move(0, 0); await page.waitForTimeout(500);
+      await page.screenshot({ path: join(out, `moments-desktop-${scheme}.png`) });
+    } else {
+      await shoot("cards", "Retry latency, last 24 h");
+      await toEnd(page); await page.mouse.move(0, 0); await page.waitForTimeout(500);
+      await page.screenshot({ path: join(out, `moments-phone-${scheme}-questions.png`) });
+    }
     report.push({ form, scheme, facts, errors });
     await context.close(); context = null;
   }
@@ -130,7 +154,7 @@ try {
   const page = await context.newPage();
   await page.goto(`http://127.0.0.1:${port}/`);
   await page.getByText("Charge retries", { exact: true }).first().click({ timeout: 30000 });
-  await page.getByText(/show card/i).first().click({ timeout: 30000 }).catch(() => {});
+  await unfold(page);
   await page.getByText("Waiting for you", { exact: true }).first().click({ timeout: 30000 });
   await until("the question in the docked Follow-up view", async () => await page.getByText("Retry ceiling for soft declines", { exact: true }).filter({ visible: true }).count() >= 2, 40);
   await page.waitForTimeout(800);

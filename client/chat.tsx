@@ -163,6 +163,9 @@ export function contributeChat(client: PluginClientContext) {
       transform({ item }) {
         // Follow-up's own: a moment card (a card shown, a question asked; client/moments.tsx) or the Done card's row.
         const own = followChatItem(item, moments, displayValues());
+        // A follow-on call its moment's card already shows (a re-show, a remove, the reply to a noted question) drops out:
+        // an empty list takes it out of Paseo's stream, so its group neither shows nor counts it.
+        if (own?.kind === "fold") return { items: [] };
         if (own?.kind === "moment") return { items: [{ type: "plugin" as const, kind: MOMENT_KIND, version: MOMENT_VERSION, data: own.data }] };
         if (own) return { items: [{ type: "plugin" as const, kind: TOOL_KIND, version: 1, data: own.data }] };
         // Paseo's create_agent / create_workspace: the created card (client/created.tsx). A call whose result has no id

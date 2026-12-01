@@ -4,7 +4,7 @@ import { z } from "zod";
 import { toolResult } from "./tool-result";
 
 /** Follow-up's own messages and tool calls, recognised in agent chats so they render as compact rows. */
-export const FOLLOW_TOOLS = ["workspace_status", "sync_workspace", "enroll_workspace", "register_pr", "exclude_stack", "update_obligation", "acknowledge_batch", "declare_done", "ask_question", "record_answer", "withdraw_question", "set_spec", "note_question", "show_card"] as const;
+export const FOLLOW_TOOLS = ["workspace_status", "sync_workspace", "enroll_workspace", "register_pr", "exclude_stack", "update_obligation", "acknowledge_batch", "declare_done", "ask_question", "record_answer", "withdraw_question", "set_spec", "note_question", "show_card", "context_reply"] as const;
 export type FollowTool = (typeof FOLLOW_TOOLS)[number];
 
 /**
@@ -73,12 +73,12 @@ const RUNNING: Record<FollowTool, string> = {
   acknowledge_batch: "Reporting back on the message…", declare_done: "Checking whether the work is done…",
   ask_question: "Asking you a question…", record_answer: "Recording your answer…", withdraw_question: "Withdrawing a question…", set_spec: "Saving the spec link…",
   show_card: "Showing it in Follow-up…",
-  note_question: "Adding to Your questions…",
+  note_question: "Adding to Your questions…", context_reply: "Answering your question…",
 };
 const NAMES: Record<FollowTool, string> = {
   workspace_status: "Follow-up status", sync_workspace: "Follow-up sync", enroll_workspace: "Goal update", register_pr: "PR registration",
   exclude_stack: "Stack exclusion", update_obligation: "Task update", acknowledge_batch: "Message report", declare_done: "Done check",
-  ask_question: "Question", record_answer: "Answer record", withdraw_question: "Question withdrawal", set_spec: "Spec link", note_question: "Your questions", show_card: "Shown in Follow-up",
+  ask_question: "Question", record_answer: "Answer record", withdraw_question: "Question withdrawal", set_spec: "Spec link", note_question: "Your questions", show_card: "Shown in Follow-up", context_reply: "Question reply",
 };
 
 /** One line for a finished Follow-up tool call, plus the text it opens to. */
@@ -114,6 +114,7 @@ export function toolRow(tool: FollowTool, status: "running" | "completed" | "fai
       return { ...base, state: "done", tone: "warning", line: `${id ? `${id} · ` : ""}${firstLine(str(input.title) || str(question?.title))} · asked`, more: [str(input.question), str(result?.instruction)].filter(Boolean).join("\n\n") || more };
     }
     case "note_question": return { ...base, state: "done", line: "Added to Your questions", more: [str(input.question), "The answer is kept when this turn ends."].filter(Boolean).join("\n\n") };
+    case "context_reply": return { ...base, state: "done", line: "Answered your question", more: str(input.text) || more };
     case "record_answer": return { ...base, state: "done", line: `${str(input.id)} · answer recorded: ${firstLine(str(input.choice))}`, more: str(input.words) || more };
     case "withdraw_question": return { ...base, state: "done", line: `${str(input.id)} · withdrawn: ${firstLine(str(input.reason))}`, more };
     case "set_spec": {
@@ -164,7 +165,8 @@ export const TOOL_PRESENTATION: Record<string, "routine" | "moment"> = {
   // The developer's moments: the workspace is done, or the agent asked them something. needs_you runs every turn, so a
   // card there would be noise; the inbox already carries it.
   // note_question: the developer's chat question went on Your questions, one quiet line under their message.
-  // show_card: the first show of each card, a card that opens it (shared/moments.ts); later shows and removes stay grouped.
+  // show_card: the first show of each card, a card that opens it (shared/moments.ts); later shows and removes fold into it,
+  // as do record_answer, withdraw_question and context_reply for a drawn question (foldsIntoMoment).
   declare_done: "moment", ask_question: "moment", note_question: "moment", show_card: "moment",
 };
 export const MOMENT_TOOLS = Object.keys(TOOL_PRESENTATION).filter(t => TOOL_PRESENTATION[t] === "moment") as FollowTool[];

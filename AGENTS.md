@@ -2468,13 +2468,16 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    below in the chat). A tap opens the thing
    in the workspace's Follow-up view (the card; the question in Needs you, docked beside the chat as Show Follow-up beside
    the chat says; Your questions); a removed card, a settled question or one
-   not read yet is words only. Never noisy: each card, question or request draws once, at its first call (re-shows,
-   repeats, removes, failed and running calls stay in Paseo's group), and routine tools stay routine. The off switches
+   not read yet is words only. Never noisy, one item per moment: each card, question or request draws once, at its
+   first call, and its finished follow-on calls fold into it (`foldsIntoMoment`; the transform returns no items, so
+   Paseo's group neither shows nor counts them): a re-show or remove of a drawn card, a repeated ask, `record_answer`,
+   `withdraw_question`, a repeated note, the `context_reply` that answers it. Running, failed and refused calls, and
+   calls for a moment no card stands for, stay in Paseo's group; routine tools stay routine. The off switches
    (invariant 193) hold at both ends: Agent cards off draws no card item and Questions you ask in chat off no question
    item, in the transform (`featuresOff`) and at render. 2026-12-01, the developer: "More nice timeline items for
    follow-up stuff, when creating a custom panel for example, or user questions, I really like the new agent and new
    workspace timeline items". Guarded by `tests/moment-cards.test.ts`, `tests/chat-grouping.test.ts` and
-   `scripts/check-chat-grouping.mjs` (renders).
+   `scripts/check-moment-cards.mjs` (renders).
 
 ## Bugs
 
