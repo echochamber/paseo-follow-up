@@ -986,7 +986,8 @@ const MD_LIST_STATES = [
         "   - its jobs pause for about ten minutes",
         "3. Switch the writers last",
       ].join("\n"), ["This order", "Ledger first"]),
-      msg("The move plan is ready. One call on the order.")] },
+      msg("The move plan is ready. One call on the order."),
+      rpc("follow.needs-you", { kind: "decision", ask: "Pick the order of the ledger move", questions: ["Q1"] })] },
 ];
 /**
  * Images in agent text (`--only chat-images`, an-image-in-text-is-never-its-link): the developer's message carries an
