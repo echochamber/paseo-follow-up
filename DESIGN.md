@@ -97,7 +97,7 @@ Follow-up's MCP tool calls, and its CLI fallback in a shell call, render as one-
 
 ## Settings
 
-Project tracking uses Paseo's settings kit: one switch per project, with its remote or path as the hint and the explanation in the section's info tip. Display settings hold the sidebar row, header button and composer pill switches. Dispatch's own sidebar row is the exception: its switch is the last section of Settings → Dispatch, next to what it opens. A Questions section above the projects holds the question mode select (Stop, Work around, Keep building) with the chosen mode's rule as its hint.
+Project tracking uses Paseo's settings kit: one switch per project, with its remote or path as the hint and the explanation in the section's info tip. Display settings hold the sidebar row, header button and composer pill switches. Dispatch's own sidebar row is the exception: its switch is the last section of Settings → Dispatch, next to what it opens. A Questions section above the projects holds the question mode select (Stop, Work around, Keep building) with the chosen mode's rule as its hint, then a second card with the Agent cards and Questions you ask in chat switches. Inbox & display's "Opening from the sidebar and Home" pairs the Open a workspace on select with the Show Follow-up beside the chat switch.
 
 ## Empty, loading and error
 
