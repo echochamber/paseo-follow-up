@@ -20,7 +20,8 @@ import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { createElement } from "react";
 import * as React from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { testQueryClient } from "./support/query-client";
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => unknown; act: (f: () => Promise<void> | void) => Promise<void> };
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -114,7 +115,7 @@ test("the-view-draws-before-its-read: the panel draws the list copy before follo
   const host: Host = { calls: [], answers: { "follow.get": () => answered, "follow.refresh": { ok: true }, "follow.browser-status": { ready: false }, "follow.updates": { version: "9.9.9", phase: { kind: "idle" } } } };
   (globalThis as { __firstFrameHost?: Host }).__firstFrameHost = host;
   const { PanelBody } = await bundle();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
   let r!: Rendered;
   const props = { theme, layout: { compact: false }, workspaceId: "w1", live: liveStore(listEntry(full)), openSettings: () => undefined, openOverview: () => undefined, place: "panel", tab: {} };
   await act(() => { r = create(createElement(QueryClientProvider, { client }, createElement(PanelBody as never, props as never))) as Rendered; });
@@ -135,7 +136,7 @@ test("the-view-draws-before-its-read: with no list copy the panel draws the view
   const host: Host = { calls: [], answers: { "follow.get": () => never } };
   (globalThis as { __firstFrameHost?: Host }).__firstFrameHost = host;
   const { PanelBody } = await bundle();
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
   let r!: Rendered;
   const props = { theme, layout: { compact: true }, workspaceId: "w1", live: { subscribe: () => () => {}, get: () => undefined, refresh() {} }, openSettings: () => undefined, openOverview: () => undefined, place: "panel", tab: {} };
   await act(() => { r = create(createElement(QueryClientProvider, { client }, createElement(PanelBody as never, props as never))) as Rendered; });

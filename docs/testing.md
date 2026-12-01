@@ -18,6 +18,13 @@ not a patch for one instance.
 - **A clean environment.** `npm test` preloads `tests/hermetic-env.mjs`, which clears the Follow-up and Paseo session
   variables (`FOLLOW_UP_*`, `PASEO_AGENT_ID`, `PASEO_HOME`…). A run from inside a live agent session then
   matches CI.
+- **A test file exits when its tests end** (`a-test-file-exits-when-its-tests-end`). Every test builds its
+  QueryClient with `testQueryClient()` (`tests/support/query-client.ts`), which forces `gcTime: Infinity` on every
+  query and mutation, over a call's own option. A plain client's gc timer (`useWorkspace` sets 30 minutes) held a
+  file's process open after a late unsubscribe: an unmount outside `act` lands after `test.after` cleared the
+  client. 2026-12-01: `source-line-says-something` and `disclosure-beside-itself` passed, then hung when run alone;
+  the full suite hid the tail. Guarded by `tests/query-client-timers.test.ts` (the race, and a scan for `new
+  QueryClient(` in tests).
 - **Tests that guard a whole class of bug:**
   - `tests/never-wake.test.ts` and `tests/daemon-load.test.ts`: no wake-ups, bounded reads.
   - `tests/status-invariants.test.ts`: every invariant in `shared/status-invariants.ts` holds over a grid and the

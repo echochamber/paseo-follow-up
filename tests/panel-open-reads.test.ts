@@ -13,7 +13,8 @@ import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { createElement } from "react";
 import * as React from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { testQueryClient } from "./support/query-client";
 import { workspace, pr, snapshot, clock } from "./fixtures";
 import { listEntry, newerReadStamps } from "../shared/list";
 import type { Workspace } from "../shared/model";
@@ -79,7 +80,7 @@ test("opening-reads-the-workspace-once: the open view reads follow.get once, and
   const seen: (Workspace | null)[] = [];
   // PanelBody's shape: the view draws what useWorkspace read, so a re-read of the key would reach follow.get.
   const Panel = () => { const { workspace: w } = useWorkspace(live, "w1"); seen.push(w); return w ? createElement(WorkspaceView as never, { theme, layout: { compact: false }, workspace: w, folds: { isOpen: () => false, toggle: () => undefined }, openSettings: () => undefined, openOverview: () => undefined, resize: null, place: "panel" } as never) : null; };
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
   let r!: { unmount(): void };
   await act(() => { r = create(createElement(QueryClientProvider, { client }, createElement(Panel))); });
   for (let i = 0; i < 40 && !seen.at(-1); i++) await act(async () => { await wait(25); });

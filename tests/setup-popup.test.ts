@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import { readFileSync } from "node:fs";
 import { createElement as ce } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { testQueryClient } from "./support/query-client";
 import { ONBOARDING_ACTIONS, type OnboardingView } from "../shared/onboarding";
 import { whatsNew, type ReleaseNote } from "../shared/changelog";
 import { SETUP_CLOSED_KEY, finishSetupLine, setupOwner, setupPopup } from "../shared/setup-popup";
@@ -99,7 +100,7 @@ const tick = (ms = 40) => act(async () => { await new Promise(res => setTimeout(
 async function mount(el: unknown): Promise<Root> {
   let r: Root | undefined;
   const orig = console.error; console.error = () => {};
-  try { await act(async () => { r = create(createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, el)); }); await tick(); } finally { console.error = orig; }
+  try { await act(async () => { r = create(createElement(QueryClientProvider, { client: testQueryClient({ defaultOptions: { queries: { retry: false } } }) }, el)); }); await tick(); } finally { console.error = orig; }
   return r!;
 }
 const dialogs = (r: Root) => r.root.findAll(n => typeof n.type === "string" && n.props["aria-label"] === "Set up Follow-up" && (n.props.role === "dialog" || n.props.title !== undefined)).length;
