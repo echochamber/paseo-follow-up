@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { TODAY_MAX, dailyBrief, dayHeadline, dayLine, type BriefMeetingInput } from "../shared/daily-brief";
 import { parseEvents } from "../shared/brief-sources";
+import { dailyBriefRpc } from "../shared/contracts";
 import type { Workstream } from "../shared/home";
 import type { NobodyNeed } from "../shared/nobody";
 
@@ -101,4 +102,11 @@ test("the-brief-is-one-model: the brief reads no source of its own", async () =>
   assert.ok(!/sources\.calendar|SourceDirectory|\.call\(/.test(handler), "no calendar read of its own");
   const pane = await readFile(new URL("../client/home.tsx", import.meta.url), "utf8");
   assert.ok(pane.includes("dailyBrief("), "Home's brief pane draws dailyBrief()");
+});
+
+test("the RPC's schema takes what dailyBrief() returns (a mismatch leaves the pane with no day line, silently)", () => {
+  const meetings = [meeting("Standup", "09:00", "09:15"), meeting("Review", "14:00")];
+  const b = dailyBrief({ model: model([row("agent:a", { word: "Question", line: "Retry?" })]), pane, nobody: [nobody("ACME-142")], meetings, now: NOW, timeZone: TZ });
+  const r = dailyBriefRpc.output.safeParse({ meetings, meetingsAt: null, timeZone: TZ, brief: b });
+  assert.ok(r.success, r.success ? "" : JSON.stringify(r.error.issues));
 });
