@@ -6586,7 +6586,9 @@ async function mdListShots({ shoot }) {
     await first.waitFor({ timeout: 60_000 }); await first.scrollIntoViewIfNeeded(); await page.waitForTimeout(600);
     const gaps = await view.evaluate(el => [...el.querySelectorAll('[role="list"]')].flatMap(list => [...list.children].map(row => {
       const [marker, words] = row.children; if (!marker || !words) return null;
-      const m = marker.getBoundingClientRect(); const w = words.getBoundingClientRect();
+      // The marker's ink, not its box: on 2.6.0-rc.0 the box itself grew to half the row.
+      const ink = range => { const r = document.createRange(); r.selectNodeContents(range); return r.getBoundingClientRect(); };
+      const m = ink(marker); const w = ink(words);
       return { item: (words.textContent ?? "").slice(0, 30), gap: Math.round(w.left - m.right) };
     })).filter(Boolean));
     if (!gaps.length) throw new Error(`${name}: no list rows on screen`);

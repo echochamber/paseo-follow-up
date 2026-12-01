@@ -284,13 +284,18 @@ function renderBlocks(blocks: MdBlock[], budget: number, p: MdProps, muted = fal
       }
       case "list": {
         const rows: ReactNode[] = [];
+        // One number column for the whole list ("10." as wide as "9."), and a nested item's marker under its parent's
+        // words: indent by the top level's marker column plus the gap.
+        const numbered = (m: string) => /^\d/.test(m);
+        const numW = Math.max(18, 8 * Math.max(0, ...b.items.filter(x => numbered(x.marker)).map(x => x.marker.length)) + 2);
+        const step = (b.ordered ? numW : 10) + 6;
         for (let j = 0; j < b.items.length; j++) {
           if (left <= 0) { cut = true; break; }
           const it = b.items[j]!;
           const n = spanLines(it.spans, p.thumbs);
           const block = SpanBlock({ spans: it.spans, textStyle: base, numberOfLines: bounded ? left : undefined, ...p });
-          rows.push(<View key={j} style={{ flexDirection: "row", gap: 6, paddingLeft: it.depth * 14, minWidth: 0 }}>
-            <Text style={[base, { flexShrink: 0, minWidth: b.ordered ? 18 : 10 }, c ? { color: c.foregroundMuted } : { opacity: 0.75 }]}>{it.marker}</Text>
+          rows.push(<View key={j} style={{ flexDirection: "row", gap: 6, paddingLeft: it.depth * step, minWidth: 0 }}>
+            <Text style={[base, { flexShrink: 0, minWidth: numbered(it.marker) ? numW : 10, fontVariant: ["tabular-nums"] }, c ? { color: c.foregroundMuted } : { opacity: 0.75 }]}>{it.marker}</Text>
             {block ?? <Text style={[base, { flex: 1, minWidth: 0 }]} numberOfLines={bounded ? left : undefined} selectable={p.selectable}><Spans spans={it.spans} {...p} /></Text>}
           </View>);
           if (n > left) cut = true;

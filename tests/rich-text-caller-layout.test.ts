@@ -69,6 +69,8 @@ test("a list marker sizes to its number; the item's words take the row (192)", a
     assert.equal(flat(marker!).flexShrink, 0);
     assert.equal(flat(words!).flex, 1, "the words fill the rest of the row");
   }
+  // A nested bullet sits under its parent's words: the number column (18) plus the gap (6).
+  assert.deepEqual(rows.map(r => flat(r).paddingLeft), [0, 24, 24, 0], "nested bullets indent to the parent's words");
 });
 
 test("one-Text renders keep the caller's whole style on that Text (it is the outer box)", async () => {
