@@ -19,6 +19,7 @@ import { createHomeExtras } from "./client/home-view";
 import { setContextSource } from "./client/more-context";
 import { contributeChat } from "./client/chat";
 import { contributeCreated } from "./client/created";
+import { contributeMoments } from "./client/moments";
 import { hasFeeds } from "./client/feeds";
 import { createLiveStore, headerIcon, sidebarItem } from "./client/live";
 import { FOLLOW_UP_ICON } from "./client/follow-up-icon";
@@ -189,6 +190,8 @@ export default function contribute(host: PluginClientContext) {
     contributeChat(client),
     // Agents and workspaces an agent creates: a card that opens them, relayed through Home (timeline items get no navigation).
     contributeCreated(client, { watchAgent: hasFeeds(client) ? extras.watchAgent : null, openAgent: briefDeps.openAgent, openWorkspace: workspaceId => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), openWorkspace: workspaceId } }) }),
+    // A card shown, a question asked, a question asked in chat: a card that opens it (client/moments.tsx).
+    contributeMoments(client, { store, openQuestion: (workspaceId, id) => openItem(`ws:${workspaceId}`, { question: id }), openQuestions: openPanel }),
     contributeFollowUpPill(client, { inbox, live: store, openPanel, openNext }),
     // Paseo 0.17.1+: Done on sidebar workspace rows, in place of the worker's Done label (client/row-badges.tsx).
     contributeRowBadges(host, store),

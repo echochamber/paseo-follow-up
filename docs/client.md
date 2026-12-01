@@ -477,7 +477,8 @@ can only return plugin items, so a transformed call always leaves the group and 
 - **Classify every agent tool.** Follow-up's tools and Wait's are classified in `TOOL_PRESENTATION`
   (`shared/chat.ts`).
 - **Routine bookkeeping returns `undefined`** and stays Paseo's own call.
-- **Only a moment the developer must see becomes a row:** `declare_done`'s card, or `ask_question`.
+- **Only a moment the developer must see becomes a row or card:** `declare_done`'s card, and the moment cards
+  (`show_card`, `ask_question`, `note_question`; [below](#follow-up-s-moments-in-the-chat)).
 - **A new tool is routine** unless it's such a moment.
 - **A repeated `declare_done`** for the same workspace and summary draws one card.
 - **Tests and screenshots:** `tests/chat-grouping.test.ts`. `scripts/check-chat-grouping.mjs` renders a synthetic
@@ -547,6 +548,24 @@ group no longer counts it, the same as the Done card (a transform can only repla
   text has Paseo's `<key>_count=` summary in front of the JSON (the object is in `structuredContent`). Tests run every
   reader over the real shapes in `tests/fixtures/paseo-tool-results.ts` (`tests/tool-result.test.ts`).
 
+
+## Follow-up's moments in the chat
+
+Three of Follow-up's own calls draw as a card in the created card's frame (`client/timeline-card.tsx`, shared by
+both), parsed by `followChatItem` (`shared/moments.ts`) and drawn by `client/moments.tsx` (invariant 195):
+
+| Moment | Card says | Tap opens |
+| --- | --- | --- |
+| `show_card`, the first show of each card | the card's live title; "Agent card · in Follow-up", or removed | the card (`goToCard`: scrolled to beside the chat, else its own screen) |
+| `ask_question` | Q-id and title; "Waiting for you", then "Answered" with the choice and words, or Withdrawn | Home with the question open to answer, while it is open |
+| `note_question` | the developer's question; "Asking", then "Answered" with the kept answer's first line | the workspace's Follow-up view (Your questions) |
+
+- **Live, no request:** a card reads the live store (`shownCards`, `questions`) and Your questions' store
+  (`useContextStore`), both kept current by the feeds.
+- **Once:** the ledger keeps the first call per card, question or request; later calls stay in Paseo's group.
+- **Off switches:** Agent cards off and Questions you ask in chat off drop their item in the transform and at render.
+- **Skipped on purpose:** `register_pr` and `update_obligation` are frequent bookkeeping; a card would pull them out of
+  the group, and PR chips already show on the created cards.
 
 ## Images in agent text
 

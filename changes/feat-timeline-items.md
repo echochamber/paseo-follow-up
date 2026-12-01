@@ -1,0 +1,1 @@
+- A card an agent shows, a question it asks you, and a question you ask in chat now appear in the chat as a compact card that stays up to date and opens it in Follow-up.

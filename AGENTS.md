@@ -109,6 +109,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
+| Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
 | Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
@@ -2456,6 +2457,22 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    gates every chat open's side-panel step (`rowOpenSteps`' `dock`). 2026-12-01, the developer before 2.6.0 stable:
    "I want users to be able to turn off the custom agent panels for example, and to configure if the sidebar opens the
    follow-up tab or not". Guarded by `tests/feature-switches.test.ts`.
+
+195. **Follow-up's moments in a chat are live cards** (`follow-up-moments-are-live-cards`). Three of Follow-up's
+   moments in an agent's chat draw as a compact card in the created card's frame (`TimelineCard`,
+   `client/timeline-card.tsx`), never a raw tool call: a card the agent showed (`show_card`), a question it asked
+   (`ask_question`) and a question the developer asked in chat (`note_question`). One pure parser decides
+   (`followChatItem`, `shared/moments.ts`), and a card reads its state live from the stores the client already keeps
+   (the live list's `shownCards` and `questions`, Your questions' requests), so it makes no request of its own: Waiting
+   for you, then Answered with the choice or Withdrawn; Asking, then the kept answer's first line. A tap opens the thing
+   in Follow-up (the card, the question ready to answer, Your questions); a removed card, a settled question or one
+   not read yet is words only. Never noisy: each card, question or request draws once, at its first call (re-shows,
+   repeats, removes, failed and running calls stay in Paseo's group), and routine tools stay routine. The off switches
+   (invariant 193) hold at both ends: Agent cards off draws no card item and Questions you ask in chat off no question
+   item, in the transform (`featuresOff`) and at render. 2026-12-01, the developer: "More nice timeline items for
+   follow-up stuff, when creating a custom panel for example, or user questions, I really like the new agent and new
+   workspace timeline items". Guarded by `tests/moment-cards.test.ts`, `tests/chat-grouping.test.ts` and
+   `scripts/check-chat-grouping.mjs` (renders).
 
 ## Bugs
 

@@ -148,7 +148,7 @@ export function toolRow(tool: FollowTool, status: "running" | "completed" | "fai
  */
 export const TOOL_PRESENTATION: Record<string, "routine" | "moment"> = {
   workspace_status: "routine", workspace_now: "routine", sync_workspace: "routine", enroll_workspace: "routine", register_pr: "routine", exclude_stack: "routine",
-  update_obligation: "routine", acknowledge_batch: "routine", record_answer: "routine", withdraw_question: "routine", show_card: "routine", workspace_cards: "routine", card_action: "routine",
+  update_obligation: "routine", acknowledge_batch: "routine", record_answer: "routine", withdraw_question: "routine", workspace_cards: "routine", card_action: "routine",
   workspace_about: "routine", agent_settings: "routine", needs_you: "routine", list_prs: "routine", add_reviewers: "routine",
   enable_merge_when_ready: "routine", disable_merge_when_ready: "routine", send_repairs: "routine", set_auto_send: "routine", clear_hold: "routine", snooze_workspace: "routine", ai_rename: "routine", pin_workspace: "routine",
   linear_queue: "routine", brief_settings: "routine", set_brief_settings: "routine", brief_plan: "routine", set_brief_plan: "routine", brief_chat_search: "routine", brief_sources: "routine", set_brief_sources: "routine", compass_find: "routine", compass_note: "routine", why_suggested: "routine", set_compass: "routine", read_compass: "routine", sweep_queue: "routine", dispatch_sources: "routine", dispatch_records: "routine", dispatch_undo: "routine", dispatch_actions: "routine", set_dispatch_actions: "routine", dispatch_settings: "routine", set_dispatch_settings: "routine",
@@ -164,7 +164,8 @@ export const TOOL_PRESENTATION: Record<string, "routine" | "moment"> = {
   // The developer's moments: the workspace is done, or the agent asked them something. needs_you runs every turn, so a
   // card there would be noise; the inbox already carries it.
   // note_question: the developer's chat question went on Your questions, one quiet line under their message.
-  declare_done: "moment", ask_question: "moment", note_question: "moment",
+  // show_card: the first show of each card, a card that opens it (shared/moments.ts); later shows and removes stay grouped.
+  declare_done: "moment", ask_question: "moment", note_question: "moment", show_card: "moment",
 };
 export const MOMENT_TOOLS = Object.keys(TOOL_PRESENTATION).filter(t => TOOL_PRESENTATION[t] === "moment") as FollowTool[];
 
