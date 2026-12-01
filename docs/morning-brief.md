@@ -146,16 +146,20 @@ The brief pane (Home with nothing selected, `client/home.tsx` `BriefPane`) draws
 Home's brief pane (nothing selected) opens with the developer's day (`shared/daily-brief.ts`, `client/daily-brief.tsx`;
 invariant 197, `the-brief-is-one-model`). Top to bottom:
 
-- **The date and one headline** about the day's shape (`dayHeadline`): "2 meetings before 11:30, then the day is
-  yours.", "One meeting today, Retro at 14:00. The rest is open.", "A full day: 6 meetings, about 5 hours of them."
-  It observes and never commands. With no calendar read today, the headline is Home's ("Start with acme-billing. …").
+- **The date and one headline** about the day (`dayHeadline`). Before the first meeting it says the day's shape
+  ("2 meetings before 11:30, then the day is yours.", "A full day: 6 meetings, about 5 hours of them."); once the day
+  has started it counts from now ("In Pricing review until 12:00, then Platform sync at 16:30.", "Free until 16:30,
+  then Platform sync.", "No more meetings today."). It observes and never commands. With no calendar read today, the
+  headline is Home's ("Start with acme-billing. …").
 - **The day line** (`dayLine`): today's meetings from 08:00 to 19:00 in the brief's zone (wider when a meeting falls
-  outside), open stretches of an hour or more as a quiet band, now as a thin rule, and three columns under it (before
-  noon, 12:00 – 16:00, 16:00 onward) naming the meetings in each. A meeting with no end reads as half an hour; another
-  day's events and all-day events are left out. A screen reader hears every meeting and open stretch.
+  outside) as solid marks in muted ink, the longest open stretch still ahead as a quiet fill, and now as a thin ink
+  rule. No status colour (DESIGN.md: green and amber mean done and needs you). A meeting with no end reads as half an
+  hour; another day's events and all-day events are left out. A screen reader hears every meeting, now and the stretch.
 - **Catch up** stays the pane's one filled button. The old "Open <workspace>" fallback is gone: line 1 of the list is that move.
 - **Needs you today** (`TodayList`): one numbered list, issues nobody's on first, then Home's Needs you in Home's
-  order, at most `TODAY_MAX` (7) lines, the rest "+N more in Needs you". Each line is a title, why it's here (the row's
+  order, at most `TODAY_MAX` (7) lines, the rest "+N more in Needs you". On desktop, where Home's own Needs you sits
+  right beside the pane, it draws only the first `DESKTOP_LINES` (3) as "Start here"; phones, where the pane is the
+  whole screen, draw them all. Each line is a title, why it's here (the row's
   word and line, or the raise and its source) and where it goes: a Needs-you line selects its row, which opens the
   workspace view in Home's pane (`section` names the part it's about: `needs-you`, or `pull-requests` for a merge or
   reviewers line, for the view to open at); an issue opens New on it (Start…). `daily_brief` gives agents each line's
@@ -169,8 +173,8 @@ invariant 197, `the-brief-is-one-model`). Top to bottom:
 | --- | --- |
 | Headline "Start with X. …" | The day's shape when the calendar was read today; else "Start with X" as before. X is line 1 of the list |
 | Catch up, or Open X | Catch up only |
-| — | The day line and its three columns |
-| — | Needs you today, numbered, each line opening its row or Start… |
+| — | The day line |
+| — | Needs you today, numbered (desktop: the first 3 as Start here), each line opening its row or Start… |
 | Since block | Since block |
 | Waiting on others · Cleared since · Done while away (header, 4 log rows, a note) | Already sorted: three short lines and View log |
 | Sources (header and dots) | One line of dots |

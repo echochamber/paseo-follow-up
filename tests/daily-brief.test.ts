@@ -28,9 +28,9 @@ test("the day line places today's meetings, merges overlaps and finds the open s
   assert.equal(d.now, 8 * 60 + 42);
   assert.deepEqual(d.open, [{ from: 8 * 60, to: 9 * 60 }, { from: 9 * 60 + 15, to: 10 * 60 + 30 }, { from: 12 * 60 + 30, to: 16 * 60 }, { from: 16 * 60 + 30, to: 19 * 60 }],
     "overlapping meetings leave one gap; a gap under an hour isn't open");
-  assert.deepEqual(d.acts.map(a => a.when), ["08:00 – 12:00", "12:00 – 16:00", "16:00 onward"]);
-  assert.equal(d.acts[0].text, "Standup 09:00, Pricing review 10:30, +1 more");
-  assert.equal(d.acts[1].text, "No meetings.");
+  assert.deepEqual(d.longest, { from: 12 * 60 + 30, to: 16 * 60 }, "the line marks the longest stretch still ahead");
+  const late = dayLine([meeting("Standup", "09:00", "09:15"), meeting("Review", "14:00", "15:00")], Date.parse("2026-12-01T12:30:00Z"), TZ);
+  assert.deepEqual(late.longest, { from: 15 * 60, to: 19 * 60 }, "a stretch already half gone counts from now");
 });
 
 test("the window widens for an early or late meeting", () => {
@@ -46,6 +46,16 @@ test("the headline says the day's shape in one sentence, and never commands", ()
   assert.equal(h([meeting("Review", "13:00", "14:00"), meeting("Demo", "16:00", "16:30")]), "Open until 13:00, then 2 meetings.");
   assert.equal(h([meeting("Standup", "09:00", "09:15"), meeting("Review", "14:00", "15:00")]), "2 meetings; 09:15 – 14:00 is the longest open stretch.");
   assert.equal(h(["09:00", "10:00", "11:00", "13:00", "14:00", "15:00"].map(t => meeting(`M${t}`, t, `${t.slice(0, 2)}:50`))), "A full day: 6 meetings, about 5 hours of them.");
+});
+
+test("once the day has started the headline counts from now: what's on, what's next, or nothing more", () => {
+  const ms = [meeting("Standup", "09:00", "09:15"), meeting("Pricing review", "11:00", "12:00"), meeting("Platform sync", "16:30", "17:00")];
+  const h = (iso: string) => dayHeadline(dayLine(ms, Date.parse(iso), TZ));
+  assert.equal(h("2026-12-01T08:00:00Z"), "3 meetings; 12:00 – 16:30 is the longest open stretch.", "before the first meeting: the day's shape");
+  assert.equal(h("2026-12-01T11:20:00Z"), "In Pricing review until 12:00, then Platform sync at 16:30.");
+  assert.equal(h("2026-12-01T13:00:00Z"), "Free until 16:30, then Platform sync.");
+  assert.equal(h("2026-12-01T16:40:00Z"), "In Platform sync until 17:00. No more meetings after it.");
+  assert.equal(h("2026-12-01T18:00:00Z"), "No more meetings today.");
 });
 
 test("the list is Needs you in Home's order, issues nobody's on first, capped, each line with where it goes and its tool", () => {

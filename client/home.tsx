@@ -974,11 +974,14 @@ function BriefPane({ theme, compact, pane, brief, onSelect, openLog, sources, ca
     {/* Phones: the headline leads and the date sits under it; desktop keeps the date as an eyebrow. */}
     {!compact && <Text style={t.meta}>{date} · {time}</Text>}
     <Text accessibilityRole="header" style={t.headline}>{brief.headline}</Text>
-    {compact && <Text style={t.meta}>Daily brief · {date} · {time}</Text>}
+    {compact && <Text style={t.meta}>Morning brief · {date} · {time}</Text>}
     {/* The day line: today's meetings from the morning read (shared/daily-brief.ts); none read today, none drawn. */}
     {brief.day && <DayLineView day={brief.day} theme={theme} compact={compact} />}
+    <View style={{ height: 6 }} />
     {catchUp && deckSize > 0 ? <CatchUpButton theme={theme} compact={compact} count={deckSize} onPress={catchUp} /> : null}
-    {/* Needs you today: one list, each line opens its own thing (a row here, Start… for an issue nobody's on). */}
+    {/* Needs you today: one list, each line opens its own thing (a row here, Start… for an issue nobody's on). The
+        calendar and the work are two groups: a wider gap between them. */}
+    <View style={{ height: 8 }} />
     <TodayList brief={brief} theme={theme} compact={compact} onSelect={onSelect} />
     {/* The Morning brief's Linear queue: what moved since the developer last read it (client/brief-since.tsx). */}
     {queue}
@@ -989,7 +992,7 @@ function BriefPane({ theme, compact, pane, brief, onSelect, openLog, sources, ca
       <Text style={[t.small, { color: c.foreground }]}>View log</Text><Icon name="ChevronRight" size={12} color={c.foregroundMuted} /></Pressable>)}
     <View style={{ gap: 4 }}>
       {brief.sorted.cleared && <SortedLine c={c} t={t} icon="Check" text={`${brief.sorted.cleared} since ${sinceLabel(now)}`} />}
-      <SortedLine c={c} t={t} icon="Send" text={brief.sorted.away ? `Follow-up acted on its own ${brief.sorted.away === 1 ? "once" : `${brief.sorted.away} times`}; no merges, no messages to people` : `Follow-up didn't act on its own since ${sinceLabel(now)}`} />
+      <SortedLine c={c} t={t} icon="History" text={brief.sorted.away ? `Follow-up acted on its own ${brief.sorted.away === 1 ? "once" : `${brief.sorted.away} times`}; no merges, no messages to people` : `Follow-up didn't act on its own since ${sinceLabel(now)}`} />
       {brief.sorted.waiting && <SortedLine c={c} t={t} icon="Hourglass" text={`Waiting on others: ${brief.sorted.waiting}`} />}
     </View>
     <View accessibilityLabel="Sources" style={{ flexDirection: "row", flexWrap: "wrap", gap: 14, marginTop: 6 }}>

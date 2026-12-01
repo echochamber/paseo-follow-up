@@ -17,13 +17,15 @@ export type DayMeeting = { title: string; url: string | null; from: number; to: 
 export type DayLine = {
   /** The line's window, in minutes from midnight: 08:00 – 19:00, wider when a meeting falls outside. */
   from: number; to: number;
-  /** Minutes from midnight right now, when now falls inside the window. */
+  /** Minutes from midnight right now, when now falls inside the window (where the line draws it). */
   now: number | null;
+  /** Minutes from midnight right now, always: what the headline counts from. */
+  minute: number;
   meetings: DayMeeting[];
   /** Open stretches of an hour or more inside the window. */
   open: { from: number; to: number }[];
-  /** Three columns under the line: before noon, noon to 16:00, after. */
-  acts: { when: string; text: string }[];
+  /** The longest open stretch still ahead (from now on), the one the line marks; null: none left. */
+  longest: { from: number; to: number } | null;
 };
 
 /** Where a line goes: a Home row (its workspace or agent), or an issue nobody's on (Dispatch, Start…). */
@@ -52,7 +54,7 @@ export type DailyBrief = {
 
 /** The list shows at most this many lines; the rest are Home's Needs you. */
 export const TODAY_MAX = 7;
-const DAY_FROM = 8 * 60, DAY_TO = 19 * 60, NOON = 12 * 60, LATE = 16 * 60;
+const DAY_FROM = 8 * 60, DAY_TO = 19 * 60, NOON = 12 * 60;
 /** A meeting with no end reads as half an hour. */
 const DEFAULT_LENGTH = 30;
 /** A gap this long or longer is an open stretch. */
@@ -102,21 +104,27 @@ export function dayLine(events: readonly BriefMeetingInput[], now: number, timeZ
     cursor = Math.max(cursor, b.to);
   }
   const nowMin = z.hour * 60 + z.minute;
-  const span = (a: number, b: number) => meetings.filter(m => m.from >= a && m.from < b);
-  const act = (a: number, b: number, when: string) => {
-    const here = span(a, b);
-    return { when, text: here.length ? `${here.slice(0, 2).map(m => `${m.title} ${m.time}`).join(", ")}${here.length > 2 ? `, +${here.length - 2} more` : ""}` : "No meetings." };
-  };
-  return { from, to, now: nowMin >= from && nowMin <= to ? nowMin : null, meetings, open,
-    acts: [act(0, NOON, `${clock(from)} – 12:00`), act(NOON, LATE, "12:00 – 16:00"), act(LATE, 24 * 60, "16:00 onward")] };
+  const ahead = open.map(o => ({ from: Math.max(o.from, nowMin), to: o.to })).filter(o => o.to - o.from >= OPEN_MIN);
+  const longest = [...ahead].sort((a, b) => (b.to - b.from) - (a.to - a.from) || a.from - b.from)[0] ?? null;
+  return { from, to, now: nowMin >= from && nowMin <= to ? nowMin : null, minute: nowMin, meetings, open, longest };
 }
 
 /** One sentence about the day's shape: what makes today distinct, or its shape. Observes; never commands. */
 export function dayHeadline(day: DayLine): string {
   const m = day.meetings;
   if (!m.length) return "No meetings today. The whole day is yours.";
+  // Once the day has started, the headline counts from now: what's on, and what's next. Before the first meeting it
+  // says the day's shape (below).
+  const at = day.minute;
+  if (at >= m[0].from) {
+    const on = m.find(x => x.from <= at && at < x.to);
+    const next = m.find(x => x.from > at && (!on || x.from >= on.to));
+    if (on) return `In ${on.title} until ${clock(on.to)}${next ? `, then ${next.title} at ${next.time}` : ". No more meetings after it"}.`;
+    if (!next) return "No more meetings today.";
+    return `Free until ${next.time}, then ${next.title}.`;
+  }
   const total = day.meetings.reduce((sum, x) => sum + (x.to - x.from), 0);
-  const longest = [...day.open].sort((a, b) => (b.to - b.from) - (a.to - a.from) || a.from - b.from)[0];
+  const longest = day.longest;
   if (m.length === 1) return `One meeting today, ${m[0].title} at ${m[0].time}. The rest is open.`;
   if (total >= FULL_MINUTES || m.length >= FULL_COUNT) return `A full day: ${plural(m.length, "meeting")}, about ${Math.round(total / 60)} hours of them.`;
   const lastEnd = Math.max(...m.map(x => x.to));

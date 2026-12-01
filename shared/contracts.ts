@@ -356,7 +356,7 @@ export const dailyBriefRpc = defineRpc({ name: "follow.daily-brief", input: z.st
   meetingsAt: z.string().nullable(), timeZone: z.string(),
   brief: z.object({ headline: z.string(),
     day: z.object({ from: z.number(), to: z.number(), now: z.number().nullable(), meetings: z.array(z.object({ title: z.string(), url: z.string().nullable(), from: z.number(), to: z.number(), time: z.string() })),
-      open: z.array(z.object({ from: z.number(), to: z.number() })), acts: z.array(z.object({ when: z.string(), text: z.string() })) }).nullable(),
+      minute: z.number(), open: z.array(z.object({ from: z.number(), to: z.number() })), longest: z.object({ from: z.number(), to: z.number() }).nullable() }).nullable(),
     today: z.array(dailyBriefItemSchema), more: z.number().int(), sorted: z.object({ cleared: z.string().nullable(), away: z.number().int(), waiting: z.string().nullable() }) }) }) });
 /** Catch up's deck as the developer's Home would deal it (agent parity: an agent sees what the developer goes through). */
 export const catchUpDeckRpc = defineRpc({ name: "follow.catch-up-deck", input: z.strictObject({}), output: z.object({
