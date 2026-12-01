@@ -4,7 +4,8 @@
 // the client's hello reaching the server's /ws is the proof.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
+import { rm } from "./support/store-temp-dir";
 import { createServer, type Server } from "node:http";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -20,7 +21,8 @@ const run = promisify(execFile);
 // `ws` as production finds it: beside Paseo's client, not a dependency of Follow-up's own.
 const ws = createRequire(resolve("node_modules/@getpaseo/client/package.json"))("ws") as { WebSocket: new (...args: any[]) => unknown; WebSocketServer: new (o: { server: Server }) => any };
 const { WebSocketServer, WebSocket: WsWebSocket } = ws;
-// A socket path must stay under ~104 bytes, so the fixtures live in a short directory of their own.
+// A socket path must stay under ~104 bytes, so the fixtures live in a short directory of their own (not tempDir's
+// tmpdir), removed through the helper's rm (invariant 39).
 const scratch = () => mkdtemp("/tmp/fu-sock-");
 const REACH_MS = 10_000;
 
