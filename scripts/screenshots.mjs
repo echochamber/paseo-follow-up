@@ -50,7 +50,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["closed-settled", "cards", "badges", "enter-send", "chat-section", "own-sort", "sidebar-search", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list"];
+const REVIEW_SHOTS = ["closed-settled", "cards", "badges", "enter-send", "chat-section", "own-sort", "sidebar-search", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "copy-workspace"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -2991,6 +2991,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("pr-stats")) await prStatsShots({ shoot });
   if (only.includes("pr-stats-off")) await prStatsOffShots({ shoot });
   if (only.includes("archive")) await archiveShots({ shoot, call });
+  if (only.includes("copy-workspace")) await copyWorkspaceShots({ shoot, billing });
   if (only.includes("first-frame")) await firstFrameShots({ shoot, billing, out });
   if (only.includes("put-in-chat")) await putInChatShots({ shoot, seeded, call, billing });
   if (only.includes("sending")) await sendingShots({ shoot, seeded, call, home });
@@ -3312,6 +3313,57 @@ async function firstFrameShots({ shoot, billing, out }) {
  * and phone (long-press), light and dark, 2x. The worktree facts and the refusal are stand-ins on the page's daemon
  * socket (the harness seeds directory workspaces); the real archive goes to the harness daemon.
  */
+/**
+ * every-workspace-row-copies-its-name-and-id (invariant 194): the row menu open with Copy workspace name and Copy
+ * workspace ID beside Copy branch name, on Home (desktop right-click, phone long-press) and in the workspace view's ⋯;
+ * then Copy workspace ID picked, its toast on screen and the clipboard read back. Desktop 1440 light, phone 390 dark.
+ */
+async function copyWorkspaceShots({ shoot, billing }) {
+  const title = "Billing retries";
+  const touch = async (page, x, y, ms) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    await page.waitForTimeout(ms);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+    // The page's clock is fixed: move it on, or the sheet's guard (no pick within 350 ms of the lift) never arms.
+    page.copyClock = (page.copyClock ?? BASE + VIEW) + 1000;
+    await page.clock.setFixedTime(page.copyClock);
+    await page.waitForTimeout(400);
+  };
+  const item = (page, name) => page.getByRole("menuitem", { name }).filter({ visible: true }).first();
+  const open = async (page, vp) => {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openHome(page);
+    if (vp === PHONE) await page.setViewportSize(PHONE);
+    const row = await homeRow(page, title); await row.scrollIntoViewIfNeeded();
+    if (vp === PHONE) { const b = await row.boundingBox(); await touch(page, b.x + 80, b.y + b.height / 2, 900); await page.waitForTimeout(500); }
+    else await row.click({ button: "right", position: { x: 160, y: 18 } });
+    for (const name of ["Copy workspace name", "Copy workspace ID"]) await item(page, name).waitFor();
+    await item(page, "Copy workspace ID").scrollIntoViewIfNeeded();
+    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error("the menu scrolls sideways");
+  };
+  const copied = async (page, vp) => {
+    const el = item(page, "Copy workspace ID");
+    if (vp === PHONE) { const b = await el.boundingBox(); await touch(page, b.x + b.width / 2, b.y + b.height / 2, 60); } else await el.click();
+    await page.getByText("Workspace ID copied").filter({ visible: true }).first().waitFor();
+    const text = await page.evaluate(() => navigator.clipboard.readText());
+    if (!text || /\s/.test(text)) throw new Error(`the clipboard holds ${JSON.stringify(text)}, not a workspace id`);
+  };
+  for (const [size, vp, theme] of [["desktop", DESKTOP, "light"], ["phone", PHONE, "dark"]]) {
+    await shoot(`copy-workspace-menu-${size}-${theme}`, vp, theme, async page => { await open(page, vp); }, { scale: 2 });
+    await shoot(`copy-workspace-toast-${size}-${theme}`, vp, theme, async page => { await open(page, vp); await copied(page, vp); }, { scale: 2 });
+  }
+  // The workspace view's ⋯ draws the same menu.
+  await shoot("copy-workspace-panel-more-desktop-light", DESKTOP, "light", async page => {
+    await openChat(page, title, billing.prompt);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    const more = page.getByRole("button", { name: "More actions for this workspace" }).first();
+    await more.waitFor(); await more.click();
+    for (const name of ["Copy workspace name", "Copy workspace ID"]) await item(page, name).waitFor();
+  }, { scale: 2 });
+}
+
 async function archiveShots({ shoot, call }) {
   const working = "Billing retries"; const done = "Dark mode tokens"; const real = "Onboarding email";
   const proxy = ({ worktree = null, refuse = null } = {}) => ws => {

@@ -171,7 +171,8 @@ row) for quick moves without opening it. `rowMenu()` in `shared/row-menu.ts` lis
 2. Answer Q<n> for up to two open questions.
 3. Resume follow-up, Send N repairs and Retry repairs, each shown only when it applies.
 4. Open chat, and Ask the Overseer about this (it pre-fills the omnibox and doesn't send).
-5. Copy branch name, Rename title with AI…, Rewrite summary, Make <agent> the main agent, Stop
+5. Copy workspace name, Copy workspace ID (on every row with a workspace, tracked or not; invariant 194), Copy
+   branch name, Rename title with AI…, Rewrite summary, Make <agent> the main agent, Stop
    following… (which asks first), and Archive workspace….
 6. Report a bug…: the Report sheet, already about that workspace (invariant 154,
    [report-issue.md](report-issue.md#about-a-workspace)). Last, in its own section, on every row with a workspace,
