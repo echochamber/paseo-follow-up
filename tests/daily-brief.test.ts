@@ -72,7 +72,7 @@ test("the list is Needs you in Home's order, issues nobody's on first, capped, e
   assert.equal(b.today[3].tool, "sign_off");
   assert.ok(!b.today.some(i => i.id === "agent:busy"), "only Needs you is listed");
   assert.deepEqual(b.sorted, { cleared: "2 PRs merged", away: 3, waiting: null });
-  assert.deepEqual(b.today.slice(0, 3).map(i => i.section), [null, "needs-you", "pull-requests"], "each line names the workspace view section it is about");
+  assert.deepEqual(b.today.slice(0, 3).map(i => i.section), [null, "needs", "work"], "each line names the workspace view section it is about");
 });
 
 test("with no calendar read today there is no day line and the headline is Home's", () => {

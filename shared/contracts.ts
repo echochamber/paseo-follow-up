@@ -350,7 +350,7 @@ export const questionActionRpc = defineRpc({ name: "follow.question-action", inp
  */
 const dailyBriefItemSchema = z.object({ id: z.string(), kind: z.enum(["needs", "nobody"]), title: z.string(), why: z.string(), where: z.string(),
   open: z.union([z.object({ kind: z.literal("row"), key: z.string() }), z.object({ kind: z.literal("issue"), key: z.string(), url: z.string().nullable() })]), tool: z.string(),
-  section: z.enum(["needs-you", "pull-requests"]).nullable() });
+  section: z.enum(["needs", "work"]).nullable() });
 export const dailyBriefRpc = defineRpc({ name: "follow.daily-brief", input: z.strictObject({}), output: z.object({
   meetings: z.array(z.object({ title: z.string(), start: z.string().nullable(), end: z.string().nullable().optional(), url: z.string().nullable() })).nullable(),
   meetingsAt: z.string().nullable(), timeZone: z.string(),

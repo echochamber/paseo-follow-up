@@ -161,7 +161,7 @@ invariant 197, `the-brief-is-one-model`). Top to bottom:
   right beside the pane, it draws only the first `DESKTOP_LINES` (3) as "Start here"; phones, where the pane is the
   whole screen, draw them all. Each line is a title, why it's here (the row's
   word and line, or the raise and its source) and where it goes: a Needs-you line selects its row, which opens the
-  workspace view in Home's pane (`section` names the part it's about: `needs-you`, or `pull-requests` for a merge or
+  workspace view in Home's pane (`section` names the card it's about, as the redesigned view's `CardKey`: `needs`, or `work` for a merge or
   reviewers line, for the view to open at); an issue opens New on it (Start…). `daily_brief` gives agents each line's
   tool (`answer_question`, `merge`, `sign_off`, `dispatch`, …), so every click has its agent action.
 - **Since** (the Linear queue's block), unchanged.

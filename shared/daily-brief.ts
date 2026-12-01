@@ -38,8 +38,12 @@ export type TodayItem = {
   open: BriefOpen;
   /** The agent tool that does what this line's click leads to (agent parity). */
   tool: string;
-  /** The workspace view's section the line is about, for the view to open at (null: Dispatch, no workspace yet). */
-  section: "needs-you" | "pull-requests" | null;
+  /**
+   * The workspace view's card the line is about, for the view to open at (null: Dispatch, no workspace yet). The
+   * values are the redesigned view's `CardKey`s (`REGIONS`, shared/workspace-layout.ts): `needs` for Needs you,
+   * `work` for the PRs; switch the type to `CardKey` once that lands.
+   */
+  section: BriefSection | null;
 };
 export type DailyBrief = {
   headline: string;
@@ -51,6 +55,9 @@ export type DailyBrief = {
   /** Already sorted: what cleared since the last workday ended, what Follow-up did on its own, what waits on others. */
   sorted: { cleared: string | null; away: number; waiting: string | null };
 };
+
+/** The workspace view cards a line can open at: a subset of the redesigned view's `CardKey`s. */
+export type BriefSection = "needs" | "work";
 
 /** The list shows at most this many lines; the rest are Home's Needs you. */
 export const TODAY_MAX = 7;
@@ -145,7 +152,7 @@ function needsItem(w: Workstream): TodayItem {
   const key = keyOf(w.word);
   const why = [w.word, w.line].filter(Boolean).join(" · ");
   return { id: w.key, kind: "needs", title: w.title, why, where: w.pr?.label ?? w.project ?? "Open", open: { kind: "row", key: w.key }, tool: (key && TOOL[key]) ?? "inbox_act",
-    section: key === "merge" || key === "reviewers" || key === "review" ? "pull-requests" : "needs-you" };
+    section: key === "merge" || key === "reviewers" || key === "review" ? "work" : "needs" };
 }
 
 function nobodyItem(n: NobodyNeed, now: number, timeZone: string): TodayItem {
