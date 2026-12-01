@@ -45,7 +45,7 @@ function QuestionSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
   const c = theme.colors;
   const settings = useSettings(questionPreferences);
   const toast = useToast();
-  const info = "Agents ask decisions they can't make themselves in Follow-up, with lettered options and a recommendation. The mode tells the agent what to do until you answer, and applies to questions asked from now on. Big questions, ones that would reach outside this computer or that most of the work depends on, always wait.";
+  const info = "Agents ask decisions they can't make themselves in Follow-up, with lettered options and a recommendation. The mode tells the agent what to do until you answer, and applies to questions asked from now on. Big questions, ones that would reach outside this computer or that most of the work depends on, always wait. Below: what agents may add to Follow-up. Off, they aren't told about it.";
   return <SettingsSection title="Questions" info={info}>
     {settings.status === "loading" && <ActivityIndicator accessibilityLabel="Loading question settings" color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginVertical: 8 }} />}
     {(settings.status === "error" || settings.status === "invalid") && <SettingsCard>

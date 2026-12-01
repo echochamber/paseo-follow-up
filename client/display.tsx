@@ -84,12 +84,16 @@ export function PermissionsSection({ theme }: Pick<PluginSurfaceProps, "theme">)
  */
 export function AgentFeatureRows({ theme }: Pick<PluginSurfaceProps, "theme">) {
   const settings = useSettings(displayPreferences);
-  if (settings.status !== "ready") return null;
+  if (settings.status === "loading") return null;
+  if (settings.status !== "ready") return <SettingsCard>
+    <SettingsAction label="Couldn't load Agent cards and Questions you ask in chat" hint={settings.error} actionLabel="Retry" onPress={() => void settings.reload()} />
+    {settings.status === "invalid" && <SettingsAction label="Replace invalid display settings with defaults" actionLabel="Reset" disabled={settings.saving} onPress={() => void settings.reset()} />}
+  </SettingsCard>;
   const save = (patch: Partial<Display>) => void settings.save({ ...settings.values, ...patch }, settings.revision);
   return <>
     <SettingsCard>
-      <SettingsSwitch label="Agent cards" hint="Screenshots, benchmarks and reports agents show in the workspace view. Off: none show, and agents aren't told about them." value={settings.values.enable_cards} disabled={settings.saving} onValueChange={(enable_cards) => save({ enable_cards })} />
-      <SettingsSwitch label="Questions you ask in chat" hint="They land in Your questions with the answer. Off: agents aren't told to put them there. /ask still works." value={settings.values.enable_chat_questions} disabled={settings.saving} onValueChange={(enable_chat_questions) => save({ enable_chat_questions })} />
+      <SettingsSwitch label="Agent cards" hint="Screenshots, benchmarks and reports agents show in the workspace view. Off: none are shown and agents can't add them." value={settings.values.enable_cards} disabled={settings.saving} onValueChange={(enable_cards) => save({ enable_cards })} />
+      <SettingsSwitch label="Questions you ask in chat" hint="They land in Your questions with the answer. Off: they stay in the chat. /ask still adds one." value={settings.values.enable_chat_questions} disabled={settings.saving} onValueChange={(enable_chat_questions) => save({ enable_chat_questions })} />
     </SettingsCard>
     {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
   </>;
@@ -143,6 +147,7 @@ export function DisplaySections({ theme }: Pick<PluginSurfaceProps, "theme">) {
           onValueChange={(open_workspace_on: OpenWorkspaceOn) => save({ open_workspace_on })} />
         <SettingsSwitch label="Show Follow-up beside the chat" hint="Opening a chat from Follow-up also opens its workspace view in the side panel. Off: just the chat." value={settings.values.enable_dock_beside_chat} disabled={settings.saving} onValueChange={(enable_dock_beside_chat) => save({ enable_dock_beside_chat })} />
       </SettingsCard>
+      {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
     </SettingsSection>
     {Platform.OS === "web" && <SettingsSection title="Keyboard" info="Follow-up's key never takes one Paseo uses, and inside a code editor the editor keeps it. Pick None to keep it free.">
       <SettingsCard>
