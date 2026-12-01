@@ -22,6 +22,7 @@ import type { Workstream } from "../shared/home";
 import { CARD_VIEW, cardHint, cardMode, foldedBudget, freshLabel, pointedCards, stableOrder, startsFolded } from "../shared/card-view";
 import { BlockView, MiniThumb, firstImage, flushBlock, type BlockCtx } from "./card-blocks";
 import { CardHere, canOpenLarge, goToCard, openCardLarge, registerCard, useCardAct, useCards, type ViewCard } from "./card-data";
+import { useCardsOn } from "./display";
 
 /**
  * What agents show the developer in the workspace view (docs/cards.md, the design's "Where cards live"): each card is the
@@ -145,10 +146,12 @@ function CardLoading({ title, theme, compact }: { title: string; theme: Theme; c
  * view opens, then stable: a card that updates keeps its place.
  */
 export function useShownCards(w: Workspace, { theme, compact, now, openQuestion }: { theme: Theme; compact: boolean; now: number; openQuestion?: (id: string) => void }): { pointed: ReactNode; others: { id: string; node: ReactNode }[] } {
-  const data = useCards(w.id, w.shownCards);
+  // Display enable_cards off: no card is drawn or read; the saved cards come back when it's on.
+  const on = useCardsOn();
+  const data = useCards(w.id, on ? w.shownCards : undefined);
   const asked = useMemo(() => pointedCards(w.questions), [w.questions]);
   const order = useRef<string[] | null>(null);
-  const listed = w.shownCards ?? [];
+  const listed = on ? w.shownCards ?? [] : [];
   if (listed.length) order.current = stableOrder(order.current, listed);
   const byId = new Map(data.cards.map(cd => [cd.id, cd]));
   const node = (id: string, pointed: boolean) => {
@@ -156,7 +159,7 @@ export function useShownCards(w: Workspace, { theme, compact, now, openQuestion 
     if (!cd) return data.pending ? <CardLoading key={id} title={listed.find(s => s.id === id)?.title ?? ""} theme={theme} compact={compact} /> : null;
     return <ShownCard key={id} card={cd} workspace={w} theme={theme} compact={compact} now={now} pointed={pointed} openQuestion={openQuestion} />;
   };
-  const ids = order.current ?? [];
+  const ids = on ? order.current ?? [] : [];
   const pointedIds = ids.filter(id => asked.has(id));
   return {
     pointed: pointedIds.length ? <>{pointedIds.map(id => node(id, true))}</> : null,
@@ -170,8 +173,10 @@ export function useShownCards(w: Workspace, { theme, compact, now, openQuestion 
  */
 export function CardLinkRow({ workspace: w, cardId, theme, compact, dense = false }: { workspace: Pick<Workspace, "id" | "shownCards">; cardId: string; theme: Theme; compact: boolean; dense?: boolean }) {
   const c = theme.colors; const t = text(c, compact);
-  const data = useCards(w.id, w.shownCards, !dense);
+  const on = useCardsOn();
+  const data = useCards(w.id, w.shownCards, !dense && on);
   const listed = w.shownCards?.find(s => s.id === cardId);
+  if (!on) return null;
   if (!listed) return <Text style={t.meta}>The card this pointed at was removed.</Text>;
   const card = data.cards.find(x => x.id === cardId);
   const thumb = card ? firstImage(card.blocks) : null;
@@ -235,7 +240,7 @@ export function CardScreen({ params, theme, layout, live, navigation }: PluginSc
 /** The header's spec link when the agent keeps its spec as the card `spec`: it goes to that card. */
 export function SpecCardChip({ workspace: w, theme, compact }: { workspace: Pick<Workspace, "id" | "shownCards">; theme: Theme; compact: boolean }) {
   const c = theme.colors;
-  const spec = w.shownCards?.find(s => s.id === "spec");
+  const spec = useCardsOn() ? w.shownCards?.find(s => s.id === "spec") : undefined;
   if (!spec) return null;
   return <Pressable accessibilityRole="link" accessibilityLabel={`The spec: ${spec.title}`} onPress={() => goToCard(w.id, "spec", compact)} hitSlop={compact ? 0 : 6}
     style={s => ({ flexDirection: "row", alignItems: "center", gap: 4, minHeight: compact ? 32 : 20, paddingHorizontal: 6, borderRadius: 999, maxWidth: 260, backgroundColor: s.pressed ? c.surface2 : c.surface1 })}>
