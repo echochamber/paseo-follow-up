@@ -11,6 +11,7 @@ import type { UpdatesFile } from "../server/updates";
 import type { Busy } from "../shared/update-policy";
 import type { Provenance } from "../server/update-provenance";
 import { updatePhaseViolations } from "../shared/status-invariants";
+import { until } from "./support/until";
 
 const INTEGRITY = "sha512-kM/c8bZm2HxcQQMwaiSMYCyjq+HTquHiLEbam/EyTedfZ9H+os1VcSNtQecqKxvKA/LyO+rOzm8ShRSOSy/QVQ==";
 const HEX = "90cfdcf1b666d87c5c4103306a248c602ca3abe1d3aae1e22c46da9bf1324de75f67d1fea2cd5571236d41e72a2b1bca03f2f23beacece6f1285148e4b2fd055";
@@ -121,12 +122,11 @@ test("Automatic: waits while an agent is mid-turn, then five quiet minutes, then
   assert.deepEqual(r.spawned, []);
   r.setBusy([]);
   r.updater.activity();
-  await new Promise(res => setTimeout(res, 10));
-  view = await r.updater.view();
+  await until(async () => { view = await r.updater.view(); return view.phase.kind === "waiting" && view.phase.busy === null; }, "the busy line to clear");
   assert.equal(view.phase.kind === "waiting" && view.phase.busy, null);
   assert.deepEqual(r.spawned, []);
   r.advance(5 * 60_000);
-  await new Promise(res => setTimeout(res, 10));
+  await until(() => r.spawned.length > 0, "the install to spawn");
   assert.deepEqual(r.spawned, [{ from: "1.4.0-beta.23", to: "1.4.0-beta.24", integrity: INTEGRITY, tarball: "https://r/1.4.0-beta.24.tgz" }]);
   assert.equal(r.file.ready, undefined);
 });

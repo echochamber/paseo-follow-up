@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appendFile, chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { appendFile, chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { named, nudgeReason, stopReason } from "../shared/agent-text.mjs";
@@ -9,6 +8,7 @@ import { RUN_ABSENT, bookkeepingTurn, statusPaths, turnEndDecision } from "../sh
 import { fixture, line, open } from "./support/outside-hook";
 import { TurnEnd } from "../server/turn-end";
 import { turnPrint } from "../server/outside-runs/turn-print";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 // The outside run in the agent hook (docs/outside-runs.md#what-agents-hear): the agent line only when it changes, an
 // open Progress ask counting as asked at every turn end, and a turn that moved only Progress's file asking nothing.
@@ -124,7 +124,7 @@ test("a provider without the hook gets the same: a bookkeeping turn sends nothin
 
 /** A `git` on PATH that logs each call and, for `status`, waits `delayMs` first; everything else goes to the real git. */
 async function loggingGit(t: { after(fn: () => unknown): void }, delayMs = 0) {
-  const dir = await mkdtemp(join(tmpdir(), "outside-git-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "outside-git-");
   const real = execFileSync("sh", ["-c", "command -v git"]).toString().trim();
   const log = join(dir, "calls.log");
   await writeFile(join(dir, "git"), `#!/bin/sh\necho "$*" >> '${log}'\nif [ "$1" = status ]; then sleep ${delayMs / 1000}; fi\nexec '${real}' "$@"\n`);

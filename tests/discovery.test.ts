@@ -1,10 +1,8 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import { queueEngine } from "./support/queue";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { applyDiscovery, applyHistory, extractHistory } from "../server/discovery";
 import { MAIN_CLOSED_HANDOVER_MS, chooseMainAgent, successorMainAgent, type Agent } from "../server/daemon";
 import { Engine, type Gateway } from "../server/engine";
@@ -12,6 +10,7 @@ import { Store } from "../server/store";
 import { tasksFor, batchPrompt } from "../server/tasks";
 import { completionBlockers, type State } from "../shared/model";
 import { clock, workspace, pr, snapshot } from "./fixtures";
+import { until } from "./support/until";
 
 test("recovers GitHub and Graphite references without treating mentions as ownership", () => {
   const history = extractHistory([
@@ -40,7 +39,7 @@ test("chooses the oldest root deterministically and never substitutes an existin
 });
 
 test("installation and reload are inert; activation and every send require separate clicks", async t => {
-  const directory = await mkdtemp(join(tmpdir(), "follow-discovery-")); t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "follow-discovery-");
   const store = testStore(Store, directory); let now = clock; const messages: string[] = [];
   const gateway: Gateway = {
     prepareRecovery: async () => ({ agentId: "recovery-agent", contextPath: "/fixture/recovery.json" }),
@@ -54,7 +53,7 @@ test("installation and reload are inert; activation and every send require separ
   await engine.tick(); assert.equal((await store.snapshot()).workspaces.length, 0); const first = await engine.activate("workspace");
   assert.equal(first.mainAgentId, "main-agent"); assert.equal(first.enable_tracking, true); assert.equal(first.batches.length, 0);
   now += 61_000; await engine.tick(); assert.equal(messages.length, 0); await engine.startRecovery("workspace");
-  for (let i = 0; messages.length === 0 && i < 40; i++) await new Promise(r => setTimeout(r, 10));
+  await until(() => !(messages.length === 0));
   assert.equal(messages.length, 1); assert.match(messages[0], /separate inventory agent/);
   await engine.acknowledge("recovery-agent", (await store.snapshot()).workspaces[0].batches[0].id, "completed", "Reconciled conversation, no PRs produced yet");
   const restarted = new Engine(testStore(Store, directory), github, gateway, () => now); await queueEngine(restarted, gateway, directory); await restarted.recover(); await restarted.tick();
@@ -84,7 +83,7 @@ test("settled PRs trigger completion verification rather than Done or a human pr
 
 
 test("Track returns after persistence while unrelated global observation is still pending", async t => {
-  const directory = await mkdtemp(join(tmpdir(), "follow-track-latency-")); t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "follow-track-latency-");
   const store = testStore(Store, directory); let release!: () => void; let entered!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
   const started = new Promise<void>(resolve => { entered = resolve; });

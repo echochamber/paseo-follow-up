@@ -8,6 +8,7 @@ import { register } from "node:module";
 import { createElement as ce } from "react";
 import { BUILTIN_ACTIONS, effectiveActions, type DispatchAction } from "../shared/dispatch";
 import { actionRows, isEdited, learnedTeams, newWorkSummary, teamKey, type SettingsView } from "../shared/new-settings";
+import { testQueryClient } from "./support/query-client";
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
 
 const view = (over: Partial<SettingsView> = {}): SettingsView => ({
@@ -54,7 +55,7 @@ register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, unknown> };
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
 const { rpcCalls, rpc } = await import("./support/native/plugin-client.mjs" as string) as { rpcCalls: { name: string; input: Record<string, unknown> }[]; rpc: { reply: (name: string, input: unknown) => unknown } };
-const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { QueryClientProvider } = await import("@tanstack/react-query");
 const { NewWorkCategory } = await import("../client/new-settings");
 const colors = new Proxy({}, { get: () => "#888888" });
 const theme = new Proxy({ colors }, { get: (t, k) => (k in t ? t[k as keyof typeof t] : colors) }) as never;
@@ -74,7 +75,7 @@ test("the screen on a phone: reads New's own settings only, and Hide, Move and A
   let r!: ReturnType<typeof create>;
   const orig = console.error; console.error = () => {};
   try {
-    await act(async () => { r = create(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(NewWorkCategory, { theme, compact: true }))); });
+    await act(async () => { r = create(createElement(QueryClientProvider, { client: testQueryClient() }, createElement(NewWorkCategory, { theme, compact: true }))); });
     await tick();
   } finally { console.error = orig; }
   assert.deepEqual([...new Set(rpcCalls.map(c => c.name))].sort(), ["follow.dispatch-actions", "follow.dispatch-settings"], "opening reads New's settings, never Linear");
@@ -110,7 +111,7 @@ test("removing a rule and resetting every action each ask in place first; nothin
   };
   let r!: ReturnType<typeof create>;
   const orig = console.error; console.error = () => {};
-  try { await act(async () => { r = create(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(NewWorkCategory, { theme, compact: true }))); }); await tick(); } finally { console.error = orig; }
+  try { await act(async () => { r = create(createElement(QueryClientProvider, { client: testQueryClient() }, createElement(NewWorkCategory, { theme, compact: true }))); }); await tick(); } finally { console.error = orig; }
   const press = async (n: Node) => { await act(async () => { (n.props.onPress as () => void)(); }); await tick(); };
   rpcCalls.length = 0;
   await press(byLabel(r, "Remove ACME's rule")[0]);

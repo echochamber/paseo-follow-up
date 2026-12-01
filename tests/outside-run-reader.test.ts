@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appendFile, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { appendFile, mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readFileSync, readdirSync } from "node:fs";
 import { OutsideRuns } from "../server/outside-runs";
 import { findRoot, progressFolder, progressState } from "../server/outside-runs/progress";
 import { outsideRunSchema } from "../shared/outside-run";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 // The outside-run reader against real files (docs/outside-runs.md): it reads Progress's folder and never writes it
 // (an-outside-run-is-read-only), and a format it doesn't know turns it off and says so
@@ -15,7 +15,7 @@ const WS = "wks_aaaaaaaaaaaaaaaa";
 const line = (type: string, fields: Record<string, unknown> = {}, v = 1) => JSON.stringify({ v, ts: new Date().toISOString(), by: "agent-main", type, ...fields }) + "\n";
 
 async function setup(t: { after(fn: () => unknown): void }) {
-  const home = await mkdtemp(join(tmpdir(), "outside-reader-")); t.after(() => rm(home, { recursive: true, force: true }));
+  const home = await tempDir(t, "outside-reader-");
   const repo = join(home, "work/acme-app"); await mkdir(join(repo, ".git"), { recursive: true }); await mkdir(join(repo, "src"));
   const folder = progressFolder(findRoot(join(repo, "src")), home); await mkdir(folder, { recursive: true });
   const file = join(folder, "progress.jsonl");
@@ -122,7 +122,7 @@ test("before a run starts, the reader knows where its file would be and says whe
 });
 
 test("no Progress, no cost: a host without Progress's state folder names no run file and reads nothing", async t => {
-  const home = await mkdtemp(join(tmpdir(), "outside-reader-none-")); t.after(() => rm(home, { recursive: true, force: true }));
+  const home = await tempDir(t, "outside-reader-none-");
   const repo = join(home, "work/acme-app"); await mkdir(join(repo, ".git"), { recursive: true });
   const runs = new OutsideRuns(home); let changed = 0; runs.onFileChanged = () => { changed++; };
   assert.equal(await runs.read({ id: WS }, [repo]), null);

@@ -1,4 +1,4 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ListCache } from "../server/list-cache";
@@ -37,7 +37,7 @@ test("a-list-answer-serializes-only-what-changed: a change to 1 of 150 workspace
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { Store } = await import("../server/store");
-  const root = await mkdtemp(join(tmpdir(), "follow-list-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-list-");
   const store = testStore(Store, root);
   await store.mutate(s => { for (let i = 0; i < 150; i++) s.workspaces.push(workspace({ id: `w${i}`, title: `Workspace ${i}` })); });
   const cache = new ListCache();

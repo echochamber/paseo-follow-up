@@ -1,9 +1,7 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import { queueEngine } from "./support/queue";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PaseoGateway, agentIndexStats, type Agent, type Daemon, type withDaemon } from "../server/daemon";
 import { daemonDirectory } from "../server/inbox-directory";
@@ -41,7 +39,7 @@ function daemon(agents: Agent[], workspaces: { id: string; name: string; project
   return { client, reads, subagents, connect: (async work => work(client)) as typeof withDaemon };
 }
 
-async function temp(t: any) { const dir = await mkdtemp(join(tmpdir(), "follow-wake-")); t.after(() => rm(dir, { recursive: true, force: true })); return dir; }
+async function temp(t: any) { const dir = await tempDir(t, "follow-wake-"); return dir; }
 
 test("isLoaded: only a live snapshot (activeTurn present) or a live status counts", () => {
   assert.equal(isLoaded({ status: "idle" }), false, "a stored projection reports idle without activeTurn");

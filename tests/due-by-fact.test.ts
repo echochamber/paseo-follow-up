@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { dueByAgent, dueLabel, isStale, maintainTasks, nudgeLine, pickNudges, pruneBlocked, RECHECK_DAYS, taskDue, type DueEntry } from "../shared/task-due";
@@ -14,6 +14,7 @@ import type { Obligation, State } from "../shared/model";
 import { questionSchema } from "../shared/questions";
 import { clock, pr, snapshot, workspace } from "./fixtures";
 import { importShipped } from "./support/shipped";
+import { rm } from "./support/store-temp-dir";
 
 /**
  * 2026-11-22, live: 104 open tasks, half unchanged for over 5 days. 35 had every PR merged (22 deployed): post-deploy

@@ -1,14 +1,14 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile, mkdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { OnboardingStore, ReadinessChecks, nativeAgentCount, type CheckDeps } from "../server/onboarding";
 import { CHOICE_WRITES, autoSendWrites, checksSummary, classifyInstall, followWrites, offerVisible, providerChecks, providersReady, setupSteps, shownStep, initialOnboarding, OFFER_MS, sentenceStart, type Check, type GhResult } from "../shared/onboarding";
 import { reviewerSettingsRpc, saveReviewersRpc, setFollowSettingsRpc, followSettingsRpc, prWorkflowRpc, setPrWorkflowRpc, setUpdatesRpc } from "../shared/contracts";
 import { displayPreferences } from "../shared/display";
+import { rm, tempDir } from "./support/store-temp-dir";
 
-const tmp = async (t: TestContext) => { const d = await mkdtemp(join(tmpdir(), "follow-onboarding-")); t.after(() => rm(d, { recursive: true, force: true })); return d; };
+const tmp = async (t: TestContext) => { const d = await tempDir(t, "follow-onboarding-"); return d; };
 const at = (iso: string) => () => new Date(iso);
 
 // ---------- first-run detection ----------

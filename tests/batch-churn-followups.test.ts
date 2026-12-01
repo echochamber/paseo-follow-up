@@ -1,8 +1,6 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildHome } from "../shared/home";
 import { briefOutlived, liveFlag, sectionOf, type InboxRow } from "../shared/inbox";
@@ -21,7 +19,7 @@ const at = (min: number) => new Date(Date.parse(T0) + min * 60_000).toISOString(
 const FOLLOW_UP_MESSAGE = '<paseo-system version="1" kind="agent-message" message-id="m">\nFollow-up batch\n</paseo-system>';
 
 async function inboxFor(t: { after(fn: () => unknown): void }, status: () => string, lastUserMessageAt: () => string | null = () => null) {
-  const dir = await mkdtemp(join(tmpdir(), "churn-followups-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "churn-followups-");
   let minute = 1;
   const agentInfo = (): AgentInfo => ({ id: "a1", workspaceId: "w1", parentAgentId: null, title: "Main", status: status(), archivedAt: null, updatedAt: T0, lastUserMessageAt: lastUserMessageAt(), requiresAttention: false, attentionReason: null });
   const directory: Directory = {

@@ -1,9 +1,8 @@
-import { testStore, trackPersistence, rm } from "./support/store-temp-dir";
+import { testStore, trackPersistence, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { InboxStore } from "../server/inbox";
 import { Store } from "../server/store";
@@ -13,6 +12,7 @@ import { stopWorker } from "../server/teardown";
 import { SURFACE_AFTER, WriteBehind, WriteHealth } from "../server/write-behind";
 import { emptyReviewerConfig, reviewerConfig, setReviewerConfig } from "../shared/reviewers";
 import { slowFsync } from "./support/slow-disk";
+import { until } from "./support/until";
 
 // Invariant an-ack-never-waits-on-the-disk (server/write-behind.ts): no client RPC's reply waits on an fsync, and no
 // read queues behind a write in flight. 2026-11-13/14 CI (rpc-ack): follow.inbox-list waited 664 ms behind an
@@ -24,12 +24,8 @@ const SLOW_MS = 1_000;
 const FAST_MS = 150;
 
 async function dir(t: { after(fn: () => unknown): void }) {
-  const d = await mkdtemp(join(tmpdir(), "follow-ack-disk-")); t.after(() => rm(d, { recursive: true, force: true }));
+  const d = await tempDir(t, "follow-ack-disk-");
   return d;
-}
-async function until(check: () => boolean, ms = 5_000) {
-  const end = Date.now() + ms;
-  while (!check()) { if (Date.now() > end) throw new Error("timed out waiting"); await new Promise(r => setTimeout(r, 10)); }
 }
 async function timed<T>(work: () => Promise<T>): Promise<{ value: T; ms: number }> {
   const start = performance.now(); const value = await work(); return { value, ms: performance.now() - start };

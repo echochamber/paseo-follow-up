@@ -12,7 +12,8 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createElement as ce } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { testQueryClient } from "./support/query-client";
 import { Engine, type Gateway, type Runtime } from "../server/engine";
 import { Store } from "../server/store";
 import { dismissItem, dismissedNeeds, undoDismissItem } from "../server/dismiss";
@@ -185,7 +186,7 @@ test("the row: every kind draws the x top right, and it sends only follow.dismis
     let moved = 0;
     let r!: ReturnType<typeof create>;
     const orig = console.error; console.error = () => {};
-    try { await act(() => { r = create(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(NeedsYouList, { workspace: w, theme, compact: true, now: clock, actions: { after: () => { moved++; } } }))); }); }
+    try { await act(() => { r = create(createElement(QueryClientProvider, { client: testQueryClient() }, createElement(NeedsYouList, { workspace: w, theme, compact: true, now: clock, actions: { after: () => { moved++; } } }))); }); }
     finally { console.error = orig; }
     const xs = r.root.findAll(n => typeof n.props.onPress === "function" && /^Remove .*: it no longer needs you, and the agent isn't messaged$/.test(String(n.props.accessibilityLabel ?? "")));
     const labels = [...new Set(xs.map(n => n.props.accessibilityLabel))];

@@ -1,7 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAIN_CLOSED_HANDOVER_MS, PaseoGateway, type Agent, type Daemon, type withDaemon } from "../server/daemon";
 import { applyDiscovery, interruptionHold, markMainWork } from "../server/discovery";
@@ -9,12 +7,13 @@ import { controlWorkspace } from "../server/agent-actions";
 import { SessionGuard } from "../server/session-guard";
 import type { State } from "../shared/model";
 import { clock, workspace } from "./fixtures";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 // The live bug (2026-11-09): the orchestrator's Claude session read "closed" for a moment (plugin updates reopen
 // sessions; the process restarts between turns), discovery handed the workspace to an idle helper Tom had written
 // to last, and nothing handed it back, so the orchestrator's needs_you and questions were refused.
 async function fixture(t: any) {
-  const directory = await mkdtemp(join(tmpdir(), "follow-handover-")); t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "follow-handover-");
   let now = clock; t.mock.method(Date, "now", () => now);
   const base = { workspaceId: "workspace", provider: "claude", cwd: "/fixture", labels: {}, pendingPermissions: [] };
   const orchestrator = { ...base, id: "orchestrator", createdAt: "2026-11-01T00:00:00Z", status: "idle", activeTurn: null, lastUserMessageAt: "2026-11-09T10:00:00Z" } as Agent;

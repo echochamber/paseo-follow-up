@@ -1,4 +1,4 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
@@ -24,7 +24,7 @@ import { clock, workspace, pr, snapshot } from "./fixtures";
 // on, the main agent idle, and a subagent it started running one task after another; the card said nothing true.
 
 async function gatewayFixture(t: any) {
-  const directory = await mkdtemp(join(tmpdir(), "follow-idle-main-")); t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "follow-idle-main-");
   const now = clock; t.mock.method(Date, "now", () => now);
   const base = { workspaceId: "workspace", provider: "claude", cwd: "/fixture", createdAt: "2026-01-01T00:00:00Z", labels: {}, lastUserMessageAt: "2026-01-01T09:59:00Z", pendingPermissions: [] };
   const main = { ...base, id: "main-agent", status: "idle", activeTurn: null } as unknown as Agent;
