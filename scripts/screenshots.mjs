@@ -50,7 +50,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["closed-settled", "cards", "badges", "enter-send", "chat-section", "own-sort", "sidebar-search", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update"];
+const REVIEW_SHOTS = ["closed-settled", "cards", "badges", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -121,7 +121,7 @@ if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Pase
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 /** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
 const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("notes-after-update") || only.includes("cards") || only.includes("feature-switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("sidebar-search") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("notes-after-update") || only.includes("cards") || only.includes("feature-switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -2363,6 +2363,65 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     }
     for (const r of renamed) await call("follow.rename-workspace", { workspaceId: r.id, undo: true }).catch(error => log(`undo after sidebar search review: ${error.message}`));
   }
+  // The search key tries the sidebar filter first (--only sidebar-filter-key, Paseo 0.16+:
+  // the-search-key-tries-the-sidebar-filter-first). Home with Follow-up's sidebar view: the filter's chip names the key
+  // (idle); Ctrl+Shift+K puts the caret in the filter and the "again" line shows (a query typed); Ctrl+Shift+K again
+  // lands in Home's search with that query. Light and dark at 1440; writes sidebar-filter-key.json.
+  if (only.includes("sidebar-filter-key")) {
+    const results = [];
+    const check = (ok, message) => { results.push({ ok: !!ok, message }); if (!ok) throw new Error(message); };
+    const Q = "billing";
+    const pickView = async page => {
+      await page.goto(`${ORIGIN}/settings/sidebar`);
+      await page.getByText("Default view", { exact: true }).first().click();
+      await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+      await openHome(page);
+      const view = page.getByTestId("plugin-sidebar-view");
+      await view.getByPlaceholder("Filter workspaces").waitFor({ timeout: 60000 });
+      await page.getByPlaceholder(/^Search/).first().waitFor({ timeout: 60000 });
+      return view;
+    };
+    const focusedIs = (page, where) => page.evaluate(w => {
+      const el = document.activeElement;
+      const inView = !!el?.closest?.('[data-testid="plugin-sidebar-view"]');
+      return el?.tagName === "INPUT" && (w === "filter" ? inView : !inView && /^Search/.test(el.getAttribute("placeholder") ?? ""));
+    }, where);
+    for (const scheme of ["light", "dark"]) {
+      await shoot(`sidebar-filter-key-idle-${scheme}`, DESKTOP, scheme, async page => {
+        const view = await pickView(page);
+        await page.locator("input:focus").blur().catch(() => {});
+        await page.mouse.click(900, 600);
+        check(await view.getByText("Ctrl+Shift+K", { exact: true }).count() > 0, `${scheme}: the filter's chip names Ctrl+Shift+K`);
+        check(!(await view.getByText(/⌘K|Ctrl\+K(?!\w)/).count()), `${scheme}: the filter never names Paseo's ⌘K`);
+      });
+      await shoot(`sidebar-filter-key-filter-${scheme}`, DESKTOP, scheme, async page => {
+        const view = await pickView(page);
+        await page.mouse.click(900, 600);
+        await page.keyboard.press("Control+Shift+K");
+        await page.waitForTimeout(300);
+        check(await focusedIs(page, "filter"), `${scheme}: the first press lands in the sidebar filter`);
+        await page.keyboard.type(Q);
+        await view.getByText("Ctrl+Shift+K again: search all of Home", { exact: true }).waitFor({ timeout: 5000 });
+        check(true, `${scheme}: the again line shows while the filter is focused`);
+        page.keepFocus = true;
+      });
+      await shoot(`sidebar-filter-key-home-${scheme}`, DESKTOP, scheme, async page => {
+        const view = await pickView(page);
+        await page.mouse.click(900, 600);
+        await page.keyboard.press("Control+Shift+K");
+        await page.waitForTimeout(300);
+        await page.keyboard.type(Q);
+        await page.keyboard.press("Control+Shift+K");
+        await page.waitForTimeout(800);
+        check(await focusedIs(page, "home"), `${scheme}: the second press lands in Home's search`);
+        const value = await page.getByPlaceholder(/^Search/).first().inputValue();
+        check(value === Q, `${scheme}: Home's search carries "${Q}" (got "${value}")`);
+        check(!(await view.getByText(/again: search all of Home/).count()), `${scheme}: the again line goes with the caret`);
+        page.keepFocus = true;
+      });
+    }
+    await fs.writeFile(join(out, "sidebar-filter-key.json"), JSON.stringify(results, null, 2));
+  }
   // Review evidence for the sidebar view's row menu (Paseo 0.16+, HARNESS_PASEO=0.16): Follow-up's view picked in
   // Settings → Sidebar, then a row's menu from a right-click and from Shift+F10; dark and light. On a host without
   // sidebar views this fails at "Follow-up: Needs you" (the option doesn't exist).
@@ -4220,8 +4279,10 @@ async function newShots({ shoot, call, out, home, billing }) {
   // the record settles the clock runs at rate 1 from where it is; then it crawls again from where it got to.
   const fakeNow = async () => { const c = JSON.parse(await fs.readFile(clockFile, "utf8")); return Math.round(c.fake + (Date.now() - c.real) * c.rate); };
   const realSpeed = async run => { await setDaemonClock(await fakeNow(), 1); try { return await run(); } finally { await setDaemonClock(await fakeNow()); } };
-  // The record's own heading: "Started <title>", never the list's "Started from here" header beside it.
-  const startedLine = page => dialog(page).getByText(/^Started (?!from here$)/).first();
+  // The record's own heading, by its whole text: "Starting <title>", then "Started <title>". A /^Started / pattern
+  // also matches the "Started from here" list and its parent (whose text runs on past the header), so it passed
+  // while the dispatch was still starting (2026-12-01).
+  const recordLine = (page, verb, title) => dialog(page).getByText(`${verb} ${title}`, { exact: true }).first();
   const startWords = async (page, vp, words, action = /^Create PR/) => {
     // A worktree-failure shot saves a base that doesn't exist; a shot that died before clearing it must not fail the rest.
     if (project("app")) await call("follow.set-dispatch-settings", { bases: { [project("app").id]: null } });
@@ -4292,12 +4353,13 @@ async function newShots({ shoot, call, out, home, billing }) {
       await dialog(page).getByText("Follow-up then adds its usual workspace instructions.").waitFor(); });
     // A dispatch: its steps, then created (Open workspace, Undo), from the developer's words (a new workspace each time).
     await shoot(name("created"), vp, theme, async page => {
-      const action = await startWords(page, vp, `Add a CSV export to the audit log page (${++n}).`);
+      const title = `Add a CSV export to the audit log page (${++n})`;
+      const action = await startWords(page, vp, `${title}.`);
       await realSpeed(async () => {
         await primary(page, action).click();
-        await dialog(page).getByText(/^(Starting|Started) (?!from here$)/).first().waitFor();
+        await recordLine(page, "Starting", title).or(recordLine(page, "Started", title)).first().waitFor();
         await shoot.now(name("dispatching"), page, theme);
-        await startedLine(page).waitFor({ timeout: DISPATCH_WAIT });
+        await recordLine(page, "Started", title).waitFor({ timeout: DISPATCH_WAIT });
       });
       check(`${device} ${theme}: created offers Undo`, await primary(page, /^Undo/).count() > 0);
     });
