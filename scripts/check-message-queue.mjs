@@ -504,14 +504,24 @@ const cases = {
     const config = JSON.parse(await fs.readFile(join(home, "config.json"), "utf8"));
     r.listen = config.daemon?.listen === socketPath ? "a UNIX socket only" : config.daemon?.listen;
     check("socket: the daemon listens only on a UNIX socket", config.daemon?.listen === socketPath && (await fs.stat(socketPath)).isSocket(), { listen: r.listen });
+    // Everything due for one agent goes as one message (invariant 36), so the answer may be a later part of it.
+    const holding = async (id, part) => (await receipts(id, "")).filter(x => promptText(x).includes(part));
     const { workspaceId, agentId } = await workspace("Socket export");
     const qid = await ask(agentId, "Export format over the socket");
     const answered = Date.now();
     await rpc("follow.answer-question", { workspaceId, questionId: qid, choice: "A", action: "send" });
-    await waitUntil("the answer arrives over the socket", async () => (await receipts(agentId, answerPrefix(qid))).length > 0, { baseMs: 60_000 }).catch(() => null);
+    await waitUntil("the answer arrives over the socket", async () => (await holding(agentId, answerPrefix(qid))).length > 0, { baseMs: 60_000 }).catch(() => null);
     r.arrivedSeconds = Math.round((Date.now() - answered) / 100) / 10;
-    check("socket: the answer reaches its agent", (await receipts(agentId, answerPrefix(qid))).length > 0, { seconds: r.arrivedSeconds });
-    await exactlyOnce("socket: exactly once", agentId, answerPrefix(qid));
+    const reached = (await holding(agentId, answerPrefix(qid))).length > 0;
+    if (!reached) {
+      // What the agent did get, to tell a missed delivery from a prompt that reads differently.
+      r.receiptsSeen = (await receipts(agentId, "")).map(x => promptText(x).slice(0, 80));
+      r.timelineSeen = (await client.fetchAgentTimeline(agentId, { projection: "canonical", limit: 50 })).entries.map(e => e.item).filter(i => i.type === "user_message").map(i => String(i.text ?? "").slice(0, 80));
+      r.agentStatus = (await client.fetchAgent(agentId))?.agent?.status ?? null;
+    }
+    check("socket: the answer reaches its agent", reached, { seconds: r.arrivedSeconds, ...(reached ? {} : { receipts: r.receiptsSeen, timeline: r.timelineSeen, status: r.agentStatus }) });
+    await sleep(5_000);
+    check("socket: exactly once", (await holding(agentId, answerPrefix(qid))).length === 1, { copies: (await holding(agentId, answerPrefix(qid))).length });
     r.settled = await waitUntil("the item settles as sent", () => settledItem(isAnswer(workspaceId, qid)), { baseMs: 15_000 }).catch(() => null);
     check("socket: the item settles as sent, never queued as Paseo unreachable", r.settled?.state === "sent", { settled: r.settled && { state: r.settled.state, reason: r.settled.reason ?? null } });
     const log = await fs.readFile(join(root, "daemon.log"), "utf8").catch(() => "");
