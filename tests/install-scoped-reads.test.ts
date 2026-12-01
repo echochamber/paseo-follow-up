@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { QueryClient } from "@tanstack/react-query";
+import { testQueryClient } from "./support/query-client";
 import { INSTALL_SCOPED_KEYS, onboardingKey, releaseNotesKey, reportInstalledVersion, updatesKey, watchInstalledVersion } from "../client/install-scope";
 
 /**
@@ -15,7 +15,7 @@ import { INSTALL_SCOPED_KEYS, onboardingKey, releaseNotesKey, reportInstalledVer
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); };
 
 test("a read kept for the session refetches when the installed version changes, from any path that learns it", async () => {
-  const cache = new QueryClient();
+  const cache = testQueryClient();
   const stop = watchInstalledVersion(cache);
   try {
     cache.setQueryData(releaseNotesKey, { version: "9.1.0-beta.3", notes: [] });
@@ -31,7 +31,7 @@ test("a read kept for the session refetches when the installed version changes, 
 });
 
 test("the release notes' own read counts: an older answer behind a newer version refetches", async () => {
-  const cache = new QueryClient();
+  const cache = testQueryClient();
   const stop = watchInstalledVersion(cache);
   try {
     cache.setQueryData(updatesKey, { version: "9.1.0" });
@@ -42,7 +42,7 @@ test("the release notes' own read counts: an older answer behind a newer version
 });
 
 test("the worker's own report counts: an app that reconnects after missing the update refetches", async () => {
-  const cache = new QueryClient();
+  const cache = testQueryClient();
   const stop = watchInstalledVersion(cache);
   try {
     cache.setQueryData(releaseNotesKey, { version: "9.1.0-beta.3", notes: [] });
