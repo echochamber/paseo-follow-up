@@ -8,7 +8,7 @@ A new workspace view, a redesigned sidebar, agents that show you their work, and
 
 - **Clicking a workspace in the sidebar opens its new workspace view**, with all you need to run it: PRs and checks, what needs you, each agent's chat with a reply box, your questions, tasks and activity.
 
-![The workspace view in its own tab: the workspace's PRs and their progress, a question waiting in Needs you with its options, and the main agent's chat with a reply box](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/5857489435e9790715a04264d8c6379e87a99bad/docs/screenshots/follow-up-notes-260-view.png#1120x828)
+![The workspace view in its own tab: the workspace's PRs and their progress, a question waiting in Needs you, and the main agent's chat](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/fb022b3144569265438d1aac89645e900cae9611/docs/screenshots/follow-up-notes-260-view.png#1120x512)
 
 - **The sidebar got a redesign.** It looks like Paseo's own list, with your pins on top and status counts you tap to filter.
 
