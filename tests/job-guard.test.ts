@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { AiJobs, claudeRunner } from "../server/ai-jobs";
 import { ARTIFACT_READ, GRANT_ENV, GUARD_SCRIPT, guardFor, refusedCalls } from "../server/job-guard";
 import { liveRankSources } from "../server/ranker";
+import { rm } from "./support/store-temp-dir";
 
 // sources-are-read-only: an AI job that reads outside content can only read. A fake `claude` stands in for the model:
 // it "calls" the tools it was given, asking the PreToolUse hooks passed with --settings first exactly as Claude Code

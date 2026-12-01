@@ -1,8 +1,7 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Store } from "../server/store";
 import { InboxStore } from "../server/inbox";
@@ -15,7 +14,7 @@ import { pr, workspace } from "./fixtures";
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 /** Waits until `done` (polling), so a slow CI runner can't fail a "was written" check; "wasn't written" checks use sleep. */
 async function until(done: () => boolean, label: string, ms = 5000) { const end = Date.now() + ms; while (!done()) { if (Date.now() > end) assert.fail(label); await sleep(10); } }
-async function dir(t: { after(fn: () => unknown): void }) { const d = await mkdtemp(join(tmpdir(), "follow-store-")); t.after(() => rm(d, { recursive: true, force: true })); return d; }
+async function dir(t: { after(fn: () => unknown): void }) { const d = await tempDir(t, "follow-store-"); return d; }
 const stamp = (at: string) => (s: any) => { for (const p of s.workspaces[0].prs) { p.snapshot.observedAt = at; if (p.snapshot.deployment) p.snapshot.deployment.observedAt = at; } };
 const deployment = (at: string) => ({ state: "deployed", environment: "production", commits: ["b".repeat(40)], evidence: "fixture", observedAt: at });
 

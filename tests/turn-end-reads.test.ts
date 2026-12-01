@@ -1,8 +1,7 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Engine } from "../server/engine";
 import { Store } from "../server/store";
@@ -17,7 +16,7 @@ import { clock, pr, workspace } from "./fixtures";
  * and a burst of nudges is one read. Only an explicit Refresh reads fresh.
  */
 async function fixture(t: { after: (f: () => Promise<void>) => void }) {
-  const root = await mkdtemp(join(tmpdir(), "follow-nudge-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-nudge-");
   const store = testStore(Store, root);
   await store.mutate(s => { s.workspaces.push(
     workspace({ id: "w1", mainAgentId: "a1", prs: [pr({ key: "example/app#1", number: 1 })] }),

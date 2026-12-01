@@ -1,8 +1,7 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { InboxStore } from "../server/inbox";
 import { newEntry, type InboxState } from "../shared/inbox";
@@ -15,7 +14,7 @@ import { newEntry, type InboxState } from "../shared/inbox";
 // (a-send-never-clones-the-whole-state), a mutation copies only the entries it touches, keeps every other entry's saved
 // object, validates only what changed, and serialises the inbox once per real write.
 
-async function dir(t: { after(fn: () => unknown): void }) { const d = await mkdtemp(join(tmpdir(), "follow-inbox-copies-")); t.after(() => rm(d, { recursive: true, force: true })); return d; }
+async function dir(t: { after(fn: () => unknown): void }) { const d = await tempDir(t, "follow-inbox-copies-"); return d; }
 
 /** A live-sized inbox: 86 entries, each with a full seenKeys ring and a flag. Synthetic ids only. */
 function seed(s: InboxState, n = 86) {

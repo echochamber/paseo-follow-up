@@ -1,8 +1,6 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { newEntry, reduce, stateOf, type InboxEvent } from "../shared/inbox";
 import { Inbox, type AgentInfo, type Directory } from "../server/inbox";
@@ -40,7 +38,7 @@ test("inbox: a reopen clears an archived row, so the agent's next finish flags a
 
 const agent = (patch: Partial<AgentInfo> & { id: string }): AgentInfo => ({ workspaceId: "w1", parentAgentId: null, title: "Main", status: "idle", archivedAt: null, updatedAt: T0, lastUserMessageAt: null, requiresAttention: false, attentionReason: null, ...patch });
 async function inboxFor(t: { after: (fn: () => unknown) => void }, agents: AgentInfo[], tail: unknown[] = []) {
-  const dir = await mkdtemp(join(tmpdir(), "archived-asks-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "archived-asks-");
   const directory: Directory = { agents: async () => agents, workspaces: async () => [], agent: async id => agents.find(a => a.id === id) ?? null, tail: async () => tail, clearAttention: async () => {} };
   const inbox = testStore(Inbox, dir, { enabled: async () => ({ enable_inbox: true, enable_inbox_pr_closed: true }), directory, sources: { ledger: async () => [], defer: async () => false, session: async () => false, schedule: async () => false }, guard: async () => null, graceMs: 5, settleMs: 0, now: () => Date.parse(at(5)) });
   await inbox.store.mutate(s => { s.importedAt = T0; s.lastSeen = at(1); s.primedAt = T0; s.notifiedAt = T0; });
@@ -96,7 +94,7 @@ test("write tools refuse an archived workspace with why and what to call; enroll
 });
 
 async function storeWith(t: { after: (fn: () => unknown) => void }, w: ReturnType<typeof workspace>) {
-  const root = await mkdtemp(join(tmpdir(), "archived-asks-store-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "archived-asks-store-");
   const store = testStore(Store, root); await store.mutate(s => { s.workspaces.push(w); });
   return { store, root };
 }

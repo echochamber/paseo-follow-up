@@ -1,8 +1,6 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LinkedService, LinkedStore } from "../server/linked";
 import { timelineRefs } from "../shared/linked-extract";
@@ -12,8 +10,7 @@ import { workspace } from "./fixtures";
 const URL = "https://claude.ai/artifact/example-page";
 const receipt = (input: unknown, output: unknown) => ({ timestamp: "2026-11-16T08:00:00Z", seqStart: 1, item: { type: "tool_call", name: "Artifact", status: "completed", detail: { input, output } } });
 for (const publisher of ["reader", "another-workspace"]) test(`prose links inherit publish titles from ${publisher}`, async t => {
-  const dir = await mkdtemp(join(tmpdir(), "local-titles-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "local-titles-");
   const artifacts = publishedArtifacts([receipt({ title: "Release plan" }, `Published page at ${URL}`)], "main-agent");
   const store = testStore(LinkedStore, dir);
   const service = new LinkedService({ store, sources: { async issue() { return null; }, async teams() { return []; } }, workspaces: async () => [workspace({ id: publisher, artifacts })] });
@@ -28,8 +25,7 @@ import { emptyLinkedFile, noteRefs } from "../shared/linked";
 import { mergeArtifacts } from "../server/spec";
 
 test("resolver orders explicit title, bounded HTML title, description, basename", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "title-html-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "title-html-");
   const path = join(dir, "release-plan.html");
   await writeFile(path, '<html><title>Release &amp; rollout &#x1F680;</title>' + 'x'.repeat(20000));
   const html = await readTitleHtml(path);
@@ -66,8 +62,7 @@ test("publish and read output survives projection as strings, MCP blocks and str
 });
 
 test("backfill is idempotent, fills late titles across workspaces, and never overwrites chosen names", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "title-backfill-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "title-backfill-");
   const store = testStore(LinkedStore, dir);
   const w = workspace();
   const service = new LinkedService({ store, workspaces: async () => [w], sources: { async issue() { return null; }, async teams() { return []; } } });
@@ -140,7 +135,7 @@ test("multiple root receipts retain the strongest evidence regardless of scan or
 });
 
 test("an explicitly named link fills existing unnamed links in other workspaces immediately", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "title-explicit-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "title-explicit-");
   const store = testStore(LinkedStore, dir), service = new LinkedService({ store, sources: { async issue() { return null; }, async teams() { return []; } } });
   await service.note(new Map([["reader", [{ raw: URL, strong: false }]]]));
   await service.link("publisher", URL, { origin: "registered", by: "agent", title: "Chosen page name" });

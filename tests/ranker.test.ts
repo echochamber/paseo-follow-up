@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { AiJobs, childEnv, type RunInput } from "../server/ai-jobs";
 import { canonicalArtifactUrl, ghAccounts, inputsHash, liveRankSources, PLAN_ENV, planReplySchema, rankKey, rankIssue, parseReviewRequests, parseSlackSearch, planArgs, Ranker, RANKER_ROLE_DEFAULT, type RankSources } from "../server/ranker";
 import { damped, emptyReasons, healthLine, inRankWindow, paseoReason, rankPrompt, reasonInputs, workspaceInputs, RANK_SYSTEM, rankWorkstream, toPriorities, type RankInputs } from "../shared/ranker";
@@ -11,6 +10,7 @@ import { parseIssuePage, salvageArray } from "../shared/linear-issues";
 import { clockFor, defaultWorkdays } from "../shared/linear-queue";
 import type { WorkstreamRow } from "../shared/overseer";
 import { until } from "./support/until";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 const NOW = Date.parse("2026-11-10T07:30:00.000Z"); // Tuesday 09:30 in Jerusalem
 const ws = (id: string, patch: Partial<WorkstreamRow> = {}): WorkstreamRow => ({
@@ -40,7 +40,7 @@ function fixture(t: any, opts: { tight?: () => boolean; sources?: Partial<RankSo
   const calls: RunInput[] = []; const reads: Record<string, number> = { linear: 0, slack: 0, github: 0, planning: 0 };
   let now = NOW;
   return (async () => {
-    const dir = await mkdtemp(join(tmpdir(), "ranker-")); t.after(() => rm(dir, { recursive: true, force: true }));
+    const dir = await tempDir(t, "ranker-");
     const jobs = new AiJobs({ runner: async input => { calls.push(input); return { text: (opts.reply ?? reply)(), costUsd: 0.012, inputTokens: 3000, outputTokens: 400 }; } });
     const priorities = new PriorityStore(dir);
     const sources: RankSources = {

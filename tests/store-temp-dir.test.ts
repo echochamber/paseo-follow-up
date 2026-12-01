@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { access, mkdtemp, readdir, readFile, rename } from "node:fs/promises";
+import { access, mkdtemp, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { discoverStores, storeCleanupProblems } from "./support/store-temp-dir-guard";
 import { JsonFileStore } from "../server/json-file-store";
 import { z } from "zod";
-import { rm, testStore, trackPersistence } from "./support/store-temp-dir";
+import { rm, tempDir, testStore, trackPersistence } from "./support/store-temp-dir";
 
 // Test the ordering, not an rm retry: every registered writer must settle before removal starts.
 test("store cleanup drains every instance and nested directory, but leaves siblings alone", async () => {
@@ -93,4 +93,32 @@ test("invariant 39: tests construct queued writers through the cleanup helper an
     problems.push(...storeCleanupProblems(classes, file, await readFile(join("tests", file), "utf8")));
   }
   assert.deepEqual(problems, []);
+});
+
+// a-temp-dir-is-removed-after-its-writers: every test file and support module removes through the one helper, whether or
+// not it builds a store; only the helper itself may import fs's rm. 2026-11: compass-suggestions removed its temp dir
+// while a fire-and-forget read was still writing into it (ENOTEMPTY on CI), in a file the store scan above never saw.
+const RAW_RM = /import\s*\{[^}]*\brm(?:Sync)?\b[^}]*\}\s*from\s*["']node:fs(?:\/promises)?["']|\b(?:fs|fsp|promises)\.rm(?:Sync)?\(|require\(["']node:fs(?:\/promises)?["']\)\.rm/;
+test("a-temp-dir-is-removed-after-its-writers: no test removes a directory with a bare fs rm", async () => {
+  const problems: string[] = [];
+  for (const dir of ["tests", "tests/support"]) for (const file of await readdir(dir)) {
+    // This file holds a raw import as a fixture of the store scan above.
+    if (!/\.(ts|mts|mjs)$/.test(file) || file === "store-temp-dir.ts" || file === "store-temp-dir.test.ts") continue;
+    if (RAW_RM.test(await readFile(join(dir, file), "utf8"))) problems.push(`${dir}/${file}: remove through tempDir or rm from ./support/store-temp-dir`);
+  }
+  assert.deepEqual(problems, []);
+  assert.ok(RAW_RM.test('import { mkdtemp, rm } from "node:fs/promises";') && RAW_RM.test('import { rmSync } from "node:fs";'), "the scan sees both imports");
+});
+
+test("a-temp-dir-is-removed-after-its-writers: a write nobody registered that lands during removal is retried, not ENOTEMPTY", async t => {
+  const root = await tempDir(t, "follow-cleanup-late-");
+  // An unregistered writer keeps adding files while removal runs, then stops: rm retries until the directory is empty.
+  for (let i = 0; i < 200; i++) await writeFile(join(root, `seed-${i}`), "x");
+  let writing = true; let n = 0;
+  const writer = (async () => { while (writing && n < 400) { await writeFile(join(root, `late-${n++}`), "x").catch(() => undefined); await new Promise(r => setImmediate(r)); } })();
+  const removing = rm(root, { recursive: true, force: true });
+  setTimeout(() => { writing = false; }, 5);
+  await removing; await writer;
+  await rm(root, { recursive: true, force: true });
+  await assert.rejects(access(root), { code: "ENOENT" });
 });

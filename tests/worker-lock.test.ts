@@ -1,10 +1,9 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { fork, spawn, type ChildProcess } from "node:child_process";
-import { mkdtemp, readFile, utimes, writeFile } from "node:fs/promises";
+import { readFile, utimes, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import { OWNER_START_SLACK_MS, RECOVERY_STALE_MS, Store, workerOwner } from "../server/store";
@@ -26,7 +25,7 @@ async function previousWorker(t: TestContext, lock: string, holdMs: number): Pro
   return child;
 }
 async function directory(t: TestContext) {
-  const dir = await mkdtemp(join(tmpdir(), "follow-lock-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-lock-");
   return dir;
 }
 

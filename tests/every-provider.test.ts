@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +13,7 @@ import { WaitJobs } from "../server/wait-jobs";
 import { INSTRUCTIONS_TOOL, withSystemPrompt } from "../server/session-prompt";
 import { messageSender } from "../shared/message-sender";
 import { until } from "./support/until";
+import { rm } from "./support/store-temp-dir";
 
 /**
  * Invariant (an-agent-on-any-provider-gets-follow-up), 2026-11-26: every Follow-up feature works on every provider

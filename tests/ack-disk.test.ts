@@ -1,9 +1,8 @@
-import { testStore, trackPersistence, rm } from "./support/store-temp-dir";
+import { testStore, trackPersistence, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { InboxStore } from "../server/inbox";
 import { Store } from "../server/store";
@@ -25,7 +24,7 @@ const SLOW_MS = 1_000;
 const FAST_MS = 150;
 
 async function dir(t: { after(fn: () => unknown): void }) {
-  const d = await mkdtemp(join(tmpdir(), "follow-ack-disk-")); t.after(() => rm(d, { recursive: true, force: true }));
+  const d = await tempDir(t, "follow-ack-disk-");
   return d;
 }
 async function timed<T>(work: () => Promise<T>): Promise<{ value: T; ms: number }> {

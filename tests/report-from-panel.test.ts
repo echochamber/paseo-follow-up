@@ -5,7 +5,7 @@
 // workspace locally; the public issue gets only structural rows, never the workspace's own words.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { register } from "node:module";
@@ -24,6 +24,7 @@ import { actionTools } from "../server/mcp.mjs";
 import type { Workstream } from "../shared/home";
 import type { State, Workspace } from "../shared/model";
 import { pr, snapshot, workspace } from "./fixtures";
+import { rm } from "./support/store-temp-dir";
 
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
 register("./support/native/hooks.mjs", import.meta.url);

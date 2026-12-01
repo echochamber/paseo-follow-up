@@ -1,8 +1,7 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Inbox, INBOX_WRITE_MS, InboxStore, type AgentInfo, type Directory } from "../server/inbox";
 import type { Sources } from "../server/inbox-classifier";
@@ -17,7 +16,7 @@ const TURNS = 5;
 const at = Date.parse("2026-11-10T00:01:00.000Z");
 
 async function fixture(t: { after(fn: () => unknown): void }, writeMs: number) {
-  const dir = await mkdtemp(join(tmpdir(), "follow-inbox-window-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-inbox-window-");
   const base = { workspaceId: "w1", parentAgentId: null, title: "Agent", status: "idle", archivedAt: null, updatedAt: "2026-11-10T00:00:00.000Z", lastUserMessageAt: null, requiresAttention: false, attentionReason: null };
   const agents: AgentInfo[] = [{ ...base, id: "main" }];
   const directory: Directory = {
@@ -48,7 +47,7 @@ test("the-inbox-writes-at-most-once-per-window: a burst of turns inside one wind
 });
 
 test("the-inbox-writes-at-most-once-per-window: a held change reaches the file within the window, without a flush", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "follow-inbox-window-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-inbox-window-");
   const store = testStore(InboxStore, dir, Date.now, 20);
   await store.mutate(s => { s.unsorted = ["agent-1"]; });
   await store.mutate(s => { s.unsorted = ["agent-1", "agent-2"]; });

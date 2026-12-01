@@ -1,12 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PaseoGateway, type Agent, type Daemon, type withDaemon } from "../server/daemon";
 import { HistoryCache } from "../server/history-cache";
 import { SessionGuard } from "../server/session-guard";
 import { clock } from "./fixtures";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 // 1.3.0-beta.4: a live agent's history is re-read every 15 s; only the newest entries should be fetched.
 function timeline() {
@@ -33,7 +32,7 @@ function timeline() {
 }
 
 test("a live agent's rescans fetch only the newest entries and keep what was found before", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "follow-incr-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-incr-");
   let now = clock;
   const agent = { id: "live", workspaceId: "w", provider: "claude", cwd: "/fixture", createdAt: "2026-01-01T00:00:00Z", status: "running", activeTurn: null, labels: {}, lastUserMessageAt: new Date(clock).toISOString(), pendingPermissions: [] } as Agent;
   const tl = timeline();

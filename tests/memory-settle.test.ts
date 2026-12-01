@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { HeapSettler, watchMemory, writeHeartbeat, type MemoryBeat } from "../server/memory";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { until } from "./support/until";
+import { rm } from "./support/store-temp-dir";
 
 // Invariant memory-returns-after-a-burst (AGENTS.md): what a burst of work grows comes back once it ends. V8 grows its
 // young generation to its cap under a burst and keeps it (or its pages, pooled) while anything allocates; only a
