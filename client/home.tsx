@@ -29,6 +29,8 @@ import { ReferencesLine } from "./linked";
 import { WhyItMatters } from "./why-it-matters";
 import { bottomGap, bottomInset, Button, focusSoon, IconButton, space, SubmitScope, text, type Theme } from "./kit";
 import { DispatchRows, NewHost, openNew, useNewOpen } from "./new";
+import { DayLineView, TodayList, useDailyMeetings } from "./daily-brief";
+import { dailyBrief, type DailyBrief } from "../shared/daily-brief";
 import { NobodyRows, QueueScreen, SinceBlock } from "./brief-since";
 import type { NewKey } from "./search-key";
 import { DockedPane } from "./docked-pane";
@@ -195,6 +197,10 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const deckSize = useMemo(() => { const unread = questionsByWorkspace(questions); return deckCards({ model, rows, items: id => { const w = deps.sources.live.get(id); return w ? needsYou(w as never) : []; }, answers: id => unread.get(id)?.unread ?? [] }).length; }, [model, rows, tracked, deps.sources.live, questions]);
   const pane = useMemo(() => briefPane({ model, rows, tracked: deps.sources.live.all(), now: Date.now() }), [model, rows, tracked, deps.sources.live]);
   const rank = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.rank, deps.sources.extras.rank);
+  // The daily brief (invariant 197): Home's live model plus the morning read's meetings, re-read when a ranking or the queue moves.
+  const day = useDailyMeetings(`${queue.revision ?? ""}|${rank?.lastRunAt ?? ""}`);
+  const brief = useMemo(() => dailyBrief({ model, pane, nobody: queue.needs, meetings: day.meetings, now: Date.now(),
+    timeZone: day.timeZone ?? queue.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone }), [model, pane, queue, day]);
   const overseerStatus = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.overseer, deps.sources.extras.overseer);
   const prStatsOn = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.prStatsOn, deps.sources.extras.prStatsOn);
   const openStats = prStatsOn && deps.openStats ? () => deps.openStats!() : undefined;
@@ -306,7 +312,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     ? <OverseerPane theme={theme} compact={compact} o={overseer} focus={replyFocus} pending={pendingAsk} agentId={overseerStatus?.agentId ?? null} model={overseerStatus?.model ?? null} restartWith={overseerStatus?.restartWith ?? null} configured={overseerStatus?.configured ?? null} deps={deps} navigation={navigation} onBack={compact && !route ? () => setSelected(null) : undefined} />
     : current
     ? <DetailPane key={current.key} s={current} model={model} theme={theme} compact={compact} deps={deps} openFull={openFull} signOffNext={signOffNext} ask={ask?.key === current.key ? ask : null} onBack={compact && !route ? () => setSelected(null) : undefined} openAgent={navigation ? agentId => navigation.openAgent({ agentId }) : undefined} navigation={navigation} />
-    : <BriefPane theme={theme} compact={compact} pane={pane} catchUp={deps.openCatchUp} deckSize={deckSize} onSelect={key => route ? route(key) : setSelected(key)} openLog={deps.openLog} sources={deps.sources}
+    : <BriefPane theme={theme} compact={compact} pane={pane} brief={brief} catchUp={deps.openCatchUp} deckSize={deckSize} onSelect={key => route ? route(key) : setSelected(key)} openLog={deps.openLog} sources={deps.sources}
       queue={deps.openQueue ? <SinceBlock theme={theme} compact={compact} openQueue={deps.openQueue} onStarted={() => deps.sources.extras.refreshDispatches()} navigation={navigation} raised={raisedKeys} revision={queue.revision} /> : null} />;
   // Nothing followed at all: no sort, no meters, just the empty state and its action.
   const nothing = model.groups.every(g => !g.items.length);
@@ -950,7 +956,7 @@ export const IMAGES_STAY_HERE = "Images stay in this box; the chat's box shows o
 
 // ---------- brief pane ----------
 
-function BriefPane({ theme, compact, pane, onSelect, openLog, sources, catchUp, deckSize = 0, queue = null }: { theme: Theme; compact: boolean; pane: ReturnType<typeof briefPane>; onSelect: (key: string) => void; openLog: () => void; sources: HomeSources; catchUp?: () => void; deckSize?: number; queue?: ReactNode }) {
+function BriefPane({ theme, compact, pane, brief, onSelect, openLog, sources, catchUp, deckSize = 0, queue = null }: { theme: Theme; compact: boolean; pane: ReturnType<typeof briefPane>; brief: DailyBrief; onSelect: (key: string) => void; openLog: () => void; sources: HomeSources; catchUp?: () => void; deckSize?: number; queue?: ReactNode }) {
   const c = theme.colors; const t = text(c, compact);
   useTick(30_000);
   const now = Date.now();
@@ -967,9 +973,13 @@ function BriefPane({ theme, compact, pane, onSelect, openLog, sources, catchUp, 
   return <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: compact ? 16 : 22, gap: 10 }}>
     {/* Phones: the headline leads and the date sits under it; desktop keeps the date as an eyebrow. */}
     {!compact && <Text style={t.meta}>{date} · {time}</Text>}
-    <Text accessibilityRole="header" style={t.headline}>{pane.headline}</Text>
-    {compact && <Text style={t.meta}>Morning brief · {date} · {time}</Text>}
+    <Text accessibilityRole="header" style={t.headline}>{brief.headline}</Text>
+    {compact && <Text style={t.meta}>Daily brief · {date} · {time}</Text>}
+    {/* The day line: today's meetings from the morning read (shared/daily-brief.ts); none read today, none drawn. */}
+    {brief.day && <DayLineView day={brief.day} theme={theme} compact={compact} />}
     {catchUp && deckSize > 0 ? <CatchUpButton theme={theme} compact={compact} count={deckSize} onPress={catchUp} /> : pane.first && <Button theme={theme} compact={compact} grow={compact} kind="primary" icon="ArrowRight" title={`Open ${pane.first.title.length > 40 ? `${pane.first.title.slice(0, 40)}…` : pane.first.title}`} onPress={() => onSelect(pane.first!.key)} />}
+    {/* Needs you today: one list, each line opens its own thing (a row here, Start… for an issue nobody's on). */}
+    <TodayList brief={brief} theme={theme} compact={compact} onSelect={onSelect} />
     {/* The Morning brief's Linear queue: what moved since the developer last read it (client/brief-since.tsx). */}
     {queue}
     {!!pane.waiting && <Text style={t.body}><Text style={{ color: c.foregroundMuted }}>Waiting on others: </Text>{pane.waiting}</Text>}

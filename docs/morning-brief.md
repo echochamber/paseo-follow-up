@@ -141,6 +141,33 @@ The brief pane (Home with nothing selected, `client/home.tsx` `BriefPane`) draws
   back; a workspace for it, a raise taken back, or the issue leaving ends it without one. `linear_queue` returns them
   as `raised`.
 
+## The daily brief
+
+Home's brief pane (nothing selected) opens with the developer's day (`shared/daily-brief.ts`, `client/daily-brief.tsx`;
+invariant 197, `the-brief-is-one-model`). Top to bottom:
+
+- **The date and one headline** about the day's shape (`dayHeadline`): "2 meetings before 11:30, then the day is
+  yours.", "One meeting today, Retro at 14:00. The rest is open.", "A full day: 6 meetings, about 5 hours of them."
+  It observes and never commands. With no calendar read today, the headline is Home's ("Start with acme-billing. …").
+- **The day line** (`dayLine`): today's meetings from 08:00 to 19:00 in the brief's zone (wider when a meeting falls
+  outside), open stretches of an hour or more as a quiet band, now as a thin rule, and three columns under it (before
+  noon, 12:00 – 16:00, 16:00 onward) naming the meetings in each. A meeting with no end reads as half an hour; another
+  day's events and all-day events are left out. A screen reader hears every meeting and open stretch.
+- **Catch up** stays the pane's one filled button.
+- **Needs you today** (`TodayList`): one numbered list, issues nobody's on first, then Home's Needs you in Home's
+  order, at most `TODAY_MAX` (7) lines, the rest "+N more in Needs you". Each line is a title, why it's here (the row's
+  word and line, or the raise and its source) and where it goes: a Needs-you line selects its row, an issue opens
+  New on it (Start…). `daily_brief` gives agents each line's tool (`answer_question`, `merge`, `sign_off`, `dispatch`,
+  …), so every click has its agent action.
+- Then the Linear queue's Since block, Waiting on others, Cleared, Done while away and Sources, as before.
+
+**Where the meetings come from.** The ranker's run already reads the calendar for its inputs. It now keeps what it
+read in `ranker.json` (`calendar`: the developer's date, when, and each meeting's title, start, end and link), and the
+ranking still reads the meetings without their ends, so its input hash doesn't move. `follow.daily-brief` returns
+today's kept meetings (`Ranker.calendarToday`; another day's are not today's) with the worker's own build of the brief;
+the pane reads it on mount and again when the queue's revision or the last ranking moves, and builds the list from
+Home's live model, so answering a question moves its line at once. Nothing reads a calendar for the brief.
+
 ## Settings
 
 Settings → Compass (it was Settings → Morning brief: [compass.md](compass.md#settings--compass-one-place-for-priority-inputs);

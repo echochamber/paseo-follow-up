@@ -1,0 +1,2 @@
+- The brief on Home now opens with your day: a line about its shape, today's meetings with the open stretches marked, and a numbered "Needs you today" list where each line opens the thing it's about.
+- Agents can read the same brief with the daily_brief tool.
