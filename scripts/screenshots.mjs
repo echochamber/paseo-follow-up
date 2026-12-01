@@ -6175,7 +6175,7 @@ async function featureSwitchShots({ shoot, call, seeded }) {
     await shoot(`fs-settings-agents-${device}-${theme}`, size, theme, async page => {
       await page.setViewportSize(size); await openSettingsAt(page, "agents", size);
       await vis(page, "Agent cards").waitFor({ timeout: 60_000 });
-      await vis(page, "Agent cards").evaluate(el => el.scrollIntoView({ block: "start" }));
+      await vis(page, "While a question is open").evaluate(el => el.scrollIntoView({ block: "center" }));
       await page.waitForTimeout(600); await noSideways(page, "fs-settings-agents");
     });
     await shoot(`fs-settings-display-${device}-${theme}`, size, theme, async page => {
@@ -6188,7 +6188,7 @@ async function featureSwitchShots({ shoot, call, seeded }) {
     await shoot(`fs-cards-off-settings-${device}-${theme}`, size, theme, async page => {
       await page.setViewportSize(size); await openSettingsAt(page, "agents", size);
       await vis(page, "Agent cards").waitFor({ timeout: 60_000 });
-      await vis(page, "Agent cards").evaluate(el => el.scrollIntoView({ block: "start" }));
+      await vis(page, "While a question is open").evaluate(el => el.scrollIntoView({ block: "center" }));
       await page.waitForTimeout(600);
     });
     await shoot(`fs-cards-off-home-${device}-${theme}`, size, theme, async page => {
