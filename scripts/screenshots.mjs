@@ -3343,16 +3343,18 @@ async function copyWorkspaceShots({ shoot, billing }) {
     await item(page, "Copy workspace ID").scrollIntoViewIfNeeded();
     if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error("the menu scrolls sideways");
   };
-  const copied = async (page, vp) => {
+  const copied = async (page, vp, capture) => {
     const el = item(page, "Copy workspace ID");
     if (vp === PHONE) { const b = await el.boundingBox(); await touch(page, b.x + b.width / 2, b.y + b.height / 2, 60); } else await el.click();
     await page.getByText("Workspace ID copied").filter({ visible: true }).first().waitFor();
+    await capture();
     const text = await page.evaluate(() => navigator.clipboard.readText());
     if (!text || /\s/.test(text)) throw new Error(`the clipboard holds ${JSON.stringify(text)}, not a workspace id`);
   };
   for (const [size, vp, theme] of [["desktop", DESKTOP, "light"], ["phone", PHONE, "dark"]]) {
     await shoot(`copy-workspace-menu-${size}-${theme}`, vp, theme, async page => { await open(page, vp); }, { scale: 2 });
-    await shoot(`copy-workspace-toast-${size}-${theme}`, vp, theme, async page => { await open(page, vp); await copied(page, vp); }, { scale: 2 });
+    // The toast closes before a settled frame: catch it the moment it shows (shoot.now), then check the clipboard.
+    await shoot(`copy-workspace-picked-${size}-${theme}`, vp, theme, async page => { await open(page, vp); await copied(page, vp, () => shoot.now(`copy-workspace-toast-${size}-${theme}`, page, theme)); }, { scale: 2 });
   }
   // The workspace view's ⋯ draws the same menu.
   await shoot("copy-workspace-panel-more-desktop-light", DESKTOP, "light", async page => {
