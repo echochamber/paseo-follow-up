@@ -2,7 +2,7 @@
 
 What changed in each version of Follow-up, newest first. Follow-up shows "What's new" after an update that brings new release notes: the curated part of each stable release since you last looked (betas install quietly; Settings → General can turn it off), and every version's notes from Home's version line.
 
-## 2.6.0 (2026-11-30)
+## 2.6.0 (2026-12-01)
 
 A new workspace view, a redesigned sidebar, agents that show you their work, and lots of fixes.
 
@@ -67,6 +67,7 @@ Agent cards, questions you ask in chat and Follow-up beside the chat can each be
 - Typing in Home's search keeps up with you: each key shows at once, and only the results whose highlight changed are drawn again.
 - A workspace's Follow-up view opens at once, even in a big workspace: it shows what Follow-up already knows right away and fills in the rest, like task notes, in place a moment later.
 - Open chat from the workspace view's More menu (Home's pane and the side panel) and the tab's Open chat now dock Follow-up in the side panel beside the chat, like Home's Enter. Before, they opened the chat alone.
+- Settings → Inbox & display → Show Follow-up beside the chat: turn it off to open just the chat.
 
 ### Questions and answers
 
@@ -88,6 +89,8 @@ Agent cards, questions you ask in chat and Follow-up beside the chat can each be
 - More context matches: Add image is an icon inside its field, and its note about what happens while the agent answers sits behind a ? beside its title.
 - The agent card in the workspace view has one header line: the agent and its state on the left, the chat's help, fold and open buttons on the right.
 - An image you open from an agent's card now covers the whole window, above the other cards, with Previous and Next at the bottom. Before, in the two-column view it opened under the next column's cards, shifted and cropped.
+- Agent cards and questions you ask in chat can be turned off in Settings → Agents → Questions. Off, agents aren't given the tool or told about it.
+- A numbered or bulleted list in a question now puts each item's words right after its number, not halfway across the card.
 
 ### Repairs and PRs
 
@@ -175,6 +178,7 @@ Agent cards, questions you ask in chat and Follow-up beside the chat can each be
 - Code in agent text draws in a monospace font on Linux, where it could fall back to a proportional one.
 - What an agent shows you in the workspace view has a small ? beside its ⋯ menu. Hover or tap it to see which agent made it and that Remove in the ⋯ menu takes it away.
 - Images you attach to a reply and New's dialog open the same way, at the top of the page.
+- When Follow-up can't reach Paseo, its log and Report an issue's diagnostics now say why instead of "unreachable" or "unknown".
 
 ### Fixes
 
@@ -205,6 +209,7 @@ Agent cards, questions you ask in chat and Follow-up beside the chat can each be
 - Busy workspaces load faster: the app no longer downloads a workspace's whole question and message history to draw it.
 - Picking or closing a question in Needs you no longer redraws the whole workspace view on the desktop: only the card you touched changes.
 - A card in the workspace view that can't be drawn now shows "This card couldn't be shown" with the reason, and the rest of the view keeps working, instead of the whole Follow-up tab failing on a phone.
+- Follow-up now connects when Paseo listens on a socket path, so answers and repairs no longer stay queued as "Paseo unreachable".
 
 </details>
 
