@@ -11,6 +11,7 @@ import { Store } from "../server/store";
 import { summary, type Workspace, type Snapshot } from "../shared/model";
 import { batchPrompt, tasksFor } from "../server/tasks";
 import { clock, workspace, pr, snapshot } from "./fixtures";
+import { until } from "./support/until";
 
 async function fixture(t: any, w = workspace()) {
   const root = await mkdtemp(join(tmpdir(), "follow-test-"));
@@ -189,29 +190,29 @@ test("recovery is click-only, repeatable and independent of main-agent busy stat
   const f = await fixture(t, workspace({ enable_auto_sends: true, hold: "You stopped the main agent", prs: [pr()] }));
   f.runtime({ busy: true, reason: "Main agent paused", archived: false }); await f.engine.tick(); assert.equal(f.sends.length, 0);
   await f.engine.startRecovery("workspace");
-  for (let i = 0; f.sends.length === 0 && i < 40; i++) await new Promise(r => setTimeout(r, 10));
+  await until(() => !(f.sends.length === 0));
   const first = (await f.get()).batches.find(b => b.tasks.every(t => t.kind === "inventory"))!;
   assert.equal(first.state, "sent"); assert.equal(f.sends.length, 1); await assert.rejects(f.engine.startRecovery("workspace"), /existing recovery/);
   await f.engine.acknowledge("recovery-agent", first.id, "completed", "Inventory checked"); await f.engine.startRecovery("workspace");
-  for (let i = 0; f.sends.length < 2 && i < 40; i++) await new Promise(r => setTimeout(r, 10));
+  await until(() => !(f.sends.length < 2));
   assert.equal(f.sends.length, 2); assert.equal((await f.get()).hold, "You stopped the main agent"); assert.equal((await f.get()).mainAgentId, "main-agent");
 });
 test("an optional recovery failure does not block a clicked repair", async t => {
   const f = await fixture(t, workspace({ prs: [pr({ snapshot: snapshot({ threads: [{ id: "review", updatedAt: "time" }] }) })] }));
   f.gateway.prepareRecovery = async () => { throw Error("Read-only inventory unavailable"); }; await f.engine.startRecovery("workspace");
-  for (let i = 0; !(await f.get()).batches.some(b => b.state === "blocked") && i < 40; i++) await new Promise(r => setTimeout(r, 10));
+  await until(async () => !(!(await f.get()).batches.some(b => b.state === "blocked")));
   await f.engine.tick(); await f.send(); assert.equal(f.sends.length, 1); assert.match(f.sends[0], /fix-pr/); assert.equal((await f.get()).hold, null);
 });
 test("old queued recovery migrates to history without reviving Auto or losing ownership", async t => {
   const f = await fixture(t); await f.engine.startRecovery("workspace");
-  for (let i = 0; (await f.get()).batches[0].state !== "sent" && i < 40; i++) await new Promise(r => setTimeout(r, 10));
+  await until(async () => !((await f.get()).batches[0].state !== "sent"));
   await f.store.mutate(s => { s.workspaces[0].batches[0].state = "pending"; delete s.workspaces[0].batches[0].enable_manual_recovery; s.workspaces[0].batches[0].sentAt = null; s.workspaces[0].hold = "Recovery stopped or failed. Check the recovery agent before retrying."; });
   await f.engine.recover(); const w = await f.get(); assert.equal(w.batches[0].state, "cancelled"); assert.equal(w.hold, null); assert.equal(w.mainAgentId, "main-agent"); assert.equal(w.enable_auto_sends, false);
 });
 test("an active recovery does not time out or block independent Auto repairs", async t => {
   const f = await fixture(t, workspace({ enable_auto_sends: true, prs: [pr({ snapshot: snapshot({ conflict: true }) })] }));
   f.gateway.recoveryRuntime = async () => ({ busy: true, reason: null }); await f.engine.startRecovery("workspace");
-  for (let i = 0; f.sends.length === 0 && i < 40; i++) await new Promise(r => setTimeout(r, 10));
+  await until(() => !(f.sends.length === 0));
   await f.engine.tick(); f.advance(181_000); await f.engine.tick(); const w = await f.get();
   assert.equal(f.sends.length, 2); assert.equal(w.batches.find(b => b.tasks[0].kind === "inventory")!.state, "sent"); assert.equal(w.batches.find(b => b.tasks[0].kind === "conflict")!.state, "sent");
 });
@@ -282,7 +283,7 @@ test("recovery is isolated, scoped to metadata, and never transfers the main age
   const f = await fixture(t, workspace({ prs: [pr({ snapshot: snapshot({ conflict: true }) })], inventory: { revision: 1, syncedRevision: 0, candidates: [], historyComplete: true, historyError: null, scannedMessageAt: null } }));
   await f.engine.tick(); assert.deepEqual((await f.get()).batches[0].tasks.map(t => t.kind), ["conflict"]);
   await f.engine.startRecovery("workspace");
-  for (let i = 0; f.sends.length === 0 && i < 40; i++) await new Promise(r => setTimeout(r, 10));
+  await until(() => !(f.sends.length === 0));
   const recovery = (await f.get()).batches.find(b => b.tasks.every(t => t.kind === "inventory"))!;
   assert.equal(recovery.recipientAgentId, "recovery-agent"); assert.equal((await f.get()).mainAgentId, "main-agent");
   assert.match(f.sends[0], /Read-only inventory/); assert.doesNotMatch(f.sends[0], /\/fix-pr/);
@@ -301,7 +302,7 @@ test("recovery preparation failures surface without claiming a message was deliv
   const f = await fixture(t, workspace({ inventory: { revision: 1, syncedRevision: 0, candidates: [], historyComplete: true, historyError: null, scannedMessageAt: null } }));
   f.gateway.prepareRecovery = async () => { throw new Error("Provider unavailable"); };
   await f.engine.tick(); await f.engine.startRecovery("workspace");
-  for (let i = 0; !(await f.get()).batches.some(b => b.state === "blocked") && i < 40; i++) await new Promise(r => setTimeout(r, 10));
+  await until(async () => !(!(await f.get()).batches.some(b => b.state === "blocked")));
   assert.equal(f.sends.length, 0);
   assert.equal((await f.get()).batches[0].state, "blocked");
   assert.match((await f.get()).batches[0].result, /Provider unavailable/);
@@ -310,7 +311,7 @@ test("recovery preparation failures surface without claiming a message was deliv
 test("recovered research with no PRs still requires the main agent to verify completion", async t => {
   const f = await fixture(t, workspace({ prs: [], inventory: { revision: 1, syncedRevision: 0, candidates: [], historyComplete: true, historyError: null, scannedMessageAt: null } }));
   await f.engine.tick(); await f.engine.startRecovery("workspace");
-  for (let i = 0; f.sends.length === 0 && i < 40; i++) await new Promise(r => setTimeout(r, 10));
+  await until(() => !(f.sends.length === 0));
   const inventory = (await f.get()).batches[0];
   await f.engine.acknowledge("recovery-agent", inventory.id, "completed", "Research requirements recovered; no workspace-owned PRs");
   await f.engine.tick(); assert.equal((await f.get()).completion, null);
@@ -322,7 +323,7 @@ test("recovered research with no PRs still requires the main agent to verify com
 test("a recovery timeout does not revoke unfinished bookkeeping, but an acknowledged block does", async t => {
   const f = await fixture(t, workspace({ inventory: { revision: 1, syncedRevision: 0, candidates: [], historyComplete: true, historyError: null, scannedMessageAt: null } }));
   await f.engine.tick(); await f.engine.startRecovery("workspace");
-  for (let i = 0; f.sends.length === 0 && i < 40; i++) await new Promise(r => setTimeout(r, 10));
+  await until(() => !(f.sends.length === 0));
   await f.store.mutate(s => { s.workspaces[0].batches[0].state = "blocked"; });
   assert.equal(agentWorkspace(await f.store.snapshot(), "recovery-agent", "write").id, "workspace");
   const batch = (await f.get()).batches[0];

@@ -12,6 +12,7 @@ import { createElement as ce, useRef, useState } from "react";
 import { activeSlash, arrowOnScreen, listPlacement, cleanCommands, filterCommands, listHeight, listKey, nextIndex, pickCommand, slashQuery, type AgentCommand } from "../shared/agent-commands";
 import { AgentCommands, CommandsStore, COMMANDS_FRESH_MS, COMMANDS_KEPT } from "../server/agent-commands";
 import { trackPersistence, rm } from "./support/store-temp-dir";
+import { until } from "./support/until";
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
 
 const cmd = (name: string, extra: Partial<AgentCommand> = {}): AgentCommand => ({ name, description: `${name} it`, argumentHint: "", ...extra });
@@ -133,7 +134,8 @@ test("a slow Paseo never holds the reply: pending at once, the answer saved for 
   assert.ok(Date.now() - started < 400);
   assert.deepEqual(first, { commands: [], at: null, source: "none", pending: true });
   release();
-  await new Promise(res => setTimeout(res, 20));
+  // The ask still in flight is the one read() joins; it settles once its answer is saved.
+  await slow.read("agent-1");
   const next = await slow.answer("agent-1", { waitMs: 50 });
   assert.deepEqual(next.commands.map(c => c.name), ["review"]);
   assert.ok(!next.pending);
@@ -251,7 +253,7 @@ test("a pending answer shows Reading and is read again until the list arrives", 
   const b = await box(t);
   await b.type("/");
   assert.match(b.words(), /Reading the agent's commands|^$/);
-  await act(async () => { await new Promise(res => setTimeout(res, 1_700)); });
+  await until(async () => { await act(async () => { await new Promise(res => setTimeout(res, 0)); }); return calls === 2; }, "the list to ask again while pending");
   assert.equal(calls, 2);
   assert.equal(b.rows().length, LIST.length);
 });

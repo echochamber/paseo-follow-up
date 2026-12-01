@@ -1,8 +1,7 @@
-import { testStore, discardFakeStore, rm } from "./support/store-temp-dir";
+import { testStore, discardFakeStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Engine, type Gateway } from "../server/engine";
 import { Store } from "../server/store";
@@ -32,7 +31,7 @@ const BOUND_MS = 3_000;
 const STOP_WAIT_MS = 50;
 
 const directory = async (t: { after(fn: () => Promise<void>): void }) => {
-  const d = await mkdtemp(join(tmpdir(), "follow-stop-")); t.after(() => rm(d, { recursive: true, force: true })); return d;
+  const d = await tempDir(t, "follow-stop-"); return d;
 };
 const row = { id: "workspace", title: "Rollout", mainAgentId: "main-agent", messageAt: null, enable_default_tracking: true };
 const gatewayWith = (discover: Gateway["discover"]): Gateway => ({

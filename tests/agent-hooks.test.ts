@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, writeFile, rm, mkdir, symlink, lstat, readdir, readlink } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, mkdir, symlink, lstat, readdir, readlink } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { AgentHooks, reconcileHooks } from "../server/agent-hooks";
 import { tools } from "../server/mcp.mjs";
 import { workspace } from "./fixtures";
+import { rm } from "./support/store-temp-dir";
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), "follow-hook-"));

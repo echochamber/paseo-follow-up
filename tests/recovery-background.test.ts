@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { rm } from "./support/store-temp-dir";
 
 /**
  * recovery-is-quiet-keeps-its-tools-and-unloads (Paseo 0.16 plan #8, 2026-11-13). The recovery agent opened a tab,

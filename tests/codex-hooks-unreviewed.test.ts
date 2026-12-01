@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { INSTRUCTIONS_LEAD, turnEndCheck, TurnEnd, type TurnEndInput } from "../server/turn-end";
 import { CodexHooks, FOLLOW_UP_CODEX_EVENTS, listCodexHooks, readCodexHooks, type ListedHook } from "../server/codex-hooks";
@@ -9,6 +8,7 @@ import { toolsCheck } from "../shared/onboarding";
 import { INSTRUCTIONS_TOOL, SYSTEM_PROMPT_ENV, withSystemPrompt, type BridgeTexts, type PromptDeps } from "../server/session-prompt";
 import * as agentText from "../shared/agent-text.mjs";
 import type { AgentToolDefinition } from "@getpaseo/plugin/server";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 /**
  * Invariant 179, a-hook-codex-doesnt-run-falls-back. Codex runs a hook only after the developer reviews it in Codex's
@@ -76,8 +76,7 @@ test("a-hook-codex-doesnt-run-falls-back: Codex's own list decides, for Follow-u
 
 /** A stand-in `codex` whose app-server answers initialize and hooks/list the way Codex does. */
 async function fakeCodex(t: { after(fn: () => Promise<void>): void }, reply: string): Promise<{ command: string; log: string }> {
-  const dir = await mkdtemp(join(tmpdir(), "codex-hooks-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "codex-hooks-");
   const command = join(dir, "codex"); const log = join(dir, "env.log");
   await writeFile(command, `#!${process.execPath}
 const { appendFileSync } = require("node:fs");
@@ -106,8 +105,7 @@ test("a-hook-codex-doesnt-run-falls-back: a Codex without hooks/list (no review 
 });
 
 test("a-hook-codex-doesnt-run-falls-back: Codex is asked again only when its hook files change", async t => {
-  const home = await mkdtemp(join(tmpdir(), "codex-home-"));
-  t.after(() => rm(home, { recursive: true, force: true }));
+  const home = await tempDir(t, "codex-home-");
   await writeFile(join(home, "hooks.json"), "{}");
   let asks = 0; let answer = listed({ stop: "untrusted" });
   const hooks = new CodexHooks({ codexHome: home, script: SCRIPT, list: async () => { asks++; return answer; } });

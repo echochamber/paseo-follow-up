@@ -1,9 +1,7 @@
-import { rm } from "./support/store-temp-dir";
+import { rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { briefAnswers } from "../shared/brief";
 import type { Ledger, Sources } from "../server/inbox-classifier";
 import { Overseer, type OverseerPaseo } from "../server/overseer";
@@ -16,7 +14,7 @@ const NOW = Date.parse("2026-11-23T09:00:00.000Z");
 const sources = (ledger: Ledger): Sources => ({ ledger: async () => ledger, defer: async () => false, session: async () => false, schedule: async () => false });
 
 async function fixture(t: { after(fn: () => unknown): void }) {
-  const dir = await mkdtemp(join(tmpdir(), "start-gate-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "start-gate-");
   const ledger: Ledger = [];
   const agents: Record<string, { workspaceId: string }> = {};
   let tail: unknown[] = [];

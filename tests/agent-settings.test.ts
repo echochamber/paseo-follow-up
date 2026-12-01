@@ -1,9 +1,8 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile, readdir } from "node:fs/promises";
+import { readFile, writeFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { z } from "zod";
 import { parseAgentSettings, resolveRole, roleSummary, modelName, labelsFor, ROLE_DEFAULTS } from "../shared/agent-settings";
 import { AgentSettingsStore, ProviderCatalog, catalogFrom, providersFor } from "../server/agent-settings";
@@ -39,7 +38,7 @@ test("config: missing, garbage and partly invalid files fall back to today's def
 });
 
 test("store: agents.json is its own file, written only on change, reset removes the role", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "agents-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "agents-");
   const store = testStore(AgentSettingsStore, dir);
   assert.equal((await store.role("about")).model, "haiku");
   assert.deepEqual(await readdir(dir), [], "reading never writes");
@@ -81,7 +80,7 @@ test("ai-jobs: the role's provider picks the CLI; claude and codex arguments; un
 });
 
 test("ai-jobs: the codex runner kills its process group on timeout like claude's", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "codex-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "codex-");
   const hang = join(dir, "codex"); await writeFile(hang, "#!/bin/sh\nsleep 30 &\nsleep 30\n", { mode: 0o755 });
   const { codexRunner } = await import("../server/ai-jobs");
   const started = Date.now();
@@ -154,7 +153,7 @@ function overseerHarness(dir: string, setting: () => { provider: string; model: 
 }
 
 test("Overseer: created with the configured model; a change offers a restart that hands off without waking it", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "ov-settings-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "ov-settings-");
   let setting = { provider: "claude", model: null as string | null, thinking: null as string | null, mode: "bypassPermissions" as string | null };
   const h = overseerHarness(dir, () => setting);
   await h.overseer.start(h.paseo);
@@ -177,7 +176,7 @@ test("Overseer: created with the configured model; a change offers a restart tha
 });
 
 test("Overseer: an older state without a recorded agent counts as the default, so nobody gets a restart offer", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "ov-legacy-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "ov-legacy-");
   await writeFile(join(dir, "overseer.json"), JSON.stringify({ version: 1, agentId: "old", workspaceId: "w0", startedAt: "2026-11-09T10:00:00Z", generation: 1, error: null }));
   const h = overseerHarness(dir, () => ({ provider: "claude", model: null, thinking: null, mode: "bypassPermissions" }));
   assert.equal((await h.overseer.agentInfo()).restart, false);

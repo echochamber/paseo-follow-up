@@ -2,10 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { workspace } from "./fixtures";
+import { until } from "./support/until";
+import { rm } from "./support/store-temp-dir";
 
 async function fixture(t: any) {
   const root = await mkdtemp(join(tmpdir(), "follow-mcp-usage-")); t.after(()=>rm(root,{recursive:true,force:true}));
@@ -71,9 +73,9 @@ test("an already-open MCP connection announces activation changes without messag
   child.stdout.on("data",c=>output+=c);child.stderr.on("data",c=>error+=c);
   const done=new Promise<void>((ok,bad)=>{child.once("error",bad);child.once("exit",code=>code===0?ok():bad(new Error(error)));});
   child.stdin.write(JSON.stringify({jsonrpc:"2.0",id:1,method:"initialize",params:{}})+"\n");
-  for(let i=0;!output.includes('"id":1')&&i<100;i++)await new Promise(r=>setTimeout(r,20));
+  await until(()=>output.includes('"id":1'),"the initialize reply");
   assert.ok(output.includes('"listChanged":true'));f.w.enable_tracking=true;await f.save();
-  for(let i=0;!output.includes("notifications/tools/list_changed")&&i<150;i++)await new Promise(r=>setTimeout(r,20));
+  await until(()=>output.includes("notifications/tools/list_changed"),"tools/list_changed");
   assert.ok(output.includes("notifications/tools/list_changed"));child.stdin.end(JSON.stringify({jsonrpc:"2.0",id:2,method:"tools/list"})+"\n");await done;
   const result=output.trim().split("\n").map(l=>JSON.parse(l)).find(r=>r.id===2);assert.equal(result.result.tools.length,18);assert.equal(error,"");
 });

@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, symlink, lstat, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, symlink, lstat, readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { writeThrough, backupOnce } from "../server/write-through";
 import { unregisterClaude } from "../server/mcp-registrations";
 import { LEGACY_GLOBAL_MCP } from "../shared/legacy";
+import { rm } from "./support/store-temp-dir";
 
 // Invariant: a server module that writes a user-owned config file (it names one of them and writes files) writes it through
 // server/write-through.ts, never with its own rename(): rename() onto a symlink replaces the link.

@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PaseoGateway, type Agent, type Daemon, type withDaemon } from "../server/daemon";
 import { daemonDirectory } from "../server/inbox-directory";
@@ -12,6 +11,7 @@ import { turnEndCheck, type TurnEndInput } from "../server/turn-end";
 import { askedElsewhere } from "../shared/ask-shape";
 import { turnCalls } from "../shared/turn-checks.mjs";
 import { clock } from "./fixtures";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 // Invariant a-turn-end-check-reads-only-its-turn. 2026-11-28 walk with a question-board plugin installed (an ACP
 // agent, the turn-end event path): a turn whose only call asked the developer through that plugin got Follow-up's sync
@@ -43,7 +43,7 @@ function timeline() {
 }
 
 async function setup(t: { after: (fn: () => Promise<void>) => void }) {
-  const dir = await mkdtemp(join(tmpdir(), "follow-own-turn-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-own-turn-");
   const agent = { id: "acme-acp", workspaceId: "w", provider: "acme-acp", cwd: "/fixture", createdAt: "2026-01-01T00:00:00Z", status: "running", activeTurn: null, labels: {}, lastUserMessageAt: new Date(clock).toISOString(), pendingPermissions: [] } as Agent;
   const tl = timeline();
   const client = {

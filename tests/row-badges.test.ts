@@ -3,10 +3,8 @@
 // before; on an older Paseo, or one whose version it can't read, the Done label stays as it was.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import { queueEngine } from "./support/queue";
 import { Engine, type Gateway, type Runtime } from "../server/engine";
 import { Store } from "../server/store";
@@ -20,8 +18,7 @@ const merged = () => workspace({ prs: [pr({ snapshot: snapshot({ state: "MERGED"
 const done = (patch: Partial<Workspace> = {}) => workspace({ ...patch, prs: [pr({ snapshot: snapshot({ state: "MERGED" }) })], completion: { summary: "Shipped and verified", declaredAt: new Date(clock).toISOString() } });
 
 async function fixture(t: any, w: Workspace, rowBadges: (() => Promise<boolean>) | undefined) {
-  const root = await mkdtemp(join(tmpdir(), "follow-row-badges-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-row-badges-");
   const store = testStore(Store, root); await store.mutate(s => { s.workspaces.push(w); });
   const runtime: Runtime = { busy: false, reason: null, archived: false };
   const labels: boolean[] = []; let asked = 0;

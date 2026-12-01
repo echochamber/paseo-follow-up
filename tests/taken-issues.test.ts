@@ -1,9 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { rm, testStore } from "./support/store-temp-dir";
+import { rm, testStore, tempDir } from "./support/store-temp-dir";
 import { DispatchService, DispatchStore } from "../server/dispatch";
 import { githubIssueKeysIn, holderOf, issueWorkspaces, keysIn, sourceHolder, type IssueWorkspaceInput } from "../shared/issue-workspace";
 import { newRows } from "../shared/new-view";
@@ -84,8 +83,7 @@ test("between two holders of the same kind, the most recently active wins", () =
 });
 
 test("New suggests only the free issue; the taken ones fold, naming their workspace, and agents read the same split", async t => {
-  const directory = await mkdtemp(join(tmpdir(), "taken-issues-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "taken-issues-");
   const map = issueWorkspaces(input);
   let lookups = 0;
   const service = new DispatchService({

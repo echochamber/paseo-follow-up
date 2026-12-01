@@ -1,10 +1,9 @@
 // nobody-s-on-it-is-needs-you (AGENTS.md invariant 86): a raised issue with no workspace is a counted Needs-you row, with one set of actions on screen.
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
-import { rm, testStore } from "./support/store-temp-dir";
+import { rm, testStore, tempDir } from "./support/store-temp-dir";
 import { LinearQueue, LinearQueueStore, type QueueReader } from "../server/linear-queue";
 import { RPC_TOOLS } from "../server/agent-parity";
 import { dismissRpc } from "../shared/contracts";
@@ -110,8 +109,7 @@ function reader(issues: Raw[]): QueueReader & { set(next: Raw[]): void } {
   };
 }
 async function setup(t: TestContext, r: QueueReader, workspaces = new Map<string, { workspaceId: string; title: string }>()) {
-  const directory = await mkdtemp(join(tmpdir(), "brief-since-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "brief-since-");
   const time = { now: MON - 72 * H };
   const store = testStore(LinearQueueStore, directory);
   const queue = new LinearQueue({ store, linear: r, clock: async () => CLOCK, now: () => time.now, workspaces: async () => workspaces });
@@ -201,8 +199,7 @@ test("nobody-s-on-it-is-needs-you: the sidebar badge counts the raised issues fr
 
 test("nobody-s-on-it-is-needs-you: the worker's needs() is the home feed's answer; a sweep that raises an issue changes it and calls onChange (the feed's push)", async t => {
   const r = reader([{ key: "ACME-142", priority: 4 }]);
-  const directory = await mkdtemp(join(tmpdir(), "brief-since-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "brief-since-");
   const time = { now: MON - 72 * H };
   let changes = 0;
   const queue = new LinearQueue({ store: testStore(LinearQueueStore, directory), linear: r, clock: async () => CLOCK, now: () => time.now, workspaces: async () => new Map(), onChange: () => { changes++; } });
