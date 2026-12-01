@@ -38,13 +38,13 @@
 - **Opening a workspace** is the Display field `open_workspace_on`: `view` (the default when absent) or `chat`. A row in
   Follow-up's sidebar list and Home's Open open the workspace's view as a main-area tab (`follow-up-view`) or its
   main agent's chat; Cmd/Ctrl-click opens the other one (`rowOpens`, `shared/display.ts`). Enter on a Home row still
-  opens the chat (invariant 57). Settings → Inbox & display → Opening a workspace picks it; `set_display` sets it with
+  opens the chat (invariant 57). Settings → Inbox & display → Opening from the sidebar and Home picks it; `set_display` sets it with
   `{ values: { open_workspace_on: "chat" } }`.
 - **Show Follow-up beside the chat** is the Display field `enable_dock_beside_chat` (default on): every chat Follow-up
   opens (a sidebar row on the chat setting, Home's Enter and Open, Open chat in the workspace view's More and its tab)
   docks the workspace view in the side panel beside it; off opens the chat alone (`rowOpenSteps`' `dock`,
-  `dockBesideChat` in `client/open-steps.ts`). Settings → Inbox & display → Opening a workspace, under the select.
-- **What agents add** (Settings → Agents, after Questions) holds the switches that take a 2.6 feature away from agents
+  `dockBesideChat` in `client/open-steps.ts`). Settings → Inbox & display → Opening from the sidebar and Home, under the select.
+- **Agent cards and Questions you ask in chat** (Settings → Agents → Questions, a card under the question mode) are the switches that take a 2.6 feature away from agents
   (`settings-turn-features-off-for-agents`, invariant 193): `enable_cards` (cards in the workspace view, `show_card`)
   and `enable_chat_questions` (a question asked in an agent's chat lands in Your questions, `note_question`), both on by
   default. Off, the tool is never listed or callable (`featuresOff` in `shared/agent-text.mjs`, read by `toolList`,

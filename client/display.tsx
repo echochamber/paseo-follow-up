@@ -79,20 +79,20 @@ export function PermissionsSection({ theme }: Pick<PluginSurfaceProps, "theme">)
 }
 
 /**
- * Settings → Agents, after Questions: the switches that take a 2.6 feature from agents (shared/agent-text.mjs
- * featuresOff). Off means agents aren't offered the tool or told about it, so it costs no tokens.
+ * Settings → Agents → Questions, a card under the question mode: the switches that take a 2.6 feature from agents
+ * (shared/agent-text.mjs featuresOff). Off, agents aren't offered the tool or told about it, so it costs no tokens.
  */
-export function AgentFeatureSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
+export function AgentFeatureRows({ theme }: Pick<PluginSurfaceProps, "theme">) {
   const settings = useSettings(displayPreferences);
   if (settings.status !== "ready") return null;
   const save = (patch: Partial<Display>) => void settings.save({ ...settings.values, ...patch }, settings.revision);
-  return <SettingsSection title="What agents add" info="Off: agents aren't given the tool or told about it, so it costs them nothing. It applies from each agent's next session; one already running can no longer use it.">
+  return <>
     <SettingsCard>
-      <SettingsSwitch label="Cards in the workspace view" hint="Agents show screenshots, benchmarks, tables or a report as cards. Off: no cards show. Saved ones come back when you turn it on." value={settings.values.enable_cards} disabled={settings.saving} onValueChange={(enable_cards) => save({ enable_cards })} />
-      <SettingsSwitch label="Questions you ask in chat" hint="A question you ask an agent in its chat lands in Your questions with its answer. Asking from the panel, Home or /ask works either way." value={settings.values.enable_chat_questions} disabled={settings.saving} onValueChange={(enable_chat_questions) => save({ enable_chat_questions })} />
+      <SettingsSwitch label="Agent cards" hint="Screenshots, benchmarks and reports agents show in the workspace view. Off: none show, and agents aren't told about them." value={settings.values.enable_cards} disabled={settings.saving} onValueChange={(enable_cards) => save({ enable_cards })} />
+      <SettingsSwitch label="Questions you ask in chat" hint="They land in Your questions with the answer. Off: agents aren't told to put them there. /ask still works." value={settings.values.enable_chat_questions} disabled={settings.saving} onValueChange={(enable_chat_questions) => save({ enable_chat_questions })} />
     </SettingsCard>
     {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
-  </SettingsSection>;
+  </>;
 }
 
 /** A neutral "Beta" chip for section titles. */
@@ -136,7 +136,7 @@ export function DisplaySections({ theme }: Pick<PluginSurfaceProps, "theme">) {
       </SettingsCard>
       {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
     </SettingsSection>
-    <SettingsSection title="Opening a workspace" info="From Follow-up's sidebar list and Home's Open. Cmd or Ctrl-click opens the other one.">
+    <SettingsSection title="Opening from the sidebar and Home" info="A workspace in Follow-up's sidebar list or Home's Open. Cmd or Ctrl-click opens the other one.">
       <SettingsCard>
         <SettingsSelect label="Open a workspace on" hint="Its workspace view: PRs, what the agents are doing and a reply box. Or its main agent's chat."
           value={settings.values.open_workspace_on ?? DEFAULT_OPEN_WORKSPACE_ON} options={[{ value: "view", label: "Workspace view" }, { value: "chat", label: "Main agent's chat" }]} disabled={settings.saving}

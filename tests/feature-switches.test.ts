@@ -107,7 +107,7 @@ test("cards off draws no card and no link to one", async () => {
 test("the switches are in Settings with plain labels", async () => {
   const display = await src("client/display.tsx");
   assert.match(display, /label="Show Follow-up beside the chat"[^\n]*enable_dock_beside_chat/);
-  assert.match(display, /label="Cards in the workspace view"[^\n]*enable_cards/);
+  assert.match(display, /label="Agent cards"[^\n]*enable_cards/);
   assert.match(display, /label="Questions you ask in chat"[^\n]*enable_chat_questions/);
-  assert.match(await src("client/settings.tsx"), /<QuestionSettings theme=\{theme\} \/>\n\s*<AgentFeatureSettings theme=\{theme\} \/>/);
+  assert.match(await src("client/settings.tsx"), /<AgentFeatureRows theme=\{theme\} \/>\n  <\/SettingsSection>;/, "in the Questions section, no section of its own");
 });

@@ -6156,8 +6156,8 @@ async function sidePanelShots({ shoot, call, seeded }) {
   }
 }
 /**
- * The 2.6 feature switches (`--only feature-switches`, settings-turn-features-off-for-agents): Settings → Agents → What
- * agents add and Settings → Inbox & display → Show Follow-up beside the chat, desktop 1440 and 390, light and dark;
+ * The 2.6 feature switches (`--only feature-switches`, settings-turn-features-off-for-agents): Settings → Agents →
+ * Questions' Agent cards and Questions you ask in chat, and Settings → Inbox & display → Show Follow-up beside the chat, desktop 1440 and 390, light and dark;
  * then each feature off: a workspace with cards shows none in Home's pane (desktop and phone), and with the chat setting
  * and Show Follow-up beside the chat off a sidebar row opens the chat alone (desktop: a phone never docks). Each shot
  * fails on what the switch should have removed, and on sideways scroll.
@@ -6174,21 +6174,21 @@ async function featureSwitchShots({ shoot, call, seeded }) {
     await set({ enable_cards: true, enable_chat_questions: true, enable_dock_beside_chat: true });
     await shoot(`fs-settings-agents-${device}-${theme}`, size, theme, async page => {
       await page.setViewportSize(size); await openSettingsAt(page, "agents", size);
-      await vis(page, "What agents add").waitFor({ timeout: 60_000 });
-      await vis(page, "What agents add").evaluate(el => el.scrollIntoView({ block: "start" }));
+      await vis(page, "Agent cards").waitFor({ timeout: 60_000 });
+      await vis(page, "Agent cards").evaluate(el => el.scrollIntoView({ block: "start" }));
       await page.waitForTimeout(600); await noSideways(page, "fs-settings-agents");
     });
     await shoot(`fs-settings-display-${device}-${theme}`, size, theme, async page => {
       await page.setViewportSize(size); await openSettingsAt(page, "display", size);
       await vis(page, "Show Follow-up beside the chat").waitFor({ timeout: 60_000 });
-      await vis(page, "Opening a workspace").evaluate(el => el.scrollIntoView({ block: "start" }));
+      await vis(page, "Opening from the sidebar and Home").evaluate(el => el.scrollIntoView({ block: "start" }));
       await page.waitForTimeout(600); await noSideways(page, "fs-settings-display");
     });
     await set({ enable_cards: false, enable_chat_questions: false });
     await shoot(`fs-cards-off-settings-${device}-${theme}`, size, theme, async page => {
       await page.setViewportSize(size); await openSettingsAt(page, "agents", size);
-      await vis(page, "What agents add").waitFor({ timeout: 60_000 });
-      await vis(page, "What agents add").evaluate(el => el.scrollIntoView({ block: "start" }));
+      await vis(page, "Agent cards").waitFor({ timeout: 60_000 });
+      await vis(page, "Agent cards").evaluate(el => el.scrollIntoView({ block: "start" }));
       await page.waitForTimeout(600);
     });
     await shoot(`fs-cards-off-home-${device}-${theme}`, size, theme, async page => {

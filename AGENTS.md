@@ -2418,7 +2418,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 193. **A feature turned off costs agents nothing** (`settings-turn-features-off-for-agents`). A 2.6 feature an agent
    drives has a Display switch, on by default (an unreadable or older document reads on, invariant 7): cards
    (`enable_cards`, `show_card`) and questions asked in chat (`enable_chat_questions`, `note_question`), in Settings →
-   Agents → What agents add. Off, the tool is in no session's list and refuses a call (`featuresOff`, one table,
+   Agents → Questions (Agent cards, Questions you ask in chat). Off, the tool is in no session's list and refuses a call (`featuresOff`, one table,
    `FEATURE_TOOLS` in `shared/agent-text.mjs`, read by `toolList`, the native attach, the per-call check, the bridge and
    the hook through `brief.json`), no paragraph or sentence that names it reaches the agent (workspace text, the
    bridge's instructions), and nothing of it is drawn (cards: `useCardsOn`). A new feature that adds a tool and words
