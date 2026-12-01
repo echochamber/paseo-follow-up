@@ -1944,6 +1944,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("menu-bounds")) return menuBoundsShots({ shoot });
   if (only.includes("feeds")) return checkFeeds({ seeded, call, cli, home });
   if (argv.includes("--whats-new-review")) return whatsNewReview({ shoot, seeded, plugin, home, cli, call });
+  if (only.includes("notes-after-update")) return notesAfterUpdate({ shoot, plugin, home, cli, call });
   const billing = WORKSPACES.find(w => w.key === "billing");
   // Review evidence for Report an issue… (invariant 154; not README images): the panel's ⋯ with the
   // entry, the row menu on a phone, the sheet already about the workspace; desktop and phone, light and dark. Each shot
@@ -8879,6 +8880,83 @@ async function whatsNewReview({ shoot, seeded, plugin, home, cli, call }) {
   await actPlanned(call, seeded.workspaces.find(w => w.key === "audit").agentId, "set_updates", { enable_whats_new: false });
   await shoot("whats-new-setting-off", DESKTOP, "dark", general(false), { seen: TO });
   await shoot("whats-new-setting-off-phone", PHONE, "light", general(true), { seen: TO });
+}
+
+/**
+ * Invariant 198 (`install-scoped-reads-follow-the-installed-version`), end to end: a live update under an open web
+ * client whose client code didn't change (an rc or beta becoming its stable). The app stays open across the update
+ * (checked by a mark on window); What's new must open by itself on Home, and Settings → General → Release notes must
+ * show the new version on top with its Installed tag. Invented versions and notes. Frames and `notes-after-update.json`
+ * go to `--out`; fails when either surface still shows the old version's notes.
+ */
+async function notesAfterUpdate({ shoot, plugin, home, cli, call }) {
+  const FROM = "9.1.0-beta.3", TO = "9.1.0";
+  const CHANGELOG = `# Release notes
+
+## 9.1.0 (2026-11-30)
+
+Sample notes for a made-up minor.
+
+- **Acme rows show their owner** next to the title, so you see who's on what at a glance.
+- **Review asks wait for green checks** before they reach your reviewers.
+- Plus many smaller fixes.
+
+## 9.0.2 (2026-11-20)
+
+A made-up patch.
+
+- **The panel opens faster** on big workspaces.
+`;
+  const installed = (await cli("plugin", "ls")).find(row => row.id === "follow-up")?.path ?? plugin;
+  const pkgPath = join(installed, "package.json");
+  const pkg = JSON.parse(await fs.readFile(pkgPath, "utf8"));
+  const install = async version => {
+    await fs.writeFile(pkgPath, JSON.stringify({ ...pkg, version }, null, 2));
+    await cli("plugin", "reload", "follow-up");
+    let seen = null;
+    await until(() => `the ${version} worker (it reports ${seen})`, async () => (seen = (await call("follow.release-notes", {}).catch(() => ({ version: null }))).version) === version, { tries: 240, every: 500 });
+  };
+  await fs.writeFile(join(installed, "CHANGELOG.md"), CHANGELOG);
+  await fs.writeFile(join(home, "plugin-data/follow-up/versions.json"), JSON.stringify({ running: "9.0.2", previous: null, startedAt: null, hostSeen: "9.0.2" }));
+  await install(FROM);
+  const context = await browser.newContext({ viewport: DESKTOP, colorScheme: "dark", reducedMotion: "reduce", timezoneId: "UTC", locale: "en-US" });
+  await context.addInitScript(INIT, { seen: "9.0.2" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(30_000);
+  const result = { from: FROM, to: TO, reloaded: null, homeOpened: false, homeTop: null, settingsTop: null };
+  const sheetTitle = () => page.getByText(/^What's new in Follow-up/).filter({ visible: true }).first();
+  // The first version header in the open sheet, as its accessibility label reads ("9.1.0, installed, November 30, 2026").
+  const topHeader = () => page.evaluate(() => [...document.querySelectorAll('[role="heading"][aria-label]')].map(e => e.getAttribute("aria-label")).find(l => /^\d+\.\d+\.\d+/.test(l ?? "")) ?? null);
+  const closeSheet = async () => { await page.keyboard.press("Escape"); await sheetTitle().waitFor({ state: "hidden", timeout: 5_000 }).catch(() => {}); };
+  try {
+    await openHome(page);
+    await page.getByText(`v${FROM}`, { exact: true }).first().waitFor();
+    await page.waitForTimeout(1_500); // the release notes and onboarding reads land
+    await page.evaluate(() => { window.__notesMark = "same-session"; });
+    await shoot.now("notes-update-1-home-before", page, "dark");
+    await install(TO);
+    result.homeOpened = await sheetTitle().waitFor({ timeout: 20_000 }).then(() => true, () => false);
+    result.reloaded = await page.evaluate(() => window.__notesMark !== "same-session");
+    if (result.homeOpened) result.homeTop = await topHeader();
+    await shoot.now("notes-update-2-home-after", page, "dark");
+    if (result.homeOpened) await closeSheet();
+    // Settings → General through the app (Home's version line), never a page load, then Release notes' See all.
+    await page.getByText(/^v9\.1\.0/).first().click();
+    await page.getByText("Release notes", { exact: true }).first().waitFor();
+    await page.getByText("See all", { exact: true }).first().click();
+    await sheetTitle().waitFor();
+    await page.waitForTimeout(500);
+    result.settingsTop = await topHeader();
+    await shoot.now("notes-update-3-settings-after", page, "dark");
+  } finally {
+    await fs.writeFile(join(out, "notes-after-update.json"), JSON.stringify(result, null, 2));
+    log("notes-after-update:", JSON.stringify(result));
+    await context.close();
+  }
+  const fresh = top => !!top && top.startsWith(`${TO}, installed`);
+  if (result.reloaded) throw new Error("notes-after-update: the page reloaded during the update, so nothing was proved");
+  if (!result.homeOpened || !fresh(result.homeTop)) throw new Error(`notes-after-update: What's new didn't open on Home with ${TO} on top (${result.homeTop})`);
+  if (!fresh(result.settingsTop)) throw new Error(`notes-after-update: Settings' Release notes read ${result.settingsTop}, not ${TO} installed`);
 }
 
 /** The stable versions a CHANGELOG has sections for, newest first (betas ship none). */
