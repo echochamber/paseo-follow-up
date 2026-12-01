@@ -3127,7 +3127,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("pr-now")) await prNowShots({ shoot, call, seeded });
   if (only.includes("panel-folds")) await panelFoldShots({ shoot });
   if (only.includes("question-links")) await questionLinksShots({ shoot, call, seeded, home });
-  if (only.includes("workspace-view")) await workspaceViewShots({ shoot, call, seeded });
+  if (only.includes("workspace-view")) await workspaceViewShots({ shoot, call, seeded, cli, plugin });
   if (only.includes("cards")) await cardsShots({ shoot, call, seeded });
   if (only.includes("side-panel")) await sidePanelShots({ shoot, call, seeded });
   if (only.includes("agent-card")) await agentCardShots({ shoot, call, seeded, restart: async () => {
@@ -6008,7 +6008,7 @@ async function agentCardShots({ shoot, call, seeded, restart }) {
  * panel), light and dark, and the phone. Each shot reads the view's own width and fails when its tier's column count
  * or the Chat section are missing, or the page scrolls sideways.
  */
-async function workspaceViewShots({ shoot, call, seeded }) {
+async function workspaceViewShots({ shoot, call, seeded, cli, plugin }) {
   const spec = WORKSPACES.find(w => w.key === "billing");
   const agent = seeded.workspaces.find(w => w.key === "billing").agentId;
   const view = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true }).first();
@@ -6058,6 +6058,28 @@ async function workspaceViewShots({ shoot, call, seeded }) {
       await check("wv-home-phone", "home")(page);
     });
   }
+  // 2.6.0's notes image (`--shot '^notes-view'`): the workspace view in its tab, window 1440 wide, from the
+  // top; CHANGELOG.md pins it to a commit, never main. Last, as the installed copy says 2.6.0 for it (the header shows
+  // the version, and a notes image never shows a prerelease), then goes back.
+  const installed = (await cli("plugin", "ls")).find(row => row.id === "follow-up")?.path ?? plugin;
+  const pkgPath = join(installed, "package.json"); const pkgText = await fs.readFile(pkgPath, "utf8");
+  const setVersion = async version => {
+    await fs.writeFile(pkgPath, JSON.stringify({ ...JSON.parse(pkgText), version }, null, 2)); await cli("plugin", "reload", "follow-up");
+    let seen = null;
+    await until(() => `the ${version} worker (it reports ${seen})`, async () => (seen = (await call("follow.release-notes", {}).catch(() => ({ version: null }))).version) === version, { tries: 120, every: 500 });
+  };
+  const notesView = !argv.includes("--shot") || new RegExp(argv[argv.indexOf("--shot") + 1]).test("notes-view");
+  if (notesView) await setVersion("2.6.0");
+  await shoot("notes-view", { width: 1440, height: 900 }, "dark", async page => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openChat(page, spec.title, spec.prompt);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    await check("notes-view", "tab")(page); await page.waitForTimeout(1500);
+    const b = await view(page, "tab").boundingBox();
+    // Down to the question's More context: a full-height crop filled What's new's whole first screen at 1440.
+    return { x: b.x, y: b.y, width: b.width, height: Math.min(512, b.height) };
+  }, { scale: 2 });
+  if (notesView) await setVersion(JSON.parse(pkgText).version);
   await actPlanned(call, agent, "set_display", { values: { home_detail_fraction: 0.42 } });
 }
 /**
