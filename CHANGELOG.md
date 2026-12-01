@@ -4,20 +4,25 @@ What changed in each version of Follow-up, newest first. Follow-up shows "What's
 
 ## 2.6.0 (2026-11-30)
 
-Agents can show you their work right in Follow-up, Follow-up can be your sidebar, and lots of small stuff got fixed.
+A new workspace view, a redesigned sidebar, agents that show you their work, and lots of small fixes.
 
-- **Follow-up can be your sidebar.** Pick it in Paseo's sidebar settings. It looks like Paseo's own list, with your pins on top and status counts you tap to filter.
+- **Clicking a workspace in the sidebar opens its new workspace view**, with all you need to run it: PRs and checks, what needs you, each agent's chat with a reply box, your questions, tasks and activity.
+
+![The workspace view in its own tab: the workspace's PRs and their progress, a question waiting in Needs you with its options, and the main agent's chat with a reply box](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/5857489435e9790715a04264d8c6379e87a99bad/docs/screenshots/follow-up-notes-260-view.png#1120x828)
+
+- **The sidebar got a redesign.** It looks like Paseo's own list, with your pins on top and status counts you tap to filter.
 
 ![Follow-up as Paseo's sidebar: status counts under the filter, the Overseer and two pinned workspaces on top, then Needs you](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/1e525ee3ebf415c5c8f173dc883326bdaff5bdc6/docs/screenshots/follow-up-notes-260-sidebar.png#321x380)
 
-- **One workspace view everywhere.** Home's pane, the side panel and its own tab show the same view, laid out for the width. Sections fold, and each agent's chat sits right there with a reply box.
-- **Agents can show you things.** Screenshots, before and after shots, benchmarks, tables or a report show up as cards in the workspace view, next to the question they're about.
+- **Agents can show you things.** Screenshots, benchmarks, tables or a report show up as cards in the workspace view, next to the question they're about.
 
 ![An agent's card in the workspace view: before and after latency as bars for p50, p95 and p99, a table of endpoints with the change, and a link to a flame graph](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/ea45a1394e99759323d7015e7f35810f51f8ad85/docs/screenshots/follow-up-notes-260-cards.png#550x441)
 
-- **Ask an agent something** from the panel or Home, or with /ask in its chat. The answer stays in Your questions.
-- **See what an agent is up to.** Each agent's line says what it's working on, and resting the pointer on it shows its latest steps. Type / in a reply box for its commands and skills, also mid-message.
-- **Works with any agent Paseo runs**, not only Claude Code and Codex. Repairs also reach agents Paseo put to sleep, things open faster, and plenty of smaller fixes.
+- **Progress runs show up here.** The agent's line shows the Progress ticket, and its questions and stuck tickets land in Needs you, answerable right there.
+- **Ask an agent something** from the panel or Home, or with /ask in its chat; the answer stays in Your questions. Rest the pointer on an agent's line to see its latest steps.
+- **Works with any agent Paseo runs**, repairs reach agents Paseo put to sleep, and things open faster.
+
+There's lots more in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releases/tag/v2.6.0).
 
 <details><summary>Full changelog since 2.5.1</summary>
 
