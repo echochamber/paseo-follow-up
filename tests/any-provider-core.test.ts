@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chmod, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fakeServer, hangingHost, type Registered } from "./support/hanging-host";
 import { seed } from "./support/seed";
 import { FIXTURE } from "./support/sample-input";
 import { OVERSEER_LABEL } from "../shared/overseer";
+import { rm } from "./support/store-temp-dir";
 
 /**
  * Invariant (an-agent-on-any-provider-gets-follow-up): a developer whose agents all run on a provider other than

@@ -1,8 +1,6 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Daemon, withDaemon } from "../server/daemon";
 import { BACKSTOP_REFRESH_MS, DaemonDirectory, DIRTY_REFRESH_MS } from "../server/directory";
@@ -42,7 +40,7 @@ test("concurrent-readers-share-one-request: N concurrent project reads of a stal
 });
 
 test("concurrent-readers-share-one-request: a PR-workflow detect pass over N repositories reads the project list once", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "follow-detect-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-detect-");
   const d = fake(); let now = clock;
   const directory = new DaemonDirectory(d.connect, () => now);
   // A detection cache shorter than the directory's 10-minute backstop, so the pass meets a directory that is over a

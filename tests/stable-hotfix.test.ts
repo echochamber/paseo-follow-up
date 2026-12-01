@@ -3,11 +3,11 @@
 // own release/vX.Y.Z branch, and nothing else; a stable publishes to `latest` only and leaves `beta` where it is.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { execFileSync, spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { publishPackage } from "../scripts/publish-npm.mjs";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 const STEP = "Require the tagged commit to be on main or its release branch";
 
@@ -25,8 +25,7 @@ async function tagCheck() {
 
 /** A clone after actions/checkout: main, a release branch and a stray branch as origin/*, with tags on each. */
 async function repo(t: { after: (fn: () => Promise<void>) => void }) {
-  const dir = await mkdtemp(join(tmpdir(), "fu-hotfix-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "fu-hotfix-");
   const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" } }).trim();
   const commit = (msg: string) => { git("commit", "-q", "--allow-empty", "-m", msg); return git("rev-parse", "HEAD"); };
   git("init", "-q", "-b", "main");

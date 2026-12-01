@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile, readdir, stat } from "node:fs/promises";
+import { mkdir, readFile, writeFile, readdir, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as legacy from "../shared/legacy";
@@ -15,6 +14,7 @@ import { moveView, moveLine } from "../shared/plugin-move";
 import { PluginMove } from "../server/plugin-move";
 import { runMove, registrySources } from "../server/update-watchdog.mjs";
 import { readEvents, historyOf } from "../server/updater";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 /**
  * What 1.x left behind keeps working in 2.0. Every 1.x spelling here comes from shared/legacy.ts, the one module that
@@ -74,7 +74,7 @@ test("the hook reconcile drops 1.x's hook and adds the current one, once per eve
 });
 
 test("the written hook keeps its shebang first and recognises 1.x's tool and env names", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "follow-legacy-hook-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-legacy-hook-");
   const written = legacy.withRuntimePrelude(hookSource);
   assert.ok(written.startsWith("#!"), "shebang stays on line 1");
   assert.match(written.split("\n")[1]!, /^globalThis\.followUpRuntime = /);
@@ -103,7 +103,7 @@ test("the worker and the bridge call the plugin under either id, new first", asy
 });
 
 async function oldHome(t: { after(fn: () => unknown): void }) {
-  const home = await mkdtemp(join(tmpdir(), "follow-legacy-move-")); t.after(() => rm(home, { recursive: true, force: true }));
+  const home = await tempDir(t, "follow-legacy-move-");
   const { legacy: old } = dataDirs(home);
   await mkdir(join(old, "hook-state"), { recursive: true });
   await mkdir(join(old, "wait/jobs/agent-1/0f8fad5b-d9cb-469f-a165-70867728950e"), { recursive: true });
@@ -165,13 +165,13 @@ test("update history: what 1.x's installer logged after the copy (the update to 
   const events = await readEvents(directory);
   assert.deepEqual(events.map(e => e.event), ["rolled-back", "installing", "updated"], "each event once, in order");
   assert.equal(historyOf(events)[0].result, "updated", "the latest result is the update, not the earlier rollback");
-  const fresh = await mkdtemp(join(tmpdir(), "follow-legacy-events-")); t.after(() => rm(fresh, { recursive: true, force: true }));
+  const fresh = await tempDir(t, "follow-legacy-events-");
   await writeFile(join(fresh, "updates.jsonl"), line(updated));
   assert.deepEqual((await readEvents(fresh)).map(e => e.event), ["updated"], "no marker: only its own file");
 });
 
 test("data move: a fresh install has nothing to move", async t => {
-  const home = await mkdtemp(join(tmpdir(), "follow-legacy-fresh-")); t.after(() => rm(home, { recursive: true, force: true }));
+  const home = await tempDir(t, "follow-legacy-fresh-");
   assert.equal(moveData(home, { waitMs: 0 }).status, "fresh");
   writeLegacyHeartbeat(home, "{}");
   assert.equal(existsSync(dataDirs(home).legacy), false, "no old directory is created");
@@ -205,7 +205,7 @@ test("move view: one quiet line per phase, and a failed move isn't retried by it
 });
 
 test("the move starts only under the old id, from npm, when quiet and no installer is alive", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "follow-legacy-decide-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-legacy-decide-");
   let now = 1_000_000; let busy: { kind: "agent"; count: number }[] = []; let alive = false; const spawned: unknown[] = [];
   let id: string = OLD; let installKind = "npm";
   const timers: (() => void)[] = [];
@@ -267,7 +267,7 @@ for (const [name, opts, outcome, order] of [
   ["registry install: the bare id fails, host/owner/slug works", { registry: { url: "https://plugins.example.com", id: "tomgrin10/follow-up" }, failSources: ["tomgrin10/follow-up"] }, "moved", ["disable OLD", "install tomgrin10/follow-up", "install plugins.example.com/tomgrin10/follow-up", "remove OLD"]],
   ["registry install: installed from another registry, so it rolls back", { registry: { url: "https://plugins.example.com", id: "tomgrin10/follow-up" }, installedFrom: { url: "https://plugins.paseo.sh", id: "tomgrin10/follow-up" } }, "move-rolled-back", ["disable OLD", "install tomgrin10/follow-up", "remove NEW", "enable OLD"]],
 ] as const) test(`runMove ${name}`, async t => {
-  const dir = await mkdtemp(join(tmpdir(), "follow-legacy-run-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-legacy-run-");
   const settings = join(dir, "plugin-settings"); await mkdir(join(settings, OLD), { recursive: true });
   await writeFile(join(settings, OLD, "display.json"), "{\"x\":1}");
   const { client, calls } = fakeDaemon(opts);

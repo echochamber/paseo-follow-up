@@ -1,8 +1,7 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { followUpEvents } from "../server/inbox";
 import { PrWorkflowStore, type Probe } from "../server/pr-workflow";
@@ -88,7 +87,7 @@ const probe: Probe = { gtInstalled: async () => false, signedIn: async () => fal
 
 test("a-no-review-repo-never-asks-for-review-or-merge: after a restart the set is filled from pr-workflow.json before the first tick", async t => {
   fresh(t);
-  const dir = await mkdtemp(join(tmpdir(), "review-mode-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "review-mode-");
   await writeFile(join(dir, "pr-workflow.json"), JSON.stringify({ version: 1, repos: { "example/app": { review: "none" } }, migratedAt: "2026-11-12T00:00:00Z" }));
   setNoReviewRepos([]); // a fresh worker process
   const store = testStore(PrWorkflowStore, dir, probe);
@@ -105,7 +104,7 @@ test("a-no-review-repo-never-asks-for-review-or-merge: after a restart the set i
 
 test("set_pr_workflow review: none saves, team clears back to the default, and every save updates the set", async t => {
   fresh(t);
-  const dir = await mkdtemp(join(tmpdir(), "review-mode-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "review-mode-");
   const store = testStore(PrWorkflowStore, dir, probe);
   await store.mutate(c => { c.repos["example/app"] = { review: "none" }; });
   assert.equal(repoReview("example/app"), "none");
@@ -230,7 +229,7 @@ test("public-code-carries-no-host-identifiers: set_pr_workflow deploy saves, cle
   fresh(t);
   const { ACME_DEPLOY } = await import("./fixtures");
   const { RPC_TOOLS } = await import("../server/agent-parity");
-  const dir = await mkdtemp(join(tmpdir(), "deploy-config-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "deploy-config-");
   const store = testStore(PrWorkflowStore, dir, probe);
   assert.equal((await store.view(["acme/acme-poc"])).repos[0].deploy, null, "empty install: no deploy check");
   await store.mutate(c => { c.repos["acme/acme-poc"] = { deploy: ACME_DEPLOY }; });

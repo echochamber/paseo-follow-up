@@ -5,7 +5,7 @@
 // phone's rules, and the one read that draws an attachment's thumbnail: follow.attachment-image refuses every other path.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { register } from "node:module";
@@ -13,6 +13,7 @@ import { createElement as ce } from "react";
 import { hasImage, imagesAsWords, markdownPlain, parseInline, parseMarkdown } from "../shared/markdown";
 import { attachmentImagePath, NOT_AN_ATTACHMENT } from "../shared/images";
 import { readAttachmentImage } from "../server/image-store";
+import { rm } from "./support/store-temp-dir";
 
 const HASH = "a".repeat(64);
 // Paseo's own forms (packages/server/src/server/agent/providers/provider-image-output.test.ts).

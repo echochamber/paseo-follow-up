@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ValueFeed, WorkspacesFeed } from "../server/feeds";
 import { ListCache } from "../server/list-cache";
@@ -9,6 +8,7 @@ import { UsageReader } from "../server/usage";
 import { usageKey, type Usage } from "../shared/usage";
 import { workspace } from "./fixtures";
 import type { State } from "../shared/model";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 /**
  * The worker's side of invariant idle-client-makes-at-most-one-rpc-a-minute (server/feeds.ts): one shared serve per
@@ -70,7 +70,7 @@ test("usage: the key is what the meters show, so a reading with the same rounded
 });
 
 test("usage: Smart Session's directory is watched (a new month's file counts), debounced; no directory, no watcher", async t => {
-  const home = await mkdtemp(join(tmpdir(), "follow-feeds-")); t.after(() => rm(home, { recursive: true, force: true }));
+  const home = await tempDir(t, "follow-feeds-");
   assert.equal(new UsageReader(home, async () => { throw new Error("none"); }).watch(() => undefined, 10), null, "no Smart Session: the client reads usage itself");
   const dir = join(home, "plugin-data", "smart-session"); await mkdir(dir, { recursive: true });
   let reads = 0; let changes = 0;

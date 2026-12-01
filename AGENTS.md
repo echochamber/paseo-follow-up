@@ -651,6 +651,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    queue drains with a no-op mutation, which never saves another value. The guard follows inherited methods.
    A failed flush fails cleanup and leaves the directory intact.
    Shutdown tests may discard an intentionally stuck fake only when it can never perform filesystem writes.
+   **A temp dir is removed after its writers** (`a-temp-dir-is-removed-after-its-writers`): every test makes its temp
+   directory with `tempDir(t, prefix)` (removed after the test) or removes through the helper's `rm`/`rmSync`, never
+   fs's own, store or no store. Removal drains the registered writers, then retries (`REMOVE_RETRIES`), so a write
+   nobody registered (a fire-and-forget read, a child's last line) can't fail cleanup with ENOTEMPTY (2026-11:
+   compass-suggestions on CI).
    Guarded by `tests/store-temp-dir.test.ts` and the held-fsync regression in `tests/pr-workflow.test.ts`.
 
 40. **Stopping completes lock release before returning** (`stop-completes-lock-release`). The save deadline

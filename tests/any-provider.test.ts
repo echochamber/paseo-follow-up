@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { AiJobs, type Runner } from "../server/ai-jobs";
@@ -10,6 +9,7 @@ import { providersFor } from "../server/agent-settings";
 import { ROLE_DEFAULTS, type CatalogProvider } from "../shared/agent-settings";
 import { modelTier, recommend, recommendAll, isRecommended, ROLE_NEED } from "../shared/recommend";
 import { providerChecks, toolsCheck } from "../shared/onboarding";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 // One-shot jobs on any Paseo provider (1.4.0): Claude and Codex keep their CLI; every other provider runs the job as
 // a short-lived agent in a hidden background workspace. Setup and Settings recommend a model per job from the catalog.
@@ -53,7 +53,7 @@ function fakePaseo(result: { status: "idle" | "error" | "permission" | "timeout"
 const input = (provider = "opencode", model = "qwen3-coder") => ({ prompt: "P", system: "S", provider, model, thinking: null, timeoutMs: 5000, signal: new AbortController().signal });
 
 test("the generic path: one hidden background workspace, one agent per job with the prompt in and the final message out, archived after", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "fu-jobs-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "fu-jobs-");
   const f = fakePaseo({ status: "idle", lastMessage: '{"sentence":"x"}' });
   const run = jobAgentRunner({ paseo: () => f.paseo, directory: dir });
   assert.deepEqual(await run(input()), { text: '{"sentence":"x"}', costUsd: null, inputTokens: null, outputTokens: null });
@@ -69,7 +69,7 @@ test("the generic path: one hidden background workspace, one agent per job with 
 });
 
 test("the generic path fails visibly: no Paseo yet, a permission prompt, an error, an empty answer; a gone workspace is made again once", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "fu-jobs-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "fu-jobs-");
   await assert.rejects(jobAgentRunner({ paseo: () => null, directory: dir })(input()), /isn't connected to Paseo/);
   for (const [r, message] of [[{ status: "permission", lastMessage: null }, /asked for a permission/], [{ status: "error", lastMessage: null, error: "model not found" }, /model not found/], [{ status: "idle", lastMessage: "  " }, /answered with nothing/], [{ status: "timeout", lastMessage: null }, /No answer within 5 s/]] as const) {
     const f = fakePaseo(r);

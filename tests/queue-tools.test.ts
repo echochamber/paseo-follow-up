@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { undeliveredEntry } from "../server/message-queue";
@@ -10,6 +10,7 @@ import { needsYou } from "../shared/attention";
 import { workspaceHeadline } from "../shared/headline";
 import { clock, workspace } from "./fixtures";
 import { testQueue } from "./support/queue";
+import { rm } from "./support/store-temp-dir";
 
 /**
  * A forward or report handed to an agent has no card of its own, so one that doesn't go out (Failed, or Queued past

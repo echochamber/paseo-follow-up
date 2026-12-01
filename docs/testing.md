@@ -18,6 +18,19 @@ not a patch for one instance.
 - **A clean environment.** `npm test` preloads `tests/hermetic-env.mjs`, which clears the Follow-up and Paseo session
   variables (`FOLLOW_UP_*`, `PASEO_AGENT_ID`, `PASEO_HOME`…). A run from inside a live agent session then
   matches CI.
+- **Dispatches run on the real clock** (`dispatches-run-on-the-real-clock`). The harness daemon's clock crawls (1 ms a
+  real second); `screenshots.mjs --only new` runs each dispatch inside `realSpeed`, the clock at rate 1 from the click
+  until the record settles, then crawling again. Under the crawl Paseo 0.15.4 took 3-6 real minutes per worktree and the
+  agent waited for the next clock move, so every created and failure shot timed out (2026-12-01). Guarded by
+  `tests/screenshots-real-clock.test.ts` (every `DISPATCH_WAIT` wait inside `realSpeed`; no "Started" wait the list's
+  "Started from here" header satisfies).
+- **A test file exits when its tests end** (`a-test-file-exits-when-its-tests-end`). Every test builds its
+  QueryClient with `testQueryClient()` (`tests/support/query-client.ts`), which forces `gcTime: Infinity` on every
+  query and mutation, over a call's own option. A plain client's gc timer (`useWorkspace` sets 30 minutes) held a
+  file's process open after a late unsubscribe: an unmount outside `act` lands after `test.after` cleared the
+  client. 2026-12-01: `source-line-says-something` and `disclosure-beside-itself` passed, then hung when run alone;
+  the full suite hid the tail. Guarded by `tests/query-client-timers.test.ts` (the race, and a scan for `new
+  QueryClient(` in tests).
 - **Tests that guard a whole class of bug:**
   - `tests/never-wake.test.ts` and `tests/daemon-load.test.ts`: no wake-ups, bounded reads.
   - `tests/status-invariants.test.ts`: every invariant in `shared/status-invariants.ts` holds over a grid and the
@@ -232,6 +245,17 @@ refuse to render when 600 draws no heavier than 400. `scripts/daemon-counter.mjs
   `systemd-run --user --scope -p MemoryMax=4G npm run test:scale`.
 - **Live model calls** (`check-wait`) cost a few cents. Re-run single cases with
   `npm run test:wait-live -- --cases message,failure`.
+
+## Waiting in tests
+
+A test waits on an event, never on time (`a-test-waits-on-the-event`). Wait for what async work saves or does with
+`until` (`tests/support/until.ts`: polls a condition, fails with its label after a budget sized for a loaded CI runner),
+or join the work's own promise; never a fixed sleep before reading it, and never a poll that gives up after a few
+hundred milliseconds. Both pass on an idle machine and fail under load (2026-12-01: agent-commands' "a slow Paseo never
+holds the reply" waited 20 ms for a save and failed CI run 46320285886). `tests/fixed-waits.test.ts` counts every
+file's fixed waits against a list that says why time itself is the point there (mtime resolution, a window where
+nothing may happen, a fake's own duration, flushing renders inside `act`); a new one fails until it waits on the event
+or is listed with its reason.
 
 ## Screenshots
 

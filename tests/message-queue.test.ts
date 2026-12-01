@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { rm, testStore } from "./support/store-temp-dir";
+import { rm, testStore, tempDir } from "./support/store-temp-dir";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Engine, answerItemId, type Gateway, type Runtime } from "../server/engine";
@@ -284,7 +284,7 @@ test("the file stays tiny: settled items keep only a short tail", async t => {
 });
 
 test("an unreadable queue.json starts empty instead of stopping the worker", async t => {
-  const root = await mkdtemp(join(tmpdir(), "follow-queue-bad-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-queue-bad-");
   await writeFile(join(root, QUEUE_FILE), "{not json");
   const q = testStore(MessageQueue, root, { deliverTo: async () => "a", arrived: async () => null });
   await q.load();
@@ -373,7 +373,7 @@ test("an unloaded agent's transcript says \"not there\" only when what was read 
 });
 
 test("an unloaded agent's transcript is read back to the send, past a fixed tail: a busy agent's megabytes don't make it unknown", async t => {
-  const root = await mkdtemp(join(tmpdir(), "follow-queue-transcript-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-queue-transcript-");
   const since = Date.parse("2026-11-16T09:00:00.000Z");
   const marker = "Follow-up answer Q7 (Cache policy): A";
   const line = (at: string, text: string) => JSON.stringify({ type: "assistant", timestamp: at, message: { content: text } });

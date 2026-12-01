@@ -1,4 +1,4 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp } from "node:fs/promises";
@@ -15,7 +15,7 @@ import type { Snapshot } from "../shared/model";
 
 const reviewers = () => ({ author: "author", requested: [] as string[], teams: [] as string[], reviewed: [] as string[], complete: true });
 async function fixture(t: TestContext) {
-  const directory = await mkdtemp(join(tmpdir(), "follow-reviewers-")); t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "follow-reviewers-");
   const store = testStore(Store, directory);
   let current = snapshot({ reviewers: reviewers() }); let now = clock;
   // The store gets its own copy: `current` is the fake GitHub's, and it changes it (committed-workspaces-are-owned).

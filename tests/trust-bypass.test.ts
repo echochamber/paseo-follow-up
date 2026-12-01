@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { TrustBypass, plainToolPermission, redact, summarize, type PermissionRequestShape } from "../server/trust-bypass";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 // Shapes as Paseo 0.15.2's providers send them (claude/agent.js handlePermissionRequest, codex-app-server-agent.js).
 const claudeBash: PermissionRequestShape = { id: "permission-1", kind: "tool", name: "Bash", input: { command: "cd ~/worktrees/app && git status", description: "Status" } };
@@ -16,7 +16,7 @@ const elicitation: PermissionRequestShape = { id: "codex-3", kind: "tool", name:
 const codexQuestion: PermissionRequestShape = { id: "codex-4", kind: "question", name: "CodexQuestion" };
 
 async function fixture(t: { after: (f: () => Promise<void>) => void }, modes: Record<string, string | null>, enabled = true, keep?: number) {
-  const directory = await mkdtemp(join(tmpdir(), "trust-bypass-")); t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "trust-bypass-");
   const approved: string[] = []; const fetched: string[] = [];
   let on = enabled;
   const trust = new TrustBypass(directory, {
@@ -63,7 +63,7 @@ test("the setting off restores the prompt", async t => {
 });
 
 test("a failed approval isn't logged as one", async t => {
-  const directory = await mkdtemp(join(tmpdir(), "trust-bypass-")); t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "trust-bypass-");
   const trust = new TrustBypass(directory, { enabled: async () => true, mode: async () => "bypassPermissions", approve: async () => { throw new Error("already answered"); } });
   assert.deepEqual(await trust.handle({ id: "x" }, claudeBash), { approved: false, reason: "error", mode: "bypassPermissions" });
   assert.equal((await trust.recent()).today, 0);

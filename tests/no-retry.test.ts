@@ -12,6 +12,7 @@ import { needsYou } from "../shared/attention";
 import { violations } from "../shared/status-invariants";
 import { pruneUnsent } from "../server/batch-archive";
 import { clock, workspace, pr, snapshot } from "./fixtures";
+import { until } from "./support/until";
 
 // Q50, 2026-11-12: no routine Retry. A turn that ends without acknowledge_batch is settled from GitHub; still-open
 // tasks ride the next message; the same unchanged condition stops after two sends and asks the developer.
@@ -158,7 +159,7 @@ test("reload mid-send: the chat decides, and it resends only if the message neve
 test("a recovery that ends without an acknowledgment but caught the PR list up is done", async t => {
   const f = await fixture(t, workspace({ inventory: { revision: 2, syncedRevision: 1, candidates: [], historyComplete: true, historyError: null, scannedMessageAt: null } }));
   await f.engine.startRecovery("workspace");
-  for (let i = 0; i < 20 && (await f.get()).batches[0].state !== "sent"; i++) await new Promise(r => setTimeout(r, 5));
+  await until(async () => !((await f.get()).batches[0].state !== "sent"));
   await f.store.mutate(s => { s.workspaces[0].inventory!.syncedRevision = 2; });
   f.advance(121_000); await f.engine.tick();
   const b = (await f.get()).batches[0];

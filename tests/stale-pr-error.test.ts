@@ -1,8 +1,7 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Store } from "../server/store";
 import { Github } from "../server/github";
@@ -68,8 +67,7 @@ test("a-github-limit-never-blanks-a-known-pr: the merged-is-final skip clears a 
 });
 
 test("a-github-limit-never-blanks-a-known-pr: loading state.json heals a merged PR's persisted error (no Refresh)", async t => {
-  const root = await mkdtemp(join(tmpdir(), "follow-test-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-test-");
   // The live shape, on disk as beta.1 wrote it, in a dormant workspace the engine never observes.
   const open = pr({ key: "example/app#1290", number: 1290, snapshot: snapshot({ state: "OPEN" }), error: ERROR });
   await writeFile(join(root, "state.json"), JSON.stringify({ version: 1, workspaces: [workspace({ dormant: true, prs: [live(), open] })] }));
@@ -87,8 +85,7 @@ test("a-github-limit-never-blanks-a-known-pr: the invariant flags the shape that
 
 test("a-github-limit-never-blanks-a-known-pr: the developer's Refresh of a dormant workspace reads its PRs and clears errors", async t => {
   const { Engine } = await import("../server/engine");
-  const root = await mkdtemp(join(tmpdir(), "follow-test-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-test-");
   // An open PR in the same dormant workspace: the error a later read can clear only if Refresh reads it at all.
   const open = pr({ key: "example/app#1324", number: 1324, snapshot: snapshot({ state: "OPEN" }), error: ERROR });
   const store = testStore(Store, root); await store.mutate(s => { s.workspaces.push(workspace({ id: "dormant", dormant: true, prs: [live(), open] })); });
