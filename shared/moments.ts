@@ -107,13 +107,14 @@ export function momentView(card: MomentCard, live: MomentLive): MomentView {
   }
   if (card.kind === "question") {
     const q = live.workspace?.questions.find(x => x.id === card.id);
-    const meta = `${card.id} · Question for you`;
+    // "Q4" alone while waiting: the status word says the rest.
+    const meta = card.id;
     if (!q) return { title: card.title, meta, word: "", tone: "muted", opens: null, answer: null };
     if (q.answer) {
       const label = q.options?.find(o => o.letter === q.answer!.choice)?.label;
       const choice = [q.answer.choice, label].filter(Boolean).join(" · ");
-      const by = q.answer.by === "agent" && q.answer.agentTitle ? `${q.answer.agentTitle} answered` : "Answered";
-      return { title: q.title || card.title, meta: `${card.id} · ${by}: ${choice}`, word: by === "Answered" ? "Answered" : "", tone: "success", opens: null, answer: firstLine(q.answer.words) || null };
+      const agent = q.answer.by === "agent" && q.answer.agentTitle ? q.answer.agentTitle : null;
+      return { title: q.title || card.title, meta: agent ? `${card.id} · ${agent} answered ${choice}` : `${card.id} · ${choice}`, word: "Answered", tone: "success", opens: null, answer: firstLine(q.answer.words) || null };
     }
     if (q.closed) return { title: q.title || card.title, meta: `${card.id} · ${firstLine(q.closed.reason) || "No longer asked"}`, word: q.closed.dismissed ? "Dismissed" : "Withdrawn", tone: "muted", opens: null, answer: null };
     return { title: q.title || card.title, meta, word: "Waiting for you", tone: "warning", opens: "question", answer: null };

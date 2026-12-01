@@ -111,7 +111,6 @@ try {
       waiting: await count(/^Waiting for you$/), answered: await count(/^Answered$/), asking: await count(/^Asking$/),
       overflow: await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
     };
-    if (process.argv.includes("--debug")) { console.log(form, scheme, JSON.stringify(facts)); await page.screenshot({ path: join(out, `${form}-${scheme}-debug.png`), fullPage: true }); }
     assert.equal(facts.cards, 1, `${form} ${scheme}: the re-shown card draws once`);
     assert.equal(facts.removed, 1, `${form} ${scheme}: the removed card says so`);
     // The turn's end keeps the agent's reply as each chat question's answer, so both read Answered (Asking: unit tests).

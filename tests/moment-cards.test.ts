@@ -78,10 +78,10 @@ test("a question asked: waiting opens it to answer; answered says the choice; wi
   const q = { id: "Q4", title: "Retry ceiling", answer: null, closed: null, options: [{ letter: "A", label: "Cap at 5" }, { letter: "B", label: "Cap at 8" }] };
   const live = (x: object) => ({ workspace: { questions: [{ ...q, ...x }] as never } });
   const open = momentView(card, live({}));
-  assert.equal(open.word, "Waiting for you"); assert.equal(open.tone, "warning"); assert.equal(open.opens, "question");
+  assert.equal(open.word, "Waiting for you"); assert.equal(open.meta, "Q4"); assert.equal(open.tone, "warning"); assert.equal(open.opens, "question");
   const answered = momentView(card, live({ answer: { choice: "B", words: "Eight, with jitter.", at: "2026-12-01T09:00:00Z", by: "developer" } }));
-  assert.equal(answered.word, "Answered"); assert.equal(answered.meta, "Q4 · Answered: B · Cap at 8"); assert.equal(answered.answer, "Eight, with jitter."); assert.equal(answered.opens, null);
-  assert.match(momentView(card, live({ answer: { choice: "A", at: "x", by: "agent", agentTitle: "Billing lead" } })).meta, /Billing lead answered: A · Cap at 5/);
+  assert.equal(answered.word, "Answered"); assert.equal(answered.meta, "Q4 · B · Cap at 8", "Answered is said once, by the word"); assert.equal(answered.answer, "Eight, with jitter."); assert.equal(answered.opens, null);
+  assert.equal(momentView(card, live({ answer: { choice: "A", at: "x", by: "agent", agentTitle: "Billing lead" } })).meta, "Q4 · Billing lead answered A · Cap at 5");
   const closed = momentView(card, live({ closed: { at: "x", reason: "Superseded by Q5", by: null } }));
   assert.equal(closed.word, "Withdrawn"); assert.match(closed.meta, /Superseded by Q5/);
   assert.equal(momentView(card, live({ closed: { at: "x", reason: "r", by: "developer", dismissed: true } })).word, "Dismissed");

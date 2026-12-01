@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { PluginClientContext, PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { RichText } from "./rich-text";
+import { withAlpha } from "./theme";
 import { TimelineCard } from "./timeline-card";
 import { goToCard, revealQuestion } from "./card-data";
 import { useCardsOn, subscribeDisplay, displayValues } from "./display";
@@ -53,7 +54,7 @@ function MomentCardView({ item, theme, layout, deps }: PluginTimelineItemProps<M
     : view.opens === "questions" && request?.workspaceId ? () => deps.openQuestions(request.workspaceId!)
     : null;
   return <TimelineCard theme={theme} compact={layout.compact} glyph={<Icon name={GLYPH[card.kind]} size={15} color={view.tone === "warning" ? c.statusWarning : c.foregroundMuted} />}
-    title={view.title} titleRich strong={!!open} word={view.word} wordColor={tone} meta={view.meta} onPress={open} label={momentLabel(view)} hint={view.opens ? HINT[view.opens] : undefined}>
+    title={view.title} titleRich strong={!!open} edge={view.tone === "warning" ? withAlpha(c.statusWarning, 0.55) : null} word={view.word} wordColor={tone} meta={view.meta} onPress={open} label={momentLabel(view)} hint={view.opens ? HINT[view.opens] : undefined}>
     {!!view.answer && <RichText plain numberOfLines={2} style={{ color: c.foreground, fontSize: 12, lineHeight: 17, marginTop: 4 }}>{view.answer}</RichText>}
   </TimelineCard>;
 }
