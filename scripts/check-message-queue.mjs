@@ -834,9 +834,7 @@ const cases = {
 let cli;
 try {
   if (!socketMode) await proxy.listen();
-  const config = harnessConfig({ port, webUi: renders });
-  if (socketPath) config.daemon.listen = socketPath;
-  await fs.writeFile(join(home, "config.json"), JSON.stringify(config));
+  await fs.writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, listen: socketPath, webUi: renders })));
   const pack = arg("--pack") ? resolve(arg("--pack")) : join(root, JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 120000 })).stdout)[0].filename);
   report.pack = { file: pack.split("/").pop(), version: null };
   await exec("tar", ["-xzf", pack, "--strip-components=1", "-C", plugin]);

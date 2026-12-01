@@ -86,11 +86,12 @@ export function harnessEnv(root, { home = join(root, "home"), paseoHome = home, 
  * web app; `providers` adds provider entries (a generic ACP agent…) beside the stubbed ones turned off; `extra` adds
  * top-level keys (plugins…). tests/harness-env.test.ts fails when a script writes its own.
  */
-export function harnessConfig({ port, mcp = false, webUi = false, real = [], providers = {}, extra = {} }) {
+/** `listen` replaces the TCP address (a socket path: daemon-clients-reach-every-listener); `port` is used otherwise. */
+export function harnessConfig({ port, listen = null, mcp = false, webUi = false, real = [], providers = {}, extra = {} }) {
   const off = stubbedTools(real).filter(t => t in PROVIDER_TOOLS).map(t => [PROVIDER_TOOLS[t], { enabled: false }]);
   return {
     pluginsEnabled: true,
-    daemon: { listen: `127.0.0.1:${port}`, relay: { enabled: false }, mcp: mcp ? { enabled: true, injectIntoAgents: true } : { enabled: false }, browserTools: { enabled: false } },
+    daemon: { listen: listen ?? `127.0.0.1:${port}`, relay: { enabled: false }, mcp: mcp ? { enabled: true, injectIntoAgents: true } : { enabled: false }, browserTools: { enabled: false } },
     ...(webUi ? { features: { webUi: { enabled: true } } } : {}),
     agents: { providers: { ...providers, ...Object.fromEntries(off) } },
     ...extra,
