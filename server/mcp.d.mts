@@ -4,7 +4,7 @@ export type ToolSchema = { name: string; description: string; inputSchema: { typ
 export const tools: ToolTuple[];
 export const actionTools: ToolTuple[];
 export const overseerTools: ToolTuple[];
-export function toolList(recovery?: boolean, contributor?: boolean, brief?: boolean, briefOnly?: boolean, actions?: boolean): ToolTuple[];
+export function toolList(recovery?: boolean, contributor?: boolean, brief?: boolean, briefOnly?: boolean, actions?: boolean, off?: string[]): ToolTuple[];
 export function schemas(list: ToolTuple[], workflows?: "graphite" | "github" | "mixed" | null): ToolSchema[];
 export function validate(value: unknown, schema: unknown, path?: string): void;
 export function compact(tool: string, input: any, result: any): unknown;
@@ -14,7 +14,7 @@ export function describeAction(name: string, description: string, workflows: "gr
 export const lookupTools: ToolTuple[];
 /** Which tools each kind of agent lists, and which actions it may run ("all" through the lookup). */
 export const ROLE_TOOLS: Record<"main" | "contributor" | "recovery" | "untracked", { tools: string[]; actions: "all" | string[] }>;
-export function callableTools(recovery?: boolean, contributor?: boolean, brief?: boolean, briefOnly?: boolean, actions?: boolean): ToolTuple[];
+export function callableTools(recovery?: boolean, contributor?: boolean, brief?: boolean, briefOnly?: boolean, actions?: boolean, off?: string[]): ToolTuple[];
 export function roleActions(role: "main" | "contributor" | "recovery" | "untracked", actions: boolean): string[];
 export function findActions(input: { query?: string; names?: string[] }, callable: ToolTuple[], workflows?: "graphite" | "github" | "mixed" | null): { actions: Array<Record<string, unknown>>; unknown?: string[]; note?: string; next?: string };
 export function resolveAction(input: { action?: unknown; args?: Record<string, unknown> }, callable: ToolTuple[]): { tool: ToolTuple; args: Record<string, unknown> };
