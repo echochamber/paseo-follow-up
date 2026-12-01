@@ -11,6 +11,9 @@
 // Usage: node scripts/check-message-queue.mjs [--pack <paseo-follow-up.tgz>] [--out <dir>] [--cases a,b]
 //        node scripts/check-message-queue.mjs --baseline --pack <main.tgz>   (reply-timing only, recorded, never asserted)
 //        PLAYWRIGHT_CORE=<dir> CHROMIUM=<binary> node scripts/check-message-queue.mjs --renders   (delivery-state renders)
+//        node scripts/check-message-queue.mjs --listen socket   (daemon-clients-reach-every-listener: the daemon listens
+//          only on a UNIX socket and the worker finds it from config.json, no proxy and no PASEO_DAEMON_URL; runs
+//          socket-listener alone, writes message-queue-socket.json)
 // Run it through ~/paseo-harness/tools/harness-slot. Writes <out>/message-queue.json (default
 // docs/evidence/message-queue), or message-queue-main.json with --baseline; a queue run embeds the baseline's timing
 // table when that file is there. A failed check fails the run (exit 1), except with --baseline.
@@ -37,6 +40,8 @@ const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i
 const baseline = process.argv.includes("--baseline");
 // --renders: its own daemon (web UI on, FOLLOW_UP_QUEUE_TIME_SCALE so Retrying and the whole unknown ladder pass within minutes).
 const renders = process.argv.includes("--renders");
+/** --listen socket: the daemon's only listener is a UNIX socket (daemon-clients-reach-every-listener). */
+const socketMode = arg("--listen", "tcp") === "socket";
 /** --receipt '<json>': every send reports this Paseo 0.17.2+ receipt (FOLLOW_UP_HARNESS_RECEIPT), so the renders show its wording. */
 const receiptArg = process.argv.includes("--receipt") ? process.argv[process.argv.indexOf("--receipt") + 1] : null;
 /** --renders --only message: only Needs you's row for a forward that didn't go out (needs the Overseer path). */
@@ -49,12 +54,14 @@ const ALL_CASES = ["unreachable-then-back", "back-within-20s", "reload-mid-send"
  * shrinks every attempt deadline and retry, which would change what the other cases see.
  */
 const SCALED_CASES = ["forward-stuck"];
+/** Cases that need --listen socket (and run only there). */
+const SOCKET_CASES = ["socket-listener"];
 /** forward-stuck's scale: stuck after 30 s (MESSAGE_STUCK_MS × scale), an attempt deadline of 6 s, the unknown ladder in ~70 s. */
 const STUCK_TIME_SCALE = 0.05;
 /** Cases still to write (recorded in the JSON as todo); none left. */
 const LATER_CASES = [];
-const wanted = renders ? ["renders"] : baseline ? ["reply-timing", "reply-timing-b"] : (arg("--cases") ? arg("--cases").split(",") : ALL_CASES);
-for (const c of wanted.filter(c => c !== "renders")) assert.ok([...ALL_CASES, ...SCALED_CASES].includes(c), `unknown case ${c}; known: ${[...ALL_CASES, ...SCALED_CASES].join(", ")}`);
+const wanted = socketMode ? SOCKET_CASES : renders ? ["renders"] : baseline ? ["reply-timing", "reply-timing-b"] : (arg("--cases") ? arg("--cases").split(",") : ALL_CASES);
+for (const c of wanted.filter(c => c !== "renders")) assert.ok([...ALL_CASES, ...SCALED_CASES, ...(socketMode ? SOCKET_CASES : [])].includes(c), `unknown case ${c}; known: ${[...ALL_CASES, ...SCALED_CASES].join(", ")}`);
 const scaled = wanted.some(c => SCALED_CASES.includes(c));
 assert.ok(!scaled || wanted.length === 1, `${SCALED_CASES.join(", ")} run alone (the scaled clock changes every other case)`);
 /** Every answer RPC replies within this while Paseo is slow (an-ack-never-waits-on-paseo). */
@@ -67,7 +74,10 @@ const home = join(root, "home"); const plugin = join(root, "plugin"); const fixt
 await Promise.all([home, plugin, fixture, out].map(p => fs.mkdir(p, { recursive: true })));
 const freePort = async () => { const s = createServer(); await new Promise(r => s.listen(0, "127.0.0.1", r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; };
 const port = await freePort(); const proxyPort = await freePort();
-const url = `ws://127.0.0.1:${port}/ws`;
+// A socket path must stay under ~104 bytes, so it lives in a short directory of its own.
+const socketDir = socketMode ? await fs.mkdtemp("/tmp/fu-mq-") : null;
+const socketPath = socketDir ? join(socketDir, "paseo.sock") : null;
+const url = socketPath ? `ws+unix://${socketPath}:/ws` : `ws://127.0.0.1:${port}/ws`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const report = { script: "scripts/check-message-queue.mjs", baseline, pack: null, paseo: null, cases: {}, checks: [], timing: null, mainTiming: null, todo: LATER_CASES };
 const check = (name, ok, detail = {}) => { report.checks.push({ name, ok: !!ok, ...detail }); console.log(`${ok ? "PASS" : "FAIL"} ${name}${Object.keys(detail).length ? ` ${JSON.stringify(detail)}` : ""}`); return !!ok; };
@@ -489,6 +499,35 @@ const cases = {
     await proxy.pass();
     r.pngs = r.shots.map(s => s.file);
   },
+  async "socket-listener"() {
+    const r = report.cases["socket-listener"] = {};
+    const config = JSON.parse(await fs.readFile(join(home, "config.json"), "utf8"));
+    r.listen = config.daemon?.listen === socketPath ? "a UNIX socket only" : config.daemon?.listen;
+    check("socket: the daemon listens only on a UNIX socket", config.daemon?.listen === socketPath && (await fs.stat(socketPath)).isSocket(), { listen: r.listen });
+    // Everything due for one agent goes as one message (invariant 36), so the answer may be a later part of it.
+    const holding = async (id, part) => (await receipts(id, "")).filter(x => promptText(x).includes(part));
+    const { workspaceId, agentId } = await workspace("Socket export");
+    const qid = await ask(agentId, "Export format over the socket");
+    const answered = Date.now();
+    await rpc("follow.answer-question", { workspaceId, questionId: qid, choice: "A", action: "send" });
+    await waitUntil("the answer arrives over the socket", async () => (await holding(agentId, answerPrefix(qid))).length > 0, { baseMs: 60_000 }).catch(() => null);
+    r.arrivedSeconds = Math.round((Date.now() - answered) / 100) / 10;
+    const reached = (await holding(agentId, answerPrefix(qid))).length > 0;
+    if (!reached) {
+      // What the agent did get, to tell a missed delivery from a prompt that reads differently.
+      r.receiptsSeen = (await receipts(agentId, "")).map(x => promptText(x).slice(0, 80));
+      r.timelineSeen = (await client.fetchAgentTimeline(agentId, { projection: "canonical", limit: 50 })).entries.map(e => e.item).filter(i => i.type === "user_message").map(i => String(i.text ?? "").slice(0, 80));
+      r.agentStatus = (await client.fetchAgent(agentId))?.agent?.status ?? null;
+    }
+    check("socket: the answer reaches its agent", reached, { seconds: r.arrivedSeconds, ...(reached ? {} : { receipts: r.receiptsSeen, timeline: r.timelineSeen, status: r.agentStatus }) });
+    await sleep(5_000);
+    check("socket: exactly once", (await holding(agentId, answerPrefix(qid))).length === 1, { copies: (await holding(agentId, answerPrefix(qid))).length });
+    r.settled = await waitUntil("the item settles as sent", () => settledItem(isAnswer(workspaceId, qid)), { baseMs: 15_000 }).catch(() => null);
+    check("socket: the item settles as sent, never queued as Paseo unreachable", r.settled?.state === "sent", { settled: r.settled && { state: r.settled.state, reason: r.settled.reason ?? null } });
+    const log = await fs.readFile(join(root, "daemon.log"), "utf8").catch(() => "");
+    r.connectFailures = log.split("\n").filter(l => l.includes("can't connect to Paseo")).length;
+    check("socket: the worker logged no connection failure", r.connectFailures === 0, { lines: r.connectFailures });
+  },
   async "unreachable-then-back"() {
     const r = report.cases["unreachable-then-back"] = {};
     const { workspaceId, agentId } = await workspace("Unreachable export");
@@ -794,8 +833,8 @@ const cases = {
 
 let cli;
 try {
-  await proxy.listen();
-  await fs.writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, webUi: renders })));
+  if (!socketMode) await proxy.listen();
+  await fs.writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, listen: socketPath, webUi: renders })));
   const pack = arg("--pack") ? resolve(arg("--pack")) : join(root, JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 120000 })).stdout)[0].filename);
   report.pack = { file: pack.split("/").pop(), version: null };
   await exec("tar", ["-xzf", pack, "--strip-components=1", "-C", plugin]);
@@ -807,22 +846,28 @@ try {
   await fs.writeFile(join(bin, "gh"), FAKE_GH); await fs.chmod(join(bin, "gh"), 0o700);
   github = await fakeGithub({ dir: root, gh: join(bin, "gh") });
   // The daemon (and so the plugin worker it starts) reaches Paseo through the proxy; the CLI and this script don't.
-  const daemonEnv = harnessEnv(root, { home, set: { PASEO_DAEMON_URL: `ws://127.0.0.1:${proxyPort}/ws`, PASEO_RELAY_ENABLED: "false", ...(renders ? { PASEO_WEB_UI_ENABLED: "true", FOLLOW_UP_QUEUE_TIME_SCALE: String(RENDER_TIME_SCALE) } : {}), ...(receiptArg ? { FOLLOW_UP_HARNESS_RECEIPT: receiptArg } : {}), ...(scaled ? { FOLLOW_UP_QUEUE_TIME_SCALE: String(STUCK_TIME_SCALE) } : {}), PATH: `${bin}:${process.env.PATH}`, ...github.env }, strip: github.strip });
-  const env = harnessEnv(root, { home, set: { PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false" } });
+  // With --listen socket nothing sets PASEO_DAEMON_URL: the worker resolves the socket from config.json itself.
+  const daemonEnv = harnessEnv(root, { home, set: { ...(socketMode ? {} : { PASEO_DAEMON_URL: `ws://127.0.0.1:${proxyPort}/ws` }), PASEO_RELAY_ENABLED: "false", ...(renders ? { PASEO_WEB_UI_ENABLED: "true", FOLLOW_UP_QUEUE_TIME_SCALE: String(RENDER_TIME_SCALE) } : {}), ...(receiptArg ? { FOLLOW_UP_HARNESS_RECEIPT: receiptArg } : {}), ...(scaled ? { FOLLOW_UP_QUEUE_TIME_SCALE: String(STUCK_TIME_SCALE) } : {}), PATH: `${bin}:${process.env.PATH}`, ...github.env }, strip: github.strip });
+  const env = harnessEnv(root, { home, set: { ...(socketMode ? {} : { PASEO_DAEMON_URL: url }), PASEO_RELAY_ENABLED: "false" } });
   cli = async (...args) => { try { return JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: 180000, maxBuffer: 1 << 20 })).stdout || "null"); } catch (e) { throw new Error(`paseo ${args.join(" ")} failed: ${String(e.stdout ?? "").slice(-1500)} ${String(e.stderr ?? "").slice(-1500)} ${e.killed ? "(timed out)" : ""}`); } };
   daemon = spawnDaemon(["daemon", "run", "--home", home], { env: daemonEnv, stdio: ["ignore", openSync(join(root, "daemon.log"), "a"), openSync(join(root, "daemon.log"), "a")] });
   await waitUntil("the isolated daemon starts", async () => { assert.equal(daemon.exitCode, null, "isolated daemon exited"); return cli("workspace", "ls").then(() => true, () => false); }, { baseMs: 30_000 });
   report.paseo = (await exec("paseo", ["--version"], { env })).stdout.trim();
   await cli("plugin", "install", fixture); await cli("plugin", "install", plugin);
-  client = new DaemonClient({ url, clientId: "follow-message-queue", clientType: "cli", reconnect: { enabled: false }, suppressSendErrors: true }); await client.connect();
+  // This script's own client reaches a socket the way Follow-up's do (Node's built-in WebSocket refuses ws+unix).
+  const { daemonSocketFactory } = await import("../shared/daemon-url.mjs");
+  const ws = createRequire(createRequire(import.meta.url).resolve("@getpaseo/client/internal/daemon-client"))("ws");
+  client = new DaemonClient({ url, clientId: "follow-message-queue", clientType: "cli", reconnect: { enabled: false }, suppressSendErrors: true, ...(socketMode ? { webSocketFactory: daemonSocketFactory(ws.WebSocket ?? ws) } : {}) }); await client.connect();
   api = createPaseoApi(client);
   await waitUntil("Follow-up answers RPCs", () => rpc("follow.refresh", {}).then(() => true, () => false), { baseMs: 60_000, everyMs: 500 });
   // The trick only proves anything if the worker's own connection really goes through the proxy.
-  await waitUntil("the worker connects through the proxy", () => proxy.accepted > 0, { baseMs: 30_000 }).catch(() => null);
-  check("the worker's daemon connection goes through the proxy", proxy.accepted > 0, { connections: proxy.accepted });
+  if (!socketMode) {
+    await waitUntil("the worker connects through the proxy", () => proxy.accepted > 0, { baseMs: 30_000 }).catch(() => null);
+    check("the worker's daemon connection goes through the proxy", proxy.accepted > 0, { connections: proxy.accepted });
+  }
   for (const name of wanted) {
     console.log(`== ${name}`);
-    await proxy.pass();
+    if (!socketMode) await proxy.pass();
     try { await cases[name](); }
     catch (error) { check(`${name}: ran to the end`, false, { error: error instanceof Error ? error.message : String(error) }); }
   }
@@ -842,9 +887,10 @@ try {
   if (report.timing) report.timingTable = (report.timing ?? []).map(row => ({ action: row.action, queueMs: baseline ? null : row.ms, queueOk: baseline ? null : row.ok, mainMs: baseline ? row.ms : report.mainTiming?.rows?.find(m => m.action === row.action)?.ms ?? null, mainError: baseline ? row.error ?? null : report.mainTiming?.rows?.find(m => m.action === row.action)?.error ?? null }));
   failed = report.checks.some(c => !c.ok);
   report.result = baseline ? "recorded" : failed ? "fail" : "pass";
-  const file = renders ? (rendersOnly ? `message-queue-renders-${rendersOnly}.json` : "message-queue-renders.json") : scaled ? "message-queue-stuck.json" : baseline ? "message-queue-main.json" : "message-queue.json";
+  const file = socketMode ? "message-queue-socket.json" : renders ? (rendersOnly ? `message-queue-renders-${rendersOnly}.json` : "message-queue-renders.json") : scaled ? "message-queue-stuck.json" : baseline ? "message-queue-main.json" : "message-queue.json";
   await fs.writeFile(join(out, file), JSON.stringify(report, null, 2) + "\n");
   console.log(`${report.result.toUpperCase()}: ${report.checks.filter(c => c.ok).length}/${report.checks.length} checks; wrote ${join(out, file)}`);
   await fs.rm(root, { recursive: true, force: true });
+  if (socketDir) await fs.rm(socketDir, { recursive: true, force: true });
 }
 process.exit(failed && !baseline ? 1 : 0);

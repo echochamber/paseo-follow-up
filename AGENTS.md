@@ -2420,6 +2420,31 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    under the native stand-in and under Hermes, on main and beta.12). Guarded by `tests/phone-tab.test.ts` (a card whose
    data its renderer can't draw becomes one line and the PR card still draws; a permission choice with no label; the whole tab of a busy fictional
    workspace, every fold open, and every sheet it keeps open, under the native stand-in).
+191. **Daemon clients reach every listener** (`daemon-clients-reach-every-listener`). Every `DaemonClient` Follow-up
+   builds (the worker's `openDaemon`, the standalone bridge, the update watchdog's install and move) opens its socket
+   through `daemonSocketFactory` (`shared/daemon-url.mjs`): the `ws` package resolved beside Paseo's own client, given
+   the path for a socket or pipe, as Paseo's CLI connects. However Paseo listens (host:port, a bare port, IPv6, a
+   listener list, a socket or pipe path) reaches the same delivery path; no client is left on DaemonClient's default,
+   Node's built-in WebSocket, which refuses `ws+unix://` ("expected a ws: or wss: url"). A connection that fails logs
+   its real cause once (`sharedDaemon`, "can't connect to Paseo at <address>: <reason>", the address without
+   credentials or query), again only when the cause changes or after a connection opened, never a bare "Paseo
+   unreachable"; the queue keeps its own `PASEO_UNREACHABLE` state. Report an issue's Versions rows say the same
+   reason instead of a bare "unknown". 2026-11-30: with `daemon.listen` on a socket, Paseo's app and screens worked
+   but the worker never connected, so every answer stayed queued as "Paseo unreachable", and diagnostics read both
+   versions as unknown, with the cause dropped. Guarded by `tests/daemon-clients.test.ts` (a real WebSocket server on
+   each listener form, reached by the real `DaemonClient` from the worker's options and from the generated bridge; a
+   sweep of every `DaemonClient` the plugin builds) and `tests/daemon-url.test.ts`.
+
+192. **A RichText caller's style is its outer box** (`rich-text-caller-style-is-the-outer-box`). A caller's style on
+   `RichText` splits once (`splitStyle` in `client/rich-text.tsx`): text props (colour, font, line height...) go to
+   every piece of words inside, and layout (flex, padding, margins, width...) goes to the outer element only, never to
+   a paragraph, heading, quote, list marker or item, `SpanBlock` or `TextImage`. A one-`<Text>` render keeps the whole
+   style on that `<Text>`, since it is the outer element. 2026-12-01, the developer on 2.6.0-rc.0: a numbered list in a
+   question card drew each number at the left and its words halfway across (the card passes `flex: 1`, and every
+   inner piece took it, the marker too: a 50/50 split); an answer's `paddingLeft` indented a list item's words twice.
+   Guarded by `tests/rich-text-caller-layout.test.ts` (every block shape under a caller's layout, the marker's size)
+   and `scripts/screenshots.mjs --only md-list` (an item's words start within 24 px of its marker).
+
 193. **A feature turned off costs agents nothing** (`settings-turn-features-off-for-agents`). A 2.6 feature an agent
    drives has a Display switch, on by default (an unreadable or older document reads on, invariant 7): cards
    (`enable_cards`, `show_card`) and questions asked in chat (`enable_chat_questions`, `note_question`), in Settings →

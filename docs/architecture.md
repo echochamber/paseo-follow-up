@@ -124,6 +124,14 @@ config-to-URL resolver. The bridge imports it in `server/mcp.mjs`; the build inl
 trimmed first entry; socket and pipe paths keep literal commas and use the client's `ws+unix` transport URL.
 `tests/daemon-url.test.ts` exercises the worker and generated bridge and guards against another direct config reader.
 
+The same module's `daemonSocketFactory` is how every client opens that URL (`daemon-clients-reach-every-listener`):
+the worker (`workerClientOptions`, `socketModule` in `server/daemon.ts`), the bridge and the update watchdog each
+resolve the `ws` package beside Paseo's client and hand DaemonClient a `webSocketFactory` that passes the socket path
+for a `ws+unix` address. Node's built-in WebSocket, DaemonClient's default, refuses `ws+unix://`. A failed open throws
+`DaemonConnectError` ("can't connect to Paseo at <address>: <reason>"), and `sharedDaemon` logs it once per cause;
+callers such as `deliverTo` still turn it into the queue's "Paseo unreachable". `tests/daemon-clients.test.ts` runs
+the real client against a server on every listener form.
+
 
 Timeline reads parse every entry they fetch, and live entries carry tool output (8 KB is common), so each entry is
 read once (`a-rescan-reads-only-new-entries`, `a-turn-end-reads-the-turn-once`). Discovery rescans a running agent
