@@ -974,7 +974,7 @@ const STEPS_MD_STATES = [
  * RichText with `flex: 1`, and each item's words must start right after its number, nested bullets the same.
  */
 const MD_LIST_STATES = [
-  { key: "md-list", project: "app", title: "Ledger table move", minute: 165, prompt: "APP-231: move the ledger tables to the new cluster.",
+  { key: "md-list", project: "app", title: "Ledger table move", minute: 199, prompt: "APP-231: move the ledger tables to the new cluster.",
     steps: [rpc("follow.enroll", { goal: "APP-231 Move the ledger tables" }),
       ask("Migration order", [
         "Which order should the move run in? Both keep writes up the whole time.",
