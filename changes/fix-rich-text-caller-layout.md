@@ -1,0 +1,1 @@
+- A numbered or bulleted list in a question now puts each item's words right after its number, not halfway across the card.

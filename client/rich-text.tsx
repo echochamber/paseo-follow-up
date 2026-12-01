@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { useOpenLink } from "./open-link";
-import { Platform, StyleSheet, View, type StyleProp, type TextStyle } from "react-native";
+import { Platform, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { Text } from "./text";
 import { linkify, type NumberedPr } from "../shared/links";
 import { highlightRuns, type Range } from "../shared/search";
@@ -31,6 +31,22 @@ export function PrLinksProvider({ prs, children }: { prs: ReadonlyMap<number, Nu
 
 // Web: a long URL has no spaces to wrap at, so let it break anywhere rather than push the sheet sideways.
 const wrap: TextStyle = Platform.OS === "web" ? { overflowWrap: "anywhere", wordBreak: "break-word" } as unknown as TextStyle : {};
+
+/** Style keys that only style words. Everything else in a caller's style (flex, padding, margins, width...) is layout. */
+const TEXT_KEYS = new Set(["color", "fontFamily", "fontSize", "fontStyle", "fontWeight", "fontVariant", "letterSpacing", "lineHeight",
+  "textAlign", "textAlignVertical", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textShadowColor", "textShadowOffset",
+  "textShadowRadius", "textTransform", "writingDirection", "includeFontPadding", "userSelect", "whiteSpace", "wordBreak", "overflowWrap", "fontFeatureSettings"]);
+/**
+ * A caller's style split into what styles the words (`text`, for every inner piece) and what lays out the whole
+ * RichText (`box`, for its outer element once): `rich-text-caller-style-is-the-outer-box`. A caller's `flex: 1` on
+ * every inner piece made a list's marker grow like its text, putting each item's words halfway across.
+ */
+export function splitStyle(style: StyleProp<TextStyle>): { text: TextStyle; box: ViewStyle } {
+  const text: Record<string, unknown> = {}; const box: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(StyleSheet.flatten(style) ?? {})) (TEXT_KEYS.has(k) ? text : box)[k] = v;
+  return { text: text as TextStyle, box: box as ViewStyle };
+}
+const textOf = (style: StyleProp<TextStyle>) => splitStyle(style).text;
 
 /** One link: underlined, an anchor on web (Tab reaches it, Enter opens it), opened through Paseo's one link opener. */
 function LinkRun({ url, label, linkColor, open, children }: { url: string; label?: string; linkColor?: string; open: (url: string) => void; children: ReactNode }) {
@@ -79,14 +95,15 @@ export function RichText({ children, style, linkColor, numberOfLines, selectable
   if (hasImage(children ?? "")) {
     const parts = imageParts(children ?? "");
     if (thumbs) {
-      return <View style={{ gap: 6, minWidth: 0, alignSelf: "stretch" }}>{parts.map((part, i) => typeof part === "string"
-        ? (part.trim() ? <RichText key={i} style={style} linkColor={linkColor} selectable={selectable} accessibilityRole={accessibilityRole}>{part.trim()}</RichText> : null)
-        : <TextImage key={i} alt={part.alt} src={part.src} colors={markdown} linkColor={linkColor} open={open} style={style} />)}</View>;
+      const { text: words, box } = splitStyle(style);
+      return <View style={[{ gap: 6, minWidth: 0, alignSelf: "stretch" }, box]}>{parts.map((part, i) => typeof part === "string"
+        ? (part.trim() ? <RichText key={i} style={words} linkColor={linkColor} selectable={selectable} accessibilityRole={accessibilityRole}>{part.trim()}</RichText> : null)
+        : <TextImage key={i} alt={part.alt} src={part.src} colors={markdown} linkColor={linkColor} open={open} style={words} />)}</View>;
     }
     return <Text style={[style, wrap]} numberOfLines={numberOfLines} selectable={selectable} accessibilityRole={accessibilityRole} {...(tooltip && Platform.OS === "web" ? { title: tooltip } as object : {})}>
       {parts.map((part, i) => typeof part === "string"
         ? (plain ? part : linkify(part, prs).map((r, j) => r.url ? <LinkRun key={`${i}.${j}`} url={r.url} label={r.label ?? `Open ${r.text}`} linkColor={linkColor} open={open}>{r.text}</LinkRun> : r.text))
-        : <ImageChip key={i} alt={part.alt} src={part.src} colors={markdown} linkColor={linkColor} open={plain ? undefined : open} style={style} />)}
+        : <ImageChip key={i} alt={part.alt} src={part.src} colors={markdown} linkColor={linkColor} open={plain ? undefined : open} style={textOf(style)} />)}
     </Text>;
   }
   const runs = linkify(children ?? "", prs);
@@ -146,10 +163,11 @@ const lineOf = (c: Colors | undefined) => withAlpha(c?.border ?? NEUTRAL, c ? 0.
 /** Spans inside one <Text>: styled runs, Markdown links, and bare URLs or PR refs linked by shared/links.ts (`plain`: no links, the words only). */
 function Spans({ spans, colors: c, linkColor, prs, open, style, plain, mark }: { spans: MdSpan[]; mark?: (text: string, i: number) => ReactNode } & MdProps) {
   // Inline code a step smaller than the words around it (a 17 px title, 13 px meta), never a fixed 12 beside them.
-  const around = StyleSheet.flatten(style)?.fontSize;
+  const words = textOf(style);
+  const around = words.fontSize;
   const codeSize = typeof around === "number" ? Math.max(11, Math.round(around * 0.9)) : 12;
   return <>{spans.map((s, i) => {
-    if (s.image) return <ImageChip key={i} alt={s.text} src={s.image} colors={c} linkColor={linkColor} open={plain ? undefined : open} style={style} />;
+    if (s.image) return <ImageChip key={i} alt={s.text} src={s.image} colors={c} linkColor={linkColor} open={plain ? undefined : open} style={words} />;
     const look: TextStyle = {
       // A one-line row's code keeps regular weight: semibold on a tint reads as a search hit there (hitStyle).
       ...(s.bold && !(plain && s.code) ? { fontWeight: "600" } : null),
@@ -157,11 +175,11 @@ function Spans({ spans, colors: c, linkColor, prs, open, style, plain, mark }: {
       ...(s.strike ? { textDecorationLine: "line-through" } : null),
       ...(s.code ? { fontFamily: monoFamily, fontSize: codeSize, backgroundColor: tintOf(c, 0.16), borderRadius: 3, ...(Platform.OS === "web" ? { paddingHorizontal: 3 } : null) } : null),
     };
-    const words = mark ? mark(s.text, i) : s.text;
-    if (plain) return Object.keys(look).length || mark ? <Text key={i} style={look}>{words}</Text> : s.text;
+    const shown = mark ? mark(s.text, i) : s.text;
+    if (plain) return Object.keys(look).length || mark ? <Text key={i} style={look}>{shown}</Text> : s.text;
     if (s.url) return <Text key={i} style={look}><LinkRun url={s.url} linkColor={linkColor} open={open}>{s.text}</LinkRun></Text>;
     const runs = s.code ? [{ text: s.text } as { text: string; url?: string; label?: string }] : linkify(s.text, prs);
-    if (!runs.some(r => r.url)) return Object.keys(look).length || mark ? <Text key={i} style={look}>{words}</Text> : s.text;
+    if (!runs.some(r => r.url)) return Object.keys(look).length || mark ? <Text key={i} style={look}>{shown}</Text> : s.text;
     return <Text key={i} style={look}>{runs.map((r, j) => r.url ? <LinkRun key={j} url={r.url} label={r.label ?? `Open ${r.text}`} linkColor={linkColor} open={open}>{r.text}</LinkRun> : r.text)}</Text>;
   })}</>;
 }
@@ -179,7 +197,7 @@ function SpanBlock({ spans, textStyle, numberOfLines, ...p }: { spans: MdSpan[];
   }
   return <View style={{ gap: 6, minWidth: 0, flex: 1, alignSelf: "stretch" }}>{groups.map((g, i) => Array.isArray(g)
     ? (g.some(s => s.text.trim()) ? <Text key={i} style={textStyle} numberOfLines={numberOfLines} selectable={p.selectable}><Spans spans={trimEnds(g)} {...p} /></Text> : null)
-    : <TextImage key={i} alt={g.text} src={g.image!} colors={p.colors} linkColor={p.linkColor} open={p.open} style={p.style} />)}</View>;
+    : <TextImage key={i} alt={g.text} src={g.image!} colors={p.colors} linkColor={p.linkColor} open={p.open} style={textOf(p.style)} />)}</View>;
 }
 /** A run's leading and trailing spaces and line breaks dropped (they sat against an image now on its own line). */
 function trimEnds(spans: MdSpan[]): MdSpan[] {
@@ -227,7 +245,9 @@ function MarkdownText({ source, numberOfLines, ...p }: { source: string; numberO
   if (blocks.length === 1 && blocks[0]!.kind === "paragraph" && !(p.thumbs && blocks[0]!.spans.some(s => s.image))) {
     return <Text style={[p.style, wrap]} numberOfLines={numberOfLines} selectable={p.selectable}><Spans spans={blocks[0]!.spans} {...p} /></Text>;
   }
-  return <View style={{ gap: 6, minWidth: 0, alignSelf: "stretch" }}>{renderBlocks(blocks, numberOfLines ?? Infinity, p).nodes}</View>;
+  // Several blocks: the caller's layout goes on this box once, and only its text style reaches the blocks inside.
+  const { text, box } = splitStyle(p.style);
+  return <View style={[{ gap: 6, minWidth: 0, alignSelf: "stretch" }, box]}>{renderBlocks(blocks, numberOfLines ?? Infinity, { ...p, style: text }).nodes}</View>;
 }
 
 const lines = (t: string) => t.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / CHARS_PER_LINE)), 0);
@@ -244,7 +264,8 @@ const spanLines = (spans: MdSpan[], thumbs?: boolean) => { const words = spans.f
  */
 function renderBlocks(blocks: MdBlock[], budget: number, p: MdProps, muted = false): { nodes: ReactNode[]; used: number; cut: boolean } {
   const c = p.colors;
-  const base: StyleProp<TextStyle> = [p.style, wrap, muted ? (c ? { color: c.foregroundMuted } : { opacity: 0.75 }) : null];
+  // Text style only: a caller's layout (flex, padding, margins) is the outer box's, never each block's or marker's.
+  const base: StyleProp<TextStyle> = [textOf(p.style), wrap, muted ? (c ? { color: c.foregroundMuted } : { opacity: 0.75 }) : null];
   const out: ReactNode[] = [];
   const bounded = Number.isFinite(budget);
   let left = budget;
