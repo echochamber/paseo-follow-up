@@ -20,9 +20,9 @@ A new workspace view, a redesigned sidebar, agents that show you their work, and
 
 - **Progress runs show up here.** The agent's line shows the Progress ticket, and its questions and stuck tickets land in Needs you, answerable right there.
 - **Ask an agent something** from the panel or Home, or with /ask in its chat; the answer stays in Your questions. Rest the pointer on an agent's line to see its latest steps.
-- **Works with any agent Paseo runs**, repairs reach agents Paseo put to sleep, and things open faster.
+- **Works with any agent Paseo runs**, and repairs reach agents Paseo put to sleep.
 
-There's lots more in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releases/tag/v2.6.0).
+Don't want a new feature? Settings can turn it off. There's lots more in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releases/tag/v2.6.0).
 
 <details><summary>Full changelog since 2.5.1</summary>
 
