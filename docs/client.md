@@ -51,7 +51,9 @@ Nothing polls while the app is hidden.
   text (`plain`, a search hit's `marks`, `numberOfLines` of 3 or fewer) stays one `<Text>`: marks styled, blocks run
   inline. Longer text, and any given `markdown={colors}` (the theme's code and quote tints; without it a neutral
   grey), lays out its blocks, and `numberOfLines` bounds the whole block. Card text reads its marks with the same
-  `parseInline` (`tests/markdown.test.ts`).
+  `parseInline` (`tests/markdown.test.ts`). The `style` a caller passes is text props for the words and layout for
+  the outer element once (`splitStyle`, invariant 192): pass `flex: 1` or a `paddingLeft` freely, it never reaches a
+  list marker or a block inside.
 - **Every dialog or card with a primary action is keyboard-sendable** (`tests/keyboard-send.test.ts`). Root cause of
   "I can't press command+enter to send": no card or sheet had a key handler, and the answer field is multiline. Wrap
   the body in `SubmitScope` (`client/kit.tsx`) and mark the primary Button `shortcut`. Cmd+Enter (Ctrl+Enter off a
