@@ -533,12 +533,15 @@ export default function contribute(server: PluginServerContext) {
     try { const out = await run(refs); if (refs.length) await imageStore.remove(unqueued()); return out; }
     catch (error) { await imageStore.remove(unqueued()); throw error; }
   };
-  /** What the bridge and the Stop hook read: is the inbox on, may agents be nudged, who has a prompt showing. */
+  /**
+   * What the bridge and the Stop hook read: is the inbox on, may agents be nudged, who has a prompt showing, and the
+   * switches that take a feature from agents (shared/agent-text.mjs featuresOff: enable_cards, enable_chat_questions).
+   */
   const writeBriefState = async () => {
     const values = await inboxSettings();
     const path = join(directory, "brief.json");
     const temporary = `${path}.${randomUUID()}`;
-    await writeFile(temporary, JSON.stringify({ enable_inbox: values.enable_inbox, enable_brief_nudge: values.enable_brief_nudge, pending: inbox.pendingPermissions(), at: Date.now() }), { mode: 0o600 });
+    await writeFile(temporary, JSON.stringify({ enable_inbox: values.enable_inbox, enable_brief_nudge: values.enable_brief_nudge, enable_cards: values.enable_cards, enable_chat_questions: values.enable_chat_questions, pending: inbox.pendingPermissions(), at: Date.now() }), { mode: 0o600 });
     await rename(temporary, path);
   };
   let inboxError: string | null = null;
@@ -726,7 +729,7 @@ export default function contribute(server: PluginServerContext) {
   gateway.rowBadges = hostAtLeast(ROW_BADGES_SINCE, () => withDaemon(async client => (client as ServerInfoClient).getLastServerInfoMessage?.()));
   const wait = new Wait(join(directory, "wait"), { enabled: () => agentSettings.waitEnabled(), config: async () => await paseoConfig() as WaitPaseoConfig | null, hostBackgroundWork, legacyDirectory: existsSync(dataDirs(paseoHome).legacy) ? join(dataDirs(paseoHome).legacy, "wait") : null });
   const currentWait = async () => waitStatus(await agentSettings.waitEnabled(), await paseoConfig() as WaitPaseoConfig | null, await hostBackgroundWork());
-  const live = async (agentId: string): Promise<Live> => ({ role: scopes(await store.snapshot())[agentId]?.role ?? null, inbox: (await inboxSettings()).enable_inbox });
+  const live = async (agentId: string): Promise<Live> => { const display = await inboxSettings(); return { role: scopes(await store.snapshot())[agentId]?.role ?? null, inbox: display.enable_inbox, off: agentText.featuresOff(display) }; };
   const invoke: Invoke = async (method, input, context) => {
     const handler = handlers.get(method); if (!handler) throw new Error(`Unknown Follow-up method ${method}.`);
     return handler.run(await handler.input.parseAsync(input), { paseo: context.paseo });
@@ -741,7 +744,7 @@ export default function contribute(server: PluginServerContext) {
     if (request.purpose !== "interactive" || (providers && !providers.includes(request.provider)) || request.labels["plugin-tools/enabled"] === "false") return request;
     if (process.env.FOLLOW_UP_FORCE_STDIO !== "1" && nativeToolsAvailable(request, await paseoConfig())) {
       toolTransport = "native (Paseo's agent MCP)";
-      const flags = { recovery, brief: !!brief && !recovery, root: root && !recovery, overseer: overseer && !recovery };
+      const flags = { recovery, brief: !!brief && !recovery, root: root && !recovery, overseer: overseer && !recovery, off: agentText.featuresOff(await inboxSettings()) };
       const env = { ...request.env, FOLLOW_UP_TOOLS: "native", FOLLOW_UP_PROVIDER: request.provider, ...(flags.root ? { FOLLOW_UP_ROOT: "1" } : {}), ...(flags.overseer ? { FOLLOW_UP_OVERSEER: "1" } : {}) };
       if (/^[\w-]+$/.test(request.agentId)) await writeFile(join(directory, "hook-state", `native-${request.agentId}.json`), JSON.stringify({ instance: toolsInstance }), { mode: 0o600 }).catch(() => undefined);
       return { ...request, env, tools: [...request.tools, ...nativeTools(flags, live, invoke, workflowSummary([...knownRepos(await store.snapshot())].map(r => prWorkflow.cachedWorkflow(r))), agentId => changedLead?.(agentId) ?? Promise.resolve(null))] };
@@ -2428,7 +2431,7 @@ export default function contribute(server: PluginServerContext) {
     workspace: async (agentId, native) => {
       const entry = scopes(await store.snapshot(), w => prWorkflow.agentWorkflow(workspaceRepo(w), touchedRepos(w)))[agentId];
       if (!entry || entry.role === "recovery") return null;
-      return agentText.workspaceText({ contributor: entry.role === "contributor", workflow: entry.workflow, native, clientEntry: clientEntry(), bridge: join(directory, "mcp.mjs") });
+      return agentText.workspaceText({ contributor: entry.role === "contributor", workflow: entry.workflow, native, clientEntry: clientEntry(), bridge: join(directory, "mcp.mjs"), off: agentText.featuresOff(await inboxSettings()) });
     },
     record: async (agentId, hash) => {
       if (/^[\w-]+$/.test(agentId)) await writeFile(join(directory, promptRecordPath(agentId)), JSON.stringify({ hash, at: Date.now() } satisfies PromptRecord), { mode: 0o600 });

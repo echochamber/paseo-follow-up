@@ -71,7 +71,7 @@ import { useMarkTimelineOnScreen } from "./on-screen";
 import { WorkspaceView, useSessionFolds } from "./panel";
 import { RecentSteps } from "./agent-card";
 import { rowOpenSteps } from "../shared/display";
-import { runOpenSteps } from "./open-steps";
+import { dockBesideChat, runOpenSteps } from "./open-steps";
 import { displayValues } from "./display";
 import type { Workspace } from "../shared/model";
 import type { SearchKey } from "./search-key";
@@ -261,7 +261,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // The chat (Enter, Open on chat): its agent's chat with Follow-up docked in the side panel, never the tab beside it.
   const openFull = useCallback((s: Workstream) => {
     if (!navigation) return;
-    runOpenSteps(rowOpenSteps(s, "chat", false, compact), homeOpeners(navigation, deps));
+    runOpenSteps(rowOpenSteps(s, "chat", false, compact, dockBesideChat()), homeOpeners(navigation, deps));
   }, [navigation, compact, deps]);
   // The row menu's Answer: select the row (phones: open its screen) with that question's card open.
   const [ask, setAsk] = useState<{ key: string; id: string; n: number } | null>(() => params.question && params.item ? { key: params.item, id: params.question, n: 1 } : null);
@@ -665,7 +665,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   const folds = useSessionFolds(s.workspaceId ?? "");
   // Open: the workspace view's tab or the agent's chat, as Display open_workspace_on says (Enter still opens the chat,
   // invariant 57).
-  const openPlan = rowOpenSteps(s, displayValues()?.open_workspace_on, false, compact);
+  const openPlan = rowOpenSteps(s, displayValues()?.open_workspace_on, false, compact, dockBesideChat());
   const opensView = openPlan.some(step => step.kind === "view");
   const open = () => { if (navigation) runOpenSteps(openPlan, homeOpeners(navigation, deps)); };
   // A workspace row is the workspace view (invariant 135), with Home's own moves in its head and, on a phone, its dock.
