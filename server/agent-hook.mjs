@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 // One place for Follow-up's words and the one turn-end decision (shared/agent-text.mjs, shared/turn-checks.mjs).
 // scripts/build.mjs inlines both into hook-source.ts, so the copy in the data directory still imports nothing else.
-import { named, detachedNotice, quietInstruction, stopReason, nudgeReason, syncBookkeeping, syncCall, checksLine, pollNudge, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction, runLineChange } from "../shared/agent-text.mjs";
+import { featuresOff, named, detachedNotice, quietInstruction, stopReason, nudgeReason, syncBookkeeping, syncCall, checksLine, pollNudge, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction, runLineChange } from "../shared/agent-text.mjs";
 import { isAskInput, pickNudges, turnEndDecision, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS } from "../shared/turn-checks.mjs";
 import { ProgressLog, progressLines, reduceProgressRun } from "../shared/progress-run.mjs";
 
@@ -128,8 +128,8 @@ const say = text => named(text, native);
  * The tracked workspace's instructions (shared/agent-text.mjs workspaceText), with the bridge in this data directory.
  * The worker builds the same text for a provider without the hook (server/session-prompt.ts).
  */
-export function workspaceInstructions({ contributor = false, workflow, native: isNative = native, clientEntry, dir = directory }) {
-  return workspaceText({ contributor, workflow, native: isNative, clientEntry, bridge: join(dir, "mcp.mjs") });
+export function workspaceInstructions({ contributor = false, workflow, native: isNative = native, clientEntry, dir = directory, off = [] }) {
+  return workspaceText({ contributor, workflow, native: isNative, clientEntry, bridge: join(dir, "mcp.mjs"), off });
 }
 
 /** With native tools there's no MCP initialize reply, so the role text it carried comes from the hook instead. */
@@ -251,7 +251,9 @@ async function main() {
     if (event.hook_event_name === "SessionStart") { const extras = await waitExtras(); if (extras.length) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: extras.join("\n\n") } }) + "\n"); }
     return;
   }
-  const context = () => workspaceInstructions({ contributor, workflow, clientEntry: lease.clientEntry });
+  // Display switches that take a feature from agents (brief.json; unreadable: none off, invariant 7).
+  const off = featuresOff(brief ?? (workspace ? await json(join(directory, "brief.json")).catch(() => null) : null));
+  const context = () => workspaceInstructions({ contributor, workflow, clientEntry: lease.clientEntry, off });
   // Paseo 0.17: the workspace text is in the system prompt (part "workspace"), and hook-state/prompt-<agent>.json records
   // which. Left out while it is still that text; a changed one (a role or workflow change, an enrollment) is said once,
   // here or in the next Follow-up tool result, whichever comes first, and recorded (server/session-prompt.ts).

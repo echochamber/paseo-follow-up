@@ -40,14 +40,15 @@ export type OpenStep =
 /**
  * The steps that open a picked row (invariant 135), the one plan every surface runs: the workspace view's tab
  * (`workspace` then `view`), or the agent's chat with Follow-up docked in the side panel beside it (`agent` then
- * `side`; a phone has no side panel). 2.6.0-beta.11: the chat opens docked a tab instead of the side panel, or nothing.
+ * `side`; a phone has no side panel, and `dock` false, Display `enable_dock_beside_chat` off, opens the chat alone). 2.6.0-beta.11: the chat opens docked a tab instead of the side panel, or nothing.
  */
-export function rowOpenSteps(row: { agentId: string | null; workspaceId: string | null }, setting: OpenWorkspaceOn | undefined, modified: boolean, compact: boolean): OpenStep[] {
+export function rowOpenSteps(row: { agentId: string | null; workspaceId: string | null }, setting: OpenWorkspaceOn | undefined, modified: boolean, compact: boolean, dock?: boolean): OpenStep[] {
   const opens = rowOpens(row, setting, modified);
   if (opens === "view" && row.workspaceId) return [{ kind: "workspace", workspaceId: row.workspaceId }, { kind: "view", workspaceId: row.workspaceId }];
   if (opens !== "chat" || !row.agentId) return [];
   const steps: OpenStep[] = [{ kind: "agent", agentId: row.agentId }];
-  if (row.workspaceId && !compact) steps.push({ kind: "side", workspaceId: row.workspaceId });
+  // Display enable_dock_beside_chat: off opens the chat alone. Unset or unknown docks (invariant 7).
+  if (row.workspaceId && !compact && dock !== false) steps.push({ kind: "side", workspaceId: row.workspaceId });
   return steps;
 }
 
@@ -103,7 +104,16 @@ export const displayPreferences = defineSettings({
     enable_new_sidebar_row: z.boolean().default(true),
     // 2.x (invariant 135): what opening a workspace from Follow-up's sidebar list (and Home's Open) shows: its
     // workspace view as a tab in the main area ("view", the default when absent) or its main agent's chat ("chat").
-    open_workspace_on: z.enum(OPEN_WORKSPACE_ON).optional() }),
+    open_workspace_on: z.enum(OPEN_WORKSPACE_ON).optional(),
+    // 2.6 (settings-turn-features-off): every chat Follow-up opens (a row, Home's Enter, Open chat) docks Follow-up in
+    // the side panel beside it; off opens the chat alone.
+    enable_dock_beside_chat: z.boolean().default(true),
+    // 2.6: agents show their work as cards in the workspace view (show_card). Off: no agent is offered show_card or told
+    // about it, and no card is drawn; the cards stay saved and come back when it's on.
+    enable_cards: z.boolean().default(true),
+    // 2.6: a question the developer asks in an agent's chat lands in Your questions (note_question). Off: no agent is
+    // offered note_question or told about it. Asking from the panel, Home or /ask still works.
+    enable_chat_questions: z.boolean().default(true) }),
 });
 
 /** Every Display key, set or not: what set_display accepts. */

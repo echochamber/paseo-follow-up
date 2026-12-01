@@ -5,7 +5,7 @@ import { displayFeed, inboxListRpc, trustBypassRpc } from "../shared/contracts";
 import { openFeed } from "./feeds";
 import { SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { isMac, searchShortcutOf, searchShortcutOptions, type SearchShortcut , isDesktopApp, newShortcutHint, newShortcutOptions, newShortcutPreset, type NewShortcut} from "../shared/search-key";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { Text } from "./text";
 import { sharedRead } from "./shared-read";
@@ -21,6 +21,13 @@ export function subscribeDisplay(listener: (values: Display) => void) { listener
 let latest: Display | null = null;
 listeners.add(values => { latest = values; });
 export const displayValues = (): Display | null => latest;
+/**
+ * Display enable_cards as this client last read it, live: false only once a read said off (unknown is on, invariant 7).
+ * Every place that draws an agent's card, or a link to one, asks this, so off draws none (docs/cards.md).
+ */
+export function useCardsOn(): boolean {
+  return useSyncExternalStore(subscribeDisplay, () => latest?.enable_cards !== false, () => true);
+}
 /**
  * The Display document as it arrives (the feed's push or a read), for Home's order (client/home-view.ts): one
  * follow.display-feed per client, the Display store's (invariant 142). A late follower gets the last document at once.
@@ -66,6 +73,23 @@ export function PermissionsSection({ theme }: Pick<PluginSurfaceProps, "theme">)
       <SettingsSwitch label="Trust bypass agents" hint="Claude Code in Bypass and Codex in Full access still stop on some tool calls. This approves them while the agent is in that mode. Questions and plan approval still come to you." value={settings.values.enable_trust_bypass} disabled={settings.saving}
         onValueChange={enable_trust_bypass => void settings.save({ ...settings.values, enable_trust_bypass }, settings.revision)} />
       {settings.values.enable_trust_bypass && <TrustCount theme={theme} inCard />}
+    </SettingsCard>
+    {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
+  </SettingsSection>;
+}
+
+/**
+ * Settings → Agents, after Questions: the switches that take a 2.6 feature from agents (shared/agent-text.mjs
+ * featuresOff). Off means agents aren't offered the tool or told about it, so it costs no tokens.
+ */
+export function AgentFeatureSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
+  const settings = useSettings(displayPreferences);
+  if (settings.status !== "ready") return null;
+  const save = (patch: Partial<Display>) => void settings.save({ ...settings.values, ...patch }, settings.revision);
+  return <SettingsSection title="What agents add" info="Off: agents aren't given the tool or told about it, so it costs them nothing. It applies from each agent's next session; one already running can no longer use it.">
+    <SettingsCard>
+      <SettingsSwitch label="Cards in the workspace view" hint="Agents show screenshots, benchmarks, tables or a report as cards. Off: no cards show. Saved ones come back when you turn it on." value={settings.values.enable_cards} disabled={settings.saving} onValueChange={(enable_cards) => save({ enable_cards })} />
+      <SettingsSwitch label="Questions you ask in chat" hint="A question you ask an agent in its chat lands in Your questions with its answer. Asking from the panel, Home or /ask works either way." value={settings.values.enable_chat_questions} disabled={settings.saving} onValueChange={(enable_chat_questions) => save({ enable_chat_questions })} />
     </SettingsCard>
     {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
   </SettingsSection>;
@@ -117,6 +141,7 @@ export function DisplaySections({ theme }: Pick<PluginSurfaceProps, "theme">) {
         <SettingsSelect label="Open a workspace on" hint="Its workspace view: PRs, what the agents are doing and a reply box. Or its main agent's chat."
           value={settings.values.open_workspace_on ?? DEFAULT_OPEN_WORKSPACE_ON} options={[{ value: "view", label: "Workspace view" }, { value: "chat", label: "Main agent's chat" }]} disabled={settings.saving}
           onValueChange={(open_workspace_on: OpenWorkspaceOn) => save({ open_workspace_on })} />
+        <SettingsSwitch label="Show Follow-up beside the chat" hint="Opening a chat from Follow-up also opens its workspace view in the side panel. Off: just the chat." value={settings.values.enable_dock_beside_chat} disabled={settings.saving} onValueChange={(enable_dock_beside_chat) => save({ enable_dock_beside_chat })} />
       </SettingsCard>
     </SettingsSection>
     {Platform.OS === "web" && <SettingsSection title="Keyboard" info="Follow-up's key never takes one Paseo uses, and inside a code editor the editor keeps it. Pick None to keep it free.">

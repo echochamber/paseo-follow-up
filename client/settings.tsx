@@ -13,7 +13,7 @@ import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/reac
 import { followSettingsRpc, projectSettingsRpc, setFollowSettingsRpc, setProjectTrackingRpc } from "../shared/contracts";
 import { DEFAULT_MAX_AUTO_SENDS, MAX_AUTO_SENDS_RANGE } from "../shared/send-decision";
 import { Switch, bottomInset, errorText, space, text, type Theme } from "./kit";
-import { DisplaySections, PermissionsSection } from "./display";
+import { AgentFeatureSettings, DisplaySections, PermissionsSection } from "./display";
 import { ReviewerSettings, reviewerSettingsKey } from "./reviewers";
 import { AgentSettings, OutsideRunsSettings, OwnerQuestionLine, WaitSettings, agentSettingsKey } from "./agents";
 import { ShippingSettings } from "./shipping";
@@ -200,10 +200,11 @@ function WorkspacesFold({ theme, compact, all, autoDefault, busy, set }: { theme
   </Disclosure>;
 }
 
-/** Agents: Questions, Wait for background jobs, then the four agent cards. The Overseer and AI priority switches lead their own cards. */
+/** Agents: Questions, What agents add, Wait for background jobs, then the four agent cards. The Overseer and AI priority switches lead their own cards. */
 function AgentsCategory({ theme, compact }: { theme: Theme; compact: boolean }) {
   return <>
     <QuestionSettings theme={theme} />
+    <AgentFeatureSettings theme={theme} />
     <OutsideRunsSettings theme={theme} />
     <WaitSettings theme={theme} />
     <AgentSettings theme={theme} compact={compact} />
