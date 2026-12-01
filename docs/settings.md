@@ -38,8 +38,22 @@
 - **Opening a workspace** is the Display field `open_workspace_on`: `view` (the default when absent) or `chat`. A row in
   Follow-up's sidebar list and Home's Open open the workspace's view as a main-area tab (`follow-up-view`) or its
   main agent's chat; Cmd/Ctrl-click opens the other one (`rowOpens`, `shared/display.ts`). Enter on a Home row still
-  opens the chat (invariant 57). Settings → Inbox & display → Opening a workspace picks it; `set_display` sets it with
+  opens the chat (invariant 57). Settings → Inbox & display → Opening from the sidebar and Home picks it; `set_display` sets it with
   `{ values: { open_workspace_on: "chat" } }`.
+- **Show Follow-up beside the chat** is the Display field `enable_dock_beside_chat` (default on): every chat Follow-up
+  opens (a sidebar row on the chat setting, Home's Enter and Open, Open chat in the workspace view's More and its tab)
+  docks the workspace view in the side panel beside it; off opens the chat alone (`rowOpenSteps`' `dock`,
+  `dockBesideChat` in `client/open-steps.ts`). Settings → Inbox & display → Opening from the sidebar and Home, under the select.
+- **Agent cards and Questions you ask in chat** (Settings → Agents → Questions, a card under the question mode) are the switches that take a 2.6 feature away from agents
+  (`settings-turn-features-off-for-agents`, invariant 193): `enable_cards` (cards in the workspace view, `show_card`)
+  and `enable_chat_questions` (a question asked in an agent's chat lands in Your questions, `note_question`), both on by
+  default. Off, the tool is never listed or callable (`featuresOff` in `shared/agent-text.mjs`, read by `toolList`,
+  the native attach and the per-call check) and the words about it leave the workspace text and the bridge's
+  instructions, so it costs no tokens. The worker writes both into `brief.json` for the hook and the bridge. A session
+  keeps the tool list it opened with, but a call after the switch is turned off returns `featureOffError`, and the
+  changed workspace text reaches the agent once (`changedInstructions`). Cards off also draws no card, no link to one
+  and no spec card (`useCardsOn`); the saved cards stay and come back when it's on. `/ask` and asking from the panel or
+  Home don't use `note_question` and keep working.
 - **Search from anywhere** is the Display field `search_shortcut`: `mod-shift-k` (⌘⇧K on a Mac, Ctrl+Shift+K elsewhere; the
   default when absent or saved as the retired `mod-slash`), `mod-shift-h` or `none`. Settings → Inbox & display → Keyboard picks it (web
   and desktop only); `set_display` sets it with `{ values: { search_shortcut: "none" } }`. No choice is a key Paseo
