@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { onWorkerBack } from "./feeds";
 
 /**
  * Reads kept for the whole app session follow the installed version (invariant 198,
@@ -9,8 +8,10 @@ import { onWorkerBack } from "./feeds";
  * bundle changes. So a read the client keeps for the session (`staleTime: Infinity`) would keep the old version's
  * answer until the app reloads. Every such read uses a key in `INSTALL_SCOPED_KEYS`, and `watchInstalledVersion`
  * refetches them all the moment any reply in the cache carries a different installed version: the updater's view
- * (its poll while installing, an install's reply, a refetch) or the release notes' own read. A worker coming back
- * after a restart (`onWorkerBack`) asks for the updater's view again, so the new version is read within seconds.
+ * (its poll while installing, an install's reply, a refetch), the release notes' own read, or the worker's home feed
+ * (`reportInstalledVersion`): every subscribe gets the feed's current value first, so a worker restarted by a reload or
+ * an update, and an app that reconnects after missing the update (2026-12-01 live: the relay connection dropped while
+ * 2.6.0 started), report the new version within seconds.
  */
 
 export const releaseNotesKey = ["follow-up", "release-notes"];
@@ -30,6 +31,15 @@ const versionOf = (data: unknown) => {
   return typeof v === "string" && v ? v : null;
 };
 
+let reported: string | null = null;
+const reporters = new Set<(version: string) => void>();
+/** The worker's own word on the installed version (the home feed's `version`), told to every watching cache. */
+export function reportInstalledVersion(version: string | null | undefined): void {
+  if (!version) return;
+  reported = version;
+  reporters.forEach(l => l(version));
+}
+
 const watched = new WeakMap<QueryClient, { users: number; stop: () => void }>();
 
 /** Starts following the installed version on `cache` (shared by every caller; the last stop ends it). */
@@ -38,6 +48,7 @@ export function watchInstalledVersion(cache: QueryClient): () => void {
   if (entry) { entry.users++; return () => release(cache); }
   let known: string | null = null;
   for (const key of VERSION_SOURCES) known ??= versionOf(cache.getQueryData(key));
+  known ??= reported;
   const note = (version: string | null) => {
     if (!version || version === known) return;
     const was = known; known = version;
@@ -48,7 +59,10 @@ export function watchInstalledVersion(cache: QueryClient): () => void {
     if (event.type !== "updated" || event.action.type !== "success") return;
     if (VERSION_SOURCES.some(key => sameKey(key, event.query.queryKey))) note(versionOf(event.query.state.data));
   });
-  const offWorker = onWorkerBack(() => { void cache.invalidateQueries({ queryKey: updatesKey, exact: true }, { cancelRefetch: false }); });
+  // The worker's report also refreshes the updater's view, so Home's version line and Settings read the new version.
+  const onReport = (version: string) => { if (version !== known) void cache.invalidateQueries({ queryKey: updatesKey, exact: true }, { cancelRefetch: false }); note(version); };
+  reporters.add(onReport);
+  const offWorker = () => { reporters.delete(onReport); };
   watched.set(cache, { users: 1, stop: () => { offCache(); offWorker(); } });
   return () => release(cache);
 }

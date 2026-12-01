@@ -1,10 +1,9 @@
-import test, { mock } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { QueryClient } from "@tanstack/react-query";
-import { INSTALL_SCOPED_KEYS, onboardingKey, releaseNotesKey, updatesKey, watchInstalledVersion } from "../client/install-scope";
-import { onWorkerBack, openFeed } from "../client/feeds";
+import { INSTALL_SCOPED_KEYS, onboardingKey, releaseNotesKey, reportInstalledVersion, updatesKey, watchInstalledVersion } from "../client/install-scope";
 
 /**
  * Invariant 198 (`install-scoped-reads-follow-the-installed-version`). 2026-12-01, the developer after a live update
@@ -42,20 +41,21 @@ test("the release notes' own read counts: an older answer behind a newer version
   } finally { stop(); }
 });
 
-test("the worker coming back after a restart asks for the version again", { timeout: 30_000 }, async () => {
-  mock.timers.enable({ apis: ["setTimeout"] });
-  const subs: { closed: () => void }[] = [];
-  const client = { subscribe: (_c: unknown, _i: unknown, _e: unknown, o: { onClosed: () => void }) => { subs.push({ closed: o.onClosed }); return Object.assign(() => undefined, { ready: Promise.resolve() }); } };
-  let back = 0;
-  const off = onWorkerBack(() => { back++; });
-  const feed = openFeed(client as never, {} as never, {}, { event: () => undefined, down: () => undefined });
+test("the worker's own report counts: an app that reconnects after missing the update refetches", async () => {
+  const cache = new QueryClient();
+  const stop = watchInstalledVersion(cache);
   try {
+    cache.setQueryData(releaseNotesKey, { version: "9.1.0-beta.3", notes: [] });
+    cache.setQueryData(onboardingKey, { show: false });
+    cache.setQueryData(updatesKey, { version: "9.1.0-beta.3" });
+    reportInstalledVersion("9.1.0-beta.3");
     await settle();
-    assert.equal(back, 0, "the first subscribe is no restart");
-    subs.at(-1)!.closed(); // the worker stops: every subscription closes
-    mock.timers.tick(1_000); await settle(); // resubscribed and acknowledged by the new worker
-    assert.equal(back, 1, "a resubscribe the new worker acknowledges says it's back");
-  } finally { feed?.stop(); off(); mock.timers.reset(); }
+    assert.equal(cache.getQueryState(releaseNotesKey)?.isInvalidated, false, "the same version changes nothing");
+    // The home feed's first value from the new worker, replayed after the reconnect: no catalog event, no RPC reply.
+    reportInstalledVersion("9.1.0");
+    await settle();
+    for (const key of [...INSTALL_SCOPED_KEYS, updatesKey]) assert.equal(cache.getQueryState(key)?.isInvalidated, true, `${key.join("/")} refetches`);
+  } finally { stop(); }
 });
 
 test("every client read kept for the session is one the installed version refetches", async () => {

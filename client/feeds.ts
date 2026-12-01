@@ -18,13 +18,6 @@ import type { z } from "zod";
 export type Feed = { readonly live: boolean; stop(): void };
 
 export const FEED_RETRY_FAST = 15;
-
-/**
- * Told when a feed's resubscribe is acknowledged after the worker closed it: a restarted worker (a reload, an update)
- * is answering again. `client/install-scope.ts` reads the installed version then (invariant 198).
- */
-const workerBack = new Set<() => void>();
-export function onWorkerBack(listener: () => void): () => void { workerBack.add(listener); return () => { workerBack.delete(listener); }; }
 export const FEED_STEADY_MS = 30_000;
 export const feedRetryMs = (attempt: number) => attempt < FEED_RETRY_FAST ? 1_000 : Math.min(30_000, 1_000 * 2 ** (attempt - FEED_RETRY_FAST + 1));
 
@@ -35,7 +28,7 @@ export function openFeed<I extends z.ZodType, E extends z.ZodType>(
 ): Feed | null {
   const subscribe = (client as { subscribe?: unknown }).subscribe;
   if (typeof subscribe !== "function") return null;
-  let live = true; let stopped = false; let attempt = 0; let wasClosed = false;
+  let live = true; let stopped = false; let attempt = 0;
   let handle: (() => void) | null = null;
   let retry: ReturnType<typeof setTimeout> | null = null;
   let steady: ReturnType<typeof setTimeout> | null = null;
@@ -47,7 +40,6 @@ export function openFeed<I extends z.ZodType, E extends z.ZodType>(
     const closed = () => {
       if (stopped || mine !== generation) return;
       generation++; // later callbacks from this subscription are stale
-      wasClosed = true;
       unsteady();
       const old = handle; handle = null;
       try { old?.(); } catch { /* already gone */ }
@@ -63,7 +55,6 @@ export function openFeed<I extends z.ZodType, E extends z.ZodType>(
       Promise.resolve(h.ready).then(() => {
         if (stopped || mine !== generation) return;
         unsteady();
-        if (wasClosed) { wasClosed = false; workerBack.forEach(l => { try { l(); } catch { /* a listener's own error */ } }); }
         // A resubscribe counts once it has stayed open: until then the store keeps its poll, as for a refusal.
         steady = setTimeout(() => {
           steady = null;
