@@ -2382,6 +2382,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         await page.keyboard.type(Q);
         await view.getByText("Ctrl+Shift+K again: search all of Home", { exact: true }).waitFor({ timeout: 5000 });
         check(true, `${scheme}: the again line shows while the filter is focused`);
+        page.keepFocus = true;
       });
       await shoot(`sidebar-filter-key-home-${scheme}`, DESKTOP, scheme, async page => {
         const view = await pickView(page);
@@ -2395,6 +2396,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         const value = await page.getByPlaceholder(/^Search/).first().inputValue();
         check(value === Q, `${scheme}: Home's search carries "${Q}" (got "${value}")`);
         check(!(await view.getByText(/again: search all of Home/).count()), `${scheme}: the again line goes with the caret`);
+        page.keepFocus = true;
       });
     }
     await fs.writeFile(join(out, "sidebar-filter-key.json"), JSON.stringify(results, null, 2));

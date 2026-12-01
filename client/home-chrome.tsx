@@ -280,23 +280,25 @@ export function useListFilter(model: HomeModel, sources: HomeSources, aboutOvers
 /**
  * "Filter workspaces": a filter icon, so it never reads as Paseo's own Search (the Command Center, ⌘K). It is the
  * search key's first stop (the-search-key-tries-the-sidebar-filter-first), so its chip names that key (never ⌘K), and
- * while it holds the caret a quiet line says what the key does next. A phone has no key: no chip, no line.
+ * while it holds the caret `FilterAgainLine`, under the control row, says what the key does next. A phone has no key:
+ * no chip, no line.
  */
-export function FilterField({ theme, filter, dense, onEnter, step, searchKey }: { theme: Theme; filter: ListFilter; dense: boolean; onEnter: (key: string) => void;
+export function FilterField({ theme, filter, dense, onEnter, step, searchKey, onFocusChange }: { theme: Theme; filter: ListFilter; dense: boolean; onEnter: (key: string) => void;
   /** The search key's first stop, and the key's label (null: None). */
-  step?: FilterStepOwner; searchKey?: string | null }) {
-  const [focused, setFocused] = useState(false);
+  step?: FilterStepOwner; searchKey?: string | null; onFocusChange?: (focused: boolean) => void }) {
   const query = filter.query;
   useFilterStepField(step, filter.inputRef, () => query);
-  const key = !dense && Platform.OS === "web" && step ? searchKey ?? null : null;
-  const field = <QueryField theme={theme} onLayoutQuery={filter.setPhysical} value={filter.query} onChange={filter.setQuery} placeholder={["Filter workspaces", "Filter"]} icon="ListFilter" dense={dense} inputRef={filter.inputRef}
-    slashHint={key ?? false} slashTitle={key ? filterChipTitle(key) : undefined} onFocusChange={setFocused}
+  const key = filterKey(dense, step, searchKey);
+  return <QueryField theme={theme} onLayoutQuery={filter.setPhysical} value={filter.query} onChange={filter.setQuery} placeholder={["Filter workspaces", "Filter"]} icon="ListFilter" dense={dense} inputRef={filter.inputRef}
+    slashHint={key ?? false} slashTitle={key ? filterChipTitle(key) : undefined} onFocusChange={onFocusChange}
     onSubmit={() => { const key = filter.enterKey(); if (key) onEnter(key); }} onArrow={filter.move} listKeys={!filter.query.trim()} />;
-  if (!key) return field;
-  return <View style={{ flex: 1, minWidth: 0 }}>
-    {field}
-    {focused && <Text numberOfLines={1} style={{ ...text(theme.colors, dense).meta, paddingTop: 4, paddingHorizontal: 2 }}>{filterAgainLine(key)}</Text>}
-  </View>;
+}
+/** The key the filter names: web at desktop width only, with a key set. */
+export const filterKey = (dense: boolean, step: FilterStepOwner | undefined, searchKey: string | null | undefined): string | null => !dense && Platform.OS === "web" && step ? searchKey ?? null : null;
+/** Under the sidebar's control row while the filter holds the caret: what the search key does next. */
+export function FilterAgainLine({ theme, keyLabel, shown }: { theme: Theme; keyLabel: string | null; shown: boolean }) {
+  if (!keyLabel || !shown) return null;
+  return <Text numberOfLines={1} style={{ ...text(theme.colors, false).meta, paddingTop: 4, paddingHorizontal: 2 }}>{filterAgainLine(keyLabel)}</Text>;
 }
 
 /** Kept outside the textbox: never changes the query or adds a decision to the search flow. */

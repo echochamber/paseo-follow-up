@@ -85,6 +85,7 @@ test("wired: the key asks the filter step first, the sidebar registers its filte
   assert.match(key, /filter\??\.press\(\)/);
   const chrome = await readFile(join(root, "client/home-chrome.tsx"), "utf8");
   assert.match(chrome, /filterAgainLine\(/);
+  assert.match(await readFile(join(root, "client/sidebar-view.tsx"), "utf8"), /<FilterAgainLine /);
   assert.match(chrome, /filterChipTitle\(/);
   assert.match(chrome, /useFilterStepField\(/);
   const display = await readFile(join(root, "client/display.tsx"), "utf8");
