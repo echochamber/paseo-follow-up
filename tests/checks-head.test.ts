@@ -4,11 +4,9 @@ import { Github, fingerprint, parsePr } from "../server/github";
 import type { GithubApi } from "../server/github-api";
 import { WATCH_NO_CHECKS_MS, WATCH_SETTLE_MS, watchVerdict, type CheckWatch, type WatchedPr } from "../shared/check-watch";
 import { pr } from "./fixtures";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CheckWatches, type WatchAgent } from "../server/check-watches";
-import { rm, trackPersistence } from "./support/store-temp-dir";
+import { rm, trackPersistence, tempDir } from "./support/store-temp-dir";
 import { testQueue } from "./support/queue";
 
 // Invariant checks-belong-to-the-current-head (152): a pass, a failure or a conflict is reported only for results read
@@ -165,7 +163,7 @@ test("checks-belong-to-the-current-head: a repository with no CI hears 'no check
 // meanwhile; minutes later the held message arrived: "all checks passed on" / "a merge conflict ... on" the old head.
 for (const [kind, old, waitsAgain] of [["passed", {}, true], ["conflict", { conflict: true }, true], ["passed", {}, false]] as const) {
   test(`checks-belong-to-the-current-head: a ${kind} held for a busy agent is never sent once the head moved; the wait goes on to the new head (${waitsAgain ? "the agent waits again" : "no new wait"})`, async t => {
-    const directory = await mkdtemp(join(tmpdir(), "checks-head-")); t.after(() => rm(directory, { recursive: true, force: true }));
+    const directory = await tempDir(t, "checks-head-");
     const clock = { now: T0 };
     const snap = (s: Partial<NonNullable<WatchedPr["snapshot"]>>) => ({ url: "https://github.com/example/app/pull/375", state: "OPEN" as const, head: "h1aaaaaaaa", conflict: false, complete: true,
       observedAt: iso(clock.now), failedChecks: [], otherFailedChecks: [], checksPending: false, checksRunning: false, checksHead: s.head ?? "h1aaaaaaaa", checksSeen: 2, ...s });

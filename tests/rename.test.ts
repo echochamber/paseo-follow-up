@@ -1,4 +1,4 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import { workspaceList } from "./support/workspace-list";
 import assert from "node:assert/strict";
@@ -350,8 +350,7 @@ test("rejected reply diagnostics log only rule codes, never private reply text o
 });
 
 test("the Haiku subprocess has thinking explicitly disabled without changing the parent environment", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "rename-runner-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "rename-runner-");
   const script = join(dir, "model.cjs");
   await writeFile(script, `process.stdin.resume(); process.stdin.on('end',()=>process.stdout.write(JSON.stringify({result:JSON.stringify({budget:process.env.MAX_THINKING_TOKENS,disabled:process.env.CLAUDE_CODE_DISABLE_THINKING}),usage:{}})));`);
   const previous = { budget: process.env.MAX_THINKING_TOKENS, disabled: process.env.CLAUDE_CODE_DISABLE_THINKING };

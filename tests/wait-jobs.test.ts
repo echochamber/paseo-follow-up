@@ -1,7 +1,8 @@
 // Ported from the standalone paseo-wait plugin (tests/jobs.test.ts) when Follow-up absorbed Wait.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile, symlink, readFile, access, mkdir } from 'node:fs/promises';
+import { mkdtemp, writeFile, symlink, readFile, access, mkdir } from 'node:fs/promises';
+import { rm } from './support/store-temp-dir';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';

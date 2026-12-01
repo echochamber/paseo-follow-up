@@ -1,8 +1,6 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Engine, type Gateway, type Runtime } from "../server/engine";
 import { Store, sameJson } from "../server/store";
@@ -12,8 +10,7 @@ import { clock, pr, snapshot, workspace } from "./fixtures";
 // 1.4.0-beta.23: the idle worker's garbage was no-op mutations. Each engine tick copied the whole state once per
 // active workspace, then re-validated all of it at the next write and rebuilt scopes.json, with nothing changed.
 async function store(t: { after: (fn: () => Promise<void>) => void }, writeMs = 0) {
-  const root = await mkdtemp(join(tmpdir(), "follow-store-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-store-");
   const s = testStore(Store, root, writeMs);
   await s.mutate(state => { state.workspaces.push(workspace(), workspace({ id: "w2", title: "Second" })); });
   await s.flush();
@@ -45,8 +42,7 @@ test("mutateWorkspace copies only that workspace, writes it and derives files on
 });
 
 test("an idle engine tick with nothing new writes no state and rebuilds no derived files", async t => {
-  const root = await mkdtemp(join(tmpdir(), "follow-store-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-store-");
   const s = testStore(Store, root);
   await s.mutate(state => { state.workspaces.push(workspace({ prs: [pr({ snapshot: snapshot() })] })); });
   const runtime: Runtime = { busy: false, reason: null, archived: false };

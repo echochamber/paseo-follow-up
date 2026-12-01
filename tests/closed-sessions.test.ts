@@ -1,17 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PaseoGateway, historyRetryDelay, type Agent, type Daemon, type withDaemon } from "../server/daemon";
 import { SessionGuard } from "../server/session-guard";
 import { batchSchema, type State } from "../shared/model";
 import { clock, workspace } from "./fixtures";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 // Every daemon read below resumes an unloaded session's runtime, so these tests count them. The main agent
 // starts loaded (a live snapshot carries activeTurn) so its transcript may be read; see never-wake.test.ts.
 async function fixture(t: any) {
-  const directory = await mkdtemp(join(tmpdir(), "follow-closed-")); t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "follow-closed-");
   let now = clock; t.mock.method(Date, "now", () => now);
   const main = { id: "main-agent", workspaceId: "workspace", provider: "codex", cwd: "/fixture", createdAt: "2026-01-01T00:00:00Z", status: "idle", activeTurn: null, labels: {}, lastUserMessageAt: "2026-01-01T00:00:00Z", pendingPermissions: [] } as Agent;
   const recovery = { ...main, id: "recovery", status: "closed", labels: { "follow-up.recovery": "true" } };

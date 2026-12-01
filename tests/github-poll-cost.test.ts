@@ -1,4 +1,4 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Github, RULES_TTL_MS } from "../server/github";
@@ -6,6 +6,7 @@ import { accountFor, ghTokens, httpApi, DEAD_BUS, type GithubApi } from "../serv
 import { Deployments } from "../server/deployments";
 import { POLL_IDLE_MS, TICK_MS, RECENT_CHANGE_MS, movingReason } from "../shared/poll";
 import { acmeDeploy, clock, pr } from "./fixtures";
+import { until } from "./support/until";
 
 // 2026-11-11 cpu-load REPORT.md §5: the live worker made ~40 gh calls/min (+6 gcloud) for ~30 PRs. Root causes:
 // ruleset checks were one REST call per base branch per minute (every stacked PR's base is a different branch), every
@@ -208,14 +209,14 @@ test("the deploy probe reads the fleet once a minute in process, each serving re
 test("the engine's timer tick may back off; a refresh during it still gets a fresh read right after", async t => {
   const { mkdtemp } = await import("node:fs/promises"); const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
   const { Engine } = await import("../server/engine"); const { Store } = await import("../server/store"); const { workspace } = await import("./fixtures");
-  const root = await mkdtemp(join(tmpdir(), "follow-poll-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-poll-");
   const store = testStore(Store, root); await store.mutate(s => { s.workspaces.push(workspace({ prs: [pr()] }), workspace({ id: "busy", mainAgentId: "busy-agent", runtimeBusy: true, prs: [pr({ key: "example/app#2", number: 2 })] })); });
   const seen: Parameters<Github["observe"]>[1][] = []; let release: () => void = () => {}; let gate: Promise<void> | null = null;
   const github = { observe: async (prs: any[], o?: Parameters<Github["observe"]>[1]) => { seen.push(o); if (gate) await gate; return new Map(prs.map(p => [p.key, { snapshot: p.snapshot, error: null }])); } };
   const engine = new Engine(store, github as any, { observe: async () => ({ busy: false, reason: null, archived: false }), send: async () => {}, prepareRecovery: async () => ({ agentId: "r", contextPath: "c" }), label: async () => {} } as any, () => clock);
   gate = new Promise(r => { release = r; });
   const background = engine.tick({ background: true });
-  await new Promise(r => setTimeout(r, 20));
+  await until(() => seen.length === 1, "the background tick to reach GitHub");
   const refresh = engine.tick({ workspaceId: "workspace" });
   gate = null; release(); await background; await refresh;
   assert.equal(seen.length, 2, "the refresh ran its own read after the background tick");

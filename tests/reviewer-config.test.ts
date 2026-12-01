@@ -1,8 +1,7 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Store } from "../server/store";
 import { PrActions } from "../server/pr-actions";
@@ -16,7 +15,7 @@ import { snapshot, pr, workspace, clock } from "./fixtures";
 import type { State, Workspace } from "../shared/model";
 type PrAction = Workspace["prActions"][number];
 
-const tmp = async (t: TestContext) => { const d = await mkdtemp(join(tmpdir(), "follow-reviewer-config-")); t.after(() => rm(d, { recursive: true, force: true })); return d; };
+const tmp = async (t: TestContext) => { const d = await tempDir(t, "follow-reviewer-config-"); return d; };
 const cfg = (patch: Partial<ReviewerConfig> = {}): ReviewerConfig => ({ ...emptyReviewerConfig(), ...patch });
 const people = (...logins: string[]) => logins.map(login => ({ login, name: null }));
 const open = () => ({ author: "author", requested: [] as string[], teams: [] as string[], reviewed: [] as string[], complete: true });

@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { buildHome, homeCounts, type PaseoWorkspaceLite } from "../shared/home";
 import type { InboxRow, Reason } from "../shared/inbox";
 import type { State, Workspace } from "../shared/model";
@@ -16,6 +15,7 @@ import { UsageReader } from "../server/usage";
 import { AgentActions } from "../server/agent-actions";
 import { pr, snapshot, workspace } from "./fixtures";
 import { isArchivedEntry, listEntry } from "../shared/list";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 const NOW = Date.parse("2026-11-09T09:50:00.000Z");
 const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
@@ -265,7 +265,7 @@ test("usage parses Smart Session's RPCs and file, with amber from 80% and red at
 });
 
 test("usage prefers Smart Session's RPC, falls back to its file, and hides without it", async t => {
-  const home = await mkdtemp(join(tmpdir(), "follow-usage-")); t.after(() => rm(home, { recursive: true, force: true }));
+  const home = await tempDir(t, "follow-usage-");
   const now = () => NOW;
   let calls = 0;
   await mkdir(join(home, "plugin-data", "smart-session"), { recursive: true });
@@ -284,7 +284,7 @@ test("usage prefers Smart Session's RPC, falls back to its file, and hides witho
 test("usage: without Smart Session's data directory, no read asks the daemon", async t => {
   // 2026-11-13 test:scale:live: with Smart Session not installed, every usage refresh sent a failing
   // smart-session.subscriptions RPC (1.3 of the worker's idle daemon requests a minute).
-  const home = await mkdtemp(join(tmpdir(), "follow-usage-")); t.after(() => rm(home, { recursive: true, force: true }));
+  const home = await tempDir(t, "follow-usage-");
   let calls = 0; let now = NOW;
   const reader = new UsageReader(home, async () => { calls++; throw new Error("Unknown plugin smart-session"); }, () => now);
   for (let minute = 0; minute < 10; minute++) { await reader.read(); await reader.refresh(); now += 60_000; }

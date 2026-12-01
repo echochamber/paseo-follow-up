@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { agentHomes, removeGlobalRegistrations, unregisterClaude, withoutCodexEntry } from "../server/mcp-registrations";
 import { LEGACY_GLOBAL_MCP } from "../shared/legacy";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 // What 1.x wrote before 1.4.0-beta.2: its global entry, the env flag that marks it ours, and the backup suffix.
 const { name: N, managedEnv: M, backup: B } = LEGACY_GLOBAL_MCP;
@@ -40,7 +40,7 @@ test("removes only Follow-up's own Codex tables and keeps the rest verbatim", ()
 });
 
 test("finds default, provider and zerosub homes, and unregisters each with a backup", async t => {
-  const root = await mkdtemp(join(tmpdir(), "follow-unreg-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-unreg-");
   const home = join(root, "home"), paseo = join(home, ".paseo"), zero = join(paseo, "zerosub/homes/claude-abc"), custom = join(root, "custom-claude");
   for (const dir of [join(home, ".codex"), zero, custom]) await mkdir(dir, { recursive: true });
   await writeFile(join(paseo, "config.json"), JSON.stringify({ agents: { providers: { claude: { env: { CLAUDE_CONFIG_DIR: custom } } } } }));
@@ -68,7 +68,7 @@ test("finds default, provider and zerosub homes, and unregisters each with a bac
 });
 
 test("a held .claude.json lock is respected", async t => {
-  const root = await mkdtemp(join(tmpdir(), "follow-unreg-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-unreg-");
   const path = join(root, ".claude.json");
   await writeFile(path, JSON.stringify({ mcpServers: { [N]: ours } }));
   await mkdir(path + ".lock");

@@ -1,9 +1,7 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import { queueEngine } from "./support/queue";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { communicationSchema, replyRecorded } from "../shared/communication";
 import { completionBlockers } from "../shared/model";
@@ -68,7 +66,7 @@ test("reply destination changes invalidate queued work and recorded replies cann
   assert.deepEqual(tasksFor(w, clock), []);
 });
 test("communication records survive storage and only a receipt or explicit waiver completes their batch", async t => {
-  const root = await mkdtemp(join(tmpdir(), "follow-communication-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-communication-");
   const w = workspace({ prs: [] }); const o = updateObligation(w, progress());
   const store = testStore(Store, root); await store.mutate(s => { s.workspaces.push(w); });
   assert.deepEqual((await testStore(Store, root).snapshot()).workspaces[0].obligations[0].communication, communication());
@@ -89,7 +87,7 @@ test("communication records survive storage and only a receipt or explicit waive
   await engine.stop();
 });
 test("an authorized progress update can report unknown PR state; dependent verification still waits", async t => {
-  const root = await mkdtemp(join(tmpdir(), "follow-communication-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-communication-");
   const w = workspace({ enable_auto_sends: true }); updateObligation(w, progress());
   updateObligation(w, { ...progress(), title: "Verify and update the requester", afterPrs: [w.prs[0].key], trigger: { event: "deploy" as const, delayDays: 0 }, communication: { ...communication(), purpose: "verified" } });
   const store = testStore(Store, root); await store.mutate(s => { s.workspaces.push(w); });

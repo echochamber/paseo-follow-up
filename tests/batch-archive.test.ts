@@ -1,8 +1,7 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { batchArchive, pruneUnsent } from "../server/batch-archive";
 import { Engine, type Runtime } from "../server/engine";
@@ -17,13 +16,13 @@ test("never-sent cancelled batches beyond the newest three move to the archive; 
   const dropped = pruneUnsent(w);
   assert.deepEqual(dropped.map(b => b.id), ["u0", "u1", "u2"]);
   assert.deepEqual(w.batches.map(b => b.id), ["sent", "u3", "u4", "u5", "done", "pending"]);
-  const dir = await mkdtemp(join(tmpdir(), "follow-archive-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-archive-");
   await batchArchive(dir)("workspace", dropped);
   assert.equal((await readFile(join(dir, "archive", "workspace.jsonl"), "utf8")).trim().split("\n").length, 3);
 });
 
 test("a completion check survives the agent's turns instead of being cancelled and recreated", async t => {
-  const root = await mkdtemp(join(tmpdir(), "follow-churn-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-churn-");
   const store = testStore(Store, root); await store.mutate(s => { s.workspaces.push(workspace({ prs: [pr({ snapshot: snapshot({ state: "MERGED" }) })] })); });
   let now = clock; let runtime: Runtime = { busy: false, reason: null, archived: false };
   const archived: string[] = [];

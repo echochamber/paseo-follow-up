@@ -13,6 +13,7 @@ import { RpcTiming, rpcLabel } from "../server/rpc-timing";
 import { newEntry, reduce } from "../shared/inbox";
 import { settleTime } from "./support/hanging-host";
 import { workspace } from "./fixtures";
+import { until } from "./support/until";
 
 /**
  * Client RPCs reply from what the worker already holds (2026-11-12, task "make every client RPC reply fast"). The
@@ -101,8 +102,8 @@ test("workspace-about: a slow read replies pending within the budget, and the ne
     assert.ok(r.ms !== null && r.ms < ACK_MS, `workspace-about took ${r.ms === null ? "more than 5 s" : `${Math.round(r.ms)} ms`} with the history read slow`);
     const first = await s.view("w1", { open: true });
     assert.equal(first.status, "pending"); assert.equal(linked(first), false);
-    release(); await new Promise(r => setTimeout(r, 10));
-    assert.ok(linked(await s.view("w1", { open: true })), "the next poll carries the links");
+    release();
+    await until(async () => linked(await s.view("w1", { open: true })), "the next poll carries the links");
   } finally { await done(); }
 });
 

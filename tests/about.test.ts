@@ -20,6 +20,7 @@ import { readTranscript, parseLine } from "../server/transcript";
 import { claudeRunner, MAX_STDOUT } from "../server/ai-jobs";
 import { mkdir, writeFile, chmod } from "node:fs/promises";
 import { pr, snapshot, workspace } from "./fixtures";
+import { until } from "./support/until";
 
 const NOW = Date.parse("2026-11-09T09:50:00.000Z");
 const iso = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
@@ -445,9 +446,9 @@ test("the claude runner kills its whole process tree on timeout and caps stdout"
     await writeFile(hang, `#!/bin/sh\nsleep 30 &\necho $! > ${pidFile}\nwait\n`); await chmod(hang, 0o755);
     const r = await new AiJobs({ runner: claudeRunner(hang) }).run({ name: "t", prompt: "p", schema, timeoutMs: 400 });
     assert.equal(!r.ok && r.reason, "timeout");
-    await new Promise(res => setTimeout(res, 150));
     const pid = Number((await readFile(pidFile, "utf8")).trim());
-    assert.throws(() => process.kill(pid, 0), "the grandchild is gone too");
+    const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    await until(() => !alive(), "the grandchild to be gone too", 5_000);
     const loud = join(dir, "loud.sh");
     await writeFile(loud, `#!/bin/sh\nhead -c ${MAX_STDOUT * 2} /dev/zero | tr '\\0' x\n`); await chmod(loud, 0o755);
     const big = await new AiJobs({ runner: claudeRunner(loud) }).run({ name: "t", prompt: "p", schema, timeoutMs: 10_000 });

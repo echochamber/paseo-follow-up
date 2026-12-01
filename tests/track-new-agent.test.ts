@@ -1,13 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PaseoGateway, type Agent, type Daemon, type withDaemon } from "../server/daemon";
 import { HistoryCache } from "../server/history-cache";
 import { SessionGuard } from "../server/session-guard";
 import type { State } from "../shared/model";
 import { clock, workspace } from "./fixtures";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 /**
  * tracking-waits-for-a-new-agent (2026-11-13): seeding the screenshot sets failed at random with "This workspace has no
@@ -21,7 +20,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const agent = (id: string, workspaceId: string): Agent => ({ id, workspaceId, provider: "claude", cwd: "/fixture", createdAt: iso(clock), status: "idle", activeTurn: null, labels: {}, lastUserMessageAt: iso(clock), pendingPermissions: [] } as unknown as Agent);
 
 async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
-  const dir = await mkdtemp(join(tmpdir(), "follow-track-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-track-");
   const agents: Agent[] = [agent("a0", "w0")];
   const workspaces = [{ id: "w0", name: "Billing retries", projectId: "project" }];
   /** Agents Paseo has created but doesn't list yet: each listing lists them one listing later. */

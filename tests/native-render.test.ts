@@ -7,6 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { createElement as ce } from "react";
+import { testQueryClient } from "./support/query-client";
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
 
 register("./support/native/hooks.mjs", import.meta.url);
@@ -174,7 +175,7 @@ test("Your questions' history draws one page of 25 threads, with the pager, and 
 
 test("the PR stats page on a phone renders under the phone's rules: the leaderboard, its empty period and a person", async () => {
   const { Leaderboard, PersonView } = await import("../client/pr-stats");
-  const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+  const { QueryClientProvider } = await import("@tanstack/react-query");
   const sum = (n: number, median: number | null) => ({ n, median, p75: median });
   const row = (login: string, opened: number) => ({ login, opened, openedStacks: opened, merged: opened - 1, wait: sum(opened, opened * 3600), reviews: 4, reviewStacks: 4, turnaround: sum(2, 3600) });
   const team = { opened: 9, openedStacks: 7, merged: 6, wait: sum(9, 7200), timeToMerge: sum(0, null), reviewToMerge: sum(0, null), waitingNow: 1, reviews: 8, mergedWithoutReview: 0, deletedUsers: 0, bots: 0, sizes: {} };
@@ -185,7 +186,7 @@ test("the PR stats page on a phone renders under the phone's rules: the leaderbo
   for (const [name, el] of [
     ["the leaderboard", createElement(Leaderboard, { ...props, out: out([row("alice", 5), row("bob", 3), row("carol", 1)]) })],
     ["an empty period", createElement(Leaderboard, { ...props, out: out([]) })],
-    ["one person", createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Leaderboard, { ...props, out: out([row("alice", 5)]) }))],
+    ["one person", createElement(QueryClientProvider, { client: testQueryClient() }, createElement(Leaderboard, { ...props, out: out([row("alice", 5)]) }))],
     ["a person's screen", createElement(PersonView, { theme, compact: true, out: out([row("alice", 5)]), login: "alice" })],
   ] as const) {
     const { error } = await render(el as never);
@@ -248,7 +249,7 @@ test("What's new on a phone and on desktop: every version in one scroll, nothing
 // What an agent shows (docs/cards.md) on a phone: every block type at once, folded and open, its ⋯ menu, and the
 // question's link row, under the phone's rules (invariant 51).
 test("a shown card on a phone renders under the phone's rules: all eight blocks, folded, the menu, the question's row", async () => {
-  const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+  const { QueryClientProvider } = await import("@tanstack/react-query");
   const { showInputSchema, cardSummary, cardContents } = await import("../shared/cards");
   const { ShownCard, CardLinkRow } = await import("../client/shown-cards");
   const input = showInputSchema.parse({ id: "renders", title: "Checkout redesign", blocks: [
@@ -265,7 +266,7 @@ test("a shown card on a phone renders under the phone's rules: all eight blocks,
   const base = { id: "renders", title: input.title, blocks, by: "a1", byTitle: null, createdAt: "2026-11-27T09:00:00Z", updatedAt: "2026-11-27T09:30:00Z", changed: { }, keep: false } as never;
   const card = { ...(base as object), freshness: { kind: "stale", label: "agent idle · 3 h" }, summary: cardSummary(base), contents: cardContents(base), question: "Q1" } as never;
   const workspace = { id: "w1", mainAgentId: "a1", questions: [{ id: "Q1", links: [{ card: "renders" }] }], shownCards: [{ id: "renders", title: input.title, updatedAt: "2026-11-27T09:30:00Z", by: "a1", keep: false }] } as never;
-  const wrap = (el: unknown) => createElement(QueryClientProvider, { client: new QueryClient() }, el);
+  const wrap = (el: unknown) => createElement(QueryClientProvider, { client: testQueryClient() }, el);
   for (const [name, el] of [
     ["the card, open", wrap(createElement(ShownCard, { card, workspace, theme, compact: true, now: Date.parse("2026-11-27T12:30:00Z"), pointed: true, openQuestion: () => {} }))],
     ["the card, large", wrap(createElement(ShownCard, { card, workspace, theme, compact: true, now: Date.parse("2026-11-27T12:30:00Z"), place: "large" }))],
@@ -304,7 +305,7 @@ test("a shown card on a phone renders under the phone's rules: all eight blocks,
 test("another plugin's run on a phone renders under the phone's rules: the notice, a stuck item and its ask", async () => {
   const { RunNoticeView } = await import("../client/updates");
   const { NeedsYouList } = await import("../client/needs-you");
-  const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+  const { QueryClientProvider } = await import("@tanstack/react-query");
   const { workspace, clock } = await import("./fixtures");
   for (const tone of ["info", "warning"] as const) {
     const { r, error } = await render(createElement(RunNoticeView, { notice: { key: "k", title: "Progress runs show here now", detail: "Each agent line shows its Progress step.", tone, action: tone === "warning" ? "guide" : "settings" }, theme, compact: true, onSettings: () => {}, onGotIt: () => {} }));
@@ -317,7 +318,7 @@ test("another plugin's run on a phone renders under the phone's rules: the notic
     asks: [{ id: "Q1", title: "Coupon stacking", question: "Can two coupons stack?", options: [{ letter: "A", label: "No" }], recommend: "A", big: null, background: null, mode: "work-around", askedBy: "main-agent", askedAt: at, answeredThere: null }],
     outputs: [], finished: null, agentId: "main-agent", startedAt: at, updatedAt: at } });
   let opened: string | null = null;
-  const { r, error } = await render(createElement(QueryClientProvider, { client: new QueryClient() },
+  const { r, error } = await render(createElement(QueryClientProvider, { client: testQueryClient() },
     createElement(NeedsYouList, { workspace: w, theme, compact: true, now: clock, actions: { openAgent: (id: string) => { opened = id; }, openQuestion: () => {} } })));
   assert.equal(error, null, `Needs you with a run crashed on a phone: ${(error as Error)?.message}`);
   const open = r!.root.findAll(n => n.props.accessibilityLabel === "Open the agent's chat: Stuck · Ticket 04: Payment retries" && typeof n.props.onPress === "function")[0];

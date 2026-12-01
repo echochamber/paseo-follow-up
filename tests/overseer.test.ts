@@ -1,9 +1,8 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import {
   approvesNewWorkspace, branchFor, digestFile, digestLine, forwardedSender, overseerRowState, OVERSEER_LABEL, pageRows, routeDecision, scoreCandidates,
   workspaceTitleFor, workstreams, type WorkstreamRow,
@@ -131,7 +130,7 @@ test("workstreams and Home leave the Overseer's own workspace out", () => {
 });
 
 test("the inbox keeps the Overseer out of rows and counts and returns its row apart", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "overseer-inbox-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "overseer-inbox-");
   const info = (id: string, workspaceId: string): AgentInfo => ({ id, workspaceId, parentAgentId: null, title: id === "ov" ? "Overseer" : "Main", status: "idle", archivedAt: null, updatedAt: at(1), lastUserMessageAt: null, requiresAttention: false, attentionReason: null });
   const agents = [info("ov", "w-ov"), info("a1", "w1")];
   const directory: Directory = { async agents() { return agents; }, async workspaces() { return [{ id: "w-ov", name: "Overseer" }, { id: "w1", name: "SCIM" }]; }, async agent(id) { return agents.find(a => a.id === id) ?? null; }, async tail() { return []; }, async clearAttention() {} };
@@ -194,7 +193,7 @@ function fakePaseo(agents: Record<string, { workspaceId: string; status?: string
 }
 
 async function overseerFixture(t: any, rows: InboxRow[], tails: Record<string, unknown[]> = {}, extra: { paseoHome?: string; tight?: () => Promise<boolean>; start?: boolean; enabled?: () => Promise<boolean> } = {}) {
-  const dir = await mkdtemp(join(tmpdir(), "overseer-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "overseer-");
   const ledger: Ledger = [];
   const inbox = {
     async list() { return { rows }; }, async brief() { return null; },
@@ -305,7 +304,7 @@ test("the pinned row: start once, then idle, working, or asking", () => {
 });
 
 test("the Overseer's session skips the Stop-hook nudge and gets the digest instead", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "overseer-hook-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "overseer-hook-");
   const { spawn } = await import("node:child_process");
   const { mkdir, copyFile } = await import("node:fs/promises");
   await writeFile(join(dir, "agent-hook.mjs"), shipped("agent-hook.mjs"));
@@ -330,7 +329,7 @@ import { mkdir } from "node:fs/promises";
 
 /** A Paseo home with one stored agent record and its Claude transcript, plus a Codex one. Synthetic only. */
 async function transcriptHome(t: any) {
-  const root = await mkdtemp(join(tmpdir(), "overseer-transcripts-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "overseer-transcripts-");
   const home = join(root, "paseo"), claude = join(root, "claude"), codex = join(root, "codex");
   const cwd = join(root, "work", "export");
   await mkdir(cwd, { recursive: true });
@@ -510,7 +509,7 @@ test("omnibox: Enter never sends a one-word miss to the Overseer; a sentence or 
 async function builtWhenRead(t: any) {
   let now = NOW;
   const box = { rows: [row("a1", { workspaceId: "w1" })] };
-  const dir = await mkdtemp(join(tmpdir(), "overseer-read-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "overseer-read-");
   const state: State = { version: 1, workspaces: [workspace({ id: "w1", title: "SCIM", mainAgentId: "a1" })] };
   const overseer = new Overseer({ directory: dir, store: { snapshot: async () => state }, inbox: { async list() { return { rows: box.rows }; }, async brief() { return null; }, async noteDelivery() {} },
     priorities: { read: async () => [] }, enabled: async () => true, now: () => now, tight: async () => false,

@@ -8,6 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { createElement as ce } from "react";
+import { testQueryClient } from "./support/query-client";
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
 
 register("./support/native/hooks.mjs", import.meta.url);
@@ -17,7 +18,7 @@ const native = await import("./support/native/plugin-client.mjs" as string) as {
 // Paseo's agents API as the agent card reads it: an idle, unloaded main agent (the card reads its saved turn).
 const handle = { status: "idle", current: () => null, refresh: async () => null, timeline: { refetch: async () => ({ entries: [] }) } };
 native.paseoHost.set({ agents: { ref: () => handle, get: () => null, subscribe: () => () => {}, list: () => [] } });
-const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { QueryClientProvider } = await import("@tanstack/react-query");
 const { PanelWorkspace } = await import("../client/panel");
 const { writeKept, forgetKept } = await import("../client/kept");
 const { cardSummary, cardContents } = await import("../shared/cards");
@@ -50,7 +51,7 @@ async function renderTab(w: ReturnType<typeof busyWorkspace>, cards: unknown[]) 
   let r: ReturnType<typeof create> | undefined; let error: unknown = null;
   const orig = console.error; const warn = console.warn; console.error = () => {}; console.warn = () => {};
   try {
-    await act(async () => { r = create(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(PanelWorkspace, props))); });
+    await act(async () => { r = create(createElement(QueryClientProvider, { client: testQueryClient() }, createElement(PanelWorkspace, props))); });
     await act(async () => { await new Promise(res => setTimeout(res, 20)); });
   } catch (e) { error = e; } finally { console.error = orig; console.warn = warn; }
   return { r, error };

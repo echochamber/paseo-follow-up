@@ -1,9 +1,7 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { defaultTracking, type Project } from "../shared/settings";
 import { applyDiscovery } from "../server/discovery";
 import { Engine, type Gateway } from "../server/engine";
@@ -37,7 +35,7 @@ test("project enrollment preserves existing records and cannot revive sends, arc
   old.enable_tracking = false; applyDiscovery(state, [{ ...row, mainAgentId: "other" }], clock); assert.equal(old.enable_tracking, false); assert.equal(old.mainAgentId, "main-agent");
 });
 test("a default can be disabled while discovery is in flight without enrolling or sending", async t => {
-  const directory = await mkdtemp(join(tmpdir(), "follow-project-")); t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "follow-project-");
   const store = testStore(Store, directory); let release!: () => void; let started!: () => void;
   const entered = new Promise<void>(r => { started = r; }); const pending = new Promise<void>(r => { release = r; }); let sends = 0;
   const row = { id: "new", title: "New workspace", mainAgentId: "main", projectId: "project", messageAt: null, enable_default_tracking: true };
@@ -47,7 +45,7 @@ test("a default can be disabled while discovery is in flight without enrolling o
   assert.equal((await store.snapshot()).workspaces.length, 0); assert.equal(sends, 0);
 });
 test("defaults enroll existing and newly discovered workspaces without dispatch, persist and preserve tracking when turned off", async t => {
-  const directory = await mkdtemp(join(tmpdir(), "follow-project-")); t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "follow-project-");
   const store = testStore(Store, directory); let ids = ["existing"]; let sends = 0;
   const gateway: Gateway = { discover: async s => ids.filter(() => s.projectDefaults?.project !== false).map(id => ({ id, title: id, mainAgentId: id + "-main", projectId: "project", messageAt: null, enable_default_tracking: true, history: { candidates: [], goal: null, complete: true, error: null } })), observe: async () => ({ busy: false, archived: false, reason: null }), send: async () => { sends++; }, prepareRecovery: async () => { throw new Error("No recovery should launch"); }, label: async () => {} };
   const engine = new Engine(store, { observe: async () => new Map() }, gateway, () => clock + 70_000);

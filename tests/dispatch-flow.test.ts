@@ -1,9 +1,7 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { rm, testStore } from "./support/store-temp-dir";
+import { rm, testStore, tempDir } from "./support/store-temp-dir";
 import { DispatchService, DispatchStore, type DispatchDeps, type DispatchPaseo, type DispatchProject } from "../server/dispatch";
 import { RETRY_MS, UNDO_WINDOW_MS, builtinAction } from "../shared/dispatch";
 import { isEdited } from "../shared/new-settings";
@@ -49,8 +47,7 @@ function fakePaseo(): Fake {
 }
 
 async function setup(t: TestContext, over: Partial<DispatchDeps> = {}) {
-  const directory = await mkdtemp(join(tmpdir(), "dispatch-flow-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "dispatch-flow-");
   const fake = fakePaseo();
   const clock = { now: T0 };
   let up = true;
@@ -393,8 +390,7 @@ test("a GitHub issue no project has asks for a project, never the last one used,
 test("a project's repository is its remote key, else its checkout's origin", async t => {
   const { execFileSync } = await import("node:child_process");
   const { gitProjectRepo, checkoutRepo } = await import("../server/daemon");
-  const dir = await mkdtemp(join(tmpdir(), "dispatch-origin-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "dispatch-origin-");
   execFileSync("git", ["init", "-q", dir]);
   execFileSync("git", ["-C", dir, "remote", "add", "origin", "git@github.com:Example/App.git"]);
   assert.equal(await gitProjectRepo({ kind: "git", key: "remote:github.com/acme/web", path: dir }), "acme/web", "the remote key first");

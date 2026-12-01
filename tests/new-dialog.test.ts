@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { createElement as ce } from "react";
+import { until } from "./support/until";
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
 
 register("./support/native/hooks.mjs", import.meta.url);
@@ -85,7 +86,7 @@ test("a dispatch on a phone: starting, created (Open workspace, Undo) and failed
     const { r, error } = await render(createElement(NewDialog, { request: {}, theme, layout: phone, onClose: () => {} }));
     assert.equal(error, null, `${state}: ${(error as Error)?.message}`);
     await press(byLabel(r, "Create PR")[0]);
-    await act(async () => { await new Promise(res => setTimeout(res, 1100)); });
+    await until(async () => { await act(async () => { await new Promise(res => setTimeout(res, 0)); }); return byLabel(r, expect).length > 0; }, `${state}: ${expect} offered`);
     assert.ok(byLabel(r, expect).length, `${state}: ${expect} is offered`);
     r.unmount();
   }
@@ -98,7 +99,7 @@ test("a failed, hung or unchanged record read doesn't end the polling: the dialo
   await act(async () => { await new Promise(res => setTimeout(res, 3200)); });
   assert.equal(byLabel(r, "Undo").length, 0, "still starting after a hung, a failed and an unchanged read");
   records = [record({ state: "created", workspaceId: "ws-1", agentId: "a-1", undoUntil: new Date(Date.now() + 600_000).toISOString() })];
-  await act(async () => { await new Promise(res => setTimeout(res, 1200)); });
+  await until(async () => { await act(async () => { await new Promise(res => setTimeout(res, 0)); }); return byLabel(r, "Undo").length > 0; }, "Undo once created");
   assert.ok(byLabel(r, "Undo").length, "created once the record says so");
   r.unmount();
 });

@@ -1,8 +1,7 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, appendFile, rename } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile, appendFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { TranscriptTitleLookup, TranscriptTitleStore, trackedTitleTranscripts, TITLE_PARK_RECHECK_MS, parseArtifactLine } from "../server/transcript-titles";
 import { emptyLinkedFile, noteRefs } from "../shared/linked";
@@ -11,7 +10,7 @@ import { workspace } from "./fixtures";
 const URL = "https://claude.ai/artifact/example-plan";
 const line = (content: unknown[]) => JSON.stringify({ type: "assistant", message: { content } }) + "\n";
 const receipt = (title: string, url = URL) => line([{ type: "tool_use", name: "Artifact", id: "call-1", input: { title } }]) + line([{ type: "tool_result", tool_use_id: "call-1", content: `Published page at ${url}` }]);
-async function temp(t: any) { const dir = await mkdtemp(join(tmpdir(), "transcript-titles-")); t.after(() => rm(dir, { recursive: true, force: true })); return dir; }
+async function temp(t: any) { const dir = await tempDir(t, "transcript-titles-"); return dir; }
 function setup(dir: string, paths: string[], budget = 256) {
   const file = emptyLinkedFile(), w = workspace();
   noteRefs(file, w.id, [{ raw: URL, strong: true }], 0);

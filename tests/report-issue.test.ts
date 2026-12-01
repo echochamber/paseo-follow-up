@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile as read, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile as read, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeGithub } from "../scripts/fake-github.mjs";
@@ -8,6 +8,7 @@ import { GithubAuthError, httpApi } from "../server/github-api";
 import { MAX_DESCRIPTION, Reporter, manualIssueLink, reportInputSchema, reportToolDescription, reportToolProperties, type ReportPluginConfig } from "../server/report-issue";
 import { assetPaths } from "../server/report-issue/github";
 import { URL_LIMIT, newIssueUrl, slug } from "../server/report-issue/render";
+import { rm } from "./support/store-temp-dir";
 
 /**
  * Report an issue (server/report-issue/): the agent files a bug, feature request or feedback in the plugin's public
