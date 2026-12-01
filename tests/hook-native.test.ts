@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { overseerTools, toolList } from "../server/mcp.mjs";
 import { nudgeReason as NEEDS_YOU_NUDGE, TOOL_NAMES, named } from "../shared/agent-text.mjs";
 import { shipped } from "./support/shipped";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 process.env.FOLLOW_UP_HOOK_IMPORT = "1";
 // @ts-expect-error plain JS hook, generated into hook-source.ts
@@ -39,7 +39,7 @@ test("bridge calls are recognised however they're spelled; detached tools are to
 });
 
 async function home(t: { after: (f: () => Promise<void>) => void }) {
-  const root = await mkdtemp(join(tmpdir(), "hook-native-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "hook-native-");
   const directory = join(root, "plugin-data/follow-up"); await mkdir(join(directory, "hook-state"), { recursive: true });
   for (const file of ["agent-hook.mjs", "mcp.mjs"]) await writeFile(join(directory, file), shipped(file));
   await writeFile(join(directory, "hooks-enabled.json"), JSON.stringify({ expiresAt: Date.now() + 60_000, clientEntry: "/fixture/client.js" }));

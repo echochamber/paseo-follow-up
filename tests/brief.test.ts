@@ -1,4 +1,4 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import { attachSent, quiesce } from "./support/queue";
 /** The messages that reached agents through the inbox's queue, as { text, messageId }. */
@@ -508,7 +508,7 @@ test("R2: the nudge decision covers called, not called, already nudged, permissi
 });
 
 async function hookHome(t: { after: (f: () => Promise<void>) => void }, brief: object) {
-  const root = await mkdtemp(join(tmpdir(), "brief-hook-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "brief-hook-");
   const directory = join(root, "plugin-data/follow-up"); await mkdir(join(directory, "hook-state"), { recursive: true });
   await writeFile(join(directory, "agent-hook.mjs"), shipped("agent-hook.mjs"));
   await writeFile(join(directory, "hooks-enabled.json"), JSON.stringify({ expiresAt: Date.now() + 60_000, clientEntry: "/fixture/client.js" }));
@@ -556,7 +556,7 @@ test("R2: setting off or inbox off means the hook stays silent for untracked age
 
 test("the bridge's instruction and the hook's nudge match the shared wording exactly (§7.2)");
 test("needs_you reaches an untracked root agent while the inbox is on, never otherwise, with the instruction", async t => {
-  const root = await mkdtemp(join(tmpdir(), "brief-mcp-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "brief-mcp-");
   const directory = join(root, "plugin-data/follow-up"); await mkdir(directory, { recursive: true });
   await writeFile(join(directory, "hooks-enabled.json"), JSON.stringify({ expiresAt: Date.now() + 60_000 }));
   await writeFile(join(directory, "state.json"), JSON.stringify({ workspaces: [] }));

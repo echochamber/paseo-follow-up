@@ -1,9 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import { clock, pr, snapshot, workspace } from "./fixtures";
 import { GithubSetup, LOOK_MS } from "../server/github-setup";
 import { Github } from "../server/github";
@@ -90,8 +88,7 @@ test("works-without-github: every GitHub read answers GithubOffError at once, wi
 });
 
 test("works-without-github: the engine reads nothing, keeps what it knew and says why on the workspace", async t => {
-  const root = await mkdtemp(join(tmpdir(), "follow-no-gh-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-no-gh-");
   const known = pr();
   const never = pr({ key: "example/app#2", number: 2, snapshot: null });
   const store = testStore(Store, root); await store.mutate(s => { s.workspaces.push(workspace({ prs: [known, never] })); });

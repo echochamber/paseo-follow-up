@@ -10,7 +10,8 @@ import { register } from "node:module";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createElement as ce } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { testQueryClient } from "./support/query-client";
 import { pr, snapshot, workspace, clock } from "./fixtures";
 import { reviewersScope, reviewersWords } from "../shared/reviewers-click";
 import { keepInPlace } from "../shared/keep-in-place";
@@ -99,7 +100,7 @@ for (const [compact, surface] of [[false, "list"], [true, "list"], [false, "bloc
     : name === "follow.reviewer-settings" ? { config, noReview: [] } : prior(name, input);
   rpcCalls.length = 0;
   const opened: string[] = [];
-  const client = new QueryClient();
+  const client = testQueryClient();
   const tree = (w: unknown) => createElement(QueryClientProvider, { client }, createElement(surface === "list" ? NeedsYouList : NeedsYouBlock, { workspace: w, theme, compact, now: clock, actions: { openPr: (k: string) => opened.push(k) } }));
   const all = workspace({ prs: numbers.map(n => waiting(n)) });
   let r!: ReturnType<typeof create>;
@@ -142,7 +143,7 @@ test("needs-you: a reviewers row with nobody to ask opens the sheet's picker", a
   let r!: ReturnType<typeof create>;
   const orig = console.error; console.error = () => {};
   try {
-    await act(() => { r = create(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(NeedsYouList, { workspace: workspace({ prs: [waiting(250)] }), theme, compact: false, now: clock, actions: { openPr: (k: string, intent: string) => opened.push(`${k} ${intent}`) } }))); });
+    await act(() => { r = create(createElement(QueryClientProvider, { client: testQueryClient() }, createElement(NeedsYouList, { workspace: workspace({ prs: [waiting(250)] }), theme, compact: false, now: clock, actions: { openPr: (k: string, intent: string) => opened.push(`${k} ${intent}`) } }))); });
     const pick = r.root.findAll(n => typeof n.props.onPress === "function" && n.props.accessibilityLabel === "Pick reviewers for this PR")[0];
     assert.ok(pick, "Add reviewers… opens the picker");
     await act(() => { pick.props.onPress(); });

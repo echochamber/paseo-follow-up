@@ -1,7 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PaseoGateway, type Agent, type Daemon, type withDaemon } from "../server/daemon";
 import { daemonDirectory } from "../server/inbox-directory";
@@ -9,6 +7,7 @@ import { HistoryCache } from "../server/history-cache";
 import { SessionGuard } from "../server/session-guard";
 import { TurnTimeline } from "../server/turn-timeline";
 import { clock } from "./fixtures";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 // Invariant a-turn-s-timeline-is-read-once. Run T, 2026-11-13 (a copy of a live install, 20 turns a minute of 31
 // entries of 8 KB): each turn made 3.2 timeline reads and fetched ~125 entries for its 31. The turn start read the
@@ -40,7 +39,7 @@ function timeline() {
 }
 
 async function setup(t: { after: (fn: () => Promise<void>) => void }) {
-  const dir = await mkdtemp(join(tmpdir(), "follow-turn-once-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-turn-once-");
   let now = clock;
   const agent = { id: "live", workspaceId: "w", provider: "claude", cwd: "/fixture", createdAt: "2026-01-01T00:00:00Z", status: "idle", activeTurn: null, labels: {}, lastUserMessageAt: new Date(clock).toISOString(), pendingPermissions: [] } as Agent;
   const tl = timeline();

@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Graphite, graphiteAuthToken, mergeScheduling } from "../server/graphite";
 import { pr } from "./fixtures";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { rm } from "./support/store-temp-dir";
 
 test("Graphite scheduled merges differ from ready PRs and unknown statuses", () => {
   for (const status of ["QUEUED_TO_MERGE", "WAITING_TO_MERGE", "REBASING", "HANDED_OFF_TO_EXTERNAL_MERGE_QUEUE"]) assert.equal(mergeScheduling(status), "on");

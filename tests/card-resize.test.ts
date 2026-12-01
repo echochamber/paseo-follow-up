@@ -11,7 +11,8 @@ import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { createElement } from "react";
 import * as React from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { testQueryClient } from "./support/query-client";
 import { workspace, pr, snapshot, clock } from "./fixtures";
 import { obligationSchema } from "../shared/model";
 import { questionSchema } from "../shared/questions";
@@ -73,7 +74,7 @@ test("a-card-resize-redraws-no-other-card: a card that grows in the wide panel r
   const theme = { colors: new Proxy({}, { get: () => "#000" }) };
   const open = new Set<string>(["needs", "prs", "tasks", "activity"]);
   const props = { theme, layout: { compact: false }, workspace: busy, folds: { isOpen: (k: string) => open.has(k), toggle: () => undefined }, openSettings: () => undefined, openOverview: () => undefined, resize: null, place: "panel" };
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
   let r!: { unmount(): void };
   await act(() => { r = create(createElement(QueryClientProvider, { client }, createElement(WorkspaceView as never, props as never))); });
   // The panel is measured wide (three columns), then every card reports its height once.

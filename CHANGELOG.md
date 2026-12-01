@@ -2,22 +2,27 @@
 
 What changed in each version of Follow-up, newest first. Follow-up shows "What's new" after an update that brings new release notes: the curated part of each stable release since you last looked (betas install quietly; Settings → General can turn it off), and every version's notes from Home's version line.
 
-## 2.6.0 (2026-11-30)
+## 2.6.0 (2026-12-01)
 
-Agents can show you their work right in Follow-up, Follow-up can be your sidebar, and lots of small stuff got fixed.
+A new workspace view, a redesigned sidebar, agents that show you their work, and lots of fixes.
 
-- **Follow-up can be your sidebar.** Pick it in Paseo's sidebar settings. It looks like Paseo's own list, with your pins on top and status counts you tap to filter.
+- **Clicking a workspace in the sidebar opens its new workspace view**, with all you need to run it: PRs and checks, what needs you, each agent's chat with a reply box, your questions, tasks and activity.
+
+![The workspace view in its own tab: the workspace's PRs and their progress, a question waiting in Needs you, and the main agent's chat](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/7790cf60072ca6a2c802761eca7a5d1299d13f63/docs/screenshots/follow-up-notes-260-view.png#1120x512)
+
+- **The sidebar got a redesign.** It looks like Paseo's own list, with your pins on top and status counts you tap to filter.
 
 ![Follow-up as Paseo's sidebar: status counts under the filter, the Overseer and two pinned workspaces on top, then Needs you](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/1e525ee3ebf415c5c8f173dc883326bdaff5bdc6/docs/screenshots/follow-up-notes-260-sidebar.png#321x380)
 
-- **One workspace view everywhere.** Home's pane, the side panel and its own tab show the same view, laid out for the width. Sections fold, and each agent's chat sits right there with a reply box.
-- **Agents can show you things.** Screenshots, before and after shots, benchmarks, tables or a report show up as cards in the workspace view, next to the question they're about.
+- **Agents can show you things.** Screenshots, benchmarks, tables or a report show up as cards in the workspace view, by the question they're about.
 
 ![An agent's card in the workspace view: before and after latency as bars for p50, p95 and p99, a table of endpoints with the change, and a link to a flame graph](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/ea45a1394e99759323d7015e7f35810f51f8ad85/docs/screenshots/follow-up-notes-260-cards.png#550x441)
 
-- **Ask an agent something** from the panel or Home, or with /ask in its chat. The answer stays in Your questions.
-- **See what an agent is up to.** Each agent's line says what it's working on, and resting the pointer on it shows its latest steps. Type / in a reply box for its commands and skills, also mid-message.
-- **Works with any agent Paseo runs**, not only Claude Code and Codex. Repairs also reach agents Paseo put to sleep, things open faster, and plenty of smaller fixes.
+- **Works with the Progress plugin.** Its runs show on the agent's line, and their questions and stuck tickets land in Needs you, answerable right there.
+- **Ask an agent something** from the panel or Home, or with /ask in its chat; the answer stays in Your questions. Rest the pointer on an agent's line for its latest steps.
+- **Works with any agent Paseo runs**, and repairs reach agents Paseo put to sleep.
+
+Agent cards, questions you ask in chat and Follow-up beside the chat can each be turned off in Settings. More in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releases/tag/v2.6.0).
 
 <details><summary>Full changelog since 2.5.1</summary>
 
@@ -27,7 +32,7 @@ Agents can show you their work right in Follow-up, Follow-up can be your sidebar
 - Rest the pointer on an agent's line in the panel or on Home to see what it is doing right now: its current steps, its latest reply and any permission waiting on you. On a phone, tap the line.
 - Double-click a workspace in Home to open its chat, including from search results.
 - Answering is instant: send, copy or put an answer in chat and the question leaves Needs you, with every count. If the send fails, it comes back with your pick, words and images, the reason, and Retry.
-- Progress runs show in Follow-up: the agent line reads the Progress ticket and count, and Progress questions and stuck tickets appear in Needs you, answerable from there.
+- Runs of the Progress plugin show in Follow-up: the agent line reads the Progress ticket and count, and Progress questions and stuck tickets appear in Needs you, answerable from there.
 - Progress questions answer from Home, the panel, Catch up and the phone with Progress's own reply, and Copy gives that same reply.
 - Follow-up's pill leaves Progress questions to Progress's own pill while Progress is on, and Activity shows when a Progress run started and finished.
 - A one-time line on Home says Progress runs now show here, and Settings → Agents says which plugin's question setting applies to which questions.
@@ -40,7 +45,7 @@ Agents can show you their work right in Follow-up, Follow-up can be your sidebar
 - Every running workspace says what each agent is working on and what it's doing now, on Home and at the top of the panel: "Capping the retry gap 2 of 4 · working 6m".
 - A first install opens a welcome popup with what Follow-up does and a Set up button, and setup now runs inside it. Close it any time: Home shows Finish setup, which opens it again where you left off.
 - One workspace view in Home's pane, the right side panel and a new main-area tab, laid out from its width (one to three columns). Each agent's Chat section and the reply box sit together, read without waking the agent.
-- Opening a workspace from Follow-up's sidebar list opens its view or its main agent's chat (Settings → Inbox & display → Opening a workspace); Cmd/Ctrl-click opens the other.
+- Opening a workspace from Follow-up's sidebar list opens its view or its main agent's chat (Settings → Inbox & display → Opening from the sidebar and Home); Cmd/Ctrl-click opens the other.
 - Permissions appear in Needs you with Allow and Deny; amber now marks only what needs you, and section help sits behind a ? icon.
 - Your questions: ask an agent from the panel or Home, or type /ask in its chat, and the answer stays with Done, Reply and Make a task for 30 days.
 - An answer you haven't read shows in Needs you and Catch up. When the agent answers in its chat instead, Follow-up keeps its reply as the answer.
@@ -62,6 +67,7 @@ Agents can show you their work right in Follow-up, Follow-up can be your sidebar
 - Typing in Home's search keeps up with you: each key shows at once, and only the results whose highlight changed are drawn again.
 - A workspace's Follow-up view opens at once, even in a big workspace: it shows what Follow-up already knows right away and fills in the rest, like task notes, in place a moment later.
 - Open chat from the workspace view's More menu (Home's pane and the side panel) and the tab's Open chat now dock Follow-up in the side panel beside the chat, like Home's Enter. Before, they opened the chat alone.
+- Settings → Inbox & display → Show Follow-up beside the chat: turn it off to open just the chat.
 
 ### Questions and answers
 
@@ -83,6 +89,8 @@ Agents can show you their work right in Follow-up, Follow-up can be your sidebar
 - More context matches: Add image is an icon inside its field, and its note about what happens while the agent answers sits behind a ? beside its title.
 - The agent card in the workspace view has one header line: the agent and its state on the left, the chat's help, fold and open buttons on the right.
 - An image you open from an agent's card now covers the whole window, above the other cards, with Previous and Next at the bottom. Before, in the two-column view it opened under the next column's cards, shifted and cropped.
+- Agent cards and questions you ask in chat can be turned off in Settings → Agents → Questions. Off, agents aren't given the tool or told about it.
+- A numbered or bulleted list in a question now puts each item's words right after its number, not halfway across the card.
 
 ### Repairs and PRs
 
@@ -170,6 +178,7 @@ Agents can show you their work right in Follow-up, Follow-up can be your sidebar
 - Code in agent text draws in a monospace font on Linux, where it could fall back to a proportional one.
 - What an agent shows you in the workspace view has a small ? beside its ⋯ menu. Hover or tap it to see which agent made it and that Remove in the ⋯ menu takes it away.
 - Images you attach to a reply and New's dialog open the same way, at the top of the page.
+- When Follow-up can't reach Paseo, its log and Report an issue's diagnostics now say why instead of "unreachable" or "unknown".
 
 ### Fixes
 
@@ -200,6 +209,7 @@ Agents can show you their work right in Follow-up, Follow-up can be your sidebar
 - Busy workspaces load faster: the app no longer downloads a workspace's whole question and message history to draw it.
 - Picking or closing a question in Needs you no longer redraws the whole workspace view on the desktop: only the card you touched changes.
 - A card in the workspace view that can't be drawn now shows "This card couldn't be shown" with the reason, and the rest of the view keeps working, instead of the whole Follow-up tab failing on a phone.
+- Follow-up now connects when Paseo listens on a socket path, so answers and repairs no longer stay queued as "Paseo unreachable".
 
 </details>
 

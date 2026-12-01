@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PaseoGateway, type Agent, type Daemon, type withDaemon } from "../server/daemon";
 import { HistoryCache } from "../server/history-cache";
 import { SessionGuard } from "../server/session-guard";
 import type { State } from "../shared/model";
 import { clock } from "./fixtures";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 /**
  * Invariant 118, `an-agent-s-first-session-gets-its-tools`: Paseo opens a new agent's first session (the session_open
@@ -21,7 +21,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const agent = (id: string, workspaceId: string, labels: Record<string, string> = {}): Agent => ({ id, workspaceId, provider: "claude", cwd: "/fixture", createdAt: iso(clock), status: "idle", activeTurn: null, labels, lastUserMessageAt: iso(clock), pendingPermissions: [] } as unknown as Agent);
 
 async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
-  const dir = await mkdtemp(join(tmpdir(), "follow-first-session-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-first-session-");
   // Paseo lists the workspace (created first) but not the agent whose session is opening.
   const agents: Agent[] = [agent("a-parent", "w-other")];
   const workspaces = [{ id: "w-other", name: "Other", projectId: "project" }, { id: "w-new", name: "New task", projectId: "project" }];

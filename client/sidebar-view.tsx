@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState, useSyncExternalStore, type ComponentTyp
 import { Platform, View } from "react-native";
 import { displayValues } from "./display";
 import { rowOpenSteps } from "../shared/display";
-import { runOpenSteps } from "./open-steps";
+import { dockBesideChat, runOpenSteps } from "./open-steps";
 import { Text } from "./text";
 import { UndoBar, useInbox, useSidebarViewMounted } from "./inbox";
 import { HomeList, OVERSEER_KEY, type OverseerRowState } from "./home-list";
@@ -114,7 +114,7 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
       const agent = s?.agentId ? agentRef.get(s.agentId) : undefined;
       const workspace = s?.workspaceId ? workspaceRef.get(s.workspaceId) : undefined;
       if (!s) return;
-      const steps = rowOpenSteps({ agentId: agent ? s.agentId : null, workspaceId: s.workspaceId }, displayValues()?.open_workspace_on, modifiedPick(), touch);
+      const steps = rowOpenSteps({ agentId: agent ? s.agentId : null, workspaceId: s.workspaceId }, displayValues()?.open_workspace_on, modifiedPick(), touch, dockBesideChat());
       if (steps.length) runOpenSteps(steps, { agent: () => agent && view.navigation.openAgent(agent), workspace: () => workspace && view.navigation.openWorkspace(workspace), view: openView, side: dockSide });
       else if (workspace) view.navigation.openWorkspace(workspace);
     }, [full, agentRef, workspaceRef, view.navigation, overseer, overseerAgent, touch]);

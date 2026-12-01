@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { chmod, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { acmeDeploy, pr } from "./fixtures";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 // Invariant worker-reads-github-in-process. 2026-11-11 (#116) moved PR polling off gh; the rc.3 live check (2026-11-12)
 // still saw ~50 `gh api …/compare/…` spawns after a start: Deployments.contains() was a read path #116 didn't cover,
@@ -13,7 +13,7 @@ import { acmeDeploy, pr } from "./fixtures";
 // API: reads must reach the API and never the gh on PATH. Token lookups (`gh auth token`/`status` through
 // FOLLOW_UP_GH_BIN) are allowed, once per owner or account. Writes (merge, retarget, reviewers) stay on gh.
 test("worker-reads-github-in-process: no read path spawns gh; tokens resolve once per owner or account", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "follow-reads-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-reads-");
   const log = join(dir, "spawns.log"); await writeFile(log, "");
   const shim = (name: string, body: string) => `#!/usr/bin/env node\nrequire("fs").appendFileSync(${JSON.stringify(log)}, ${JSON.stringify(name)} + " " + process.argv.slice(2).join(" ") + "\\n");\nconst a = process.argv.slice(2);\n${body}\n`;
   const services = ["backend", "etl", "interpretation", "public-api", "web"].map(role => ({ metadata: { name: `acme-service-app-${role}-x`, labels: { "cloud.googleapis.com/location": "us-central1" } }, status: { conditions: [{ type: "Ready", status: "True" }], traffic: [{ revisionName: `${role}-r1`, percent: 100 }] } }));

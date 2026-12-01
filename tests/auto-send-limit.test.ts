@@ -1,8 +1,6 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { queueEngine } from "./support/queue";
 import { Engine, type Gateway, type Runtime } from "../server/engine";
@@ -27,8 +25,7 @@ const conflicted = (id: string, patch: Partial<Workspace> = {}) => workspace({ i
  * one (the agent works on it) until `end(id)`. `loaded` and `recent` say what Paseo reports for it.
  */
 async function fixture(t: { after: (f: () => Promise<void>) => void }, ws: Workspace[], o: { loaded?: boolean; recent?: boolean | ((id: string) => boolean); max?: number } = {}) {
-  const root = await mkdtemp(join(tmpdir(), "follow-limit-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-limit-");
   const store = testStore(Store, root);
   await store.mutate(s => { s.workspaces.push(...ws); s.migrations = [ACTIVE_SCOPE_MIGRATION]; if (o.max !== undefined) s.maxAutoSends = o.max; });
   let now = clock; const sends: string[] = []; const running = new Set<string>();

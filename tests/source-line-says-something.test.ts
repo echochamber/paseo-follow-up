@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import { createElement as ce } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { testQueryClient } from "./support/query-client";
 import { briefSchema, pickBrief, type BriefSources, type PrState } from "../shared/brief";
 import { clock, workspace } from "./fixtures";
 
@@ -70,7 +71,7 @@ async function card(sources: BriefSources, compact: boolean, sourceLine?: string
   rpc.reply = name => name === "follow.inbox-brief" ? { brief: b } : null;
   let r!: Rendered;
   const orig = console.error; console.error = () => {};
-  try { await act(async () => { r = create(createElement(QueryClientProvider, { client: clients[clients.push(new QueryClient({ defaultOptions: { queries: { retry: false } } })) - 1] }, createElement(BriefCard, { item: { data: b }, theme: { colors }, layout: { compact }, agentId: "main-agent", deps }))); await new Promise(res => setTimeout(res, 20)); }); }
+  try { await act(async () => { r = create(createElement(QueryClientProvider, { client: clients[clients.push(testQueryClient({ defaultOptions: { queries: { retry: false } } })) - 1] }, createElement(BriefCard, { item: { data: b }, theme: { colors }, layout: { compact }, agentId: "main-agent", deps }))); await new Promise(res => setTimeout(res, 20)); }); }
   finally { console.error = orig; }
   return r;
 }

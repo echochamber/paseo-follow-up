@@ -1,9 +1,7 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import { queueEngine } from "./support/queue";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Engine, type Gateway, type Runtime } from "../server/engine";
 import { Store } from "../server/store";
@@ -23,7 +21,7 @@ import { clock, pr, snapshot, workspace } from "./fixtures";
 const N = 20;
 
 async function fleet(t: { after: (fn: () => unknown) => void }) {
-  const root = await mkdtemp(join(tmpdir(), "follow-send-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "follow-send-");
   const store = testStore(Store, root);
   await store.mutate(s => {
     s.migrations = [ACTIVE_SCOPE_MIGRATION];

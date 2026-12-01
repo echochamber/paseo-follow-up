@@ -74,9 +74,22 @@ const atQuote = value => "'" + value.replaceAll("'", "'\\''") + "'";
  * The tracked workspace's instructions, for the agent's role (main or contributor), its PR workflow and its tool names.
  * `bridge` is the stdio bridge's path (the data directory's mcp.mjs), named in the CLI fallback line.
  */
-export function workspaceText({ contributor = false, workflow, native = false, clientEntry, bridge }) {
-  return named(workspaceParagraphs({ contributor, workflow, clientEntry, bridge }).filter(p => !(native && /^Prefer (?:the )?native/i.test(p))).join("\n\n"), native);
+export function workspaceText({ contributor = false, workflow, native = false, clientEntry, bridge, off = [] }) {
+  return named(workspaceParagraphs({ contributor, workflow, clientEntry, bridge }).filter(p => !(native && /^Prefer (?:the )?native/i.test(p)) && !mentionsOff(p, off)).join("\n\n"), native);
 }
+/**
+ * Display switches that take a feature away from agents (settings-turn-features-off-for-agents): while one is off, its
+ * tool is never offered and no words about it reach the agent, so it costs no tokens. Only an explicit false is off;
+ * a missing or unreadable document means on (invariant 7). `values` is the Display document or brief.json.
+ */
+export const FEATURE_TOOLS = { enable_cards: "show_card", enable_chat_questions: "note_question" };
+export function featuresOff(values) {
+  return Object.entries(FEATURE_TOOLS).filter(([key]) => values?.[key] === false).map(([, tool]) => tool);
+}
+/** What a call of a tool that is off returns, so the agent stops rather than retries. */
+export const featureOffError = tool => `${tool} is turned off in Follow-up's settings. Carry on without it; don't retry.`;
+/** Whether a paragraph or sentence of agent text is about a tool that is off. */
+const mentionsOff = (text, off) => off.some(tool => text.includes(tool));
 function workspaceParagraphs({ contributor, workflow, clientEntry, bridge }) {
   if (contributor) return [
     "Maintain PR tracking for this session in its tracked workspace. Read workspace_status now and after compaction. Register every PR you submit, including from secondary git worktrees, with register_pr; register parents before children. References and external dependencies are not owned PRs. Call sync_workspace before finishing. The designated main agent retains goal, task, scope and completion authority.",
@@ -147,6 +160,6 @@ export function batchInstructions(workflow) {
 }
 
 /** The stdio bridge's MCP instructions (its initialize reply), for the session's role, the inbox, actions and the Overseer. */
-export function bridgeInstructions({ role, brief, acting, overseeing, workflow }) {
-  return (role ? (role === "contributor" ? "Register PRs this session submits, including from secondary git worktrees. Read workspace_status and call sync_workspace before finishing. Goal, task, scope and completion changes remain with the designated main agent." : role === "recovery" ? "Recover tracking metadata from evidence, acknowledge your assigned batch, and leave completion to the main agent." : "Keep workspace follow-up updated after PR submission and scope changes. Read workspace_status after compaction. Track all post-merge work. When a decision needs the developer, ask it with ask_question (lettered options and a recommendation) and follow the question mode in its reply. Show evidence the developer must see with show_card, not a separate page. " + batchInstructions(workflow)) + " Perform bookkeeping silently: no sidebar-update announcements, plugin-status commentary or final sidebar recap. Put receipts and summaries in tools. Report actual work outcomes or decisions/blockers; discuss sidebar status only when explicitly asked." : brief ? "" : "Follow-up tools are available to tracked workspace root agents and active recovery agents; contributor sessions receive PR registration and status tools.") + (brief && role !== "contributor" && role !== "recovery" ? (role ? " " : "") + needsYouInstruction : "") + (acting && role !== "contributor" && role !== "recovery" ? " " + actionInstruction : "") + (overseeing ? " " + overseerInstruction : "");
+export function bridgeInstructions({ role, brief, acting, overseeing, workflow, off = [] }) {
+  return (role ? (role === "contributor" ? "Register PRs this session submits, including from secondary git worktrees. Read workspace_status and call sync_workspace before finishing. Goal, task, scope and completion changes remain with the designated main agent." : role === "recovery" ? "Recover tracking metadata from evidence, acknowledge your assigned batch, and leave completion to the main agent." : "Keep workspace follow-up updated after PR submission and scope changes. Read workspace_status after compaction. Track all post-merge work. When a decision needs the developer, ask it with ask_question (lettered options and a recommendation) and follow the question mode in its reply. " + (off.includes("show_card") ? "" : "Show evidence the developer must see with show_card, not a separate page. ") + batchInstructions(workflow)) + " Perform bookkeeping silently: no sidebar-update announcements, plugin-status commentary or final sidebar recap. Put receipts and summaries in tools. Report actual work outcomes or decisions/blockers; discuss sidebar status only when explicitly asked." : brief ? "" : "Follow-up tools are available to tracked workspace root agents and active recovery agents; contributor sessions receive PR registration and status tools.") + (brief && role !== "contributor" && role !== "recovery" ? (role ? " " : "") + needsYouInstruction : "") + (acting && role !== "contributor" && role !== "recovery" ? " " + actionInstruction : "") + (overseeing ? " " + overseerInstruction : "");
 }

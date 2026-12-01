@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { resolve, join } from "node:path";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { workspace } from "./fixtures";
+import { rm } from "./support/store-temp-dir";
 
 async function handshake(agent: boolean, recovery = false, contributor = false): Promise<any[]> {
   const env = { ...process.env }; delete env.PASEO_AGENT_ID;

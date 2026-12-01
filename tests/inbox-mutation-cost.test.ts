@@ -1,9 +1,8 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Session } from "node:inspector/promises";
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Inbox, InboxStore, type Directory } from "../server/inbox";
 import { copyOnAccess } from "../server/cow";
@@ -41,8 +40,7 @@ function liveSized(): InboxState {
 }
 
 async function setup(t: { after(fn: () => unknown): void }) {
-  const dir = await mkdtemp(join(tmpdir(), "follow-mutation-cost-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-mutation-cost-");
   const directory: Directory = { async agents() { return []; }, async workspaces() { return []; }, async agent() { return null; }, async tail() { return []; }, async clearAttention() {} };
   let now = T0;
   // The worker's write window: mutations land in memory, one write per window (none inside a measurement).
@@ -173,8 +171,7 @@ test("a-mutation-costs-what-it-changes: questionsChanged with nothing due drafts
 
 /** A write-through store (writeMs 0) on the live-sized inbox, so every real change writes inbox.json. */
 async function writingStore(t: { after(fn: () => unknown): void }) {
-  const dir = await mkdtemp(join(tmpdir(), "follow-write-cost-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-write-cost-");
   const store = testStore(InboxStore, dir, () => T0, 0);
   const seed = liveSized();
   await store.mutate(s => { Object.assign(s, seed); });

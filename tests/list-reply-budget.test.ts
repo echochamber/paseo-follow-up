@@ -1,13 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stateSchema, type State } from "../shared/model";
 import { listEntry, listEntrySchema, isArchivedEntry } from "../shared/list";
 import { ListCache } from "../server/list-cache";
 import { isOpen } from "../shared/questions";
+import { rm } from "./support/store-temp-dir";
 
 // Invariant a-list-carries-only-what-lists-draw. 2026-11-13 (live 2.0.1-beta.4, 139 followed workspaces): a full
 // follow.list answer was 1.41 MB, and the app's burst of reads stepped the worker's RSS 204 → 236 MB. Most of it was

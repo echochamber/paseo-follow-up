@@ -1,8 +1,6 @@
-import { testStore, rm } from "./support/store-temp-dir";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dueChecks, emptyLinkedFile, linkedView, noteRefs, setTeams } from "../shared/linked";
 import { timelineRefs, workspaceRefs } from "../shared/linked-extract";
@@ -23,7 +21,7 @@ const user = (seq: number, text: string) => ({ seqStart: seq, item: { type: "use
 const said = (seq: number, text: string) => ({ seqStart: seq, item: { type: "assistant_message", text } });
 const tool = (seq: number, name: string, input: unknown, status = "completed") => ({ seqStart: seq, item: { type: "tool_call", name, status, detail: { input } } });
 
-async function temp(t: any) { const dir = await mkdtemp(join(tmpdir(), "follow-linked-")); t.after(() => rm(dir, { recursive: true, force: true })); return dir; }
+async function temp(t: any) { const dir = await tempDir(t, "follow-linked-"); return dir; }
 function fakeLinear(issues: Record<string, string>, down = false) {
   const calls: string[] = [];
   const sources: LinkedSources = {

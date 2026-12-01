@@ -14,7 +14,7 @@ import { Store } from "../server/store";
 import { estimateBlocked, type StatsEstimate } from "../shared/pr-stats-settings";
 import type { Budget } from "../shared/poll";
 import { FakeStatsGithub } from "./support/fake-stats-github";
-import { rm, testStore, trackPersistence } from "./support/store-temp-dir";
+import { rm, testStore, trackPersistence, tempDir } from "./support/store-temp-dir";
 import { clock, workspace } from "./fixtures";
 
 /**
@@ -163,7 +163,7 @@ test("106: the turn-on sheet never dead-ends", () => {
 });
 
 test("106: a workspace's Refresh reads its PRs while the governor pauses the engine; nothing else runs", async t => {
-  const root = await mkdtemp(join(tmpdir(), "fu-dev-engine-")); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "fu-dev-engine-");
   const store = testStore(Store, root);
   const w = workspace({ enable_auto_sends: true });
   await store.mutate(s => { s.workspaces.push(w); });

@@ -1,11 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readdir, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Cards, CardsStore, resolveInside, sniffMedia } from "../server/cards";
 import { CARD_LIMITS, cardContents, cardSummary, changedRows, freshness, showInputSchema, type Card } from "../shared/cards";
-import { trackPersistence, rm } from "./support/store-temp-dir";
+import { trackPersistence, rm, tempDir } from "./support/store-temp-dir";
 
 // Cards an agent shows the developer (docs/cards.md): show_card creates, replaces and removes; media is copied into
 // Follow-up's data folder by hash; every limit refuses with what to do; paths stay inside the workspace.
@@ -15,8 +14,7 @@ const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypisom")
 const T0 = Date.parse("2026-11-27T10:00:00Z");
 
 async function setup(t: { after: (f: () => Promise<void>) => void }) {
-  const root = await mkdtemp(join(tmpdir(), "cards-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await tempDir(t, "cards-");
   const data = join(root, "data"), ws = join(root, "ws");
   await mkdir(join(ws, "ui"), { recursive: true }); await mkdir(data, { recursive: true });
   await writeFile(join(ws, "ui/before.png"), PNG);

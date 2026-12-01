@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -31,6 +31,7 @@ for (const caller of ["worker", "generated bridge"]) {
 
 import { daemonUrl } from "../shared/daemon-url.mjs";
 import { readFile, readdir } from "node:fs/promises";
+import { rm } from "./support/store-temp-dir";
 
 test("daemon-url: TCP defaults, whitespace, IPv6, ports and URL override", () => {
   assert.equal(daemonUrl({}), "ws://127.0.0.1:6767/ws");

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PaseoGateway, type Agent, type Daemon, type withDaemon } from "../server/daemon";
@@ -10,6 +10,7 @@ import { HistoryCache } from "../server/history-cache";
 import { SessionGuard } from "../server/session-guard";
 import type { State } from "../shared/model";
 import { clock, workspace } from "./fixtures";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 // 1.4.0-beta.1: every fetch_workspaces makes the daemon read each workspace's paseo.json through a two-wide pool.
 // Follow-up listed workspaces on every 15 s tick and on every Home/panel RPC, which slowed the app for everyone.
@@ -38,7 +39,7 @@ function daemon(agents: Agent[], workspaces: { id: string; name: string; project
 }
 
 async function fixture(t: any, size = 120, awake = 5) {
-  const dir = await mkdtemp(join(tmpdir(), "follow-load-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-load-");
   const workspaces = Array.from({ length: size }, (_, i) => ({ id: `w${i}`, name: `Workspace ${i}`, projectId: "project" }));
   // A few loaded, recently used agents (the active scope); the rest dormant and unloaded.
   const agents = workspaces.map((w, i) => i < awake ? agent(`a${i}`, w.id) : agent(`a${i}`, w.id, { activeTurn: undefined, lastUserMessageAt: iso(clock - 30 * DAY) }));

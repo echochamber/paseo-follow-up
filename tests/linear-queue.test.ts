@@ -1,9 +1,7 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
-import { rm, testStore } from "./support/store-temp-dir";
+import { rm, testStore, tempDir } from "./support/store-temp-dir";
 import { LinearIssues } from "../server/linear-issues";
 import { FAKE_SERVERS, discoveryReply, toolOf } from "./fixtures/mcpproxy-tools";
 import { LinearQueue, LinearQueueStore, type QueueReader } from "../server/linear-queue";
@@ -57,8 +55,7 @@ function fakeReader(o: { issues: Raw[]; pageSize?: number; failWith?: () => Erro
 }
 
 async function setup(t: TestContext, reader: QueueReader, opts: { clock?: Clock; tight?: () => boolean; workspaces?: Map<string, { workspaceId: string; title: string }> } = {}) {
-  const directory = await mkdtemp(join(tmpdir(), "linear-queue-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await tempDir(t, "linear-queue-");
   const time = { now: TUE };
   const store = testStore(LinearQueueStore, directory);
   const queue = new LinearQueue({ store, linear: reader, clock: async () => opts.clock ?? SUN_THU, now: () => time.now, tight: opts.tight, workspaces: async () => opts.workspaces ?? new Map() });

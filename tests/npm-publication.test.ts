@@ -1,9 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile, mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 
 test("invariant accepted-publish-waits-for-registry: the workflow budgets 45 minutes and gates release notes", async () => {
   const workflow = await readFile(".github/workflows/publish-npm.yml", "utf8");
@@ -17,6 +16,7 @@ test("invariant accepted-publish-waits-for-registry: the workflow budgets 45 min
 });
 
 import { publishPackage, registryJson, VERIFY_TIMEOUT_MS, POLL_INTERVAL_MS } from "../scripts/publish-npm.mjs";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 const pkg = { name: "acme-example", version: "1.2.3-beta.0" };
 const integrity = "sha512-fixture";
@@ -128,8 +128,7 @@ test("retrying an old tag uses the verifier from the workflow commit, without ch
   assert.match(workflow, /PUBLISH_WORKFLOW_SHA: \$\{\{ github\.workflow_sha \}\}/);
   const extract = workflow.split("\n").map(line => line.trim()).find(line => line.startsWith('git show "$PUBLISH_WORKFLOW_SHA:scripts/publish-npm.mjs"'));
   assert.ok(extract);
-  const dir = await mkdtemp(join(tmpdir(), "publication-tag-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "publication-tag-");
   const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
   git("init", "-q");
   git("config", "user.name", "fixture"); git("config", "user.email", "fixture@example.com"); git("config", "commit.gpgsign", "false");

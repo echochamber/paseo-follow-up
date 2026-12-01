@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { traceDaemon } from "../server/request-trace";
+import { rm, tempDir } from "./support/store-temp-dir";
 
 test("request trace: off unless asked, the client itself", () => {
   const client = { fetchAgents: async () => 1 };
@@ -12,7 +12,7 @@ test("request trace: off unless asked, the client itself", () => {
 });
 
 test("request trace: each call is logged with the worker frames that made it, and still runs", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "follow-trace-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-trace-");
   const file = join(dir, "trace.jsonl");
   // Methods as instance fields, like Paseo's DaemonClient.
   const client = traceDaemon({ seen: [] as string[], fetchAgentTimeline: async function (this: { seen: string[] }, id: string) { this.seen.push(id); return { entries: [] }; }, connect: async () => undefined }, file);
@@ -26,7 +26,7 @@ test("request trace: each call is logged with the worker frames that made it, an
 });
 
 test("request trace: names the worker's frames when the host evaluates the plugin bundle (Paseo's evaluateBundle)", async t => {
-  const dir = await mkdtemp(join(tmpdir(), "follow-trace-")); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir(t, "follow-trace-");
   const file = join(dir, "trace.jsonl");
   const client = traceDaemon({ fetchAgents: async () => [] }, file);
   // Paseo 0.16's bundle-evaluator.js: globalThis.eval(bundle), from a file under node_modules/@getpaseo.
