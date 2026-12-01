@@ -7349,7 +7349,7 @@ async function dailyBriefShots({ shoot, home }) {
       await page.setViewportSize(viewport);
       await openHome(page);
       if (viewport.width < 768) await page.getByText("Morning brief", { exact: true }).filter({ visible: true }).first().click();
-      await page.getByText(/^Needs you today · \d+$/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
+      await page.getByText(/^(Needs you today · \d+|Start here)$/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
       await page.getByLabel(/^Today's meetings:/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
       await page.waitForTimeout(400);
     });
