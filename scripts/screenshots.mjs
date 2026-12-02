@@ -9976,6 +9976,13 @@ async function needsYouChipShots({ shoot }) {
     if (overlaps) log(`needs-you-chips: the 1280 peek covers its row (${theme})`);
     page.keepPointer = true;
   });
+  // Read under the pointer at 1440: a link, never a filled pill (the rest peek may open beside it).
+  for (const theme of ["light", "dark"]) await shoot(`nyc-home-read-hover-${theme}`, DESKTOP, theme, async page => {
+    await SURFACES.home.open(page);
+    await visible(page.getByRole("button", { name: SHORT_READ })).hover(); await page.waitForTimeout(200);
+    await shoot.now(`nyc-home-read-hover-${theme}`, page, theme);
+    page.keepPointer = true;
+  });
   // The short question's card too (two options: a short card, no scroll).
   for (const [surface, { viewport, open }] of surfaces) await shoot(`nyc-${surface}-read-short-light`, viewport, "light", async page => { const scope = await open(page); await read(page, scope, surface, SHORT_READ); page.keepPointer = true; });
   await fs.writeFile(join(out, "needs-you-chips.json"), JSON.stringify(checks, null, 2));
