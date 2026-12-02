@@ -44,8 +44,8 @@ test("each role's tool list stays inside its token budget", () => {
 
 // Invariant 208 (agent-text-has-one-home): bytes Follow-up's tools add to every request of a tracked main agent, as
 // Claude Code sends each one (the mcp__paseo__follow_ name, the description and the input schema). Measured 2026-12-02
-// on the native attach, before → after: total 20,494 → 16,251 B over 22 tools; update_obligation 4,539 → 2,696,
-// ask_question 2,147 → 1,570, needs_you 2,008 → 1,616. Descriptions before: update_obligation 2,232 chars,
+// on the native attach, before → after: total 20,494 → 16,251 B over 22 tools; update_obligation 4,498 → 2,696,
+// ask_question 2,087 → 1,570, needs_you 1,949 → 1,616. Descriptions before: update_obligation 2,232 chars,
 // ask_question 1,148, acknowledge_batch 865, show_card 831, needs_you 806; after, the longest is show_card's 798 (its
 // block grammar). The per-tool cap is the largest tool after (update_obligation, two-thirds of it schema whose field
 // names can't change) with a little room; the description cap is the longest description after with a little room.

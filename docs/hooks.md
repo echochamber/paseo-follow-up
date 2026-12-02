@@ -169,7 +169,7 @@ Each rule Follow-up tells agents has one home (invariant 208, `agent-text-has-on
 
 `tests/tool-budget.test.ts` holds the bytes: a main agent's tool definitions as Claude Code sends them (total, per tool,
 per description) and each role's session text. Measured 2026-12-02, before → after: tools 20,494 → 16,251 bytes (22
-tools; update_obligation 4,539 → 2,696), a tracked main agent's system-prompt block 8,134 → 3,645 characters.
+tools; update_obligation 4,498 → 2,696), a tracked main agent's system-prompt block 8,134 → 3,645 characters.
 
 ## A turn-end check reads only its turn
 
