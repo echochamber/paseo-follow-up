@@ -1,2 +1,2 @@
-- Undo after a remove is instant too. The card or Needs-you item is back on the click, a card in the place it stood, and goes again with a short note only if the server refuses.
+- Undo after a remove is instant too, for cards, Needs-you items and an agent's ask. It's back on the click, a card in the place it stood, and goes again with a short note only if the server refuses.
 - Removing a "Nobody's on it" row on Home is instant, and so is its Undo.
