@@ -34,6 +34,7 @@ import { taskViewRows } from "./task-view";
 import { askRefusal } from "./reopen";
 import { ISSUES, cardRemoval, withPendingIssues, withPendingRemovals } from "./optimistic-removals";
 import { emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "./question-draft";
+import { spinAngle, spinStart } from "./spin";
 export { reopenViolations } from "./reopen";
 
 /**
@@ -47,6 +48,16 @@ const inFlight = (w: Workspace) => w.batches.some(b => ["sending", "sent"].inclu
 const lines = (w: Workspace, now: number) => [liveLine(w, now).text, agentCard(w, now)?.line ?? "", batchView(w, now)?.line ?? "", ...needsYou(w, now).flatMap(i => [i.title, "blocker" in i ? i.blocker ?? "" : ""])];
 
 export const INVARIANTS: Invariant[] = [
+  {
+    id: "spinners-turn-in-step",
+    why: "2026-12-02, the developer: the \"working\" spinners are \"at different times for each workspace\": each web spinner's CSS spin started when its row mounted. Every spinner runs from one origin (shared/spin.ts), so two spinners mounted at different times show the same angle at the same moment (scripts/screenshots.mjs --only spinner-phase).",
+    check(w, now) {
+      // The workspace's own times stand in for two mounts: when it was last updated and now.
+      const mounts = [Date.parse(w.updatedAt) || 0, now, now - 375];
+      const angles = mounts.map(m => spinAngle(spinStart(m), now, 750));
+      return angles.every(a => Math.abs(a - angles[0]) < 1e-9) ? null : `spinners mounted at ${mounts.join(", ")} show ${angles.map(a => a.toFixed(1)).join("°, ")}°`;
+    },
+  },
   {
     id: "an-answer-in-progress-is-never-lost",
     why: "2026-12-02, the developer: \"when I'm writing an answer, or choosing one, and the question disappears from chat for some reason and then comes back, or from the view, it doesn't save the answer\". The view's form reset its kept draft to the server's copy on every mount, its note was component state, and the chat's card kept its own stores. One draft per question (client/question-draft.ts), keyed by workspace and question, read by every surface and kept on the device until Send.",
