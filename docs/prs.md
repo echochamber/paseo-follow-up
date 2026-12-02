@@ -68,7 +68,7 @@ follow the mode: `scopes.json` carries `workflow.noReview`, true only when every
 No review, and the hook and the tools say "merge your own PR once CI is
 green" instead of "Merging and archiving remain the developer's actions."
 
-Set it in Settings → Following → Shipping PRs → a repository → Review, from the Needs-you reviewers row ("Let the
+Set it in Settings → Following → Shipping PRs → a repository → Review, from the Needs-you reviewers or merge row ("Let the
 agent merge in <repo>", with Undo), or with `set_pr_workflow` (`review: "team" | "none"`, a dry run first, then
 `confirm`). `pr_workflow` reads it. UI: `client/review-mode.tsx`. Invariant
 `a-no-review-repo-never-asks-for-review-or-merge`, `tests/review-mode.test.ts`.
