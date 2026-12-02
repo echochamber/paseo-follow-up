@@ -1,4 +1,4 @@
-import type { Task, Batch as StoredBatch } from "./model";
+import { completionCheck, type Task, type Batch as StoredBatch } from "./model";
 import type { ListBatch as Batch, ListWorkspace as Workspace } from "./list";
 import { recoveryBatch } from "./follow-up";
 
@@ -214,6 +214,7 @@ export function settleUnacknowledged(w: Workspace, b: Batch, open: readonly Task
   const still = b.tasks.filter(t => openIds.has(conditionId(t)));
   const capped = still.filter(t => noProgressSends(w, t, b) >= NO_PROGRESS_CAP);
   b.unacknowledged = true; b.settledAt = new Date(now).toISOString(); b.state = "completed";
+  if (completionCheck(b)) { b.result = "The turn ended without an acknowledgment."; return; }
   const done = b.tasks.length - still.length, again = still.length - capped.length;
   b.result = !still.length ? "The turn ended without an acknowledgment; GitHub no longer shows these, so they're done."
     : `The turn ended without an acknowledgment.${done ? ` ${done} done on GitHub.` : ""}${again ? ` ${again} still open ${again === 1 ? "goes" : "go"} in the next message.` : ""}${capped.length ? ` ${capped.length} sent ${NO_PROGRESS_CAP} times with no change ${capped.length === 1 ? "waits" : "wait"} for you.` : ""}`;

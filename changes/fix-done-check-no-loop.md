@@ -1,0 +1,1 @@
+- A settled Done check stays settled for the same work. See why the agent didn’t declare Done, ask again from the workspace menu, or retry a blocked check without losing the retry on refresh.

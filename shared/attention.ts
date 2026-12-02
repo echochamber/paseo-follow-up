@@ -2,7 +2,7 @@ import { MERGE_QUEUED_STATUSES as QUEUED, checksState, mergeQueued } from "./pr-
 export { mergeQueued } from "./pr-status";
 import { sendItems } from "./send-words";
 import { githubOffLine } from "./github-setup";
-import { batchView, FINISH_LINE, perSnapshot, stuckLine, unconfirmedRefs } from "./status";
+import { batchView, doneCheckLine, FINISH_LINE, perSnapshot, stuckLine, unconfirmedRefs } from "./status";
 import { deliveryStatus } from "./queue";
 import { sentence } from "./errors";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, statusKnown, summary, type Task, type Status } from "./model";
@@ -564,7 +564,7 @@ export function liveLine(w: Workspace, now = Date.now()): { icon: LiveIcon; text
   // Every open PR is one only its repository's maintainers can merge: say who it waits on (a-pr-you-cant-merge-never-asks-you).
   if (open.length && open.every(p => whoMerges(p) === "maintainers")) return { icon: "waiting", text: maintainersWait(open.map(p => p.repo)), since: null };
   if (open.length) return { icon: "waiting", text: "Waiting on review and merges", since: null };
-  return { icon: "idle", text: "Waiting for the main agent to declare Done", since: null };
+  return { icon: "idle", text: doneCheckLine(w) ?? "Waiting for the main agent to declare Done", since: null };
 }
 
 /**

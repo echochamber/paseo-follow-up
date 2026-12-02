@@ -16,7 +16,7 @@ import { prLink, type PrLink } from "../shared/presentation";
 import { flagHeadline } from "../shared/headline";
 import { resolveUntil, sectionOf, type InboxRow } from "../shared/inbox";
 import { needKey, needsYou } from "../shared/attention";
-import type { Pr, State, Workspace } from "../shared/model";
+import { completionCheck, type Pr, type State, type Workspace } from "../shared/model";
 import { configuredReviewers, reviewerLoginSchema, noReviewers, resolveReviewers, reviewerConfig, reviewerLabel, withoutAuthor, type ReviewerEntry } from "../shared/reviewers";
 import { findWorkspace } from "./engine";
 import { checkMainClaim, lastMainChange, setMainAgent, type MainAgentInfo } from "./discovery";
@@ -123,15 +123,36 @@ export function controlWorkspace(state: State, input: { workspaceId: string; ena
   }
   if (input.retryBatchId) {
     const b = w.batches.find(b => b.id === input.retryBatchId);
-    if (!b || !["blocked", "uncertain"].includes(b.state) || b.movedOn) throw new Error("This batch cannot be retried.");
-    if (b.attempts >= 3) throw new Error("Three delivery attempts were made. Resolve this batch with the main agent.");
-    // The agent's answer stays its record (invariant a-changed-review-updates-never-cancels): a blocked batch is marked
-    // sent again, never rewritten as cancelled. An unconfirmed one never reached an answer, so it is cancelled.
-    if (b.state === "blocked" && b.sentAt) b.movedOn = { at: new Date(now).toISOString(), why: "retried", reason: "Sent again on Retry." };
-    else b.state = "cancelled";
+    const askAgain = b?.state === "completed" && completionCheck(b) && w.doneCheckResult?.batchId === b.id && !w.completion && !w.declaration;
+    if (!b || (!askAgain && !["blocked", "uncertain"].includes(b.state)) || b.movedOn) throw new Error("This batch cannot be retried.");
+    if (!askAgain && b.attempts >= 3) throw new Error("Three delivery attempts were made. Resolve this batch with the main agent.");
+    const doneCheck = completionCheck(b);
+    if (doneCheck) {
+      if (askAgain && w.hold) throw new Error(w.hold);
+      if (w.batches.some(previous => previous.id !== b.id && !recoveryBatch(previous) && ["pending", "sending", "sent"].includes(previous.state)))
+        throw new Error("A message is already queued or with the main agent.");
+      const conditions = new Set(b.tasks.map(conditionId));
+      for (const previous of w.batches) {
+        if (completionCheck(previous) && previous.movedOn?.why !== "retried" && ["completed", "blocked"].includes(previous.state) &&
+            previous.tasks.every(t => conditions.has(conditionId(t)))) {
+          previous.movedOn = { at: new Date(now).toISOString(), why: "retried", reason: "Asked again." };
+        }
+      }
+      w.doneCheckResult = null;
+    }
+    // The agent's answer stays its record (invariant a-changed-review-updates-never-cancels).
+    if (!doneCheck && b.state === "blocked" && b.sentAt) b.movedOn = { at: new Date(now).toISOString(), why: "retried", reason: "Sent again on Retry." };
+    else if (b.state === "uncertain" || !doneCheck) b.state = "cancelled";
     // The copy is a new message: it carries none of the old one's outcome marks.
     const { movedOn: _movedOn, inProgress: _inProgress, ...copy } = b;
-    w.batches.push({ ...copy, ...(recoveryBatch(b) ? { enable_manual_recovery: true } : {}), id: randomUUID(), messageId: randomUUID(), state: "pending", attempts: b.attempts + 1, createdAt: new Date(now).toISOString(), sentAt: null, settledAt: null, result: "", activityAt: null, acknowledgmentError: null });
+    const next = { ...copy, ...(recoveryBatch(b) ? { enable_manual_recovery: true } : {}), id: randomUUID(), messageId: randomUUID(), state: "pending" as const, attempts: askAgain ? 1 : b.attempts + 1, createdAt: new Date(now).toISOString(), sentAt: null, settledAt: null, result: "", activityAt: null, acknowledgmentError: null };
+    if (doneCheck) {
+      delete next.unacknowledged;
+      delete next.automatic;
+      delete next.receipt;
+      delete next.doneCheckOutcome;
+    }
+    w.batches.push(next);
   }
   const at = new Date(now).toISOString();
   if (input.clearHold || input.retryBatchId && !recoveryBatch(w.batches.find(b => b.id === input.retryBatchId)!)) { w.completion = null; w.declaration = null; w.updatedAt = at; }

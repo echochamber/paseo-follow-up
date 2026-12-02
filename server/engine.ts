@@ -3,7 +3,7 @@ import { taskSchedule } from "../shared/task-trigger";
 import { STOP_WAIT_MS, settleWithin, type Deadline } from "./teardown";
 import { DEVELOPER, type Actor } from "../shared/actor";
 import { randomUUID } from "node:crypto";
-import { AUTO_BASELINE_MAX, AUTO_BASELINE_SETTLE_MS, completionBlockers, completionCheck, completionGate, revokesDone, type CompletionGate, type Workspace, type State, type Batch, type Task } from "../shared/model";
+import { AUTO_BASELINE_MAX, AUTO_BASELINE_SETTLE_MS, completionBlockers, completionCheck, completionGate, DONE_CHECK_DECLARED, revokesDone, type CompletionGate, type Workspace, type State, type Batch, type Task } from "../shared/model";
 import { Store } from "./store";
 import { Github } from "./github";
 import { batchPrompt, messageText, tasksFor, isRecovery, needsPrObservations, type TaskWording } from "./tasks";
@@ -899,8 +899,20 @@ export class Engine {
     // A human-only outcome isn't a delivery that awaits GitHub: its still-open conditions are held as "person" at once.
     // An in-progress answer holds its unchanged conditions while the agent's work runs (inProgressHolds), then they go
     // out again like any unacknowledged condition, toward the same cap.
-    const delivered = new Set(w.batches.filter(b => ["sending", "sent", "completed", "blocked", "uncertain"].includes(b.state) && !(b.state === "completed" && (b.unacknowledged || b.humanOnly || b.inProgress && !inProgressHolds(w, b, this.now()))))
+    const stillDelivered = (b: Batch) => completionCheck(b)
+      ? b.movedOn?.why !== "retried" && (b.state !== "completed" || !b.unacknowledged || !!b.sentAt)
+      : !(b.state === "completed" && (b.unacknowledged || b.humanOnly || b.inProgress && !inProgressHolds(w, b, this.now())));
+    const delivered = new Set(w.batches.filter(b => ["sending", "sent", "completed", "blocked", "uncertain"].includes(b.state) && stillDelivered(b))
       .flatMap(b => b.tasks.filter(t => b.state !== "completed" || b.inProgress || !isRepair(t) || !readSince(w, t, b.settledAt)).map(conditionId)));
+    const completion = tasks.find(t => t.kind === "completion");
+    const completionId = completion && conditionId(completion);
+    const check = completionId ? w.batches.findLast(b => !b.movedOn && b.state !== "cancelled" && completionCheck(b) &&
+      b.tasks.some(t => conditionId(t) === completionId)) : undefined;
+    const result = check?.state === "completed" && (check.sentAt || check.doneCheckOutcome === "acknowledged") &&
+      check.doneCheckOutcome !== "declared" && check.result !== DONE_CHECK_DECLARED
+      ? { batchId: check.id, reason: check.unacknowledged ? "" : check.result.trim().slice(0, 500) }
+      : null;
+    if (w.doneCheckResult?.batchId !== result?.batchId || w.doneCheckResult?.reason !== result?.reason) w.doneCheckResult = result;
     const open = tasks.filter(t => !delivered.has(conditionId(t)));
     // One rule for every task in a message (Q49): a task the developer keeps for themselves, or a condition that went
     // out NO_PROGRESS_CAP times unchanged, stays out of it; only that task waits, the rest go out.
@@ -994,6 +1006,7 @@ export class Engine {
       // in_progress: the agent (or its own subagent) is already on it. Not a failure and not finished: the batch settles
       // completed and its unchanged conditions wait for that work (inProgressHolds), never sent again meanwhile.
       b.state = humanOnly || outcome === "in_progress" ? "completed" : outcome; b.result = result; b.acknowledgmentError = null; b.settledAt = new Date(this.now()).toISOString();
+      if (completionCheck(b) && outcome === "completed") b.doneCheckOutcome = "acknowledged";
       if (humanOnly) b.humanOnly = true; else delete b.humanOnly;
       // The person part is this answer's: a later answer without one says nothing waits on a person any more.
       // An in_progress answer that names none carries the last one over: "already on it" isn't "nothing waits on a person".
@@ -1089,10 +1102,15 @@ export function healBatches(w: Workspace): HealCounts {
 }
 /** Done answers every open Done check: a queued one is cancelled, a sent one counts as acknowledged. */
 function settleDoneChecks(w: Workspace, now: number): void {
-  for (const b of w.batches.filter(b => completionCheck(b) && ["pending", "sending", "sent", "blocked", "uncertain"].includes(b.state))) {
+  for (const b of w.batches) {
+    if (!completionCheck(b)) continue;
+    if (b.state === "completed") b.doneCheckOutcome = "declared";
+    if (!["pending", "sending", "sent", "blocked", "uncertain"].includes(b.state)) continue;
     const sent = b.state !== "pending";
-    b.state = sent ? "completed" : "cancelled"; b.result = "The main agent declared Done."; if (sent) b.settledAt = new Date(now).toISOString();
+    b.state = sent ? "completed" : "cancelled"; b.result = DONE_CHECK_DECLARED;
+    if (sent) { b.settledAt = new Date(now).toISOString(); b.doneCheckOutcome = "declared"; }
   }
+  if (w.doneCheckResult) w.doneCheckResult = null;
 }
 /** Records a stored declaration as Done; the Done check it answers is no longer needed. */
 function acceptDeclaration(w: Workspace, gate: CompletionGate, now: number): void {
