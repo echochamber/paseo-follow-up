@@ -423,9 +423,10 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
 | `date` | `until` as `YYYY-MM-DD` in UTC | The date, which also sets the recheck unless one is specified |
 | `developer` | `ask` or an existing `question` | A blocked ask in Needs you |
 
-A waiting update that omits `waitingOn` keeps the blocker. Passing `null` clears it. An update that would move an
-outstanding developer ask to Waiting is refused, leaving the ask and its card open. An unnamed wait is accepted
-for backwards compatibility. Without PR dependencies or a pending timed send, the reply asks for the blocker even
+A waiting update that omits `waitingOn` keeps the blocker. The RPC accepts `null` to clear it. A Waiting update
+that still includes `ask`, or repeats a developer blocker for an outstanding ask, is refused. Use `status: blocked`
+to edit an outstanding ask. Moving to Waiting without a developer ask closes the previous card. An unnamed wait
+is accepted for backwards compatibility. Without PR dependencies or a pending timed send, the reply asks for the blocker even
 if a recheck is scheduled.
 
 An agent or CI wait reads stale after 12 hours without progress. Changing the blocker, title, evidence, or linked

@@ -123,7 +123,7 @@ test("the agent line and the live line name the same wait: a stale one first", (
   assert.equal(nowOf(w, { agentId: "main-agent", role: "main", status: "idle" }, clock + 13 * HOUR).state.text, "Stale · waiting on Reviewer · no progress in 12h");
 });
 
-test("the obligation write rejects a move to Waiting while its developer action is outstanding", async t => {
+test("the obligation write rejects a Waiting update that still says the developer must act", async t => {
   const store = testStore(Store, await tempDir(t, "follow-wait-ask-"));
   const w = base();
   await store.mutate(state => { state.workspaces.push(w); });
@@ -142,8 +142,12 @@ test("the obligation write rejects a move to Waiting while its developer action 
   const before = (await store.snapshot()).workspaces[0]!;
   const card = needsYou(before, clock).find(i => i.kind === "question");
   assert.ok(card, "the developer action has a Needs you card");
-  for (const input of [{ waitingOn: { kind: "ci" }, ask }, { waitingOn: { kind: "ci" } }, { waitingOn: null }, {}]) {
-    await assert.rejects(update({ ...input, id: action.id }), /open developer ask/);
+  for (const [input, error] of [
+    [{ waitingOn: { kind: "ci" }, ask }, /requires status=blocked/],
+    [{ ask }, /requires status=blocked/],
+    [{ waitingOn: { kind: "developer" } }, /open developer ask/],
+  ] as const) {
+    await assert.rejects(update({ ...input, id: action.id }), error);
     const stored = (await store.snapshot()).workspaces[0]!;
     assert.deepEqual(stored.obligations, before.obligations);
     assert.deepEqual(stored.questions, before.questions);
@@ -158,6 +162,24 @@ test("the obligation write rejects a move to Waiting while its developer action 
   assert.equal(waiting.status, "waiting", "the developer's answer releases the obligation");
   const after = (await store.snapshot()).workspaces[0]!;
   assert.ok(after.questions.find(q => q.taskId === action.id)?.answer, "the answer remains in history");
+});
+
+test("a Waiting update without a developer ask closes its previous task card", () => {
+  for (const waitingOn of [undefined, { kind: "ci" }]) {
+    const w = base();
+    const task = write(w, { waitingOn: { kind: "developer" }, ask: "Apply the data change before deploying.", need: "action" });
+    syncTaskQuestions(w, clock);
+    assert.ok(needsYou(w, clock).some(item => item.kind === "question"));
+    const { agentId, ...input } = obligationRpc.input.parse({
+      id: task.id, agentId: w.mainAgentId, title: task.title, status: "waiting", waitingOn,
+    });
+    updateObligation(w, { ...input, caller: agentId, now: clock });
+    syncTaskQuestions(w, clock);
+    assert.equal(task.status, "waiting");
+    assert.equal(task.ask, undefined);
+    assert.ok(w.questions[0]!.closed);
+    assert.equal(needsYou(w, clock).some(item => item.kind === "question"), false);
+  }
 });
 
 test("an elapsed recheck leaves the CI blocker visible and stale after twelve hours", () => {

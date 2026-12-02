@@ -59,15 +59,15 @@ function newTaskCheck(w: Workspace, input: Update): Obligation | undefined {
 function waitingInput(w: Workspace, input: Update, existing: Obligation | undefined): Update {
   const on = input.waitingOn;
   if (on?.kind !== "developer") {
-    if (input.status === "waiting" && existing && waitsOnDeveloper(existing, w.questions)) {
-      const card = linkedQuestion(existing, w);
-      const resolved = card?.taskRevision === existing.revision && card.question === existing.ask && !isOpen(card);
-      if (!resolved) throw new Error("This task still has an open developer ask. Keep status=blocked until that ask is resolved.");
-    }
     if (input.status === "waiting" && input.ask !== undefined)
       throw new Error('An ask for the developer requires status=blocked or waitingOn.kind="developer".');
     if (on && input.status !== "waiting") throw new Error("waitingOn goes with status=waiting.");
     return input;
+  }
+  if (input.status === "waiting" && existing && waitsOnDeveloper(existing, w.questions)) {
+    const card = linkedQuestion(existing, w);
+    const resolved = card?.taskRevision === existing.revision && card.question === existing.ask && !isOpen(card);
+    if (!resolved) throw new Error("This task still has an open developer ask. Keep status=blocked to update the ask.");
   }
   if (on.agentId !== undefined || on.label !== undefined || on.until !== undefined)
     throw new Error('A developer wait uses ask or question, without agentId, label or until.');

@@ -1,2 +1,2 @@
 - Waiting tasks now tell you which agent, CI job, or date they depend on. You can see when an agent or CI wait goes stale.
-- A task waiting for you appears in Needs you with its ask and stays there while the action is outstanding.
+- A task waiting for you appears in Needs you with its ask.

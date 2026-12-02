@@ -2611,8 +2611,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 
 212. **A waiting obligation names its blocker** (`a-waiting-obligation-names-its-blocker`). A waiting obligation
    can name an agent, CI or a date (`update_obligation.waitingOn`, `shared/waiting.ts`), shown on its task and live
-   lines. A wait on the developer becomes a blocked ask in Needs you. Moving an obligation with an outstanding
-   developer ask to Waiting is refused before the task or its card changes. Agent and CI waits read stale after 12h
+   lines. A wait on the developer becomes a blocked ask in Needs you. A Waiting update that keeps asking the
+   developer is refused before the task or its card changes. A plain transition to Waiting closes the old ask.
+   Agent and CI waits read stale after 12h
    without progress, even after a recheck. For linked CI, a new head or a change in checks moves the clock when
    Follow-up records the observation. Repeating the same date preserves its recheck, even once due.
    Guarded by `tests/waiting-obligation-blocker.test.ts` and `INVARIANTS` ([docs/workspaces.md](docs/workspaces.md#what-a-wait-waits-on)).
