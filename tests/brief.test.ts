@@ -542,7 +542,6 @@ test("invariant 203: a turn that settled its batch draws no needs_you nudge; an 
   await h.fire({ hook_event_name: "UserPromptSubmit", prompt: "fix the check" });
   assert.equal(JSON.parse(await h.fire({ hook_event_name: "Stop" })).reason, NEEDS_YOU_NUDGE, "a settle from an earlier turn isn't this turn's");
   await h.fire({ hook_event_name: "UserPromptSubmit", prompt: "next repair" });
-  await new Promise(r => setTimeout(r, 5));
   await writeFile(join(h.directory, "hook-state", "settled-a1.json"), JSON.stringify({ workspaceId: "w1", at: Date.now() + 1, outcome: "completed" }));
   assert.equal(await h.fire({ hook_event_name: "Stop" }), "", "a repair that acknowledged its batch already reported back: no continuation");
 });
