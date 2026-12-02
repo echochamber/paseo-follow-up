@@ -32,7 +32,7 @@ import { taskSchedule } from "./task-trigger";
 import { taskDue } from "./task-due";
 import { taskViewRows } from "./task-view";
 import { askRefusal } from "./reopen";
-import { cardRemoval, withPendingRemovals } from "./optimistic-removals";
+import { ISSUES, cardRemoval, withPendingIssues, withPendingRemovals } from "./optimistic-removals";
 export { reopenViolations } from "./reopen";
 
 /**
@@ -48,7 +48,7 @@ const lines = (w: Workspace, now: number) => [liveLine(w, now).text, agentCard(w
 export const INVARIANTS: Invariant[] = [
   {
     id: "every-remove-is-instant",
-    why: "2026-12-02, the developer: \"when removing custom panels, it takes a couple seconds instead of being instant\". A card's Remove and the Needs-you x waited for the request and the next push. Every surface reads the client's removals in flight (withPendingRemovals): whatever is removed is gone from the overlaid workspace at once, and nothing else changes.",
+    why: "2026-12-02, the developer: \"when removing custom panels, it takes a couple seconds instead of being instant\". A card's Remove and the Needs-you x waited for the request and the next push. Every surface reads the client's removals in flight (withPendingRemovals): whatever is removed is gone from the overlaid workspace at once, and nothing else changes. Amended the same day: Undo, and Home's \"Nobody's on it\" rows, waited the same way; an Undo puts the item back where it stood at once, from a copy that no longer has it.",
     check(w, now) {
       if (withPendingRemovals(w, {}, now) !== w) return "an empty overlay must keep the workspace object";
       // One card and one question, with no Needs-you pass, so the check stays linear (a-check-costs-linear-in-its-workspace);
@@ -58,6 +58,8 @@ export const INVARIANTS: Invariant[] = [
         const out = withPendingRemovals(w, { [`${w.id}/${cardRemoval(c.id)}`]: { at: now } }, now);
         if (out.shownCards?.some(x => x.id === c.id)) return `card ${c.id} still shows after its Remove`;
         if ((out.shownCards?.length ?? 0) !== (w.shownCards?.length ?? 0) - 1) return `removing card ${c.id} changed other cards`;
+        const back = withPendingRemovals(out, { [`${w.id}/${cardRemoval(c.id)}`]: { at: now, restore: { card: c, index: 0 } } }, now);
+        if (back.shownCards?.map(x => x.id).join() !== w.shownCards?.map(x => x.id).join()) return `card ${c.id} isn't back in its place after its Undo`;
       }
       const q = w.questions.find(isOpen);
       if (q) {
@@ -65,7 +67,14 @@ export const INVARIANTS: Invariant[] = [
         const after = out.questions.find(x => x.id === q.id);
         if (!after?.closed || !(after.closed as { dismissed?: boolean }).dismissed) return `${q.id} still open after its x`;
         if (out.questions.filter(isOpen).length !== w.questions.filter(isOpen).length - 1) return `dismissing ${q.id} changed other questions`;
+        const back = withPendingRemovals(out, { [`${w.id}/question:${q.id}`]: { at: now, restore: {} } }, now);
+        if (back.questions.filter(isOpen).length !== w.questions.filter(isOpen).length) return `${q.id} isn't open again after its Undo`;
       }
+      // "Nobody's on it" rows have no workspace: the same entries under ISSUES, on a two-row queue.
+      const queue = { needs: [{ key: `${w.id}-a` }, { key: `${w.id}-b` }] };
+      const gone = withPendingIssues(queue, { [`${ISSUES}/${w.id}-a`]: { at: now } });
+      if (gone.needs.map(n => n.key).join() !== `${w.id}-b`) return "a removed Nobody's-on-it row still shows";
+      if (withPendingIssues(gone, { [`${ISSUES}/${w.id}-a`]: { at: now, restore: { need: queue.needs[0], index: 0 } } }).needs.map(n => n.key).join() !== queue.needs.map(n => n.key).join()) return "a Nobody's-on-it row isn't back in its place after its Undo";
       return null;
     },
   },

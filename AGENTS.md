@@ -2513,8 +2513,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the x keeps its two clicks in place (invariant 59), since a stray click on a small glyph is likelier than on a menu
    item. An agent's ask is the inbox store's own patch (`InboxStore.dismiss`). 2026-12-02, the developer: "when removing
    custom panels, it takes a couple seconds instead of being instant": both waited for the request and the next push,
-   two round trips over the relay. Guarded by `tests/instant-remove.test.ts`, `INVARIANTS` and
-   `scripts/screenshots.mjs --only instant-remove` (click to gone per surface; writes `instant-remove.json`).
+   two round trips over the relay. Amended the same day: Undo and Home's "Nobody's on it" row waited the same way. Undo
+   is the same entry in reverse (`restoreNow`, a `restore` entry): the item is back on the click, a card in the place
+   it stood (the Undo carries its summary and index, so it draws from a copy that no longer lists it); it settles only
+   after the server confirms and its copy shows the item again, so a copy sent before the Undo never takes it away; a
+   refused Undo drops the entry and the toast says why. "Nobody's on it" rows have no workspace: the same entries under
+   `ISSUES`, read through `withPendingIssues` by the home store's `queue()` (the rows, Needs you's count and the brief
+   line), settled by the worker's queue (`settledIssues`). Guarded by `tests/instant-remove.test.ts`, `INVARIANTS` and
+   `scripts/screenshots.mjs --only instant-remove` (click to gone, and Undo to back, per surface; writes
+   `instant-remove.json`).
 
 ## Bugs
 

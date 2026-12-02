@@ -39,7 +39,7 @@ const dayOf = (iso: string) => { try { return new Date(iso).toLocaleDateString(u
 export type CardPlace = "view" | "large";
 
 export function ShownCard({ card, workspace: w, theme, compact, now, place = "view", pointed = false, openQuestion }: {
-  card: ViewCard; workspace: Pick<Workspace, "id" | "mainAgentId">; theme: Theme; compact: boolean; now: number;
+  card: ViewCard; workspace: Pick<Workspace, "id" | "mainAgentId" | "shownCards">; theme: Theme; compact: boolean; now: number;
   place?: CardPlace;
   /** An open question points at it: the amber edge (the question is the Needs you row right above). */
   pointed?: boolean;
@@ -79,7 +79,7 @@ export function ShownCard({ card, workspace: w, theme, compact, now, place = "vi
       : { key: "keep", action: "card_keep" as const, label: "Keep", icon: "Pin", hint: "Never folds as old" },
     { key: "remove", action: "card_remove" as const, label: "Remove", icon: "Trash2", hint: "The agent isn't told; Undo brings it back" },
   ];
-  const pick = (item: RowMenuItem) => { void runCardAction(item, { workspaceId: w.id, id: card.id, title: card.title, keep: !!card.keep, act, openLarge: () => openCardLarge(w.id, card.id) }); };
+  const pick = (item: RowMenuItem) => { void runCardAction(item, { workspaceId: w.id, id: card.id, title: card.title, keep: !!card.keep, act, shown: w.shownCards, openLarge: () => openCardLarge(w.id, card.id) }); };
   const anchor = useRef<View>(null);
   const showMenu = () => {
     const node = anchor.current as unknown as DomNode | null;
