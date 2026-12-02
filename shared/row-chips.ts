@@ -96,14 +96,18 @@ export function fitChips(chips: readonly RowChip[], width: number, o: FitOpts): 
   // A line may wrap once: when every option fits whole (in letter order, then Read) on that many lines, show them all
   // whole, so a phone or sidebar row with two short options offers both instead of the recommended one alone.
   if ((o.lines ?? 1) > 1) {
-    const items = [...picks.map(p => ({ chip: p as RowChip, w: Math.min(natural(p), width) })), ...(hasRead ? [{ chip: { kind: "read", hidden: 0 } as RowChip, w: o.readPx }] : [])];
+    // Whole labels here, past the one-line cap: wrapping is only worth a second line when nothing on it is cut.
+    const whole = (p: Pick) => chromeOf(p) + p.label.length * o.charPx;
+    if (picks.every(p => whole(p) <= width)) {
+    const items = [...picks.map(p => ({ chip: p as RowChip, w: whole(p) })), ...(hasRead ? [{ chip: { kind: "read", hidden: 0 } as RowChip, w: o.readPx }] : [])];
     const brk: boolean[] = []; let lines = 1, x = 0;
     for (const { w } of items) { const b = x > 0 && x + o.gap + w > width; brk.push(b); if (b) { lines++; x = w; } else x += (x ? o.gap : 0) + w; }
     if (lines <= o.lines!) {
       // Read alone on a line looks orphaned: the option before it moves down to keep it company, if its line keeps one.
       const last = brk.length - 1;
       if (hasRead && brk[last] && last >= 2 && !brk[last - 1] && (o.readPx + o.gap + items[last - 1]!.w <= width)) { brk[last] = false; brk[last - 1] = true; }
-      return items.map(({ chip, w }, i) => ({ chip, max: chip.kind === "read" ? null : Math.floor(w), ...(brk[i] ? { brk: true } : {}) }));
+      return items.map(({ chip, w }, i) => ({ chip, max: chip.kind === "read" ? null : Math.ceil(w), ...(brk[i] ? { brk: true } : {}) }));
+    }
     }
   }
   const used = (shown: Pick[]) => shown.reduce((n, p, i) => n + (i ? o.gap : 0) + floor(p), 0);

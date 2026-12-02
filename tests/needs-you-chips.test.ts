@@ -126,3 +126,12 @@ test("fit, wrapped: Read never sits alone on the second line; the last option mo
   // When everything fits on one line there is no break.
   assert.ok(fitChips(two, 600, o).every(f => !f.brk));
 });
+
+test("fit, wrapped: a wrapped line shows every label whole, never cut at the one-line cap", () => {
+  const three = rowChips({ key: "question", agentId: null, workspaceId: "w", questions: [{ ...q("Q1", "ABC", "A"), options: ["Only network failures", "Retry card_declined once after an hour", "Retry every failure with the same backoff"].map((label, i) => ({ letter: "ABC"[i], label })) }] })!.chips;
+  const o: FitOpts = { charPx: 7.7, chrome: 35, recChrome: 60, gap: 6, maxLabel: 168, floorChars: 24, readPx: 58, readMorePx: 22, lines: 2 };
+  const fit = fitChips(three, 650, o);
+  for (const { chip, max } of fit) if (chip.kind === "pick" && fit.some(f => f.brk))
+    assert.ok((max ?? 0) >= (chip.recommended ? o.recChrome : o.chrome) + chip.label.length * o.charPx - 1, `${chip.letter} whole on a wrapped line`);
+  assert.ok(fit.some(f => f.brk), "wraps at 650");
+});
