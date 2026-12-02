@@ -223,5 +223,5 @@ test("a PR found soon after Auto-send turned on joins the baseline; one found af
   await f.store.mutateWorkspace("w1", w => { w.prs.push(pr({ key: "acme/app#2", number: 2, snapshot: snapshot({ failedChecks: ["test"] }) })); });
   for (let i = 0; i < 2; i++) await f.pass();
   const sentFor2 = (await f.get("w1")).batches.some(b => b.automatic && b.sentAt && b.tasks.some(t => t.target === "acme/app#2"));
-  assert.ok(f.sends.includes("w1") && sentFor2, "a PR found after the settle window is new work: Auto-send's");
+  assert.ok((f.sends as string[]).includes("w1") && sentFor2, "a PR found after the settle window is new work: Auto-send's");
 });
