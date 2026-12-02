@@ -3344,7 +3344,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("paste-images")) await pasteImagesShots({ shoot, call });
   if (only.includes("attach-images")) await attachImagesShots({ shoot, call });
   if (only.includes("dismiss")) await dismissShots({ shoot, call });
-  if (only.includes("instant-remove")) await instantRemoveShots({ shoot, call, seeded, out });
+  if (only.includes("instant-remove")) await instantRemoveShots({ shoot, call, seeded, out, home });
   if (only.includes("dock-in-view")) await dockInViewShots({ shoot });
   if (only.includes("pick-notes")) {
     // Decision cards with a note (a-pick-note-reaches-the-agent): one decision and two; the note link closed, then
@@ -8236,33 +8236,51 @@ async function pasteImagesShots({ shoot, call }) {
  * instant-remove (every-remove-is-instant): click -> gone for every remove in the UI, per surface. A shown card's
  * ⋯ → Remove (side panel, the workspace view's tab, Home's detail pane) and the Needs-you x (a question, a PR's
  * receipt, an agent's ask). Each measures from the final click (the confirm) until the item's node leaves the page
- * or stops showing, in page time (rAF), then puts the item back. Writes instant-remove.json; fails over 250 ms.
+ * or stops showing, in page time (rAF), then presses the toast's Undo and measures until it shows again ("… undo").
+ * Home's "Nobody's on it" row (a raised issue, briefSinceQueue's ACME-142) too. Writes instant-remove.json; logs
+ * SLOW over 250 ms.
  */
-async function instantRemoveShots({ shoot, call, seeded, out }) {
+async function instantRemoveShots({ shoot, call, seeded, out, home }) {
   const TALL = { width: DESKTOP.width, height: 1000 };
   const checkout = seeded.workspaces.find(w => w.key === "cards-checkout"); const spec = CARD_STATES[0];
   const CARDS = [["perf", "Checkout API latency"], ["queue", "Retry queue"], ["notes", "Release notes draft"]];
   for (const [id, title] of CARDS) await call("follow.show", { agentId: checkout.agentId, id, title, blocks: [{ type: "text", md: `What ${title.toLowerCase()} looks like today.` }] });
   const results = [];
   const visible = l => l.filter({ visible: true }).first();
-  /** Arms the watch on `el` (a handle), clicks `click`, and returns ms from the click to the node gone or hidden. */
-  const timeGone = async (page, el, click) => {
-    await el.evaluate(node => {
-      window.__gone = null; window.__t0 = null;
-      document.addEventListener("click", () => { window.__t0 ??= performance.now(); }, { capture: true, once: true });
-      // __frame: the first frame after the click; __long: main-thread tasks over 50 ms since it (a slow render, not a wait).
-      window.__frame = null; window.__long = 0;
-      try { window.__lt?.disconnect(); window.__lt = new PerformanceObserver(l => { for (const e of l.getEntries()) if (window.__t0 != null && e.startTime + e.duration >= window.__t0) window.__long += e.duration; }); window.__lt.observe({ type: "longtask" }); } catch {}
-      const look = () => { if (window.__t0 != null && window.__frame == null) window.__frame = performance.now() - window.__t0; if (window.__t0 != null && (!node.isConnected || !node.checkVisibility())) { window.__gone = performance.now() - window.__t0; return; } requestAnimationFrame(look); };
-      requestAnimationFrame(look);
-    });
-    await click();
-    await page.waitForFunction(() => window.__gone != null, null, { timeout: 15_000 }).catch(() => undefined);
-    const r = await page.evaluate(() => ({ gone: window.__gone, frame: window.__frame, long: window.__long }));
-    if (process.env.IR_DEBUG) log(`instant-remove frame ${r.frame == null ? "-" : Math.round(r.frame)} ms, long tasks ${Math.round(r.long)} ms, gone ${r.gone == null ? "-" : Math.round(r.gone)} ms`);
-    return r.gone;
+  /**
+   * The watch, in the page, from the next click: `dom` is when the DOM first reads `done` (a MutationObserver, so it is
+   * the code's time, before any paint), `frame` the first animation frame after the click, `shown` the first frame
+   * that reads `done` (what the developer sees), `long` main-thread tasks over 50 ms since the click. When `dom` is a few
+   * ms and `shown` ≈ `frame`, the change was on the click and any wait is the browser's frame, not the code.
+   */
+  const arm = (page, handle, src, arg) => page.evaluate(([node, src, a]) => {
+    const done = new Function("node", "a", `return (${src})(node, a)`).bind(null, node, a);
+    const w = window.__w = { t0: null, dom: null, frame: null, shown: null, long: 0 };
+    document.addEventListener("click", () => { w.t0 ??= performance.now(); }, { capture: true, once: true });
+    try { window.__lt?.disconnect(); window.__lt = new PerformanceObserver(l => { for (const e of l.getEntries()) if (w.t0 != null && e.startTime + e.duration >= w.t0) w.long += e.duration; }); window.__lt.observe({ type: "longtask" }); } catch {}
+    // The first frame after the click, as Chrome's Long Animation Frames see it (frames over 50 ms): where its time went.
+    w.loaf = null;
+    try { window.__lf?.disconnect(); window.__lf = new PerformanceObserver(l => { for (const e of l.getEntries()) if (w.t0 != null && e.startTime + e.duration >= w.t0 && !w.loaf) w.loaf = { start: Math.round(e.startTime - w.t0), duration: Math.round(e.duration), render: Math.round(e.renderStart ? e.startTime + e.duration - e.renderStart : 0), layout: Math.round(e.styleAndLayoutStart ? e.startTime + e.duration - e.styleAndLayoutStart : 0), blocking: Math.round(e.blockingDuration ?? 0), scripts: (e.scripts ?? []).slice(0, 3).map(x => `${x.invokerType}:${x.invoker} ${Math.round(x.duration)}`) }; }); window.__lf.observe({ type: "long-animation-frame" }); } catch {}
+    window.__mo?.disconnect();
+    window.__mo = new MutationObserver(() => { if (w.t0 != null && w.dom == null && done()) { w.dom = performance.now() - w.t0; window.__mo.disconnect(); } });
+    window.__mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+    const look = () => { if (w.t0 != null && w.frame == null) w.frame = performance.now() - w.t0; if (w.t0 != null && done()) { w.shown = performance.now() - w.t0; w.dom ??= w.shown; return; } requestAnimationFrame(look); };
+    requestAnimationFrame(look);
+  }, [handle, src, arg]);
+  const settleWatch = async page => { await page.waitForFunction(() => window.__w?.shown != null, null, { timeout: 15_000 }).catch(() => undefined); return page.evaluate(() => ({ ...window.__w })); };
+  const goneSrc = (node => !node.isConnected || !node.checkVisibility()).toString();
+  /** Arms the watch on `el` (a handle), clicks `click`, and returns the watch for the node gone or hidden. */
+  const timeGone = async (page, el, click) => { await arm(page, el, goneSrc, null); await click(); return settleWatch(page); };
+  /** Clicks the newest toast's Undo and returns the watch for `back(null, arg)` holding. */
+  const timeBack = async (page, back, arg) => {
+    const undo = page.getByRole("button", { name: /^Undo\b/ }).filter({ visible: true }).last();
+    await undo.waitFor({ timeout: 15_000 });
+    await arm(page, null, back.toString(), arg); await undo.click(); return settleWatch(page);
   };
-  const record = (surface, ms) => { results.push({ surface, ms: ms == null ? null : Math.round(ms) }); log(`instant-remove ${surface}: ${ms == null ? "never gone (15 s)" : `${Math.round(ms)} ms`}`); };
+  /** How many visible elements hold `words` with no child that does (the item's own text node, wherever it shows). */
+  const holding = (_n, a) => [...document.querySelectorAll("body *")].filter(e => e.checkVisibility() && (e.textContent || "").includes(a.words) && ![...e.children].some(k => (k.textContent || "").includes(a.words))).length >= a.base;
+  const round = v => v == null ? null : Math.round(v);
+  const record = (surface, w) => { const r = { surface, dom: round(w?.dom), frame: round(w?.frame), shown: round(w?.shown), long: round(w?.long), loaf: w?.loaf ?? null }; results.push(r); log(`instant-remove ${surface}: dom ${r.dom ?? "-"} ms, first frame ${r.frame ?? "-"} ms, shown ${r.shown ?? "never (15 s)"} ms, long tasks ${r.long ?? 0} ms${r.loaf ? `, long frame ${JSON.stringify(r.loaf)}` : ""}`); };
   const wsId = async title => (await call("follow.list", {})).workspaces.find(w => w.title === title).id;
   const cardRemove = async (page, surface, id, title) => {
     const node = await visible(page.locator(`[data-shown-card="${id}"]`)).elementHandle({ timeout: 60_000 });
@@ -8275,13 +8293,16 @@ async function instantRemoveShots({ shoot, call, seeded, out }) {
       await item.click();
       const confirm = page.getByRole("alertdialog").getByRole("button", { name: "Remove" });
       if (await confirm.isVisible().catch(() => false) || await confirm.waitFor({ timeout: 300 }).then(() => true, () => false)) {
-        await page.evaluate(() => { window.__t0 = null; document.addEventListener("click", () => { window.__t0 ??= performance.now(); }, { capture: true, once: true }); });
+        await page.evaluate(() => { window.__w.t0 = null; document.addEventListener("click", () => { window.__w.t0 ??= performance.now(); }, { capture: true, once: true }); });
         await confirm.click();
       }
     });
     record(surface, ms);
     await page.waitForTimeout(400);
-    await call("follow.card-act", { workspaceId: await wsId(spec.title), id, action: "undo" });
+    record(`${surface} undo`, await timeBack(page, (_n, a) => [...document.querySelectorAll(`[data-shown-card="${a.id}"]`)].some(e => e.checkVisibility()), { id }));
+    await page.waitForTimeout(400);
+    // The Undo didn't land (a run on code without it): put it back so the next shot starts the same.
+    await call("follow.card-act", { workspaceId: await wsId(spec.title), id, action: "undo" }).catch(() => undefined);
   };
   const openPanel = async page => {
     await page.setViewportSize(TALL); await openChat(page, spec.title, spec.prompt);
@@ -8306,10 +8327,13 @@ async function instantRemoveShots({ shoot, call, seeded, out }) {
       await visible(page.getByRole("button", { name: /^Keep / })).waitFor();
       const armed = visible(page.getByRole("button", { name }));
       const item = await armed.evaluateHandle((btn, t) => { let n = btn.parentElement; while (n && !(n.textContent || "").includes(t)) n = n.parentElement; return n; }, words);
+      const base = await page.evaluate(w => [...document.querySelectorAll("body *")].filter(e => e.checkVisibility() && (e.textContent || "").includes(w) && ![...e.children].some(k => (k.textContent || "").includes(w))).length, words);
       // IR_DEBUG: what the watched node says 60 ms after the click (the row, or what took its place).
       const probe = process.env.IR_DEBUG ? (async () => { await page.waitForTimeout(60); log(`instant-remove ${surface} at 60 ms:`, await item.evaluate(n => n && n.isConnected ? `${n.checkVisibility()} ${(n.textContent || "").slice(0, 200)}` : "gone").catch(e => e.message)); })() : null;
       record(surface, await timeGone(page, item, () => armed.click()));
       await probe;
+      await page.waitForTimeout(400);
+      record(`${surface} undo`, await timeBack(page, holding, { words, base }));
       await page.waitForTimeout(400);
     });
     const id = await wsId(w.title);
@@ -8318,9 +8342,25 @@ async function instantRemoveShots({ shoot, call, seeded, out }) {
     else if (key === "ny-other") await call("follow.dismiss", { agentId: ws.mainAgentId, undo: true }).catch(() => undefined);
     else for (const d of ws.dismissed ?? []) await call("follow.dismiss", { workspaceId: id, key: d.key, undo: true }).catch(() => undefined);
   }
+  // Home's "Nobody's on it" row: a raised issue with no workspace (the queue is briefSinceQueue's; ACME-142 is raised).
+  if (!process.env.IR_ONLY || process.env.IR_ONLY.split(",").includes("nobody")) for (let i = 0; i < runs; i++) {
+    await fs.writeFile(join(home, "plugin-data", "follow-up", "linear-queue.json"), JSON.stringify(briefSinceQueue()));
+    await call("follow.priorities", {}).catch(() => undefined);
+    await shoot("ir-nobody", TALL, "light", async page => {
+      await openHome(page); await page.setViewportSize(TALL);
+      const row = visible(page.getByLabel(/^Needs you: ACME-142, nobody's on it/)); await row.waitFor({ timeout: 30_000 }); await row.hover();
+      const x = visible(page.getByRole("button", { name: /^Remove ACME-142/ }));
+      await x.click(); await visible(page.getByRole("button", { name: /^Keep / })).waitFor();
+      record("Nobody's on it row, Home", await timeGone(page, await row.elementHandle(), () => visible(page.getByRole("button", { name: /^Remove ACME-142/ })).click()));
+      await page.waitForTimeout(400);
+      record("Nobody's on it row, Home undo", await timeBack(page, () => [...document.querySelectorAll('[aria-label^="Needs you: ACME-142, nobody\'s on it"]')].some(e => e.checkVisibility())));
+      await page.waitForTimeout(400);
+    });
+    await call("follow.dismiss", { issue: "ACME-142", undo: true }).catch(() => undefined);
+  }
   await fs.writeFile(join(out, "instant-remove.json"), JSON.stringify(results, null, 2));
-  const slow = results.filter(r => r.ms == null || r.ms > 250);
-  if (slow.length) log(`instant-remove: SLOW ${slow.map(r => `${r.surface} ${r.ms ?? "never"} ms`).join("; ")}`);
+  const slow = results.filter(r => r.dom == null || r.dom > 100);
+  if (slow.length) log(`instant-remove: SLOW (DOM over 100 ms) ${slow.map(r => `${r.surface} ${r.dom ?? "never"} ms`).join("; ")}`);
 }
 
 async function dismissShots({ shoot, call }) {
