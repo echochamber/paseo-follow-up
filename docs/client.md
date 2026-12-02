@@ -148,7 +148,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/about.tsx` | Summary at the top of Home's detail pane and the panel. |
 | `client/inbox.tsx`, `client/inbox-store.ts`, `client/done-windows.ts` | Needs-you rows, the undo bar and inbox commands, plus the shared inbox poll and Done's per-agent Undo windows (the pill says Done while one is open). |
 | `client/brief.tsx` | The brief card in agent timelines. |
-| `client/card-store.ts` | Per-card picks, Something else words and pick notes, shared by every copy of a card and kept across re-renders. |
+| `client/question-draft.ts`, `shared/question-draft.ts` | The one store of answers in progress (invariant 205): the pick, the words and the open note per question (or per brief-only decision), read by every surface that draws the question, kept in memory and this device's localStorage, cleared on Send. |
 | `client/pill.tsx` | The composer pill. |
 | `client/chat.tsx` | Compact rows for Follow-up's tool calls, batch cards and Done cards in chats (recognised by `shared/chat.ts`). |
 | `client/live.tsx`, `client/workspace-data.ts`, `shared/list.ts` | The shared workspace poll (diffed `follow.list`, list forms only) and the per-workspace full read (`follow.get`). Opening a workspace reads it once: the check it asks for (`follow.refresh`) reaches the view as a list change (one re-read) or as read stamps over the copy it holds (`newerReadStamps`), and new reviewer lists redraw that copy, never a read (invariant `opening-reads-the-workspace-once`, `tests/panel-open-reads.test.ts`). |
