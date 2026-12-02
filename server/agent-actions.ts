@@ -124,29 +124,24 @@ export function controlWorkspace(state: State, input: { workspaceId: string; ena
   if (input.retryBatchId) {
     const b = w.batches.find(b => b.id === input.retryBatchId);
     const askAgain = b?.state === "completed" && completionCheck(b) && w.doneCheckResult?.batchId === b.id && !w.completion && !w.declaration;
-    if (!b || (!askAgain && !["blocked", "uncertain"].includes(b.state)) || b.movedOn) throw new Error("This batch cannot be retried.");
+    if (!b || !askAgain && (!["blocked", "uncertain"].includes(b.state) || b.movedOn)) throw new Error("This batch cannot be retried.");
     if (!askAgain && b.attempts >= 3) throw new Error("Three delivery attempts were made. Resolve this batch with the main agent.");
-    const doneCheck = completionCheck(b);
-    if (doneCheck) {
-      if (askAgain && w.hold) throw new Error(w.hold);
+    if (askAgain) {
+      if (w.hold) throw new Error(w.hold);
       if (w.batches.some(previous => previous.id !== b.id && !recoveryBatch(previous) && ["pending", "sending", "sent"].includes(previous.state)))
         throw new Error("A message is already queued or with the main agent.");
-      const conditions = new Set(b.tasks.map(conditionId));
-      for (const previous of w.batches) {
-        if (completionCheck(previous) && previous.movedOn?.why !== "retried" && ["completed", "blocked"].includes(previous.state) &&
-            previous.tasks.every(t => conditions.has(conditionId(t)))) {
-          previous.movedOn = { at: new Date(now).toISOString(), why: "retried", reason: "Asked again." };
-        }
-      }
+      b.movedOn = { at: new Date(now).toISOString(), why: "retried", reason: "Asked again." };
       w.doneCheckResult = null;
+    } else {
+      // The agent's answer stays its record (invariant a-changed-review-updates-never-cancels): a blocked batch is marked
+      // sent again, never rewritten as cancelled. An unconfirmed one never reached an answer, so it is cancelled.
+      if (b.state === "blocked" && b.sentAt) b.movedOn = { at: new Date(now).toISOString(), why: "retried", reason: "Sent again on Retry." };
+      else b.state = "cancelled";
     }
-    // The agent's answer stays its record (invariant a-changed-review-updates-never-cancels).
-    if (!doneCheck && b.state === "blocked" && b.sentAt) b.movedOn = { at: new Date(now).toISOString(), why: "retried", reason: "Sent again on Retry." };
-    else if (b.state === "uncertain" || !doneCheck) b.state = "cancelled";
     // The copy is a new message: it carries none of the old one's outcome marks.
     const { movedOn: _movedOn, inProgress: _inProgress, ...copy } = b;
     const next = { ...copy, ...(recoveryBatch(b) ? { enable_manual_recovery: true } : {}), id: randomUUID(), messageId: randomUUID(), state: "pending" as const, attempts: askAgain ? 1 : b.attempts + 1, createdAt: new Date(now).toISOString(), sentAt: null, settledAt: null, result: "", activityAt: null, acknowledgmentError: null };
-    if (doneCheck) {
+    if (askAgain) {
       delete next.unacknowledged;
       delete next.automatic;
       delete next.receipt;

@@ -269,8 +269,8 @@ all read it (`agentCard` stays as a pure helper for the invariants; the panel no
   (`settleDoneChecks`).
 - After a sent check settles without a declaration, the same completion condition stays delivered. The workspace row
   says **Done not declared** with the agent's acknowledgment when recorded. **Ask again** in the row menu queues the
-  check for **Ask to finish**. A blocked check stays in Needs you and **Retry** queues it across refresh. An older
-  acknowledgment saved without a send timestamp has no reason or Ask again action.
+  check for **Ask to finish**. An older acknowledgment saved without a send timestamp has no reason or Ask again
+  action.
 - A queued batch never claims it "sends when the agent is idle". Repairs Auto won't send because the agent is idle
   and unloaded wait on you: Needs you offers Send (`waits-on-you-means-needs-you`).
 - The Done check uses one wording everywhere (`FINISH_WORD`, `FINISH_ASK`, `FINISH_LINE`) and its own icon, never

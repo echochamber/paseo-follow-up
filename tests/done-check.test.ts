@@ -1,29 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { controlWorkspace } from "../server/agent-actions";
-import { Engine, type Gateway, type Runtime } from "../server/engine";
+import { Engine, repairItemId, type Gateway, type Runtime } from "../server/engine";
 import { Store } from "../server/store";
 import { liveLine, needsYou } from "../shared/attention";
 import { buildHome } from "../shared/home";
 import { completionCheck } from "../shared/model";
+import { SETTLE_MS } from "../shared/send-decision";
 import { rowMenu } from "../shared/row-menu";
 import { violations } from "../shared/status-invariants";
 import { clock, pr, snapshot, workspace } from "./fixtures";
 import { queueEngine } from "./support/queue";
 import { tempDir, testStore } from "./support/store-temp-dir";
 
-async function fixture(t: { after(fn: () => unknown): void }) {
+async function fixture(t: { after(fn: () => unknown): void }, initial = snapshot({ state: "MERGED", mergeCommit: "merge-1" })) {
   const root = await tempDir(t, "follow-done-check-");
   const store = testStore(Store, root);
-  const w = workspace({ enable_auto_sends: true, prs: [pr({ snapshot: snapshot({ state: "MERGED", mergeCommit: "merge-1" }) })] });
+  const w = workspace({ enable_auto_sends: true, prs: [pr({ snapshot: initial })] });
   await store.mutate(s => { s.workspaces.push(w); });
   let now = clock;
   const sends: string[] = [];
   const runtime: Runtime = { busy: false, reason: null, archived: false, mainLoaded: true, mainRecent: true };
+  let holdDelivery = false;
   const gateway: Gateway = {
     prepareRecovery: async () => ({ agentId: "recovery", contextPath: "fixture" }),
     label: async () => {},
-    observe: async () => runtime,
+    observe: async (_w, fresh) => fresh && holdDelivery ? { ...runtime, busy: true } : runtime,
     send: async (_w, _b, text) => { sends.push(text); },
   };
   const github = { observe: async (prs: typeof w.prs) => new Map(prs.map(p => [p.key, { snapshot: p.snapshot && { ...p.snapshot, observedAt: new Date(now).toISOString() }, error: null }])) };
@@ -43,7 +45,7 @@ async function fixture(t: { after(fn: () => unknown): void }) {
   const row = (w: Awaited<ReturnType<typeof get>>) => buildHome({ rows: [], tracked: [w], paseo: [], now }).byKey.get(`ws:${w.id}`)!;
   const menu = (w: Awaited<ReturnType<typeof get>>) => rowMenu({ s: row(w), flagged: false, snoozedUntil: null, w, needs: needsYou(w, now), branch: null, canAsk: false }).flatMap(group => group.items);
   await engine.tick();
-  return { store, engine, sends, get, queued, refresh, send, retry, row, menu, now: () => now };
+  return { store, engine, queue, sends, get, queued, refresh, send, retry, row, menu, now: () => now, holdDelivery: (held: boolean) => { holdDelivery = held; } };
 }
 
 test("a timed-out Done check stays delivered until the completion condition changes", async t => {
@@ -85,21 +87,68 @@ test("the acknowledged reason is shown and Ask again queues a separate check for
   assert.equal(f.sends.length, 2);
 });
 
-test("a blocked Done check stays in Needs you and Retry survives older delivery of the same condition", async t => {
+for (const outcome of ["blocked", "completed"] as const) {
+  test(`a ${outcome} Done check cannot be auto-sent when a queued conflict clears`, async t => {
+    const closed = snapshot({ state: "CLOSED" });
+    const f = await fixture(t, closed);
+    const id = await f.send();
+    await f.engine.acknowledge("main-agent", id, outcome, "The deployment record is unavailable.");
+    await f.refresh();
+    await f.retry(id); // The blocked Retry action on both revisions, and Ask again on this branch.
+
+    f.holdDelivery(true);
+    await f.store.mutate(s => { s.workspaces[0]!.prs[0]!.snapshot = { ...closed, state: "OPEN", conflict: true }; });
+    await f.refresh();
+    await f.refresh(SETTLE_MS + 1);
+    const repair = (await f.get()).batches.find(b => b.state === "pending" && b.tasks.some(t => t.kind === "conflict"))!;
+    assert.ok(repair);
+    const queueId = repairItemId("workspace", repair.id);
+    assert.equal(f.queue.get(queueId)?.ref.automatic, "1", "Auto-send queued the repair");
+    assert.equal(f.queue.get(queueId)?.state, "queued", "the repair has not been delivered");
+    assert.equal(f.sends.length, 1);
+
+    await f.store.mutate(s => { s.workspaces[0]!.prs[0]!.snapshot = closed; });
+    f.holdDelivery(false);
+    await f.refresh(121_000);
+    assert.equal(f.sends.length, 1, "the auto repair must not turn into a Done-check send");
+    assert.equal(f.queue.get(queueId)?.state, "cancelled");
+    if (outcome === "completed") {
+      const w = await f.get();
+      assert.match(liveLine(w, f.now()).text, /^Done not declared · The deployment record is unavailable/);
+      assert.equal(f.menu(w).find(item => item.label === "Ask again")?.arg, id);
+      await f.retry(id);
+      await f.refresh();
+      assert.ok(await f.queued());
+      assert.equal(f.sends.length, 1);
+    }
+  });
+}
+
+test("blocked Retry still releases the send when a newer Done check is queued", async t => {
   const f = await fixture(t);
   const id = await f.send();
   await f.engine.acknowledge("main-agent", id, "blocked", "The deployment record is unavailable.");
   await f.store.mutate(s => {
-    const w = s.workspaces[0]!;
-    const blocked = w.batches.find(b => b.id === id)!;
-    w.batches.unshift({ ...blocked, id: "earlier", messageId: "earlier", state: "completed", unacknowledged: true });
+    s.workspaces[0]!.prs.push(pr({ key: "example/app#2", number: 2, snapshot: snapshot({ state: "MERGED", mergeCommit: "merge-2" }) }));
   });
   await f.refresh();
-  assert.ok(needsYou(await f.get(), f.now()).some(item => item.kind === "retry" && item.batchId === id));
+  const newer = await f.queued();
+  assert.ok(newer);
   await f.retry(id);
-  await f.refresh(121_000);
-  assert.ok(await f.queued());
-  assert.equal(f.sends.length, 1);
+  await f.engine.sendPending("workspace", newer.id);
+  assert.equal(f.sends.length, 2);
+});
+
+test("an acknowledgment using declaration wording still shows the reason", async t => {
+  const f = await fixture(t);
+  const id = await f.send();
+  const words = "The main agent declared Done.";
+  await f.engine.acknowledge("main-agent", id, "completed", words);
+  await f.refresh();
+  const w = await f.get();
+  assert.equal(w.completion, null);
+  assert.equal(liveLine(w, f.now()).text, `Done not declared · ${words}`);
+  assert.ok(f.menu(w).some(item => item.label === "Ask again"));
 });
 
 test("a legacy acknowledgment without a send timestamp has no reason or Ask again action", async t => {

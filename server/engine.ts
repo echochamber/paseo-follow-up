@@ -899,17 +899,18 @@ export class Engine {
     // A human-only outcome isn't a delivery that awaits GitHub: its still-open conditions are held as "person" at once.
     // An in-progress answer holds its unchanged conditions while the agent's work runs (inProgressHolds), then they go
     // out again like any unacknowledged condition, toward the same cap.
-    const stillDelivered = (b: Batch) => completionCheck(b)
-      ? b.movedOn?.why !== "retried" && (b.state !== "completed" || !b.unacknowledged || !!b.sentAt)
-      : !(b.state === "completed" && (b.unacknowledged || b.humanOnly || b.inProgress && !inProgressHolds(w, b, this.now())));
+    const stillDelivered = (b: Batch) => b.state !== "completed" ||
+      (completionCheck(b) && !!b.sentAt) ||
+      !(b.unacknowledged || b.humanOnly || b.inProgress && !inProgressHolds(w, b, this.now()));
     const delivered = new Set(w.batches.filter(b => ["sending", "sent", "completed", "blocked", "uncertain"].includes(b.state) && stillDelivered(b))
       .flatMap(b => b.tasks.filter(t => b.state !== "completed" || b.inProgress || !isRepair(t) || !readSince(w, t, b.settledAt)).map(conditionId)));
     const completion = tasks.find(t => t.kind === "completion");
     const completionId = completion && conditionId(completion);
-    const check = completionId ? w.batches.findLast(b => !b.movedOn && b.state !== "cancelled" && completionCheck(b) &&
+    const check = completionId ? w.batches.findLast(b => b.state !== "cancelled" && completionCheck(b) &&
+      (!b.movedOn || b.state === "completed" && b.movedOn.why === "retried") &&
       b.tasks.some(t => conditionId(t) === completionId)) : undefined;
-    const result = check?.state === "completed" && (check.sentAt || check.doneCheckOutcome === "acknowledged") &&
-      check.doneCheckOutcome !== "declared" && check.result !== DONE_CHECK_DECLARED
+    const result = check?.state === "completed" && check.doneCheckOutcome !== "declared" &&
+      (check.doneCheckOutcome === "acknowledged" || check.sentAt && check.result !== DONE_CHECK_DECLARED)
       ? { batchId: check.id, reason: check.unacknowledged ? "" : check.result.trim().slice(0, 500) }
       : null;
     if (w.doneCheckResult?.batchId !== result?.batchId || w.doneCheckResult?.reason !== result?.reason) w.doneCheckResult = result;
@@ -926,6 +927,22 @@ export class Engine {
     const fresh = open.filter(t => !held.some(h => h.task === t));
     if (held.length || w.heldTasks?.length) w.heldTasks = held;
     let pending = w.batches.find(b => b.state === "pending" && !isRecovery(b));
+    // A manually requested repeat may wait for Send while its earlier delivery still stands. If work changes, retire
+    // that request instead of reusing it for a repair. Other pending batches keep the usual reconciliation.
+    const pendingAt = pending?.createdAt;
+    if (pending && completionCheck(pending)) {
+      const conditions = pending.tasks.map(conditionId);
+      const askedAgain = w.batches.some(b => b.state === "completed" && completionCheck(b) && b.movedOn?.why === "retried" &&
+        b.movedOn.at === pendingAt && b.tasks.some(t => conditions.includes(conditionId(t))));
+      if (askedAgain) {
+        if (!fresh.length && completionId && conditions.includes(completionId)) {
+          w.nextMessage = messageText(w, pending);
+          return;
+        }
+        pending.state = "cancelled"; pending.result = "Conditions resolved before delivery";
+        pending = undefined;
+      }
+    }
     if (!fresh.length) {
       if (pending) { pending.state = "cancelled"; pending.result = "Conditions resolved before delivery"; }
       if (w.nextMessage) w.nextMessage = null;
