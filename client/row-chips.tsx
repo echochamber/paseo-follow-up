@@ -195,7 +195,8 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
           </View>
           <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foreground, fontSize: size }}>{chip.label}</Text>
           {/* The card's own mark (a thumb, as in "Recommended"): one vocabulary on both, never a colour. */}
-          {chip.recommended && <Icon name="ThumbsUp" size={size - 1} color={c.foregroundMuted} />}
+          {/* flexShrink 0: a cut label must not squeeze the thumb. */}
+          {chip.recommended && <View style={{ flexShrink: 0 }}><Icon name="ThumbsUp" size={size - 1} color={c.foregroundMuted} /></View>}
         </>
           // Read: the whole question, a step away. Quiet (it reads, it doesn't answer); "+N" counts the options not on the row.
           : chip.kind === "read" ? <>
