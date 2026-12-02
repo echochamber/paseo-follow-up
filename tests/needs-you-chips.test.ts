@@ -1,0 +1,104 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { CHIP_CAP, chipSpoken, fitChips, rowChips, visibleChips, type FitOpts, type RowChip } from "../shared/row-chips";
+import { PEEK_CLOSED, peekStep, questionOfPeek, questionPeekId } from "../shared/peek";
+
+// Invariant 200 (needs-you-chips-read-before-you-pick): a question row's chips always end with Read, which opens the
+// whole question card (the row's peek on desktop Home, the sheet on a phone and in the sidebar view), so every
+// option's label and consequence is one step from the row before a pick.
+
+const q = (id: string, letters: string, recommend: string | null = "A", extra: Record<string, unknown> = {}) =>
+  ({ id, title: `${id} title`, options: [...letters].map(l => ({ letter: l, label: `Option ${l}` })), recommend, answer: null, closed: null, ...extra });
+const label = (cs: readonly RowChip[]) => cs.map(c => c.kind === "pick" ? `${c.letter}${c.recommended ? "*" : ""}` : c.kind === "read" ? (c.hidden ? `read+${c.hidden}` : "read") : c.kind);
+
+test("a question row offers its options, the recommended one marked, then Read", () => {
+  const r = rowChips({ key: "question", agentId: "a1", workspaceId: "w1", questions: [q("Q1", "AB", "B")] });
+  assert.deepEqual(r?.target, { kind: "question", workspaceId: "w1", questionId: "Q1", title: "Q1 title" });
+  assert.deepEqual(label(r!.chips), ["A", "B*", "read"]);
+});
+
+test("a decision brief's chips are the question it points at, not the first open one", () => {
+  const r = rowChips({ key: "decision", agentId: "a1", workspaceId: "w1", brief: { id: "b", kind: "decision", state: "open", questionIds: ["Q2"] }, questions: [q("Q1", "AB"), q("Q2", "ABC")] });
+  assert.equal(r?.target.kind === "question" && r.target.questionId, "Q2");
+});
+
+test("an action card is Done and Read; a question with no options is Read alone (the card has its field)", () => {
+  const done = rowChips({ key: "action", agentId: "a1", workspaceId: "w1", questions: [{ ...q("Q3", ""), options: [{ letter: "A", label: "Done" }], need: "action" }] });
+  assert.deepEqual(label(done!.chips), ["done", "read"]);
+  const free = rowChips({ key: "question", agentId: "a1", workspaceId: "w1", questions: [q("Q4", "", null)] });
+  assert.deepEqual(label(free!.chips), ["read"]);
+});
+
+test("finished and review rows; other kinds draw no chip line", () => {
+  assert.deepEqual(rowChips({ key: "finished", agentId: "a1", workspaceId: null, questions: [] })?.chips, [{ kind: "signoff" }]);
+  assert.deepEqual(rowChips({ key: "review", agentId: "a1", workspaceId: "w", questions: [], pr: { label: "#170", url: "https://example.com/pr/170" } })?.chips,
+    [{ kind: "openpr", label: "Open #170", url: "https://example.com/pr/170" }]);
+  for (const key of ["permission", "error", "merge", "reviewers", "repairs"] as const) assert.equal(rowChips({ key, agentId: "a1", workspaceId: "w", questions: [q("Q1", "AB")] }), null, key);
+});
+
+test("answered or closed questions give no chips", () => {
+  assert.equal(rowChips({ key: "question", agentId: "a1", workspaceId: "w1", questions: [q("Q1", "AB", "A", { answer: { choice: "A" } })] }), null);
+});
+
+test("before the line is measured: letter order up to the cap, the recommended one always shown, the rest counted on Read", () => {
+  const six = rowChips({ key: "question", agentId: null, workspaceId: "w", questions: [q("Q1", "ABCDEF", "E")] })!.chips;
+  assert.deepEqual(label(visibleChips(six, CHIP_CAP.wide)), ["A", "B", "C", "E*", "read+2"]);
+  assert.deepEqual(label(visibleChips(six, CHIP_CAP.dense)), ["A", "E*", "read+4"]);
+  const two = rowChips({ key: "question", agentId: null, workspaceId: "w", questions: [q("Q1", "AB")] })!.chips;
+  assert.deepEqual(label(visibleChips(two, CHIP_CAP.dense)), ["A*", "B", "read"]);
+});
+
+/** A line's drawn width under fitChips: every chip at its max (Read at its own width), with the gaps. */
+const drawn = (fit: ReturnType<typeof fitChips>, o: FitOpts) => fit.reduce((n, { chip, max }, i) => n + (i ? o.gap : 0) + (max ?? (chip.kind === "read" ? o.readPx + (chip.hidden ? o.readMorePx : 0) : 0)), 0);
+
+test("fit: Read is always on the line, never pushed past its right edge (the 11-29 phone fold bug)", () => {
+  const long = rowChips({ key: "question", agentId: null, workspaceId: "w", questions: [{ ...q("Q1", "AB", "B"), options: ["Thirty days, then purge everything including the audit logs", "Ninety days for audit logs and thirty for everything else"].map((label, i) => ({ letter: "AB"[i], label })) }] })!.chips;
+  // Touch sizes at a 390 phone (about 300 px of line) down to a narrow sidebar.
+  const touch: FitOpts = { charPx: 8.3, chrome: 49, recChrome: 77, gap: 10, maxLabel: 210, floorChars: 24, readPx: 66, readMorePx: 26 };
+  for (const w of [240, 300, 340, 480, 700]) {
+    const fit = fitChips(long, w, touch);
+    assert.equal(fit.at(-1)?.chip.kind, "read", `${w}: Read ends the line`);
+    assert.ok(fit.some(f => f.chip.kind === "pick" && f.chip.recommended), `${w}: the recommended option stays`);
+    assert.ok(drawn(fit, touch) <= w + 0.5, `${w}: the line fits (${drawn(fit, touch)} px)`);
+    const read = fit.at(-1)!.chip as Extract<RowChip, { kind: "read" }>;
+    assert.equal(fit.filter(f => f.chip.kind === "pick").length + read.hidden, 2, `${w}: every option is shown or counted on Read`);
+  }
+});
+
+test("fit: a shown option keeps 24 characters or its whole label; the rest fold onto Read", () => {
+  const six = rowChips({ key: "question", agentId: null, workspaceId: "w", questions: [{ ...q("Q1", "ABCDEF", "E"), options: ["Recent activity", "Exact title match", "Most viewed this week", "Pinned by an admin", "Owner's team first", "Alphabetical"].map((label, i) => ({ letter: "ABCDEF"[i], label })) }] })!.chips;
+  const o: FitOpts = { charPx: 7.7, chrome: 35, recChrome: 60, gap: 6, maxLabel: 168, floorChars: 24, readPx: 58, readMorePx: 22 };
+  for (const w of [260, 400, 560, 900]) {
+    const fit = fitChips(six, w, o);
+    assert.ok(drawn(fit, o) <= w + 0.5, `${w}: fits`);
+    for (const { chip, max } of fit) if (chip.kind === "pick" && !chip.recommended)
+      assert.ok((max ?? 0) >= o.chrome + Math.min(chip.label.length, 24) * o.charPx - 1, `${w}: ${chip.letter} keeps 24 readable characters`);
+  }
+  assert.ok(fitChips(six, 900, o).filter(f => f.chip.kind === "pick").length >= 4);
+});
+
+test("Read's spoken name says what it opens and how many options are not on the row", () => {
+  const t = { kind: "question" as const, workspaceId: "w", questionId: "Q1", title: "Locale fallback" };
+  assert.equal(chipSpoken({ kind: "read", hidden: 0 }, t), "Read Q1 in full: Locale fallback");
+  assert.equal(chipSpoken({ kind: "read", hidden: 2 }, t), "Read Q1 in full: Locale fallback. 2 more options there");
+});
+
+test("a question's peek id round-trips, and never reads as an agent's", () => {
+  const id = questionPeekId("ws:acme-1", "Q12");
+  assert.deepEqual(questionOfPeek(id), { workspaceId: "ws:acme-1", questionId: "Q12" });
+  assert.equal(questionOfPeek("agent-1"), null);
+});
+
+test("Read pins the peek: open at once, and the pointer walking away keeps it until Esc or a click outside", () => {
+  const id = questionPeekId("w", "Q1");
+  let s = peekStep(PEEK_CLOSED, { type: "pin", id });
+  assert.equal(s.open, id);
+  s = peekStep(s, { type: "leave", t: 10 });
+  s = peekStep(s, { type: "pointer", where: "away", t: 20 });
+  s = peekStep(s, { type: "tick", t: 10_000 });
+  assert.equal(s.open, id, "still open");
+  assert.equal(peekStep(s, { type: "close" }).open, null);
+  // Another row's rest takes over as with any peek (one at a time).
+  s = peekStep(s, { type: "enter", id: "agent-2", t: 100 });
+  assert.equal(peekStep(s, { type: "tick", t: 10_000 }).open, "agent-2");
+});

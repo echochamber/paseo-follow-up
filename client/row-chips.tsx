@@ -1,0 +1,210 @@
+/**
+ * One-click chips on a Needs-you row (#397): the line under a row that answers its headline ask (shared/row-chips.ts).
+ *
+ * A pick or Done can't be unsent, so it waits out the toast's Undo window (runUndoable, the same 6 s as Done and a
+ * sign-off) and goes out through the card's own path (`follow.answer-question`, action "send") only when the window
+ * ends. Meanwhile the row holds its place and says what is about to go, with its own Undo where the chips were, so the
+ * row below never slides under the pointer (a-clicked-row-holds-its-place). Sign off uses the inbox's own Undo bar;
+ * Open PR is a link.
+ */
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { View } from "react-native";
+import { useRpc } from "@getpaseo/plugin/client";
+import { Icon, useToast } from "@getpaseo/plugin/client/ui";
+import { Pressable, Text } from "./text";
+import { answerQuestionRpc } from "../shared/contracts";
+import { CHIP_CAP, CHIP_LABEL_MAX, chipSpoken, chipsSig, fitChips, visibleChips, type RowChip, type RowChips } from "../shared/row-chips";
+import { questionPeekId } from "../shared/peek";
+import { usePeekOpen, type PeekQuestion } from "./turn-view";
+import type { LiveStore } from "./live";
+import type { ListWorkspace } from "../shared/list";
+import { TASK_DONE } from "../shared/questions";
+import type { Workstream } from "../shared/home";
+import { dismissToast, runUndoable } from "./toasts";
+import { openLinkQuietly } from "./open-link";
+import { focusRing, type Theme } from "./kit";
+import { withAlpha } from "./theme";
+import type { InboxStore } from "./inbox-store";
+
+/** A row whose pick is waiting out its Undo window (or the moment after it went). */
+export type HeldChip = { what: string; state: "holding" | "sent" | "failed"; undo: () => void; retry?: () => void };
+const held = new Map<string, HeldChip>();
+const listeners = new Set<() => void>();
+const emit = () => { heldVersion++; for (const l of listeners) l(); };
+const setHeld = (key: string, h: HeldChip | null) => { if (h) held.set(key, h); else held.delete(key); emit(); };
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+/**
+ * A held pick belongs to the workspace, not the row: answering a brief's question can turn an agent row into its
+ * workspace row (a new key), and the line must stay where the click was.
+ */
+export const heldKey = (s: Pick<Workstream, "key" | "workspaceId">) => s.workspaceId ? `ws:${s.workspaceId}` : s.key;
+/** After the send, "Sent …" stays this long before the row's next ask (its next question's chips) takes the place. */
+export const SENT_HOLD_MS = 2_000;
+/** For a list that keeps an acted-on row in place: redraws when any held line changes. */
+let heldVersion = 0;
+export const useHeldVersion = () => useSyncExternalStore(subscribe, () => heldVersion, () => 0);
+export const isHeld = (key: string) => held.has(key);
+export const useHeldChip = (key: string) => useSyncExternalStore(subscribe, () => held.get(key) ?? null, () => null);
+/** For the harness and the tests: a row shown as holding without a click. */
+export const holdForReview = (key: string, what: string) => setHeld(key, { what, state: "holding", undo: () => setHeld(key, null) });
+
+const pickWords = (c: Extract<RowChip, { kind: "pick" }>) => `${c.letter} · ${c.label}`;
+
+/** What a chip does, for Home and the sidebar view alike. `open` opens the row: Read's way where no peek host shows questions. */
+export function useRowChipActions(inbox: InboxStore, open: (s: Workstream) => void) {
+  const toast = useToast();
+  const answer = useRpc(answerQuestionRpc);
+  const self = useRef<(s: Workstream, chip: RowChip) => void>(() => undefined);
+  const act = useCallback((s: Workstream, chip: RowChip) => {
+    const r = s.chips; if (!r) return;
+    if (chip.kind === "read") { open(s); return; }
+    if (chip.kind === "openpr") { openLinkQuietly(chip.url, { workspaceId: s.workspaceId }); return; }
+    const k = heldKey(s);
+    if (held.get(k)?.state === "holding") return;
+    const undone = () => setHeld(k, null);
+    const sent = (what: string) => { setHeld(k, { what, state: "sent", undo: undone }); setTimeout(() => { if (held.get(k)?.state === "sent") undone(); }, SENT_HOLD_MS); };
+    let id: number | null = null;
+    // Every chip that changes something is held the same way: the row says what goes and offers Undo where the chips
+    // were, and nothing leaves until the toast's window ends. Sign off too, so its row doesn't slide away under the pointer.
+    if (chip.kind === "signoff") {
+      if (r.target.kind !== "agent") return;
+      const agentId = r.target.agentId;
+      id = runUndoable("Signing off", { label: "Sign off", toast, run: () => inbox.signOff([agentId]), success: null, failure: "Sign-off didn't work",
+        onSuccess: () => sent("Signed off"), onError: () => setHeld(k, { what: "Sign off", state: "failed", undo: undone, retry: () => { undone(); self.current(s, chip); } }) }, undone, `chip:${s.key}`);
+      setHeld(k, { what: "Sign off", state: "holding", undo: () => { if (id !== null) dismissToast(id); undone(); } });
+      return;
+    }
+    if (r.target.kind !== "question") { open(s); return; }
+    const t = r.target;
+    const choice = chip.kind === "pick" ? chip.letter : TASK_DONE.letter;
+    // The row already names its question, so the line names only the answer ("A · CSV").
+    const what = chip.kind === "pick" ? pickWords(chip) : "Done";
+    id = runUndoable(chip.kind === "pick" ? `Answering ${t.questionId} with ${pickWords(chip)}` : "Telling the agent it's done", {
+      label: "Answer", toast,
+      run: () => answer({ workspaceId: t.workspaceId, questionId: t.questionId, choice, action: "send" }),
+      success: null, failure: `Answer to ${t.questionId} not sent`, open: () => open(s),
+      onSuccess: () => sent(what),
+      // The row keeps saying what didn't go, with Retry in place (the toast offers Retry and Open too).
+      onError: () => setHeld(k, { what, state: "failed", undo: undone, retry: () => { undone(); self.current(s, chip); } }),
+      // Answered, withdrawn or replaced elsewhere during the window: nothing was sent, and the row says so.
+      reconcile: () => { setHeld(k, null); toast.show(`${t.questionId} was already answered elsewhere. Nothing was sent.`, { variant: "info" }); },
+    }, undone, `chip:${s.key}`);
+    setHeld(k, { what, state: "holding", undo: () => { if (id !== null) dismissToast(id); undone(); } });
+  }, [inbox, open, toast, answer]);
+  self.current = act;
+  return act;
+}
+
+type Layout = "wide" | "touch" | "dense";
+/** Per layout: chip height, type size, gap, and the label budget before "…" (shared/row-chips.ts fitChips). */
+const SIZES = { wide: { height: 24, size: 12, gap: 6 }, touch: { height: 32, size: 13, gap: 10 }, dense: { height: 22, size: 11, gap: 6 } } as const;
+/** New chips on a row that just sent (its next ask) ignore presses this long, and until the pointer leaves the line. */
+export const FRESH_CHIPS_MS = 700;
+/** A chip's keyboard ring: the full accent, so it stands apart from the pill's own hairline border. */
+const chipRing = (focused: boolean | undefined, c: Theme["colors"]) => { const r = focusRing(focused, c); return "outlineWidth" in r ? { ...r, outlineColor: c.accent } : r; };
+
+/** The chip line, under the row's text. */
+export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, anchor }: { s: Workstream; theme: Theme; layout: Layout; onChip: (s: Workstream, chip: RowChip) => void;
+  /** The row's element: Read's peek hangs beside it on desktop Home. */
+  anchor?: () => unknown }) {
+  const c = theme.colors;
+  const peekOpen = usePeekOpen();
+  const h = useHeldChip(heldKey(s));
+  const [width, setWidth] = useState(0);
+  const r = s.chips as RowChips;
+  const touch = layout === "touch"; const dense = layout === "dense";
+  const { height, size, gap } = SIZES[layout];
+  const slop = touch ? { top: 6, bottom: 6, left: 0, right: 0 } : { top: 4, bottom: 4, left: 0, right: 0 };
+  // The word in full where the line has room for it; "Rec." on phones, the sidebar and a narrow list.
+  // The next ask's chips arrive where the last click was (the row holds its place): they don't take a press until
+  // FRESH_CHIPS_MS has passed and the pointer has left the line, so a second click never answers an unread question.
+  const sig = chipsSig(r); const showing = !h;
+  const shown = useRef<string | null>(null); const inside = useRef(false); const freshAt = useRef(0);
+  const [fresh, setFresh] = useState(false);
+  useEffect(() => {
+    if (!showing) return;
+    const prev = shown.current; shown.current = sig;
+    if (prev === null || prev === sig) return;
+    freshAt.current = Date.now(); setFresh(true);
+    const t = setTimeout(() => { if (!inside.current) setFresh(false); }, FRESH_CHIPS_MS);
+    return () => clearTimeout(t);
+  }, [showing, sig]);
+  const pointer = { onMouseEnter: () => { inside.current = true; }, onMouseLeave: () => { inside.current = false; if (Date.now() - freshAt.current >= FRESH_CHIPS_MS) setFresh(false); } };
+  if (h) {
+    // The row holds its place and says what is about to go; Undo sits where the chips were.
+    const word = h.state === "holding" ? (h.what === "Sign off" ? "Signing off" : "Sending") : h.state === "sent" ? (h.what === "Signed off" ? "" : "Sent") : "Not sent";
+    const col = h.state === "failed" ? c.statusDanger : c.foregroundMuted;
+    return <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap, minHeight: height }}>
+      <Icon name={h.state === "holding" ? "Clock" : h.state === "sent" ? "Check" : "CircleAlert"} size={size} color={col} />
+      <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: col, fontSize: size }}>{word}{word && h.what !== "Sign off" ? " " : ""}{h.what !== "Sign off" && <Text style={{ color: c.foreground, fontWeight: "500" }}>{h.what}</Text>}</Text>
+      {h.state === "holding" && <Pressable accessibilityRole="button" accessibilityLabel={`Undo: don't send ${h.what}`} hitSlop={slop} onPress={h.undo}
+        style={state => ({ ...chipRing((state as { focused?: boolean }).focused, c), height, paddingHorizontal: touch ? 12 : 8, borderRadius: height / 2, justifyContent: "center", borderWidth: 1, borderColor: withAlpha(c.foreground, 0.28), backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
+        <Text style={{ color: c.foreground, fontSize: size, fontWeight: "500" }}>Undo</Text>
+      </Pressable>}
+      {h.state === "failed" && h.retry && <Pressable accessibilityRole="button" accessibilityLabel={`Retry: send ${h.what}`} hitSlop={slop} onPress={h.retry}
+        style={state => ({ ...chipRing((state as { focused?: boolean }).focused, c), height, paddingHorizontal: touch ? 12 : 8, borderRadius: height / 2, justifyContent: "center", borderWidth: 1, borderColor: withAlpha(c.foreground, 0.28), backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
+        <Text style={{ color: c.foreground, fontSize: size, fontWeight: "500" }}>Retry</Text>
+      </Pressable>}
+    </View>;
+  }
+  // Until the line is measured, the per-layout cap; then what really fits. Read is always on the line (its width is
+  // reserved first), so every option's whole label and consequence is one step away whatever the row shows.
+  const disc = height - 8;
+  // A conservative average glyph width, so a label promised 24 characters really shows them.
+  const charPx = size * 0.64;
+  const chrome = 3 + disc + 5 + (touch ? 12 : 9) + 2;
+  const readPx = (touch ? 12 : 9) * 2 + size + 5 + 4 * charPx;
+  const fitted = width > 0
+    ? fitChips(r.chips, width, { charPx, chrome, recChrome: chrome + 5 + 4 * (size - 1) * 0.6, gap, maxLabel: Math.max(CHIP_LABEL_MAX[layout] * (touch ? 1.4 : 1), 24 * charPx), floorChars: 24, readPx, readMorePx: 3.5 * charPx })
+    : visibleChips(r.chips, CHIP_CAP[layout]).map(chip => ({ chip, max: chip.kind === "pick" ? CHIP_LABEL_MAX[layout] : null }));
+  const read = (chip: RowChip) => {
+    if (peekOpen && r.target.kind === "question") peekOpen(questionPeekId(r.target.workspaceId, r.target.questionId), anchor ?? (() => null));
+    else onChip(s, chip);
+  };
+  return <View {...pointer} onLayout={e => { const w = Math.round(e.nativeEvent.layout.width); if (w !== width) setWidth(w); }} style={{ flexDirection: "row", alignItems: "center", gap, height, minWidth: 0, alignSelf: "stretch", ...(fresh ? { opacity: 0.55 } : {}) }}>
+    {fitted.map(({ chip, max }, i) => {
+      const spoken = chipSpoken(chip, r.target);
+      const action = chip.kind === "done" || chip.kind === "signoff";
+      const link = chip.kind === "openpr";
+      return <Pressable key={i} accessibilityRole={link ? "link" : "button"} accessibilityLabel={spoken} hitSlop={slop}
+        onPress={e => { const d = (e?.nativeEvent as { detail?: number } | undefined)?.detail; if (d && d > 1) return; if (chip.kind === "read") { read(chip); return; } if (fresh) return; onChip(s, chip); }}
+        style={state => ({ ...chipRing((state as { focused?: boolean }).focused, c), flexDirection: "row", alignItems: "center", gap: 5, height, flexShrink: 0, ...(max ? { maxWidth: max } : {}),
+          paddingLeft: chip.kind === "pick" ? 3 : link ? 2 : touch ? 12 : 9, paddingRight: link ? 2 : touch ? 12 : 9, borderRadius: height / 2,
+          // A link out is navigation, not an answer: no pill, like the Needs-you card's quiet external-link icon.
+          borderWidth: link ? 0 : 1, borderColor: withAlpha(c.foreground, chip.kind === "pick" && chip.recommended ? 0.5 : 0.28),
+          backgroundColor: state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
+        {chip.kind === "pick" ? <>
+          {/* The letter in a disc, the same on every option; the recommended one's disc is a step stronger, its pill
+              border too, and it says so in words. Never coloured: it informs, it isn't the loudest thing on the row. */}
+          <View style={{ width: disc, height: disc, borderRadius: disc / 2, alignItems: "center", justifyContent: "center",
+            backgroundColor: chip.recommended ? withAlpha(c.foreground, 0.14) : c.surface2 }}>
+            <Text style={{ color: c.foreground, fontSize: size - 1, fontWeight: "600" }}>{chip.letter}</Text>
+          </View>
+          <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foreground, fontSize: size }}>{chip.label}</Text>
+          {chip.recommended && <Text style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: size - 1 }}>Rec.</Text>}
+        </>
+          // Read: the whole question, a step away. Quiet (it reads, it doesn't answer); "+N" counts the options not on the row.
+          : chip.kind === "read" ? <>
+            <Icon name="FileText" size={size} color={c.foregroundMuted} />
+            <Text numberOfLines={1} style={{ color: c.foreground, fontSize: size }}>Read{chip.hidden ? <Text style={{ color: c.foregroundMuted }}>{` +${chip.hidden}`}</Text> : null}</Text>
+          </>
+          : <>
+            <Icon name={chip.kind === "done" ? "Check" : chip.kind === "signoff" ? "CheckCheck" : "ExternalLink"} size={size} color={action ? c.foreground : c.foregroundMuted} />
+            <Text numberOfLines={1} style={{ color: link ? c.foregroundMuted : c.foreground, fontSize: size, fontWeight: action ? "500" : "400" }}>{chip.kind === "done" ? "Done" : chip.kind === "signoff" ? "Sign off" : chip.label}</Text>
+          </>}
+      </Pressable>;
+    })}
+  </View>;
+});
+
+/**
+ * Where a question row's peek and Read find the card: the open question in the list Home already holds, so opening it
+ * reads nothing (the list carries open questions whole, background and links included: shared/list.ts).
+ */
+export function livePeekQuestion(live: LiveStore): PeekQuestion {
+  return (workspaceId, questionId) => {
+    const w = live.get(workspaceId) as ListWorkspace | undefined;
+    const question = w?.questions.find(q => q.id === questionId);
+    return w && question ? { workspace: w, question } : null;
+  };
+}

@@ -1,0 +1,2 @@
+- A question in Needs you can be answered from its row on Home and in the sidebar list: pick an option, and Undo takes it back for a few seconds before it goes.
+- Read at the end of the row opens the whole question, every option with what it means, before you pick. On a computer it also opens when you rest on the row; on a phone it opens as a sheet.

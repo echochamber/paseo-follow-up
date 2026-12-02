@@ -258,6 +258,20 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   width, with the memory % only when the reading is current; while it shows, the memory meter keeps its reading and
   drops "· paused". On phones the status strip has its row to itself (the version is a caption at the end of the list). Agents read the same rows: `sending` on
   `workspace_status`, `inbox_list` (on the main agent's row) and `workstreams`; their Send now is `send_repairs`.
+- **One-click chips on Needs-you rows** (#397, `shared/row-chips.ts`, `client/row-chips.tsx`, invariant 200
+  `needs-you-chips-read-before-you-pick`): one line under a Needs-you row answers its headline ask. A question's
+  lettered options (the recommended one with a stronger disc and border and "Rec.", never coloured), then **Read**,
+  which always ends the line; an action card's Done; Sign off on a finished, merged or closed row; Open #N on a review
+  row. Read opens the question card itself (`QuestionBody`: the whole text, context, links, task line, every option with
+  its consequence, Something else, Add note, Send), never a copy: on desktop Home in the row's peek (`PeekHost`, the same
+  one an agent row's turn uses; a question row peeks its question after a 350 ms rest or on focus, and Read pins it), on
+  a phone and in the sidebar view as a sheet. One peek at a time, Esc closes it and focus goes back to the row. The card
+  reads the list's own copy of the question (the list carries open questions whole), so opening it reads nothing. Options
+  that don't fit the row (each shown one keeps 24 readable characters; Read's width is reserved first) are counted on
+  Read ("Read +2"). A pick, Done or Sign off is held on the client for the toast's 6 s Undo window (`runUndoable`) and
+  sent only when it ends, through the card's own path (`follow.answer-question`, `follow.sign-off`); meanwhile the row
+  holds its place and reads "Sending A · CSV [Undo]", then "Sent" for 2 s. Cost (Home, 20 question rows):
+  `tests/home-cost.test.ts`.
 - **Search, sort and colour:**
   - `shared/search.ts`: the client-side omnibox index. `rowHit` turns a hit into what the list Row shows (in-place
     highlights, or line 2 as "<Field> · excerpt" for a field the row hides); search results are that Row
