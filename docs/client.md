@@ -16,6 +16,25 @@
 All state comes from RPCs ([rpcs-and-tools.md](rpcs-and-tools.md)) through React Query keys in `client/keys.ts`.
 Nothing polls while the app is hidden.
 
+### Stable move selectors
+
+`client/move-testids.ts` defines the automation contract for the composer pill card, Home's pane head
+(including its fallback without a live agent), and Home's phone dock above the composer:
+
+| Move | React Native `testID` (web: `data-testid`) |
+| --- | --- |
+| Sign off | `follow-up-move-sign-off` |
+| Sign off & next | `follow-up-move-sign-off-next` |
+| Later | `follow-up-move-later` |
+
+Scope selectors to the surface being tested, since the same move uses the same ID on every surface.
+The pill already shows Later's time choices inline: its choice group has the Later ID. Home's Later
+triggers carry the same base ID. Every time choice adds its stable choice key (`-hour`, `-tonight`,
+`-tomorrow`, `-next-event`) to that base ID, identically in the pill, both Home pane-head branches and
+the phone's Later sheet. For example, the hour choice is always `follow-up-move-later-hour`.
+`client/kit.tsx` forwards `testID` through Button to its pressable; the pane's existing `nativeID`
+still controls focus. `tests/move-testids.test.ts` pins the strings, every render site and native forwarding.
+
 ## Design rules
 
 - Use native React Native controls and host theme tokens (`client/theme.ts`).
