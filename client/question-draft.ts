@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
-import { DRAFTS_KEPT, emptyDraft, patchDraft, readDraft, type QuestionDraft } from "../shared/question-draft";
+import { DRAFTS_KEPT, draftExpired, emptyDraft, patchDraft, readDraft, type QuestionDraft } from "../shared/question-draft";
 
 /**
  * The one store of answers in progress (`an-answer-in-progress-is-never-lost`, AGENTS.md invariant 205), keyed by
@@ -9,6 +9,9 @@ import { DRAFTS_KEPT, emptyDraft, patchDraft, readDraft, type QuestionDraft } fr
  * rebuilt, the panel closed and opened) finds it as it was. Memory first, then this device's localStorage, so a reload
  * keeps it too. A Send clears it (the pending answer holds the payload from then on: client/pending-answers.ts).
  * Pasted images ride the same key through the image field's own draft (client/reply-draft.ts, IndexedDB on the web).
+ * Where there is no localStorage (Paseo's phone app) the draft lives in memory for the app session; no read or write
+ * here ever throws. A surface that shows a question no longer open (answered, withdrawn, removed) drops its draft
+ * (`clearDraft`), and anything untouched for `DRAFT_MAX_AGE_MS` is dropped when read, so storage never grows.
  *
  * 2026-12-02, the developer: "when I'm writing an answer, or choosing one, and the question disappears from chat for
  * some reason and then comes back, or from the view, it doesn't save the answer". The panel's form kept its pick and
@@ -26,6 +29,7 @@ function load(key: string): QuestionDraft | undefined {
   if (mem.has(key)) return mem.get(key) ?? undefined;
   let d: QuestionDraft | undefined;
   try { const raw = storage()?.getItem(PREFIX + key); d = raw ? readDraft(JSON.parse(raw)) : undefined; } catch { d = undefined; }
+  if (d && draftExpired(d, Date.now())) { try { storage()?.removeItem(PREFIX + key); } catch { /* memory only */ } d = undefined; }
   mem.set(key, d ?? null);
   return d;
 }
@@ -48,9 +52,11 @@ function prune(s: Storage): void {
     const k = s.key(i); if (!k?.startsWith(PREFIX)) continue;
     try { kept.push({ k, at: readDraft(JSON.parse(s.getItem(k) ?? ""))?.at ?? 0 }); } catch { kept.push({ k, at: 0 }); }
   }
-  if (kept.length <= DRAFTS_KEPT) return;
   kept.sort((a, b) => a.at - b.at);
-  for (const { k } of kept.slice(0, kept.length - DRAFTS_KEPT)) s.removeItem(k);
+  const now = Date.now();
+  // Expired and malformed drafts go, then the oldest past the cap.
+  const drop = kept.filter((x, i) => draftExpired(x, now) || i < kept.length - DRAFTS_KEPT);
+  for (const { k } of drop) s.removeItem(k);
 }
 
 function emit(): void { version++; for (const l of listeners) l(); }

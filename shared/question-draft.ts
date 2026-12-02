@@ -21,10 +21,20 @@ export type QuestionDraft = {
 export const DRAFT_WORDS_MAX = 2000;
 /** Drafts kept on a device; the oldest go first. */
 export const DRAFTS_KEPT = 100;
+/**
+ * A draft nobody touched for this long is dropped: its question was answered, withdrawn or removed somewhere no surface
+ * of this device saw (surfaces that see a closed question drop its draft at once), so storage never grows.
+ */
+export const DRAFT_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+export const draftExpired = (d: Pick<QuestionDraft, "at">, now: number) => now - d.at > DRAFT_MAX_AGE_MS;
 
+/** Q numbers repeat across workspaces, so the workspace is part of the key: Q12 here never fills Q12 there. */
 export const questionDraftKey = (workspaceId: string, questionId: string) => `q:${workspaceId}:${questionId}`;
-/** A brief's decision with no tracked question behind it (the chat card's brief-only decisions). */
-export const decisionDraftKey = (briefId: string, decisionId: string) => `b:${briefId}:${decisionId}`;
+/**
+ * A brief's decision with no tracked question behind it (the chat card's brief-only decisions), scoped by the brief's
+ * workspace, else its agent, like a question's: ids that repeat elsewhere never share a draft.
+ */
+export const decisionDraftKey = (scope: string, briefId: string, decisionId: string) => `b:${scope}:${briefId}:${decisionId}`;
 
 /** A draft that holds nothing is no draft: it is forgotten rather than kept. */
 export const emptyDraft = (d: Pick<QuestionDraft, "choice" | "words" | "noteOpen"> | null | undefined) => !d || (!d.choice && !d.words && !d.noteOpen);

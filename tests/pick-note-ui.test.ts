@@ -20,15 +20,15 @@ test("a re-render, an inbox tick or a remount keeps the note: it lives in the dr
   forgetDrafts();
   let calls = 0;
   const off = subscribeDrafts(() => { calls++; });
-  setDraft(decisionDraftKey("brief:t1", "D1"), { choice: "A", words: "keep the BOM off", noteOpen: true });
+  setDraft(decisionDraftKey("workspace", "brief:t1", "D1"), { choice: "A", words: "keep the BOM off", noteOpen: true });
   off(); // the card unmounts (a refetch replaced the list) …
   subscribeDrafts(() => undefined); // … and mounts again
-  assert.equal(getDraft(decisionDraftKey("brief:t1", "D1"))?.words, "keep the BOM off");
+  assert.equal(getDraft(decisionDraftKey("workspace", "brief:t1", "D1"))?.words, "keep the BOM off");
   assert.equal(calls, 1);
-  setDraft(decisionDraftKey("brief:t1", "D1"), { choice: null, words: "", noteOpen: false });
-  assert.equal(getDraft(decisionDraftKey("brief:t1", "D1")), undefined, "a draft that holds nothing is forgotten");
+  setDraft(decisionDraftKey("workspace", "brief:t1", "D1"), { choice: null, words: "", noteOpen: false });
+  assert.equal(getDraft(decisionDraftKey("workspace", "brief:t1", "D1")), undefined, "a draft that holds nothing is forgotten");
   // The card reads its drafts through that store and never keeps them in useState.
-  assert.match(source, /cardDrafts\(b, row\.workspaceId\)/);
+  assert.match(source, /cardDrafts\(b, where\)/);
   assert.doesNotMatch(source, /useState<Record<string, string>>\(\{\}\)[^\n]*note/i);
 });
 
@@ -44,7 +44,7 @@ test("Enter in the note field never sends; Ctrl+Enter (Cmd+Enter on a Mac) still
   assert.match(source, /<Field accessibilityLabel=\{`Note for the agent[^]*?multiline/, "the note field is multiline");
   // Multi: the keyboard's Send is Send all, carrying the notes; a single card's keyboard Send stays Something else's.
   assert.match(source, /const keySend = multi \? \(sendBar\(b, sendable\)\.ready \? \(\) => sendAll\(\)/);
-  assert.match(source, /const sendAll = \(\) => void run\("answers", async answerId => \{ await answer\(cardPicks\(sendable, words, openNotes\), answerId\); clearCard\(b, row\.workspaceId\); \}\);/);
+  assert.match(source, /const sendAll = \(\) => void run\("answers", async answerId => \{ await answer\(cardPicks\(sendable, words, openNotes\), answerId\); clearCard\(b, where\); \}\);/);
 });
 
 test("the picks carry the note with a letter and Something else's words, never one for the other", () => {
@@ -57,13 +57,13 @@ test("the picks carry the note with a letter and Something else's words, never o
 });
 
 test("a sent answer clears that card's drafts: every send path ends in clearCard", () => {
-  assert.match(source, /const clearCard = \(b: [^)]*\) => \{ for \(const d of b\.decisions\) clearDraft\(draftKeyOf\(b, workspaceId, d\.id\)\); \};/);
+  assert.match(source, /const clearCard = \(b: [^)]*\) => \{ for \(const d of b\.decisions\) clearDraft\(draftKeyOf\(b, where, d\.id\)\); \};/);
   for (const path of ["const sendOne", "const sendAll", "const sendOther"]) {
     const line = source.split("\n").find(l => l.trimStart().startsWith(path)) ?? "";
-    assert.match(line, /clearCard\(b, row\.workspaceId\)/, `${path} clears the card after the answer lands`);
+    assert.match(line, /clearCard\(b, where\)/, `${path} clears the card after the answer lands`);
   }
-  setDraft(decisionDraftKey("brief:t1", "D1"), { words: "note", noteOpen: true }); clearDraft(decisionDraftKey("brief:t1", "D1"));
-  assert.equal(getDraft(decisionDraftKey("brief:t1", "D1")), undefined);
+  setDraft(decisionDraftKey("workspace", "brief:t1", "D1"), { words: "note", noteOpen: true }); clearDraft(decisionDraftKey("workspace", "brief:t1", "D1"));
+  assert.equal(getDraft(decisionDraftKey("workspace", "brief:t1", "D1")), undefined);
 });
 
 test("the copy: a labelled field, a placeholder that says what it does, and only Remove note under it", () => {

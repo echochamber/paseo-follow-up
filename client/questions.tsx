@@ -183,6 +183,8 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   const setChoice = (next: string | null) => setKept({ ...base, choice: next });
   const setWords = (next: string | ((prev: string) => string)) => setKept({ ...base, words: typeof next === "function" ? next(words) : next });
   const setNoteOpen = (next: boolean) => setKept({ ...base, noteOpen: next });
+  // Answered, withdrawn or removed (here or anywhere): its draft goes, so nothing is kept for a question that's done.
+  useEffect(() => { if (!open && !pending) clearDraft(draftKey); }, [open, !!pending, draftKey]);
   // The pill's scrolling body: track whether more sits below the fold, so it can say so.
   const [scroll, setScroll] = useState({ content: 0, view: 0, offset: 0 });
   const more = scroll.content - scroll.view - scroll.offset > 4;

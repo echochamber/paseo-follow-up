@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useKept } from "./kept";
 import { LinkWorkspaceProvider, openLinkQuietly } from "./open-link";
 import { browserKey, liveBriefKey, LIVE_BRIEF_POLL_MS, workspaceKey } from "./keys";
@@ -90,12 +90,13 @@ function Btn({ label, icon, primary, onPress, c, compact, disabled, shortcut = f
  * showing that question (the view's Needs you, Home, the pill), keyed by the question; a brief-only decision is keyed by
  * the brief. The one text field is Something else's answer once Something else is picked, else the note.
  */
-const draftKeyOf = (b: Pick<Brief, "id" | "questionIds">, workspaceId: string | null | undefined, decisionId: string) =>
-  workspaceId && b.questionIds.includes(decisionId) ? questionDraftKey(workspaceId, decisionId) : decisionDraftKey(b.id, decisionId);
-function cardDrafts(b: Pick<Brief, "id" | "questionIds" | "decisions">, workspaceId: string | null | undefined) {
+type Where = { workspaceId?: string | null; agentId: string };
+const draftKeyOf = (b: Pick<Brief, "id" | "questionIds">, where: Where, decisionId: string) =>
+  where.workspaceId && b.questionIds.includes(decisionId) ? questionDraftKey(where.workspaceId, decisionId) : decisionDraftKey(where.workspaceId ?? where.agentId, b.id, decisionId);
+function cardDrafts(b: Pick<Brief, "id" | "questionIds" | "decisions">, where: Where) {
   const picks: Record<string, string> = {}, words: Record<string, string> = {}, notes: Record<string, string> = {}, notesOpen: Record<string, string> = {};
   for (const d of b.decisions) {
-    const k = getDraft(draftKeyOf(b, workspaceId, d.id)); if (!k) continue;
+    const k = getDraft(draftKeyOf(b, where, d.id)); if (!k) continue;
     if (k.choice) picks[d.id] = k.choice;
     if (isOther(k.choice)) { if (k.words) words[d.id] = k.words; }
     else { if (k.words) notes[d.id] = k.words; if (k.noteOpen) notesOpen[d.id] = "1"; }
@@ -103,7 +104,7 @@ function cardDrafts(b: Pick<Brief, "id" | "questionIds" | "decisions">, workspac
   return { picks, words, notes, notesOpen };
 }
 /** A sent answer leaves nothing behind on the card: picks, Something else's words and notes. */
-const clearCard = (b: Pick<Brief, "id" | "questionIds" | "decisions">, workspaceId: string | null | undefined) => { for (const d of b.decisions) clearDraft(draftKeyOf(b, workspaceId, d.id)); };
+const clearCard = (b: Pick<Brief, "id" | "questionIds" | "decisions">, where: Where) => { for (const d of b.decisions) clearDraft(draftKeyOf(b, where, d.id)); };
 /** Picks that can be sent: Something else counts only once it has words. */
 const ready = (picks: Record<string, string>, words: Record<string, string>) => Object.fromEntries(Object.entries(picks).filter(([id, c]) => !isOther(c) || !!words[id]?.trim()));
 
@@ -436,7 +437,7 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   const act = useRpc(briefActionRpc);
   const answerQuestion = useRpc(answerQuestionRpc);
   // Pasted images on the answer or the note (every-agent-field-takes-images): they ride the answer to the brief's agent.
-  const img = useImageAttachments({ target: { kind: "agent", agentId }, draft: b.decisions.length === 1 ? draftKeyOf(b, row.workspaceId, b.decisions[0].id) : `brief:${b.id}` });
+  const img = useImageAttachments({ target: { kind: "agent", agentId }, draft: b.decisions.length === 1 ? draftKeyOf(b, { workspaceId: row.workspaceId, agentId }, b.decisions[0].id) : `brief:${row.workspaceId ?? agentId}:${b.id}` });
   const withImages = () => { const images = img.uploads(); return images ? { images } : {}; };
   const browserRead = useRpc(browserStatusRpc);
   const [sending, setBusy] = useState<string | null>(null);
@@ -452,8 +453,12 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   const [answering, setAnswering] = useState<Brief | null>(null);
   const dismiss = useDismiss();
   useDrafts();
-  const { picks, words, notes, notesOpen } = cardDrafts(b, row.workspaceId);
-  const keyOf = (decisionId: string) => draftKeyOf(b, row.workspaceId, decisionId);
+  const where = { workspaceId: row.workspaceId, agentId };
+  const { picks, words, notes, notesOpen } = cardDrafts(b, where);
+  // A brief that's no longer open, or a decision whose question was answered, withdrawn or removed: its draft goes.
+  const settled = b.state !== "open" ? b.decisions.map(d => d.id) : b.decisions.filter(d => { const q = workspace?.questions.find(x => x.id === d.id && b.questionIds.includes(d.id)); return !!q && !isOpen(q); }).map(d => d.id);
+  useEffect(() => { for (const id of settled) clearDraft(draftKeyOf(b, where, id)); }, [settled.join(","), b.id, row.workspaceId, agentId]);
+  const keyOf = (decisionId: string) => draftKeyOf(b, where, decisionId);
   // Picking the picked letter again clears it, so a decision can be skipped on a multi-decision card.
   const pick = (decisionId: string, letter: string) => setDraft(keyOf(decisionId), { choice: getDraft(keyOf(decisionId))?.choice === letter ? null : letter });
   const [sheet, setSheet] = useKept<{ key: string; intent: "merge" | "reviewers" } | null>(`brief:${b.id}:sheet`, null);
@@ -617,16 +622,16 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
     void cache.invalidateQueries({ queryKey: liveBriefKey(agentId) }); void cache.invalidateQueries({ queryKey: workspaceKey(wid) });
   };
   // A tap sends the letter, with the note when one is typed; a sent answer clears the card (clearCard).
-  const sendOne = (key: string) => { const [decisionId, choice] = key.split(":"); void run(key, async answerId => { await answer(cardPicks({ [decisionId]: choice }, {}, notesOpen[decisionId] ? notes : {}), answerId); clearCard(b, row.workspaceId); }); };
+  const sendOne = (key: string) => { const [decisionId, choice] = key.split(":"); void run(key, async answerId => { await answer(cardPicks({ [decisionId]: choice }, {}, notesOpen[decisionId] ? notes : {}), answerId); clearCard(b, where); }); };
   const sendable = ready(picks, words);
   const openNotes = Object.fromEntries(Object.entries(notes).filter(([id]) => notesOpen[id]));
-  const sendAll = () => void run("answers", async answerId => { await answer(cardPicks(sendable, words, openNotes), answerId); clearCard(b, row.workspaceId); });
+  const sendAll = () => void run("answers", async answerId => { await answer(cardPicks(sendable, words, openNotes), answerId); clearCard(b, where); });
   // The keyboard's Send: every pick on a multi-decision card, or a single card's Something else once it has words.
   const otherId = !multi ? askedDecisions(b).find(d => isOther(picks[d.id]))?.id : undefined;
   // one-done-button: on an action card the keyboard sends Done (with its note), as the panel's card does.
   const doneMove = doneQ && !multi && !isOther(picks[doneQ.id]) && moves[0]?.kind === "done" ? moves[0] : null;
   const keySend = multi ? (sendBar(b, sendable).ready ? () => sendAll() : null) : otherId && words[otherId]?.trim() ? () => sendOther(otherId) : doneMove ? () => press(doneMove) : null;
-  const sendOther = (decisionId: string) => { const text = words[decisionId]?.trim(); if (text) void run(`${decisionId}:${OTHER}`, async answerId => { await answer([{ decisionId, choice: OTHER, words: text }], answerId); clearCard(b, row.workspaceId); }); };
+  const sendOther = (decisionId: string) => { const text = words[decisionId]?.trim(); if (text) void run(`${decisionId}:${OTHER}`, async answerId => { await answer([{ decisionId, choice: OTHER, words: text }], answerId); clearCard(b, where); }); };
   return <RevealScope accessibilityRole="summary" accessibilityLabel={`${acts ? "Needs you" : flaggedAct ? "Later" : word(b.kind)}: ${askText}`}
     style={[{ marginVertical: embedded ? 0 : 10, borderRadius: 12, borderWidth: 1, borderColor: border, backgroundColor: c.surface1, overflow: "hidden" }, bare && BARE]}>
     <SubmitScope message compact={compact} enabled={!!keySend && !busy} onSubmit={() => keySend?.()} style={{ paddingHorizontal: pad, paddingTop: compact ? 12 : 14, paddingBottom: 14, gap: tight ? 10 : 12 }}>

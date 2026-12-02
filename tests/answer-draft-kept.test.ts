@@ -22,6 +22,7 @@ const { create, act } = await import("react-test-renderer" as string) as { creat
 const { QuestionBody } = await import("../client/questions");
 const { BriefCard } = await import("../client/brief");
 const { forgetDrafts } = await import("../client/question-draft");
+const { clearPendingAnswer } = await import("../client/pending-answers");
 const { rpc, rpcCalls } = await import("./support/native/plugin-client.mjs" as string) as { rpc: { reply: (name: string, input: unknown) => unknown }; rpcCalls: { name: string; input: Record<string, unknown> }[] };
 
 const colors = new Proxy({}, { get: () => "#888888" });
@@ -115,4 +116,49 @@ test("Send clears the draft: the question's next form starts empty", async () =>
   const { getDraft } = await import("../client/question-draft");
   const { questionDraftKey } = await import("../shared/question-draft");
   assert.equal(getDraft(questionDraftKey(w.id, question.id)), undefined, "nothing drafted after Send");
+  clearPendingAnswer(w.id, question.id);
+});
+
+test("the chat's card and the view card, remounted in turn, show the same pick and note", async () => {
+  forgetDrafts({ device: true });
+  const v = await body();
+  await v.press(/^B\. On disk/);
+  await v.press(/^Add a note/);
+  await v.type("Under the cache dir");
+  v.unmount();
+  const c = await chat();
+  assert.equal(c.field(), "Under the cache dir", "the chat's card shows the view's note");
+  await c.type("Under the cache dir, per user");
+  c.unmount();
+  const v2 = await body();
+  assert.ok(v2.checked().some(l => /^B\./.test(l)), "the view still has B picked");
+  assert.equal(v2.field(), "Under the cache dir, per user", "and the note written in chat");
+  v2.unmount();
+});
+
+test("Q numbers repeat across workspaces: a draft never fills the same Q in another workspace", async () => {
+  forgetDrafts({ device: true });
+  const a = await body();
+  await a.press(/Something else/);
+  await a.type("Only for this workspace");
+  a.unmount();
+  const other = { ...w, id: "workspace-2" };
+  const b = await mount(createElement(QuestionBody, { workspace: other, question, theme, now: clock, compact: false }));
+  assert.equal(b.field(), undefined, "nothing drafted in the other workspace's Q7");
+  assert.deepEqual(b.checked(), []);
+  b.unmount();
+});
+
+test("a question answered elsewhere drops its draft, so nothing is kept for it", async () => {
+  forgetDrafts({ device: true });
+  const a = await body();
+  await a.press(/Something else/);
+  await a.type("Never sent from here");
+  a.unmount();
+  const answered = questionSchema.parse({ ...question, answer: { choice: "A", at, by: "agent", delivery: { state: "recorded", to: null, at, messageId: null } } });
+  const b = await mount(createElement(QuestionBody, { workspace: { ...w, questions: [answered] }, question: answered, theme, now: clock, compact: false }));
+  b.unmount();
+  const { getDraft } = await import("../client/question-draft");
+  const { questionDraftKey } = await import("../shared/question-draft");
+  assert.equal(getDraft(questionDraftKey(w.id, question.id)), undefined);
 });
