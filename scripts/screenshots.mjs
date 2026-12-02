@@ -8113,12 +8113,17 @@ async function instantRemoveShots({ shoot, call, seeded, out }) {
     await el.evaluate(node => {
       window.__gone = null; window.__t0 = null;
       document.addEventListener("click", () => { window.__t0 ??= performance.now(); }, { capture: true, once: true });
-      const look = () => { if (window.__t0 != null && (!node.isConnected || !node.checkVisibility())) { window.__gone = performance.now() - window.__t0; return; } requestAnimationFrame(look); };
+      // __frame: the first frame after the click; __long: main-thread tasks over 50 ms since it (a slow render, not a wait).
+      window.__frame = null; window.__long = 0;
+      try { window.__lt?.disconnect(); window.__lt = new PerformanceObserver(l => { for (const e of l.getEntries()) if (window.__t0 != null && e.startTime + e.duration >= window.__t0) window.__long += e.duration; }); window.__lt.observe({ type: "longtask" }); } catch {}
+      const look = () => { if (window.__t0 != null && window.__frame == null) window.__frame = performance.now() - window.__t0; if (window.__t0 != null && (!node.isConnected || !node.checkVisibility())) { window.__gone = performance.now() - window.__t0; return; } requestAnimationFrame(look); };
       requestAnimationFrame(look);
     });
     await click();
     await page.waitForFunction(() => window.__gone != null, null, { timeout: 15_000 }).catch(() => undefined);
-    return page.evaluate(() => window.__gone);
+    const r = await page.evaluate(() => ({ gone: window.__gone, frame: window.__frame, long: window.__long }));
+    if (process.env.IR_DEBUG) log(`instant-remove frame ${r.frame == null ? "-" : Math.round(r.frame)} ms, long tasks ${Math.round(r.long)} ms, gone ${r.gone == null ? "-" : Math.round(r.gone)} ms`);
+    return r.gone;
   };
   const record = (surface, ms) => { results.push({ surface, ms: ms == null ? null : Math.round(ms) }); log(`instant-remove ${surface}: ${ms == null ? "never gone (15 s)" : `${Math.round(ms)} ms`}`); };
   const wsId = async title => (await call("follow.list", {})).workspaces.find(w => w.title === title).id;
@@ -8154,7 +8159,8 @@ async function instantRemoveShots({ shoot, call, seeded, out }) {
   // The Needs-you x: two clicks in place; the item is the nearest box around the x that holds its text.
   const DX = [["dismiss x, question", "ny-lone", /^Remove Q1/, "When a key is missing in both"], ["dismiss x, PR receipt", "mc-receipts", /^Remove #255/, "#255 is approved"], ["dismiss x, agent's ask", "ny-other", /^Remove the agent's ask/, "Approve the staging export bucket"]];
   const all = [...NEEDS_YOU_STATES, ...MERGE_CLICK_STATES];
-  for (const [surface, key, name, words] of DX.filter(d => !process.env.IR_ONLY || d[1] === process.env.IR_ONLY)) {
+  const runs = Number(process.env.IR_REPEAT || 1);
+  for (const [surface, key, name, words] of DX.filter(d => !process.env.IR_ONLY || process.env.IR_ONLY.split(",").includes(d[1])).flatMap(d => Array.from({ length: runs }, () => d))) {
     const w = all.find(x => x.key === key);
     await shoot(`ir-${key}`, TALL, "light", async page => {
       await page.setViewportSize(TALL); await openChat(page, w.title, w.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
