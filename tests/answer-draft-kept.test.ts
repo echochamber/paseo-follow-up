@@ -7,7 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
-import { createElement as ce } from "react";
+import { createElement as ce, Profiler } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { testQueryClient } from "./support/query-client";
 import { questionSchema, OTHER, type Question } from "../shared/questions";
@@ -30,8 +30,9 @@ const theme = new Proxy({ colors }, { get: (t, k) => (k in t ? t[k as keyof type
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // The device's storage (the web app's localStorage), so a reload can be told from a remount.
 const stored = new Map<string, string>();
+let scans = 0; // reads of the device's whole draft list (prune)
 (globalThis as { localStorage?: unknown }).localStorage = {
-  get length() { return stored.size; }, key: (i: number) => [...stored.keys()][i] ?? null,
+  get length() { return stored.size; }, key: (i: number) => { scans++; return [...stored.keys()][i] ?? null; },
   getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => { stored.set(k, v); }, removeItem: (k: string) => { stored.delete(k); },
 };
 
@@ -161,4 +162,31 @@ test("a question answered elsewhere drops its draft, so nothing is kept for it",
   const { getDraft } = await import("../client/question-draft");
   const { questionDraftKey } = await import("../shared/question-draft");
   assert.equal(getDraft(questionDraftKey(w.id, question.id)), undefined);
+});
+
+test("typing in one question re-renders that question only, not another on screen", async () => {
+  forgetDrafts({ device: true });
+  const other: Question = questionSchema.parse({ ...question, id: "Q8", title: "Which queue?", question: "Which queue should the importer use?" });
+  const both = { ...w, questions: [question, other] };
+  const renders: Record<string, number> = { Q7: 0, Q8: 0 };
+  const one = (q: Question) => createElement(Profiler, { id: q.id, onRender: (id: string) => { renders[id]++; } }, createElement(QuestionBody, { workspace: both, question: q, theme, now: clock, compact: false }));
+  const r = await mount(createElement("view", null, one(question), one(other)));
+  // The first field on screen is Q7's once Something else is open there.
+  await r.press(/^Q7.*Something else|Something else/);
+  const before = { ...renders };
+  await r.type("R"); await r.type("Re"); await r.type("Red");
+  assert.ok(renders.Q7 > before.Q7, "the question typed in re-renders");
+  assert.equal(renders.Q8, before.Q8, "the other question does not");
+  r.unmount();
+});
+
+test("a keystroke never scans the device's drafts: only a new draft does", async () => {
+  forgetDrafts({ device: true });
+  const a = await body();
+  await a.press(/Something else/);
+  await a.type("R");
+  scans = 0;
+  await a.type("Re"); await a.type("Red"); await a.type("Redis");
+  assert.equal(scans, 0, "updates to a kept draft write that draft only");
+  a.unmount();
 });

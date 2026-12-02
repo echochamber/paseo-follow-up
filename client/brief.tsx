@@ -452,8 +452,8 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   // A brief-only decision answered from this card: drawn answered at once, until the server's answered brief replaces it.
   const [answering, setAnswering] = useState<Brief | null>(null);
   const dismiss = useDismiss();
-  useDrafts();
   const where = { workspaceId: row.workspaceId, agentId };
+  useDrafts(b.decisions.map(d => draftKeyOf(b, where, d.id)));
   const { picks, words, notes, notesOpen } = cardDrafts(b, where);
   // A brief that's no longer open, or a decision whose question was answered, withdrawn or removed: its draft goes.
   const settled = b.state !== "open" ? b.decisions.map(d => d.id) : b.decisions.filter(d => { const q = workspace?.questions.find(x => x.id === d.id && b.questionIds.includes(d.id)); return !!q && !isOpen(q); }).map(d => d.id);
