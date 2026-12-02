@@ -68,7 +68,7 @@ const report = { paseo: paseoVersion, source, out };
 let daemon, client, github;
 /** The harness env this run applied (harnessEnv), the base for every child it starts. */
 let harnessed;
-onShutdown(async () => { await client?.close().catch(() => {}); await daemon?.stop().catch(() => {}); await github?.close?.(); });
+onShutdown(async () => { await client?.close().catch(() => {}); await daemon?.stop().catch(() => {}); await github?.close(); });
 
 // Logs what each Follow-up hook printed, then passes it on unchanged: the production hook, observed.
 await writeFile(join(bin, "hook-shim.mjs"), `import { spawn } from "node:child_process"; import { appendFileSync } from "node:fs";
