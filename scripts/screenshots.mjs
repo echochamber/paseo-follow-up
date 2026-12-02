@@ -50,7 +50,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["closed-settled", "cards", "badges", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "who-merges"];
+const REVIEW_SHOTS = ["closed-settled", "cards", "badges", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "who-merges"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -121,7 +121,7 @@ if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Pase
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 /** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
 const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("notes-after-update") || only.includes("cards") || only.includes("feature-switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("notes-after-update") || only.includes("cards") || only.includes("feature-switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -2696,7 +2696,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     await fs.writeFile(file, JSON.stringify({ ...JSON.parse(await fs.readFile(file, "utf8")), error: "the agent was archived" }));
     await shoot("sidebar-overseer-error-dark", SIDEBAR, "dark", async page => { await sidebarView(page, "Couldn't bring it back", false); });
   }
-  if (only.includes("gallery") || only.includes("frames")) await galleryShots({ shoot, call, home, billing });
+  if (only.includes("gallery") || only.includes("frames") || only.includes("i18n")) await galleryShots({ shoot, call, home, billing });
   if (only.includes("dialog-fit")) await dialogFitShots({ shoot, billing });
   for (const name of [...SHOTS, "local-titles"]) {
     if (!only.includes(name) || name === "setup") continue;
@@ -8629,7 +8629,16 @@ async function dialogFitShots({ shoot, billing }) {
 }
 
 async function galleryShots({ shoot, call, home, billing }) {
-  const G = only.includes("gallery"), F = only.includes("frames");
+  const G = only.includes("gallery"), F = only.includes("frames"), I = only.includes("i18n");
+  // `--only i18n` (invariant 199): the Language setting and the moves it translates, at 1440 and 390, light and dark.
+  const quad = async (name, drive, options) => { if (I) for (const vp of [DESKTOP, PHONE]) for (const theme of ["light", "dark"]) await shoot(`i18n-${name}-${vp.width}-${theme}`, vp, theme, async page => {
+    const clip = await drive(page, vp);
+    if (await page.evaluate(() => document.documentElement.scrollWidth) > vp.width) throw new Error(`i18n-${name}-${vp.width} scrolls sideways`);
+    return clip;
+  }, options); };
+  // Only English ships, so the Language row is hidden; a render-only pseudo-locale (shared/i18n.ts localesNow) shows
+  // it. Bracketed, so nobody mistakes it for a translation. (tests/i18n.test.ts proves the moves switch.)
+  const renderLocale = `globalThis.__FOLLOW_UP_RENDER_LOCALES__ = { eo: { moves: { signOff: "[Ŝign off]", signOffNext: "[Ŝign off & next]", later: "[Later]", laterOpen: "[Later…]", laterSheet: "[Remind me later]" }, laterChoices: { hour: "[In 1 hour]", hourShort: "[1 hour]", tonight: "[Tonight 18:00]", tomorrow: "[Tomorrow 09:00]", nextEvent: "[Next event]" } } };`;
   const pair = async (name, drive, vp = FRAME) => { if (F) for (const theme of ["light", "dark"]) await shoot(`frame-${name}-${theme}`, vp, theme, page => drive(page, vp)); };
   const both = async (surface, drive, { desktop = DESKTOP, phone = PHONE, phoneDrive = drive, desktopOnly = false, scale } = {}) => {
     if (!G) return;
@@ -8838,6 +8847,26 @@ async function galleryShots({ shoot, call, home, billing }) {
   if (F) await shoot("slide-catch-up", PHONE, "dark", page => catchUp(page, PHONE), { scale: 5 });
   // Settings → General.
   await both("settings", async (page, vp) => { await narrow(page, vp); await openSettingsAt(page, "general", vp); await page.waitForTimeout(600); });
+  await quad("language", async (page, vp) => {
+    await narrow(page, vp); await openSettingsAt(page, "general", vp);
+    const row = page.getByText("Show Follow-up in", { exact: true }).filter({ visible: true }).first();
+    await row.waitFor({ timeout: 60_000 }); await row.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(600);
+  }, { init: renderLocale });
+  await quad("moves-home", async (page, vp) => {
+    await openHome(page); await narrow(page, vp);
+    await (await homeRow(page, "Billing retries")).click();
+    // Desktop: the pane head's Later… opens its times in place. Phone: the dock's Later opens the "Remind me later" sheet.
+    const later = page.getByRole("button", { name: /^Later/ }).filter({ visible: true }).last();
+    await later.waitFor(); await later.click();
+    await page.getByText(vp.width < 768 ? "Remind me later" : "Tomorrow 09:00", { exact: true }).filter({ visible: true }).first().waitFor();
+    await page.waitForTimeout(600);
+  });
+  await quad("moves-pill", async (page, vp) => {
+    await openChat(page, "Billing retries", billing.prompt); await narrow(page, vp);
+    await page.getByRole("button", { name: /^Follow-up · / }).last().click();
+    const signOff = page.getByRole("button", { name: "Sign off & next" }).filter({ visible: true }).last();
+    await signOff.waitFor(); await signOff.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(500);
+  });
   // Dispatch, from Home: the Linear list and the first issue's preview. The button and dialog take their name from
   // shared/new-name.ts, so a rename can't leave this drive clicking a button that's gone.
   await both("new", async (page, vp) => {
