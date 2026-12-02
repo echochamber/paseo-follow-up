@@ -154,8 +154,11 @@ export function useShownCards(w: Workspace, { theme, compact, now, openQuestion 
   const listed = on ? w.shownCards ?? [] : [];
   if (listed.length) order.current = stableOrder(order.current, listed);
   const byId = new Map(data.cards.map(cd => [cd.id, cd]));
+  // every-remove-is-instant: a card back from Undo draws from its last body at once, before the cards' read returns.
+  const lastBody = useRef(new Map<string, ViewCard>());
+  for (const cd of data.cards) lastBody.current.set(cd.id, cd);
   const node = (id: string, pointed: boolean) => {
-    const cd = byId.get(id);
+    const cd = byId.get(id) ?? lastBody.current.get(id);
     if (!cd) return data.pending ? <CardLoading key={id} title={listed.find(s => s.id === id)?.title ?? ""} theme={theme} compact={compact} /> : null;
     return <ShownCard key={id} card={cd} workspace={w} theme={theme} compact={compact} now={now} pointed={pointed} openQuestion={openQuestion} />;
   };

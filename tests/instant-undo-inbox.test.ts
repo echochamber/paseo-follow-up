@@ -16,7 +16,7 @@ test("an agent's ask's Undo puts the row back on the click; a stale read keeps i
   mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: Date.parse("2026-12-02T10:01:00Z") });
   const answers: Record<string, unknown> = { "follow.inbox-list": list([asking], "e1") };
   const host = fakeHost(false, answers);
-  const inbox = stores.createInboxStore(host.client as never);
+  const inbox = stores.createInboxStore(host.client as never) as unknown as { rows(): unknown[]; dismiss(agentId: string, undo?: boolean): Promise<unknown>; refresh(): void; stop(): void };
   const tick = async (ms: number) => { for (let t = 0; t < ms; t += 250) { mock.timers.tick(250); await settle(); } };
   try {
     await tick(1_000);
