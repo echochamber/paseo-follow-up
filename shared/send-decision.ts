@@ -43,6 +43,16 @@ export type SendDecision = {
 export const STALE_REASON = "you haven't messaged this agent lately, so it waits for you";
 /** Invariant 133: as many Follow-up-started turns as the limit already run; it goes, oldest first, as one ends. */
 export const LIMIT_REASON = "waits until another workspace's repair finishes";
+/** Invariant 203: Auto-send's hourly pace is used; the developer's Send still goes now. */
+export const PACED_REASON = "waits: Auto-send started its repairs for this hour, so a backlog never spends your usage at once";
+/**
+ * Turns Auto-send may start in a rolling hour, across every workspace: three per turn it may run at once
+ * (invariant 133's `maxAutoSends`, default 2, so 6). A fresh install's backlog of repairs goes out over hours.
+ */
+export const autoTurnsPerHour = (maxAutoSends: number) => Math.max(1, maxAutoSends) * 3;
+/** Automatic sends that went out in the last hour, every workspace (recovery and the developer's Sends never count). */
+export const autoSentLastHour = (ws: readonly Pick<Workspace, "batches">[], now: number) =>
+  ws.reduce((n, w) => n + w.batches.filter(b => b.automatic && !recoveryBatch(b) && b.sentAt && now - Date.parse(b.sentAt) < 3_600_000).length, 0);
 /** The most Follow-up-started turns running at once, machine-wide (Settings → Following → Advanced, `maxAutoSends`). */
 export const DEFAULT_MAX_AUTO_SENDS = 2;
 export const MAX_AUTO_SENDS_RANGE = { min: 1, max: 10 } as const;
@@ -148,6 +158,7 @@ export function sendDecision(w: Workspace, now: number, o: { settleMs?: number; 
   const due = Date.parse(b.createdAt) + settleMs;
   if (now < due) return { send: false, waitingOn: null, reason: SETTLE_REASON, eta: iso(due), canSendNow };
   if (w.sendWait === "limit" && !b.automatic) return wait("follow-up", LIMIT_REASON);
+  if (w.sendWait === "paced" && !b.automatic) return wait("follow-up", PACED_REASON);
   return { send: true, waitingOn: null, reason: "going out now", eta: iso(now), canSendNow };
 }
 

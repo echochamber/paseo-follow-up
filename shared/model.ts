@@ -216,7 +216,7 @@ export const workspaceSchema = z.object({
   /** The main agent declared Done while only Follow-up's own waits remained (a rollout, a refresh); recorded as Done once they clear. */
   declaration: z.object({ summary: textSchema, at: z.string() }).nullable().optional(),
   /** Why the worker holds queued repairs although nothing in this record blocks them (unloaded/long-idle agent, setup). */
-  sendWait: z.enum(["stale", "limit", "setup", "unloaded"]).nullable().optional(),
+  sendWait: z.enum(["stale", "limit", "setup", "unloaded", "paced"]).nullable().optional(),
   updatedAt: z.string(), managedDoneLabel: z.boolean(),
   runtimeReason: z.string().nullable(), runtimeBusy: z.boolean(), backgroundBusy: z.boolean().default(false),
   /**

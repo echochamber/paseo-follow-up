@@ -23,7 +23,7 @@ import { recordSnapshot } from "./deployment-anchor";
 import { askRefusal } from "../shared/reopen";
 import { pruneUnsent } from "./batch-archive";
 import { holdSuperseded, liftHold } from "../shared/status";
-import { agentAnswered, DEFAULT_MAX_AUTO_SENDS, runningAutoTurns, changedNotGone, conditionId, holdsQueue, inProgressHolds, IN_PROGRESS_MAX_MS, isCapped, MAIN_WAIT, movedOnReason, personHeld, personPart, QUIET_WAIT, readSince, repairWait, sendDecision, settleUnacknowledged, stillApplies, stuckRepair, UNACKNOWLEDGED_MS, type MainWait } from "../shared/send-decision";
+import { agentAnswered, autoSentLastHour, autoTurnsPerHour, DEFAULT_MAX_AUTO_SENDS, runningAutoTurns, changedNotGone, conditionId, holdsQueue, inProgressHolds, IN_PROGRESS_MAX_MS, isCapped, MAIN_WAIT, movedOnReason, personHeld, personPart, QUIET_WAIT, readSince, repairWait, sendDecision, settleUnacknowledged, stillApplies, stuckRepair, UNACKNOWLEDGED_MS, type MainWait } from "../shared/send-decision";
 import { isRepair } from "../shared/task-rows";
 import { outsideQuestions, parseOutsideId, type OutsideRun } from "../shared/outside-run";
 import { dismissItem, undoDismissItem } from "./dismiss";
@@ -395,7 +395,10 @@ export class Engine {
       // does (stale), and so does the limit on Follow-up-started turns (invariant 133).
       let sendWait: Workspace["sendWait"] = this.autoSendsHeld() ? "setup" : runtime.mainRecent === false ? "stale" : null;
       const pending = current.batches.find(b => b.state === "pending" && !isRecovery(b));
-      if (!sendWait && pending && !pending.automatic && sendDecision({ ...current, sendWait: null }, this.now(), { settleMs: this.settleMs, batch: pending }).send && !await this.turnFree(current.id, pending)) sendWait = "limit";
+      const sendable = !sendWait && pending && !pending.automatic && sendDecision({ ...current, sendWait: null }, this.now(), { settleMs: this.settleMs, batch: pending }).send;
+      // Invariant 203: Auto-send's hourly pace, then invariant 133's turns at once.
+      if (sendable && await this.pacedOut()) sendWait = "paced";
+      else if (sendable && !await this.turnFree(current.id, pending)) sendWait = "limit";
       if ((current.sendWait ?? null) !== sendWait) { await this.store.mutateWorkspace(original.id, w => { w.sendWait = sendWait; }); current = findWorkspace(await this.store.snapshot(), original.id); }
       // The refresh's runtime state is persisted above, so this reads the same inputs as every surface's line
       // (shared/send-decision.ts). It never sends past the active window or the limit, or sends the Done check.
@@ -487,6 +490,11 @@ export class Engine {
    * Invariant 133: a free Auto-send turn for this batch. Turns running (runningAutoTurns) plus older batches already
    * waiting for one (sendWait "limit", still pending elsewhere) stay under the limit, so turns go oldest first.
    */
+  /** Invariant 203: Auto-send already started `autoTurnsPerHour` repairs in the last hour. */
+  private async pacedOut(): Promise<boolean> {
+    const state = await this.store.snapshot();
+    return autoSentLastHour(state.workspaces, this.now()) >= autoTurnsPerHour(state.maxAutoSends ?? DEFAULT_MAX_AUTO_SENDS);
+  }
   private async turnFree(workspaceId: string, batch: Batch): Promise<boolean> {
     const state = await this.store.snapshot();
     const limit = state.maxAutoSends ?? DEFAULT_MAX_AUTO_SENDS;

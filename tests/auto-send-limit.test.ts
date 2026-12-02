@@ -7,7 +7,7 @@ import { Engine, type Gateway, type Runtime } from "../server/engine";
 import { Store } from "../server/store";
 import { ScheduledTasks } from "../server/scheduled-tasks";
 import { ACTIVE_SCOPE_MIGRATION } from "../shared/settings";
-import { DEFAULT_MAX_AUTO_SENDS, LIMIT_REASON, STALE_REASON, sendDecision } from "../shared/send-decision";
+import { autoTurnsPerHour, DEFAULT_MAX_AUTO_SENDS, LIMIT_REASON, PACED_REASON, STALE_REASON, sendDecision } from "../shared/send-decision";
 import type { Obligation, Workspace } from "../shared/model";
 import { clock, pr, snapshot, workspace } from "./fixtures";
 
@@ -156,4 +156,23 @@ test("invariant 133: a batch that waits on the developer never holds a turn (two
   const failed = (await f.get("w1")).batches[0];
   assert.equal(failed.state, "uncertain");
   assert.equal(failed.automatic, undefined);
+});
+
+// Invariant 203 (follow-up-model-use-is-bounded): a fresh install's backlog of repairs never bursts. Beside the turns at
+// once, Auto-send starts at most autoTurnsPerHour(maxAutoSends) turns in a rolling hour; the rest wait as "paced" and go
+// in the next hour. The developer's Send is never paced. 2026-12-02: a user installed Follow-up on a Claude subscription
+// and saw about 40% of a 5-hour window gone in minutes.
+test("a fresh install's backlog of repairs goes out paced per hour, never at once (invariant 203)", async t => {
+  const ws = Array.from({ length: 12 }, (_, i) => conflicted(`w${i}`));
+  const f = await fixture(t, ws, { max: 2 });
+  const perHour = autoTurnsPerHour(2);
+  // Every agent finishes its repair at once, so only the hourly pace can hold the rest. 20 minutes of refreshes.
+  for (let i = 0; i < 20; i++) { await f.pass(); for (const w of ws) f.end(w.id); }
+  assert.equal(f.sends.length, perHour, `at most ${perHour} Auto-send turns in the first hour`);
+  const waiting = (await Promise.all(ws.map(w => f.get(w.id)))).filter(w => w.batches.some(b => b.state === "pending"));
+  assert.ok(waiting.length > 0 && waiting.every(w => w.sendWait === "paced"), "the rest wait as paced");
+  assert.equal(sendDecision(waiting[0], f.at()).reason, PACED_REASON, "and say so");
+  f.advance(3_600_000);
+  for (let i = 0; i < 3; i++) { await f.pass(); for (const w of ws) f.end(w.id); }
+  assert.ok(f.sends.length > perHour && f.sends.length <= 2 * perHour, `the next hour sends more (${f.sends.length})`);
 });

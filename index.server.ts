@@ -113,7 +113,7 @@ import { LinearIssues } from "./server/linear-issues";
 import { LinearQueue, LinearQueueStore } from "./server/linear-queue";
 import { learnedTeams } from "./shared/dispatch";
 import { issueWorkspaces, sourceHolder } from "./shared/issue-workspace";
-import { currentSummary } from "./shared/about";
+import { currentSummary, usageAllows } from "./shared/about";
 import { RpcTiming } from "./server/rpc-timing";
 import { hostAtLeast, hostFeature, ROW_BADGES_SINCE, type ServerInfo } from "./server/host-features";
 import { CHANGED_INSTRUCTIONS_HEADER, CODEX_PROMPT_MIN, atLeast, changedInstructions, codexVersion, promptRecordPath, withSystemPrompt, type BridgeTexts, type PromptDeps, type PromptRecord } from "./server/session-prompt";
@@ -126,6 +126,8 @@ import { ScheduledTasks } from "./server/scheduled-tasks";
 import { githubOffChecksAnswer, waitForChecksAnswer } from "./server/wait-for-checks";
 import { jobAgentRunner, type JobPaseo } from "./server/job-agent";
 import { AiJobs } from "./server/ai-jobs";
+import { USAGE_FILE } from "./server/usage-record";
+import { turnCause, turnRow } from "./server/turn-usage";
 import { liveRankSources, Ranker, RANKER_ROLE_DEFAULT } from "./server/ranker";
 import { MorningBrief, MorningBriefStore, mcpproxyChat } from "./server/morning-brief";
 import { matchPlan } from "./shared/morning-brief";
@@ -1844,7 +1846,10 @@ export default function contribute(server: PluginServerContext) {
     projects: dispatchProjects,
   };
   // Summary: small model jobs through the shared runner, cached per workspace in about.json.
-  const aiJobs = new AiJobs({ concurrency: 1, logPath: join(directory, "ai-jobs.jsonl"), generic: jobAgentRunner({ paseo: () => api as unknown as JobPaseo | null, directory }) });
+  // Every model call lands in the usage record (usage.jsonl, invariant 203); background jobs stop at the hourly
+  // ceiling and while a Claude account is above its usage ceiling (Smart Session's meters).
+  const aiJobs = new AiJobs({ concurrency: 1, logPath: join(directory, USAGE_FILE), generic: jobAgentRunner({ paseo: () => api as unknown as JobPaseo | null, directory }),
+    usageAllows: async () => usageAllows((await usage.read()).accounts) });
   // The ranker behind Home's Priority sort (1.4.0-beta.0). Its provider, model and limits come from the ranker role
   // in Settings → Agents. Inputs are read-only: Follow-up's state, mcpproxy, gh, the plan.
   const rankerOn = async () => (await inboxSettings()).enable_ranker !== false;
@@ -2455,6 +2460,8 @@ export default function contribute(server: PluginServerContext) {
     const opened = await wait.open((await handler(input, context)) ?? input.request, { background });
     return withSystemPrompt(opened, promptDeps, { background });
   };
+  /** When each agent's current turn started, for the usage record's Follow-up-started turns (removed at its end). */
+  const turnStarts = new Map<string, number>();
   const removers = [
     server.on("agent.permission_requested", async (event, { paseo }) => { trustApi = paseo; await trust.handle(event.agent, event.request as never).catch(() => undefined); }),
     displaySettings.subscribe(() => void writeBriefState().catch(() => undefined)),
@@ -2463,6 +2470,19 @@ export default function contribute(server: PluginServerContext) {
     server.on("agent.turn_started", async event => gateway.directory.turnStarted(event.agent, event.turnId)),
     server.on("agent.turn_started", async event => { turnEnd.turnStarted(event.agent.id, event.agent.provider); if (event.agent.provider === "codex") void codexHomeFor().then(home => codexHooks.refresh(home)).catch(() => undefined); }),
     server.on("agent.turn_ended", async event => gateway.directory.turnEnded(event.agent, event.outcome)),
+    // The usage record (invariant 203): a turn Follow-up started (an Auto-send repair, the Overseer, recovery) is one row,
+    // with the usage Paseo's snapshot carries. One snapshot read, only for such a turn, while its agent is still live.
+    server.on("agent.turn_started", async event => { turnStarts.set(event.agent.id, Date.now()); }),
+    server.on("agent.turn_ended", async (event, { paseo }) => {
+      const startedAt = turnStarts.get(event.agent.id) ?? null; turnStarts.delete(event.agent.id);
+      await ready;
+      if (stopped || loadError || !aiJobs.record) return;
+      const overseerAgentId = overseer ? (await overseer.state().catch(() => null))?.agentId ?? null : null;
+      const cause = turnCause(await store.snapshot(), event.agent.id, { overseerAgentId, startedAt, now: Date.now() });
+      if (!cause) return;
+      const snap = await (paseo as unknown as { agents: { ref(id: string): { refresh(): Promise<{ agent?: { model?: string | null; lastUsage?: Record<string, number> | null } } | null> } } }).agents.ref(event.agent.id).refresh().catch(() => null);
+      await aiJobs.record.append(turnRow(cause, { provider: event.agent.provider, model: snap?.agent?.model ?? null, lastUsage: snap?.agent?.lastUsage ?? null }, event.outcome, Date.now())).catch(() => undefined);
+    }),
     server.on("agent.permission_requested", async event => gateway.directory.permissionRequested(event.agent.id, event.request as { id?: string })),
     server.on("agent.permission_resolved", async event => gateway.directory.permissionResolved(event.agent.id, event.requestId)),
     server.on("agent.archived", async event => gateway.directory.agentArchived(event.agent.id, event.archivedAt)),
