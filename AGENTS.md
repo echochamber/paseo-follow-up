@@ -2522,7 +2522,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    snapshot at the turn's end (`turnCause`, `server/turn-usage.ts`), and the Stop hook's bookkeeping continuation, which
    the hook records itself when it blocks (`stop-hook`, in the developer's own turns too; its tokens stay in the turn).
    That continuation is small and skipped when the turn already settled its batch: a settled `acknowledge_batch` counts
-   as the turn's sync (`AgentHooks.acknowledged`), and its ask names the sync call, never the whole workspace context.
+   as the turn's sync and its `needs_you` (`AgentHooks.acknowledged`, `settled-<agent>.json`), and its ask names the sync call, never the whole workspace context.
    A turn the developer started or sent is theirs and isn't one. Work nobody clicked (`trigger` background or schedule) is bounded: it stops at the rolling hour's ceiling
    (`MODEL_CEILING`) and while a Claude account is above its usage ceiling, and waits for the next hour instead of
    failing (`ceiling`, `usage`; read back from the record, so a restart never resets the hour). **Auto-send acts only on
