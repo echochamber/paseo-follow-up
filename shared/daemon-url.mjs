@@ -1,21 +1,32 @@
 /**
- * One config-to-URL rule for the worker and standalone bridge (inlined by scripts/build.mjs).
- * Match Paseo's getMainListenAddress: socket/pipe paths are literal; TCP lists use the trimmed first entry.
+ * Follow-up's daemon address and connection rules (worker, standalone bridge, update watchdog), on top of the kit's
+ * shared `daemon-endpoint` module (vendored in shared/daemon-endpoint/; scripts/build.mjs inlines both). The URL is
+ * the form Follow-up passes around (the watchdog gets it in its job), so a socket or pipe stays `ws+unix://<path>:/ws`
+ * and each client turns it back into the kit's endpoint where it connects.
+ */
+import { describeConnectFailure, endpointFromListen, endpointFromUrl, findWebSocket, webSocketFactory } from "./daemon-endpoint/index.mjs";
+
+/**
+ * One config-to-URL rule. Match Paseo's getMainListenAddress (the kit's endpointFromListen): socket/pipe paths are
+ * literal; TCP lists use the trimmed first entry; `override` (PASEO_DAEMON_URL) wins.
  */
 export function daemonUrl(config, override) {
   if (override) return override;
-  const listen = config.daemon?.listen ?? "127.0.0.1:6767";
-  if (listen.startsWith("pipe://") || listen.startsWith("unix://")) return `ws+unix://${listen.slice(7)}:/ws`;
-  if (listen.startsWith("\\\\.\\pipe\\") || listen.startsWith("/") || listen.startsWith("~")) return `ws+unix://${listen}:/ws`;
-  const main = listen.split(",", 1)[0].trim();
-  return `ws://${/^\d+$/.test(main) ? `127.0.0.1:${main}` : main}/ws`;
+  const endpoint = endpointFromListen(config.daemon?.listen);
+  return endpoint.socketPath === null ? endpoint.url : `ws+unix://${endpoint.socketPath}:/ws`;
 }
 
 /** The socket or pipe path of a `ws+unix://<path>:/ws` address (a leading `~` is `home`), or null for TCP. */
 export function daemonSocketPath(url, home) {
-  if (!url.startsWith("ws+unix://")) return null;
-  const path = url.slice("ws+unix://".length).replace(/:\/ws$/, "");
-  return home ? path.replace(/^~(?=[/\\])/, home) : path;
+  return endpointFromUrl(url, home).socketPath;
+}
+
+/**
+ * The `ws` package Paseo ships beside its client (`entry`, the client's resolved path), or null. Node's built-in
+ * WebSocket, DaemonClient's default, can't open a socket or a pipe.
+ */
+export function socketBesideClient(entry) {
+  return findWebSocket([() => entry]);
 }
 
 /**
@@ -26,14 +37,12 @@ export function daemonSocketPath(url, home) {
  */
 export function daemonSocketFactory(WebSocket, home) {
   return (url, options) => {
-    const socketPath = daemonSocketPath(url, home);
-    return new WebSocket(socketPath ? `ws+unix://${socketPath}:/ws` : url, options?.protocols, { headers: options?.headers, ...(socketPath ? { socketPath } : {}) });
+    const endpoint = endpointFromUrl(url, home);
+    return webSocketFactory(WebSocket, endpoint)(endpoint.url, options);
   };
 }
 
 /** A connection failure as one log line: the address (no credentials, no query) and the client's own reason. */
 export function daemonFailure(url, error) {
-  const address = url.startsWith("ws+unix://") ? url : url.replace(/\/\/[^/@]*@/, "//").replace(/[?#].*$/, "");
-  const reason = String(error instanceof Error ? error.message : error ?? "unknown error").replace(/\s+/g, " ").trim().slice(0, 300) || "unknown error";
-  return `can't connect to Paseo at ${address}: ${reason}`;
+  return describeConnectFailure(endpointFromUrl(url), error);
 }

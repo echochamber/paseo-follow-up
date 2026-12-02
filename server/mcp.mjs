@@ -7,7 +7,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { join, delimiter } from "node:path";
 import { homedir } from "node:os";
 // Follow-up's words live in one place; scripts/build.mjs inlines them into mcp-source.ts (the bridge runs as one file).
-import { daemonFailure, daemonSocketFactory, daemonUrl } from "../shared/daemon-url.mjs";
+import { daemonFailure, daemonSocketFactory, daemonUrl, socketBesideClient } from "../shared/daemon-url.mjs";
 import { bridgeInstructions, featureOffError, featuresOff } from "../shared/agent-text.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
@@ -458,15 +458,10 @@ async function loadClient() {
   for (const resolve of candidates) {
     let href;
     try { href = resolve(); } catch { continue; }
-    try { return { ...await import(href), WebSocket: socketBeside(href) }; } catch {}
+    try { return { ...await import(href), WebSocket: socketBesideClient(fileURLToPath(href)) }; } catch {}
   }
   throw new Error("Cannot load the installed Paseo client. Reload Follow-up to refresh its runtime connection.");
 }
-// The `ws` package beside the loaded client (daemon-clients-reach-every-listener); null keeps the client's default.
-function socketBeside(href) {
-  try { const ws = createRequire(fileURLToPath(href))("ws"); return ws.WebSocket ?? ws; } catch { return null; }
-}
-
 async function call(method, input) {
   const agentId = process.env.PASEO_AGENT_ID;
   if (!agentId) throw new Error("This bridge must run inside a Paseo agent (PASEO_AGENT_ID is missing).");

@@ -62,3 +62,19 @@ test("daemon-url: only the shared resolver reads daemon.listen", async () => {
   const bridge = await readFile("server/mcp.mjs", "utf8");
   for (const source of [worker, bridge]) assert.match(source, /daemonUrl\(config/);
 });
+
+test("vendored-kit-matches-its-tag: CI checks shared/daemon-endpoint/ against the kit tag its headers name", async () => {
+  const files = (await readdir("shared/daemon-endpoint")).filter(f => /\.(?:mjs|mts|ts)$/.test(f)).sort();
+  assert.deepEqual(files, ["index.d.mts", "index.mjs"]);
+  const versions = new Set<string>();
+  for (const file of files) {
+    const first = (await readFile(`shared/daemon-endpoint/${file}`, "utf8")).split("\n", 1)[0];
+    const m = /^\/\/ Vendored from paseo-plugin-kit v(\S+) \(daemon-endpoint\//.exec(first);
+    assert.ok(m, `shared/daemon-endpoint/${file} starts with the kit's vendored header`);
+    versions.add(m[1]);
+  }
+  assert.equal(versions.size, 1, "every vendored file comes from one kit version");
+  const ci = await readFile(".github/workflows/ci.yml", "utf8");
+  assert.match(ci, new RegExp(`repository: tomgrin10/paseo-plugin-kit\\n\\s+ref: v${[...versions][0].replace(/\./g, "\\.")}\\n`));
+  assert.match(ci, /run: node \.paseo-plugin-kit\/bin\/paseo-kit\.mjs vendor --check daemon-endpoint shared\/daemon-endpoint$/m);
+});
