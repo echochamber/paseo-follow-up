@@ -24,7 +24,7 @@ import { staleUpdatePhase, type UpdatePhase } from "./updates";
 import { foldedAsk, needsYouBlock, onceViolation } from "./needs-block";
 import { compactPrStatus, prLink, prPresentation } from "./presentation";
 import { checksState } from "./pr-status";
-import { agentMerges } from "./pr-workflow";
+import { agentMerges, whoMerges } from "./pr-workflow";
 import { mergeScope } from "./merge-click";
 import { reviewersScope } from "./reviewers-click";
 import { GONE_REASON } from "./queue";
@@ -384,6 +384,19 @@ export const INVARIANTS: Invariant[] = [
       const at = new Date(now).toISOString();
       const flagged = w.prs.filter(agentMerges).filter(p => { const ev = prEndEvent(p); return ev?.merged && reduce(newEntry("agent"), ev, at).needs; });
       return flagged.length ? flagged.map(p => `#${p.number} merged by its agent flags the developer`).join(", ") : null;
+    },
+  },
+  {
+    id: "a-pr-you-cant-merge-never-asks-you",
+    why: "2026-12-02: Needs you showed \"#N is ready to merge\" with a Merge button for PRs on a registry repository only its maintainers can merge. A PR whose repository gives the developer less than WRITE waits on its maintainers: no merge or reviewers ask, and its merge flags nobody.",
+    check(w, now) {
+      const theirs = w.prs.filter(p => whoMerges(p) === "maintainers");
+      if (!theirs.length) return null;
+      const keys = new Set(theirs.map(p => p.key));
+      const asked = needsYou(w, now).filter(i => (i.kind === "merge" || i.kind === "reviewers") && keys.has(i.prKey)).map(i => i.title);
+      const at = new Date(now).toISOString();
+      const flagged = theirs.filter(p => { const ev = prEndEvent(p); return ev?.merged && reduce(newEntry("agent"), ev, at).needs; }).map(p => `#${p.number} merged by its maintainers flags the developer`);
+      return [...asked, ...flagged].join(", ") || null;
     },
   },
   {
