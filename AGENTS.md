@@ -105,7 +105,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `shared/settings-nav.ts` | [settings](docs/settings.md) |
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
-| Resource governor, never waking agents, worker memory, usage meters | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts` | [resources](docs/resources.md) |
+| Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list | `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
@@ -1229,7 +1229,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    runs under one PreToolUse hook (`server/job-guard.ts`, passed with `--settings`) that refuses any tool call outside
    the job's grant before it runs, whatever `--allowedTools` or the text say; the default grant is nothing and the
    plan reader's (and Settings' title read) is the Artifact tool's `read` only. A refused call is logged by tool and
-   action name only (`ai-jobs.jsonl` `refused`) and the job still completes on what it read. Codex jobs run in a
+   action name only (`usage.jsonl` `refused`) and the job still completes on what it read. Codex jobs run in a
    read-only sandbox without the shell tool, Pi jobs with `--no-tools` and nothing of the developer's loaded, and
    OpenCode jobs as an agent whose session denies every permission (`lockedConfig`). Compass's extraction runs only on
    those: with Summaries on any other provider it reads nothing at all and says why (compass-text-is-data). Any other
@@ -1447,7 +1447,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Claude, the read-only sandbox on Codex; with Summaries on any other provider Compass reads nothing at all, not even
    the conversation, and Settings and `compass` say why in one line. The prompt fences the messages as data. The text
    read is never written to disk or a log: `compass.json` keeps a note's quote (at most 280 characters) until 7 days
-   after it ends, and a doc's hash and its blocks' hashes, never their text; `ai-jobs.jsonl` keeps no text. A local
+   after it ends, and a doc's hash and its blocks' hashes, never their text; `usage.jsonl` keeps no text. A local
    file's path stays in the source's settings: it is never a place key, a cursor, a log line or an error. Guarded by
    `tests/compass-read.test.ts` and `tests/compass-configs.test.ts`.
 103. **A Compass note ends** (`a-compass-note-ends`). Every note has an end: its date plus `graceDays`, `undatedDays`
@@ -2146,7 +2146,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    repository; the publish helper's dist-tags) ([docs/releasing.md](docs/releasing.md#stable-hotfix)).
 
 157. **Daemon addresses have one resolver** (`daemon-url`). The worker and standalone bridge both use
-   `shared/daemon-url.mjs` (`daemonUrl`, inlined into the generated bridge). Match Paseo's main listener rule:
+   `server/daemon-url.mjs` (`daemonUrl`, inlined into the generated bridge), built on the kit's `daemon-endpoint`
+   module vendored in `server/daemon-endpoint/` (never edited here; CI's `vendor --check` compares it with the kit tag its
+   headers name, `vendored-kit-matches-its-tag`). Match Paseo's main listener rule:
    split and trim TCP lists, preserve commas in socket and pipe paths, and let `PASEO_DAEMON_URL` win.
    No other production module reads `daemon.listen` directly. `tests/daemon-url.test.ts` checks both callers,
    address forms and the single-reader rule. Turning on Tailscale must never break Follow-up's connection.
@@ -2441,7 +2443,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 
 191. **Daemon clients reach every listener** (`daemon-clients-reach-every-listener`). Every `DaemonClient` Follow-up
    builds (the worker's `openDaemon`, the standalone bridge, the update watchdog's install and move) opens its socket
-   through `daemonSocketFactory` (`shared/daemon-url.mjs`): the `ws` package resolved beside Paseo's own client, given
+   through `daemonSocketFactory` (`server/daemon-url.mjs`): the `ws` package resolved beside Paseo's own client, given
    the path for a socket or pipe, as Paseo's CLI connects. However Paseo listens (host:port, a bare port, IPv6, a
    listener list, a socket or pipe path) reaches the same delivery path; no client is left on DaemonClient's default,
    Node's built-in WebSocket, which refuses `ws+unix://` ("expected a ws: or wss: url"). A connection that fails logs
@@ -2522,6 +2524,30 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    line), settled by the worker's queue (`settledIssues`). Guarded by `tests/instant-remove.test.ts`, `INVARIANTS` and
    `scripts/screenshots.mjs --only instant-remove` (click to gone, and Undo to back, per surface; writes
    `instant-remove.json`).
+203. **Follow-up's own model use is bounded and recorded** (`follow-up-model-use-is-bounded`). Every model call
+   Follow-up causes is one row of the usage record, `usage.jsonl` (`shared/usage-record.ts`, `server/usage-record.ts`;
+   `readUsage` for a stats page): its jobs through `AiJobs` (Summaries, AI priority, Compass, Ask, Rename, a job agent),
+   and the turns it starts in an agent (an Auto-send repair, the Overseer, a recovery agent), read from the agent's
+   snapshot at the turn's end (`turnCause`, `server/turn-usage.ts`), and the Stop hook's bookkeeping continuation, which
+   the hook records itself when it blocks (`stop-hook`, in the developer's own turns too; its tokens stay in the turn).
+   That continuation is small and skipped when the turn already settled its batch: a settled `acknowledge_batch` counts
+   as the turn's sync and its `needs_you` (`AgentHooks.acknowledged`, `settled-<agent>.json`), and its ask names the sync call, never the whole workspace context.
+   A turn the developer started or sent is theirs and isn't one. Work nobody clicked (`trigger` background or schedule) is bounded: it stops at the rolling hour's ceiling
+   (`MODEL_CEILING`) and while a Claude account is above its usage ceiling, and waits for the next hour instead of
+   failing (`ceiling`, `usage`; read back from the record, so a restart never resets the hour). **Auto-send acts only on
+   what appears after it is on**: every place that turns it on (following a new workspace, an install, the switch,
+   `set_auto_send`) goes through `turnAutoSendOn` (`shared/settings.ts`), which takes a baseline
+   (`Workspace.autoSendsBaseline`); the first complete PR read records the repair conditions already there, and each PR
+   first read within `AUTO_BASELINE_SETTLE_MS` (30 min; an install finds or registers PRs after it follows) adds its own, and a batch
+   of only those waits for the developer's Send on its Needs-you item (`backlogOnly`, `BASELINE_REASON`,
+   `shared/send-decision.ts`), while a condition that appears later (a new failure, a new fingerprint) goes on its own.
+   Turning it off drops the baseline. Workspaces that had Auto-send on before this keep their behaviour. A backlog is paced:
+   Summaries ahead of time at most `SUMMARIES_PER_HOUR`, Auto-send at most `autoTurnsPerHour(maxAutoSends)` turns
+   (`sendWait` `paced`, `PACED_REASON`) beside invariant 133's turns at once; idle and dormant workspaces get none. A
+   click (`open`, `developer`) or an agent's call is never held, but counts. A new place that starts a model call goes
+   through `AiJobs` or the turn record, or names why it is the developer's own work. 2026-12-02: a user installed
+   Follow-up on a Claude subscription and saw about 40% of a 5-hour window gone within minutes, with no record of why.
+   Guarded by `tests/model-use-bounded.test.ts`, `tests/auto-send-limit.test.ts` and `tests/agent-hooks.test.ts`.
 205. **An answer in progress is never lost** (`an-answer-in-progress-is-never-lost`). What the developer picked and
    typed on a question before Send (the letter, Something else's words or a pick's note, the open note field, pasted
    images) survives the question leaving the screen and coming back: the chat item remounting, the workspace view
