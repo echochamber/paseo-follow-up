@@ -80,6 +80,15 @@ export class AgentHooks {
     if (!/^[\w-]+$/.test(agentId)) throw new Error("Unsupported agent identity");
     await atomic(join(this.directory, "hook-state", `sync-${agentId}.json`), { workspaceId, at: Date.now(), summary });
   }
+  /**
+   * Invariant 203: an agent that settled its batch (acknowledge_batch completed or blocked) has said what it did, so that
+   * counts as the turn's sidebar sync and the Stop hook asks for no bookkeeping continuation on top of it. A harness run
+   * of a 40-workspace install drew one such continuation per Auto-send repair turn, each larger than the repair.
+   */
+  async acknowledged(workspaceId: string, agentId: string, outcome: string, result: string): Promise<void> {
+    if (outcome === "in_progress") return;
+    await this.confirm(workspaceId, agentId, result.slice(0, 500));
+  }
   async stop(): Promise<void> {
     await rm(join(this.directory, "hooks-enabled.json"), { force: true });
     await Promise.all(this.paths.map(path => install(path, null, this.directory)));

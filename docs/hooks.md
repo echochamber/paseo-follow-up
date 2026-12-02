@@ -55,8 +55,9 @@ this path the SessionStart hook adds nothing.
 - **Compaction and resume:** the system prompt survives both as it is, and SessionStart, which re-runs on each, adds
   nothing (it used to re-add the workspace text: ~1.8k tokens for a main agent on every compaction, resume and plugin
   reload). A setting changed mid-session (the inbox turned off) reaches the system prompt at the session's next open.
-- **The Stop hook's sync reminder** points at the instructions already in the prompt (`syncCall`, one line) instead of
-  re-sending them.
+- **The Stop hook's sync reminder** is one line naming `syncCall` on every path; it never re-sends the workspace text
+  (the hook already gave it this session; the old path re-sent ~5.8k chars per continuation). A turn that settled its
+  batch (`acknowledge_batch` completed or blocked, `AgentHooks.acknowledged`) counts as synced and draws no reminder.
 - **Who gets what doesn't change**: `tests/session-prompt.test.ts` runs every role (main native and stdio, contributor,
   untracked root, the Overseer, a subagent, recovery, a background helper) on both paths and checks that the system
   prompt plus the hook equal what the hook alone added, each part once. Recovery and background agents get nothing

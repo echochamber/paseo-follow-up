@@ -1173,7 +1173,11 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.acknowledgeRpc, async ({ agentId, batchId, outcome, result, humanOnly, waitingOn }, { paseo }) => {
     await requireReady();
     const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
-    try { return await engine.acknowledge(agentId, batchId, outcome, result, await callerWorkspaceId(agentId, paseo), humanOnly, waitingOn); }
+    try {
+      const w = await engine.acknowledge(agentId, batchId, outcome, result, await callerWorkspaceId(agentId, paseo), humanOnly, waitingOn);
+      await agentHooks.acknowledged(w.id, agentId, outcome, result).catch(() => undefined);
+      return w;
+    }
     catch (error) {
       if (agent?.workspaceId) await store.mutate(state => {
         const w = state.workspaces.find(w => w.id === agent.workspaceId);

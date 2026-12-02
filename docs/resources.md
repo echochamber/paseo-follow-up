@@ -126,7 +126,9 @@ the Overseer, a recovery agent). Invariant 203 (`follow-up-model-use-is-bounded`
 - **Stop-hook continuations.** When the Stop hook blocks an agent's stop to ask for sidebar bookkeeping, a due task or
   a `needs_you` call, that continuation is a model call Follow-up causes, in the developer's own turns too. The hook
   appends a `stop-hook` row itself (`server/hook-source.ts`, `promptChars` is the ask's size; its tokens are part of
-  the agent's turn, so they stay null). On a harness run each repair turn drew one, about as large as the turn itself.
+  the agent's turn, so they stay null). On a harness run each repair turn drew one, about as large as the turn itself (a 5.8k-char ask that repeated the
+  workspace context). Now a settled `acknowledge_batch` counts as the turn's sync, so a repair that acknowledged its
+  batch draws none, and the ask is one short line naming `sync_workspace`.
 - **Agent turns.** At a turn's end, `turnCause` (`server/turn-usage.ts`) says whether Follow-up started it: the Overseer's
   agent, or a batch Follow-up sent to that agent since the turn began (`automatic`: Auto-send; inventory tasks:
   recovery). Only then does the worker read the agent's snapshot once (`lastUsage`, while the agent is still live) and

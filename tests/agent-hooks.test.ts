@@ -65,6 +65,20 @@ test("only an enabled, unarchived main agent receives normal-turn instructions, 
     f.w.archived = false; await f.save(); await writeFile(join(f.directory, "hooks-enabled.json"), JSON.stringify({ expiresAt: 0, clientEntry: "/fixture/client.js" })); assert.equal(await f.run(event), null);
   } finally { await f.close(); }
 });
+test("a settled batch acknowledgment counts as the turn's sync, and the continuation is short (invariant 203)", async () => {
+  const f = await fixture();
+  try {
+    await f.run({ hook_event_name: "UserPromptSubmit" });
+    await f.hooks.acknowledged(f.w.id, f.w.mainAgentId, "completed", "Fixed the failing check");
+    assert.equal(await f.run({ hook_event_name: "Stop" }), null, "an Auto-send repair that acknowledged its batch draws no bookkeeping turn");
+    await tick();
+    await f.run({ hook_event_name: "UserPromptSubmit" });
+    await f.hooks.acknowledged(f.w.id, f.w.mainAgentId, "in_progress", "Still on it");
+    const stop = await f.run({ hook_event_name: "Stop" });
+    assert.equal(stop.decision, "block", "a batch still in progress isn't a sync");
+    assert.ok(stop.reason.length < 600, `the continuation asks for the sync only, not the whole workspace context (${stop.reason.length} chars)`);
+  } finally { await f.close(); }
+});
 test("a missing sidebar sync continues once; confirmation avoids it and later shell work makes it stale", async () => {
   const f = await fixture();
   try {
