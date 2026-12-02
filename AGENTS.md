@@ -85,7 +85,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
-| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx` | [needs-you](docs/needs-you.md) |
+| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx` | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
@@ -2515,6 +2515,25 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    custom panels, it takes a couple seconds instead of being instant": both waited for the request and the next push,
    two round trips over the relay. Guarded by `tests/instant-remove.test.ts`, `INVARIANTS` and
    `scripts/screenshots.mjs --only instant-remove` (click to gone per surface; writes `instant-remove.json`).
+205. **An answer in progress is never lost** (`an-answer-in-progress-is-never-lost`). What the developer picked and
+   typed on a question before Send (the letter, Something else's words or a pick's note, the open note field, pasted
+   images) survives the question leaving the screen and coming back: the chat item remounting, the workspace view
+   rebuilt, the panel closed and opened, a reload. It is one draft per question, `questionDraftKey(workspace, question)`
+   in `client/question-draft.ts` (memory, then this device's localStorage; images through the image field's own draft,
+   IndexedDB on the web), and every surface that answers a question reads and writes it there, never in component
+   state: `QuestionBody` (the view, Home, the pill, Catch up, phones) and the chat's brief card for a decision that is a
+   tracked question (a brief-only decision keys by the brief, `decisionDraftKey`). So the chat and the view show the same
+   draft. Nothing drafted, the form starts from a failed send's payload, else the recorded answer, and never writes that
+   seed back; Send clears the draft (the pending answer holds the payload from then on, invariant 53). The key carries
+   the workspace (Q numbers repeat across workspaces; a brief-only decision's carries its workspace, else its agent).
+   Where there is no localStorage (Paseo's phone app) the draft lives in memory for the session, and no read or write
+   throws. Storage never grows: a surface that shows the question answered, withdrawn or removed drops its draft, a
+   draft untouched for `DRAFT_MAX_AGE_MS` (14 days) is dropped when read, and at most `DRAFTS_KEPT` stay. 2026-12-02, the
+   developer: "when I'm writing an answer, or choosing one, and the question disappears from chat for some reason and
+   then comes back, or from the view, it doesn't save the answer": `QuestionBody` reset its kept pick and words to the
+   server's copy in a mount effect, its note field was component state, and the chat's card kept its own stores keyed
+   by the brief. Guarded by `tests/answer-draft-kept.test.ts` (the real `QuestionBody` and `BriefCard` under the native
+   stand-in, remounted in turn), `tests/pick-note-ui.test.ts` and `INVARIANTS`.
 
 201. **A PR you can't merge never asks you** (`a-pr-you-cant-merge-never-asks-you`). Who merges a PR is one function,
    `whoMerges(pr)` (`shared/pr-workflow.ts`): `maintainers` when the developer's GitHub permission in its repository is
