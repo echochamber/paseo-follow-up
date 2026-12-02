@@ -59,3 +59,24 @@ jobs:
       # The live-sized busy window (live's outliers, 20 turns/min). It reports its RSS, CPU and request budgets without
       # failing until the derived budgets land (scripts/scale-check.mjs --budgets-report-only); wakes and sends still fail.
       - run: npm run test:scale:live
+
+  # idle-budget-follows-main: main's latest test:scale idle readings against the budget's median
+  # (scripts/scale-readings.mjs --drift). A step either way fails here, on main, where its commits are, instead of
+  # leaving later PRs that change nothing to fail test:scale by chance.
+  scale-drift:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: node scripts/scale-readings.mjs --drift
+        env:
+          GH_TOKEN: ${{ github.token }}
