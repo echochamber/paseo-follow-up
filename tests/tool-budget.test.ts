@@ -50,10 +50,7 @@ test("each role's tool list stays inside its token budget", () => {
 // block grammar). The per-tool cap is the largest tool after (update_obligation, two-thirds of it schema whose field
 // names can't change) with a little room; the description cap is the longest description after with a little room.
 // A budget is a ceiling, not a target; raising one is a decision: say why in the PR.
-// Raised once, perTool 2,800 → 3,200, for update_obligation's waitingOn (a-waiting-obligation-names-its-blocker): the
-// tool is 3,147 B with it (405 B of it that field), 16,702 B in total; the parameter alone, without its description,
-// would already pass 2,800.
-const TOOL_BYTES = { total: 16_800, perTool: 3_200, description: 850 };
+const TOOL_BYTES = { total: 16_800, perTool: 2_800, description: 850 };
 const sent = (t: { name: string; description: string; inputSchema: unknown }) => JSON.stringify({ name: `mcp__paseo__follow_${t.name}`, description: t.description, input_schema: t.inputSchema }).length;
 
 test("agent-text-has-one-home: a main agent's tool definitions stay inside their byte budget", () => {
