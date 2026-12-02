@@ -1,2 +1,2 @@
 - A fresh install no longer spends your Claude usage in a burst: Auto-send acts only on problems that show up after it is on, Follow-up's background AI work has an hourly budget, and Summaries and repairs go out a few an hour.
-- Follow-up records every model call it makes or starts, its own jobs and the repair turns it sends, so its usage can be seen.
+- Follow-up records every model call it makes or starts, its own jobs, the repair turns it sends and the bookkeeping step it adds at the end of an agent's turn, so its usage can be seen.

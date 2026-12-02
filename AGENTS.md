@@ -2506,8 +2506,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Follow-up causes is one row of the usage record, `usage.jsonl` (`shared/usage-record.ts`, `server/usage-record.ts`;
    `readUsage` for a stats page): its jobs through `AiJobs` (Summaries, AI priority, Compass, Ask, Rename, a job agent),
    and the turns it starts in an agent (an Auto-send repair, the Overseer, a recovery agent), read from the agent's
-   snapshot at the turn's end (`turnCause`, `server/turn-usage.ts`). A turn the developer started or sent is theirs and
-   isn't one. Work nobody clicked (`trigger` background or schedule) is bounded: it stops at the rolling hour's ceiling
+   snapshot at the turn's end (`turnCause`, `server/turn-usage.ts`), and the Stop hook's bookkeeping continuation, which
+   the hook records itself when it blocks (`stop-hook`, in the developer's own turns too; its tokens stay in the turn).
+   A turn the developer started or sent is theirs and isn't one. Work nobody clicked (`trigger` background or schedule) is bounded: it stops at the rolling hour's ceiling
    (`MODEL_CEILING`) and while a Claude account is above its usage ceiling, and waits for the next hour instead of
    failing (`ceiling`, `usage`; read back from the record, so a restart never resets the hour). **Auto-send acts only on
    what appears after it is on**: every place that turns it on (following a new workspace, an install, the switch,
@@ -2521,7 +2522,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    click (`open`, `developer`) or an agent's call is never held, but counts. A new place that starts a model call goes
    through `AiJobs` or the turn record, or names why it is the developer's own work. 2026-12-02: a user installed
    Follow-up on a Claude subscription and saw about 40% of a 5-hour window gone within minutes, with no record of why.
-   Guarded by `tests/model-use-bounded.test.ts` and `tests/auto-send-limit.test.ts`.
+   Guarded by `tests/model-use-bounded.test.ts`, `tests/auto-send-limit.test.ts` and `tests/agent-hooks.test.ts`.
 
 ## Bugs
 

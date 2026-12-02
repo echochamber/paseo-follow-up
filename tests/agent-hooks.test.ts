@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { AgentHooks, reconcileHooks } from "../server/agent-hooks";
 import { tools } from "../server/mcp.mjs";
 import { workspace } from "./fixtures";
+import { usageRowSchema } from "../shared/usage-record";
 import { rm } from "./support/store-temp-dir";
 
 async function fixture() {
@@ -71,6 +72,9 @@ test("a missing sidebar sync continues once; confirmation avoids it and later sh
     await f.run({ hook_event_name: "UserPromptSubmit" });
     const stop = await f.run({ hook_event_name: "Stop", stop_hook_active: false }); assert.equal(stop.decision, "block"); assert.match(stop.reason, /metadata bookkeeping only/);
     await f.run({ hook_event_name: "UserPromptSubmit", prompt: stop.reason }); assert.equal(await f.run({ hook_event_name: "Stop" }), null);
+    // Invariant 203: the continuation is one row of the usage record, once per block.
+    const usage = (await readFile(join(f.directory, "usage.jsonl"), "utf8")).trim().split("\n").map(l => usageRowSchema.parse(JSON.parse(l)));
+    assert.deepEqual(usage.map(r => [r.kind, r.name, r.workspaceId]), [["agent-turn", "stop-hook", f.w.id]]); assert.ok((usage[0].promptChars ?? 0) > 0);
     await f.run({ hook_event_name: "UserPromptSubmit" }); await f.hooks.confirm(f.w.id, f.w.mainAgentId, "Sidebar matches current work");
     await f.run({ hook_event_name: "PostToolUse", tool_name: "mcp__paseo__follow_sync_workspace", tool_input: { summary: "x" } });
     assert.equal(await f.run({ hook_event_name: "Stop" }), null);

@@ -118,11 +118,15 @@ the Overseer, a recovery agent). Invariant 203 (`follow-up-model-use-is-bounded`
 - **One record.** Every such call is one row of `usage.jsonl` (`shared/usage-record.ts` `usageRowSchema`; written by
   `UsageRecord`, `server/usage-record.ts`; rolled to `usage.jsonl.1` past 2 MB). Fields: `v`, `at` (the call's start),
   `kind` (`job` or `agent-turn`), `name` (`about`, `rank`, `rank-reasons`, `rank-plan`, `compass-extract`, `ask-plan`,
-  `ask-items`, `rename`; `auto-send`, `overseer`, `recovery`), `trigger` (`background`, `schedule`, `open`,
+  `ask-items`, `rename`; `auto-send`, `overseer`, `recovery`, `stop-hook`), `trigger` (`background`, `schedule`, `open`,
   `developer`, `agent`), `provider`, `model`, `workspaceId`, `ok`, `reason` (`ceiling`, `usage`, `timeout`…),
   `inputTokens` (cache reads and writes included), `cachedInputTokens`, `outputTokens`, `costUsd`, `durationMs`, and for
   jobs `promptChars`, `validationReason` and `refused`. Never a prompt, a reply, a name or a title. `readUsage(directory,
   sinceMs)` reads it for a stats page. It replaced `ai-jobs.jsonl`, which earlier versions wrote and which stays on disk.
+- **Stop-hook continuations.** When the Stop hook blocks an agent's stop to ask for sidebar bookkeeping, a due task or
+  a `needs_you` call, that continuation is a model call Follow-up causes, in the developer's own turns too. The hook
+  appends a `stop-hook` row itself (`server/hook-source.ts`, `promptChars` is the ask's size; its tokens are part of
+  the agent's turn, so they stay null). On a harness run each repair turn drew one, about as large as the turn itself.
 - **Agent turns.** At a turn's end, `turnCause` (`server/turn-usage.ts`) says whether Follow-up started it: the Overseer's
   agent, or a batch Follow-up sent to that agent since the turn began (`automatic`: Auto-send; inventory tasks:
   recovery). Only then does the worker read the agent's snapshot once (`lastUsage`, while the agent is still live) and
