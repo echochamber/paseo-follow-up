@@ -29,7 +29,7 @@ test("agent-text-has-one-home: update_obligation's reply says the trigger and co
     return compact("update_obligation", args, await run("follow.obligation", { agentId: FIXTURE.agentId, ...args })) as { note?: string };
   };
 
-  const plain = await update({});
+  const plain = await update({ waitingOn: { kind: "ci" } });
   assert.equal(plain.note, undefined, "no field rules when no field with rules is set");
   const timed = await update({ title: "Look at the invented registry again", trigger: { event: "at", inMinutes: 90 } });
   assert.equal(timed.note, triggerNote);

@@ -6,9 +6,10 @@ import { batchView, FINISH_LINE, perSnapshot, stuckLine, unconfirmedRefs } from 
 import { deliveryStatus } from "./queue";
 import { sentence } from "./errors";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, statusKnown, summary, type Task, type Status } from "./model";
-import type { ListBatch as Batch, ListPr as Pr, ListWorkspace as Workspace } from "./list";
+import type { ListBatch as Batch, ListObligation, ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { BASELINE_REASON, backlogOnly, STALE_REASON, MAIN_WAIT, NO_PROGRESS_CAP, QUIET_WAIT, holdsQueue, mainWait, personPart, stuckBatch } from "./send-decision";
 import { workingLine } from "./task-status";
+import { waitOf, waitPhrase, waitLine, waitStale } from "./waiting";
 import { owedTask } from "./task-view";
 import { taskDue } from "./task-due";
 import { clockLabel, pendingAt } from "./task-trigger";
@@ -547,9 +548,15 @@ export function liveLine(w: Workspace, now = Date.now()): { icon: LiveIcon; text
   // waiting icon, Home's Waiting group and the brief's "Waiting on others" already say it waits, so the line doesn't.
   // With what moves it ("· after #232 merges"), so the line never reads as if that task were happening now.
   // A wait with its own check-back time names the time (the soonest one): "Registry publish · checks back 12:15".
-  const timed = followUpObligations(w).filter(o => o.status === "waiting" && o.enable_follow_up && pendingAt(o.trigger)).sort((a, b) => a.trigger!.at!.localeCompare(b.trigger!.at!))[0];
-  if (timed) return { icon: "waiting", text: `${timed.title} · checks back ${clockLabel(timed.trigger!.at!, now)}`, since: null };
-  const waiting = followUpObligations(w).find(o => o.status === "waiting");
+  const all = followUpObligations(w);
+  const staleWait = all.find(o => waitStale(w, o, now));
+  const timed = all.filter(o => o.status === "waiting" && o.enable_follow_up && pendingAt(o.trigger)).sort((a, b) => a.trigger!.at!.localeCompare(b.trigger!.at!))[0];
+  // a-waiting-obligation-names-its-blocker: a named wait says who or what, and says so when it went stale.
+  const named = (o: ListObligation) => waitOf(o) ? ` · ${waitPhrase(waitStale(w, o, now), waitLine(w, o))}` : "";
+  if (staleWait && staleWait !== timed) return { icon: "waiting", text: `${staleWait.title}${named(staleWait)}`, since: null };
+  if (timed) return { icon: "waiting", text: `${timed.title}${named(timed)} · checks back ${clockLabel(timed.trigger!.at!, now)}`, since: null };
+  const waiting = all.find(o => waitOf(o)) ?? all.find(o => o.status === "waiting");
+  if (waiting && waitOf(waiting)) return { icon: "waiting", text: `${waiting.title}${named(waiting)}`, since: null };
   if (waiting) { const d = taskDue(waiting, w, now); const moves = d && !d.due && !titleSaysTrigger(waiting.title, d.label) ? d.label : null; return { icon: "waiting", text: moves ? `${waiting.title} · ${moves[0].toLowerCase()}${moves.slice(1)}` : waiting.title, since: null }; }
   // GitHub off (works-without-github): nothing is retrying and the statuses below are from before, so the line says
   // why, in the Pull requests card's words (githubOffLine), never "retrying".

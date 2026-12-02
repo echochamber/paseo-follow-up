@@ -79,7 +79,7 @@ import { removeGlobalRegistrations } from "./server/mcp-registrations";
 import { TrustBypass } from "./server/trust-bypass";
 import { scopes } from "./server/scopes";
 import { TurnEnd } from "./server/turn-end";
-import { updateObligation } from "./server/obligations";
+import { updateObligation, waitNote } from "./server/obligations";
 import { Inbox, INBOX_WRITE_MS, type GuardPause } from "./server/inbox";
 import { BriefTimeline } from "./server/brief-timeline";
 import { daemonDirectory, guardPath } from "./server/inbox-directory";
@@ -992,18 +992,23 @@ export default function contribute(server: PluginServerContext) {
     });
     void engine.nudge(result.id); return result;
   });
+  /** Directory metadata only; nothing is loaded. */
+  const knownAgent = async (id: string) => !!(gateway.directory.cached(id) ?? (await gateway.directory.read({ fresh: "agents" })).agents.find(r => r.agent.id === id)?.agent);
   handle(rpc.obligationRpc, async ({ agentId, workingAgentId, ...input }, { paseo }) => {
     await requireReady();
     const workspaceId = await callerWorkspaceId(agentId, paseo);
     // A named worker must be an agent Paseo knows (directory metadata; nothing is loaded).
-    if (workingAgentId && workingAgentId !== agentId && !(gateway.directory.cached(workingAgentId) ?? (await gateway.directory.read({ fresh: "agents" })).agents.find(r => r.agent.id === workingAgentId)?.agent)) throw new Error("workingAgentId isn't an agent Paseo knows. Pass the id of the agent doing the task, or leave it out to record yourself.");
+    if (workingAgentId && workingAgentId !== agentId && !await knownAgent(workingAgentId)) throw new Error("workingAgentId isn't an agent Paseo knows. Pass the id of the agent doing the task, or leave it out to record yourself.");
+    const waitedOn = input.waitingOn?.agentId;
+    if (waitedOn === agentId) throw new Error("waitingOn.agentId names another agent, not you.");
+    if (waitedOn && !await knownAgent(waitedOn)) throw new Error("waitingOn.agentId isn't an agent Paseo knows. Pass its id, or name it with waitingOn.label.");
     const result = await store.mutate(state => {
       const w = agentWorkspace(state, agentId, "write", workspaceId);
       const obligation = updateObligation(w, { ...input, caller: agentId, workingAgentId });
       syncTaskQuestions(w, Date.now());
       // one-decision-one-card: say so when the blocked task is already asked (or answered) as a question.
       // The rules of the fields this call set (trigger, communication) come with its reply (agent-text-has-one-home).
-      const note = [coverNote(w, obligation.id), ...agentText.fieldNotes(input)].filter(Boolean).join(" ");
+      const note = [coverNote(w, obligation.id) ?? waitNote(obligation), ...agentText.fieldNotes(input)].filter(Boolean).join(" ");
       changed(w); return { ...w, updatedObligationId: obligation.id, ...(note ? { note } : {}) };
     });
     void engine.nudge(result.id); return result;

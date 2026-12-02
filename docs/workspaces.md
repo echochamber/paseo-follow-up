@@ -412,6 +412,27 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
   unless something still reads them (`pruneBlocked`): every task finished in a workspace not yet declared done (the
   completion batch's fingerprint lists every task), an unsettled batch carrying it, an open question naming it.
   Batches and Activity keep their own copy of a task's title.
+### What a wait waits on
+
+`update_obligation` accepts `waitingOn` while an obligation is waiting.
+
+| Kind | What to pass | What the task shows |
+| --- | --- | --- |
+| `agent` | A known `agentId` or a `label` | The agent's Paseo title, or the label when the title is unavailable |
+| `ci` | An optional `label` naming a build, or linked PRs in `afterPrs` | The build name or the PR numbers |
+| `date` | `until` as `YYYY-MM-DD` in UTC | The date, which also sets the recheck unless one is specified |
+| `developer` | `ask` or an existing `question` | A blocked ask in Needs you |
+
+A waiting update that omits `waitingOn` keeps the blocker. Passing `null` clears it. An update that would move an
+outstanding developer ask to Waiting is refused, leaving the ask and its card open. An unnamed wait is accepted
+for backwards compatibility. Without PR dependencies or a pending timed send, the reply asks for the blocker even
+if a recheck is scheduled.
+
+An agent or CI wait reads stale after 12 hours without progress. Changing the blocker, title, evidence, or linked
+PRs restarts the clock. For CI tied to a tracked PR, a new head or a change in the observed check run also restarts
+it. A recorded blocker agent at work holds the stale state off. Rechecks still drive the existing task nudges.
+Repeating the same date keeps the original recheck, including an overdue one.
+
 - **Lifecycle-only tasks.** `shared/follow-up.ts` drops approve, merge and deploy checklist tasks (`lifecycleOnly`),
   and decides `deployed` and recovery batches. `server/deployment-anchor.ts` pins the merge commit a deploy was
   seen for.

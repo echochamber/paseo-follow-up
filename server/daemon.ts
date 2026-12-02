@@ -579,7 +579,11 @@ export class PaseoGateway implements Gateway {
     const index = agentIndex(agents);
     // The agents working tasks name, live (invariant `a-task-only-says-working-when-its-agent-is`): every return carries them.
     // An id the directory lacks (Paseo's list leaves archived agents out) is looked up once, on demand, never awaited.
-    const taskIds = [...new Set(w.obligations.filter(o => o.status === "working" && o.workingAgentId).map(o => o.workingAgentId!))];
+    // Also read the directory metadata of agents an obligation waits on.
+    const taskIds = [...new Set(w.obligations.flatMap(o => {
+      const id = o.status === "working" ? o.workingAgentId : o.status === "waiting" ? o.waitingOn?.agentId : undefined;
+      return id ? [id] : [];
+    }))];
     if (taskIds.length) this.directory.lookup(taskIds);
     const taskAgents = taskIds.length ? taskAgentStates(taskIds, this.directory.withArchived(taskIds, taskIds.flatMap(id => index.byId.get(id) ?? []))) : {};
     const workspace = workspaces.find(row => row.id === w.id);

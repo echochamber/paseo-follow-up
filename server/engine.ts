@@ -233,7 +233,7 @@ export class Engine {
         const observed = observations.get(p.key);
         if (!observed) continue;
         p.error = observed.error;
-        if (observed.snapshot) recordSnapshot(p, observed.snapshot, this.now());
+        if (observed.snapshot) recordSnapshot(p, observed.snapshot, this.now(), current.obligations);
       }
     });
   }
@@ -337,7 +337,7 @@ export class Engine {
           const observed = observations.get(p.key);
           if (!observed) continue;
           p.error = observed.error;
-          if (observed.snapshot) recordSnapshot(p, observed.snapshot, this.now());
+          if (observed.snapshot) recordSnapshot(p, observed.snapshot, this.now(), w.obligations);
         }
         reconcileSubmittedStacks(w);
         inferBaseChains(w);
@@ -952,7 +952,7 @@ export class Engine {
       for (const pr of w.prs) {
         const observation = observations.get(pr.key);
         pr.error = observation?.error ?? (observation?.snapshot ? null : "PR status unavailable during completion verification");
-        if (observation?.snapshot) recordSnapshot(pr, observation.snapshot, this.now());
+        if (observation?.snapshot) recordSnapshot(pr, observation.snapshot, this.now(), w.obligations);
       }
       // The declaration is made inside the owner's turn; that foreground turn is allowed.
       const gate = completionGate({ ...w, runtimeBusy: false }, this.now());

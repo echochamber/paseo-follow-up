@@ -4,6 +4,7 @@ import type { ListPr } from "./list";
 import type { Batch, Obligation, Task } from "./model";
 import type { Question } from "./questions";
 import type { InboxRow } from "./inbox";
+import { blockerName, waitStale, waitText } from "./waiting";
 import { answeredThereText, askAgent, outsideAskId, runOpen, runWork, type OutsideAnswer, type OutsideRun } from "./outside-run";
 
 /**
@@ -79,7 +80,7 @@ export type NowWorkspace = {
   contributorAgentIds?: readonly string[];
   milestones?: Readonly<Record<string, StoredMilestone>>;
   batches: readonly (Pick<Batch, "state" | "recipientAgentId" | "sentAt" | "settledAt"> & { tasks: readonly Pick<Task, "kind" | "target" | "title">[] })[];
-  obligations: readonly Pick<Obligation, "title" | "status" | "workingAgentId">[];
+  obligations: readonly (Pick<Obligation, "title" | "status" | "workingAgentId" | "waitingOn"> & { afterPrs?: readonly string[] })[];
   taskAgents?: Readonly<Record<string, { title: string | null; state: "working" | "idle" | "closed" | "archived" }>>;
   prs: readonly ListPr[];
   questions?: readonly Pick<Question, "id" | "title" | "askedBy" | "mode" | "answer" | "closed">[];
@@ -90,7 +91,7 @@ export type NowWorkspace = {
 };
 
 export type NowWork = { text: string; source: NowSource; done: string[]; next: string[]; position: { at: number; of: number } | null };
-export type NowStateKind = "working" | "permission" | "asking" | "compacting" | "background" | "waiting-ci" | "idle" | "closed" | "unknown";
+export type NowStateKind = "working" | "permission" | "asking" | "compacting" | "background" | "waiting-ci" | "waiting-on" | "idle" | "closed" | "unknown";
 export type NowState = { kind: NowStateKind; text: string; since: string | null };
 /** One agent's line. `workspace_now` returns exactly this per agent. */
 export type Now = {
@@ -185,6 +186,14 @@ export function stateOf(w: NowWorkspace, agent: AgentFacts, now: number): { stat
   }
   if (agent.status === "closed") return { state: { kind: "closed", text: "Closed", since: null }, waitingOn: null, needs: null };
   if ((agent.backgroundWork ?? 0) > 0) return { state: { kind: "background", text: agent.backgroundWork === 1 ? "Its background job is running" : `${agent.backgroundWork} background jobs are running`, since: null }, waitingOn: null, needs: null };
+  // a-waiting-obligation-names-its-blocker: a task this agent keeps waiting (the main agent's unless another worked it), a
+  // stale one first, as the workspace's live line picks it.
+  const mine = w.obligations.filter(o => o.status === "waiting" && o.waitingOn && (o.workingAgentId ?? w.mainAgentId) === agent.agentId).map(o => ({ ...o, afterPrs: o.afterPrs ?? [] }));
+  const held = mine.find(o => waitStale(w, o, now)) ?? mine[0];
+  if (held) {
+    const name = blockerName(w, held);
+    return { state: { kind: "waiting-on", text: waitText(w, held, now), since: held.waitingOn!.since }, waitingOn: name, needs: null };
+  }
   const ci = ownedPrs(w, agent).filter(p => isOpenPr(p) && !!p.snapshot && checksState(p.snapshot) === "running");
   if (ci.length) {
     const on = ci.length === 1 ? `#${ci[0]!.number}` : `${ci.length} PRs`;

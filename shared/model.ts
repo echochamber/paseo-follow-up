@@ -18,6 +18,7 @@ export const AUTO_BASELINE_MAX = 2000;
  */
 export const AUTO_BASELINE_SETTLE_MS = 30 * 60_000;
 export { blockedOnDeveloper, waitsOnDeveloper };
+import { waitingOnSchema } from "./waiting";
 import { artifactSchema, specSchema } from "./spec";
 import { CARD_LIMITS } from "./cards";
 import { storedMilestoneSchema } from "./now";
@@ -118,6 +119,8 @@ export const obligationSchema = z.object({
    * Who is working on it: the agent that last set status=working through update_obligation, or the agent it named
    * (workingAgentId, e.g. an orchestrator's subagent). The task's line reads that agent's live state (shared/task-status.ts).
    */
+  /** The named blocker while an obligation is waiting. Developer waits use the blocked ask. */
+  waitingOn: waitingOnSchema.optional(),
   workingAgentId: idSchema.optional(),
   /** The agent whose update_obligation made it (a-new-task-is-checked-once): its exact-title repeat updates this task. */
   createdBy: idSchema.optional(),

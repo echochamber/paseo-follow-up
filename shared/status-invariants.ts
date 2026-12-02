@@ -31,6 +31,7 @@ import { GONE_REASON } from "./queue";
 import { taskSchedule } from "./task-trigger";
 import { taskDue } from "./task-due";
 import { taskViewRows } from "./task-view";
+import { waitOf, waitStale } from "./waiting";
 import { askRefusal } from "./reopen";
 import { ISSUES, cardRemoval, withPendingIssues, withPendingRemovals } from "./optimistic-removals";
 import { emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "./question-draft";
@@ -57,6 +58,21 @@ export const INVARIANTS: Invariant[] = [
       const mounts = [Date.parse(w.updatedAt) || 0, now, now - 375];
       const angles = mounts.map(m => spinAngle(spinStart(m), now, 750));
       return angles.every(a => Math.abs(a - angles[0]) < 1e-9) ? null : `spinners mounted at ${mounts.join(", ")} show ${angles.map(a => a.toFixed(1)).join("°, ")}°`;
+    },
+  },
+  {
+    id: "a-waiting-obligation-names-its-blocker",
+    why: "Named waits on an agent or CI stay visible even when a recheck is due, and an overdue wait reads stale on every task row.",
+    check(w, now) {
+      if (!w.obligations.some(o => waitOf(o))) return null;
+      for (const { o, kind, meta } of taskViewRows(w, w.taskAgents, now)) {
+        const wait = waitOf(o);
+        if (!wait || wait.kind === "date" || ["scheduled", "needs-you"].includes(kind)) continue;
+        const stale = waitStale(w, o, now);
+        if (kind !== (stale ? "stalled" : "blocked") || !/waiting on /i.test(meta))
+          return `task ${o.id} reads "${meta}" instead of its ${stale ? "stale " : ""}${wait.kind} wait`;
+      }
+      return null;
     },
   },
   {
