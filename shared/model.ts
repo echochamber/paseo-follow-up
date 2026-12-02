@@ -9,6 +9,8 @@ import { followUpObligations, deployState, recoveryBatch } from "./follow-up";
 import { communicationSchema, replyRecorded } from "./communication";
 import { taskTriggerSchema } from "./task-trigger";
 import { blockedOnDeveloper, isOpen as questionOpen, questionSchema, waitsOnDeveloper } from "./questions";
+/** The most conditions an Auto-send baseline keeps (invariant 203); past it, the rest count as new. */
+export const AUTO_BASELINE_MAX = 2000;
 export { blockedOnDeveloper, waitsOnDeveloper };
 import { artifactSchema, specSchema } from "./spec";
 import { CARD_LIMITS } from "./cards";
@@ -217,6 +219,13 @@ export const workspaceSchema = z.object({
   declaration: z.object({ summary: textSchema, at: z.string() }).nullable().optional(),
   /** Why the worker holds queued repairs although nothing in this record blocks them (unloaded/long-idle agent, setup). */
   sendWait: z.enum(["stale", "limit", "setup", "unloaded", "paced"]).nullable().optional(),
+  /**
+   * Invariant 203: what was already wrong when Auto-send turned on for this workspace (an install, or the switch turned
+   * on). `keys` are the repair conditions ("<key>:<fingerprint>") the first complete PR read after `at` found; null
+   * until that read. Those wait for the developer's Send; Auto-send acts only on conditions that appear later.
+   * Removed when Auto-send turns off, so turning it on again takes a new baseline.
+   */
+  autoSendsBaseline: z.object({ at: z.string(), keys: z.array(z.string().max(400)).max(AUTO_BASELINE_MAX).nullable() }).optional(),
   updatedAt: z.string(), managedDoneLabel: z.boolean(),
   runtimeReason: z.string().nullable(), runtimeBusy: z.boolean(), backgroundBusy: z.boolean().default(false),
   /**

@@ -2490,7 +2490,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    snapshot at the turn's end (`turnCause`, `server/turn-usage.ts`). A turn the developer started or sent is theirs and
    isn't one. Work nobody clicked (`trigger` background or schedule) is bounded: it stops at the rolling hour's ceiling
    (`MODEL_CEILING`) and while a Claude account is above its usage ceiling, and waits for the next hour instead of
-   failing (`ceiling`, `usage`; read back from the record, so a restart never resets the hour). A backlog is paced:
+   failing (`ceiling`, `usage`; read back from the record, so a restart never resets the hour). **Auto-send acts only on
+   what appears after it is on**: every place that turns it on (following a new workspace, an install, the switch,
+   `set_auto_send`) goes through `turnAutoSendOn` (`shared/settings.ts`), which takes a baseline
+   (`Workspace.autoSendsBaseline`); the first complete PR read records the repair conditions already there, and a batch
+   of only those waits for the developer's Send on its Needs-you item (`backlogOnly`, `BASELINE_REASON`,
+   `shared/send-decision.ts`), while a condition that appears later (a new failure, a new fingerprint) goes on its own.
+   Turning it off drops the baseline. Workspaces that had Auto-send on before this keep their behaviour. A backlog is paced:
    Summaries ahead of time at most `SUMMARIES_PER_HOUR`, Auto-send at most `autoTurnsPerHour(maxAutoSends)` turns
    (`sendWait` `paced`, `PACED_REASON`) beside invariant 133's turns at once; idle and dormant workspaces get none. A
    click (`open`, `developer`) or an agent's call is never held, but counts. A new place that starts a model call goes

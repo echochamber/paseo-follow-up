@@ -139,5 +139,13 @@ the Overseer, a recovery agent). Invariant 203 (`follow-up-model-use-is-bounded`
   default) turns started in a rolling hour across every workspace; the rest wait as `sendWait` `paced` with
   `PACED_REASON`, and the developer's Send still goes at once. A fresh install with dozens of workspaces in Needs you
   fills in over hours, never in its first minutes.
+- **Auto-send's baseline.** Auto-send acts only on problems that appear after it is on. Turning it on (a new workspace
+  followed with Auto-send, so an install; the switch in Settings; `set_auto_send`) goes through `turnAutoSendOn`, which
+  stores `autoSendsBaseline` with no keys; the engine's first complete PR read for that workspace (`reconcile`, no PR
+  error or partial snapshot) fills the keys with the repair conditions it finds. A queued batch whose repairs are all in
+  the baseline (`backlogOnly`) waits on the developer with `BASELINE_REASON`, as the workspace's Needs-you send item
+  with its Send button; one with any later condition goes as usual, the old ones riding along. Turning Auto-send off
+  drops the baseline. Dormant, archived and stale workspaces were never auto-sent (invariant 1). There is no "send every
+  backlog" button: it would start every one of those turns at once, the burst this exists to stop.
 - **What a user can switch off.** Settings → Following → Auto-send for new workspaces (and each workspace's own switch),
   Settings → Agents → AI priority, and the Summaries daily cap. The Overseer runs only after its Start click.

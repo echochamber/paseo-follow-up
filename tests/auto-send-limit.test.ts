@@ -6,8 +6,8 @@ import { queueEngine } from "./support/queue";
 import { Engine, type Gateway, type Runtime } from "../server/engine";
 import { Store } from "../server/store";
 import { ScheduledTasks } from "../server/scheduled-tasks";
-import { ACTIVE_SCOPE_MIGRATION } from "../shared/settings";
-import { autoTurnsPerHour, DEFAULT_MAX_AUTO_SENDS, LIMIT_REASON, PACED_REASON, STALE_REASON, sendDecision } from "../shared/send-decision";
+import { ACTIVE_SCOPE_MIGRATION, turnAutoSendOn } from "../shared/settings";
+import { autoTurnsPerHour, BASELINE_REASON, DEFAULT_MAX_AUTO_SENDS, LIMIT_REASON, PACED_REASON, STALE_REASON, sendDecision } from "../shared/send-decision";
 import type { Obligation, Workspace } from "../shared/model";
 import { clock, pr, snapshot, workspace } from "./fixtures";
 
@@ -175,4 +175,28 @@ test("a fresh install's backlog of repairs goes out paced per hour, never at onc
   f.advance(3_600_000);
   for (let i = 0; i < 3; i++) { await f.pass(); for (const w of ws) f.end(w.id); }
   assert.ok(f.sends.length > perHour && f.sends.length <= 2 * perHour, `the next hour sends more (${f.sends.length})`);
+});
+
+// Invariant 203: Auto-send's baseline. What is already wrong when Auto-send turns on (an install, or the switch) waits
+// for the developer's Send, on the existing Needs-you item; Auto-send acts only on what appears later. Without it a fresh
+// install sent a repair to every active workspace with red checks, a conflict or threads, all of it the user's backlog.
+test("the backlog that existed when Auto-send turned on waits for Send; a new problem goes on its own (invariant 203)", async t => {
+  const ws = [conflicted("w1", { enable_auto_sends: false }), conflicted("w2", { enable_auto_sends: false })];
+  const f = await fixture(t, ws);
+  await f.store.mutate(s => { for (const w of s.workspaces) turnAutoSendOn(w, f.at()); });
+  for (let i = 0; i < 3; i++) await f.pass();
+  assert.deepEqual(f.sends, [], "nothing that was already there goes on its own");
+  const w1 = await f.get("w1");
+  assert.deepEqual(w1.autoSendsBaseline?.keys?.length, 1, "the first complete read took the baseline");
+  const d = sendDecision(w1, f.at());
+  assert.equal(d.send, false); assert.equal(d.waitingOn, "you"); assert.equal(d.reason, BASELINE_REASON);
+  assert.ok(d.canSendNow, "the developer's Send still sends it");
+  // A problem that appears after the baseline is Auto-send's: failing checks on w2.
+  await f.store.mutateWorkspace("w2", w => { w.prs[0] = { ...w.prs[0], snapshot: { ...w.prs[0].snapshot!, failedChecks: ["test"] } }; });
+  for (let i = 0; i < 2; i++) await f.pass();
+  assert.deepEqual(f.sends, ["w2"], "the new condition goes, its backlog rides along");
+  // Off and on again takes a new baseline.
+  await f.store.mutateWorkspace("w1", w => { w.enable_auto_sends = false; });
+  await f.pass();
+  assert.equal((await f.get("w1")).autoSendsBaseline, undefined);
 });

@@ -1,3 +1,4 @@
+import { turnAutoSendOn } from "../shared/settings";
 import type { OutsideRunsStatus } from "./outside-runs";
 import { outsideQuestions, runOpen, runWork } from "../shared/outside-run";
 import { checksState } from "../shared/pr-status";
@@ -85,7 +86,7 @@ export function controlWorkspace(state: State, input: { workspaceId: string; ena
     if (!w.contributorAgentIds?.includes(input.mainAgentId)) throw new Error("That agent isn't one of this workspace's root agents. Refresh and pick another.");
     setMainAgent(w, input.mainAgentId, "developer", now);
   }
-  if (input.enable_auto_sends !== undefined) w.enable_auto_sends = input.enable_auto_sends;
+  if (input.enable_auto_sends !== undefined) { if (input.enable_auto_sends) turnAutoSendOn(w, now); else w.enable_auto_sends = false; }
   // Later on a workspace-only Needs-you row, and Bring back now (null).
   if (input.snooze === null) w.snooze = null;
   else if (input.snooze) {

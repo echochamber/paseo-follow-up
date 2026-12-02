@@ -102,7 +102,7 @@ import { statusCheck } from "./server/status-check";
 import { NO_USAGE, usageKey } from "./shared/usage";
 import { isLoaded, activeWindowMs, DEFAULT_ACTIVE_WINDOW_DAYS } from "./server/agent-load";
 import { DEFAULT_MAX_AUTO_SENDS } from "./shared/send-decision";
-import { ACTIVE_SCOPE_MIGRATION, PRUNE_MIGRATION, autoSendsByDefault, FOLLOW_EVERY_MIGRATION, followsByDefault, followsEvery, migrateFollowEvery, optedOut } from "./shared/settings";
+import { ACTIVE_SCOPE_MIGRATION, PRUNE_MIGRATION, turnAutoSendOn, autoSendsByDefault, FOLLOW_EVERY_MIGRATION, followsByDefault, followsEvery, migrateFollowEvery, optedOut } from "./shared/settings";
 import { Overseer, OVERSEER_TOOLS, type OverseerPaseo, type OverseerTool, providerModel } from "./server/overseer";
 import { OVERSEER_LABEL, isOverseerAgent } from "./shared/overseer";
 import { withDaemon } from "./server/daemon";
@@ -844,7 +844,7 @@ export default function contribute(server: PluginServerContext) {
       const w = state.workspaces.find(w => w.id === workspace.workspaceId && !w.archived);
       if (!w) throw new Error("This workspace is no longer available. Refresh settings.");
       if (workspace.enable_auto_sends !== undefined) {
-        w.enable_auto_sends = workspace.enable_auto_sends;
+        if (workspace.enable_auto_sends) turnAutoSendOn(w, Date.now()); else w.enable_auto_sends = false;
         // An explicit choice replaces the migration's parking.
         if (state.autoSendsParked) { state.autoSendsParked = state.autoSendsParked.filter(id => id !== w.id); if (!state.autoSendsParked.length) delete state.autoSendsParked; }
       }

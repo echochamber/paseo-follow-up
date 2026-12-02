@@ -3,7 +3,7 @@ import { taskSchedule } from "../shared/task-trigger";
 import { STOP_WAIT_MS, settleWithin, type Deadline } from "./teardown";
 import { DEVELOPER, type Actor } from "../shared/actor";
 import { randomUUID } from "node:crypto";
-import { completionBlockers, completionCheck, completionGate, revokesDone, type CompletionGate, type Workspace, type State, type Batch, type Task } from "../shared/model";
+import { AUTO_BASELINE_MAX, completionBlockers, completionCheck, completionGate, revokesDone, type CompletionGate, type Workspace, type State, type Batch, type Task } from "../shared/model";
 import { Store } from "./store";
 import { Github } from "./github";
 import { batchPrompt, messageText, tasksFor, isRecovery, needsPrObservations, type TaskWording } from "./tasks";
@@ -11,7 +11,7 @@ import { answerRecipients, developerAnswer, dismissQuestion, undoDismiss, syncTa
 import { answerMessage, isOpen as isOpenQuestion, type Question } from "../shared/questions";
 import { reconcileSubmittedStacks } from "./submissions";
 import { applyDiscovery, interruptionHold, startsWithAutoSend, type DiscoveredWorkspace } from "./discovery";
-import { ACTIVE_SCOPE_MIGRATION, followsByDefault, migrateActiveScope } from "../shared/settings";
+import { ACTIVE_SCOPE_MIGRATION, followsByDefault, migrateActiveScope, turnAutoSendOn } from "../shared/settings";
 import { replyRecorded } from "../shared/communication";
 import { DeliveryDeferred, ConversationGone } from "./delivery";
 import type { CheckWatches } from "./check-watches";
@@ -517,7 +517,7 @@ export class Engine {
     await this.store.mutate(state => {
       applyDiscovery(state, rows.filter(row => row.id === workspaceId), this.now());
       const w = findWorkspace(state, workspaceId);
-      if (!w.enable_tracking && startsWithAutoSend(state, w)) w.enable_auto_sends = true;
+      if (!w.enable_tracking && startsWithAutoSend(state, w)) turnAutoSendOn(w, this.now());
       w.enable_tracking = true;
       // Following again ends an opt-out.
       if (state.workspaceOptOuts?.includes(workspaceId)) state.workspaceOptOuts = state.workspaceOptOuts.filter(id => id !== workspaceId);
@@ -868,6 +868,11 @@ export class Engine {
   settleTasks(w: Workspace): void { if (w.enable_tracking && !w.archived) this.reconcile(w); }
   private reconcile(w: Workspace): void {
     const tasks = tasksFor(w, this.now(), this.wording);
+    // Invariant 203: Auto-send's baseline. Turned on (an install, or the switch), it takes the conditions its first
+    // complete PR read finds; those wait for the developer's Send. Off, the baseline goes, so on again takes a new one.
+    if (!w.enable_auto_sends) { if (w.autoSendsBaseline) delete w.autoSendsBaseline; }
+    else if (w.autoSendsBaseline?.keys === null && w.prs.every(p => !p.error && p.snapshot?.complete))
+      w.autoSendsBaseline = { at: w.autoSendsBaseline.at, keys: tasks.filter(t => ["conflict", "review", "checks", "restack"].includes(t.kind)).map(conditionId).slice(0, AUTO_BASELINE_MAX) };
     // Hysteresis: a queued Done check survives the agent's own turns; only a real change (new work, Done) ends it.
     const queuedCheck = w.batches.find(b => b.state === "pending" && completionCheck(b));
     if (queuedCheck && w.runtimeBusy && !tasks.some(t => t.kind === "completion")) tasks.push(...tasksFor({ ...w, runtimeBusy: false }, this.now(), this.wording).filter(t => t.kind === "completion"));
