@@ -74,7 +74,7 @@ export function PrControls({ pr, workspace, theme, compact, browserReady: compan
   if (pr.snapshot?.state !== "OPEN") return null;
   // Only the repository's maintainers can merge it: no Merge, no auto-merge switch, one line saying who it waits on.
   if (whoMerges(pr) === "maintainers") return <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-    <Icon name="Users" size={14} color={c.foregroundMuted} />
+    <Icon name="GitMerge" size={14} color={c.foregroundMuted} />
     <Text style={[t.meta, { flex: 1 }]}>{maintainersLine(pr.repo)}</Text>
   </View>;
   const mergeOne = mergeControl(pr.key, { theme, compact, kind: "primary", disabled, fallback: () => begin("merge") });

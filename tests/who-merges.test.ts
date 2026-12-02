@@ -66,3 +66,12 @@ test("a-pr-you-cant-merge-never-asks-you: Github.observe reads viewerPermission 
   }
   assert.ok(queries.every(q => q.includes("viewerPermission")));
 });
+
+test("a-pr-you-cant-merge-never-asks-you: the workspace's live line says it waits on the maintainers, one phrase on every surface", async () => {
+  const { liveLine } = await import("../shared/attention");
+  const { maintainersWait, MAINTAINERS_FRAGMENT } = await import("../shared/pr-workflow");
+  assert.equal(liveLine(workspace({ prs: [outside()] }), clock).text, "Waiting on acme/registry's maintainers");
+  assert.equal(liveLine(workspace({ prs: [outside(), pr({ snapshot: snapshot({ prWorkflow: "github", mergeStateStatus: "CLEAN" }) })] }), clock).text, "Waiting on review and merges", "a PR the developer merges keeps the old line");
+  assert.equal(maintainersWait(["acme/registry", "acme/other"]), "Waiting on the repositories' maintainers");
+  assert.match(MAINTAINERS_FRAGMENT, /^Waits on maintainers$/);
+});

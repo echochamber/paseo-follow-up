@@ -86,8 +86,9 @@ agent merge in <repo>", with Undo), or with `set_pr_workflow` (`review: "team" |
 
 `developerMerges(pr)` gates every ask: Needs you's Merge and Add reviewers, the inbox's reviewers flag, held merges
 and the "No reviewers" fragment. A merge by anyone but the developer is `quiet` (`prEndEvent`): it flags nobody, and
-still wakes "until this PR merges" snoozes and merge-triggered tasks. The PR row reads "Maintainers merge"; the PR
-sheet shows `maintainersLine` ("Waits on <repo>'s maintainers: your GitHub access there can't merge it.") instead of
+still wakes "until this PR merges" snoozes and merge-triggered tasks. When every open PR in a workspace waits on maintainers, its live line says so
+(`maintainersWait`: "Waiting on <repo>'s maintainers"). The PR row reads "Waits on maintainers"; the PR
+sheet shows `maintainersLine` ("Waits on <repo>'s maintainers. Your GitHub access there can't merge it.") instead of
 Merge and the auto-merge switch, and a merge plan (`PrActions.prepare`, the agent's `merge` too) refuses with the same
 line. `pr_workflow` reports `canMerge` per repository, from its newest fully read PR (null until one is read).
 Invariant `a-pr-you-cant-merge-never-asks-you` (AGENTS.md 201), `tests/who-merges.test.ts`.

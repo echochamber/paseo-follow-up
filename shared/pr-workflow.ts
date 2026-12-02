@@ -154,8 +154,12 @@ export function whoMerges(pr: { repo: string; agentMerges?: boolean; snapshot?: 
   if (pr.snapshot?.maintainersMerge) return "maintainers";
   return agentMerges(pr) ? "agent" : "developer";
 }
-/** What a PR only its repository's maintainers can merge says, in the PR sheet and to agents (merge plans). */
-export const maintainersLine = (repo: string): string => `Waits on ${repo}'s maintainers: your GitHub access there can't merge it.`;
+/** What a PR only its repository's maintainers can merge says in its sheet and to agents (merge plans); the sheet shows the repository just above it. */
+export const maintainersLine = (repo: string): string => `Waits on ${repo}'s maintainers. Your GitHub access there can't merge it.`;
+/** The PR row's fragment for it, the same words as the sheet and the header. */
+export const MAINTAINERS_FRAGMENT = "Waits on maintainers";
+/** The workspace's live line when every open PR waits on its maintainers: "Waiting on acme/registry's maintainers". */
+export const maintainersWait = (repos: readonly string[]): string => { const all = [...new Set(repos.map(repoKey))]; return all.length === 1 ? `Waiting on ${repos.find(r => repoKey(r) === all[0])}'s maintainers` : "Waiting on the repositories' maintainers"; };
 /** Whether Follow-up may ask the developer to add reviewers or merge this PR, and whether its merge flags them. */
 export const developerMerges = (pr: Parameters<typeof whoMerges>[0]): boolean => whoMerges(pr) === "developer";
 /** A PR in a No review repository whose register_pr said agentMerges false: Follow-up still asks about it. */

@@ -7496,14 +7496,14 @@ async function whoMergesShots({ shoot }) {
     });
     await shoot(`wm-outside-row-${size}-${theme}`, vp, theme, async page => {
       await open(page, vp, outside.title);
-      await visible(page.getByText("Maintainers merge")).waitFor({ timeout: 60000 });
+      await visible(page.getByText("Waits on maintainers")).waitFor({ timeout: 60000 });
       const merges = await page.getByRole("button", { name: /Merge.*#?290/ }).filter({ visible: true }).count();
       results.push({ shot: `wm-outside-row-${size}-${theme}`, mergeButtons: merges, overflow: await overflow(page) });
     });
     await shoot(`wm-outside-sheet-${size}-${theme}`, vp, theme, async page => {
       await open(page, vp, outside.title);
       await visible(page.getByRole("button", { name: /^Pull request 290: / })).click();
-      await visible(page.getByText("Waits on acme/plugin-registry's maintainers: your GitHub access there can't merge it.")).waitFor({ timeout: 60000 });
+      await visible(page.getByText("Waits on acme/plugin-registry's maintainers. Your GitHub access there can't merge it.")).waitFor({ timeout: 60000 });
       const merges = await page.getByRole("button", { name: /Merge.*#?290/ }).filter({ visible: true }).count();
       results.push({ shot: `wm-outside-sheet-${size}-${theme}`, mergeButtons: merges, overflow: await overflow(page) });
     });
