@@ -233,7 +233,7 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps }) {
     {/* 2. Sign off, with "& next" beside it, then Later. Only for a flagged agent. */}
     {flagged && <View style={{ gap: 10, ...(askFirst ? { paddingTop: 12, borderTopWidth: 1, borderTopColor: c.border } : {}) }}>
       <View style={{ flexDirection: "row", gap: 8 }}>
-        <Button theme={props.theme} compact={touch} grow={touch} kind={askFirst ? "secondary" : "primary"} icon="Check" testID={MOVE_TEST_IDS.signOff} title="Sign off" accessibilityHint="Clears this agent from Needs you"
+        <Button testID={MOVE_TEST_IDS.signOff} theme={props.theme} compact={touch} grow={touch} kind={askFirst ? "secondary" : "primary"} icon="Check" title="Sign off" accessibilityHint="Clears this agent from Needs you"
           onPress={() => done(() => void deps.inbox.signOff([agentId]))} />
         <Button theme={props.theme} compact={touch} grow={touch} icon="ArrowRight" testID={MOVE_TEST_IDS.signOffNext} title="Sign off & next"
           onPress={() => done(() => { void deps.inbox.signOff([agentId]); deps.openNext(agentId); })} />
