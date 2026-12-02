@@ -117,3 +117,12 @@ test("fit on touch: options that fit whole on two lines all show (a phone row is
   assert.equal(fit.at(-1)?.chip.kind, "read");
   assert.ok(drawn(fit, touch) <= 330.5);
 });
+
+test("fit, wrapped: Read never sits alone on the second line; the last option moves down with it", () => {
+  const two = rowChips({ key: "question", agentId: null, workspaceId: "w", questions: [{ ...q("Q1", "AB", "A"), options: ["With the date", "Without the date"].map((label, i) => ({ letter: "AB"[i], label })) }] })!.chips;
+  const o: FitOpts = { charPx: 9.6, chrome: 46, recChrome: 85, gap: 10, maxLabel: 210, floorChars: 24, readPx: 82, readMorePx: 34, lines: 2 };
+  const fit = fitChips(two, 330, o);
+  assert.deepEqual(fit.map(f => f.brk ?? false), [false, true, false], "B starts line 2, Read follows it");
+  // When everything fits on one line there is no break.
+  assert.ok(fitChips(two, 600, o).every(f => !f.brk));
+});

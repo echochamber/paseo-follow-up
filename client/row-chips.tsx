@@ -159,8 +159,8 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   const chrome = 3 + disc + 5 + (touch ? 12 : 9) + 2;
   const readPx = (touch ? 12 : 9) * 2 + size + 5 + 4 * charPx;
   const fitted = width > 0
-    ? fitChips(r.chips, width, { charPx, chrome, recChrome: chrome + 5 + 4 * (size - 1) * 0.6, gap, maxLabel: Math.max(CHIP_LABEL_MAX[layout] * (touch ? 1.4 : 1), 24 * charPx), floorChars: 24, readPx, readMorePx: 3.5 * charPx, lines: touch ? 2 : 1 })
-    : visibleChips(r.chips, CHIP_CAP[layout]).map(chip => ({ chip, max: chip.kind === "pick" ? CHIP_LABEL_MAX[layout] : null }));
+    ? fitChips(r.chips, width, { charPx, chrome, recChrome: chrome + 5 + 4 * (size - 1) * 0.6, gap, maxLabel: Math.max(CHIP_LABEL_MAX[layout] * (touch ? 1.4 : 1), 24 * charPx), floorChars: 24, readPx, readMorePx: 3.5 * charPx, lines: 2 })
+    : visibleChips(r.chips, CHIP_CAP[layout]).map(chip => ({ chip, max: chip.kind === "pick" ? CHIP_LABEL_MAX[layout] : null, brk: false }));
   const read = (chip: RowChip) => {
     if (peekOpen && r.target.kind === "question") peekOpen(questionPeekId(r.target.workspaceId, r.target.questionId), anchor ?? (() => null));
     else onChip(s, chip);
@@ -169,8 +169,8 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   // lands on a chip that moves when the real fit replaces it (a click aimed at C once opened Read).
   const measured = width > 0;
   return <View {...pointer} onLayout={e => { const w = Math.round(e.nativeEvent.layout.width); if (w !== width) setWidth(w); lineH.current = Math.round(e.nativeEvent.layout.height); }}
-    style={{ flexDirection: "row", flexWrap: touch ? "wrap" : "nowrap", alignItems: "center", gap, minHeight: height, minWidth: 0, alignSelf: "stretch", ...(!measured ? { opacity: 0 } : fresh ? { opacity: 0.55 } : {}) }}>
-    {fitted.map(({ chip, max }, i) => {
+    style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: gap, rowGap: Math.round(gap / 2), minHeight: height, minWidth: 0, alignSelf: "stretch", ...(!measured ? { opacity: 0 } : fresh ? { opacity: 0.55 } : {}) }}>
+    {fitted.flatMap(({ chip, max, brk }, i) => {
       const spoken = chipSpoken(chip, r.target);
       const action = chip.kind === "done" || chip.kind === "signoff";
       const link = chip.kind === "openpr";
@@ -178,7 +178,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
       // can't read as three options. Its target keeps the line's height (32 px plus slop on a phone: 44 pt).
       const reads = chip.kind === "read";
       const quiet = link || reads;
-      return <Pressable key={i} accessibilityRole={link ? "link" : "button"} accessibilityLabel={spoken} hitSlop={slop}
+      const el = <Pressable key={i} accessibilityRole={link ? "link" : "button"} accessibilityLabel={spoken} hitSlop={slop}
         onPress={e => { const d = (e?.nativeEvent as { detail?: number } | undefined)?.detail; if ((d && d > 1) || !measured) return; if (chip.kind === "read") { read(chip); return; } if (fresh) return; onChip(s, chip); }}
         style={state => ({ ...chipRing((state as { focused?: boolean }).focused, c), flexDirection: "row", alignItems: "center", gap: 5, height, flexShrink: 0, ...(max ? { maxWidth: max } : {}),
           paddingLeft: chip.kind === "pick" ? 3 : quiet ? 4 : touch ? 12 : 9, paddingRight: quiet ? 4 : touch ? 12 : 9, ...(reads ? { marginLeft: touch ? 2 : 4 } : {}), borderRadius: height / 2,
@@ -205,6 +205,8 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
             <Text numberOfLines={1} style={{ color: link ? c.foregroundMuted : c.foreground, fontSize: size, fontWeight: action ? "500" : "400" }}>{chip.kind === "done" ? "Done" : chip.kind === "signoff" ? "Sign off" : chip.label}</Text>
           </>}
       </Pressable>;
+      // A wrapped line starts where the fit says (the last option keeps Read company), not where flex happens to break.
+      return brk ? [<View key={`brk${i}`} style={{ flexBasis: "100%", height: 0 }} />, el] : [el];
     })}
   </View>;
 });

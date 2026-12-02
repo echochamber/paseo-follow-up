@@ -80,9 +80,10 @@ export function rowChips(i: Input): RowChips | null {
  * Read. `charPx` estimates one character at the chip's type size; `chrome` is a pick's disc, padding and border
  * (`recChrome` with the recommended mark).
  */
-export type FitOpts = { charPx: number; chrome: number; recChrome: number; gap: number; maxLabel: number; floorChars: number; readPx: number; readMorePx: number; /** Lines the chips may wrap onto when every option then fits whole (touch: 2). */ lines?: number };
+export type FitOpts = { charPx: number; chrome: number; recChrome: number; gap: number; maxLabel: number; floorChars: number; readPx: number; readMorePx: number; /** Lines the chips may wrap onto when every option then fits whole (2 on every surface). */ lines?: number };
 type Pick = Extract<RowChip, { kind: "pick" }>;
-export function fitChips(chips: readonly RowChip[], width: number, o: FitOpts): { chip: RowChip; max: number | null }[] {
+/** Each chip with its max width; brk marks the first chip of a wrapped second line. */
+export function fitChips(chips: readonly RowChip[], width: number, o: FitOpts): { chip: RowChip; max: number | null; brk?: boolean }[] {
   const picks = chips.filter((c): c is Pick => c.kind === "pick");
   const hasRead = chips.some(c => c.kind === "read");
   if (!picks.length) return chips.map(chip => ({ chip, max: null }));
@@ -92,14 +93,18 @@ export function fitChips(chips: readonly RowChip[], width: number, o: FitOpts): 
   const rec = picks.find(p => p.recommended) ?? null;
   const rest = picks.filter(p => p !== rec);
   const readW = (folded: boolean) => hasRead ? o.gap + o.readPx + (folded ? o.readMorePx : 0) : 0;
-  // A touch line may wrap once: when every option fits whole (in letter order, then Read) on that many lines, show
-  // them all whole, so a phone row with two short options offers both instead of the recommended one alone.
+  // A line may wrap once: when every option fits whole (in letter order, then Read) on that many lines, show them all
+  // whole, so a phone or sidebar row with two short options offers both instead of the recommended one alone.
   if ((o.lines ?? 1) > 1) {
-    const widths = [...picks.map(p => Math.min(natural(p), width)), ...(hasRead ? [o.readPx] : [])];
-    let lines = 1, x = 0;
-    for (const w of widths) { if (x && x + o.gap + w > width) { lines++; x = w; } else x += (x ? o.gap : 0) + w; }
-    if (lines <= o.lines!) return [...picks.map(p => ({ chip: p as RowChip, max: Math.floor(Math.min(natural(p), width)) })),
-      ...(hasRead ? [{ chip: { kind: "read", hidden: 0 } as RowChip, max: null }] : [])];
+    const items = [...picks.map(p => ({ chip: p as RowChip, w: Math.min(natural(p), width) })), ...(hasRead ? [{ chip: { kind: "read", hidden: 0 } as RowChip, w: o.readPx }] : [])];
+    const brk: boolean[] = []; let lines = 1, x = 0;
+    for (const { w } of items) { const b = x > 0 && x + o.gap + w > width; brk.push(b); if (b) { lines++; x = w; } else x += (x ? o.gap : 0) + w; }
+    if (lines <= o.lines!) {
+      // Read alone on a line looks orphaned: the option before it moves down to keep it company, if its line keeps one.
+      const last = brk.length - 1;
+      if (hasRead && brk[last] && last >= 2 && !brk[last - 1] && (o.readPx + o.gap + items[last - 1]!.w <= width)) { brk[last] = false; brk[last - 1] = true; }
+      return items.map(({ chip, w }, i) => ({ chip, max: chip.kind === "read" ? null : Math.floor(w), ...(brk[i] ? { brk: true } : {}) }));
+    }
   }
   const used = (shown: Pick[]) => shown.reduce((n, p, i) => n + (i ? o.gap : 0) + floor(p), 0);
   const take: Pick[] = rec ? [rec] : [];
