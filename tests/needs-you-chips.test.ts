@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CHIP_CAP, chipSpoken, fitChips, rowChips, visibleChips, type FitOpts, type RowChip } from "../shared/row-chips";
-import { PEEK_CLOSED, peekStep, questionOfPeek, questionPeekId } from "../shared/peek";
+import { PEEK_CLOSED, peekStep, questionOfPeek, questionPeekAllowed, questionPeekId } from "../shared/peek";
 
 // Invariant 200 (needs-you-chips-read-before-you-pick): a question row's chips always end with Read, which opens the
 // whole question card (the row's peek on desktop Home, the sheet on a phone and in the sidebar view), so every
@@ -134,4 +134,17 @@ test("fit, wrapped: a wrapped line shows every label whole, never cut at the one
   for (const { chip, max } of fit) if (chip.kind === "pick" && fit.some(f => f.brk))
     assert.ok((max ?? 0) >= (chip.recommended ? o.recChrome : o.chrome) + chip.label.length * o.charPx - 1, `${chip.letter} whole on a wrapped line`);
   assert.ok(fit.some(f => f.brk), "wraps at 650");
+});
+
+test("a question peek knows whether Read pinned it: only a pinned one may open over the list where it can't sit beside the row", () => {
+  const id = questionPeekId("w", "Q1");
+  assert.equal(peekStep(PEEK_CLOSED, { type: "pin", id }).pinned, true);
+  let s = peekStep(PEEK_CLOSED, { type: "enter", id, t: 0 });
+  s = peekStep(s, { type: "tick", t: 10_000 });
+  assert.equal(s.open, id);
+  assert.equal(s.pinned, false, "a rest opens it unpinned");
+  assert.equal(questionPeekAllowed(s, { beside: false }), false, "no room beside: a rest never covers the rows below");
+  assert.equal(questionPeekAllowed(s, { beside: true }), true);
+  assert.equal(questionPeekAllowed(peekStep(PEEK_CLOSED, { type: "pin", id }), { beside: false }), true);
+  assert.equal(questionPeekAllowed(peekStep(peekStep(PEEK_CLOSED, { type: "enter", id: "agent-1", t: 0 }), { type: "tick", t: 10_000 }), { beside: false }), true, "an agent's turn peek is not gated");
 });

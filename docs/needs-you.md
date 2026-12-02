@@ -260,7 +260,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   `workspace_status`, `inbox_list` (on the main agent's row) and `workstreams`; their Send now is `send_repairs`.
 - **One-click chips on Needs-you rows** (#397, `shared/row-chips.ts`, `client/row-chips.tsx`, invariant 200
   `needs-you-chips-read-before-you-pick`): one line under a Needs-you row answers its headline ask. A question's
-  lettered options (the recommended one with a stronger disc and border and "Rec.", never coloured), then **Read**,
+  lettered options (the recommended one with a stronger disc and border and the card's thumb glyph, never coloured), then **Read**,
   which always ends the line; an action card's Done; Sign off on a finished, merged or closed row; Open #N on a review
   row. Read opens the question card itself (`QuestionBody`: the whole text, context, links, task line, every option with
   its consequence, Something else, Add note, Send), never a copy: on desktop Home in the row's peek (`PeekHost`, the same

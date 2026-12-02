@@ -47,8 +47,10 @@ export type PeekState = {
   asking: boolean;
   /** The pointer entered the peek while it asked: no grace close. */
   sticky: boolean;
+  /** Read opened it (a click, a tap, Enter), not a rest or focus on its line. */
+  pinned: boolean;
 };
-export const PEEK_CLOSED: PeekState = { open: null, pending: null, closeAt: null, inPeek: false, asking: false, sticky: false };
+export const PEEK_CLOSED: PeekState = { open: null, pending: null, closeAt: null, inPeek: false, asking: false, sticky: false, pinned: false };
 
 export type PeekEvent =
   | { type: "enter"; id: string; t: number }
@@ -102,7 +104,7 @@ export function peekStep(s: PeekState, e: PeekEvent): PeekState {
     case "pointer":
       return pointerStep(s, e.where, e.t);
     case "pin":
-      return { ...openOn(e.id), sticky: true };
+      return { ...openOn(e.id), sticky: true, pinned: true };
     case "close":
       return PEEK_CLOSED;
   }
@@ -153,4 +155,12 @@ export function peekDeadline(s: PeekState): number | null {
 export function peekWait(s: PeekState, now: number): number | null {
   const at = peekDeadline(s);
   return at === null ? null : now >= at ? 0 : Math.ceil(at - now) + 1;
+}
+
+/**
+ * A question's card is tall: where it can't sit beside its row (a narrow Home) it opens over the rows below, so there
+ * only Read opens it, never a rest or focus on the line walking the list. An agent's turn peek is not gated.
+ */
+export function questionPeekAllowed(s: PeekState, o: { beside: boolean }): boolean {
+  return !s.open || !questionOfPeek(s.open) || o.beside || s.pinned;
 }

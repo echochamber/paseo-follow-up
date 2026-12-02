@@ -17,7 +17,7 @@ import { answerLine } from "../shared/overseer";
 import { since } from "../shared/now";
 import { fitTurn, foldTurn, runLabel, runSteps, turnSource, type Turn, type TurnItem, type TurnRow, type TurnSource, type TurnStep } from "../shared/turn";
 import { CLAMP, overflows } from "../shared/turn-clamp";
-import { PEEK_CLOSED, peekStep, peekWait, pointerWhere, questionOfPeek, timelineOnScreen, type PeekEvent } from "../shared/peek";
+import { PEEK_CLOSED, peekStep, peekWait, pointerWhere, questionOfPeek, questionPeekAllowed, timelineOnScreen, type PeekEvent } from "../shared/peek";
 import { QuestionBody } from "./questions";
 import type { ListQuestion, ListWorkspace } from "../shared/list";
 
@@ -506,6 +506,8 @@ export function PeekHost({ where, theme, compact, openAgent, names, chatBeside =
   useEffect(() => { if (state.open && !shown) dispatch({ type: "close" }); }, [state.open, shown]);
   const onAsking = useCallback((on: boolean) => dispatch({ type: "asking", on, t: clock() }), []);
   const closeSheet = useCallback(() => setSheet(null), []);
+  const coversRef = useRef(false);
+  useEffect(() => { if (coversRef.current) dispatch({ type: "close" }); });
   const questionOpen = !!shown && !!questionOfPeek(shown);
   useEffect(() => { if (questionOpen) onAsking(true); }, [questionOpen, shown, onAsking]);
   if (!enabled) return <>{children}</>;
@@ -525,12 +527,15 @@ export function PeekHost({ where, theme, compact, openAgent, names, chatBeside =
     : below(line);
   // A question's card can be as tall as the window: off to the side it fits neither below nor above the row and would
   // land on it, so there it is capped to the larger side's room (the row and its chips stay in view).
+  // No room beside the row: a question opened by a rest or focus would cover the rows below, so it shuts (Read reopens it).
+  const covers = !!line && !questionPeekAllowed(state, { beside: where === "main" && beside });
+  coversRef.current = covers;
   const sideRoom = asked && line && !(where === "main" && beside) ? Math.max(160, line.room - 16, line.top - 16) : null;
   const openChat = (id: string) => openAgent ? () => { dispatch({ type: "close" }); setSheet(null); openAgent(id); } : undefined;
   return <PeekContext.Provider value={value}>
     <View ref={hostRef} style={{ flex: 1, minHeight: 0 }}>
       {children}
-      {open && anchor && <FloatingSurface modal={false} anchor={{ x: anchor.x, y: anchor.y }} width={anchor.width} onClose={closeAndReturn} role="region" label={asked ? "Question" : `${names?.(open) ?? "Agent"}: current turn`} contentRef={peekRef} onSize={sz => setHeight(h => Math.abs(h - sz.height) > 1 ? sz.height : h)}
+      {open && anchor && !covers && <FloatingSurface modal={false} anchor={{ x: anchor.x, y: anchor.y }} width={anchor.width} onClose={closeAndReturn} role="region" label={asked ? "Question" : `${names?.(open) ?? "Agent"}: current turn`} contentRef={peekRef} onSize={sz => setHeight(h => Math.abs(h - sz.height) > 1 ? sz.height : h)}
         dataSet={{ followPeek: open }}
         style={{ backgroundColor: isLight(c) ? c.surface0 : c.surface1, borderRadius: 10, maxHeight: asked ? sideRoom ?? Math.max(320, vh - 32) : 520, ...raised(c), ...(Platform.OS === "web" ? { boxShadow: `${(raised(c) as { boxShadow: string }).boxShadow}, 0px 8px 24px rgba(0, 0, 0, ${isLight(c) ? 0.12 : 0.4})` } as object : {}) }}>
         <Pressable accessible={false} focusable={false} onHoverIn={() => dispatch({ type: "peekEnter", t: clock() })} onHoverOut={() => dispatch({ type: "peekLeave", t: clock() })}

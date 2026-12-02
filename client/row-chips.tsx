@@ -119,7 +119,6 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   const touch = layout === "touch"; const dense = layout === "dense";
   const { height, size, gap } = SIZES[layout];
   const slop = touch ? { top: 6, bottom: 6, left: 0, right: 0 } : { top: 4, bottom: 4, left: 0, right: 0 };
-  // The word in full where the line has room for it; "Rec." on phones, the sidebar and a narrow list.
   // The next ask's chips arrive where the last click was (the row holds its place): they don't take a press until
   // FRESH_CHIPS_MS has passed and the pointer has left the line, so a second click never answers an unread question.
   const sig = chipsSig(r); const showing = !h;
@@ -159,7 +158,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   const chrome = 3 + disc + 5 + (touch ? 12 : 9) + 2;
   const readPx = (touch ? 12 : 9) * 2 + size + 5 + 4 * charPx;
   const fitted = width > 0
-    ? fitChips(r.chips, width, { charPx, chrome, recChrome: chrome + 5 + 4 * (size - 1) * 0.6, gap, maxLabel: Math.max(CHIP_LABEL_MAX[layout] * (touch ? 1.4 : 1), 24 * charPx), floorChars: 24, readPx, readMorePx: 3.5 * charPx, lines: 2 })
+    ? fitChips(r.chips, width, { charPx, chrome, recChrome: chrome + 5 + (size - 1), gap, maxLabel: Math.max(CHIP_LABEL_MAX[layout] * (touch ? 1.4 : 1), 24 * charPx), floorChars: 24, readPx, readMorePx: 3.5 * charPx, lines: 2 })
     : visibleChips(r.chips, CHIP_CAP[layout]).map(chip => ({ chip, max: chip.kind === "pick" ? CHIP_LABEL_MAX[layout] : null, brk: false }));
   const read = (chip: RowChip) => {
     if (peekOpen && r.target.kind === "question") peekOpen(questionPeekId(r.target.workspaceId, r.target.questionId), anchor ?? (() => null));
@@ -169,7 +168,8 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   // lands on a chip that moves when the real fit replaces it (a click aimed at C once opened Read).
   const measured = width > 0;
   return <View {...pointer} onLayout={e => { const w = Math.round(e.nativeEvent.layout.width); if (w !== width) setWidth(w); lineH.current = Math.round(e.nativeEvent.layout.height); }}
-    style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: gap, rowGap: Math.round(gap / 2), minHeight: height, minWidth: 0, alignSelf: "stretch", ...(!measured ? { opacity: 0 } : fresh ? { opacity: 0.55 } : {}) }}>
+    style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: gap, rowGap: slop.top, // the break spacer adds a second gap: rows sit two slops apart, so hit areas never overlap
+ minHeight: height, minWidth: 0, alignSelf: "stretch", ...(!measured ? { opacity: 0 } : fresh ? { opacity: 0.55 } : {}) }}>
     {fitted.flatMap(({ chip, max, brk }, i) => {
       const spoken = chipSpoken(chip, r.target);
       const action = chip.kind === "done" || chip.kind === "signoff";
@@ -184,7 +184,8 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
           paddingLeft: chip.kind === "pick" ? 3 : quiet ? 4 : touch ? 12 : 9, paddingRight: quiet ? 4 : touch ? 12 : 9, ...(reads ? { marginLeft: touch ? 2 : 4 } : {}), borderRadius: height / 2,
           // A link out is navigation, not an answer: no pill, like the Needs-you card's quiet external-link icon.
           borderWidth: quiet ? 0 : 1, borderColor: withAlpha(c.foreground, chip.kind === "pick" && chip.recommended ? 0.5 : 0.28),
-          backgroundColor: state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
+          // Read gets no fill on hover or press: a filled capsule would make it a third option. Its words darken instead.
+          backgroundColor: reads ? "transparent" : state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
         {chip.kind === "pick" ? <>
           {/* The letter in a disc, the same on every option; the recommended one's disc is a step stronger, its pill
               border too, and it says so in words. Never coloured: it informs, it isn't the loudest thing on the row. */}
@@ -193,7 +194,8 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
             <Text style={{ color: c.foreground, fontSize: size - 1, fontWeight: "600" }}>{chip.letter}</Text>
           </View>
           <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foreground, fontSize: size }}>{chip.label}</Text>
-          {chip.recommended && <Text style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: size - 1 }}>Rec.</Text>}
+          {/* The card's own mark (a thumb, as in "Recommended"): one vocabulary on both, never a colour. */}
+          {chip.recommended && <Icon name="ThumbsUp" size={size - 1} color={c.foregroundMuted} />}
         </>
           // Read: the whole question, a step away. Quiet (it reads, it doesn't answer); "+N" counts the options not on the row.
           : chip.kind === "read" ? <>
