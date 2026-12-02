@@ -8182,7 +8182,7 @@ async function instantRemoveShots({ shoot, call, seeded, out, home }) {
   };
   /** Clicks the newest toast's Undo and returns ms from the click until `back()` (run in the page each frame) holds. */
   const timeBack = async (page, back, arg) => {
-    const undo = page.getByRole("button", { name: "Undo", exact: true }).filter({ visible: true }).last();
+    const undo = page.getByRole("button", { name: /^Undo\b/ }).filter({ visible: true }).last();
     await undo.waitFor({ timeout: 15_000 });
     await page.evaluate(([src, a]) => {
       const test = new Function("a", `return (${src})(a)`);
