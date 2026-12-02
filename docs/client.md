@@ -28,9 +28,11 @@ Nothing polls while the app is hidden.
 | Later | `follow-up-move-later` |
 
 Scope selectors to the surface being tested, since the same move uses the same ID on every surface.
-The pill already shows Later's time choices inline: its choice group has the Later ID, and each pressable
-adds its stable choice key (`-hour`, `-tonight`, `-tomorrow`, `-next-event`). Home's Later buttons carry the
-base ID. `client/kit.tsx` forwards `testID` through Button to its pressable; the pane's existing `nativeID`
+The pill already shows Later's time choices inline: its choice group has the Later ID. Home's Later
+triggers carry the same base ID. Every time choice adds its stable choice key (`-hour`, `-tonight`,
+`-tomorrow`, `-next-event`) to that base ID, identically in the pill, both Home pane-head branches and
+the phone's Later sheet. For example, the hour choice is always `follow-up-move-later-hour`.
+`client/kit.tsx` forwards `testID` through Button to its pressable; the pane's existing `nativeID`
 still controls focus. `tests/move-testids.test.ts` pins the strings, every render site and native forwarding.
 
 ## Design rules

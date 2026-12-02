@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { register } from "node:module";
 import { createElement } from "react";
 import { MOVE_TEST_IDS } from "../client/move-testids";
+import { LATER_CHOICES } from "../shared/row-menu";
 
 register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, unknown> };
@@ -21,6 +22,12 @@ test("move selectors are a stable public automation contract", () => {
     signOffNext: "follow-up-move-sign-off-next",
     later: "follow-up-move-later",
   });
+  assert.deepEqual(LATER_CHOICES.map(([id]) => `${MOVE_TEST_IDS.later}-${id}`), [
+    "follow-up-move-later-hour",
+    "follow-up-move-later-tonight",
+    "follow-up-move-later-tomorrow",
+    "follow-up-move-later-next-event",
+  ]);
 });
 
 test("every pill, pane-head and phone-dock move keeps the shared selector", async () => {
@@ -37,13 +44,20 @@ test("every pill, pane-head and phone-dock move keeps the shared selector", asyn
       assert.match(text, /<View testID=\{MOVE_TEST_IDS.later\}/, "inline Later choices share the trigger's base selector");
       assert.match(text, /<Chip key=\{id\} testID=\{`\$\{MOVE_TEST_IDS.later\}-\$\{id\}`\}/, "each choice has its own stable suffix");
       assert.match(text, /<Pressable testID=\{testID\} accessibilityRole="button" accessibilityLabel=\{`Later:/, "the chip selector reaches the pressable");
+    } else {
+      const inlineChoices = [...text.matchAll(/<Button\b[^\n]*\bkey=\{k\}[^\n]*\btitle=\{label\}/g)];
+      assert.equal(inlineChoices.length, 2, "both pane-head branches render inline Later choices");
+      for (const [button] of inlineChoices)
+        assert.ok(button.includes('testID={`${MOVE_TEST_IDS.later}-${k}`}'), "each pane-head choice uses the pill's suffix ID");
+      assert.match(text, /laterTimes\.map\(\(\[k, label\]\) => <Pressable key=\{k\} testID=\{`\$\{MOVE_TEST_IDS.later\}-\$\{k\}`\}/, "phone sheet choices use the same suffix IDs");
     }
   }
 });
 
 test("Button forwards each move selector to its native pressable, preserving the focus id", async () => {
   const theme = { colors: new Proxy({}, { get: () => "#888888" }) } as never;
-  for (const compact of [false, true]) for (const testID of Object.values(MOVE_TEST_IDS)) {
+  const ids = [...Object.values(MOVE_TEST_IDS), ...LATER_CHOICES.map(([id]) => `${MOVE_TEST_IDS.later}-${id}`)];
+  for (const compact of [false, true]) for (const testID of ids) {
     let tree!: ReturnType<typeof create>;
     await act(() => { tree = create(createElement(Button, { title: "Move", onPress() {}, theme, compact, testID, nativeID: "follow-up-pane-primary" })); });
     try {
