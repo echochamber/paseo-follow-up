@@ -536,6 +536,15 @@ test("R2: the installed hook nudges an untracked Claude Code root agent once per
   assert.equal(await h.fire({ hook_event_name: "Stop" }, { FOLLOW_UP_BRIEF: "" }), "", "not launched as a brief root (subagent or contributor): nothing");
   assert.equal(await h.fire({ hook_event_name: "Stop", agent_id: "task-1" }), "", "Claude Code subagents never");
 });
+test("invariant 203: a turn that settled its batch draws no needs_you nudge; an older settle doesn't count", async t => {
+  const h = await hookHome(t, { enable_inbox: true, enable_brief_nudge: true, pending: [] });
+  await writeFile(join(h.directory, "hook-state", "settled-a1.json"), JSON.stringify({ workspaceId: "w1", at: Date.now() - 60_000, outcome: "completed" }));
+  await h.fire({ hook_event_name: "UserPromptSubmit", prompt: "fix the check" });
+  assert.equal(JSON.parse(await h.fire({ hook_event_name: "Stop" })).reason, NEEDS_YOU_NUDGE, "a settle from an earlier turn isn't this turn's");
+  await h.fire({ hook_event_name: "UserPromptSubmit", prompt: "next repair" });
+  await writeFile(join(h.directory, "hook-state", "settled-a1.json"), JSON.stringify({ workspaceId: "w1", at: Date.now() + 1, outcome: "completed" }));
+  assert.equal(await h.fire({ hook_event_name: "Stop" }), "", "a repair that acknowledged its batch already reported back: no continuation");
+});
 test("one-turn-end-decision: the installed hook nudges an untracked Codex root agent too, once per turn", async t => {
   const h = await hookHome(t, { enable_inbox: true, enable_brief_nudge: true, pending: [] });
   const codex = { FOLLOW_UP_BRIEF: "codex", FOLLOW_UP_PROVIDER: "codex" };

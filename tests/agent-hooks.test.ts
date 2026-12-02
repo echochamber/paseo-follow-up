@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { AgentHooks, reconcileHooks } from "../server/agent-hooks";
 import { tools } from "../server/mcp.mjs";
 import { workspace } from "./fixtures";
+import { usageRowSchema } from "../shared/usage-record";
 import { rm } from "./support/store-temp-dir";
 
 async function fixture() {
@@ -64,6 +65,20 @@ test("only an enabled, unarchived main agent receives normal-turn instructions, 
     f.w.archived = false; await f.save(); await writeFile(join(f.directory, "hooks-enabled.json"), JSON.stringify({ expiresAt: 0, clientEntry: "/fixture/client.js" })); assert.equal(await f.run(event), null);
   } finally { await f.close(); }
 });
+test("a settled batch acknowledgment counts as the turn's sync, and the continuation is short (invariant 203)", async () => {
+  const f = await fixture();
+  try {
+    await f.run({ hook_event_name: "UserPromptSubmit" });
+    await f.hooks.acknowledged(f.w.id, f.w.mainAgentId, "completed", "Fixed the failing check");
+    assert.equal(await f.run({ hook_event_name: "Stop" }), null, "an Auto-send repair that acknowledged its batch draws no bookkeeping turn");
+    await tick();
+    await f.run({ hook_event_name: "UserPromptSubmit" });
+    await f.hooks.acknowledged(f.w.id, f.w.mainAgentId, "in_progress", "Still on it");
+    const stop = await f.run({ hook_event_name: "Stop" });
+    assert.equal(stop.decision, "block", "a batch still in progress isn't a sync");
+    assert.ok(stop.reason.length < 600, `the continuation asks for the sync only, not the whole workspace context (${stop.reason.length} chars)`);
+  } finally { await f.close(); }
+});
 test("a missing sidebar sync continues once; confirmation avoids it and later shell work makes it stale", async () => {
   const f = await fixture();
   try {
@@ -71,6 +86,9 @@ test("a missing sidebar sync continues once; confirmation avoids it and later sh
     await f.run({ hook_event_name: "UserPromptSubmit" });
     const stop = await f.run({ hook_event_name: "Stop", stop_hook_active: false }); assert.equal(stop.decision, "block"); assert.match(stop.reason, /metadata bookkeeping only/);
     await f.run({ hook_event_name: "UserPromptSubmit", prompt: stop.reason }); assert.equal(await f.run({ hook_event_name: "Stop" }), null);
+    // Invariant 203: the continuation is one row of the usage record, once per block.
+    const usage = (await readFile(join(f.directory, "usage.jsonl"), "utf8")).trim().split("\n").map(l => usageRowSchema.parse(JSON.parse(l)));
+    assert.deepEqual(usage.map(r => [r.kind, r.name, r.workspaceId]), [["agent-turn", "stop-hook", f.w.id]]); assert.ok((usage[0].promptChars ?? 0) > 0);
     await f.run({ hook_event_name: "UserPromptSubmit" }); await f.hooks.confirm(f.w.id, f.w.mainAgentId, "Sidebar matches current work");
     await f.run({ hook_event_name: "PostToolUse", tool_name: "mcp__paseo__follow_sync_workspace", tool_input: { summary: "x" } });
     assert.equal(await f.run({ hook_event_name: "Stop" }), null);
