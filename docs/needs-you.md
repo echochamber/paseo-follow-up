@@ -544,7 +544,9 @@ Tests: `tests/inbox.test.ts`, `tests/brief.test.ts`, `tests/decision-card.test.t
 
 Every Needs-you item has one Dismiss: a small muted x in its card's top-right corner, beside its age
 (`client/dismiss.tsx`, invariant `dismissing-anything-in-needs-you-sends-the-agent-nothing`). It means "this no longer
-needs me": the item leaves Needs you and every count at once, and no agent is sent anything (no message, no turn, no
+needs me": the item leaves Needs you and every count at once (on the click, before the request: `every-remove-is-instant`,
+invariant 202; the item reads dismissed through `withPendingRemovals` until the server's copy shows it, and a refusal
+brings it back with the reason), and no agent is sent anything (no message, no turn, no
 tokens). The toast says "Removed <what>. The agent wasn't messaged." with Undo for 6 s. On a phone the x is always
 there, muted, with a 44 px hit area (a real box: react-native-web ignores hitSlop); on desktop it shows while the pointer is over the card or focus is
 inside it (`RevealScope`), and always on the selected card (Catch up's card, Home's detail pane: `DismissReveal`).
