@@ -51,16 +51,20 @@ export const INVARIANTS: Invariant[] = [
     why: "2026-12-02, the developer: \"when removing custom panels, it takes a couple seconds instead of being instant\". A card's Remove and the Needs-you x waited for the request and the next push. Every surface reads the client's removals in flight (withPendingRemovals): whatever is removed is gone from the overlaid workspace at once, and nothing else changes.",
     check(w, now) {
       if (withPendingRemovals(w, {}, now) !== w) return "an empty overlay must keep the workspace object";
-      for (const c of w.shownCards ?? []) {
+      // One card and one question, with no Needs-you pass, so the check stays linear (a-check-costs-linear-in-its-workspace);
+      // every other item kind is compared with server/dismiss.ts in tests/instant-remove.test.ts.
+      const c = w.shownCards?.[0];
+      if (c) {
         const out = withPendingRemovals(w, { [`${w.id}/${cardRemoval(c.id)}`]: { at: now } }, now);
         if (out.shownCards?.some(x => x.id === c.id)) return `card ${c.id} still shows after its Remove`;
         if ((out.shownCards?.length ?? 0) !== (w.shownCards?.length ?? 0) - 1) return `removing card ${c.id} changed other cards`;
       }
-      const shown = needsYou(w, now);
-      for (const i of shown) {
-        const left = needsYou(withPendingRemovals(w, { [`${w.id}/${i.key}`]: { at: now } }, now), now);
-        if (left.some(x => x.key === i.key)) return `${i.key} still in Needs you after its x`;
-        if (left.length !== shown.length - 1) return `dismissing ${i.key} moved ${shown.length - 1 - left.length} other items`;
+      const q = w.questions.find(isOpen);
+      if (q) {
+        const out = withPendingRemovals(w, { [`${w.id}/question:${q.id}`]: { at: now } }, now);
+        const after = out.questions.find(x => x.id === q.id);
+        if (!after?.closed || !(after.closed as { dismissed?: boolean }).dismissed) return `${q.id} still open after its x`;
+        if (out.questions.filter(isOpen).length !== w.questions.filter(isOpen).length - 1) return `dismissing ${q.id} changed other questions`;
       }
       return null;
     },

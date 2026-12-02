@@ -8148,13 +8148,13 @@ async function instantRemoveShots({ shoot, call, seeded, out }) {
   };
   const openTab = async page => { await page.setViewportSize({ width: 1320, height: 1000 }); await openChat(page, spec.title, spec.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); };
   const openHomePane = async page => { await openHome(page); await page.setViewportSize(TALL); await (await homeRow(page, spec.title)).click(); };
-  await shoot("ir-card-panel", TALL, "light", async page => { await openPanel(page); await cardRemove(page, "card, side panel", "perf", "Checkout API latency"); });
-  await shoot("ir-card-tab", { width: 1320, height: 1000 }, "light", async page => { await openTab(page); await cardRemove(page, "card, workspace tab", "queue", "Retry queue"); });
-  await shoot("ir-card-home", TALL, "light", async page => { await openHomePane(page); await cardRemove(page, "card, Home detail pane", "notes", "Release notes draft"); });
+  if (!process.env.IR_ONLY) await shoot("ir-card-panel", TALL, "light", async page => { await openPanel(page); await cardRemove(page, "card, side panel", "perf", "Checkout API latency"); });
+  if (!process.env.IR_ONLY) await shoot("ir-card-tab", { width: 1320, height: 1000 }, "light", async page => { await openTab(page); await cardRemove(page, "card, workspace tab", "queue", "Retry queue"); });
+  if (!process.env.IR_ONLY) await shoot("ir-card-home", TALL, "light", async page => { await openHomePane(page); await cardRemove(page, "card, Home detail pane", "notes", "Release notes draft"); });
   // The Needs-you x: two clicks in place; the item is the nearest box around the x that holds its text.
   const DX = [["dismiss x, question", "ny-lone", /^Remove Q1/, "When a key is missing in both"], ["dismiss x, PR receipt", "mc-receipts", /^Remove #255/, "#255 is approved"], ["dismiss x, agent's ask", "ny-other", /^Remove the agent's ask/, "Approve the staging export bucket"]];
   const all = [...NEEDS_YOU_STATES, ...MERGE_CLICK_STATES];
-  for (const [surface, key, name, words] of DX) {
+  for (const [surface, key, name, words] of DX.filter(d => !process.env.IR_ONLY || d[1] === process.env.IR_ONLY)) {
     const w = all.find(x => x.key === key);
     await shoot(`ir-${key}`, TALL, "light", async page => {
       await page.setViewportSize(TALL); await openChat(page, w.title, w.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
@@ -8163,7 +8163,10 @@ async function instantRemoveShots({ shoot, call, seeded, out }) {
       await visible(page.getByRole("button", { name: /^Keep / })).waitFor();
       const armed = visible(page.getByRole("button", { name }));
       const item = await armed.evaluateHandle((btn, t) => { let n = btn.parentElement; while (n && !(n.textContent || "").includes(t)) n = n.parentElement; return n; }, words);
+      // IR_DEBUG: what the watched node says 60 ms after the click (the row, or what took its place).
+      const probe = process.env.IR_DEBUG ? (async () => { await page.waitForTimeout(60); log(`instant-remove ${surface} at 60 ms:`, await item.evaluate(n => n && n.isConnected ? `${n.checkVisibility()} ${(n.textContent || "").slice(0, 200)}` : "gone").catch(e => e.message)); })() : null;
       record(surface, await timeGone(page, item, () => armed.click()));
+      await probe;
       await page.waitForTimeout(400);
     });
     const id = await wsId(w.title);
