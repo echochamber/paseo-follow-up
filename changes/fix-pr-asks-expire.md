@@ -1,0 +1,2 @@
+- Review and action requests tied to pull requests leave Needs you when every linked pull request has merged or closed.
+- When there is nobody to suggest as a reviewer, the Add reviewers headline uses the agent’s request.

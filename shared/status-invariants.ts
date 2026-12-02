@@ -7,9 +7,9 @@ import { ANY_HOOK_TEXT_PREFIXES } from "./message-sender";
 import { BATCH_PREFIXES, RECOVERY_TITLES } from "./legacy";
 import type { ListWorkspace as Workspace } from "./list";
 import { answerMessage, awaitingSend, duplicateOpenQuestions, findTaskCover, isOpen, isOther, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
-import { briefAnswer, briefAnswers, briefAsks, briefStep, reviewersBriefPr, shouldReopen, type Brief } from "./brief";
+import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, reviewersBriefPr, shouldReopen, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
-import { finishOutlived, flagFate, newEntry, prEndEvent, REASONS, reduce, type InboxRow } from "./inbox";
+import { endedPrs, finishOutlived, flagFate, newEntry, prEndEvent, REASONS, reduce, type InboxRow } from "./inbox";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
 import { liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from "./home";
@@ -502,6 +502,23 @@ export const INVARIANTS: Invariant[] = [
         const v = doneBriefViolations(row, items, now)[0];
         if (v) return `${reason}/${source}: ${v.detail}`;
       }
+      return null;
+    },
+  },
+  {
+    id: "pr-linked-asks-expire",
+    why: "An agent's review or action about a pull request stayed open after the PR ended. Expire the ask and its finish once every saved reference is known ended.",
+    check(w) {
+      const pr = w.prs[0];
+      if (!pr) return null;
+      const ended = endedPrs([{ enable_tracking: w.enable_tracking, archived: w.archived, prs: [pr] }]);
+      const ask = { state: "open" as const, source: "agent" as const, kind: "action" as const, questionIds: [],
+        links: [{ pr: pr.key, url: null }] };
+      const closed = pr.snapshot?.state === "MERGED" || pr.snapshot?.state === "CLOSED";
+      const shouldExpire = w.enable_tracking && !w.archived && !pr.error && !!pr.snapshot?.complete && closed;
+      if (askExpired(ask, ended) !== shouldExpire) return `#${pr.number} disagrees with its linked ask's expiry`;
+      if (askExpired({ ...ask, links: [...ask.links, { pr: null, url: "https://example.invalid/unknown" }] }, ended))
+        return "an ask with an unknown link expired";
       return null;
     },
   },
