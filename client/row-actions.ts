@@ -11,6 +11,8 @@ import { aboutKey } from "./about";
 import { openRename } from "./rename";
 import { openReportSheet } from "./report-issue";
 import { bindToast, pushToast, runAction } from "./toast-store";
+import { confirmRemoval, dropRemoval, hideNow } from "./pending-removals";
+import { cardRemoval } from "../shared/optimistic-removals";
 import type { HomeSources } from "./home-data";
 import { textNow } from "./i18n";
 
@@ -133,7 +135,8 @@ export type CardMenuTarget = {
 
 /**
  * A shown card's ⋯ menu: the same runAction as a row's (the menu is closed; a double tap runs once; a failure is a
- * toast with Retry). Remove has already been confirmed in place by RowMenu; its toast carries Undo for 10 s.
+ * toast with Retry). Remove acts on the pick, with no confirm step: the card is gone at once and its toast carries Undo
+ * for 10 s (every-remove-is-instant).
  */
 export function runCardAction(item: Pick<RowMenuItem, "action">, c: CardMenuTarget): Promise<boolean> {
   const key = `card:${c.workspaceId}:${c.id}`;
@@ -141,8 +144,14 @@ export function runCardAction(item: Pick<RowMenuItem, "action">, c: CardMenuTarg
     case "card_open": return runAction({ label: "Open large", run: async () => c.openLarge(), success: null });
     case "card_keep": return runAction({ label: c.keep ? "Let it fold when old" : "Keep", run: () => c.act(c.id, c.keep ? "unkeep" : "keep"), success: r => r.message,
       failure: c.keep ? "Couldn't let it fold" : "Couldn't keep it" }, key);
-    case "card_remove": return runAction({ label: "Remove", run: () => c.act(c.id, "remove"), success: null, failure: `Couldn't remove ${c.title}`,
-      onSuccess: () => pushToast("info", `Removed ${c.title}`, [{ label: "Undo", onPress: () => void runAction({ label: "Undo", run: () => c.act(c.id, "undo"), success: null, failure: `Couldn't bring back ${c.title}` }, key) }], { durationMs: 10_000 }) }, key);
+    // every-remove-is-instant: the card is gone on the click (hideNow, before the request; Retry hides it again); a
+    // refusal brings it back with the reason, and one already gone elsewhere stays gone with nothing to say.
+    case "card_remove": {
+      const what = cardRemoval(c.id);
+      return runAction({ label: "Remove", run: () => { hideNow(c.workspaceId, what); return c.act(c.id, "remove"); }, success: null, failure: `Couldn't remove ${c.title}`,
+        onError: () => dropRemoval(c.workspaceId, what), reconcile: () => confirmRemoval(c.workspaceId, what),
+        onSuccess: () => { confirmRemoval(c.workspaceId, what); pushToast("info", `Removed ${c.title}`, [{ label: "Undo", onPress: () => { dropRemoval(c.workspaceId, what); void runAction({ label: "Undo", run: () => c.act(c.id, "undo"), success: null, failure: `Couldn't bring back ${c.title}` }, key); } }], { durationMs: 10_000 }); } }, key);
+    }
     default: return Promise.resolve(false);
   }
 }

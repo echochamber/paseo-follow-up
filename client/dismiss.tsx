@@ -12,6 +12,7 @@ import { isLight, readable, solidFor, tint, withAlpha } from "./theme";
 import { liveBriefKey, overviewKey, workspaceKey } from "./keys";
 import { hasToastHost, pushToast, runAction } from "./toast-store";
 import type { InboxStore } from "./inbox-store";
+import { confirmRemoval, dropRemoval, hideNow } from "./pending-removals";
 
 /**
  * Dismiss, the same on every Needs-you item (dismissing-anything-in-needs-you-sends-the-agent-nothing): a small muted x
@@ -72,13 +73,19 @@ export function useDismiss(after?: () => void): (target: DismissTarget, options?
     after?.();
   };
   const call = (t: DismissTarget, undo: boolean) => "agentId" in t && inbox ? inbox.dismiss(t.agentId, undo) : rpc({ ...t, ...(undo ? { undo: true } : {}) });
-  const undo = (t: DismissTarget, name: string) => void runAction({ label: `Undo remove ${name}`, toast, run: () => call(t, true), onSuccess: () => refresh(t),
+  const undo = (t: DismissTarget, name: string) => void runAction({ label: `Undo remove ${name}`, toast, run: () => { back(t); return call(t, true); }, onSuccess: () => refresh(t),
     success: () => `${name.charAt(0).toUpperCase()}${name.slice(1)} is back in Needs you`, failure: `Couldn't bring back ${name}` }, `dismiss:${targetKey(t)}`);
+  // every-remove-is-instant: a workspace's item reads dismissed on the click, everywhere (client/pending-removals.ts),
+  // before the request; a refusal brings it back with the reason. An agent's ask is the inbox store's own patch.
+  const hide = (t: DismissTarget) => { if ("workspaceId" in t) hideNow(t.workspaceId, t.key); };
+  const settled = (t: DismissTarget) => { if ("workspaceId" in t) confirmRemoval(t.workspaceId, t.key); };
+  const back = (t: DismissTarget) => { if ("workspaceId" in t) dropRemoval(t.workspaceId, t.key); };
   return (t, options = {}) => {
     options.onDismissed?.();
-    void runAction({ label: "Remove", toast, run: () => call(t, false), onSuccess: () => refresh(t), failure: "Couldn't remove it",
+    void runAction({ label: "Remove", toast, run: () => { hide(t); return call(t, false); }, onSuccess: () => { settled(t); refresh(t); }, failure: "Couldn't remove it",
+      onError: () => back(t),
       // Already gone (merged, answered, sent elsewhere): nothing to say, the surface shows what happened.
-      reconcile: () => refresh(t),
+      reconcile: () => { settled(t); refresh(t); },
       success: r => {
         const message = removedMessage(r.name, "owner" in r ? r.owner : undefined);
         if (!hasToastHost()) return message;
