@@ -1,3 +1,4 @@
+import { MOVE_TEST_IDS } from "./move-testids";
 import { allQuestions, ownerPillShows, withoutOwnerItems } from "../shared/outside-run";
 import { useKept } from "./kept";
 import { useState, useSyncExternalStore } from "react";
@@ -120,9 +121,9 @@ export function contributeFollowUpPill(client: PluginClientContext, deps: Deps) 
   return () => { offInbox(); offLive(); clearInterval(ticker); if (undoTimer) clearTimeout(undoTimer); for (const p of pills.values()) p.pill.remove(); pills.clear(); };
 }
 
-function Chip({ title, onPress, theme, compact }: { title: string; onPress: () => void; theme: Theme; compact: boolean }) {
+function Chip({ title, onPress, theme, compact, testID }: { testID: string; title: string; onPress: () => void; theme: Theme; compact: boolean }) {
   const c = theme.colors;
-  return <Pressable accessibilityRole="button" accessibilityLabel={`Later: ${title}`} onPress={onPress} hitSlop={compact ? 0 : 3}
+  return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`Later: ${title}`} onPress={onPress} hitSlop={compact ? 0 : 3}
     style={(s: { pressed: boolean; hovered?: boolean }) => ({ minHeight: compact ? 44 : 26, paddingHorizontal: compact ? 14 : 9, borderRadius: 999, borderWidth: 1, borderColor: c.border, alignItems: "center", justifyContent: "center", backgroundColor: s.pressed || s.hovered ? c.surface2 : "transparent" })}>
     <Text numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 13 : 12, lineHeight: compact ? 18 : 16 }}>{title}</Text>
   </Pressable>;
@@ -232,15 +233,15 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps }) {
     {/* 2. Sign off, with "& next" beside it, then Later. Only for a flagged agent. */}
     {flagged && <View style={{ gap: 10, ...(askFirst ? { paddingTop: 12, borderTopWidth: 1, borderTopColor: c.border } : {}) }}>
       <View style={{ flexDirection: "row", gap: 8 }}>
-        <Button theme={props.theme} compact={touch} grow={touch} kind={askFirst ? "secondary" : "primary"} icon="Check" title="Sign off" accessibilityHint="Clears this agent from Needs you"
+        <Button theme={props.theme} compact={touch} grow={touch} kind={askFirst ? "secondary" : "primary"} icon="Check" testID={MOVE_TEST_IDS.signOff} title="Sign off" accessibilityHint="Clears this agent from Needs you"
           onPress={() => done(() => void deps.inbox.signOff([agentId]))} />
-        <Button theme={props.theme} compact={touch} grow={touch} icon="ArrowRight" title="Sign off & next"
+        <Button theme={props.theme} compact={touch} grow={touch} icon="ArrowRight" testID={MOVE_TEST_IDS.signOffNext} title="Sign off & next"
           onPress={() => done(() => { void deps.inbox.signOff([agentId]); deps.openNext(agentId); })} />
       </View>
       {/* Later's choices wrap onto a second line where they don't fit (nothing-hides-past-the-edge), phones included. */}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: touch ? 8 : 6 }}>
+      <View testID={MOVE_TEST_IDS.later} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: touch ? 8 : 6 }}>
         <Text style={[t.meta, { marginRight: 2 }]}>Later</Text>
-        {laterChoices(new Date()).map(([id, title]) => <Chip key={id} title={touch ? title.replace(/^In 1 hour$/, "1 hour") : title} theme={props.theme} compact={touch} onPress={() => done(() => void deps.inbox.snooze([agentId], snoozeUntil(id, new Date())))} />)}
+        {laterChoices(new Date()).map(([id, title]) => <Chip key={id} testID={`${MOVE_TEST_IDS.later}-${id}`} title={touch ? title.replace(/^In 1 hour$/, "1 hour") : title} theme={props.theme} compact={touch} onPress={() => done(() => void deps.inbox.snooze([agentId], snoozeUntil(id, new Date())))} />)}
       </View>
     </View>}
 
