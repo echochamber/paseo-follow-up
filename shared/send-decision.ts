@@ -166,9 +166,10 @@ export function sendDecision(w: Workspace, now: number, o: { settleMs?: number; 
   if (openBatch) return wait("follow-up", "waits for the last message to finish");
   if (w.dormant) return wait("you", "waits until the workspace is active again");
   if (w.sendWait === "setup") return wait("follow-up", "sends once setup finishes");
-  if (backlogOnly(w, b)) return wait("you", BASELINE_REASON);
-  // "unloaded" is what releases before Q177 stored for the same wait; a refresh rewrites it.
+  // "unloaded" is what releases before Q177 stored for the same wait; a refresh rewrites it. An idle agent says so before
+  // the baseline does: it would wait for the developer whatever the baseline holds (invariant 203).
   if (w.sendWait === "stale" || w.sendWait === "unloaded") return wait("you", STALE_REASON);
+  if (backlogOnly(w, b)) return wait("you", BASELINE_REASON);
   if (prUnread) return wait("follow-up", `waits until GitHub answers for #${prUnread.number}${prUnread.error ? ` (${prUnread.error})` : ""}, so the message isn't based on stale PRs`);
   // A refused send is retried once per settle window, never every refresh.
   if (b.refusal && now - Date.parse(b.refusal.at) < settleMs) return wait("follow-up", `didn't send: ${b.refusal.reason} · tries again shortly`, iso(Date.parse(b.refusal.at) + settleMs));

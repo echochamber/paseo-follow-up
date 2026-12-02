@@ -10,6 +10,7 @@ import { ACTIVE_SCOPE_MIGRATION, turnAutoSendOn } from "../shared/settings";
 import { autoTurnsPerHour, BASELINE_REASON, DEFAULT_MAX_AUTO_SENDS, LIMIT_REASON, PACED_REASON, STALE_REASON, sendDecision } from "../shared/send-decision";
 import { AUTO_BASELINE_SETTLE_MS, type Obligation, type Workspace } from "../shared/model";
 import { clock, pr, snapshot, workspace } from "./fixtures";
+import { activeNeeds } from "../shared/attention";
 
 // Q177: whether Paseo has an agent loaded is Paseo's detail, never Follow-up's gate. Auto-send goes to any main agent
 // the developer used within the active window (activeWindowDays), loaded or not, and at most maxAutoSends of the turns
@@ -200,6 +201,19 @@ test("the backlog that existed when Auto-send turned on waits for Send; a new pr
   await f.pass();
   assert.equal((await f.get("w1")).autoSendsBaseline, undefined);
 });
+test("an idle agent's backlog says the agent is idle, not the baseline; it waits for Send either way (invariant 203)", async t => {
+  const ws = [conflicted("w1", { enable_auto_sends: false }), conflicted("w2", { enable_auto_sends: false })];
+  const f = await fixture(t, ws, { recent: id => id !== "w2" });
+  await f.store.mutate(s => { for (const w of s.workspaces) turnAutoSendOn(w, f.at()); });
+  for (let i = 0; i < 3; i++) await f.pass();
+  assert.deepEqual(f.sends, [], "neither goes on its own");
+  const title = async (id: string) => activeNeeds(await f.get(id), f.at()).find(n => n.kind === "send")?.title;
+  assert.equal(sendDecision(await f.get("w1"), f.at()).reason, BASELINE_REASON);
+  assert.equal(await title("w1"), BASELINE_REASON[0].toUpperCase() + BASELINE_REASON.slice(1));
+  assert.equal(sendDecision(await f.get("w2"), f.at()).reason, STALE_REASON, "the 2026-12-02 harness showed idle ones with the baseline line");
+  assert.equal(await title("w2"), STALE_REASON[0].toUpperCase() + STALE_REASON.slice(1));
+});
+
 // 2026-12-02 harness: a fresh install follows its workspaces before their PRs are found or registered. The baseline
 // closed empty, and every PR found a minute later counted as new: 6 backlog repairs went on their own.
 test("a PR found soon after Auto-send turned on joins the baseline; one found after the settle window is new (invariant 203)", async t => {
