@@ -22,12 +22,14 @@ import { TASK_DONE } from "../shared/questions";
 import type { Workstream } from "../shared/home";
 import { dismissToast, runUndoable } from "./toasts";
 import { openLinkQuietly } from "./open-link";
-import { focusRing, type Theme } from "./kit";
+import { errorText, focusRing, type Theme } from "./kit";
 import { withAlpha } from "./theme";
 import type { InboxStore } from "./inbox-store";
 
 /** A row whose pick is waiting out its Undo window (or the moment after it went). */
-export type HeldChip = { what: string; state: "holding" | "sent" | "failed"; undo: () => void; retry?: () => void };
+export type HeldChip = { what: string; state: "holding" | "sent" | "failed"; undo: () => void; retry?: () => void;
+  /** Why a send failed, kept on the row (the toast with Open says only what failed). */
+  reason?: string };
 const held = new Map<string, HeldChip>();
 const listeners = new Set<() => void>();
 const emit = () => { heldVersion++; for (const l of listeners) l(); };
@@ -70,7 +72,7 @@ export function useRowChipActions(inbox: InboxStore, open: (s: Workstream) => vo
       if (r.target.kind !== "agent") return;
       const agentId = r.target.agentId;
       id = runUndoable("Signing off", { label: "Sign off", toast, run: () => inbox.signOff([agentId]), success: null, failure: "Sign-off didn't work",
-        onSuccess: () => sent("Signed off"), onError: () => setHeld(k, { what: "Sign off", state: "failed", undo: undone, retry: () => { undone(); self.current(s, chip); } }) }, undone, `chip:${s.key}`);
+        onSuccess: () => sent("Signed off"), onError: e => setHeld(k, { what: "Sign off", state: "failed", reason: errorText(e), undo: undone, retry: () => { undone(); self.current(s, chip); } }) }, undone, `chip:${s.key}`);
       setHeld(k, { what: "Sign off", state: "holding", undo: () => { if (id !== null) dismissToast(id); undone(); } });
       return;
     }
@@ -85,7 +87,7 @@ export function useRowChipActions(inbox: InboxStore, open: (s: Workstream) => vo
       success: null, failure: `Answer to ${t.questionId} not sent`, open: () => open(s),
       onSuccess: () => sent(what),
       // The row keeps saying what didn't go, with Retry in place (the toast offers Retry and Open too).
-      onError: () => setHeld(k, { what, state: "failed", undo: undone, retry: () => { undone(); self.current(s, chip); } }),
+      onError: e => setHeld(k, { what, state: "failed", reason: errorText(e), undo: undone, retry: () => { undone(); self.current(s, chip); } }),
       // Answered, withdrawn or replaced elsewhere during the window: nothing was sent, and the row says so.
       reconcile: () => { setHeld(k, null); toast.show(`${t.questionId} was already answered elsewhere. Nothing was sent.`, { variant: "info" }); },
     }, undone, `chip:${s.key}`);
@@ -136,7 +138,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
     const col = h.state === "failed" ? c.statusDanger : c.foregroundMuted;
     return <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap, minHeight: height }}>
       <Icon name={h.state === "holding" ? "Clock" : h.state === "sent" ? "Check" : "CircleAlert"} size={size} color={col} />
-      <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: col, fontSize: size }}>{word}{word && h.what !== "Sign off" ? " " : ""}{h.what !== "Sign off" && <Text style={{ color: c.foreground, fontWeight: "500" }}>{h.what}</Text>}</Text>
+      <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: col, fontSize: size }}>{word}{word && h.what !== "Sign off" ? " " : ""}{h.what !== "Sign off" && <Text style={{ color: c.foreground, fontWeight: "500" }}>{h.what}</Text>}{h.state === "failed" && h.reason ? ` · ${h.reason}` : ""}</Text>
       {h.state === "holding" && <Pressable accessibilityRole="button" accessibilityLabel={`Undo: don't send ${h.what}`} hitSlop={slop} onPress={h.undo}
         style={state => ({ ...chipRing((state as { focused?: boolean }).focused, c), height, paddingHorizontal: touch ? 12 : 8, borderRadius: height / 2, justifyContent: "center", borderWidth: 1, borderColor: withAlpha(c.foreground, 0.28), backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
         <Text style={{ color: c.foreground, fontSize: size, fontWeight: "500" }}>Undo</Text>
@@ -166,12 +168,16 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
       const spoken = chipSpoken(chip, r.target);
       const action = chip.kind === "done" || chip.kind === "signoff";
       const link = chip.kind === "openpr";
+      // Read is never a choice: no pill, muted words like a link, and a little room before it, so "A", "B" and Read
+      // can't read as three options. Its target keeps the line's height (32 px plus slop on a phone: 44 pt).
+      const reads = chip.kind === "read";
+      const quiet = link || reads;
       return <Pressable key={i} accessibilityRole={link ? "link" : "button"} accessibilityLabel={spoken} hitSlop={slop}
         onPress={e => { const d = (e?.nativeEvent as { detail?: number } | undefined)?.detail; if (d && d > 1) return; if (chip.kind === "read") { read(chip); return; } if (fresh) return; onChip(s, chip); }}
         style={state => ({ ...chipRing((state as { focused?: boolean }).focused, c), flexDirection: "row", alignItems: "center", gap: 5, height, flexShrink: 0, ...(max ? { maxWidth: max } : {}),
-          paddingLeft: chip.kind === "pick" ? 3 : link ? 2 : touch ? 12 : 9, paddingRight: link ? 2 : touch ? 12 : 9, borderRadius: height / 2,
+          paddingLeft: chip.kind === "pick" ? 3 : quiet ? 4 : touch ? 12 : 9, paddingRight: quiet ? 4 : touch ? 12 : 9, ...(reads ? { marginLeft: touch ? 2 : 4 } : {}), borderRadius: height / 2,
           // A link out is navigation, not an answer: no pill, like the Needs-you card's quiet external-link icon.
-          borderWidth: link ? 0 : 1, borderColor: withAlpha(c.foreground, chip.kind === "pick" && chip.recommended ? 0.5 : 0.28),
+          borderWidth: quiet ? 0 : 1, borderColor: withAlpha(c.foreground, chip.kind === "pick" && chip.recommended ? 0.5 : 0.28),
           backgroundColor: state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
         {chip.kind === "pick" ? <>
           {/* The letter in a disc, the same on every option; the recommended one's disc is a step stronger, its pill
@@ -186,7 +192,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
           // Read: the whole question, a step away. Quiet (it reads, it doesn't answer); "+N" counts the options not on the row.
           : chip.kind === "read" ? <>
             <Icon name="FileText" size={size} color={c.foregroundMuted} />
-            <Text numberOfLines={1} style={{ color: c.foreground, fontSize: size }}>Read{chip.hidden ? <Text style={{ color: c.foregroundMuted }}>{` +${chip.hidden}`}</Text> : null}</Text>
+            <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: size, textDecorationLine: "underline", textDecorationColor: withAlpha(c.foregroundMuted, 0.5) } as never}>{chip.hidden ? `Read all ${chip.hidden + r.chips.filter(x => x.kind === "pick").length - chip.hidden}` : "Read"}</Text>
           </>
           : <>
             <Icon name={chip.kind === "done" ? "Check" : chip.kind === "signoff" ? "CheckCheck" : "ExternalLink"} size={size} color={action ? c.foreground : c.foregroundMuted} />

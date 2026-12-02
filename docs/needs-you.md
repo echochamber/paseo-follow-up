@@ -268,7 +268,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   a phone and in the sidebar view as a sheet. One peek at a time, Esc closes it and focus goes back to the row. The card
   reads the list's own copy of the question (the list carries open questions whole), so opening it reads nothing. Options
   that don't fit the row (each shown one keeps 24 readable characters; Read's width is reserved first) are counted on
-  Read ("Read +2"). A pick, Done or Sign off is held on the client for the toast's 6 s Undo window (`runUndoable`) and
+  Read ("Read all 5"). A pick, Done or Sign off is held on the client for the toast's 6 s Undo window (`runUndoable`) and
   sent only when it ends, through the card's own path (`follow.answer-question`, `follow.sign-off`); meanwhile the row
   holds its place and reads "Sending A · CSV [Undo]", then "Sent" for 2 s. Cost (Home, 20 question rows):
   `tests/home-cost.test.ts`.
