@@ -13,7 +13,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createRequire } from "node:module";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
-import { daemonFailure, daemonSocketFactory, daemonSocketPath, daemonUrl } from "../shared/daemon-url.mjs";
+import { daemonFailure, daemonSocketFactory, daemonSocketPath, daemonUrl } from "../server/daemon-url.mjs";
 import { mcpSource } from "../server/mcp-source";
 import { sharedDaemon, type Daemon } from "../server/daemon";
 

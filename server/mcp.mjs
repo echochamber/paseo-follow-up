@@ -7,7 +7,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { join, delimiter } from "node:path";
 import { homedir } from "node:os";
 // Follow-up's words live in one place; scripts/build.mjs inlines them into mcp-source.ts (the bridge runs as one file).
-import { daemonFailure, daemonSocketFactory, daemonUrl, socketBesideClient } from "../shared/daemon-url.mjs";
+import { daemonFailure, daemonSocketFactory, daemonUrl, socketBesideClient } from "./daemon-url.mjs";
 import { bridgeInstructions, featureOffError, featuresOff } from "../shared/agent-text.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */

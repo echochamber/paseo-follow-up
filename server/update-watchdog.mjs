@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { homedir } from "node:os";
-import { daemonSocketFactory, socketBesideClient } from "../shared/daemon-url.mjs";
+import { daemonSocketFactory, socketBesideClient } from "./daemon-url.mjs";
 
 /** How long after an update a new version must run cleanly before it counts as good (shared/update-policy.ts too). */
 export const PROBATION_MS = 10 * 60_000;

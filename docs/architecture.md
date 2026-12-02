@@ -118,10 +118,11 @@ Answers that the client polls are kept small:
 
 ## The daemon, seen from the worker
 
-`shared/daemon-url.mjs` (`daemonUrl`, types in `shared/daemon-url.d.mts`) is the worker and bridge's one
-config-to-URL resolver. It builds on `shared/daemon-endpoint/` (`index.mjs`, types in `index.d.mts`), paseo-plugin-kit's
+`server/daemon-url.mjs` (`daemonUrl`, types in `server/daemon-url.d.mts`) is the worker and bridge's one
+config-to-URL resolver. It lives in `server/` because the kit module imports `node:` built-ins, which Paseo's plugin
+compiler refuses in `shared/` (a shared file can't import a server one either). It builds on `server/daemon-endpoint/` (`index.mjs`, types in `index.d.mts`), paseo-plugin-kit's
 `daemon-endpoint` module vendored at the kit tag its headers name: never edit the copy, change the kit, release it,
-and run `paseo-kit vendor daemon-endpoint shared/daemon-endpoint` from the new tag. CI checks the copy against that tag
+and run `paseo-kit vendor daemon-endpoint server/daemon-endpoint` from the new tag. CI checks the copy against that tag
 (`vendored-kit-matches-its-tag`; the kit is checked out, not installed, since `.npmrc` allows no git dependencies). The
 bridge imports `daemon-url.mjs` in `server/mcp.mjs`; the build inlines it and the kit module into
 `server/mcp-source.ts` (and the watchdog's `server/update-watchdog-source.ts`), dropping a `node:` import the file

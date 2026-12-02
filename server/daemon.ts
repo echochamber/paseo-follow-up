@@ -1,6 +1,6 @@
 import type { OutsideRuns } from "./outside-runs";
 import type { OutsideRun } from "../shared/outside-run";
-import { daemonFailure, daemonSocketFactory, daemonUrl, socketBesideClient } from "../shared/daemon-url.mjs";
+import { daemonFailure, daemonSocketFactory, daemonUrl, socketBesideClient } from "./daemon-url.mjs";
 import { imageSupport, imagesLeftOff } from "./image-support";
 import { taskAgentStates } from "../shared/task-status";
 import { settleWithin, type Deadline } from "./teardown";

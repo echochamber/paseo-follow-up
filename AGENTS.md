@@ -2146,8 +2146,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    repository; the publish helper's dist-tags) ([docs/releasing.md](docs/releasing.md#stable-hotfix)).
 
 157. **Daemon addresses have one resolver** (`daemon-url`). The worker and standalone bridge both use
-   `shared/daemon-url.mjs` (`daemonUrl`, inlined into the generated bridge), built on the kit's `daemon-endpoint`
-   module vendored in `shared/daemon-endpoint/` (never edited here; CI's `vendor --check` compares it with the kit tag its
+   `server/daemon-url.mjs` (`daemonUrl`, inlined into the generated bridge), built on the kit's `daemon-endpoint`
+   module vendored in `server/daemon-endpoint/` (never edited here; CI's `vendor --check` compares it with the kit tag its
    headers name, `vendored-kit-matches-its-tag`). Match Paseo's main listener rule:
    split and trim TCP lists, preserve commas in socket and pipe paths, and let `PASEO_DAEMON_URL` win.
    No other production module reads `daemon.listen` directly. `tests/daemon-url.test.ts` checks both callers,
@@ -2443,7 +2443,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 
 191. **Daemon clients reach every listener** (`daemon-clients-reach-every-listener`). Every `DaemonClient` Follow-up
    builds (the worker's `openDaemon`, the standalone bridge, the update watchdog's install and move) opens its socket
-   through `daemonSocketFactory` (`shared/daemon-url.mjs`): the `ws` package resolved beside Paseo's own client, given
+   through `daemonSocketFactory` (`server/daemon-url.mjs`): the `ws` package resolved beside Paseo's own client, given
    the path for a socket or pipe, as Paseo's CLI connects. However Paseo listens (host:port, a bare port, IPv6, a
    listener list, a socket or pipe path) reaches the same delivery path; no client is left on DaemonClient's default,
    Node's built-in WebSocket, which refuses `ws+unix://` ("expected a ws: or wss: url"). A connection that fails logs

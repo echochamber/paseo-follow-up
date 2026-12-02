@@ -1,6 +1,6 @@
 /**
  * Follow-up's daemon address and connection rules (worker, standalone bridge, update watchdog), on top of the kit's
- * shared `daemon-endpoint` module (vendored in shared/daemon-endpoint/; scripts/build.mjs inlines both). The URL is
+ * shared `daemon-endpoint` module (vendored in server/daemon-endpoint/; scripts/build.mjs inlines both). The URL is
  * the form Follow-up passes around (the watchdog gets it in its job), so a socket or pipe stays `ws+unix://<path>:/ws`
  * and each client turns it back into the kit's endpoint where it connects.
  */
