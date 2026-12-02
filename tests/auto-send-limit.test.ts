@@ -213,8 +213,15 @@ test("a PR found soon after Auto-send turned on joins the baseline; one found af
   for (let i = 0; i < 3; i++) await f.pass();
   assert.deepEqual(f.sends, [], "a PR registered after setup shows what was already wrong: it waits for Send");
   assert.equal(sendDecision(await f.get("w1"), f.at()).reason, BASELINE_REASON);
+  // Still inside the window: a check that turns red on that PR after its first read is new, so it goes on its own.
+  f.advance(60_000);
+  await f.store.mutateWorkspace("w1", w => { w.prs[0] = { ...w.prs[0], snapshot: { ...w.prs[0].snapshot!, failedChecks: ["lint"] } }; });
+  for (let i = 0; i < 2; i++) await f.pass();
+  assert.deepEqual(f.sends, ["w1"], "only what the PR showed at its first read is baseline; a later failure within the window is Auto-send's");
+  f.end("w1"); f.sends.length = 0;
   f.advance(AUTO_BASELINE_SETTLE_MS);
   await f.store.mutateWorkspace("w1", w => { w.prs.push(pr({ key: "acme/app#2", number: 2, snapshot: snapshot({ failedChecks: ["test"] }) })); });
   for (let i = 0; i < 2; i++) await f.pass();
-  assert.deepEqual(f.sends, ["w1"], "a PR found after the settle window is new work: Auto-send's");
+  const sentFor2 = (await f.get("w1")).batches.some(b => b.automatic && b.sentAt && b.tasks.some(t => t.target === "acme/app#2"));
+  assert.ok(f.sends.includes("w1") && sentFor2, "a PR found after the settle window is new work: Auto-send's");
 });
