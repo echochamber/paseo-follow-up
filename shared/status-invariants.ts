@@ -33,6 +33,7 @@ import { taskDue } from "./task-due";
 import { taskViewRows } from "./task-view";
 import { askRefusal } from "./reopen";
 import { ISSUES, cardRemoval, withPendingIssues, withPendingRemovals } from "./optimistic-removals";
+import { emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "./question-draft";
 export { reopenViolations } from "./reopen";
 
 /**
@@ -46,6 +47,21 @@ const inFlight = (w: Workspace) => w.batches.some(b => ["sending", "sent"].inclu
 const lines = (w: Workspace, now: number) => [liveLine(w, now).text, agentCard(w, now)?.line ?? "", batchView(w, now)?.line ?? "", ...needsYou(w, now).flatMap(i => [i.title, "blocker" in i ? i.blocker ?? "" : ""])];
 
 export const INVARIANTS: Invariant[] = [
+  {
+    id: "an-answer-in-progress-is-never-lost",
+    why: "2026-12-02, the developer: \"when I'm writing an answer, or choosing one, and the question disappears from chat for some reason and then comes back, or from the view, it doesn't save the answer\". The view's form reset its kept draft to the server's copy on every mount, its note was component state, and the chat's card kept its own stores. One draft per question (client/question-draft.ts), keyed by workspace and question, read by every surface and kept on the device until Send.",
+    check(w, now) {
+      const keys = new Set(w.questions.map(q => questionDraftKey(w.id, q.id)));
+      if (keys.size !== new Set(w.questions.map(q => q.id)).size) return "two questions share one draft key";
+      const q = w.questions.find(isOpen);
+      if (!q) return null;
+      const d = patchDraft(undefined, { choice: q.options[0]?.letter ?? "other", words: "a note", noteOpen: true }, now);
+      const back = readDraft(JSON.parse(JSON.stringify(d)));
+      if (!back || back.choice !== d.choice || back.words !== d.words || back.noteOpen !== d.noteOpen || back.at !== d.at) return `${q.id}'s draft doesn't survive the device's copy`;
+      if (!emptyDraft(seedDraft(null) && { ...seedDraft(null), noteOpen: false })) return "an untouched question seeds a draft that holds something";
+      return null;
+    },
+  },
   {
     id: "every-remove-is-instant",
     why: "2026-12-02, the developer: \"when removing custom panels, it takes a couple seconds instead of being instant\". A card's Remove and the Needs-you x waited for the request and the next push. Every surface reads the client's removals in flight (withPendingRemovals): whatever is removed is gone from the overlaid workspace at once, and nothing else changes. Amended the same day: Undo, and Home's \"Nobody's on it\" rows, waited the same way; an Undo puts the item back where it stood at once, from a copy that no longer has it.",
