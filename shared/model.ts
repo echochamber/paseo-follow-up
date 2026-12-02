@@ -61,6 +61,9 @@ export const snapshotSchema = z.object({
   inMergeQueue: z.boolean().optional(),
   /** What the repository allows, read with the PR (no extra request): merge methods, auto-merge and a merge queue. */
   repoMerge: z.object({ methods: z.array(z.enum(["squash", "merge", "rebase"])), preferred: z.enum(["squash", "merge", "rebase"]).nullable(), autoMerge: z.boolean(), mergeQueue: z.boolean() }).optional(),
+  /** The developer's GitHub permission in the PR's repository is below WRITE (`viewerPermission`, read with the PR): only the
+   * repository's maintainers can merge it. Absent: the developer can merge (or it wasn't read yet). shared/pr-workflow.ts whoMerges. */
+  maintainersMerge: z.literal(true).optional(),
 });
 export const prObjectSchema = z.object({
   key: idSchema, repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/), number: z.number().int().positive(),
