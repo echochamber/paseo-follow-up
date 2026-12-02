@@ -34,6 +34,7 @@ import { taskViewRows } from "./task-view";
 import { askRefusal } from "./reopen";
 import { ISSUES, cardRemoval, withPendingIssues, withPendingRemovals } from "./optimistic-removals";
 import { emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "./question-draft";
+import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
 export { reopenViolations } from "./reopen";
 
@@ -404,6 +405,18 @@ export const INVARIANTS: Invariant[] = [
       const at = new Date(now).toISOString();
       const flagged = w.prs.filter(agentMerges).filter(p => { const ev = prEndEvent(p); return ev?.merged && reduce(newEntry("agent"), ev, at).needs; });
       return flagged.length ? flagged.map(p => `#${p.number} merged by its agent flags the developer`).join(", ") : null;
+    },
+  },
+  {
+    id: "agent-text-has-one-home",
+    why: "2026-12-02: Follow-up's 22 agent tools were 20.4 KB of every agent request, update_obligation alone 4.5 KB, beside a system-prompt block that repeated the same rules. A rule that matters only once a field is set (a task's trigger, a stakeholder reply) is said in the reply of the call that sets it, never in the session text.",
+    check(w) {
+      const o = w.obligations.find(o => o.trigger || o.communication);
+      if (!o) return null;
+      const notes = fieldNotes(o);
+      if (notes.length !== Number(!!o.trigger) + Number(!!o.communication)) return `task ${o.id}'s reply would not say its field rules`;
+      const text = workspaceText({ workflow: undefined, native: true, clientEntry: "x", bridge: "y" });
+      return notes.some(n => text.includes(n)) ? "a field's rules are in the session text too" : null;
     },
   },
   {

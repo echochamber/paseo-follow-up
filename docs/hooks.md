@@ -152,6 +152,25 @@ another tool, is nudged; a tracked agent's due tasks are named. The Stop hook co
 instructions ask for a sync every turn) and acts in the turn; the turn-end event sees the turn's timeline, so it counts
 only a turn that changed something, and nudges only a turn the developer started, since its message costs a turn.
 
+## Where each rule lives
+
+Each rule Follow-up tells agents has one home (invariant 208, `agent-text-has-one-home`):
+
+- **A tool's description**: what the tool does and what each field means, only what an agent needs to decide whether
+  and how to call it.
+- **The tool's reply or refusal**: a rule that matters only once a field is set. `update_obligation` adds the trigger
+  rules (`triggerNote`) or the stakeholder-reply rules (`communicationNote`) to its reply's `note` when the call sets
+  `trigger` or `communication` (`fieldNotes`); `ask_question`'s reply says how answers arrive. A rule code already
+  enforces with a clear refusal isn't said ahead of time.
+- **The session text**: turn-level behaviour (quiet bookkeeping, sync and `needs_you` before a turn ends, how batches
+  and answers arrive) and the one-line "when X, call Y" triggers (`note_question`, `link_item`, `show_card`,
+  `wait_for_checks`, Wait), which stay here because a host with tool search may not show a tool's description until
+  the agent loads it.
+
+`tests/tool-budget.test.ts` holds the bytes: a main agent's tool definitions as Claude Code sends them (total, per tool,
+per description) and each role's session text. Measured 2026-12-02, before → after: tools 20,494 → 16,251 bytes (22
+tools; update_obligation 4,498 → 2,696), a tracked main agent's system-prompt block 8,134 → 3,645 characters.
+
 ## A turn-end check reads only its turn
 
 Invariant `a-turn-end-check-reads-only-its-turn`: whatever decides a turn end reads that turn's own items, each once.

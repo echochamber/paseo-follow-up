@@ -2000,7 +2000,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    exactly one of them acts for any agent. One delivery path: on Paseo 0.17 every provider's session text, the workspace
    instructions included, is in its system prompt (the hook adds none of it, and nothing after a compaction or resume);
    a changed workspace text reaches the agent once, in its next Follow-up tool result or the hook's next prompt. Rules
-   that matter only when a field is set live with that field (`update_obligation`'s trigger and communication rules).
+   that matter only when a field is set come in the reply of the call that sets it (invariant 208).
    Each role's injected text, per event, has a budget (`tests/tool-budget.test.ts`). 2026-11-27: the hook's nudge checked `provider === "claude"` and the event
    skipped hook providers, so a Codex root agent was never nudged to call `needs_you`; the texts lived in the hook,
    the bridge and `shared/brief.ts`, kept equal by tests and regex reads. Guarded by `tests/turn-end-decision.test.ts`
@@ -2580,6 +2580,22 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    different angles. Guarded by `tests/spinner-phase.test.ts`, `INVARIANTS` and `scripts/screenshots.mjs --only
    spinner-phase` (spinners mounted half a turn apart within 4° of each other, no wobble; writes
    `spinner-phase-after.json`).
+
+208. **Each rule Follow-up tells agents has one home** (`agent-text-has-one-home`). A rule lives in exactly one of
+   three places: a tool's description, only when the agent needs it to decide whether or how to call that tool (what it
+   does, what each field means); the tool's reply or refusal, when it matters only once a field is set
+   (`update_obligation`'s `trigger` and `communication` rules come in its reply's `note`, `fieldNotes` in
+   `shared/agent-text.mjs`; ask_question's reply says how answers arrive); or the session text, only for turn-level
+   behaviour (sync and `needs_you` before a turn ends, quiet bookkeeping, how batches and answers arrive) and the one-line
+   "when X, call Y" triggers (a host with tool search may not show a description until the agent loads the tool). A rule
+   code already enforces with a clear refusal is not said ahead of time (checklist tasks, Now with PRs, a reply without
+   `replyUrl`). Parameter names and types never change for it: agents mid-flight keep working. The bytes are budgeted:
+   a main agent's tool definitions as Claude Code sends them (name, description, input schema) at most
+   `TOOL_BYTES.total`, no tool over `TOOL_BYTES.perTool`, no description over `TOOL_BYTES.description`, and each role's
+   session text under `TEXT_BUDGET` (`tests/tool-budget.test.ts`). 2026-12-02: #474's recording harness measured
+   Follow-up's 22 tools at 20.4 KB of every agent request (update_obligation 4.5 KB) beside an 8.1 KB system-prompt block
+   that repeated many of the same rules; after, 16.3 KB and 3.6 KB. Guarded by `tests/tool-budget.test.ts`,
+   `tests/field-notes.test.ts` (the real worker's reply) and `INVARIANTS`.
 
 201. **A PR you can't merge never asks you** (`a-pr-you-cant-merge-never-asks-you`). Who merges a PR is one function,
    `whoMerges(pr)` (`shared/pr-workflow.ts`): `maintainers` when the developer's GitHub permission in its repository is

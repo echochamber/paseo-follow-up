@@ -14,6 +14,8 @@ import { briefShare, finishIsQuiet, Inbox, type AgentInfo, type Directory, type 
 import { pr, snapshot, workspace } from "./fixtures";
 import { shipped } from "./support/shipped";
 import { needsYouInstruction as NEEDS_YOU_INSTRUCTION, nudgeReason as NEEDS_YOU_NUDGE } from "../shared/agent-text.mjs";
+import { tools as mcpTools } from "../server/mcp.mjs";
+const toolDescription = (name: string) => mcpTools.find(t => t[0] === name)![1];
 
 const T0 = "2026-11-08T10:00:00.000Z";
 const at = (min: number) => new Date(Date.parse(T0) + min * 60_000).toISOString();
@@ -681,7 +683,7 @@ test("F7: finishIsQuiet covers done, running and the unknown case", () => {
   assert.equal(finishIsQuiet(null, null), false);
 });
 test("F7 (4): the nudge and the tool say kind=done won't flag", () => {
-  assert.match(NEEDS_YOU_NUDGE, /won't flag/); assert.match(NEEDS_YOU_INSTRUCTION, /won't flag/);
+  assert.match(NEEDS_YOU_NUDGE, /won't flag/); assert.match(toolDescription("needs_you"), /won't flag/);
 });
 
 test("2026-11-10 stale error: a new turn supersedes a card that only reported the last turn's failure; one with open questions stays", () => {
