@@ -28,10 +28,10 @@
   "settings": {
     "language": {
       "title": "Language",
-      "info": "Only Follow-up's own screens. Paseo's language is set in Paseo.",
-      "label": "Follow-up's language",
-      "hint": "Same as Paseo follows the app. Text not translated yet shows in English.",
-      "sameAsPaseo": "Same as Paseo"
+      "label": "Show Follow-up in",
+      "hint": "Changes only Follow-up's screens, not the rest of Paseo. Text not translated yet shows in English.",
+      "sameAsPaseo": "Same as Paseo",
+      "sameAsPaseoNow": "Same as Paseo ({{language}})"
     }
   }
 }

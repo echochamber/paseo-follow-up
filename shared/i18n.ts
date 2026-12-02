@@ -42,10 +42,10 @@ export const EN = {
   settings: {
     language: {
       title: "Language",
-      info: "Only Follow-up's own screens. Paseo's language is set in Paseo.",
-      label: "Follow-up's language",
-      hint: "Same as Paseo follows the app. Text not translated yet shows in English.",
+      label: "Show Follow-up in",
+      hint: "Changes only Follow-up's screens, not the rest of Paseo. Text not translated yet shows in English.",
       sameAsPaseo: "Same as Paseo",
+      sameAsPaseoNow: "Same as Paseo ({{language}})",
     },
   },
 } as const;
@@ -73,10 +73,10 @@ export const CONTEXT: Record<TextKey, string> = {
   "commands.signOff": "Command palette (⌘K) item that signs off the current agent. \"Follow-up\" stays as it is.",
   "commands.laterTomorrow": "Command palette (⌘K) item that puts the current agent off until tomorrow 09:00.",
   "settings.language.title": "Settings section title (Settings → General).",
-  "settings.language.info": "Settings section note: this setting changes only Follow-up, not the rest of Paseo.",
-  "settings.language.label": "Settings row label for the language picker.",
+  "settings.language.label": "Settings row label for the language picker; the picked language completes the phrase.",
   "settings.language.hint": "Settings row hint under the language picker.",
   "settings.language.sameAsPaseo": "The picker's first choice: use whatever language the Paseo app is in.",
+  "settings.language.sameAsPaseoNow": "The same choice when the app's language is known. {{language}} is that language in its own name, e.g. \"Français\".",
 };
 
 export type TextResource = { readonly [key: string]: string | TextResource };
@@ -117,15 +117,19 @@ export const LANGUAGE_NAMES: Record<string, string> = {
 };
 
 /** A language's name in itself from Intl, capitalised ("eo" → "Esperanto"); the code when Intl can't say. */
-function ownName(code: string): string {
+export function languageName(code: string): string {
+  if (LANGUAGE_NAMES[code]) return LANGUAGE_NAMES[code];
   try { const name = new Intl.DisplayNames([code], { type: "language" }).of(code); if (name && name !== code) return name[0].toLocaleUpperCase(code) + name.slice(1); } catch { /* old engines */ }
   return code;
 }
 
-/** The picker's choices: Same as Paseo, then every shipped language in its own name. */
-export function languageOptions(t: Tr, locales: Record<string, TextResource> = localesNow()): { value: string; label: string }[] {
-  return [{ value: SAME_AS_PASEO, label: t("settings.language.sameAsPaseo") },
-    ...Object.keys(locales).sort().map(code => ({ value: code, label: LANGUAGE_NAMES[code] ?? ownName(code) }))];
+/**
+ * The picker's choices: Same as Paseo (naming the app's language when known, so it says what it resolves to), then
+ * every shipped language in its own name.
+ */
+export function languageOptions(t: Tr, locales: Record<string, TextResource> = localesNow(), appLocale?: string): { value: string; label: string }[] {
+  return [{ value: SAME_AS_PASEO, label: appLocale ? t("settings.language.sameAsPaseoNow", { language: languageName(appLocale) }) : t("settings.language.sameAsPaseo") },
+    ...Object.keys(locales).sort().map(code => ({ value: code, label: languageName(code) }))];
 }
 
 /** True when `value` is a Display `language` set_display accepts: Same as Paseo or a shipped language. */

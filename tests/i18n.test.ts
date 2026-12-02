@@ -25,7 +25,7 @@ const ZZ: TextResource = { moves: { signOff: "ZZ sign off", signOffNext: "ZZ sig
 test("the resources load through the SDK's defineTranslations, unchanged", async () => {
   const sdk = await import(new URL("node_modules/@getpaseo/plugin/dist/client/translations.js", root).href) as { defineTranslations: (d: { resources: Record<string, TextResource> }) => { message: (key: string, options?: object) => unknown } };
   const defined = sdk.defineTranslations({ resources: { ...LOCALES, zz: ZZ } });
-  for (const key of flatKeys(EN)) assert.ok(defined.message(key, { time: "x" }), key);
+  for (const key of flatKeys(EN)) assert.ok(defined.message(key, { time: "x", language: "x" }), key);
   assert.throws(() => sdk.defineTranslations({ resources: { en: EN, zz: { moves: { nope: "x" } } } }), /Unknown translation key/);
 });
 
@@ -56,6 +56,7 @@ test("the setting picks the language; Same as Paseo, or unset, follows the app",
   assert.ok(isLanguageChoice("app") && isLanguageChoice("en"));
   assert.ok(!isLanguageChoice("tr") && !isLanguageChoice(""), "only shipped languages are choices");
   assert.deepEqual(languageOptions(english, { ...LOCALES, zz: ZZ }).map(o => o.label), ["Same as Paseo", "English", "zz"]);
+  assert.equal(languageOptions(english, LOCALES, "fr")[0].label, "Same as Paseo (Français)", "Same as Paseo says what it resolves to");
 });
 
 test("the Language row shows only once a second language ships, or a render run adds one", () => {

@@ -220,8 +220,8 @@ function GeneralCategory({ theme, compact, setup, openReport }: { theme: Theme; 
     {setup && <SettingsSection title="Setup">
       <SettingsCard><SettingsAction label={setup.entry.label} hint={setup.entry.hint} actionLabel={setup.entry.action} onPress={setup.open} /></SettingsCard>
     </SettingsSection>}
-    <UpdatesSections theme={theme} compact={compact} />
     <LanguageSection theme={theme} />
+    <UpdatesSections theme={theme} compact={compact} />
     {/* Report an issue (docs/report-issue.md): findable where people look for it, next to the version and release notes. */}
     {openReport && <SettingsSection title="Help">
       <SettingsCard><SettingsAction label="Report an issue" hint={REPORT_HINT} actionLabel="Report" onPress={openReport} /></SettingsCard>

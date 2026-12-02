@@ -85,21 +85,21 @@
       "text": "Language",
       "context": "Settings section title (Settings → General)."
     },
-    "settings.language.info": {
-      "text": "Only Follow-up's own screens. Paseo's language is set in Paseo.",
-      "context": "Settings section note: this setting changes only Follow-up, not the rest of Paseo."
-    },
     "settings.language.label": {
-      "text": "Follow-up's language",
-      "context": "Settings row label for the language picker."
+      "text": "Show Follow-up in",
+      "context": "Settings row label for the language picker; the picked language completes the phrase."
     },
     "settings.language.hint": {
-      "text": "Same as Paseo follows the app. Text not translated yet shows in English.",
+      "text": "Changes only Follow-up's screens, not the rest of Paseo. Text not translated yet shows in English.",
       "context": "Settings row hint under the language picker."
     },
     "settings.language.sameAsPaseo": {
       "text": "Same as Paseo",
       "context": "The picker's first choice: use whatever language the Paseo app is in."
+    },
+    "settings.language.sameAsPaseoNow": {
+      "text": "Same as Paseo ({{language}})",
+      "context": "The same choice when the app's language is known. {{language}} is that language in its own name, e.g. \"Français\"."
     }
   }
 }

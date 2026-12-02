@@ -9,7 +9,7 @@ import { displayValues, subscribeDisplay } from "./display";
  * plugin contribution has no provider: both read English, never a crash.
  */
 let probe: unknown = null;
-function useAppLocale(): string | undefined {
+export function useAppLocale(): string | undefined {
   const use = (sdk as { useTranslation?: (messages: never) => { locale: string } }).useTranslation;
   if (typeof use !== "function") return undefined;
   try {
