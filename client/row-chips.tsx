@@ -113,6 +113,8 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   const peekOpen = usePeekOpen();
   const h = useHeldChip(heldKey(s));
   const [width, setWidth] = useState(0);
+  // The chip line's last drawn height: a held pick keeps it, so a two-line phone row doesn't shrink under the pointer.
+  const lineH = useRef(0);
   const r = s.chips as RowChips;
   const touch = layout === "touch"; const dense = layout === "dense";
   const { height, size, gap } = SIZES[layout];
@@ -136,7 +138,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
     // The row holds its place and says what is about to go; Undo sits where the chips were.
     const word = h.state === "holding" ? (h.what === "Sign off" ? "Signing off" : "Sending") : h.state === "sent" ? (h.what === "Signed off" ? "" : "Sent") : "Not sent";
     const col = h.state === "failed" ? c.statusDanger : c.foregroundMuted;
-    return <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap, minHeight: height }}>
+    return <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap, minHeight: Math.max(height, lineH.current) }}>
       <Icon name={h.state === "holding" ? "Clock" : h.state === "sent" ? "Check" : "CircleAlert"} size={size} color={col} />
       <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: col, fontSize: size }}>{word}{word && h.what !== "Sign off" ? " " : ""}{h.what !== "Sign off" && <Text style={{ color: c.foreground, fontWeight: "500" }}>{h.what}</Text>}{h.state === "failed" && h.reason ? ` · ${h.reason}` : ""}</Text>
       {h.state === "holding" && <Pressable accessibilityRole="button" accessibilityLabel={`Undo: don't send ${h.what}`} hitSlop={slop} onPress={h.undo}
@@ -157,13 +159,17 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   const chrome = 3 + disc + 5 + (touch ? 12 : 9) + 2;
   const readPx = (touch ? 12 : 9) * 2 + size + 5 + 4 * charPx;
   const fitted = width > 0
-    ? fitChips(r.chips, width, { charPx, chrome, recChrome: chrome + 5 + 4 * (size - 1) * 0.6, gap, maxLabel: Math.max(CHIP_LABEL_MAX[layout] * (touch ? 1.4 : 1), 24 * charPx), floorChars: 24, readPx, readMorePx: 3.5 * charPx })
+    ? fitChips(r.chips, width, { charPx, chrome, recChrome: chrome + 5 + 4 * (size - 1) * 0.6, gap, maxLabel: Math.max(CHIP_LABEL_MAX[layout] * (touch ? 1.4 : 1), 24 * charPx), floorChars: 24, readPx, readMorePx: 3.5 * charPx, lines: touch ? 2 : 1 })
     : visibleChips(r.chips, CHIP_CAP[layout]).map(chip => ({ chip, max: chip.kind === "pick" ? CHIP_LABEL_MAX[layout] : null }));
   const read = (chip: RowChip) => {
     if (peekOpen && r.target.kind === "question") peekOpen(questionPeekId(r.target.workspaceId, r.target.questionId), anchor ?? (() => null));
     else onChip(s, chip);
   };
-  return <View {...pointer} onLayout={e => { const w = Math.round(e.nativeEvent.layout.width); if (w !== width) setWidth(w); }} style={{ flexDirection: "row", alignItems: "center", gap, height, minWidth: 0, alignSelf: "stretch", ...(fresh ? { opacity: 0.55 } : {}) }}>
+  // Until the line is measured its chips are an estimate: drawn invisible and not pressable, so a quick click never
+  // lands on a chip that moves when the real fit replaces it (a click aimed at C once opened Read).
+  const measured = width > 0;
+  return <View {...pointer} onLayout={e => { const w = Math.round(e.nativeEvent.layout.width); if (w !== width) setWidth(w); lineH.current = Math.round(e.nativeEvent.layout.height); }}
+    style={{ flexDirection: "row", flexWrap: touch ? "wrap" : "nowrap", alignItems: "center", gap, minHeight: height, minWidth: 0, alignSelf: "stretch", ...(!measured ? { opacity: 0 } : fresh ? { opacity: 0.55 } : {}) }}>
     {fitted.map(({ chip, max }, i) => {
       const spoken = chipSpoken(chip, r.target);
       const action = chip.kind === "done" || chip.kind === "signoff";
@@ -173,7 +179,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
       const reads = chip.kind === "read";
       const quiet = link || reads;
       return <Pressable key={i} accessibilityRole={link ? "link" : "button"} accessibilityLabel={spoken} hitSlop={slop}
-        onPress={e => { const d = (e?.nativeEvent as { detail?: number } | undefined)?.detail; if (d && d > 1) return; if (chip.kind === "read") { read(chip); return; } if (fresh) return; onChip(s, chip); }}
+        onPress={e => { const d = (e?.nativeEvent as { detail?: number } | undefined)?.detail; if ((d && d > 1) || !measured) return; if (chip.kind === "read") { read(chip); return; } if (fresh) return; onChip(s, chip); }}
         style={state => ({ ...chipRing((state as { focused?: boolean }).focused, c), flexDirection: "row", alignItems: "center", gap: 5, height, flexShrink: 0, ...(max ? { maxWidth: max } : {}),
           paddingLeft: chip.kind === "pick" ? 3 : quiet ? 4 : touch ? 12 : 9, paddingRight: quiet ? 4 : touch ? 12 : 9, ...(reads ? { marginLeft: touch ? 2 : 4 } : {}), borderRadius: height / 2,
           // A link out is navigation, not an answer: no pill, like the Needs-you card's quiet external-link icon.

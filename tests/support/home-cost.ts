@@ -38,10 +38,15 @@ export async function measureHome(root: string, tag: string, layout: "wide" | "t
   const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
   const snap = () => ({ texts: probe.texts, views: probe.views, rpcs: Object.values(probe.rpcs).reduce((a, b) => a + b, 0) });
   const diff = (a: ReturnType<typeof snap>) => { const b = snap(); return { texts: b.texts - a.texts, views: b.views - a.views, rpcs: b.rpcs - a.rpcs }; };
-  const draw = async (el: unknown) => { const s = snap(); let r!: { unmount(): void }; await act(() => { r = create(createElement(QueryClientProvider, { client }, el as never)); }); await act(async () => { await new Promise(res => setTimeout(res, 30)); }); return { r, cost: diff(s) }; };
+  const draw = async (el: unknown) => { const s = snap(); let r!: { unmount(): void; }; probe.layouts.length = 0; await act(() => { r = create(createElement(QueryClientProvider, { client }, el as never)); }); await act(async () => { await new Promise(res => setTimeout(res, 30)); }); return { r, cost: diff(s) }; };
   const before = await draw(list(false)); await act(() => { before.r.unmount(); });
   probe.presses!.length = 0;
   const after = await draw(createElement(m.PeekHost as never, { where: "main", theme, compact: true, lines: false, questions, children: list(true) } as never));
+  // The layout pass a real screen runs: every line measured (a phone's chip line about 330 px, a wide one 600), so the
+  // chips refit from the estimate to what fits: one more render of each chip line, counted on its own ("fit").
+  const s0 = snap();
+  await act(() => { for (const l of probe.layouts.splice(0)) l.onLayout({ nativeEvent: { layout: { width: touch ? 330 : 600, height: 32, x: 0, y: 0 } } }); });
+  const fit = diff(s0);
   // Read on the long question: the whole card opens from the list's own copy.
   const read = probe.presses!.filter(p => /^Read Q1 in full: Locale fallback/.test(p.label ?? "")).at(-1);
   if (!read) throw new Error(`no Read chip (${probe.presses!.map(p => p.label).slice(0, 8).join(" | ")})`);
@@ -52,7 +57,7 @@ export async function measureHome(root: string, tag: string, layout: "wide" | "t
   const fields = probe.inputs.length;
   await act(() => { after.r.unmount(); });
   client.clear();
-  return { rows: model.groups.find(g => g.id === "needs")?.items.length ?? 0, before: before.cost, after: after.cost, read: opened, fields, rpcNames: { ...probe.rpcs } };
+  return { rows: model.groups.find(g => g.id === "needs")?.items.length ?? 0, before: before.cost, after: after.cost, fit, read: opened, fields, rpcNames: { ...probe.rpcs } };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

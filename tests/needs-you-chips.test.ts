@@ -102,3 +102,18 @@ test("Read pins the peek: open at once, and the pointer walking away keeps it un
   s = peekStep(s, { type: "enter", id: "agent-2", t: 100 });
   assert.equal(peekStep(s, { type: "tick", t: 10_000 }).open, "agent-2");
 });
+
+test("fit on touch: options that fit whole on two lines all show (a phone row is not just Rec. and Read)", () => {
+  const two = rowChips({ key: "question", agentId: null, workspaceId: "w", questions: [{ ...q("Q1", "AB", "A"), options: ["With the date", "Without the date"].map((label, i) => ({ letter: "AB"[i], label })) }] })!.chips;
+  const touch: FitOpts = { charPx: 9.6, chrome: 46, recChrome: 85, gap: 10, maxLabel: 210, floorChars: 24, readPx: 82, readMorePx: 34, lines: 2 };
+  for (const w of [300, 330]) {
+    const fit = fitChips(two, w, touch);
+    assert.deepEqual(label(fit.map(f => f.chip)), ["A*", "B", "read"], `${w}`);
+    assert.ok(fit.every(f => f.max === null || f.max <= w), `${w}: no chip wider than the line`);
+  }
+  // Five long options don't fit whole on two lines: one line, as before, the rest counted on Read.
+  const five = rowChips({ key: "question", agentId: null, workspaceId: "w", questions: [{ ...q("Q1", "ABCDE", "C"), options: [...Array(5)].map((_, i) => ({ letter: "ABCDE"[i], label: `A long option label number ${i} that keeps going` })) }] })!.chips;
+  const fit = fitChips(five, 330, touch);
+  assert.equal(fit.at(-1)?.chip.kind, "read");
+  assert.ok(drawn(fit, touch) <= 330.5);
+});

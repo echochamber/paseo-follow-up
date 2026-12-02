@@ -80,7 +80,7 @@ export function rowChips(i: Input): RowChips | null {
  * Read. `charPx` estimates one character at the chip's type size; `chrome` is a pick's disc, padding and border
  * (`recChrome` with the recommended mark).
  */
-export type FitOpts = { charPx: number; chrome: number; recChrome: number; gap: number; maxLabel: number; floorChars: number; readPx: number; readMorePx: number };
+export type FitOpts = { charPx: number; chrome: number; recChrome: number; gap: number; maxLabel: number; floorChars: number; readPx: number; readMorePx: number; /** Lines the chips may wrap onto when every option then fits whole (touch: 2). */ lines?: number };
 type Pick = Extract<RowChip, { kind: "pick" }>;
 export function fitChips(chips: readonly RowChip[], width: number, o: FitOpts): { chip: RowChip; max: number | null }[] {
   const picks = chips.filter((c): c is Pick => c.kind === "pick");
@@ -92,6 +92,15 @@ export function fitChips(chips: readonly RowChip[], width: number, o: FitOpts): 
   const rec = picks.find(p => p.recommended) ?? null;
   const rest = picks.filter(p => p !== rec);
   const readW = (folded: boolean) => hasRead ? o.gap + o.readPx + (folded ? o.readMorePx : 0) : 0;
+  // A touch line may wrap once: when every option fits whole (in letter order, then Read) on that many lines, show
+  // them all whole, so a phone row with two short options offers both instead of the recommended one alone.
+  if ((o.lines ?? 1) > 1) {
+    const widths = [...picks.map(p => Math.min(natural(p), width)), ...(hasRead ? [o.readPx] : [])];
+    let lines = 1, x = 0;
+    for (const w of widths) { if (x && x + o.gap + w > width) { lines++; x = w; } else x += (x ? o.gap : 0) + w; }
+    if (lines <= o.lines!) return [...picks.map(p => ({ chip: p as RowChip, max: Math.floor(Math.min(natural(p), width)) })),
+      ...(hasRead ? [{ chip: { kind: "read", hidden: 0 } as RowChip, max: null }] : [])];
+  }
   const used = (shown: Pick[]) => shown.reduce((n, p, i) => n + (i ? o.gap : 0) + floor(p), 0);
   const take: Pick[] = rec ? [rec] : [];
   for (const p of rest) {
