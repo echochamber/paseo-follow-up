@@ -1,0 +1,1 @@
+- A PR in a repository you can't merge in (read-only or triage access) no longer asks you to merge it or add reviewers. Its row says it waits on the repository's maintainers.

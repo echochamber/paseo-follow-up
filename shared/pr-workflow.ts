@@ -143,6 +143,21 @@ export const repoReview = (repo: string): ReviewMode => noReview.has(repoKey(rep
 export function agentMerges(pr: { repo: string; agentMerges?: boolean }): boolean {
   return pr.agentMerges ?? noReview.has(repoKey(pr.repo));
 }
+/**
+ * Who merges this PR. `maintainers`: the developer's GitHub permission in its repository is below WRITE
+ * (`snapshot.maintainersMerge`), so neither they nor their agent can, whatever the review mode or register_pr says.
+ * `agent`: `agentMerges`. Else `developer`, the only one Follow-up asks to add reviewers or merge.
+ * Invariant a-pr-you-cant-merge-never-asks-you.
+ */
+export type Merger = "developer" | "agent" | "maintainers";
+export function whoMerges(pr: { repo: string; agentMerges?: boolean; snapshot?: { maintainersMerge?: boolean } | null }): Merger {
+  if (pr.snapshot?.maintainersMerge) return "maintainers";
+  return agentMerges(pr) ? "agent" : "developer";
+}
+/** What a PR only its repository's maintainers can merge says, in the PR sheet and to agents (merge plans). */
+export const maintainersLine = (repo: string): string => `Waits on ${repo}'s maintainers: your GitHub access there can't merge it.`;
+/** Whether Follow-up may ask the developer to add reviewers or merge this PR, and whether its merge flags them. */
+export const developerMerges = (pr: Parameters<typeof whoMerges>[0]): boolean => whoMerges(pr) === "developer";
 /** A PR in a No review repository whose register_pr said agentMerges false: Follow-up still asks about it. */
 export const handsMergeBack = (pr: { repo: string; agentMerges?: boolean }): boolean => !agentMerges(pr) && noReview.has(repoKey(pr.repo));
 
@@ -172,7 +187,7 @@ export function agentMergesKey(prKey: string): boolean {
  * will be asked to review. A PR the agent merges itself never will, so the fragment would be noise there.
  * Surfaces read this, never `noReviewers` directly (tests/review-mode.test.ts).
  */
-export const reviewersMissing = (pr: Pr): boolean => !agentMerges(pr) && noReviewers(pr);
+export const reviewersMissing = (pr: Pr): boolean => developerMerges(pr) && noReviewers(pr);
 
 export const reviewFixFor = (config: PrWorkflowConfig, repo: string | null): ReviewFix => (repo && config.repos[repoKey(repo)]?.reviewFix) || config.reviewFix;
 
@@ -185,6 +200,9 @@ export const repoWorkflowViewSchema = z.object({
   deploy: deployConfigSchema.nullable().default(null),
   /** What GitHub allows here, from the newest PR Follow-up read in this repository; null until it has read one. */
   github: z.object({ methods: z.array(mergeMethodSchema), preferred: mergeMethodSchema.nullable(), autoMerge: z.boolean(), mergeQueue: z.boolean() }).nullable().default(null),
+  /** Whether the developer's GitHub access can merge here (WRITE or above), from the newest PR Follow-up read in this
+   * repository; false: its maintainers merge (`whoMerges`), so nothing here asks for a merge or reviewers. Null until read. */
+  canMerge: z.boolean().nullable().default(null),
 });
 export type RepoWorkflowView = z.infer<typeof repoWorkflowViewSchema>;
 export const prWorkflowViewSchema = z.object({

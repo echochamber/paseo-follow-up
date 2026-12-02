@@ -73,6 +73,25 @@ agent merge in <repo>", with Undo), or with `set_pr_workflow` (`review: "team" |
 `confirm`). `pr_workflow` reads it. UI: `client/review-mode.tsx`. Invariant
 `a-no-review-repo-never-asks-for-review-or-merge`, `tests/review-mode.test.ts`.
 
+## Who merges
+
+`whoMerges(pr)` (`shared/pr-workflow.ts`) says who merges a PR, and only `developer` is ever asked:
+
+- **maintainers:** the developer's GitHub permission in the PR's repository is below WRITE (READ or TRIAGE), so
+  neither they nor their agent can merge it; a registry or upstream repository is the usual case. `Github.observe`
+  reads `repository.viewerPermission` in the query it already makes (no extra request), in both workflows, and stores
+  `snapshot.maintainersMerge`. Review mode and register_pr don't change it.
+- **agent:** `agentMerges(pr)` ([review mode](#review-mode)).
+- **developer:** everything else.
+
+`developerMerges(pr)` gates every ask: Needs you's Merge and Add reviewers, the inbox's reviewers flag, held merges
+and the "No reviewers" fragment. A merge by anyone but the developer is `quiet` (`prEndEvent`): it flags nobody, and
+still wakes "until this PR merges" snoozes and merge-triggered tasks. The PR row reads "Maintainers merge"; the PR
+sheet shows `maintainersLine` ("Waits on <repo>'s maintainers: your GitHub access there can't merge it.") instead of
+Merge and the auto-merge switch, and a merge plan (`PrActions.prepare`, the agent's `merge` too) refuses with the same
+line. `pr_workflow` reports `canMerge` per repository, from its newest fully read PR (null until one is read).
+Invariant `a-pr-you-cant-merge-never-asks-you` (AGENTS.md 201), `tests/who-merges.test.ts`.
+
 ## Observing PRs
 
 `server/github.ts` (`Github.observe`) reads tracked PRs with one aliased GraphQL query per repository per tick
