@@ -8,7 +8,7 @@ import { Store } from "../server/store";
 import { ScheduledTasks } from "../server/scheduled-tasks";
 import { ACTIVE_SCOPE_MIGRATION, turnAutoSendOn } from "../shared/settings";
 import { autoTurnsPerHour, BASELINE_REASON, DEFAULT_MAX_AUTO_SENDS, LIMIT_REASON, PACED_REASON, STALE_REASON, sendDecision } from "../shared/send-decision";
-import type { Obligation, Workspace } from "../shared/model";
+import { AUTO_BASELINE_SETTLE_MS, type Obligation, type Workspace } from "../shared/model";
 import { clock, pr, snapshot, workspace } from "./fixtures";
 
 // Q177: whether Paseo has an agent loaded is Paseo's detail, never Follow-up's gate. Auto-send goes to any main agent
@@ -199,4 +199,22 @@ test("the backlog that existed when Auto-send turned on waits for Send; a new pr
   await f.store.mutateWorkspace("w1", w => { w.enable_auto_sends = false; });
   await f.pass();
   assert.equal((await f.get("w1")).autoSendsBaseline, undefined);
+});
+// 2026-12-02 harness: a fresh install follows its workspaces before their PRs are found or registered. The baseline
+// closed empty, and every PR found a minute later counted as new: 6 backlog repairs went on their own.
+test("a PR found soon after Auto-send turned on joins the baseline; one found after the settle window is new (invariant 203)", async t => {
+  const ws = [workspace({ id: "w1", title: "acme w1", mainAgentId: "w1-main", enable_auto_sends: false, prs: [] })];
+  const f = await fixture(t, ws);
+  await f.store.mutate(s => { for (const w of s.workspaces) turnAutoSendOn(w, f.at()); });
+  await f.pass();
+  assert.deepEqual((await f.get("w1")).autoSendsBaseline?.keys, [], "no PRs yet: the baseline is empty");
+  f.advance(5 * 60_000);
+  await f.store.mutateWorkspace("w1", w => { w.prs.push(pr({ key: "acme/app#1", number: 1, snapshot: snapshot({ conflict: true }) })); });
+  for (let i = 0; i < 3; i++) await f.pass();
+  assert.deepEqual(f.sends, [], "a PR registered after setup shows what was already wrong: it waits for Send");
+  assert.equal(sendDecision(await f.get("w1"), f.at()).reason, BASELINE_REASON);
+  f.advance(AUTO_BASELINE_SETTLE_MS);
+  await f.store.mutateWorkspace("w1", w => { w.prs.push(pr({ key: "acme/app#2", number: 2, snapshot: snapshot({ failedChecks: ["test"] }) })); });
+  for (let i = 0; i < 2; i++) await f.pass();
+  assert.deepEqual(f.sends, ["w1"], "a PR found after the settle window is new work: Auto-send's");
 });

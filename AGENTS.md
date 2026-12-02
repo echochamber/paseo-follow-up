@@ -2528,7 +2528,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    failing (`ceiling`, `usage`; read back from the record, so a restart never resets the hour). **Auto-send acts only on
    what appears after it is on**: every place that turns it on (following a new workspace, an install, the switch,
    `set_auto_send`) goes through `turnAutoSendOn` (`shared/settings.ts`), which takes a baseline
-   (`Workspace.autoSendsBaseline`); the first complete PR read records the repair conditions already there, and a batch
+   (`Workspace.autoSendsBaseline`); the first complete PR read records the repair conditions already there, and each PR
+   first read within `AUTO_BASELINE_SETTLE_MS` (30 min; an install finds or registers PRs after it follows) adds its own, and a batch
    of only those waits for the developer's Send on its Needs-you item (`backlogOnly`, `BASELINE_REASON`,
    `shared/send-decision.ts`), while a condition that appears later (a new failure, a new fingerprint) goes on its own.
    Turning it off drops the baseline. Workspaces that had Auto-send on before this keep their behaviour. A backlog is paced:

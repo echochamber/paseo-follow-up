@@ -148,7 +148,9 @@ the Overseer, a recovery agent). Invariant 203 (`follow-up-model-use-is-bounded`
 - **Auto-send's baseline.** Auto-send acts only on problems that appear after it is on. Turning it on (a new workspace
   followed with Auto-send, so an install; the switch in Settings; `set_auto_send`) goes through `turnAutoSendOn`, which
   stores `autoSendsBaseline` with no keys; the engine's first complete PR read for that workspace (`reconcile`, no PR
-  error or partial snapshot) fills the keys with the repair conditions it finds. A queued batch whose repairs are all in
+  error or partial snapshot) fills the keys with the repair conditions it finds. A PR first read within
+  `AUTO_BASELINE_SETTLE_MS` (30 min) of turning on adds its own conditions (`prs` lists the PRs taken): an install
+  follows its workspaces before their PRs are found or registered, and without this the baseline closed empty. A queued batch whose repairs are all in
   the baseline (`backlogOnly`) waits on the developer with `BASELINE_REASON`, as the workspace's Needs-you send item
   with its Send button; one with any later condition goes as usual, the old ones riding along. Turning Auto-send off
   drops the baseline. Dormant, archived and stale workspaces were never auto-sent (invariant 1). There is no "send every

@@ -11,6 +11,12 @@ import { taskTriggerSchema } from "./task-trigger";
 import { blockedOnDeveloper, isOpen as questionOpen, questionSchema, waitsOnDeveloper } from "./questions";
 /** The most conditions an Auto-send baseline keeps (invariant 203); past it, the rest count as new. */
 export const AUTO_BASELINE_MAX = 2000;
+/**
+ * Invariant 203: how long after Auto-send turns on a PR's first complete read still joins the baseline. A fresh install
+ * follows its workspaces before their PRs are found or registered; without this the baseline closed empty and every PR
+ * found a minute later counted as new (harness, 2026-12-02: 6 backlog repairs went on their own, the rest queued).
+ */
+export const AUTO_BASELINE_SETTLE_MS = 30 * 60_000;
 export { blockedOnDeveloper, waitsOnDeveloper };
 import { artifactSchema, specSchema } from "./spec";
 import { CARD_LIMITS } from "./cards";
@@ -228,7 +234,7 @@ export const workspaceSchema = z.object({
    * until that read. Those wait for the developer's Send; Auto-send acts only on conditions that appear later.
    * Removed when Auto-send turns off, so turning it on again takes a new baseline.
    */
-  autoSendsBaseline: z.object({ at: z.string(), keys: z.array(z.string().max(400)).max(AUTO_BASELINE_MAX).nullable() }).optional(),
+  autoSendsBaseline: z.object({ at: z.string(), keys: z.array(z.string().max(400)).max(AUTO_BASELINE_MAX).nullable(), prs: z.array(z.string().max(400)).max(AUTO_BASELINE_MAX).optional() }).optional(),
   updatedAt: z.string(), managedDoneLabel: z.boolean(),
   runtimeReason: z.string().nullable(), runtimeBusy: z.boolean(), backgroundBusy: z.boolean().default(false),
   /**

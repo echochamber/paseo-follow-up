@@ -3,7 +3,7 @@ import { taskSchedule } from "../shared/task-trigger";
 import { STOP_WAIT_MS, settleWithin, type Deadline } from "./teardown";
 import { DEVELOPER, type Actor } from "../shared/actor";
 import { randomUUID } from "node:crypto";
-import { AUTO_BASELINE_MAX, completionBlockers, completionCheck, completionGate, revokesDone, type CompletionGate, type Workspace, type State, type Batch, type Task } from "../shared/model";
+import { AUTO_BASELINE_MAX, AUTO_BASELINE_SETTLE_MS, completionBlockers, completionCheck, completionGate, revokesDone, type CompletionGate, type Workspace, type State, type Batch, type Task } from "../shared/model";
 import { Store } from "./store";
 import { Github } from "./github";
 import { batchPrompt, messageText, tasksFor, isRecovery, needsPrObservations, type TaskWording } from "./tasks";
@@ -871,8 +871,22 @@ export class Engine {
     // Invariant 203: Auto-send's baseline. Turned on (an install, or the switch), it takes the conditions its first
     // complete PR read finds; those wait for the developer's Send. Off, the baseline goes, so on again takes a new one.
     if (!w.enable_auto_sends) { if (w.autoSendsBaseline) delete w.autoSendsBaseline; }
-    else if (w.autoSendsBaseline?.keys === null && w.prs.every(p => !p.error && p.snapshot?.complete))
-      w.autoSendsBaseline = { at: w.autoSendsBaseline.at, keys: tasks.filter(t => ["conflict", "review", "checks", "restack"].includes(t.kind)).map(conditionId).slice(0, AUTO_BASELINE_MAX) };
+    else if (w.autoSendsBaseline) {
+      // Each PR's first complete read within the settle window adds what it already shows; PRs found later are new work.
+      const base = w.autoSendsBaseline;
+      const repairs = tasks.filter(t => ["conflict", "review", "checks", "restack"].includes(t.kind));
+      const read = w.prs.filter(p => !p.error && p.snapshot?.complete);
+      if (base.keys === null && read.length === w.prs.length)
+        w.autoSendsBaseline = { at: base.at, keys: repairs.map(conditionId).slice(0, AUTO_BASELINE_MAX), prs: read.map(p => p.key).slice(0, AUTO_BASELINE_MAX) };
+      else if (base.keys !== null && this.now() - Date.parse(base.at) < AUTO_BASELINE_SETTLE_MS) {
+        const seen = new Set(base.prs ?? []);
+        const fresh = read.filter(p => !seen.has(p.key)).map(p => p.key);
+        if (fresh.length) {
+          const added = repairs.filter(t => fresh.includes(t.target)).map(conditionId);
+          w.autoSendsBaseline = { at: base.at, keys: [...base.keys, ...added].slice(0, AUTO_BASELINE_MAX), prs: [...seen, ...fresh].slice(0, AUTO_BASELINE_MAX) };
+        }
+      }
+    }
     // Hysteresis: a queued Done check survives the agent's own turns; only a real change (new work, Done) ends it.
     const queuedCheck = w.batches.find(b => b.state === "pending" && completionCheck(b));
     if (queuedCheck && w.runtimeBusy && !tasks.some(t => t.kind === "completion")) tasks.push(...tasksFor({ ...w, runtimeBusy: false }, this.now(), this.wording).filter(t => t.kind === "completion"));
