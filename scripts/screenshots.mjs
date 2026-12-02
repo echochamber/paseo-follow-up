@@ -50,7 +50,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["closed-settled", "cards", "badges", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update"];
+const REVIEW_SHOTS = ["closed-settled", "cards", "badges", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "instant-remove"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -121,7 +121,7 @@ if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Pase
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 /** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
 const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("notes-after-update") || only.includes("cards") || only.includes("feature-switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -1225,7 +1225,7 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("cards") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : [])];
   // Keyboard shots need the answer workspace and the Home fixtures, without unrelated held repair turns.
   if ((only.includes("keyboard-room") || only.includes("enter-send"))) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
   if (only.includes("overseer-pane")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key)));
@@ -3243,6 +3243,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("paste-images")) await pasteImagesShots({ shoot, call });
   if (only.includes("attach-images")) await attachImagesShots({ shoot, call });
   if (only.includes("dismiss")) await dismissShots({ shoot, call });
+  if (only.includes("instant-remove")) await instantRemoveShots({ shoot, call, seeded, out });
   if (only.includes("dock-in-view")) await dockInViewShots({ shoot });
   if (only.includes("pick-notes")) {
     // Decision cards with a note (a-pick-note-reaches-the-agent): one decision and two; the note link closed, then
@@ -5981,9 +5982,10 @@ async function cardsShots({ shoot, call, seeded }) {
         await hintWords(page).waitFor(); await page.waitForTimeout(300);
       }, touch);
     }
-    // The ⋯ menu, then Remove's confirm in place.
+    // The ⋯ menu, then Remove: gone on the click, with Undo in the toast (every-remove-is-instant); put back after.
     await shoot(`cards-menu-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await sidePanel(page); await toCard(page, "perf"); await page.getByRole("button", { name: /^More actions for Checkout API latency/ }).first().click(); await page.getByText("Open large").first().waitFor(); });
-    await shoot(`cards-remove-confirm-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await sidePanel(page); await toCard(page, "perf"); await page.getByRole("button", { name: /^More actions for Checkout API latency/ }).first().click(); await page.getByText("Remove", { exact: true }).first().click(); await page.getByText(/The agent isn't told/).first().waitFor(); });
+    await shoot(`cards-removed-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await sidePanel(page); await toCard(page, "perf"); await page.getByRole("button", { name: /^More actions for Checkout API latency/ }).first().click(); await page.getByText("Remove", { exact: true }).first().click(); await page.getByText(/^Removed Checkout API latency/).first().waitFor(); },
+      { after: async () => { await call("follow.card-act", { workspaceId: (await call("follow.list", {})).workspaces.find(w => w.title === spec.title).id, id: "perf", action: "undo" }); } });
     // Open large: the card's own screen, with the question docked under it.
     await shoot(`cards-large-${theme}`, { ...DESKTOP, height: 1000 }, theme, async page => { await sidePanel(page); await page.getByRole("button", { name: /^More actions for README slides/ }).first().click(); await page.getByText("Open large").first().click(); await page.locator('[data-shown-card="renders"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(800); await guard(`large-${theme}`)(page); });
     // A phone: the question's card row opens the card full screen, its answers docked.
@@ -8093,6 +8095,88 @@ async function pasteImagesShots({ shoot, call }) {
  * Catch up's card (⇧D) and a phone; after the second click, the toast with Undo. Light and dark. Every dismissal is undone through follow.dismiss before the
  * next shot, and the run fails if any dismissal queued a message.
  */
+/**
+ * instant-remove (every-remove-is-instant): click -> gone for every remove in the UI, per surface. A shown card's
+ * ⋯ → Remove (side panel, the workspace view's tab, Home's detail pane) and the Needs-you x (a question, a PR's
+ * receipt, an agent's ask). Each measures from the final click (the confirm) until the item's node leaves the page
+ * or stops showing, in page time (rAF), then puts the item back. Writes instant-remove.json; fails over 250 ms.
+ */
+async function instantRemoveShots({ shoot, call, seeded, out }) {
+  const TALL = { width: DESKTOP.width, height: 1000 };
+  const checkout = seeded.workspaces.find(w => w.key === "cards-checkout"); const spec = CARD_STATES[0];
+  const CARDS = [["perf", "Checkout API latency"], ["queue", "Retry queue"], ["notes", "Release notes draft"]];
+  for (const [id, title] of CARDS) await call("follow.show", { agentId: checkout.agentId, id, title, blocks: [{ type: "text", md: `What ${title.toLowerCase()} looks like today.` }] });
+  const results = [];
+  const visible = l => l.filter({ visible: true }).first();
+  /** Arms the watch on `el` (a handle), clicks `click`, and returns ms from the click to the node gone or hidden. */
+  const timeGone = async (page, el, click) => {
+    await el.evaluate(node => {
+      window.__gone = null; window.__t0 = null;
+      document.addEventListener("click", () => { window.__t0 ??= performance.now(); }, { capture: true, once: true });
+      const look = () => { if (window.__t0 != null && (!node.isConnected || !node.checkVisibility())) { window.__gone = performance.now() - window.__t0; return; } requestAnimationFrame(look); };
+      requestAnimationFrame(look);
+    });
+    await click();
+    await page.waitForFunction(() => window.__gone != null, null, { timeout: 15_000 }).catch(() => undefined);
+    return page.evaluate(() => window.__gone);
+  };
+  const record = (surface, ms) => { results.push({ surface, ms: ms == null ? null : Math.round(ms) }); log(`instant-remove ${surface}: ${ms == null ? "never gone (15 s)" : `${Math.round(ms)} ms`}`); };
+  const wsId = async title => (await call("follow.list", {})).workspaces.find(w => w.title === title).id;
+  const cardRemove = async (page, surface, id, title) => {
+    const node = await visible(page.locator(`[data-shown-card="${id}"]`)).elementHandle({ timeout: 60_000 });
+    await node.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(600);
+    await visible(page.getByRole("button", { name: new RegExp(`^More actions for ${title}`) })).click();
+    // main: Remove opens a confirm step and the danger button removes; since every-remove-is-instant the item itself does.
+    const item = visible(page.getByText("Remove", { exact: true }));
+    await item.waitFor();
+    const ms = await timeGone(page, node, async () => {
+      await item.click();
+      const confirm = page.getByRole("alertdialog").getByRole("button", { name: "Remove" });
+      if (await confirm.isVisible().catch(() => false) || await confirm.waitFor({ timeout: 300 }).then(() => true, () => false)) {
+        await page.evaluate(() => { window.__t0 = null; document.addEventListener("click", () => { window.__t0 ??= performance.now(); }, { capture: true, once: true }); });
+        await confirm.click();
+      }
+    });
+    record(surface, ms);
+    await page.waitForTimeout(400);
+    await call("follow.card-act", { workspaceId: await wsId(spec.title), id, action: "undo" });
+  };
+  const openPanel = async page => {
+    await page.setViewportSize(TALL); await openChat(page, spec.title, spec.prompt);
+    await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+    await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+  };
+  const openTab = async page => { await page.setViewportSize({ width: 1320, height: 1000 }); await openChat(page, spec.title, spec.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); };
+  const openHomePane = async page => { await openHome(page); await page.setViewportSize(TALL); await (await homeRow(page, spec.title)).click(); };
+  await shoot("ir-card-panel", TALL, "light", async page => { await openPanel(page); await cardRemove(page, "card, side panel", "perf", "Checkout API latency"); });
+  await shoot("ir-card-tab", { width: 1320, height: 1000 }, "light", async page => { await openTab(page); await cardRemove(page, "card, workspace tab", "queue", "Retry queue"); });
+  await shoot("ir-card-home", TALL, "light", async page => { await openHomePane(page); await cardRemove(page, "card, Home detail pane", "notes", "Release notes draft"); });
+  // The Needs-you x: two clicks in place; the item is the nearest box around the x that holds its text.
+  const DX = [["dismiss x, question", "ny-lone", /^Remove Q1/, "When a key is missing in both"], ["dismiss x, PR receipt", "mc-receipts", /^Remove #255/, "#255 is approved"], ["dismiss x, agent's ask", "ny-other", /^Remove the agent's ask/, "Approve the staging export bucket"]];
+  const all = [...NEEDS_YOU_STATES, ...MERGE_CLICK_STATES];
+  for (const [surface, key, name, words] of DX) {
+    const w = all.find(x => x.key === key);
+    await shoot(`ir-${key}`, TALL, "light", async page => {
+      await page.setViewportSize(TALL); await openChat(page, w.title, w.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      const text = visible(page.getByText(words)); await text.waitFor({ timeout: 60_000 }); await text.hover();
+      await visible(page.getByRole("button", { name })).click();
+      await visible(page.getByRole("button", { name: /^Keep / })).waitFor();
+      const armed = visible(page.getByRole("button", { name }));
+      const item = await armed.evaluateHandle((btn, t) => { let n = btn.parentElement; while (n && !(n.textContent || "").includes(t)) n = n.parentElement; return n; }, words);
+      record(surface, await timeGone(page, item, () => armed.click()));
+      await page.waitForTimeout(400);
+    });
+    const id = await wsId(w.title);
+    const ws = (await call("follow.list", {})).workspaces.find(x => x.id === id);
+    if (key === "ny-lone") await call("follow.dismiss", { workspaceId: id, key: "question:Q1", undo: true }).catch(() => undefined);
+    else if (key === "ny-other") await call("follow.dismiss", { agentId: ws.mainAgentId, undo: true }).catch(() => undefined);
+    else for (const d of ws.dismissed ?? []) await call("follow.dismiss", { workspaceId: id, key: d.key, undo: true }).catch(() => undefined);
+  }
+  await fs.writeFile(join(out, "instant-remove.json"), JSON.stringify(results, null, 2));
+  const slow = results.filter(r => r.ms == null || r.ms > 250);
+  if (slow.length) log(`instant-remove: SLOW ${slow.map(r => `${r.surface} ${r.ms ?? "never"} ms`).join("; ")}`);
+}
+
 async function dismissShots({ shoot, call }) {
   const TALL = { width: DESKTOP.width, height: 1000 };
   const brief = pick("ny-other"), lone = pick("ny-lone"), merge = pick("mc-receipts");

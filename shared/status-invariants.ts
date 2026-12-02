@@ -32,6 +32,7 @@ import { taskSchedule } from "./task-trigger";
 import { taskDue } from "./task-due";
 import { taskViewRows } from "./task-view";
 import { askRefusal } from "./reopen";
+import { cardRemoval, withPendingRemovals } from "./optimistic-removals";
 export { reopenViolations } from "./reopen";
 
 /**
@@ -45,6 +46,25 @@ const inFlight = (w: Workspace) => w.batches.some(b => ["sending", "sent"].inclu
 const lines = (w: Workspace, now: number) => [liveLine(w, now).text, agentCard(w, now)?.line ?? "", batchView(w, now)?.line ?? "", ...needsYou(w, now).flatMap(i => [i.title, "blocker" in i ? i.blocker ?? "" : ""])];
 
 export const INVARIANTS: Invariant[] = [
+  {
+    id: "every-remove-is-instant",
+    why: "2026-12-02, the developer: \"when removing custom panels, it takes a couple seconds instead of being instant\". A card's Remove and the Needs-you x waited for the request and the next push. Every surface reads the client's removals in flight (withPendingRemovals): whatever is removed is gone from the overlaid workspace at once, and nothing else changes.",
+    check(w, now) {
+      if (withPendingRemovals(w, {}, now) !== w) return "an empty overlay must keep the workspace object";
+      for (const c of w.shownCards ?? []) {
+        const out = withPendingRemovals(w, { [`${w.id}/${cardRemoval(c.id)}`]: { at: now } }, now);
+        if (out.shownCards?.some(x => x.id === c.id)) return `card ${c.id} still shows after its Remove`;
+        if ((out.shownCards?.length ?? 0) !== (w.shownCards?.length ?? 0) - 1) return `removing card ${c.id} changed other cards`;
+      }
+      const shown = needsYou(w, now);
+      for (const i of shown) {
+        const left = needsYou(withPendingRemovals(w, { [`${w.id}/${i.key}`]: { at: now } }, now), now);
+        if (left.some(x => x.key === i.key)) return `${i.key} still in Needs you after its x`;
+        if (left.length !== shown.length - 1) return `dismissing ${i.key} moved ${shown.length - 1 - left.length} other items`;
+      }
+      return null;
+    },
+  },
   {
     id: "checks-say-what-they-are-doing",
     why: "2026-11-27: the panel's agent line read \"Waiting on CI for #9602\", an upstream fork PR whose required checks never start. checksPending (a required check missing or running) is the merge gate; display read it as running. One helper (checksState) says what the checks are doing, and a required check that hasn't reported, with nothing running, is never \"running\".",
