@@ -9943,7 +9943,8 @@ async function needsYouChipShots({ shoot }) {
     await shoot(`nyc-${surface}-rest-${theme}`, viewport, theme, async page => { const scope = await open(page); await page.mouse.move(2, 2); await page.waitForTimeout(500); if (surface === "phone") await overflow(page, `rest-${tag}`, PHONE.width);
       // Read's target and its neighbours' boxes (hitSlop is not in the DOM box: client/row-chips.tsx adds 6 + 6 on touch).
       const boxes = await scope.locator('[aria-label^="Read Q1 in full"], [aria-label^="Answer Q1 with"]').evaluateAll(es => es.filter(e => e.getBoundingClientRect().width > 0).map(e => { const r = e.getBoundingClientRect(); return { label: e.getAttribute("aria-label").slice(0, 48), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; }));
-      checks.push({ name: `boxes-${tag}`, boxes }); });
+      // A phone chip's target: its box plus the 6 + 6 hitSlop must reach 44 pt.
+      checks.push({ name: `boxes-${tag}`, boxes, ...(surface === "phone" ? { ok: boxes.length > 0 && boxes.every(b => b.h + 12 >= 44) } : {}) }); });
     await shoot(`nyc-${surface}-read-${theme}`, viewport, theme, async page => { const scope = await open(page); await read(page, scope, surface); if (surface === "phone") await overflow(page, `read-${tag}`, PHONE.width); page.keepPointer = true; });
     await shoot(`nyc-${surface}-read-end-${theme}`, viewport, theme, async page => { const scope = await open(page); const card = await read(page, scope, surface); await toEnd(card); await page.waitForTimeout(300); page.keepPointer = true; });
     // Held: the frame is taken the moment the row says "Sending C · … [Undo]"; the shot is the row after Undo.
@@ -9953,7 +9954,11 @@ async function needsYouChipShots({ shoot }) {
       await visible(page.getByRole("button", { name: UNDO })).waitFor({ timeout: 4000 });
       await page.mouse.move(2, 2);
       await shoot.now(`nyc-${surface}-held-${theme}`, page, theme);
-      if (surface === "phone") await overflow(page, `held-${tag}`, PHONE.width);
+      if (surface === "phone") {
+        await overflow(page, `held-${tag}`, PHONE.width);
+        const undo = await visible(scope.getByRole("button", { name: UNDO })).boundingBox();
+        checks.push({ name: `undo-target-${tag}`, h: undo && Math.round(undo.height), ok: !!undo && undo.height + 12 >= 44 });
+      }
       await visible(page.getByRole("button", { name: UNDO })).click();
       await visible(scope.getByRole("button", { name: LONG_PICK })).waitFor({ timeout: 4000 });
     });
