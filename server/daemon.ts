@@ -2,7 +2,7 @@ import type { OutsideRuns } from "./outside-runs";
 import type { OutsideRun } from "../shared/outside-run";
 import { daemonFailure, daemonSocketFactory, daemonUrl, socketBesideClient } from "./daemon-url.mjs";
 import { imageSupport, imagesLeftOff } from "./image-support";
-import { taskAgentStates } from "../shared/task-status";
+import { taskAgentStates, waitedAgent } from "../shared/task-status";
 import { settleWithin, type Deadline } from "./teardown";
 import { isRecovery, RECOVERY_LABEL, RECOVERY_BATCH_LABEL, RECOVERY_TITLE, MCP_SERVER, MCP_SERVERS } from "../shared/legacy";
 import { isOverseerAgent } from "../shared/overseer";
@@ -579,7 +579,8 @@ export class PaseoGateway implements Gateway {
     const index = agentIndex(agents);
     // The agents working tasks name, live (invariant `a-task-only-says-working-when-its-agent-is`): every return carries them.
     // An id the directory lacks (Paseo's list leaves archived agents out) is looked up once, on demand, never awaited.
-    const taskIds = [...new Set(w.obligations.filter(o => o.status === "working" && o.workingAgentId).map(o => o.workingAgentId!))];
+    // A waiting task's other agent too: its line says whether that agent is running (a-waiting-task-names-its-blocker).
+    const taskIds = [...new Set(w.obligations.flatMap(o => o.status === "working" && o.workingAgentId ? [o.workingAgentId] : waitedAgent(o, w.mainAgentId) ?? []))];
     if (taskIds.length) this.directory.lookup(taskIds);
     const taskAgents = taskIds.length ? taskAgentStates(taskIds, this.directory.withArchived(taskIds, taskIds.flatMap(id => index.byId.get(id) ?? []))) : {};
     const workspace = workspaces.find(row => row.id === w.id);

@@ -2631,6 +2631,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    own lifecycle. 2026-12-03: expiry compared no times, so an Action filed after the merge was dropped on the next
    observation though nothing had changed. Guarded by `tests/ask-expires-with-pr.test.ts`,
    `tests/ask-after-pr-ended-worker.test.ts` and `INVARIANTS` ([docs/needs-you.md](docs/needs-you.md)).
+212. **A waiting task names its blocker** (`a-waiting-task-names-its-blocker`). A waiting task's line is derived from
+   what it already stores, never from a field the agent fills in: the agent recorded on it (`workingAgentId`, not the
+   main agent), named only while it runs ("Waiting on Copy pass · working"), then its PRs and stage ("after #232
+   merges") or its re-check date. `workingAgentId` stays after an agent finishes, so an idle, closed, archived or
+   unlisted agent isn't named: the PR or re-check label alone, as before. One function, `waitingOn`
+   (`shared/task-status.ts`), words the task row, the Task sheet and the live line. Guarded by
+   `tests/waiting-task-blocker.test.ts` and `INVARIANTS` ([docs/workspaces.md](docs/workspaces.md)).
 213. **A client restart never blanks Follow-up** (`a-client-restart-never-blanks-follow-up`). Paseo stops and starts a
    plugin's client on a plugin reload and, on Paseo 0.19's web app, on every popstate navigation (browser Back,
    Workspace Switcher's fallback when the row isn't in Paseo's sidebar). The new client's stores (the tracked list,

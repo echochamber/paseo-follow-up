@@ -20,7 +20,7 @@ import { agentCard, automaticHold, batchView, holdSuperseded } from "./status";
 import { conditionId, isCapped, mainWait, NO_PROGRESS_CAP, personHeld, personPart, sendDecision, stuckRepair } from "./send-decision";
 import { messageStrip, obligationDelivery, repairRows } from "./task-rows";
 import { followUpObligations } from "./follow-up";
-import { PRESENCE, claimsWorking, taskStatus } from "./task-status";
+import { PRESENCE, claimsWorking, taskStatus, waitedAgent } from "./task-status";
 import { cadence, movingReason, OBSERVATION_FRESH_MS, POLL_IDLE_MS, RUNNING_POLL_MS, TICK_MS } from "./poll";
 import { staleUpdatePhase, type UpdatePhase } from "./updates";
 import { foldedAsk, needsYouBlock, onceViolation } from "./needs-block";
@@ -208,6 +208,23 @@ export const INVARIANTS: Invariant[] = [
       const listed = new Set(needsYou(w, now).map(i => i.key));
       const lost = w.enable_tracking && !w.archived ? (w.questions ?? []).filter(q => awaitingSend(q) && !listed.has(`answer:${q.id}`)) : [];
       return lost.length ? `${lost.map(q => q.id).join(", ")} ${lost.length === 1 ? "is" : "are"} waiting to be sent but not in Needs you` : null;
+    },
+  },
+  {
+    id: "a-waiting-task-names-its-blocker",
+    why: "A waiting task read \"Re-check Dec 9\" while another agent was running the work it waited on. Its line is derived from what it stores (shared/task-status.ts waitingOn): the agent recorded on it, named only while it runs (workingAgentId stays after an agent finishes, and a finished agent isn't a blocker), then its PRs and stage or its re-check date; never a field the agent fills in.",
+    check(w, now) {
+      const agents = w.taskAgents ?? {};
+      for (const o of followUpObligations(w)) {
+        if (o.status !== "waiting") continue;
+        const s = taskStatus(o, w, agents, now);
+        const id = waitedAgent(o, w.mainAgentId);
+        const running = !!id && agents[id]?.state === "working";
+        if (["queued", "sent", "ready"].includes(s.tone)) continue;
+        if (running && !s.text.startsWith("Waiting on ")) return `waiting task ${o.id} reads "${s.text}" without the running agent it waits on`;
+        if (!running && s.text.startsWith("Waiting on ")) return `waiting task ${o.id} names an agent that isn't running: "${s.text}"`;
+      }
+      return null;
     },
   },
   {
