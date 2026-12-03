@@ -267,6 +267,10 @@ all read it (`agentCard` stays as a pure helper for the invariants; the panel no
 - The Done check never auto-sends, so it waits on you: Needs you shows "Ready to finish · ask the main agent to
   declare Done" with **Ask to finish**, whether Auto is on or off. Done settles any open Done check
   (`settleDoneChecks`).
+- After a sent check settles without a declaration, the same completion condition stays delivered. The workspace row
+  says **Done not declared** with the agent's acknowledgment when recorded. **Ask to finish again** in the row menu sends a new
+  check in that one click (`controlAndSend`); it's refused while another message is queued or awaits acknowledgment. An older acknowledgment saved without a send timestamp has no reason or Ask again
+  action.
 - A queued batch never claims it "sends when the agent is idle". Repairs Auto won't send because the agent is idle
   and unloaded wait on you: Needs you offers Send (`waits-on-you-means-needs-you`).
 - The Done check uses one wording everywhere (`FINISH_WORD`, `FINISH_ASK`, `FINISH_LINE`) and its own icon, never
@@ -407,7 +411,7 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
   nothing. Every 10 minutes the worker reads that receipt into each task's `nudged` (`maintainTasks`); two nudges with
   no change to the task make it **stale** (`isStale`: "Stale · #231 deployed · nudged twice, no answer"), and it is
   never closed for the agent (only a supersede by id waives one). The task row says the moving fact: "Due · #231
-  merged", "After #232 merges", "Re-check Nov 25", "Due since Nov 22" (`dueLabel` through `taskSchedule`). The same pass stamps tasks from
+  merged", "After #232 merges", "Re-check Nov 25", "Due since Nov 22" (`dueLabel` through `taskSchedule`). A waiting task whose recorded agent (`workingAgentId`, not the main agent) is running names it first ("Waiting on Copy pass · working · re-check Nov 25"); an idle, closed or unlisted one is left out, since the field stays after an agent finishes (`waitingOn`, invariant 212). The same pass stamps tasks from
   before due-by-fact (a re-check 3 days out, `finishedAt` now) and prunes finished tasks 30 days after `finishedAt`
   unless something still reads them (`pruneBlocked`): every task finished in a workspace not yet declared done (the
   completion batch's fingerprint lists every task), an unsettled batch carrying it, an open question naming it.
