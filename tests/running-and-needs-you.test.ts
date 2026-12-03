@@ -100,7 +100,7 @@ test("the new workspace view's index says both: its Needs-you count and its agen
   const ctx = { rows, needs: [{ kind: "merge" }] as never, cards: [], links: 0, permissions: 0, brief: true };
   assert.match(sectionSummary("needs", w, NOW, ctx).state ?? "", /./, "Needs you has its own line");
   assert.equal(sectionSummary("needs", w, NOW, ctx).count, 2);
-  assert.match(sectionSummary("agents", w, NOW, ctx).state, /^2 working/);
+  assert.match(sectionSummary("agents", w, NOW, ctx).state ?? "", /^2 working/);
   // Home counts the same agents for the same workspace.
   assert.equal(runningIn(rows, [w]).get("busy"), 2);
 });
