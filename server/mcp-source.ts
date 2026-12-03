@@ -806,7 +806,7 @@ export const mcpSource: string = [
   "function compact(tool, input, result) {",
   "  if (actionNames.has(tool)) return result;",
   "  if (tool === \"workspace_status\") return currentWork(result);",
-  "  if (tool === \"needs_you\") return { ok: result.ok, briefId: result.briefId };",
+  "  if (tool === \"needs_you\") return { ok: result.ok, briefId: result.briefId, ...(result.due ? { due: result.due } : {}) };",
   "  if (tool === \"declare_done\") return { workspaceId: result.workspace.id, done: !result.blockers.length, alreadyDone: !!result.alreadyDone, completion: result.workspace.completion, blockers: result.blockers, ...(result.unconfirmed?.length ? { deployNotConfirmed: result.unconfirmed } : {}), next: result.next };",
   "  if (tool === \"ask_question\") return { workspaceId: result.workspaceId, question: { id: result.question.id, title: result.question.title, recommend: result.question.recommend, big: result.question.big }, mode: result.mode, instruction: result.instruction, ...(result.outcome && result.outcome !== \"asked\" ? { outcome: result.outcome, of: result.of } : {}) };",
   "  if (tool === \"record_answer\" || tool === \"withdraw_question\") return { workspaceId: result.workspaceId, question: { id: result.question.id, answer: result.question.answer, closed: result.question.closed } };",

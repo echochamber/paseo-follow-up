@@ -1,0 +1,1 @@
+- An agent reminded to finish its bookkeeping no longer shows "Stop hook error occurred" in the chat. Due tasks now come back in the agent's own turn-end calls.

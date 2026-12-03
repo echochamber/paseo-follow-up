@@ -360,7 +360,18 @@ async function main() {
   // so it is one row of the usage record. Its tokens are inside the agent's turn; the row counts it and sizes the ask.
   const usageRow = { v: 1, at: new Date().toISOString(), kind: "agent-turn", name: "stop-hook", trigger: "background", provider: "claude", model: "", workspaceId: workspace?.id ?? null, ok: true, reason: null, inputTokens: null, cachedInputTokens: null, outputTokens: null, costUsd: null, durationMs: 0, promptChars: reasons.join("\n\n").length };
   await appendFile(join(directory, "usage.jsonl"), JSON.stringify(usageRow) + "\n").catch(() => undefined);
-  process.stdout.write(JSON.stringify({ decision: "block", reason: reasons.join("\n\n") }) + "\n");
+  process.stdout.write(JSON.stringify(stopOutput(env("PROVIDER"), event, reasons.join("\n\n"))) + "\n");
+}
+/**
+ * Invariant 246, a-turn-end-reminder-is-never-an-error: how the Stop hook keeps a turn going. Claude Code shows any
+ * `decision: "block"` to the user as "Stop hook error occurred", while Stop's `additionalContext` continues the turn
+ * with the same words and shows nothing (proven on Claude Code 2.1.323). Codex's Stop hook can only block, and its
+ * continuation is a hidden hook prompt Paseo doesn't draw. Codex is told by its provider or by the `turn_id` its Stop
+ * input carries (Claude Code's has none), so a Codex-based provider never gets a field it would ignore.
+ */
+export function stopOutput(provider, event, text) {
+  const codex = provider === "codex" || typeof event?.turn_id === "string";
+  return codex ? { decision: "block", reason: text } : { hookSpecificOutput: { hookEventName: "Stop", additionalContext: text } };
 }
 // Tests import shouldNudge without running the hook; the worker imports workspaceInstructions the same way.
 if (env("HOOK_IMPORT") !== "1" && !globalThis.followUpHookLibrary) main().catch(() => {});

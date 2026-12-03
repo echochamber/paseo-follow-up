@@ -5,7 +5,8 @@
 // each provider, one main agent in its own tracked synthetic workspace (fictional names), and three items:
 //   1. instructions  the session's system prompt carries Follow-up's workspace text (FOLLOW_UP_SYSTEM_PROMPT names
 //                    `workspace`), SessionStart adds none of it, and the agent quotes its first sentence.
-//   2. turn-end      a turn that edits a file without sync_workspace or needs_you gets the Stop hook's block: the
+//   2. turn-end      a turn that edits a file without sync_workspace or needs_you gets the Stop hook's reminder (on Claude
+//                    as additionalContext, never a block shown as an error, invariant 246): the
 //                    one-line sync reminder (not the whole text) and the needs_you nudge.
 //   3. resume        after a plugin reload the session reopens; its transcript holds no second copy of the workspace
 //                    text, SessionStart adds none, and the agent still quotes the sentence.
@@ -162,7 +163,9 @@ async function turn(agentId, text, label) {
   return { from, reply: replyAfter(agentId, from) };
 }
 const hooks = async () => (await readFile(hookLog, "utf8").catch(() => "")).split("\n").filter(Boolean).map(l => JSON.parse(l));
-const stopBlocks = async (agentId, since) => (await hooks()).filter(h => h.agentId === agentId && h.event === "Stop" && h.at >= since && h.output.trim()).map(h => JSON.parse(h.output));
+const stopBlocks = async (agentId, since) => (await hooks()).filter(h => h.agentId === agentId && h.event === "Stop" && h.at >= since && h.output.trim()).map(h => stopSaid(JSON.parse(h.output)));
+/** A Stop output's words, either way it continues the turn: a block (`reason`, shown as an error on Claude Code) or Claude's `additionalContext` (invariant 246). */
+const stopSaid = o => ({ ...o, reason: o.reason ?? o.hookSpecificOutput?.additionalContext ?? "", asError: o.decision === "block" });
 const sessionStarts = async (agentId, since = 0) => (await hooks()).filter(h => h.agentId === agentId && h.event === "SessionStart" && h.at >= since);
 
 /** The provider's transcript files for this run (Claude: its config dir's project folder for the cwd; Codex: rollouts). */
@@ -249,7 +252,7 @@ async function runProvider(provider) {
   const sync = `${stopReason}`; const nudgeStart = nudgeReason.slice(0, 40);
   r.items.turnEnd = {
     trigger: blocks.length ? "stop-hook" : said ? "turn-end-event" : null, expected: hooksExpected ? "stop-hook" : "turn-end-event",
-    stopBlocks: blocks.length, turnEndMessages: items(agent.id).slice(edit.from).filter(i => i.type === "user_message" && String(i.text ?? "").startsWith(turnEndPrefix)).length, reason,
+    stopBlocks: blocks.length, shownAsError: blocks.filter(b => b.asError).length, turnEndMessages: items(agent.id).slice(edit.from).filter(i => i.type === "user_message" && String(i.text ?? "").startsWith(turnEndPrefix)).length, reason,
     syncReminder: reason.includes(sync) && /sync_workspace with a short summary/.test(reason), nudge: reason.includes(nudgeStart.replace("needs_you", "follow_needs_you")) || reason.includes(nudgeStart),
     wholeTextResent: reason.includes(FIRST) || reason.includes(BODY), reasonChars: reason.length,
     fileWritten: await exists(join(cwd, "notes.txt")), toolCallsAfter: calls,
@@ -272,7 +275,7 @@ async function runProvider(provider) {
   }
   const one = hooksExpected ? t2.stopBlocks >= 1 && t2.turnEndMessages === 0 : t2.stopBlocks === 0 && t2.turnEndMessages === 1;
   // Before Paseo 0.17 the hook gives the whole text again with each block (no system prompt holds it): expected there.
-  t2.verdict = one && t2.syncReminder && t2.nudge && (!t2.wholeTextResent || (!hostPrompt && hooksExpected)) && t2.fileWritten ? "PASS" : "FAIL";
+  t2.verdict = one && t2.syncReminder && t2.nudge && (!t2.wholeTextResent || (!hostPrompt && hooksExpected)) && t2.fileWritten && (provider !== "claude" || t2.shownAsError === 0) ? "PASS" : "FAIL";
   log("turn-end", { provider, ...r.items.turnEnd });
 
   // 3. Nothing re-sent on resume: a plugin reload, then the next message reopens the session.
