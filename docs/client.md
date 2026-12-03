@@ -369,7 +369,9 @@ same sheets and actions.
   remembered per device (`useFold("view-r.<section>")`); folded, it keeps its count and most urgent state in words
   (`sectionSummary`: "1 to fix", "a question waits", "1 working · 8 subagents").
 - **Agents** are a tree (invariant 221): an agent with subagents has a folded "N subagents" row that reads
-  `follow.agent-tree` when opened and shows them nested, each with its state; any of them opens in the reader.
+  `follow.agent-tree` when opened and shows them nested, each with its state; any of them opens in the reader. The
+  "N subagents" row only folds and unfolds: the reader keeps what it shows and a click leaves the highlight where it
+  was (j/k can step onto the row, Enter folds it there); the agent row above it opens the chat.
 - **Pull requests**: one row per stack ("Checkout retries · 4 PRs · 1 to fix") and one per PR outside a stack
   (`stackRows`, the ones to fix first). A stack opens in the reader base to top, joined by a stack line, each PR with
   its state, checks and what's queued for its agent; the header's **All** opens every stack and lone PR, merged ones
@@ -639,7 +641,7 @@ both), parsed by `followChatItem` (`shared/moments.ts`) and drawn by `client/mom
   target in `client/view-at.ts` (`openViewAt`); the reader (`client/view-r.tsx`) picks the question's Needs-you row
   (its ask, else its answer still to send) or the card's row (`viewAtRow`, `shared/view-r.ts`), and an Earlier card
   opens alone in the reader. A view that opens late still takes the target for 10 s. That view has no Your questions,
-  so a chat question's card is words only there.
+  so a chat question's card is words only there and its line never names it: "Your question", then "answered in this chat".
 - **Live, no request:** a card reads the live store (`shownCards`, `questions`) and Your questions' store
   (`useContextStore`), both kept current by the feeds.
 - **One item per moment:** the ledger keeps the first call per card, question or request. A finished follow-on call

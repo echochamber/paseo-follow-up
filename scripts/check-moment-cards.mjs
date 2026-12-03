@@ -182,6 +182,9 @@ try {
       // Words only: the chat question's card has no link role with the new view on.
       const links = await p.getByRole("link", { name: /Why do we cap retries/ }).count();
       assert.equal(links, 0, `${where} ${scheme}: a chat question is words only in the new view`);
+      // and its line never names a place the new view doesn't have.
+      assert.equal(await p.getByText(/Your questions/).count(), 0, `${where} ${scheme}: no chat card names Your questions in the new view`);
+      assert.equal(await p.getByText("Your question · answered in this chat", { exact: true }).count(), 2, `${where} ${scheme}: both chat questions say where the answer is`);
     } else {
       await p.getByText(anchor, { exact: true }).first().click({ timeout: 30000 });
       await until(`${where} ${scheme}: the reader at ${expect}`, async () => (await reader(p).getByText(expect, { exact: false }).count()) > 0, 40);

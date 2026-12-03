@@ -2497,7 +2497,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    in the workspace's Follow-up view (the card; the question in Needs you, docked beside the chat as Show Follow-up beside
    the chat says; Your questions). With the new workspace view on (invariant 220) the tap opens its reader at the
    question's or card's row (`openViewAt`, `viewAtRow`), and a chat question, with no Your questions there, is words
-   only; a removed card, a settled question or one
+   only and never names it ("answered in this chat"); a removed card, a settled question or one
    not read yet is words only. Never noisy, one item per moment: each card, question or request draws once, at its
    first call, and its finished follow-on calls fold into it (`foldsIntoMoment`; the transform returns no items, so
    Paseo's group neither shows nor counts them): a re-show or remove of a drawn card, a repeated ask, `record_answer`,
@@ -2727,7 +2727,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    directory snapshot the worker holds), and opening its "N subagents" row reads `follow.agent-tree` (`Inbox.tree`,
    `agentTree` in `server/inbox.ts`): every live descendant, nested to any depth, from the same snapshot. No daemon
    request and no timeline read (invariant 1); archived and background agents (invariant 9) aren't listed. Any
-   subagent opens in the reader, whose Chat reads through `follow.agent-turn`. Guarded by `tests/view-r.test.ts`.
+   subagent opens in the reader, whose Chat reads through `follow.agent-turn`. The "N subagents" row only folds and
+   unfolds: the reader keeps what it shows (`readerFor`, `shared/view-r.ts`) and a click leaves the highlight where it
+   was, so the highlighted row matches the reader (`rowSelect`); j/k may step onto it and Enter folds it there. The
+   agent row above it opens that agent's chat. Guarded by `tests/view-r.test.ts`.
 222. **An added check is repaired** (`an-added-check-is-repaired`). A failing optional check is no repair until the
    developer adds it: Add to repairs beside it in the PR reader (`AddToRepairs`, `client/pr-sheet.tsx`), or an
    agent's `add_repair`, sets `follow.control` `repairCheck`, kept on the PR (`repairChecks`). While it fails it joins
