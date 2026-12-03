@@ -65,7 +65,7 @@ export function rowPrs(state: State, r: InboxRow, now: number): PrLink[] {
   return [...out.values()];
 }
 
-export const AGENT_TOOLS = ["make_main_agent", "list_prs", "add_reviewers", "merge", "enable_merge_when_ready", "disable_merge_when_ready", "send_repairs", "set_auto_send", "clear_hold", "retry_batch", "track", "inbox_list", "sign_off", "snooze", "snooze_workspace", "set_finish_flags", "set_priorities", "workspace_about", "agent_settings", "brief_settings", "set_brief_settings", "brief_plan", "set_brief_plan", "brief_chat_search", "brief_sources", "set_brief_sources", "compass", "compass_find", "set_compass", "read_compass", "compass_note", "why_suggested", "follow_settings", "set_follow_settings", "project_settings", "set_project_tracking", "pr_workflow", "set_pr_workflow", "pr_stats", "pr_stats_settings", "set_pr_stats", "reviewer_settings", "reviewer_suggestions", "save_reviewers", "set_agent_setting", "set_wait_for_jobs", "set_outside_runs", "onboarding_status", "onboarding_checks", "set_onboarding", "priorities", "rank_status", "rerank_priorities", "usage", "overseer_status", "overseer_start", "overseer_restart", "overseer_ask", "inbox_brief", "brief_action", "queue_list", "queue_action", "inbox_act", "answer_question", "dismiss_question", "dismiss_item", "run_recovery", "refresh", "set_workspace_spec", "set_task_trigger", "pr_controls", "browser_status", "trust_bypass_status", "release_notes", "link_items", "set_linked_items", "updates_status", "check_updates", "set_updates", "install_update", "display_settings", "set_display", "retry_move", "report_issue", "report_send", "ai_rename", "pin_workspace", "catch_up_deck", "daily_brief", "context_requests", "ask_context", "question_action", "dispatch", "linear_queue", "sweep_queue", "dispatch_sources", "dispatch_records", "dispatch_undo", "dispatch_actions", "set_dispatch_actions", "dispatch_settings", "set_dispatch_settings", "workspace_cards", "card_action"] as const;
+export const AGENT_TOOLS = ["make_main_agent", "list_prs", "add_reviewers", "merge", "enable_merge_when_ready", "disable_merge_when_ready", "send_repairs", "set_auto_send", "clear_hold", "retry_batch", "add_repair", "track", "inbox_list", "sign_off", "snooze", "snooze_workspace", "set_finish_flags", "set_priorities", "workspace_about", "agent_settings", "brief_settings", "set_brief_settings", "brief_plan", "set_brief_plan", "brief_chat_search", "brief_sources", "set_brief_sources", "compass", "compass_find", "set_compass", "read_compass", "compass_note", "why_suggested", "follow_settings", "set_follow_settings", "project_settings", "set_project_tracking", "pr_workflow", "set_pr_workflow", "pr_stats", "pr_stats_settings", "set_pr_stats", "reviewer_settings", "reviewer_suggestions", "save_reviewers", "set_agent_setting", "set_wait_for_jobs", "set_outside_runs", "onboarding_status", "onboarding_checks", "set_onboarding", "priorities", "rank_status", "rerank_priorities", "usage", "overseer_status", "overseer_start", "overseer_restart", "overseer_ask", "inbox_brief", "brief_action", "queue_list", "queue_action", "inbox_act", "answer_question", "dismiss_question", "dismiss_item", "run_recovery", "refresh", "set_workspace_spec", "set_task_trigger", "pr_controls", "browser_status", "trust_bypass_status", "release_notes", "link_items", "set_linked_items", "updates_status", "check_updates", "set_updates", "install_update", "display_settings", "set_display", "retry_move", "report_issue", "report_send", "ai_rename", "pin_workspace", "catch_up_deck", "daily_brief", "context_requests", "ask_context", "question_action", "dispatch", "linear_queue", "sweep_queue", "dispatch_sources", "dispatch_records", "dispatch_undo", "dispatch_actions", "set_dispatch_actions", "dispatch_settings", "set_dispatch_settings", "workspace_cards", "card_action"] as const;
 export type AgentTool = typeof AGENT_TOOLS[number];
 /** Tools that only read. */
 export const READ_ONLY_TOOLS: readonly AgentTool[] = ["list_prs", "inbox_list", "workspace_about", "agent_settings", "display_settings", ...RPC_TOOLS.filter(t => t.kind === "read").map(t => t.name as AgentTool)];
@@ -80,7 +80,7 @@ void DISPLAY_TOOLS;
 
 /** The developer's control panel switches (Auto-send, Resume, Retry). The button and the agent tool share it. */
 /** `timeZone`: where a snooze's "tonight"/"tomorrow" are (the developer's, from their client; the host's without one). */
-export function controlWorkspace(state: State, input: { workspaceId: string; enable_auto_sends?: boolean; clearHold?: boolean; retryBatchId?: string; retryTask?: string; taskAuto?: { key: string; auto: boolean }; mainAgentId?: string; snooze?: { until: string } | null }, now = Date.now(), timeZone?: string | null): Workspace {
+export function controlWorkspace(state: State, input: { workspaceId: string; repairCheck?: { prKey: string; check: string }; enable_auto_sends?: boolean; clearHold?: boolean; retryBatchId?: string; retryTask?: string; taskAuto?: { key: string; auto: boolean }; mainAgentId?: string; snooze?: { until: string } | null }, now = Date.now(), timeZone?: string | null): Workspace {
   const w = findWorkspace(state, input.workspaceId);
   if (!w.enable_tracking || w.archived) throw new Error("Activate this workspace before changing follow-up controls.");
   if (input.mainAgentId && input.mainAgentId !== w.mainAgentId) {
@@ -98,6 +98,15 @@ export function controlWorkspace(state: State, input: { workspaceId: string; ena
     w.snooze = { until, at: new Date(now).toISOString(), keys: items.map(needKey) };
   }
   if (input.clearHold) w.hold = null;
+  if (input.repairCheck) {
+    // Add to repairs (invariant 222): only an optional check that is failing now; a required one is repaired already.
+    const pr = w.prs.find(p => p.key === input.repairCheck!.prKey);
+    const check = input.repairCheck.check;
+    if (!pr?.snapshot || pr.snapshot.state !== "OPEN") throw new Error("That PR isn't open any more. Refresh to see its state.");
+    if (pr.snapshot.failedChecks.includes(check)) throw new Error(`${check} is a required check: its repair is already in the next message.`);
+    if (!pr.snapshot.otherFailedChecks?.includes(check)) throw new Error(`${check} isn't failing on ${pr.repo}#${pr.number} now. Refresh to see its checks.`);
+    if (!pr.repairChecks?.includes(check)) pr.repairChecks = [...(pr.repairChecks ?? []), check].slice(-50);
+  }
   if (input.retryTask) {
     // Re-arm one capped condition for NO_PROGRESS_CAP more sends; the next refresh puts it in the next message. A
     // person task (the agent said only a person can move it) goes back to the agent the same way: the developer
@@ -159,12 +168,14 @@ export function controlWorkspace(state: State, input: { workspaceId: string; ena
  * The control panel's switches with their sends: Ask again (a Retry on a settled Done check) sends the new check at once,
  * the same click as Ask to finish. The Retry button, the row menu and the retry_batch tool all come here.
  */
-export async function controlAndSend(store: { mutate<T>(fn: (state: State) => T): Promise<T> }, engine: Pick<AgentActionDeps["engine"], "sendPending">,
+export async function controlAndSend(store: { mutate<T>(fn: (state: State) => T): Promise<T> }, engine: Pick<AgentActionDeps["engine"], "sendPending" | "settleTasks">,
   input: Parameters<typeof controlWorkspace>[1], now = Date.now(), timeZone?: string | null): Promise<Workspace> {
   let askAgain: string | undefined;
   const w = await store.mutate(state => {
     const asked = input.retryBatchId ? findWorkspace(state, input.workspaceId).batches.find(b => b.id === input.retryBatchId) : undefined;
     const w = controlWorkspace(state, input, now, timeZone);
+    // An added check joins the queued message in this write (invariant 222), never on a tick the governor may hold.
+    if (input.repairCheck) engine.settleTasks?.(w);
     if (asked?.state === "completed" && completionCheck(asked)) askAgain = w.batches.at(-1)?.id;
     return w;
   });
@@ -183,7 +194,7 @@ export type AgentActionDeps = {
     confirm(planId: string, scope: "target" | "downstack"): Promise<Result>;
     requestReviewers(workspaceId: string, key: string, logins?: string[]): Promise<Result>;
   };
-  engine: { sendPending(workspaceId: string, batchId: string): Promise<Workspace>; activate(workspaceId: string): Promise<Workspace> };
+  engine: { sendPending(workspaceId: string, batchId: string): Promise<Workspace>; activate(workspaceId: string): Promise<Workspace>; /** Re-derives the queued message inside a store write (Engine.settleTasks). */ settleTasks?(w: Workspace): void };
   inbox: {
     list(): Promise<{ enabled: boolean; rows: InboxRow[] }>;
     act(input: InboxAction): Promise<{ results: { agentId: string; ok: boolean; cameBack: boolean }[] }>;
@@ -233,6 +244,7 @@ export const TOOL_INPUT = {
   send_repairs: z.strictObject({ workspace: id, batchId: id.optional() }),
   set_auto_send: z.strictObject({ workspace: id, value: z.boolean(), task: z.string().max(400).optional() }),
   clear_hold: z.strictObject({ workspace: id }),
+  add_repair: z.strictObject({ workspace: id, prKey: z.string().trim().regex(/^[\w.-]+\/[\w.-]+#\d+$/), check: z.string().trim().min(1).max(200) }),
   retry_batch: z.strictObject({ workspace: id, batchId: id.optional(), task: z.string().max(400).optional() }).refine(a => !!a.batchId !== !!a.task, "retry_batch: give batchId or task, not both"),
   track: z.strictObject({ workspace: id }),
   inbox_list: z.strictObject({ flagged_only: z.boolean().optional(), ...pageInput }),
@@ -325,6 +337,7 @@ export class AgentActions {
       case "pin_workspace": return this.planPin(caller, args as { workspaceId: string; pinned: boolean });
       case "dispatch": return this.planDispatch(caller, args as DispatchToolInput);
       case "snooze_workspace": return this.planWorkspaceSnooze(caller, args as { workspace?: string; until?: string; bring_back?: boolean });
+      case "add_repair": return this.control(caller, tool, { workspaceId: args.workspace, repairCheck: { prKey: args.prKey, check: args.check } });
       case "retry_batch": return this.control(caller, tool, args.task ? { workspaceId: args.workspace, retryTask: args.task } : { workspaceId: args.workspace, retryBatchId: args.batchId });
       case "track": {
         const w = await this.d.engine.activate(args.workspace);

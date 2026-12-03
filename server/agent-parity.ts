@@ -232,7 +232,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.get": { tools: ["list_prs", "workspace_status"] },
   // The Activity card's pages: workspace_status pages the same history (questions, batches) with its own offset.
   "follow.activity": { tools: ["workspace_status"] },
-  "follow.control": { tools: ["set_auto_send", "clear_hold", "retry_batch", "make_main_agent", "snooze_workspace"] },
+  "follow.control": { tools: ["set_auto_send", "clear_hold", "retry_batch", "add_repair", "make_main_agent", "snooze_workspace"] },
   "follow.send": { tools: ["send_repairs"] },
   "follow.recover": { tools: ["run_recovery"] },
   "follow.refresh": { tools: ["refresh"] },
@@ -331,6 +331,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.sweep-queue": { tools: ["sweep_queue"], note: "The queue screen's Sweep now." },
   // The peek (client/turn-view.tsx): read-only, draws what an agent's chat already shows.
   "follow.agent-commands": { exempt: "The reply box's `/` list reads an agent's own slash commands; it changes nothing. An agent has its own commands in its session." },
+  "follow.agent-tree": { exempt: "The new workspace view's Agents tree: an agent's subagents by Paseo's parentAgentId, read from the directory snapshot; it changes nothing. Agents read the same parent links with Paseo's list_agents tool." },
   "follow.agent-turn": { exempt: "The peek draws an unloaded agent's last turn from its transcript on disk; it changes nothing. An agent reads another agent's activity with Paseo's own get_agent_activity, and what it is on with workspace_now." },
 };
 
