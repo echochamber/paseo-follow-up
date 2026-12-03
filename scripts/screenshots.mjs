@@ -7610,6 +7610,12 @@ async function dailyBriefShots({ shoot, home }) {
       await page.getByText(viewport.width < 768 ? /^Needs you today · \d+$/ : /^Already sorted$/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
       await page.getByLabel(/^Today's meetings:/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
       await page.waitForTimeout(400);
+      // A Since line's ⋯ never wraps onto a line of its own: it shares a line with the last action button.
+      const more = await page.getByRole("button", { name: /^More ways to start / }).filter({ visible: true }).first().boundingBox();
+      const last = await page.getByRole("button", { name: /^Plan as artifact/ }).filter({ visible: true }).first().boundingBox();
+      if (!more || !last) throw new Error("daily-brief: no Since line actions to check");
+      const mid = b => b.y + b.height / 2;
+      if (Math.abs(mid(more) - mid(last)) > 4) failures.push(`daily-brief-${device}-${theme}: ⋯ wrapped onto its own line`);
     });
   }
 }
