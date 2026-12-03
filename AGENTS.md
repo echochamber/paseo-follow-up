@@ -2639,6 +2639,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/harness-browser.test.ts` (the key and value Paseo reads, every context and page, and a scan for any script
    that launches Chromium itself) ([docs/testing.md](docs/testing.md#rules-for-harness-daemons)).
 
+210. **PR-linked asks expire** (`pr-linked-asks-expire`). An agent's open Review or Action that links PRs stops
+   asking once every linked PR is known merged or closed: the brief closes as "No longer needed · the PR moved on" and
+   the finish it flagged leaves Needs you. An unread or open PR keeps the ask; a link that is no PR neither blocks nor
+   expires it. Decisions and asks with questions settle through their own lifecycle. Guarded by
+   `tests/ask-expires-with-pr.test.ts` and `INVARIANTS` ([docs/needs-you.md](docs/needs-you.md)).
+
 ## Bugs
 
 Every bug is fixed for its whole class:
