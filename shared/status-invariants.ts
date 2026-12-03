@@ -58,7 +58,9 @@ export const INVARIANTS: Invariant[] = [
     why: "2026-12-03, the developer: \"when switching workspaces sometimes it turns off follow-up for a few seconds\". Paseo 0.19's web app restarts every plugin client on a popstate navigation (Back, Workspace Switcher's fallback), and the new client's stores started empty, so the header button, pill, badge, Home and the view vanished until the worker's feeds answered. Each store keeps its last state in sessionStorage when the client stops (shared/last-known.ts) and the next client draws it on its first frame (scripts/screenshots.mjs --only restart).",
     check(w, now) {
       try {
-        const entry = w;
+        // The entry with at most one PR: what is checked is the record's round trip, and a check stays linear in its
+        // workspace (a-check-costs-linear-in-its-workspace: stringifying every PR read each one's parent once more).
+        const entry = { ...w, prs: w.prs.slice(0, 1) };
         const text = encodeLastKnown([entry], now);
         if (!text) return null; // too large to keep: the store keeps nothing and draws as before
         const back = decodeLastKnown(text, keptList, now + 1_000);

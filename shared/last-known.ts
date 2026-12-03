@@ -19,24 +19,38 @@ export const LAST_KNOWN_MAX_CHARS = 1_000_000;
 /** A record older than this is not drawn: a tab left hidden for hours shows the worker's answer, not a stale list. */
 export const LAST_KNOWN_MAX_AGE_MS = 6 * 3600_000;
 
-type Record = { format: number; at: number; value: unknown };
+/** `host`: the Paseo host (serverId) whose client kept it, when that client knew it. */
+type Record = { format: number; at: number; value: unknown; host?: string };
 
 /** The stored text for `value`, or null when there is nothing to keep or it is too large to keep. */
-export function encodeLastKnown(value: unknown, now: number, maxChars = LAST_KNOWN_MAX_CHARS): string | null {
+export function encodeLastKnown(value: unknown, now: number, maxChars = LAST_KNOWN_MAX_CHARS, host: string | null = null): string | null {
   if (value === null || value === undefined) return null;
   let text: string;
-  try { text = JSON.stringify({ format: LAST_KNOWN_FORMAT, at: now, value } satisfies Record); } catch { return null; }
+  try { text = JSON.stringify({ format: LAST_KNOWN_FORMAT, at: now, value, ...(host ? { host } : {}) } satisfies Record); } catch { return null; }
   return text.length <= maxChars ? text : null;
 }
 
-/** The kept value if it is this format, recent and still matches `schema` (a Follow-up update can change a shape). */
-export function decodeLastKnown<S extends z.ZodTypeAny>(text: string | null, schema: S, now: number, maxAgeMs = LAST_KNOWN_MAX_AGE_MS): z.output<S> | null {
+/**
+ * The kept value if it is this format, recent, kept for this host and still matches `schema` (a Follow-up update can
+ * change a shape). A record and a reader that both know their host must name the same one: the desktop app switching
+ * from one host to another in the same page never draws the first host's lists under the second. When either side
+ * doesn't know its host, one host per page is assumed, as `lastKnownAllowed` already ensures.
+ */
+export function decodeLastKnown<S extends z.ZodTypeAny>(text: string | null, schema: S, now: number, maxAgeMs = LAST_KNOWN_MAX_AGE_MS, host: string | null = null): z.output<S> | null {
   if (!text) return null;
   let record: Partial<Record>;
   try { record = JSON.parse(text) as Partial<Record>; } catch { return null; }
   if (!record || record.format !== LAST_KNOWN_FORMAT || typeof record.at !== "number" || now - record.at > maxAgeMs || record.at - now > 60_000) return null;
+  if (host && typeof record.host === "string" && record.host !== host) return null;
   const parsed = schema.safeParse(record.value);
   return parsed.success ? parsed.data : null;
+}
+
+/** The serverId in a Paseo route (`/h/<serverId>/…`), or null. */
+export function routeHost(pathname: string | null | undefined): string | null {
+  const m = /^\/h\/([^/?#]+)/.exec(pathname ?? "");
+  if (!m) return null;
+  try { return decodeURIComponent(m[1]!); } catch { return null; }
 }
 
 /**

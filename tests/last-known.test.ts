@@ -4,7 +4,7 @@ import { z } from "zod";
 import { bundleStores, fakeHost, settle } from "./client-stores";
 import { listEntry } from "../shared/list";
 import { workspace as fixture } from "./fixtures";
-import { decodeLastKnown, encodeLastKnown, lastKnownAllowed, LAST_KNOWN_MAX_AGE_MS } from "../shared/last-known";
+import { decodeLastKnown, encodeLastKnown, lastKnownAllowed, LAST_KNOWN_MAX_AGE_MS, LAST_KNOWN_MAX_CHARS, routeHost } from "../shared/last-known";
 
 /**
  * a-client-restart-never-blanks-follow-up (invariant 213). Paseo stops and starts a plugin's client on a plugin reload
@@ -101,4 +101,52 @@ test("a restarted client draws the last client's list, Needs you, Home and heade
     try { assert.deepEqual(third.live.all(), [], "with two clients alive nothing kept is drawn"); }
     finally { await third.stop(); other(); }
   } finally { mock.timers.reset(); g.sessionStorage = before; }
+});
+
+test("a record kept for one host is never drawn for another; with no host known, one host per page is assumed", () => {
+  const schema = z.object({ name: z.string() });
+  const a = encodeLastKnown({ name: "Lantern" }, NOW, LAST_KNOWN_MAX_CHARS, "srv_harbor")!;
+  assert.deepEqual(decodeLastKnown(a, schema, NOW, LAST_KNOWN_MAX_AGE_MS, "srv_harbor"), { name: "Lantern" }, "the same host");
+  assert.equal(decodeLastKnown(a, schema, NOW, LAST_KNOWN_MAX_AGE_MS, "srv_kiln"), null, "another host");
+  assert.deepEqual(decodeLastKnown(a, schema, NOW), { name: "Lantern" }, "a reader that doesn't know its host");
+  const bare = encodeLastKnown({ name: "Lantern" }, NOW)!;
+  assert.deepEqual(decodeLastKnown(bare, schema, NOW, LAST_KNOWN_MAX_AGE_MS, "srv_kiln"), { name: "Lantern" }, "a record kept without a host");
+  assert.equal(routeHost("/h/srv_harbor/workspace/w1"), "srv_harbor");
+  assert.equal(routeHost("/h/srv%20one"), "srv one");
+  assert.equal(routeHost("/settings"), null);
+});
+
+test("switching hosts in one page never draws the last host's list, Needs you or Home under the new one", { timeout: 60_000 }, async () => {
+  const stores = await bundleStores();
+  const g = globalThis as { sessionStorage?: Storage; location?: { pathname: string } };
+  const before = { storage: g.sessionStorage, location: g.location };
+  g.sessionStorage = memoryStorage();
+  mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: NOW });
+  try {
+    stores.clearLastKnown();
+    // Host A's client, on A's route; a surface it mounted was given A.
+    g.location = { pathname: "/h/srv_harbor/workspace/w1" };
+    const a = await start(stores, { entries: [lite("w1", "Lantern repair")], gate: Promise.resolve() });
+    stores.noteLastKnownHost("srv_harbor");
+    await settle();
+    a.host.push("follow.workspaces-feed", { revision: 4, full: true, workspaces: [workspace("w1", "Lantern repair")], removed: [], error: null });
+    a.host.push("follow.home-feed", { priorities: [{ workspaceId: "w1", score: 80, reason: "Ship the harbor map first", sources: [], at: "2026-11-20T08:00:00Z" }], rank: { enabled: true, running: false, lastRunAt: null, healthLine: "", error: null, costUsd: null, notStarted: 0, last: null }, overseer: { enabled: false, agentId: null, workspaceId: null, startedAt: null, generation: 0, error: null, model: null, restartWith: null, configured: null }, usage: null, usageLive: true });
+    mock.timers.tick(100); await settle();
+    await a.stop();
+
+    // The developer switches to host B: B's client starts on B's route, the only one alive.
+    g.location = { pathname: "/h/srv_kiln/workspace/w7" };
+    const b = await start(stores, { entries: [], gate: new Promise<void>(() => undefined) });
+    try {
+      assert.deepEqual(b.live.all(), [], "A's tracked list is not drawn under B");
+      assert.deepEqual(b.extras.priorities(), [], "A's Home is not drawn under B");
+      assert.deepEqual([...b.buttons], [], "no header buttons for A's workspaces");
+    } finally { await b.stop(); }
+
+    // Back on A: A's own last state draws again (B kept nothing, so A's records stand).
+    g.location = { pathname: "/h/srv_harbor/workspace/w1" };
+    const again = await start(stores, { entries: [], gate: new Promise<void>(() => undefined) });
+    try { assert.deepEqual(again.live.all().map(w => w.title), ["Lantern repair"], "the same host draws its own"); }
+    finally { await again.stop(); }
+  } finally { mock.timers.reset(); g.sessionStorage = before.storage; g.location = before.location; }
 });

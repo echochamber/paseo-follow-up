@@ -2617,8 +2617,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`client/last-known.ts`; record, bounds and checks in `shared/last-known.ts`): written when the client stops (first,
    before any store stops) and when the page hides, never on a push; at most `LAST_KNOWN_MAX_CHARS` per store (past it
    the store keeps nothing), older than `LAST_KNOWN_MAX_AGE_MS` or of another shape is not drawn, every storage failure
-   draws as before, and with two hosts on one page nothing is kept or drawn. The client's time zone goes to the worker
-   once per page session, not on each restart. 2026-12-03, the developer: "when switching workspaces sometimes it turns
+   draws as before, and with two hosts on one page nothing is kept or drawn. A record names its host (a surface's
+   `host.id`, else the `/h/<serverId>/` route at start), and a client that knows its host draws only its own host's
+   records, so switching hosts in one page never draws the last host's lists. 2026-12-03, the developer: "when switching workspaces sometimes it turns
    off follow-up for a few seconds"; the harness measured the header button, pill and timeline card gone for ~300 ms on
    each restart with local answers, seconds on a busy host. Guarded by `tests/last-known.test.ts`,
    `scripts/screenshots.mjs --only restart` and `INVARIANTS` ([docs/client.md](docs/client.md#a-client-restart)).

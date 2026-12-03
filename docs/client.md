@@ -539,7 +539,7 @@ is removed then). Each store registers what it keeps (`registerLastKnown`) and r
 a push. The feeds' first events replace what was drawn, and nothing is settled against a kept value. A record is
 bounded (`LAST_KNOWN_MAX_CHARS` per store), dropped when older than `LAST_KNOWN_MAX_AGE_MS`, when its format or shape
 changed, and when two Follow-up clients are alive on one page (two hosts), since they can't tell their records apart.
-Storage that throws keeps nothing and draws as before. The client's time zone goes out once per page session.
+Storage that throws keeps nothing and draws as before. Each record names the host whose client kept it (the `host.id` a mounted surface was given, else the `/h/<serverId>/` route when the client started), and a client that knows its host draws only records kept for it, so switching hosts in one page (the desktop app) never draws one host's lists under another; with no host known on either side, one host per page is assumed.
 `tests/last-known.test.ts` restarts the real stores against a fake host; `scripts/screenshots.mjs --only restart` measures each
 surface's blank frames after a popstate restart and a plugin reload in the harness.
 
