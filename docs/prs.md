@@ -14,7 +14,7 @@
   in the same Review comments row): **Fix and reply** (`reply`, the default and what every install did before) fixes,
   pushes, then answers and closes the threads it addressed; **Fix only** (`fix`) pushes the fix and leaves every GitHub
   comment and thread to people, so no repair title, hook or batch text asks for a reply (`FIX_ONLY_LINE`, invariant
-  244); **Off** (`off`) sends no review-comment repairs, and the threads still show on the PR. One workspace's hook text
+  245); **Off** (`off`) sends no review-comment repairs, and the threads still show on the PR. One workspace's hook text
   covers every repository it touches: any Fix only repository keeps every reply out (`workspaceReviewComments`). With a
   custom command and Fix only, a team's command can open a PR against the feature branch instead.
 - **RPCs and tools.** `follow.pr-workflow` and `follow.set-pr-workflow`; tools `pr_workflow` and `set_pr_workflow`.

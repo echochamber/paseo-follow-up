@@ -6812,16 +6812,19 @@ async function configOptionShots({ shoot, call, seeded }) {
         await vis(page, "Summaries").evaluate(el => { el.scrollIntoView({ block: "start" }); for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollHeight > p.clientHeight && getComputedStyle(p).overflowY !== "visible") { p.scrollTop -= 120; break; } });
         await page.waitForTimeout(600); await noSideways(page, "cfg-settings-agents");
       });
-      // Shipping PRs → Review comments → What agents do: Fix and reply with the switches on, Fix only with them off.
-      await actPlanned(call, billing.agentId, "set_pr_workflow", { reviewComments: state === "on" ? "reply" : "fix" });
-      await shoot(`cfg-shipping-${state}-${device}-${theme}`, size, theme, async page => {
-        await page.setViewportSize(size); await openSettingsAt(page, "following", size);
-        const row = vis(page, "What agents do");
-        await row.waitFor({ timeout: 60_000 });
-        await page.getByText(state === "on" ? "Fix and reply" : "Fix only", { exact: true }).filter({ visible: true }).first().waitFor();
-        await vis(page, "Shipping PRs").evaluate(el => el.scrollIntoView({ block: "start" }));
-        await page.waitForTimeout(600); await noSideways(page, "cfg-shipping");
-      });
+      // Shipping PRs → Review comments → What agents do: every choice (Fix and reply, Fix only, Off), once per device and theme.
+      if (state === "on") for (const choice of ["reply", "fix", "off"]) {
+        await actPlanned(call, billing.agentId, "set_pr_workflow", { reviewComments: choice });
+        const label = { reply: "Fix and reply", fix: "Fix only", off: "Off" }[choice];
+        await shoot(`cfg-shipping-${choice}-${device}-${theme}`, size, theme, async page => {
+          await page.setViewportSize(size); await openSettingsAt(page, "following", size);
+          const row = vis(page, "What agents do");
+          await row.waitFor({ timeout: 60_000 });
+          await row.evaluate(el => el.scrollIntoView({ block: "center" }));
+          await page.getByText(label, { exact: true }).filter({ visible: true }).first().waitFor();
+          await page.waitForTimeout(600); await noSideways(page, "cfg-shipping");
+        });
+      }
       await actPlanned(call, billing.agentId, "set_pr_workflow", { reviewComments: "reply" });
       await shoot(`cfg-chat-${state}-${device}-${theme}`, size, theme, async page => {
         await page.setViewportSize(DESKTOP); await openChat(page, spec.title, spec.prompt);

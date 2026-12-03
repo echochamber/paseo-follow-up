@@ -4,8 +4,9 @@ import { Pressable, Text } from "./text";
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { Icon, SettingsSelect, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { agentSettingsRpc, setAgentSettingRpc } from "../shared/contracts";
-import { displayPreferences } from "../shared/display";
+import { agentSettingsRpc, onboardingRpc, setAgentSettingRpc } from "../shared/contracts";
+import { displayPreferences, rankerEnabled } from "../shared/display";
+import { onboardingKey } from "./install-scope";
 import { ROLE_DEFAULTS, ROLE_INFO, SAME_LABEL, hasSame, isJobRole, modelName, providerName, type AgentRole, type AgentSettingsView, type CatalogProvider, type SavedRole } from "../shared/agent-settings";
 import { NO_PROMPT_MODE, jobRow, jobsHeader, preselect as toPreselect, recommendedEntry, type JobRowModel } from "../shared/job-rows";
 import { Button, Chip, Switch, errorText, text, type Theme } from "./kit";
@@ -56,6 +57,9 @@ export function JobRows({ theme, compact, order, extra, preselect = false, brief
   const c = theme.colors; const t = text(c, compact);
   const { query, change, refresh, toast } = useAgentSettings();
   const display = useSettings(displayPreferences);
+  // The install kind, from setup's own read (no new request: the same query key Home and setup use).
+  const readOnboarding = useRpc(onboardingRpc);
+  const install = useQuery({ queryKey: onboardingKey, queryFn: () => readOnboarding({}), staleTime: Infinity, retry: 1 }).data?.install ?? null;
   const [open, setOpen] = useState<AgentRole | null>(null);
   const [bulk, setBulk] = useState(false);
   const data = query.data;
@@ -105,7 +109,8 @@ export function JobRows({ theme, compact, order, extra, preselect = false, brief
     </View>
     {roles.map((r, i) => {
       const field = SWITCH[r.role];
-      const on = field && display.status === "ready" ? display.values[field] !== false : null;
+      // AI priority unset reads the install's default (rankerEnabled): off on a fresh install, on for an upgrade.
+      const on = field && display.status === "ready" ? (field === "enable_ranker" ? rankerEnabled(display.values, install) : display.values[field] !== false) : null;
       const Line = brief ? JobLine : JobRow;
       return <Line key={r.role} first={i === 0} row={rows[i]} r={r} catalog={catalog?.providers ?? []} loading={!catalog} theme={theme} compact={compact} busy={busy}
         open={open === r.role} onToggle={() => setOpen(open === r.role ? null : r.role)}

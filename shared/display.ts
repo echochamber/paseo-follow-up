@@ -5,6 +5,14 @@ import { homeViewSchema, parseHomeView, type HomeView } from "./home-arrange";
 import { DEFAULT_SEARCH_SHORTCUT, NEW_SHORTCUTS, SEARCH_SHORTCUTS } from "./search-key";
 
 /** Home's right pane as a share of Home's width: the default and the range set_display and the divider accept. */
+/**
+ * AI priority (the ranker) on or off. Unset means the install's default (fresh-installs-start-ranker-off): a fresh
+ * install starts with it off, since with only GitHub signed in it would run hourly on workdays with little to rank,
+ * and an upgrade keeps what it had (on). An unknown install counts as an upgrade (invariant 7).
+ */
+export const rankerEnabled = (values: { enable_ranker?: boolean } | null | undefined, install: "fresh" | "existing" | null | undefined): boolean =>
+  values?.enable_ranker ?? install !== "fresh";
+
 export const HOME_DETAIL_DEFAULT = 0.42;
 export const HOME_DETAIL_MIN = 0.2;
 export const HOME_DETAIL_MAX = 0.8;
@@ -69,7 +77,9 @@ export const displayPreferences = defineSettings({
     // 1.4.0-beta.0: the Overseer row on Home and its per-turn digest. Off never archives an existing Overseer.
     enable_overseer: z.boolean().default(true),
     // 1.4.0-beta.0: the ranker behind Home's Priority sort (Linear, Slack, GitHub reviews, the CPO's plan).
-    enable_ranker: z.boolean().default(true),
+    // 2.7: no default here. Unset reads off on a fresh install and on for an upgrade (`rankerEnabled`); a value the
+    // developer or an agent saved always wins.
+    enable_ranker: z.boolean().optional(),
     // Trust bypass agents: a plain tool permission from an agent whose current mode is bypassPermissions (Claude) or
     // full-access (Codex) is approved automatically. Off restores the prompt.
     enable_trust_bypass: z.boolean().default(true),

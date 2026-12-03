@@ -2745,11 +2745,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    choice writes what Settings writes (`CHOICE_WRITES`), and the step ends with where everything else is: shipping and
    reviewers in Following, models and the Overseer in Agents, updates (installed on their own after a fresh install's
    setup, `updatesConsent`) in General, where it shows in Chats & display. Nothing else is asked up front. Auto-send
-   still holds until setup ends, and acts only on what appears after it's on (invariant 203). 2026-12-03, the
+   still holds until setup ends, and acts only on what appears after it's on (invariant 203). AI priority starts off on
+   a fresh install and keeps its value on an upgrade (`rankerEnabled`: unset `enable_ranker` reads the install kind;
+   a saved value always wins), so setup shows it off, with its switch and cost. 2026-12-03, the
    developer: "think what's also needed to be added in the setup of the plugin"; setup had seven steps, five of them
    for things a new user doesn't need to choose before using it, and none for what Follow-up adds to their chats.
-   Guarded by `tests/onboarding.test.ts`, `tests/setup-popup.test.ts` and `tests/job-rows.test.ts`.
-244. **Review-comment wording follows the setting** (`review-comment-wording-follows-the-setting`). Shipping PRs' Review
+   Guarded by `tests/onboarding.test.ts`, `tests/setup-popup.test.ts`, `tests/job-rows.test.ts` and
+   `tests/fresh-install-defaults.test.ts`.
+245. **Review-comment wording follows the setting** (`review-comment-wording-follows-the-setting`). Shipping PRs' Review
    comments row holds what agents do with review comments, default and per repository (`reviewComments`,
    `shared/pr-workflow.ts`; agents set it with `set_pr_workflow`): Fix and reply (`reply`, the default, so an upgrade
    keeps its text byte for byte), Fix only (`fix`) or Off (`off`). Under Fix only no repair title, hook, bridge or batch
