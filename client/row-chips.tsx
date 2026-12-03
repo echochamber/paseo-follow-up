@@ -207,8 +207,9 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
         {chip.kind === "pick" ? <>
           {/* The letter in a disc, the same on every option; the recommended one's disc is a step stronger, its pill
               border too, and it says so in words. Never coloured: it informs, it isn't the loudest thing on the row. */}
-          {/* One text, no box around it: the disc is the text's own fill (overflow hidden rounds it on iOS too). */}
-          <Text style={{ width: disc, height: disc, lineHeight: disc, borderRadius: disc / 2, overflow: "hidden", textAlign: "center",
+          {/* One text, no box around it: the disc is the text's own fill (overflow hidden rounds it on iOS too). flexShrink 0:
+              a cut label must never squeeze the disc (a Text shrinks where a View didn't). */}
+          <Text style={{ flexShrink: 0, width: disc, height: disc, lineHeight: disc, borderRadius: disc / 2, overflow: "hidden", textAlign: "center",
             backgroundColor: chip.recommended ? withAlpha(c.foreground, 0.14) : c.surface2, color: c.foreground, fontSize: size - 1, fontWeight: "600" }}>{chip.letter}</Text>
           <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foreground, fontSize: size }}>{chip.label}</Text>
           {/* The card's own mark (a thumb, as in "Recommended"): one vocabulary on both, never a colour. */}

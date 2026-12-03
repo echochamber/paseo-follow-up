@@ -10041,6 +10041,8 @@ async function needsYouChipShots({ shoot: shootAny, call, seeded }) {
   };
   const surfaces = Object.entries(SURFACES).filter(([name]) => name !== "sidebar" || paseo016);
   if (!paseo016) log("needs-you-chips: the sidebar view needs Paseo 0.16+ (HARNESS_PASEO=0.16); skipped");
+  // Every option's letter disc stays round, even when its label is cut ("C · Stream exports to o…").
+  const discs = async (page, name) => { const d = await page.locator('[aria-label^="Answer Q1 with"]').filter({ visible: true }).evaluateAll(es => es.map(e => { const r = e.firstElementChild?.getBoundingClientRect(); return r ? { w: Math.round(r.width), h: Math.round(r.height) } : null; }).filter(Boolean)); checks.push({ name: `discs-${name}`, d, ok: d.length > 0 && d.every(x => Math.abs(x.w - x.h) <= 1) }); };
   const overflow = async (page, name, width) => { const w = await page.evaluate(() => document.documentElement.scrollWidth); checks.push({ name, scrollWidth: w, width, ok: w <= width }); if (w > width) log(`needs-you-chips: ${name} scrolls sideways: ${w} > ${width}`); };
   /** Scrolls the open card's scroll box (the peek's or the sheet's) to its end, so the options and Send show. */
   const toEnd = async (card, frac = 1) => card.evaluate((el, f) => {
@@ -10071,6 +10073,7 @@ async function needsYouChipShots({ shoot: shootAny, call, seeded }) {
       // Read's target and its neighbours' boxes (hitSlop is not in the DOM box: client/row-chips.tsx adds 6 + 6 on touch).
       const boxes = await scope.locator('[aria-label^="Read Q1 in full"], [aria-label^="Answer Q1 with"]').evaluateAll(es => es.filter(e => e.getBoundingClientRect().width > 0).map(e => { const r = e.getBoundingClientRect(); return { label: e.getAttribute("aria-label").slice(0, 48), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; }));
       // A phone chip's target: its box plus the 6 + 6 hitSlop must reach 44 pt.
+      await discs(page, tag);
       checks.push({ name: `boxes-${tag}`, boxes, ...(surface === "phone" ? { ok: boxes.length > 0 && boxes.every(b => b.h + 12 >= 44) } : {}) }); });
     await shoot(`nyc-${surface}-read-${theme}`, viewport, theme, async page => { const scope = await open(page); await read(page, scope, surface); if (surface === "phone") await overflow(page, `read-${tag}`, PHONE.width); page.keepPointer = true; });
     await shoot(`nyc-${surface}-read-end-${theme}`, viewport, theme, async page => { const scope = await open(page); const card = await read(page, scope, surface); await toEnd(card); await page.waitForTimeout(300); page.keepPointer = true; });
@@ -10139,7 +10142,7 @@ async function needsYouChipShots({ shoot: shootAny, call, seeded }) {
       }],
     };
     for (const [place, [vp, open]] of Object.entries(OPEN)) for (const theme of ["light", "dark"]) {
-      await shoot(`nyc-view-${place}-rest-${theme}`, vp, theme, async page => { await open(page); await rest(page); if (place === "phone") await overflow(page, `view-rest-${place}-${theme}`, PHONE.width); });
+      await shoot(`nyc-view-${place}-rest-${theme}`, vp, theme, async page => { await open(page); await rest(page); if (place === "phone") await overflow(page, `view-rest-${place}-${theme}`, PHONE.width); await discs(page, `view-${place}-${theme}`); });
       await shoot(`nyc-view-${place}-undone-${theme}`, vp, theme, async page => {
         const scope = await open(page);
         await visible(scope.getByRole("button", { name: LONG_PICK })).click();
