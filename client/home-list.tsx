@@ -19,7 +19,7 @@ import { ChipLine, heldKey, isHeld, useHeldVersion, type ChipRow } from "./row-c
 import { keepInPlace } from "../shared/keep-in-place";
 import type { RowChip } from "../shared/row-chips";
 import { walkOrder } from "../shared/list-keys";
-import { BRIEF_KEY, OVERSEER_KEY, QUIET_PAGE, listEntries, type Entry } from "../shared/list-entries";
+import { BACKLOG_KEY, BRIEF_KEY, OVERSEER_KEY, QUIET_PAGE, backlogLine, backlogTitle, listEntries, type Entry } from "../shared/list-entries";
 import { RowMenu, useRowMenuTrigger, type OpenRowMenu, type RowMenuOpen } from "./row-menu";
 import type { RowMenuItem, RowMenuSection } from "../shared/row-menu";
 import { homeGroupOpen, writeHomeGroupOpen } from "../shared/settings-nav";
@@ -192,6 +192,18 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
       case "brief": return <BriefRow theme={theme} line={briefLine ?? ""} selected={!touch && (selectedKey === null || selectedKey === BRIEF_KEY)} touch={touch} onSelect={onSelect} />;
       case "overseer": return overseer ? <OverseerRow theme={theme} o={overseer} pinned={!!item.pinned} selected={selectedKey === OVERSEER_KEY || (overseerActive && !touch)} touch={touch} stacked={stackOverseer} onSelect={onSelect} selectedBg={selectedKey === OVERSEER_KEY ? selectedBg : activeBg} /> : null;
       case "header": return <GroupHeader theme={theme} title={item.title} count={item.count} open={item.open} tone={item.group === "needs" && item.count ? c.statusWarning : undefined} dense={dense} touch={touch} folds={item.group === "older" || item.group === "quiet"} onPress={() => toggle(item.group)} />;
+      // invariant 249: a fresh install's backlog is one Needs-you line; it opens to the workspaces, each with its own Send.
+      case "backlog": return <Pressable testID="follow-up-backlog" accessibilityRole="button" aria-expanded={item.open} accessibilityState={{ expanded: item.open }}
+        accessibilityLabel={`${backlogTitle(item.repairs)}. ${backlogLine(item.workspaces)}. ${item.open ? "Collapse" : "Show them"}`} onPress={() => toggleProject(BACKLOG_KEY)}
+        style={state => ({ flexDirection: "row", alignItems: "flex-start", gap: touch ? 10 : dense ? 8 : 10, minHeight: touch ? 56 : dense ? 36 : 38, paddingHorizontal: touch ? 14 : dense ? 8 : 16, paddingVertical: touch ? 12 : 6,
+          ...(touch ? { borderBottomWidth: 1, borderBottomColor: withAlpha(c.border, 0.6) } : {}), backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
+        <View style={{ width: touch ? 18 : 16, alignItems: "center", paddingTop: touch ? 2 : 1 }}><Icon name="Send" size={touch ? 17 : 15} color={c.statusWarning} /></View>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text numberOfLines={touch ? 2 : 1} style={{ color: c.foreground, fontSize: touch ? 15 : 13, lineHeight: touch ? 20 : 18, fontWeight: "500" }}>{backlogTitle(item.repairs)}</Text>
+          <Text numberOfLines={2} style={{ color: c.foregroundMuted, fontSize: touch ? 13 : 12, lineHeight: touch ? 18 : 16 }}>{backlogLine(item.workspaces)}</Text>
+        </View>
+        <View style={{ paddingTop: touch ? 2 : 1 }}><Icon name={item.open ? "ChevronDown" : "ChevronRight"} size={14} color={c.foregroundMuted} /></View>
+      </Pressable>;
       case "fold": return <Pressable accessibilityRole="button" aria-expanded={item.open} accessibilityState={{ expanded: item.open }} accessibilityLabel={`${item.project}, ${item.count}. ${item.open ? "Collapse" : "Expand"}`} onPress={() => toggleProject(item.project)}
         style={state => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch ? 44 : dense ? 28 : 34, paddingHorizontal: dense ? 8 : 16, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
         <Icon name={item.open ? "ChevronDown" : "ChevronRight"} size={13} color={c.foregroundMuted} />

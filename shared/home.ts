@@ -125,6 +125,11 @@ export type Workstream = {
   /** Later rows: when it comes back (an ISO time, "next-event" or "pr:<repo#n>"); the time column shows this instead of the age. */
   wakeAt?: string | null;
   readyToArchive: boolean;
+  /**
+   * A workspace whose only ask is the backlog Auto-send found when it turned on: how many repairs wait for its Send.
+   * Needs you draws every such row behind one line ("12 repairs waiting for your OK") that counts once (needsLines).
+   */
+  backlog?: number;
   /** Latest activity anywhere on the workstream, for the Recent sort. */
   activityAt?: string | null;
   /** Existing importance data: a big open question. */
@@ -467,8 +472,11 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
       continue;
     }
     if (group === "needs" && h) {
+      // A fresh install's backlog (invariant 203) waits for the developer's Send per workspace; Needs you shows those
+      // workspaces behind one line, so 40 of them never read as 40 asks (invariant 249).
+      const backlog = items.every(i => i.kind === "send" && i.backlog) ? items.reduce((n, i) => n + (i.kind === "send" ? i.tasks.length : 0), 0) : 0;
       out.push(make({ ...base, group: "needs", tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: rowWord(h), line: rowLine(h, { chip: prChip(w)?.label }),
-        badges: badges({ headline: h, workspace: w, items }), pr: prChip(w), at: askedAt(h, items, w) ?? w.updatedAt, readyToArchive: false, chips: chipsOf(h.key, null, w, items, null, prChip(w)) }));
+        badges: badges({ headline: h, workspace: w, items }), pr: prChip(w), at: askedAt(h, items, w) ?? w.updatedAt, readyToArchive: false, chips: chipsOf(h.key, null, w, items, null, prChip(w)), ...(backlog ? { backlog } : {}) }));
       continue;
     }
     const sending = group === "sending" ? sendingOf(w, now, { held }) : null;
@@ -542,7 +550,7 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
   for (const id of HOME_GROUPS) byGroup.set(id, sortGroup(byGroup.get(id)!, sort, id, fresh.byWorkspace));
   const groups = HOME_GROUPS.map(id => ({ id, title: GROUP_TITLE[id], items: byGroup.get(id)! })).filter(g => g.items.length > 0);
   const hold = input.hold && byGroup.get("sending")!.length ? input.hold : null;
-  return { groups, needs: byGroup.get("needs")!.length, running: new Set(finished.filter(s => s.running || s.group === "running").map(s => s.workspaceId ?? s.key)).size, byKey: new Map(finished.map(s => [s.key, s])), hold, sort, rankedAt: fresh.rankedAt, priorities: fresh.byWorkspace, ...(input.raised ? { raised: input.raised } : {}) };
+  return { groups, needs: groupLines(byGroup.get("needs")!), running: new Set(finished.filter(s => s.running || s.group === "running").map(s => s.workspaceId ?? s.key)).size, byKey: new Map(finished.map(s => [s.key, s])), hold, sort, rankedAt: fresh.rankedAt, priorities: fresh.byWorkspace, ...(input.raised ? { raised: input.raised } : {}) };
 }
 
 /** One group in a sort's order. Quiet folds by project; each fold keeps the chosen order. */
@@ -567,10 +575,19 @@ export function resortHome(model: HomeModel, sort: SortMode): HomeModel {
  * and the brief headline all read this, so they never disagree.
  */
 export type HomeCounts = Record<HomeGroupId, number> & { archivable: number };
+/**
+ * How many lines a group's rows make (invariant 249): every row one, except a fresh install's backlog, whose rows are
+ * one line together (`backlog`). Every count of a group (the strip, the header, the badges, the brief) reads this.
+ */
+export const groupLines = (items: readonly Pick<Workstream, "backlog">[]): number => {
+  let n = 0, backlog = false;
+  for (const s of items) { if (s.backlog) backlog = true; else n++; }
+  return n + (backlog ? 1 : 0);
+};
 export function homeCounts(model: Pick<HomeModel, "groups" | "raised">): HomeCounts {
   const out = Object.fromEntries(HOME_GROUPS.map(g => [g, 0])) as HomeCounts;
   out.archivable = 0;
-  for (const g of model.groups) { out[g.id] = g.items.length; if (g.id === "quiet") out.archivable = g.items.filter(s => s.readyToArchive).length; }
+  for (const g of model.groups) { out[g.id] = groupLines(g.items); if (g.id === "quiet") out.archivable = g.items.filter(s => s.readyToArchive).length; }
   out.needs += model.raised ?? 0;
   return out;
 }

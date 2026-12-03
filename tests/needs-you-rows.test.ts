@@ -116,3 +116,25 @@ test("6: an approved PR whose agent is still running is a Merge need with \"· 1
   assert.equal(needs[0]!.running, 1, "it says the agent is still on it");
   assert.equal(model.groups.find(g => g.id === "running")?.items.length ?? 0, 0, "the Working row folds into it (one row per workspace)");
 });
+
+test("3: a fresh install's backlog is one Needs-you line that counts once and opens to its workspaces", async () => {
+  const { buildHome, homeCounts } = await import("../shared/home");
+  const { listEntries } = await import("../shared/list-entries");
+  const { batchSchema } = await import("../shared/model");
+  const repair = (id: string, n: number) => batchSchema.parse({ id, tasks: Array.from({ length: n }, (_, i) => ({ key: `checks:example/app#${i + 1}`, kind: "checks", target: `example/app#${i + 1}`, title: `Fix the failing checks on #${i + 1}`, fingerprint: `f${i}` })),
+    state: "pending", createdAt: new Date(clock - 3_600_000).toISOString(), sentAt: null, settledAt: null, messageId: `${id}-message`, attempts: 0, result: "", recipientAgentId: null });
+  const backlog = (i: number, n: number) => workspace({ id: `ws-${i}`, mainAgentId: `main-${i}`, title: `Backlog ${i}`, prs: [], enable_auto_sends: true, autoSendsBaseline: { keys: null } as never, batches: [repair(`b${i}`, n)] });
+  const ws = [backlog(1, 2), backlog(2, 1), backlog(3, 3), workspace({ id: "asks", mainAgentId: "main-asks", prs: [], questions: [ask("Q1")] })];
+  assert.ok(needsYou(ws[0]!, clock).every(i => i.kind === "send" && i.backlog), "the backlog is a Send that waits for the developer");
+  const model = buildHome({ rows: [], tracked: ws, paseo: ws.map(w => ({ id: w.id, name: w.title, project: "acme", activityAt: null }) as never), now: clock });
+  assert.equal(homeCounts(model).needs, 2, "the question and one backlog line");
+  assert.equal(model.needs, 2);
+  const entries = (open: boolean) => listEntries({ model, closed: new Set(), openProjects: new Set(open ? ["backlog"] : []), pages: {}, briefLine: undefined, results: null, hits: null, filter: null, overseer: false, touch: false, afterNeeds: false });
+  const shut = entries(false);
+  const line = shut.filter(e => e.type === "backlog");
+  assert.equal(line.length, 1, "one line, not one row per workspace");
+  assert.deepEqual(line.map(e => e.type === "backlog" ? [e.repairs, e.workspaces] : null), [[6, 3]]);
+  assert.equal(shut.find(e => e.type === "header" && e.group === "needs")?.type === "header" ? (shut.find(e => e.type === "header" && e.group === "needs") as { count: number }).count : null, 2, "the header counts it once");
+  assert.equal(shut.filter(e => e.type === "row").length, 1, "folded, only the question's row");
+  assert.equal(entries(true).filter(e => e.type === "row").length, 4, "open, every backlog workspace with its own Send");
+});
