@@ -35,6 +35,7 @@ import { DISPLAY_KEYS, displayPreferences, HOME_DETAIL_DEFAULT, CATCH_UP_RAIL_DE
 import { DEFAULT_SEARCH_SHORTCUT, NEW_SHORTCUTS, SEARCH_SHORTCUTS } from "../shared/search-key";
 import { DEFAULT_SORT, MENU_SORTS } from "../shared/sort";
 import { DEFAULT_HOME_VIEW, GROUPINGS, parseHomeView, SHOW_ITEMS } from "../shared/home-arrange";
+import { rowFlagHeadline } from "../shared/home";
 import { SCALE } from "../shared/scale";
 import { boundDone, newestFirst, pageInput } from "../shared/paged";
 import { boundReply } from "./bounded-reply";
@@ -634,9 +635,10 @@ export class AgentActions {
     const listed = rows.filter(r => !args.flagged_only || r.needs && !r.snooze);
     const bounded = boundDone(listed, r => r.agentId !== caller && sectionOf(r, now) === null, { newestFirst: newestFirst(listed, r => Date.parse(r.lastActivityAt ?? "") || 0), hint: "inbox_list offset/limit pages these (newest first)", offset: args.offset, limit: args.limit });
     return { enabled, you: caller, quiet: bounded.done, rows: bounded.items.map(r => {
-      const head = flagHeadline(r, now);
       // Home's Sending row rides its workspace's main agent: queued or sent, when and why, and whether send_repairs would go through.
       const w = r.workspaceId ? tracked.get(r.workspaceId) : undefined;
+      // The same headline as Home's row (rowFlagHeadline, invariant 249).
+      const head = rowFlagHeadline(r, w, now);
       const sending = w && w.mainAgentId === r.agentId ? sendingOf(w, now, { held }) : null;
       // An outside run on this agent (docs/outside-runs.md): its work line and what it holds open for the developer.
       const run = w?.outsideRun && (w.outsideRun.agentId ?? w.mainAgentId) === r.agentId ? w.outsideRun : null;

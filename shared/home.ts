@@ -1,9 +1,9 @@
-import { doneCheckLine } from "./status";
+import { finishLine } from "./status";
 import { CHECKS_NOT_STARTED, PR_CHECKING_WORD, checksState } from "./pr-status";
 import { finishedTask } from "./finished";
 import type { ArchiveFacts } from "./row-menu";
 import { sendingOf, type Sending } from "./sending";
-import { liveLine, needsYou, prTone, stackOrder, workspaceSnoozed, type NeedItem, type PrTone } from "./attention";
+import { activeNeeds, liveLine, needsYou, prTone, stackOrder, workspaceSnoozed, type NeedItem, type PrTone } from "./attention";
 import { activity, type Activity } from "./activity";
 import { followUpObligations, recoveryBatch } from "./follow-up";
 import { rowLine, rowWord, flagHeadline, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
@@ -372,6 +372,16 @@ export function trackedGroup(w: Workspace, now: number): HomeGroupId {
   return "quiet";
 }
 
+/**
+ * A flagged agent's headline with everything its workspace adds when it is the main agent: the workspace's items, its
+ * outside run and its Done-check line (finishLine). Home's and the sidebar's rows, inbox_list and the Overseer's
+ * transcript read this one, so an agent's line is the same on every surface (invariant 249).
+ */
+export function rowFlagHeadline(row: Pick<InboxRow, "agentId" | "needs" | "snooze" | "brief">, w: Workspace | undefined | null, now: number): Headline | null {
+  const main = !!w && w.mainAgentId === row.agentId;
+  return flagHeadline(row, now, main ? withoutBriefQuestions(needsYou(w!, now), row) : [], main ? w!.outsideRun : null, main ? finishLine(w, now) : null);
+}
+
 /** Build every group from the inbox rows, Follow-up's tracked workspaces and Paseo's workspace list. */
 export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo: PaseoWorkspaceLite[]; now: number; sort?: SortMode; priorities?: readonly Priority[]; hidden?: readonly string[];
   /** The machine-wide hold line (autoSendHold in shared/sending.ts), null when auto-sends aren't held. */
@@ -417,7 +427,7 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     if (section === "needs") {
       // The workspace's items go with its main agent's flag; another root agent's flag stands on its own.
       const items = w && w.mainAgentId === row.agentId ? withoutBriefQuestions(needsYou(w, now), row) : [];
-      const h = flagHeadline(row, now, items, w && w.mainAgentId === row.agentId ? w.outsideRun : null, w && w.mainAgentId === row.agentId ? doneCheckLine(w) : null);
+      const h = rowFlagHeadline(row, w, now);
       if (!h) continue;
       // a-headline-says-only-what-is-new: the row's chip names its PR, so the line drops that ref ("on #240").
       const chip = prChip(w); const line = rowLine(h, { chip: chip?.label });
@@ -437,7 +447,10 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
       if (sending) out.push(make({ ...base, group: "sending", tier: null, icon: sendingIcon(sending), tone: "running", word: null, line: sending.line, badges: [], pr: prChip(w), at: sending.state === "sent" ? sending.when ?? row.lastActivityAt : row.lastActivityAt, sendNow: sendNowOf(sending) }));
       else out.push(make({ ...base, group: "running", tier: null, icon: row.resumesAt ? "CirclePause" : "LoaderCircle", tone: "running",
         word: null, ...(row.resumesAt ? { line: "Paused at the usage limit" } : agentLine(w, row.agentId, row, now, "Working")), badges: [], pr: prChip(w), at: row.lastActivityAt }));
-      if (row.workspaceId) covered.add(row.workspaceId);
+      // running-and-needs-you-are-separate: a running agent never hides what its workspace asks of the developer (an
+      // approved PR to merge, a question). The workspace's own row goes to Needs you below, with "· N running", and
+      // this Working row folds into it (invariant 240). 2026-12-03: an approved PR read as a plain Working row.
+      if (row.workspaceId && !(w && activeNeeds(w, now).length)) covered.add(row.workspaceId);
     }
   }
 

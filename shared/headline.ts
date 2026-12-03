@@ -312,6 +312,8 @@ export function pillState(input: {
   recent: { agentIds: string[]; at: number; kind?: "sign_off" | "later" | "later_ws" } | null;
   /** This agent has a Done waiting on its Undo toast (client/done-windows.ts). */
   done?: boolean;
+  /** The workspace's Done-check line (shared/status.ts finishLine), only when this agent is its main agent. */
+  doneLine?: string | null;
   now: number;
 }): PillState {
   const { row, recent, now } = input;
@@ -319,7 +321,7 @@ export function pillState(input: {
   // Done waits on its toast, so the Action brief is still open on the daemon: the developer's move owns the pill for
   // as long as the toast does (the store clears it when the toast ends), not a fixed 6 s.
   if (row && input.done) return { mode: "undo", label: "Done" };
-  const flag = row ? flagHeadline(row, now, items, input.run) : null;
+  const flag = row ? flagHeadline(row, now, items, input.run, input.doneLine) : null;
   if (flag) return { mode: "flag", headline: flag, todo: items.length };
   if (row && recent && recent.agentIds.includes(row.agentId) && now - recent.at < UNDO_MS) return { mode: "undo", label: recent.kind === "later" ? "Later" : "Signed off" };
   const work = workspaceHeadline(items);

@@ -80,3 +80,39 @@ test("1: every Home-level Needs-you number reads one count (Display's filters ap
   assert.equal(pane.counts.needs, 3);
   assert.match(pane.headline, /2 other things/);
 });
+
+test("2: after Ask again, a finish row says the Done check is out, never \"No ask stated\" (Home, inbox_list, the pill)", async () => {
+  const { buildHome, rowFlagHeadline } = await import("../shared/home");
+  const { pillState } = await import("../shared/headline");
+  const { finishLine } = await import("../shared/status");
+  const { batchSchema } = await import("../shared/model");
+  const check = batchSchema.parse({ id: "again", tasks: [{ key: "completion", kind: "completion", target: "workspace", title: "Check the work is finished", fingerprint: "f" }], state: "sent",
+    createdAt: new Date(clock - 30_000).toISOString(), sentAt: new Date(clock - 20_000).toISOString(), settledAt: null, messageId: "again-message", attempts: 1, result: "", recipientAgentId: null });
+  const w = workspace({ prs: [], batches: [check], doneCheckResult: null });
+  const at = new Date(clock - 60_000).toISOString();
+  const row = { agentId: w.mainAgentId, workspaceId: w.id, title: "Main", workspaceTitle: w.title, multiRoot: false, status: "idle", delegatedFrom: null, resumesAt: null, lastActivityAt: at,
+    needs: { reasons: [{ reason: "finished", at, detail: "", dedupeKey: "finished" }], since: at }, snooze: null, signedOffAt: null, undoable: false, seq: 1, muteTurn: false, enable_finish_flags: true,
+    brief: { id: "b1", kind: "unknown", state: "open", source: "none", ask: "", questionIds: [] } } as never;
+  const out = finishLine(w, clock);
+  assert.ok(out && /checking/.test(out), "the check out with the agent has its own line");
+  const home = buildHome({ rows: [row], tracked: [w], paseo: [{ id: w.id, name: w.title, project: "acme", activityAt: null } as never], now: clock }).byKey.get(`agent:${w.mainAgentId}`)!;
+  assert.equal(home.line, out, "Home's row");
+  assert.equal(rowFlagHeadline(row, w, clock)?.line, out, "inbox_list and the Overseer");
+  const pill = pillState({ row, items: [], recent: null, now: clock, doneLine: finishLine(w, clock) });
+  assert.equal(pill?.mode === "flag" ? pill.headline.line : null, out, "the pill");
+});
+
+test("6: an approved PR whose agent is still running is a Merge need with \"· 1 running\", not a plain Working row", async () => {
+  const { buildHome } = await import("../shared/home");
+  const { pr: mkPr, snapshot } = await import("./fixtures");
+  const w = workspace({ prs: [mkPr({ snapshot: snapshot({ reviewDecision: "APPROVED", graphiteMergeStatus: "READY_TO_MERGE" }) })] });
+  assert.ok(needsYou(w, clock).some(i => i.kind === "merge"), "the workspace asks for the merge");
+  const row = { agentId: w.mainAgentId, workspaceId: w.id, title: "Main", workspaceTitle: w.title, multiRoot: false, status: "running", delegatedFrom: null, resumesAt: null,
+    lastActivityAt: new Date(clock - 60_000).toISOString(), needs: null, snooze: null, signedOffAt: null, undoable: false, seq: 1, muteTurn: false, enable_finish_flags: true, brief: null } as never;
+  const model = buildHome({ rows: [row], tracked: [w], paseo: [{ id: w.id, name: w.title, project: "acme", activityAt: null } as never], now: clock });
+  const needs = model.groups.find(g => g.id === "needs")?.items ?? [];
+  assert.equal(needs.length, 1, "one Needs-you row");
+  assert.equal(needs[0]!.word, "Merge");
+  assert.equal(needs[0]!.running, 1, "it says the agent is still on it");
+  assert.equal(model.groups.find(g => g.id === "running")?.items.length ?? 0, 0, "the Working row folds into it (one row per workspace)");
+});
