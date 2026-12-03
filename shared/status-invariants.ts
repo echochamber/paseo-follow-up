@@ -588,15 +588,17 @@ export const INVARIANTS: Invariant[] = [
   },
   {
     id: "pr-linked-asks-expire",
-    why: "An agent's Action to merge a PR still read Needs you after the PR merged. A Review or Action whose linked PRs are all known merged or closed stops asking; an unread or open one keeps it (askExpired).",
+    why: "An agent's Action to merge a PR still read Needs you after the PR merged; then one asked after the merge was dropped at once. A Review or Action whose linked PRs are all known merged or closed, one of them after the ask by GitHub's time, stops asking; an unread or open one keeps it (askExpired).",
     check(w) {
       const pr = w.prs[0];
       if (!pr) return null;
       const ended = endedPrs([w]);
       const ask = { state: "open" as const, source: "agent" as const, kind: "action" as const, questionIds: [],
-        links: [{ label: "PR", url: null, path: null, pr: pr.key }] };
-      const known = w.enable_tracking && !w.archived && !pr.error && !!pr.snapshot?.complete && (pr.snapshot.state === "MERGED" || pr.snapshot.state === "CLOSED");
+        links: [{ label: "PR", url: null, path: null, pr: pr.key }], at: "1970-01-02T00:00:00.000Z" };
+      const known = w.enable_tracking && !w.archived && !pr.error && !!pr.snapshot?.complete && (pr.snapshot.state === "MERGED" || pr.snapshot.state === "CLOSED")
+        && Date.parse(pr.snapshot.closedAt ?? "") > Date.parse(ask.at);
       if (askExpired(ask, ended) !== known) return `#${pr.number}: its linked ask ${known ? "still asks after it ended" : "expired while it may be open"}`;
+      if (askExpired({ ...ask, askedAt: "9999-01-01T00:00:00.000Z" }, ended)) return `#${pr.number}: an ask made after it ended expired`;
       if (askExpired({ ...ask, kind: "decision" }, ended)) return "a decision expired with its PR";
       return null;
     },

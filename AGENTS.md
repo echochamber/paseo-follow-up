@@ -2678,9 +2678,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/done-check.test.ts` and
    `INVARIANTS` ([docs/workspaces.md](docs/workspaces.md)).
 210. **PR-linked asks expire** (`pr-linked-asks-expire`). An agent's open Review or Action that links PRs stops
-   asking once every linked PR is known merged or closed: the brief closes as "No longer needed · the PR moved on" and
-   the finish it flagged leaves Needs you. An unread or open PR keeps the ask; a link that is no PR neither blocks nor
-   expires it. Decisions and asks with questions settle through their own lifecycle. Guarded by
+   asking once every linked PR is known merged or closed and one of them did so after the `needs_you` call, by GitHub's
+   `closedAt` (never Follow-up's own `mergedAt`): the brief closes as "No longer needed · the PR moved on" and the
+   finish it flagged leaves Needs you. An ask about PRs that had already ended ("Check production after #12") stays, as
+   does one whose close time GitHub hasn't given yet. An unread or open PR keeps the ask; a link that is no PR neither
+   blocks nor expires it. Decisions and asks with questions settle through their own lifecycle. Guarded by
    `tests/ask-expires-with-pr.test.ts` and `INVARIANTS` ([docs/needs-you.md](docs/needs-you.md)).
 212. **A waiting task names its blocker** (`a-waiting-task-names-its-blocker`). A waiting task's line is derived from
    what it already stores, never from a field the agent fills in: the agent recorded on it (`workingAgentId`, not the
