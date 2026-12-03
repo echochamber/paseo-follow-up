@@ -93,6 +93,7 @@ export default function contribute(host: PluginClientContext) {
   };
   reportTimeZone();
   const openOverview = () => client.openScreen({ screenId: OVERVIEW });
+  const openGroup = (group: string) => client.openScreen({ screenId: OVERVIEW, params: { group, at: String(Date.now()) } });
   const openLog = () => client.openScreen({ screenId: OVERVIEW, params: { view: "log" } });
   const openQueue = () => client.openScreen({ screenId: OVERVIEW, params: { view: "queue" } });
   const openCatchUp = () => client.openScreen({ screenId: OVERVIEW, params: { view: "catchup", at: "0", n: String(Date.now()) } });
@@ -157,7 +158,7 @@ export default function contribute(host: PluginClientContext) {
     holdAnswered: agentId => inbox.holdAnswered(agentId),
   };
   const openItem = (key: string, extra: { question?: string } = {}) => client.openScreen({ screenId: OVERVIEW, params: { item: key, ...(extra.question ? { question: extra.question } : {}) } });
-  const homeDeps = { sources, openSettings, openPanel, dockSide, openLog, openQueue, openCatchUp, openStats, openHome: openOverview, openItem, briefDeps, searchKey, newKey };
+  const homeDeps = { sources, openSettings, openPanel, dockSide, openLog, openQueue, openCatchUp, openStats, openHome: openOverview, openGroup, openItem, briefDeps, searchKey, newKey };
   const Overview = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact}><FollowHome {...props} deps={homeDeps} />{reportHost(props)}</KeyboardRoom>;
   const Panel = (props: PluginWorkspacePanelProps) => <KeyboardRoom compact={props.layout.compact}><FollowPanel {...props} place="panel" openSettings={openSettings} openOverview={openOverview} openView={openPanel} dockSide={dockSide} inbox={inbox} live={store} briefDeps={briefDeps} sources={sources} />{reportHost(props)}</KeyboardRoom>;
   const ViewTab = (props: PluginWorkspacePanelProps) => <KeyboardRoom compact={props.layout.compact}><FollowPanel {...props} place="tab" openSettings={openSettings} openOverview={openOverview} dockSide={dockSide} inbox={inbox} live={store} briefDeps={briefDeps} sources={sources} />{reportHost(props)}</KeyboardRoom>;
