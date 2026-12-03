@@ -167,7 +167,7 @@ refuse to render when 600 draws no heavier than 400. `scripts/daemon-counter.mjs
   `loadFactor()`: the 1-minute load per core, between 1 and 6, re-read on every poll. A shared VM at load 30 on
   8 cores runs every wait about 4× slower, and a fixed count failed `test:install` three times in four runs there.
 - **Launch browsers through `harness-browser`.** Every script that opens a browser launches it with `launchBrowser` or
-  `launchPersistentContext` from `scripts/harness-browser.mjs`, never playwright's `chromium.launch` itself. Every
+  `launchPersistentContext` from `scripts/harness-browser.mjs` (types for tests in `scripts/harness-browser.d.mts`), never playwright's `chromium.launch` itself. Every
   context it makes turns on Paseo's own General → "Run plugins without asking" (`@paseo:plugin-execution-approval-bypass`
   in the page's storage) before the app loads: Paseo 0.19.0 asks once per host before it runs a plugin's client code
   (#11717), and in a harness nobody presses Allow, so every render behind that sheet timed out (invariant 214).
