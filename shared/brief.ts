@@ -60,8 +60,9 @@ export const briefSchema = z.object({
   /** Decisions stored as Follow-up questions (tracked workspaces only). */
   questionIds: z.array(z.string()).default([]),
   at: z.string(),
-  /** When the needs_you call behind an agent's brief was made. Absent on other briefs and on briefs saved before it was kept. */
-  calledAt: z.string().optional(),
+  /** What the needs_you call behind an agent's brief saw: when it was made, and which linked PRs read open then. Absent
+   * on other briefs and on briefs saved before it was kept. */
+  asked: z.object({ at: z.string(), openPrs: z.array(z.string()) }).optional(),
   /** The inbox entry's seq when this brief was made, so a stale click is refused. */
   seq: z.number().int().default(0),
   /** False for a brief shown without a flag (Don't flag finishes, a delegated agent, a muted turn). */
@@ -126,7 +127,9 @@ export type NeedsYouCall = {
 /** What the bridge records after a valid call; the turn end reads the newest one for the turn. */
 export type NeedsYouRecord = { at: number; turnId: string | null; call: NeedsYouCall; questionIds?: string[];
   /** The questions this call created (the rest it pointed at or matched). Only these are replaced by a later call in the same turn. */
-  createdIds?: string[] };
+  createdIds?: string[];
+  /** The linked PRs Follow-up's last read said were open when the call was made (shared/inbox.ts openPrKeys). */
+  openPrs?: string[] };
 
 
 /**
@@ -180,8 +183,8 @@ export type BriefSources = {
   paused?: { note: string | null; resetsAt: string | null } | null;
   error?: { message: string } | null;
   agent?: NeedsYouCall | null;
-  /** When that call was made (NeedsYouRecord.at). */
-  agentAt?: number | null;
+  /** What that call saw (NeedsYouRecord), when it was kept. */
+  asked?: Brief["asked"];
   /** The agent's newest open PR: a review brief that links no PR is about it, and S5 events are about it. */
   pr?: PrState | null;
   /** Every readable open PR in the agent's workspace, so a brief that links one shows that PR's own state. */
@@ -191,7 +194,7 @@ export type BriefSources = {
   /** S6 extraction is out of scope (Phase 2); kept so the precedence reads like the design. */
   extracted?: null;
 };
-export type BriefContent = Pick<Brief, "source" | "kind" | "ask" | "calledAt" | "slim" | "decisions" | "context" | "mono" | "facts" | "factsPr" | "links" | "moves" | "also" | "sourceLine">;
+export type BriefContent = Pick<Brief, "source" | "kind" | "ask" | "asked" | "slim" | "decisions" | "context" | "mono" | "facts" | "factsPr" | "links" | "moves" | "also" | "sourceLine">;
 
 const line = (text: string, max = 140) => { const t = text.replace(/\s+/g, " ").trim(); return t.length > max ? `${t.slice(0, max - 1)}…` : t; };
 const letter = (i: number) => String.fromCharCode(65 + i);
@@ -223,15 +226,15 @@ function subjectPr(s: BriefSources, kind: BriefContent["kind"], links: { pr: str
 
 /**
  * Whether an agent's open Review or Action ask is moot (`pr-linked-asks-expire`): it links PRs, every one has merged or
- * closed (`ended`, shared/inbox.ts endedPrs), and at least one did after the needs_you call: an ask made about PRs that
- * had already ended stands, as does one whose call or end time is unknown. Decisions and asks with questions settle
- * through their own lifecycle.
+ * closed (`ended`, shared/inbox.ts endedPrs), and at least one that read open at the needs_you call did so, by GitHub's
+ * time, after it. In doubt the ask stands: PRs already ended or never read at the call, an unknown time, no saved call.
+ * Decisions and asks with questions settle through their own lifecycle.
  */
-export function askExpired(brief: Pick<Brief, "state" | "source" | "kind" | "questionIds" | "links" | "calledAt">, ended: ReadonlyMap<string, number>): boolean {
+export function askExpired(brief: Pick<Brief, "state" | "source" | "kind" | "questionIds" | "links" | "asked">, ended: ReadonlyMap<string, number>): boolean {
   if (brief.state !== "open" || brief.source !== "agent" || (brief.kind !== "review" && brief.kind !== "action") || brief.questionIds.length) return false;
   const prs = brief.links.flatMap(l => l.pr ? [l.pr] : []);
-  const called = Date.parse(brief.calledAt ?? ""); // NaN when unknown: nothing is after it
-  return prs.length > 0 && prs.every(key => ended.has(key)) && prs.some(key => ended.get(key)! > called);
+  const asked = brief.asked;
+  return !!asked && prs.length > 0 && prs.every(key => ended.has(key)) && prs.some(key => asked.openPrs.includes(key) && ended.get(key)! > Date.parse(asked.at));
 }
 
 /**
@@ -274,7 +277,7 @@ export function pickBrief(s: BriefSources): BriefContent {
       // A decision or question about a PR still opens it in one click (a-row-that-names-a-pr-opens-it-in-one-click).
       : openPr(pr);
     return { ...base, ...a, source: "agent", slim: false, facts, factsPr: facts.length ? pr!.key : null, moves,
-      ...(s.agentAt ? { calledAt: new Date(s.agentAt).toISOString() } : {}), sourceLine: null };
+      ...(s.asked ? { asked: s.asked } : {}), sourceLine: null };
   }
   if (s.reviewers) {
     const r = s.reviewers;

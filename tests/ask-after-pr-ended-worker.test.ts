@@ -8,8 +8,9 @@ import { until } from "./support/until";
 
 /**
  * Invariant 210, `pr-linked-asks-expire`, on the real worker: contribute() from index.server.ts, its own needs_you
- * handler, turn events, GitHub reads over HTTP and the inbox loop. Only Paseo and GitHub are fakes. A linked ask closes
- * when a PR it links ended after the call that made it, never because the PR had already ended when the agent asked.
+ * handler, turn events, GitHub reads over HTTP, its merge action and the inbox loop. Only Paseo, GitHub and `gh` are
+ * fakes. A linked ask closes when a PR that read open at the call ended after it by GitHub's time, never because the PR
+ * had already ended when the agent asked, and never on Follow-up's own clock.
  *
  * Everything server-side is imported after hangingHost(): index.server.ts and server/daemon.ts read PASEO_HOME at import.
  */
@@ -56,6 +57,9 @@ test("pr-linked-asks-expire: the real worker keeps an ask filed after its PR end
   process.env.FOLLOW_UP_GITHUB_API = hub.url;
   process.env.GH_TOKEN = "fixture-token";
   await writeFile(join(host.root, "bin", "gt"), "#!/bin/sh\nexit 1\n");
+  // `gh pr merge` says it started, then holds its acknowledgment until the test releases it.
+  const merging = join(host.root, "merge-started"); const release = join(host.root, "merge-release");
+  await writeFile(join(host.root, "bin", "gh"), `#!/bin/sh\n[ "$1 $2" = "pr merge" ] || exit 0\n: > '${merging}'\nwhile [ ! -f '${release}' ]; do sleep 0.05; done\nrm -f '${merging}' '${release}'\n`);
 
   // Paseo: one idle main agent, whose every turn ends with a plain reply.
   const agent = { id: AGENT, provider: "pi", cwd: "/fixture", title: "Main", createdAt: new Date().toISOString(), workspaceId: WORKSPACE, status: "idle", archivedAt: null, labels: {}, parentAgentId: null, lastUserMessageAt: null, pendingPermissions: [], activeTurn: null };
@@ -160,6 +164,56 @@ test("pr-linked-asks-expire: the real worker keeps an ask filed after its PR end
   await until(async () => (await brief())?.state === "superseded", "the moot ask closed", 30_000);
   assert.equal(await asking(), false);
 
-  const saved = JSON.parse(await readFile(join(host.directory, "state.json"), "utf8")) as { workspaces: { prs: { number: number }[] }[] };
-  assert.ok(saved.workspaces[0]!.prs.length, "the worker's own state, in the temp root");
+  type Snapshot = { state: string; mergedAt?: string | null; endedAt?: string | null };
+  const snapshot = async (number: number) => (await call<{ workspace: { prs: { number: number; snapshot: Snapshot | null }[] } }>("follow.get", { workspaceId: WORKSPACE })).workspace.prs.find(p => p.number === number)!.snapshot!;
+  const record = async () => JSON.parse(await readFile(join(host.directory, "hook-state", `needs-you-${AGENT}.json`), "utf8")) as { at: number; openPrs: string[] };
+  const second = () => new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
+  /** The developer's Merge in Follow-up, up to `gh pr merge` waiting to acknowledge. */
+  const startMerge = async (number: number) => {
+    const plan = await call<{ id: string }>("follow.prepare-pr-action", { workspaceId: WORKSPACE, prKey: `example/app#${number}`, kind: "merge" });
+    const done = call<{ state: string; merge?: string }>("follow.confirm-pr-action", { planId: plan.id, scope: "target" });
+    await until(() => readFile(merging).then(() => true, () => false), "gh pr merge started", 30_000);
+    return async () => { await writeFile(release, ""); assert.deepEqual([(await done).state, (await done).merge], ["submitted", "merged"]); };
+  };
+
+  // GitHub merged during Follow-up's own merge; the agent asked before `gh` acknowledged it. The merge time Follow-up
+  // then writes is its own clock, after the call: only GitHub's, read later and from before the call, says when.
+  await register(17, { state: "OPEN", at: null });
+  const acknowledge = await startMerge(17);
+  const mergedBefore = second();
+  pulls.set(17, { state: "MERGED", at: mergedBefore });
+  await turn("t6", "Check production after #17", "action", 17, acknowledge);
+  assert.deepEqual((await record()).openPrs, ["example/app#17"], "Follow-up hadn't read the merge when the agent asked");
+  assert.ok(Date.parse((await snapshot(17)).mergedAt!) >= (await record()).at, "the saved merge time is after the call");
+  await observed();
+  assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "Follow-up's own merge time never closes an ask");
+  await until(async () => { await call("follow.refresh", { workspaceId: WORKSPACE }); return (await snapshot(17)).endedAt === mergedBefore; }, "GitHub's time for #17", 30_000);
+  await observed();
+  assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "GitHub's time is before the call");
+
+  // Asked first, merged by the developer in Follow-up afterwards: it closes once GitHub has been read.
+  await register(18, { state: "OPEN", at: null });
+  await turn("t7", "Merge #18", "action", 18);
+  const finish = await startMerge(18);
+  const mergedAfter = await later();
+  pulls.set(18, { state: "MERGED", at: mergedAfter });
+  await finish();
+  await observed();
+  assert.equal((await brief())?.state, "open", "no time from GitHub yet");
+  await until(async () => { await call("follow.refresh", { workspaceId: WORKSPACE }); return (await brief())?.state === "superseded"; }, "the ask closed after GitHub's read", 30_000);
+  assert.equal(await asking(), false);
+
+  // GitHub's clock ahead of this host's: the merge was read before the call, whatever its time says.
+  await register(19, { state: "MERGED", at: new Date(Date.now() + 60_000).toISOString() });
+  await turn("t8", "Check production after #19", "action", 19);
+  assert.deepEqual((await record()).openPrs, []);
+  await observed();
+  assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "a PR read ended at the call is no later transition");
+
+  // A time that isn't a whole instant is no time.
+  await register(20, { state: "OPEN", at: null });
+  await turn("t9", "Merge #20", "action", 20);
+  await read(20, { state: "MERGED", at: "2027" });
+  await observed();
+  assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "an incomplete time is unknown");
 });

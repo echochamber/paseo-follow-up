@@ -699,19 +699,28 @@ export function prEndEvent(pr: { key: string; repo: string; number: number; agen
   return { type: "pr_closed", dedupeKey: `${pr.key}:${s.state}`, detail: `#${pr.number} ${merged ? "merged" : "closed"}`, prKey: pr.key, merged, ...(s.title ? { title: s.title } : {}), ...(merged && !developerMerges(pr) ? { quiet: true } : {}) };
 }
 
+/** A whole instant with its zone, as GitHub writes one: anything less ("2027") is no time at all. */
+const instant = z.iso.datetime({ offset: true });
+
+/** Which of `keys` read open: some copy of the PR has been read, and every read copy said open. */
+export function openPrKeys(workspaces: readonly { prs: readonly { key: string; snapshot: { state: string } | null }[] }[], keys: readonly string[]): string[] {
+  const copies = workspaces.flatMap(w => w.prs);
+  return keys.filter(key => { const read = copies.flatMap(p => p.key === key && p.snapshot ? [p.snapshot.state] : []); return read.length > 0 && read.every(s => s === "OPEN"); });
+}
+
 /**
  * The PRs known merged or closed: every tracked copy of the PR read it ended (an unread copy keeps it open). Each maps
- * to when GitHub says it merged or closed, the newest any copy read; -Infinity when none says.
+ * to when GitHub says it merged or closed (`endedAt`), the newest any copy read; -Infinity when none says.
  */
-export function endedPrs(workspaces: readonly { enable_tracking: boolean; archived: boolean; prs: readonly (Parameters<typeof prEndEvent>[0] & { error: string | null; snapshot: { mergedAt?: string | null; closedAt?: string | null } | null })[] }[]): Map<string, number> {
+export function endedPrs(workspaces: readonly { enable_tracking: boolean; archived: boolean; prs: readonly (Parameters<typeof prEndEvent>[0] & { error: string | null; snapshot: { endedAt?: string | null } | null })[] }[]): Map<string, number> {
   const ended = new Map<string, number>();
   const unknownOrOpen = new Set<string>();
   for (const w of workspaces) {
     if (!w.enable_tracking || w.archived) continue;
     for (const pr of w.prs) {
       if (pr.error || !prEndEvent(pr)) { unknownOrOpen.add(pr.key); continue; }
-      const s = pr.snapshot!;
-      const at = Date.parse((s.state === "MERGED" ? s.mergedAt : s.closedAt) ?? "") || -Infinity;
+      const said = instant.safeParse(pr.snapshot!.endedAt);
+      const at = said.success ? Date.parse(said.data) : -Infinity;
       ended.set(pr.key, Math.max(at, ended.get(pr.key) ?? -Infinity));
     }
   }

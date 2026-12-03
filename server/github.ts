@@ -60,8 +60,9 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
   }
   if ([...requiredSet].some(name => !seen.has(name))) checksPending = true;
   if (foreign) { checksPending = true; checksRunning = true; }
+  const endedAt = pr.state === "MERGED" ? pr.mergedAt : pr.state === "CLOSED" ? pr.closedAt : null;
   return {
-    title: pr.title, url: pr.url, state: pr.state, head: pr.headRefOid, mergeCommit: pr.mergeCommit?.oid ?? null, mergedAt: pr.mergedAt ?? null, ...(pr.state === "CLOSED" && pr.closedAt ? { closedAt: pr.closedAt } : {}), headBranch: pr.headRefName ?? "", base: pr.baseRefName, graphiteMergeStatus: null,
+    title: pr.title, url: pr.url, state: pr.state, head: pr.headRefOid, mergeCommit: pr.mergeCommit?.oid ?? null, mergedAt: pr.mergedAt ?? null, ...(endedAt ? { endedAt } : {}), headBranch: pr.headRefName ?? "", base: pr.baseRefName, graphiteMergeStatus: null,
     trunk, draft: pr.isDraft, conflict: pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY",
     reviewDecision: pr.reviewDecision ?? "",
     reviewers: {

@@ -3,7 +3,7 @@ import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { prState, prStates, RESOLVED, validateNeedsYou, type Brief, type NeedsYouCall, type NeedsYouRecord } from "../shared/brief";
 import { emptyReviewerConfig, setReviewerConfig } from "../shared/reviewers";
-import { sectionOf } from "../shared/inbox";
+import { openPrKeys, sectionOf } from "../shared/inbox";
 import type { Workspace } from "../shared/model";
 import { violations } from "../shared/status-invariants";
 import { Inbox, type AgentInfo, type Directory } from "../server/inbox";
@@ -15,7 +15,7 @@ const agent: AgentInfo = { id: "main-agent", workspaceId: "workspace", parentAge
 /** An ended PR carries GitHub's merge or close time: by default after the fixture's needs_you call, at iso(1). */
 const pull = (number = 12, state: "OPEN" | "MERGED" | "CLOSED" = "OPEN", error: string | null = null, endedAt: string | null = iso(1.5)) =>
   pr({ key: `example/app#${number}`, number, error, snapshot: snapshot({ title: "Add backoff", state, url: `https://github.com/example/app/pull/${number}`,
-    ...(state === "MERGED" ? { mergedAt: endedAt } : state === "CLOSED" ? { closedAt: endedAt } : {}) }) });
+    ...(state === "OPEN" ? {} : { endedAt }), ...(state === "MERGED" ? { mergedAt: endedAt } : {}) }) });
 const ws = (...prs: Workspace["prs"]) => workspace({ title: "Billing retries", prs });
 const action: NeedsYouCall = { ask: "Merge the backoff change", kind: "action", links: [{ label: "PR", pr: "example/app#12" }] };
 
@@ -56,11 +56,12 @@ async function fixture(t: TestContext, call: NeedsYouCall, atCall: Workspace, op
   /** One turn with a needs_you call at its start; `atEnd` is what Follow-up reads by the time it ends, a minute later. */
   const turn = async (turnId: string, atEnd?: Workspace) => {
     await box.turnStarted(agent, turnId);
-    record = { at: now, turnId, questionIds: options.questionIds, call: validateNeedsYou(call, key => {
+    const checked = validateNeedsYou(call, key => {
       const match = current.prs.find(p => p.key === key);
       if (!match) throw new Error("Unregistered PR");
       return match.key;
-    }) };
+    });
+    record = { at: now, turnId, questionIds: options.questionIds, call: checked, openPrs: openPrKeys([current], (checked.links ?? []).flatMap(l => l.pr ? [l.pr] : [])) };
     now += 60_000;
     current = atEnd ?? current;
     await box.turnEnded(agent, { kind: "completed" }, turnId);
@@ -71,7 +72,7 @@ async function fixture(t: TestContext, call: NeedsYouCall, atCall: Workspace, op
     get box() { return box; }, appended, entry, turn,
     /** A reload: the inbox is read again from disk, optionally as a version that kept no call time saved it. */
     async reload(saved: { withoutCallTime?: boolean } = {}) {
-      if (saved.withoutCallTime) await box.store.mutate(s => { delete s.entries[agent.id]!.brief!.calledAt; });
+      if (saved.withoutCallTime) await box.store.mutate(s => { delete s.entries[agent.id]!.brief!.asked; });
       await box.store.flush();
       box = open();
     },
@@ -188,12 +189,42 @@ test("an ended PR with no merge or close time keeps the ask, unless another link
   assert.equal((await f.observe(ws(pull(12, "MERGED", null, null), pull(13, "MERGED")))).brief?.state, "superseded");
 });
 
-test("a PR closed before the call, reopened and merged afterwards expires the ask only then", async t => {
+test("a PR already read ended at the call never counts: not with a time ahead of this clock, not reopened and merged again", async t => {
+  // GitHub's clock ahead of the host's: the merge was read before the call, yet its time says after it.
+  const ahead = ws(pull(12, "MERGED", null, iso(1.5)));
+  const skewed = await fixture(t, action, ahead, { closedFlags: false });
+  assert.equal((await skewed.observe(ahead)).brief?.state, "open");
   const closed = ws(pull(12, "CLOSED", null, iso(-30)));
   const f = await fixture(t, { ...action, ask: "Decide what to salvage from #12" }, closed, { closedFlags: false });
   assert.equal((await f.observe(closed)).brief?.state, "open");
   assert.equal((await f.observe(ws(pull()))).brief?.state, "open");
-  assert.equal((await f.observe(ws(pull(12, "MERGED", null, iso(3.5))))).brief?.state, "superseded");
+  assert.equal((await f.observe(ws(pull(12, "MERGED", null, iso(3.5))))).brief?.state, "open");
+});
+
+test("a PR that had not been read at the call, or that any copy read ended, keeps the ask", async t => {
+  const unread = await fixture(t, action, ws(pr({ key: "example/app#12", number: 12, snapshot: null })), { closedFlags: false });
+  assert.equal((await unread.observe(ws(pull(12, "MERGED")))).brief?.state, "open");
+  assert.deepEqual(openPrKeys([ws(pull()), ws(pull(12, "MERGED"))], ["example/app#12"]), []);
+  assert.deepEqual(openPrKeys([ws(pull()), ws(pr({ key: "example/app#12", number: 12, snapshot: null }))], ["example/app#12"]), ["example/app#12"]);
+});
+
+test("only GitHub's time counts: the merge time Follow-up writes after its own merge button never expires an ask", async t => {
+  // server/pr-actions.ts right after a merge: state and its own clock's mergedAt, no time from GitHub.
+  const own = ws(pr({ key: "example/app#12", number: 12, snapshot: snapshot({ title: "Add backoff", state: "MERGED", mergedAt: iso(1.5) }) }));
+  for (const [read, expected] of [[iso(0.5), "open"], [iso(1.5), "superseded"]] as const) {
+    const f = await fixture(t, action, ws(pull()), { closedFlags: false });
+    assert.equal((await f.observe(own)).brief?.state, "open");
+    assert.equal((await f.observe(ws(pull(12, "MERGED", null, read)))).brief?.state, expected, "then GitHub is read");
+  }
+});
+
+test("an incomplete timestamp is an unknown time", async t => {
+  for (const partial of ["2027", "2027-01", "2027-01-01", "2027-01-01T10:00", "2027-01-01T10:00:00", ""]) {
+    const f = await fixture(t, action, ws(pull()), { closedFlags: false });
+    assert.equal((await f.observe(ws(pull(12, "MERGED", null, partial)))).brief?.state, "open", JSON.stringify(partial));
+  }
+  const f = await fixture(t, action, ws(pull()), { closedFlags: false });
+  assert.equal((await f.observe(ws(pull(12, "MERGED", null, "2027-01-01T10:00:00+02:00")))).brief?.state, "superseded");
 });
 
 test("the newest time any tracked copy read counts", async t => {
