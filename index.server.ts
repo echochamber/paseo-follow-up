@@ -1190,7 +1190,10 @@ export default function contribute(server: PluginServerContext) {
   });
   handle(rpc.controlRpc, async input => {
     await requireReady();
-    return controlAndSend(store, engine, input, Date.now(), clientTimeZone);
+    const w = await controlAndSend(store, engine, input, Date.now(), clientTimeZone);
+    // An added check reaches the next message on this nudge, not the next tick (invariant 222).
+    if (input.repairCheck) void engine.nudge(w.id);
+    return w;
   });
   handle(rpc.refreshRpc, async ({ workspaceId }) => {
     await requireReady();
@@ -2184,6 +2187,10 @@ export default function contribute(server: PluginServerContext) {
     return result;
   });
   // Home, the sidebar badge and the pills poll this; an unchanged list answers in a few bytes (see inboxAnswer).
+  handle(rpc.agentTreeRpc, async ({ agentId }) => {
+    await requireReady();
+    return inbox.tree(agentId);
+  });
   handle(rpc.inboxListRpc, async ({ etag }) => { await requireReady(); const handedBack = noReviewRepoList().length ? (await store.snapshot()).workspaces.flatMap(w => w.prs.filter(handsMergeBack).map(p => p.key)) : [];
     return inboxAnswer({ ...await inbox.list(), error: inboxError, ...(handedBack.length ? { handedBack } : {}) }, etag); });
   handle(rpc.queueListRpc, async ({ workspaceId, agentId }) => {
