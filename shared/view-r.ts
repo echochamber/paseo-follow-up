@@ -149,3 +149,14 @@ export function rowSelect(kind: string, how: "press" | "step"): { fold: boolean;
   if (kind !== "subagents") return { fold: false, select: true, read: true };
   return how === "press" ? { fold: true, select: false, read: false } : { fold: false, select: true, read: false };
 }
+
+/**
+ * Where a chat card opens the new view (invariant 195): a question's Needs-you row (its ask, else its answer still to
+ * send), a card's row. Null when the index has no row for it (a settled question, an Earlier card): the caller opens
+ * the reader at the card alone, or leaves the view as it is.
+ */
+export type ViewAt = { kind: "question"; id: string } | { kind: "card"; id: string };
+export function viewAtRow(at: ViewAt, rowKeys: readonly string[]): string | null {
+  const keys = at.kind === "question" ? [`need:question:${at.id}`, `need:answer:${at.id}`] : [`card:${at.id}`];
+  return keys.find(k => rowKeys.includes(k)) ?? null;
+}
