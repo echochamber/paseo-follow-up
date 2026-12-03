@@ -313,6 +313,12 @@ export const MODE = {
   button: (n: number) => `Catch up · ${asks(n)}`,
   /** The button's accessible name and tooltip. */
   buttonLabel: (n: number) => `Catch up on ${asks(n)} that need you, one at a time`,
+  /**
+   * The morning brief's button: no number. The brief's own list counts workspaces ("Needs you today · 5") and the deck
+   * counts asks, so a count on the button beside it read as a mismatch ("Catch up · 6 asks"); it says what it does.
+   */
+  buttonPlain: "Catch up",
+  buttonPlainLabel: "Catch up on what needs you, one at a time",
   /** The quiet key hint in Catch up's head on desktop (P3-17): one key, S, that lists the rest. */
   keysHint: (finished: boolean) => finished ? "S keys · X leave" : "S keys",
   command: "Follow-up: Catch up on what needs you",
