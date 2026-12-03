@@ -114,14 +114,15 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
     if (row) pick(row, jump.to === "fix" && fix ? { kind: "pr", key: fix.key } : undefined);
   }, [jump?.at]); // eslint-disable-line react-hooks/exhaustive-deps
   // A chat card's tap (invariant 195): its question's row, its card's row, or an Earlier card alone in the reader.
+  // The cards' read can land after the view opens: an unlisted card shows alone and the target waits for its row.
   const viewAt = useViewAt(w.id);
+  const viewAtKey = viewAt ? viewAtRow(viewAt.at, index.rows.map(r => r.key)) : null;
   useEffect(() => {
     if (!viewAt) return;
-    const key = viewAtRow(viewAt.at, index.rows.map(r => r.key));
-    const row = key ? byKey.get(key) ?? null : null;
-    if (row) pick(row); else if (viewAt.at.kind === "card") pick(null, { kind: "card", id: viewAt.at.id });
-    takeViewAt(w.id, viewAt);
-  }, [viewAt]); // eslint-disable-line react-hooks/exhaustive-deps
+    const row = viewAtKey ? byKey.get(viewAtKey) ?? null : null;
+    if (row) { pick(row); takeViewAt(w.id, viewAt); }
+    else if (viewAt.at.kind === "card") pick(null, { kind: "card", id: viewAt.at.id });
+  }, [viewAt, viewAtKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const at = sel ? index.rows.indexOf(sel) : -1;
   const step = (d: number) => { const next = index.rows[Math.max(0, Math.min(index.rows.length - 1, (at < 0 ? (d > 0 ? -1 : 0) : at) + d))]; if (next) pick(next); };
   // Keys (web): outside text fields. j/k and ↑/↓ walk the rows, Enter or → enter the reader, a–e pick an option,

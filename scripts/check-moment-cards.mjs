@@ -185,6 +185,8 @@ try {
     } else {
       await p.getByText(anchor, { exact: true }).first().click({ timeout: 30000 });
       await until(`${where} ${scheme}: the reader at ${expect}`, async () => (await reader(p).getByText(expect, { exact: false }).count()) > 0, 40);
+      // Narrow surfaces name the row's section: the card's own row, not the overview.
+      if (where !== "tab") await until(`${where} ${scheme}: the reader on its ${name} row`, async () => (await reader(p).getByText(name === "card" ? /^Cards · / : /^Needs you · /).count()) > 0, 20);
     }
     await p.mouse.move(0, 0); await p.waitForTimeout(800);
     await p.screenshot({ path: join(out, `moments-view-r-${where}-${scheme}-${name}.png`) });
