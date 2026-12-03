@@ -162,6 +162,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/shipping.tsx` | Settings → Following → Shipping PRs. |
 | `client/review-mode.tsx` | Per-repository review mode: the Settings Review row (its menu uses `MenuItemContent`), the Needs-you reviewers row's "Let the agent merge in <repo>" link, and the Undo toast both share. See [docs/prs.md](prs.md#review-mode). |
 | `client/onboarding.tsx` | Getting started: the steps and their moves. |
+| `client/onboarding-read.ts` | `useOnboarding`: the one read of setup's state (once per installed version), shared by setup, Home and the job rows (the install kind). |
 | `client/setup-gate.tsx`, `client/setup-dialog.tsx`, `client/setup-ui.ts` | Setup's popup (`setup-is-one-popup`): `SetupGate` on the first surface to mount, Home's `FinishSetupLine`, the dialog/sheet frame with the welcome and done pages, and the session store. |
 | `client/updates.tsx` | Settings → General's Updates sections, Home's update notice, setup's Updates step ([updates.md](updates.md)). |
 | `client/install-scope.ts` | Reads kept for the session (`INSTALL_SCOPED_KEYS`: release notes, onboarding) refetch when the client hears a new installed version: a reply that carries it, or the home feed's `version` (invariant 198). |
