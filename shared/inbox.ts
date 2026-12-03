@@ -139,7 +139,7 @@ export type InboxEvent =
   | { type: "pr_closed"; dedupeKey: string; detail: string; prKey: string; merged?: boolean; quiet?: boolean; title?: string }
   /** The outside facts (FACT_REASONS) that still hold for this agent's PRs: a flag whose fact ended is withdrawn. */
   | { type: "facts_live"; live: Reason[] }
-  /** The agent's open ask its linked PRs made moot (shared/brief.ts askExpired): its finish stops asking. */
+  /** The agent's open ask whose linked PRs all ended (shared/brief.ts askExpired): its finish stops asking. */
   | { type: "ask_ended"; briefId: string }
   /** `dismissed`: the developer's Dismiss, a sign-off that also remembers the brief's ask so it isn't flagged again. */
   | { type: "sign_off"; seq?: number; muteTurn?: boolean; dismissed?: boolean }
@@ -701,29 +701,18 @@ export function prEndEvent(pr: { key: string; repo: string; number: number; agen
   return { type: "pr_closed", dedupeKey: `${pr.key}:${s.state}`, detail: `#${pr.number} ${merged ? "merged" : "closed"}`, prKey: pr.key, merged, ...(s.title ? { title: s.title } : {}), ...(merged && !developerMerges(pr) ? { quiet: true } : {}) };
 }
 
-/** A whole instant with its zone, as GitHub writes one: anything less ("2027") is no time at all. */
-const instant = z.iso.datetime({ offset: true });
-
-/** Which of `keys` read open: some copy of the PR has been read, and every read copy said open. */
-export function openPrKeys(workspaces: readonly { prs: readonly { key: string; snapshot: { state: string } | null }[] }[], keys: readonly string[]): string[] {
-  const copies = workspaces.flatMap(w => w.prs);
-  return keys.filter(key => { const read = copies.flatMap(p => p.key === key && p.snapshot ? [p.snapshot.state] : []); return read.length > 0 && read.every(s => s === "OPEN"); });
-}
-
 /**
  * The PRs known merged or closed: every tracked copy of the PR read it ended (an unread copy keeps it open). Each maps
- * to when GitHub says it merged or closed (`endedAt`), the newest any copy read; -Infinity when none says.
+ * to GitHub's newest close time any copy read (`closedAt`), -Infinity when none has one.
  */
-export function endedPrs(workspaces: readonly { enable_tracking: boolean; archived: boolean; prs: readonly (Parameters<typeof prEndEvent>[0] & { error: string | null; snapshot: { endedAt?: string | null } | null })[] }[]): Map<string, number> {
+export function endedPrs(workspaces: readonly { enable_tracking: boolean; archived: boolean; prs: readonly (Parameters<typeof prEndEvent>[0] & { error: string | null; snapshot: { closedAt?: string | null } | null })[] }[]): Map<string, number> {
   const ended = new Map<string, number>();
   const unknownOrOpen = new Set<string>();
   for (const w of workspaces) {
     if (!w.enable_tracking || w.archived) continue;
     for (const pr of w.prs) {
       if (pr.error || !prEndEvent(pr)) { unknownOrOpen.add(pr.key); continue; }
-      const said = instant.safeParse(pr.snapshot!.endedAt);
-      const at = said.success ? Date.parse(said.data) : -Infinity;
-      ended.set(pr.key, Math.max(at, ended.get(pr.key) ?? -Infinity));
+      ended.set(pr.key, Math.max(ended.get(pr.key) ?? -Infinity, Date.parse(pr.snapshot?.closedAt ?? "") || -Infinity));
     }
   }
   for (const key of unknownOrOpen) ended.delete(key);

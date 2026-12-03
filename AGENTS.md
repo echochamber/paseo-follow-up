@@ -2617,20 +2617,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/done-check.test.ts` and
    `INVARIANTS` ([docs/workspaces.md](docs/workspaces.md)).
 210. **PR-linked asks expire** (`pr-linked-asks-expire`). An agent's open Review or Action that links PRs stops
-   asking once every linked PR is known merged or closed and at least one that read open at the `needs_you` call merged
-   or closed after it: the brief closes as "No longer needed · the PR moved on" and the finish it flagged leaves Needs
-   you. **In doubt the ask stands.** The call records which linked PRs Follow-up's last read said were open
-   (`openPrKeys`, kept with the call's time as the brief's `asked`); one already read ended, or never read, never counts,
-   whatever any clock says, nor does it after a reopen. The time compared with the call's is GitHub's own
-   (`snapshot.endedAt`, set only by a GitHub read, and only a whole instant with its zone), never `mergedAt` (Follow-up
-   writes its own clock there right after its merge button) and never when a PR was read or the brief made. So a merge
-   between the call and the turn end expires it; an ask about PRs that had already ended ("Check production after #12")
-   stays, as does the same ask repeated by a later call, a brief saved without `asked`, and a PR merged with
-   Follow-up's button until GitHub is next read for it (its workspace's Refresh or panel). An unread or open PR keeps
-   the ask; a link that is no PR neither blocks nor expires it. Decisions and asks with questions settle through their
-   own lifecycle. 2026-12-03: expiry compared no times, so an Action filed after the merge was dropped on the next
-   observation though nothing had changed. Guarded by `tests/ask-expires-with-pr.test.ts`,
-   `tests/ask-after-pr-ended-worker.test.ts` and `INVARIANTS` ([docs/needs-you.md](docs/needs-you.md)).
+   asking once every linked PR is known merged or closed and one of them did so after the `needs_you` call, by GitHub's
+   `closedAt` (never Follow-up's own `mergedAt`): the brief closes as "No longer needed · the PR moved on" and the
+   finish it flagged leaves Needs you. An ask about PRs that had already ended ("Check production after #12") stays, as
+   does one whose close time GitHub hasn't given yet. An unread or open PR keeps the ask; a link that is no PR neither
+   blocks nor expires it. Decisions and asks with questions settle through their own lifecycle. Guarded by
+   `tests/ask-expires-with-pr.test.ts` and `INVARIANTS` ([docs/needs-you.md](docs/needs-you.md)).
 212. **A waiting task names its blocker** (`a-waiting-task-names-its-blocker`). A waiting task's line is derived from
    what it already stores, never from a field the agent fills in: the agent recorded on it (`workingAgentId`, not the
    main agent), named only while it runs ("Waiting on Copy pass · working"), then its PRs and stage ("after #232

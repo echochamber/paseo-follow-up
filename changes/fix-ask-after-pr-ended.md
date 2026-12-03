@@ -1,1 +1,1 @@
-- A Review or Action asked about already merged or closed pull requests now stays in Needs you. It clears itself only once every linked one has ended and one that was open when the agent asked merged or closed afterwards.
+- A Review or Action about pull requests that had already merged or closed stays in Needs you. It clears itself only when a linked one merges or closes after the agent asked.

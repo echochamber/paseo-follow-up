@@ -60,9 +60,8 @@ export const briefSchema = z.object({
   /** Decisions stored as Follow-up questions (tracked workspaces only). */
   questionIds: z.array(z.string()).default([]),
   at: z.string(),
-  /** What the needs_you call behind an agent's brief saw: when it was made, and which linked PRs read open then. Absent
-   * on other briefs and on briefs saved before it was kept. */
-  asked: z.object({ at: z.string(), openPrs: z.array(z.string()) }).optional(),
+  /** When the agent's needs_you call behind this brief was made (`pr-linked-asks-expire`); absent on other briefs. */
+  askedAt: z.string().optional(),
   /** The inbox entry's seq when this brief was made, so a stale click is refused. */
   seq: z.number().int().default(0),
   /** False for a brief shown without a flag (Don't flag finishes, a delegated agent, a muted turn). */
@@ -127,9 +126,7 @@ export type NeedsYouCall = {
 /** What the bridge records after a valid call; the turn end reads the newest one for the turn. */
 export type NeedsYouRecord = { at: number; turnId: string | null; call: NeedsYouCall; questionIds?: string[];
   /** The questions this call created (the rest it pointed at or matched). Only these are replaced by a later call in the same turn. */
-  createdIds?: string[];
-  /** The linked PRs Follow-up's last read said were open when the call was made (shared/inbox.ts openPrKeys). */
-  openPrs?: string[] };
+  createdIds?: string[] };
 
 
 /**
@@ -183,8 +180,8 @@ export type BriefSources = {
   paused?: { note: string | null; resetsAt: string | null } | null;
   error?: { message: string } | null;
   agent?: NeedsYouCall | null;
-  /** What that call saw (NeedsYouRecord), when it was kept. */
-  asked?: Brief["asked"];
+  /** When that call was made (NeedsYouRecord.at). */
+  askedAt?: string;
   /** The agent's newest open PR: a review brief that links no PR is about it, and S5 events are about it. */
   pr?: PrState | null;
   /** Every readable open PR in the agent's workspace, so a brief that links one shows that PR's own state. */
@@ -194,7 +191,7 @@ export type BriefSources = {
   /** S6 extraction is out of scope (Phase 2); kept so the precedence reads like the design. */
   extracted?: null;
 };
-export type BriefContent = Pick<Brief, "source" | "kind" | "ask" | "asked" | "slim" | "decisions" | "context" | "mono" | "facts" | "factsPr" | "links" | "moves" | "also" | "sourceLine">;
+export type BriefContent = Pick<Brief, "source" | "kind" | "ask" | "askedAt" | "slim" | "decisions" | "context" | "mono" | "facts" | "factsPr" | "links" | "moves" | "also" | "sourceLine">;
 
 const line = (text: string, max = 140) => { const t = text.replace(/\s+/g, " ").trim(); return t.length > max ? `${t.slice(0, max - 1)}…` : t; };
 const letter = (i: number) => String.fromCharCode(65 + i);
@@ -225,16 +222,15 @@ function subjectPr(s: BriefSources, kind: BriefContent["kind"], links: { pr: str
 }
 
 /**
- * Whether an agent's open Review or Action ask is moot (`pr-linked-asks-expire`): it links PRs, every one has merged or
- * closed (`ended`, shared/inbox.ts endedPrs), and at least one that read open at the needs_you call did so, by GitHub's
- * time, after it. In doubt the ask stands: PRs already ended or never read at the call, an unknown time, no saved call.
- * Decisions and asks with questions settle through their own lifecycle.
+ * Whether an agent's open Review or Action ask is moot (`pr-linked-asks-expire`): it links PRs, every one has merged
+ * or closed (`ended`, shared/inbox.ts endedPrs), and at least one did so, by GitHub's time, after the agent asked. An
+ * ask about PRs that had already ended stays. Decisions and asks with questions settle through their own lifecycle.
  */
-export function askExpired(brief: Pick<Brief, "state" | "source" | "kind" | "questionIds" | "links" | "asked">, ended: ReadonlyMap<string, number>): boolean {
+export function askExpired(brief: Pick<Brief, "state" | "source" | "kind" | "questionIds" | "links" | "at" | "askedAt">, ended: ReadonlyMap<string, number>): boolean {
   if (brief.state !== "open" || brief.source !== "agent" || (brief.kind !== "review" && brief.kind !== "action") || brief.questionIds.length) return false;
   const prs = brief.links.flatMap(l => l.pr ? [l.pr] : []);
-  const asked = brief.asked;
-  return !!asked && prs.length > 0 && prs.every(key => ended.has(key)) && prs.some(key => asked.openPrs.includes(key) && ended.get(key)! > Date.parse(asked.at));
+  const asked = Date.parse(brief.askedAt ?? brief.at);
+  return prs.length > 0 && prs.every(key => ended.has(key)) && prs.some(key => ended.get(key)! > asked);
 }
 
 /**
@@ -277,7 +273,7 @@ export function pickBrief(s: BriefSources): BriefContent {
       // A decision or question about a PR still opens it in one click (a-row-that-names-a-pr-opens-it-in-one-click).
       : openPr(pr);
     return { ...base, ...a, source: "agent", slim: false, facts, factsPr: facts.length ? pr!.key : null, moves,
-      ...(s.asked ? { asked: s.asked } : {}), sourceLine: null };
+      ...(s.askedAt ? { askedAt: s.askedAt } : {}), sourceLine: null };
   }
   if (s.reviewers) {
     const r = s.reviewers;
@@ -423,7 +419,7 @@ export type BriefEvent =
   | { type: "questions"; answers: Record<string, { choice: string; words: string | null } | null>; /** Every unanswered one was dismissed by the developer. */ dismissed?: boolean }
   /** The PR facts a Follow-up card reported no longer hold (shared/inbox.ts FACT_REASONS): its card of these kinds closes. */
   | { type: "fact_ended"; kinds: BriefKind[] }
-  /** The PRs the agent's open Review or Action links have ended since it asked (askExpired): that ask closes. */
+  /** Every PR the agent's open Review or Action links has ended (askExpired): that ask closes. */
   | { type: "ask_ended"; briefId: string };
 
 /** A bare letter, or an option's label, as the developer's message counts as picking it (§2 Keyboard). */

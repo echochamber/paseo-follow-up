@@ -28,7 +28,7 @@ import { needsYou } from "./shared/attention";
 import type { SortMode } from "./shared/sort";
 import type { ZodType, output as zOutput } from "zod";
 import { mkdir, writeFile } from "node:fs/promises";
-import { DISMISSED_ASK_NOTE, isTimeZone, openPrKeys, sameAsk } from "./shared/inbox";
+import { DISMISSED_ASK_NOTE, isTimeZone, sameAsk } from "./shared/inbox";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -2339,9 +2339,7 @@ export default function contribute(server: PluginServerContext) {
     const gone = await inbox.dismissedAsk(agentId);
     const restated = !!gone && !questionIds.length && !call.decisions?.length && sameAsk(gone.ask, call.ask);
     if (restated) call = { ...call, kind: "done" };
-    // pr-linked-asks-expire: which linked PRs read open when the agent asked; only those can make the ask moot.
-    const openPrs = openPrKeys(saved.workspaces, (call.links ?? []).flatMap(l => l.pr ? [l.pr] : []));
-    const record: NeedsYouRecord = { at: Date.now(), turnId: turn?.turnId ?? null, call, questionIds, createdIds, openPrs };
+    const record: NeedsYouRecord = { at: Date.now(), turnId: turn?.turnId ?? null, call, questionIds, createdIds };
     await mkdir(join(directory, "hook-state"), { recursive: true, mode: 0o700 });
     const temporary = `${needsYouPath(agentId)}.${randomUUID()}`;
     await writeFile(temporary, JSON.stringify(record), { mode: 0o600 });
