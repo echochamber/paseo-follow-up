@@ -2741,6 +2741,16 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    open or folded, the header's "N need you", the overview's "N things need you") is `needsCount` of one list,
    `needsEntries` (`shared/view-r.ts`): one entry per index row, the tool asks as one row, then the brief, then
    `needsYou`'s items. Guarded by `tests/view-r.test.ts`.
+240. **Running and needs you are separate** (`running-and-needs-you-are-separate`). Whether a workspace's agents run
+   and what it needs from the developer are two facts, worked out once in `buildHome` (`shared/home.ts`): the group
+   places a row by what it needs, and `runningIn` counts its running root agents (at least one while it reads busy),
+   stamped on every row as `running`. One row per workspace: a workspace in Needs you keeps its other root agents'
+   Working rows off the list, and its row says "· 2 running" after its line, with Working's spinner (`runningMark`,
+   `RunningMark` in `client/home-list.tsx`, on Home, the sidebar view and phones); the order inside Needs you doesn't
+   move. A group counts its own rows; a summary's "N running" counts every workspace with a running agent
+   (`HomeModel.running`), whichever group it's in. Whether one agent runs is one rule, `agentRunning`
+   (`shared/inbox.ts`), which the new workspace view's Agents row ("2 working", beside its Needs-you count) reads too. 2026-12-03, the developer: "workspaces can also be running and also
+   need me. Right now, it's either that or either this". Guarded by `tests/running-and-needs-you.test.ts`.
 
 ## Bugs
 
