@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { displayFeed, inboxListRpc, trustBypassRpc } from "../shared/contracts";
 import { openFeed } from "./feeds";
 import { SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
-import { isMac, searchShortcutOf, searchShortcutOptions, type SearchShortcut , isDesktopApp, newShortcutHint, newShortcutOptions, newShortcutPreset, type NewShortcut} from "../shared/search-key";
+import { isMac, searchShortcutHint, searchShortcutOf, searchShortcutOptions, type SearchShortcut , isDesktopApp, newShortcutHint, newShortcutOptions, newShortcutPreset, type NewShortcut} from "../shared/search-key";
 import { useEffect, useSyncExternalStore } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { Text } from "./text";
@@ -13,6 +13,9 @@ import { DEFAULT_OPEN_WORKSPACE_ON, displayPreferences, displayRpc, trustCountTe
 import { sidebarVisibility } from "./sidebar-visibility";
 import { appVisible, onVisible } from "./visibility";
 import { NEW_NAME } from "../shared/new-name";
+import { isLanguageChoice, languageOptions, languageRowShown, localesNow, SAME_AS_PASEO } from "../shared/i18n";
+import { useAppLocale, useText } from "./i18n";
+import { recallLastKnown, registerLastKnown } from "./last-known";
 
 type Display = import("zod").infer<typeof displayPreferences.schema>;
 const listeners = new Set<(values: Display) => void>();
@@ -21,6 +24,8 @@ export function subscribeDisplay(listener: (values: Display) => void) { listener
 let latest: Display | null = null;
 listeners.add(values => { latest = values; });
 export const displayValues = (): Display | null => latest;
+/** Hands Display values to every follower (the settings screen's read, the feed, tests). */
+export function publishDisplay(values: Display) { for (const listener of listeners) listener(values); }
 /**
  * Display enable_cards as this client last read it, live: false only once a read said off (unknown is on, invariant 7).
  * Every place that draws an agent's card, or a link to one, asks this, so off draws none (docs/cards.md).
@@ -99,6 +104,27 @@ export function AgentFeatureRows({ theme }: Pick<PluginSurfaceProps, "theme">) {
   </>;
 }
 
+/**
+ * Settings → General → Language (invariant 199): Follow-up's own language. Same as Paseo follows the app; any other
+ * choice is only Follow-up's, so a language Paseo doesn't offer can still show here. Each language in its own name.
+ */
+export function LanguageSection({ theme }: Pick<PluginSurfaceProps, "theme">) {
+  const settings = useSettings(displayPreferences);
+  const t = useText();
+  const app = useAppLocale();
+  // With English the only language, a picker has one real choice: no row (the setting and set_display still exist).
+  if (settings.status !== "ready" || !languageRowShown()) return null;
+  const locales = localesNow();
+  const value = isLanguageChoice(settings.values.language, locales) ? settings.values.language : SAME_AS_PASEO;
+  return <SettingsSection title={t("settings.language.title")}>
+    <SettingsCard>
+      <SettingsSelect label={t("settings.language.label")} hint={t("settings.language.hint")} value={value} options={languageOptions(t, locales, app)} disabled={settings.saving}
+        onValueChange={(language: string) => void settings.save({ ...settings.values, language }, settings.revision)} />
+    </SettingsCard>
+    {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
+  </SettingsSection>;
+}
+
 /** A neutral "Beta" chip for section titles. */
 export function BetaChip({ theme }: Pick<PluginSurfaceProps, "theme">) {
   return <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4, backgroundColor: theme.colors.surface2 }}>
@@ -113,7 +139,7 @@ export function DisplaySections({ theme }: Pick<PluginSurfaceProps, "theme">) {
   const share = useQuery({ queryKey: ["follow-up", "brief-share"], queryFn: () => list({}), refetchInterval: 60_000 });
   const values = settings.status === "ready" ? settings.values : undefined;
   useEffect(() => {
-    if (values !== undefined) for (const listener of listeners) listener(values);
+    if (values !== undefined) publishDisplay(values);
   }, [values]);
 
   if (settings.status === "loading") return <ActivityIndicator accessibilityLabel="Loading display settings" color={theme.colors.foregroundMuted} />;
@@ -151,7 +177,7 @@ export function DisplaySections({ theme }: Pick<PluginSurfaceProps, "theme">) {
     </SettingsSection>
     {Platform.OS === "web" && <SettingsSection title="Keyboard" info="Follow-up's key never takes one Paseo uses, and inside a code editor the editor keeps it. Pick None to keep it free.">
       <SettingsCard>
-        <SettingsSelect label="Search from anywhere" hint="Jumps to Home's search from any screen, even mid-message. On Home, / works too."
+        <SettingsSelect label="Search from anywhere" hint={searchShortcutHint}
           value={searchShortcutOf(settings.values.search_shortcut)} options={searchShortcutOptions(isMac())} disabled={settings.saving}
           onValueChange={(search_shortcut: SearchShortcut) => save({ search_shortcut })} />
         <SettingsSelect label={`${NEW_NAME} from anywhere`} hint={newShortcutHint(isDesktopApp(), isMac())}
@@ -198,7 +224,7 @@ export function contributeDisplay(client: PluginClientContext, item: PluginSideb
       if (!disposed && result.status === "ready") {
         latestDoc = result; for (const follower of docFollowers) follower(result);
         const parsed = displayPreferences.schema.safeParse(result.values);
-        if (parsed.success) { sidebar.set(parsed.data.showSidebar); for (const listener of listeners) listener(parsed.data); }
+        if (parsed.success) { sidebar.set(parsed.data.showSidebar); publishDisplay(parsed.data); }
       }
   };
   // Changes made on this client notify at once. Paseo 0.16 pushes other clients' and agents' changes
@@ -208,11 +234,16 @@ export function contributeDisplay(client: PluginClientContext, item: PluginSideb
   const pollDisplay = () => { if (timer) return; void refresh(); timer = setInterval(() => { if (appVisible()) void refresh(); }, 60_000); };
   const stopPoll = () => { if (timer) clearInterval(timer); timer = null; };
   // The feed went down (the worker restarted): read now and poll until it is back.
+  // a-client-restart-never-blanks-follow-up (invariant 213): the last client's Display document draws the first frame
+  // (the header button and pill wait on these values); the feed's first event replaces it.
+  const kept = recallLastKnown("display", displayFeed.event);
+  if (kept) apply(kept);
+  const offKeep = registerLastKnown("display", () => latestDoc);
   const feed = openFeed(client, displayFeed, {}, { event: doc => { generation += 1; apply(doc); }, down: pollDisplay, up: stopPoll });
   if (!feed) pollDisplay();
   const offVisible = onVisible(() => { if (!feed?.live) void refresh(); });
   return () => {
-    disposed = true; feed?.stop();
+    disposed = true; offKeep(); feed?.stop();
     if (timer) clearInterval(timer); offVisible();
     listeners.delete(update); latestDoc = null;
     sidebar.dispose();

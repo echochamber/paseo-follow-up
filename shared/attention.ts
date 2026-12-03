@@ -2,13 +2,13 @@ import { MERGE_QUEUED_STATUSES as QUEUED, checksState, mergeQueued } from "./pr-
 export { mergeQueued } from "./pr-status";
 import { sendItems } from "./send-words";
 import { githubOffLine } from "./github-setup";
-import { batchView, FINISH_LINE, perSnapshot, stuckLine, unconfirmedRefs } from "./status";
+import { batchView, doneCheckLine, FINISH_LINE, perSnapshot, stuckLine, unconfirmedRefs } from "./status";
 import { deliveryStatus } from "./queue";
 import { sentence } from "./errors";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, statusKnown, summary, type Task, type Status } from "./model";
 import type { ListBatch as Batch, ListPr as Pr, ListWorkspace as Workspace } from "./list";
-import { STALE_REASON, MAIN_WAIT, NO_PROGRESS_CAP, QUIET_WAIT, holdsQueue, mainWait, personPart, stuckBatch } from "./send-decision";
-import { workingLine } from "./task-status";
+import { BASELINE_REASON, backlogOnly, STALE_REASON, MAIN_WAIT, NO_PROGRESS_CAP, QUIET_WAIT, holdsQueue, mainWait, personPart, stuckBatch } from "./send-decision";
+import { waitingOn, workingLine } from "./task-status";
 import { owedTask } from "./task-view";
 import { taskDue } from "./task-due";
 import { clockLabel, pendingAt } from "./task-trigger";
@@ -16,7 +16,7 @@ import { followUpObligations, recoveryBatch } from "./follow-up";
 import { orderedStacks, prLink, settledForDisplay, type PrLink } from "./presentation";
 import { downstackScan, githubApproved, graphiteReady, isGithubFlow, mergeBlockers, prActionBlocks } from "./pr-actions";
 import { configuredReviewers, noReviewers, reviewersAsk, suggestedReviewers } from "./reviewers";
-import { agentMerges } from "./pr-workflow";
+import { developerMerges, maintainersWait, whoMerges } from "./pr-workflow";
 import { awaitingSend, isOpen as questionOpen, questionState, type QuestionState } from "./questions";
 import { isOutsideId, outsideQuestions, runOpen } from "./outside-run";
 
@@ -255,7 +255,7 @@ export function activeNeeds(w: Workspace, now = Date.now()): NeedItem[] {
  * request or merge already in flight. Status invariant reviewers-ask-agrees.
  */
 export function asksForReviewers(pr: Pr, w: Pick<Workspace, "prActions">): boolean {
-  return !agentMerges(pr) && noReviewers(pr) && !pr.snapshot!.draft && configuredReviewers(pr.repo).length > 0 && !w.prActions.some(a => prActionBlocks(a, [pr.key]));
+  return developerMerges(pr) && noReviewers(pr) && !pr.snapshot!.draft && configuredReviewers(pr.repo).length > 0 && !w.prActions.some(a => prActionBlocks(a, [pr.key]));
 }
 
 /**
@@ -388,7 +388,7 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
       ? { kind: "send", key: `send:${b.id}`, batchId: b.id, tasks: b.tasks.map(t => t.title), what: sendItems(b.tasks), blocker: sendBlocker(w, b), title: FINISH_LINE, finish: true }
       : { kind: "send", key: `send:${b.id}`, batchId: b.id, tasks: b.tasks.map(t => t.title), what: sendItems(b.tasks), blocker: sendBlocker(w, b),
       // Say it once: the tasks are rows in Tasks; the send item says only why it waits on you, and its button how many.
-      title: w.enable_auto_sends ? capitalize(STALE_REASON) : autoOffLine(b.tasks) });
+      title: w.enable_auto_sends ? capitalize(w.sendWait !== "stale" && w.sendWait !== "unloaded" && backlogOnly(w, b) ? BASELINE_REASON : STALE_REASON) : autoOffLine(b.tasks) });
   }
   const blocking = (pr: Pr) => w.prActions.some(a => prActionBlocks(a, [pr.key]));
   // One click merges the PR and its unmerged downstack (a-click-on-merge-merges), so Merge is offered only when every
@@ -402,8 +402,9 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   for (const pr of stackOrder(w.prs)) {
     // Only offer Merge here when the PR's workflow (Graphite, or GitHub itself) agrees; otherwise the PR sheet explains what is missing.
     // A PR the agent merges itself (its own register_pr answer, else a No review repository) is the agent's work in
-    // flight, never the developer's merge or review. Invariant a-no-review-repo-never-asks-for-review-or-merge.
-    if (agentMerges(pr)) continue;
+    // flight, never the developer's merge or review. Invariant a-no-review-repo-never-asks-for-review-or-merge. A PR in
+    // a repository the developer can't merge in waits on its maintainers (a-pr-you-cant-merge-never-asks-you).
+    if (!developerMerges(pr)) continue;
     if (canMerge(pr) && stackReady(pr)) items.push({ kind: "merge", key: `merge:${pr.key}`, prKey: pr.key, number: pr.number, pr: prLink(pr), title: isGithubFlow(pr.snapshot) && pr.snapshot!.reviewDecision !== "APPROVED" ? `#${pr.number} is ready to merge` : `#${pr.number} is approved`, detail: pr.snapshot!.title });
     // One ask per PR (one-reviewers-ask-per-pr): it names whom Follow-up suggests, so Follow-up's own reviewers brief
     // folds into it (shared/needs-block.ts) instead of drawing a second ask for the same PR.
@@ -450,7 +451,7 @@ export function heldMerges(w: Workspace, now = Date.now()): { pr: Pr; by: Pr; li
   const holding = downstackScan(w.prs, canMerge);
   const out: { pr: Pr; by: Pr; line: string }[] = [];
   for (const pr of stackOrder(w.prs)) {
-    if (agentMerges(pr) || !canMerge(pr)) continue;
+    if (!developerMerges(pr) || !canMerge(pr)) continue;
     const by = holding(pr.key);
     if (by && by !== "unreadable") out.push({ pr, by, line: `#${pr.number} ${isGithubFlow(pr.snapshot) && pr.snapshot!.reviewDecision !== "APPROVED" ? "is ready" : "approved"} · waits on #${by.number} (${holdReason(by)})` });
   }
@@ -547,9 +548,11 @@ export function liveLine(w: Workspace, now = Date.now()): { icon: LiveIcon; text
   // With what moves it ("· after #232 merges"), so the line never reads as if that task were happening now.
   // A wait with its own check-back time names the time (the soonest one): "Registry publish · checks back 12:15".
   const timed = followUpObligations(w).filter(o => o.status === "waiting" && o.enable_follow_up && pendingAt(o.trigger)).sort((a, b) => a.trigger!.at!.localeCompare(b.trigger!.at!))[0];
-  if (timed) return { icon: "waiting", text: `${timed.title} · checks back ${clockLabel(timed.trigger!.at!, now)}`, since: null };
+  // A running agent recorded on it comes first (waitingOn, a-waiting-task-names-its-blocker).
+  const named = (o: typeof timed, moves: string | null) => { const on = waitingOn(o!, w, w.taskAgents ?? {}, moves)?.text ?? moves; return { icon: "waiting" as const, text: on ? `${o!.title} · ${on[0].toLowerCase()}${on.slice(1)}` : o!.title, since: null }; };
+  if (timed) return named(timed, `Checks back ${clockLabel(timed.trigger!.at!, now)}`);
   const waiting = followUpObligations(w).find(o => o.status === "waiting");
-  if (waiting) { const d = taskDue(waiting, w, now); const moves = d && !d.due && !titleSaysTrigger(waiting.title, d.label) ? d.label : null; return { icon: "waiting", text: moves ? `${waiting.title} · ${moves[0].toLowerCase()}${moves.slice(1)}` : waiting.title, since: null }; }
+  if (waiting) { const d = taskDue(waiting, w, now); return named(waiting, d && !d.due && !titleSaysTrigger(waiting.title, d.label) ? d.label : null); }
   // GitHub off (works-without-github): nothing is retrying and the statuses below are from before, so the line says
   // why, in the Pull requests card's words (githubOffLine), never "retrying".
   if (w.githubOff && w.prs.some(p => p.snapshot?.state !== "MERGED" && p.snapshot?.state !== "CLOSED")) return { icon: "waiting", text: githubOffLine(w.githubOff)!.title, since: null };
@@ -559,8 +562,11 @@ export function liveLine(w: Workspace, now = Date.now()): { icon: LiveIcon; text
   // Red, in the rows' words ("Checks failed"): a failed check is a repair, not something waiting on the developer.
   if (failing.length) return { icon: "failing", text: failing.length === 1 ? `Checks failed on #${failing[0]!.number}` : `Checks failed on ${failing.length} PRs`, since: null };
   if (w.prs.some(p => p.snapshot?.state === "OPEN" && checksState(p.snapshot) === "running")) return { icon: "waiting", text: "Checks are running", since: null };
-  if (w.prs.some(p => p.snapshot?.state === "OPEN")) return { icon: "waiting", text: "Waiting on review and merges", since: null };
-  return { icon: "idle", text: "Waiting for the main agent to declare Done", since: null };
+  const open = w.prs.filter(p => p.snapshot?.state === "OPEN");
+  // Every open PR is one only its repository's maintainers can merge: say who it waits on (a-pr-you-cant-merge-never-asks-you).
+  if (open.length && open.every(p => whoMerges(p) === "maintainers")) return { icon: "waiting", text: maintainersWait(open.map(p => p.repo)), since: null };
+  if (open.length) return { icon: "waiting", text: "Waiting on review and merges", since: null };
+  return { icon: "idle", text: doneCheckLine(w) ?? "Waiting for the main agent to declare Done", since: null };
 }
 
 /**

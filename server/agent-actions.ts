@@ -1,3 +1,4 @@
+import { turnAutoSendOn } from "../shared/settings";
 import type { OutsideRunsStatus } from "./outside-runs";
 import { outsideQuestions, runOpen, runWork } from "../shared/outside-run";
 import { checksState } from "../shared/pr-status";
@@ -15,7 +16,7 @@ import { prLink, type PrLink } from "../shared/presentation";
 import { flagHeadline } from "../shared/headline";
 import { resolveUntil, sectionOf, type InboxRow } from "../shared/inbox";
 import { needKey, needsYou } from "../shared/attention";
-import type { Pr, State, Workspace } from "../shared/model";
+import { completionCheck, type Pr, type State, type Workspace } from "../shared/model";
 import { configuredReviewers, reviewerLoginSchema, noReviewers, resolveReviewers, reviewerConfig, reviewerLabel, withoutAuthor, type ReviewerEntry } from "../shared/reviewers";
 import { findWorkspace } from "./engine";
 import { checkMainClaim, lastMainChange, setMainAgent, type MainAgentInfo } from "./discovery";
@@ -29,6 +30,7 @@ import { base64Bytes, imagesPlanLine } from "../shared/images";
 import { waitNote, type WaitStatus } from "../shared/wait";
 import { reportInputSchema } from "./report-issue";
 import type { RenameStatus } from "../shared/rename";
+import { isLanguageChoice, LOCALES, SAME_AS_PASEO } from "../shared/i18n";
 import { DISPLAY_KEYS, displayPreferences, HOME_DETAIL_DEFAULT, CATCH_UP_RAIL_DEFAULT, DEFAULT_OPEN_WORKSPACE_ON, OPEN_WORKSPACE_ON } from "../shared/display";
 import { DEFAULT_SEARCH_SHORTCUT, NEW_SHORTCUTS, SEARCH_SHORTCUTS } from "../shared/search-key";
 import { DEFAULT_SORT, MENU_SORTS } from "../shared/sort";
@@ -85,7 +87,7 @@ export function controlWorkspace(state: State, input: { workspaceId: string; ena
     if (!w.contributorAgentIds?.includes(input.mainAgentId)) throw new Error("That agent isn't one of this workspace's root agents. Refresh and pick another.");
     setMainAgent(w, input.mainAgentId, "developer", now);
   }
-  if (input.enable_auto_sends !== undefined) w.enable_auto_sends = input.enable_auto_sends;
+  if (input.enable_auto_sends !== undefined) { if (input.enable_auto_sends) turnAutoSendOn(w, now); else w.enable_auto_sends = false; }
   // Later on a workspace-only Needs-you row, and Bring back now (null).
   if (input.snooze === null) w.snooze = null;
   else if (input.snooze) {
@@ -121,20 +123,52 @@ export function controlWorkspace(state: State, input: { workspaceId: string; ena
   }
   if (input.retryBatchId) {
     const b = w.batches.find(b => b.id === input.retryBatchId);
-    if (!b || !["blocked", "uncertain"].includes(b.state) || b.movedOn) throw new Error("This batch cannot be retried.");
-    if (b.attempts >= 3) throw new Error("Three delivery attempts were made. Resolve this batch with the main agent.");
-    // The agent's answer stays its record (invariant a-changed-review-updates-never-cancels): a blocked batch is marked
-    // sent again, never rewritten as cancelled. An unconfirmed one never reached an answer, so it is cancelled.
-    if (b.state === "blocked" && b.sentAt) b.movedOn = { at: new Date(now).toISOString(), why: "retried", reason: "Sent again on Retry." };
-    else b.state = "cancelled";
+    const askAgain = b?.state === "completed" && completionCheck(b) && w.doneCheckResult?.batchId === b.id && !w.completion && !w.declaration;
+    if (!b || !askAgain && (!["blocked", "uncertain"].includes(b.state) || b.movedOn)) throw new Error("This batch cannot be retried.");
+    if (!askAgain && b.attempts >= 3) throw new Error("Three delivery attempts were made. Resolve this batch with the main agent.");
+    if (askAgain) {
+      if (w.hold) throw new Error(w.hold);
+      if (w.batches.some(previous => previous.id !== b.id && !recoveryBatch(previous) && ["pending", "sending", "sent"].includes(previous.state)))
+        throw new Error("A message is already queued or with the main agent.");
+      b.movedOn = { at: new Date(now).toISOString(), why: "retried", reason: "Asked again." };
+      w.doneCheckResult = null;
+    } else {
+      // The agent's answer stays its record (invariant a-changed-review-updates-never-cancels): a blocked batch is marked
+      // sent again, never rewritten as cancelled. An unconfirmed one never reached an answer, so it is cancelled.
+      if (b.state === "blocked" && b.sentAt) b.movedOn = { at: new Date(now).toISOString(), why: "retried", reason: "Sent again on Retry." };
+      else b.state = "cancelled";
+    }
     // The copy is a new message: it carries none of the old one's outcome marks.
     const { movedOn: _movedOn, inProgress: _inProgress, ...copy } = b;
-    w.batches.push({ ...copy, ...(recoveryBatch(b) ? { enable_manual_recovery: true } : {}), id: randomUUID(), messageId: randomUUID(), state: "pending", attempts: b.attempts + 1, createdAt: new Date(now).toISOString(), sentAt: null, settledAt: null, result: "", activityAt: null, acknowledgmentError: null });
+    const next = { ...copy, ...(recoveryBatch(b) ? { enable_manual_recovery: true } : {}), id: randomUUID(), messageId: randomUUID(), state: "pending" as const, attempts: askAgain ? 1 : b.attempts + 1, createdAt: new Date(now).toISOString(), sentAt: null, settledAt: null, result: "", activityAt: null, acknowledgmentError: null };
+    if (askAgain) {
+      delete next.unacknowledged;
+      delete next.automatic;
+      delete next.receipt;
+      delete next.doneCheckOutcome;
+    }
+    w.batches.push(next);
   }
   const at = new Date(now).toISOString();
   if (input.clearHold || input.retryBatchId && !recoveryBatch(w.batches.find(b => b.id === input.retryBatchId)!)) { w.completion = null; w.declaration = null; w.updatedAt = at; }
   else w.updatedAt = at;
   return w;
+}
+
+/**
+ * The control panel's switches with their sends: Ask again (a Retry on a settled Done check) sends the new check at once,
+ * the same click as Ask to finish. The Retry button, the row menu and the retry_batch tool all come here.
+ */
+export async function controlAndSend(store: { mutate<T>(fn: (state: State) => T): Promise<T> }, engine: Pick<AgentActionDeps["engine"], "sendPending">,
+  input: Parameters<typeof controlWorkspace>[1], now = Date.now(), timeZone?: string | null): Promise<Workspace> {
+  let askAgain: string | undefined;
+  const w = await store.mutate(state => {
+    const asked = input.retryBatchId ? findWorkspace(state, input.workspaceId).batches.find(b => b.id === input.retryBatchId) : undefined;
+    const w = controlWorkspace(state, input, now, timeZone);
+    if (asked?.state === "completed" && completionCheck(asked)) askAgain = w.batches.at(-1)?.id;
+    return w;
+  });
+  return askAgain ? engine.sendPending(w.id, askAgain) : w;
 }
 
 type Result = { state: "submitted" | "failed" | "uncertain"; result: string };
@@ -384,7 +418,7 @@ export class AgentActions {
   private async displayTool(caller: string, tool: "display_settings" | "set_display", args: Record<string, any>) {
     if (!this.d.display) throw new Error(`${tool} isn't available in this Follow-up.`);
     const current = await this.d.display.read();
-    if (tool === "display_settings") return { values: { home_sort: DEFAULT_SORT, sidebar_sort: current.values.home_sort ?? DEFAULT_SORT, home_view: DEFAULT_HOME_VIEW, home_detail_fraction: HOME_DETAIL_DEFAULT, catch_up_rail_fraction: CATCH_UP_RAIL_DEFAULT, search_shortcut: DEFAULT_SEARCH_SHORTCUT, open_workspace_on: DEFAULT_OPEN_WORKSPACE_ON, ...current.values }, sorts: MENU_SORTS, groupings: GROUPINGS, show_items: SHOW_ITEMS, open_workspace_on: OPEN_WORKSPACE_ON, search_shortcuts: SEARCH_SHORTCUTS, new_shortcuts: NEW_SHORTCUTS, change: "set_display changes these, only when the developer asked. home_sort orders Home and sidebar_sort the sidebar view (priority, recent, oldest, name); home_sort alone sets both, so give sidebar_sort too (or only it) to set them apart. home_view arranges both: grouping (status, project, none), title (title or branch), show (branch, project, pr, labels, time: true or false), projects and labels (filters; empty shows all) and show_background. home_detail_fraction is the share of Home's width its right pane takes (0.2 to 0.8, default 0.42). catch_up_rail_fraction is the share of the Catch up screen its queue rail takes on a desktop (0.16 to 0.5, default 0.28). search_shortcut is the key that opens Home's search from anywhere: mod-shift-k (the default), mod-shift-h or none. new_shortcut is the key that opens New from anywhere: mod-shift-n, mod-shift-o or none; unset, it is ⌘⇧N in Paseo's desktop app and ⌘⇧O in a browser tab (Chrome keeps Ctrl/Cmd+Shift+N). open_workspace_on is what opening a workspace from Follow-up's sidebar list and Home's Open shows: view (its workspace view as a tab, the default) or chat (its main agent's chat). notices_seen holds Home's one-time notices closed with Got it (notice key → when, e.g. { \"outside-runs:progress\": \"2026-11-28\" }); it merges." };
+    if (tool === "display_settings") return { values: { home_sort: DEFAULT_SORT, sidebar_sort: current.values.home_sort ?? DEFAULT_SORT, home_view: DEFAULT_HOME_VIEW, home_detail_fraction: HOME_DETAIL_DEFAULT, catch_up_rail_fraction: CATCH_UP_RAIL_DEFAULT, search_shortcut: DEFAULT_SEARCH_SHORTCUT, open_workspace_on: DEFAULT_OPEN_WORKSPACE_ON, language: SAME_AS_PASEO, ...current.values }, languages: [SAME_AS_PASEO, ...Object.keys(LOCALES)], sorts: MENU_SORTS, groupings: GROUPINGS, show_items: SHOW_ITEMS, open_workspace_on: OPEN_WORKSPACE_ON, search_shortcuts: SEARCH_SHORTCUTS, new_shortcuts: NEW_SHORTCUTS, change: "set_display changes these, only when the developer asked. home_sort orders Home and sidebar_sort the sidebar view (priority, recent, oldest, name); home_sort alone sets both, so give sidebar_sort too (or only it) to set them apart. home_view arranges both: grouping (status, project, none), title (title or branch), show (branch, project, pr, labels, time: true or false), projects and labels (filters; empty shows all) and show_background. home_detail_fraction is the share of Home's width its right pane takes (0.2 to 0.8, default 0.42). catch_up_rail_fraction is the share of the Catch up screen its queue rail takes on a desktop (0.16 to 0.5, default 0.28). search_shortcut is the key that opens Home's search from anywhere: mod-shift-k (the default), mod-shift-h or none. new_shortcut is the key that opens New from anywhere: mod-shift-n, mod-shift-o or none; unset, it is ⌘⇧N in Paseo's desktop app and ⌘⇧O in a browser tab (Chrome keeps Ctrl/Cmd+Shift+N). open_workspace_on is what opening a workspace from Follow-up's sidebar list and Home's Open shows: view (its workspace view as a tab, the default) or chat (its main agent's chat). language is Follow-up's own UI language: app (Same as Paseo, the default) or one of languages; it changes only Follow-up's screens, never what agents read. notices_seen holds Home's one-time notices closed with Got it (notice key → when, e.g. { \"outside-runs:progress\": \"2026-11-28\" }); it merges." };
     const values = args.values as Record<string, unknown> | undefined;
     if (!values || !Object.keys(values).length) throw new Error("set_display: give values, e.g. { enable_trust_bypass: false } or { home_sort: \"recent\" }. display_settings lists them.");
     // home_sort alone sets both surfaces' order (what it did before the sidebar had its own); sidebar_sort says otherwise.
@@ -393,11 +427,12 @@ export class AgentActions {
     if (values.home_view && typeof values.home_view === "object") { const was = parseHomeView(current.values.home_view), patch = values.home_view as Partial<typeof was>; values.home_view = { ...was, ...patch, show: { ...was.show, ...patch.show } }; }
     // notices_seen merges too: an agent's Got it on one notice keeps the others seen.
     if (values.notices_seen && typeof values.notices_seen === "object") values.notices_seen = { ...(current.values.notices_seen as object | undefined), ...values.notices_seen };
+    if (values.language !== undefined && !isLanguageChoice(values.language)) throw new Error(`set_display: language must be ${[SAME_AS_PASEO, ...Object.keys(LOCALES)].join(", ")} (Follow-up ships no other yet).`);
     const unknown = Object.keys(values).filter(k => !DISPLAY_KEYS.includes(k));
     if (unknown.length) throw new Error(`set_display: unknown setting ${unknown.join(", ")}. display_settings lists them.`);
     const parsed = displayPreferences.schema.safeParse({ ...current.values, ...values });
     if (!parsed.success) throw new Error(`set_display: ${parsed.error.issues.map(i => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
-    const was = (k: string) => current.values[k] ?? (k === "home_sort" ? DEFAULT_SORT : k === "sidebar_sort" ? current.values.home_sort ?? DEFAULT_SORT : k === "home_view" ? DEFAULT_HOME_VIEW : k === "home_detail_fraction" ? HOME_DETAIL_DEFAULT : k === "catch_up_rail_fraction" ? CATCH_UP_RAIL_DEFAULT : k === "search_shortcut" ? DEFAULT_SEARCH_SHORTCUT : k === "open_workspace_on" ? DEFAULT_OPEN_WORKSPACE_ON : undefined);
+    const was = (k: string) => current.values[k] ?? (k === "home_sort" ? DEFAULT_SORT : k === "sidebar_sort" ? current.values.home_sort ?? DEFAULT_SORT : k === "home_view" ? DEFAULT_HOME_VIEW : k === "home_detail_fraction" ? HOME_DETAIL_DEFAULT : k === "catch_up_rail_fraction" ? CATCH_UP_RAIL_DEFAULT : k === "search_shortcut" ? DEFAULT_SEARCH_SHORTCUT : k === "open_workspace_on" ? DEFAULT_OPEN_WORKSPACE_ON : k === "language" ? SAME_AS_PASEO : undefined);
     const changes = Object.entries(values).filter(([k, v]) => JSON.stringify(was(k)) !== JSON.stringify(v)).map(([key, to]) => ({ key, from: was(key), to }));
     const planId = changes.length ? this.plan(caller, "set_display", async () => {
       const now = await this.d.display!.read();
@@ -499,7 +534,7 @@ export class AgentActions {
   }
 
   private async control(caller: string, tool: AgentTool, input: Parameters<typeof controlWorkspace>[1]) {
-    const w = await this.d.store.mutate(state => controlWorkspace(state, input, this.now(), this.d.timeZone?.()));
+    const w = await controlAndSend(this.d.store, this.d.engine, input, this.now(), this.d.timeZone?.());
     await this.note(caller, w.mainAgentId, tool);
     return { workspaceId: w.id, enable_auto_sends: w.enable_auto_sends, hold: w.hold, snooze: w.snooze ?? null, batches: w.batches.filter(b => !["completed", "cancelled"].includes(b.state)).map(b => ({ id: b.id, state: b.state })) };
   }
