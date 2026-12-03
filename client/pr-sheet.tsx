@@ -2,11 +2,14 @@ import { checksState } from "../shared/pr-status";
 import { openLinkQuietly } from "./open-link";
 import { View } from "react-native";
 import { Text } from "./text";
-import { Icon, Modal } from "@getpaseo/plugin/client/ui";
-import type { Workspace } from "../shared/model";
+import { Icon, Modal, useToast } from "@getpaseo/plugin/client/ui";
+import type { Pr, Workspace } from "../shared/model";
+import { useRpc } from "@getpaseo/plugin/client";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { controlRpc } from "../shared/contracts";
 import { compactPrStatus, graphitePrUrl, staleHint } from "../shared/presentation";
 import { ago, prTone, stackOrder } from "../shared/attention";
-import { Button, Chip, text, type Theme } from "./kit";
+import { Button, Chip, errorText, text, type Theme } from "./kit";
 import { PrControls } from "./pr-controls";
 import { DialogFrame } from "./dialog-frame";
 import { toneColor } from "./theme";
@@ -99,7 +102,11 @@ export function PrDetail({ workspace: w, prKey, intent, theme, compact, browserR
           {parent && <Fact theme={theme} icon="CornerLeftDown">Stacked on #{parent.number} · {parent.snapshot?.title ?? parent.stack}</Fact>}
           {s?.conflict && <Fact theme={theme} icon="TriangleAlert" color={c.statusDanger}>Conflicts with its base branch</Fact>}
           {!!s?.failedChecks.length && <Fact theme={theme} icon="CircleX" color={c.statusDanger}>Required checks failed: {s.failedChecks.join(", ")}</Fact>}
-          {!!s?.otherFailedChecks?.length && <Fact theme={theme} icon="CircleX" color={c.statusWarning}>Optional checks failed (not required to merge): {s.otherFailedChecks.join(", ")}</Fact>}
+          {/* Each failing optional check with Add to repairs (invariant 222): a required one is repaired already. */}
+          {s?.state === "OPEN" && (s.otherFailedChecks ?? []).map(check => <View key={check} style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <View style={{ flex: 1, minWidth: 180 }}><Fact theme={theme} icon="CircleX" color={c.statusWarning}>Optional check failed (not required to merge): {check}</Fact></View>
+            <AddToRepairs workspace={w} pr={pr} check={check} theme={theme} compact={compact} />
+          </View>)}
           {s?.state === "OPEN" && checksState(s) === "running" && <Fact theme={theme} icon="LoaderCircle">Required checks are still running</Fact>}
           {s?.state === "OPEN" && checksState(s) === "not-started" && <Fact theme={theme} icon="CircleDashed">Required checks haven't started on this PR</Fact>}
           {!!s?.threads.length && <Fact theme={theme} icon="MessageSquare" color={c.statusWarning}>{s.threads.length} unresolved review thread{s.threads.length === 1 ? "" : "s"}</Fact>}
@@ -118,3 +125,17 @@ export function PrDetail({ workspace: w, prKey, intent, theme, compact, browserR
     </View>
   </View>;
 }
+
+/**
+ * Add to repairs beside a failing optional check (invariant 222): the same follow.control the add_repair tool runs. A
+ * required check is repaired already, so only optional ones carry it; one already added says so.
+ */
+export function AddToRepairs({ workspace: w, pr, check, theme, compact }: { workspace: Workspace; pr: Pr; check: string; theme: Theme; compact: boolean }) {
+  const control = useRpc(controlRpc); const toast = useToast(); const cache = useQueryClient();
+  const added = !!pr.repairChecks?.includes(check);
+  const run = useMutation({ mutationFn: () => control({ workspaceId: w.id, repairCheck: { prKey: pr.key, check } }),
+    onSuccess: () => { toast.show(`${check} is in the next message to the main agent`, { variant: "success" }); void cache.invalidateQueries({ queryKey: ["follow-up"] }); }, onError: e => toast.error(errorText(e)) });
+  if (added || run.isSuccess) return <Text style={[text(theme.colors, compact).small, { flexShrink: 0 }]}>In repairs</Text>;
+  return <Button theme={theme} compact={compact} kind="ghost" icon="Wrench" title="Add to repairs" accessibilityLabel={`Add ${check} to the repairs for #${pr.number}`} loading={run.isPending} onPress={() => run.mutate()} />;
+}
+

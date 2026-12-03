@@ -1,0 +1,115 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { displayPreferences, DISPLAY_KEYS } from "../shared/display";
+import { indexSections, keyIntent, sectionSummary, stackRows } from "../shared/view-r";
+import { agentTree, childrenOf, descendants, type AgentInfo } from "../server/inbox";
+import { tasksFor } from "../server/tasks";
+import { controlWorkspace } from "../server/agent-actions";
+import { inboxRowSchema } from "../shared/inbox";
+import type { State } from "../shared/model";
+import { pr, snapshot, workspace } from "./fixtures";
+
+/**
+ * The new workspace view (Display enable_new_workspace_view, beta): an index and a reader, client/view-r.tsx.
+ * Invariants 220 (new-view-is-opt-in), 221 (agents-as-a-tree), 222 (an-added-check-is-repaired) and 223
+ * (keys-reach-the-reader).
+ */
+
+test("220 new-view-is-opt-in: off by default, unknown reads off, and set_display takes it", () => {
+  assert.equal(displayPreferences.schema.parse({}).enable_new_workspace_view, false);
+  assert.equal(displayPreferences.schema.parse({ enable_new_workspace_view: true }).enable_new_workspace_view, true);
+  assert.ok(DISPLAY_KEYS.includes("enable_new_workspace_view"), "set_display takes enable_new_workspace_view (agent parity)");
+});
+
+test("220 new-view-is-opt-in: the new view costs no more to open than today's, and off draws today's", { timeout: 240_000 }, async () => {
+  const { measure } = await import("./support/view-r-cost");
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  for (const [width, place] of [[1440, "tab"], [440, "panel"]] as const) {
+    const off = await measure(root, `view-r-test-off-${width}`, width, place, false, false);
+    const on = await measure(root, `view-r-test-on-${width}`, width, place, false, true);
+    for (const k of ["texts", "views", "rpcs"] as const) {
+      assert.ok(on.opened[k] <= off.opened[k], `${place} ${width}: opening the new view draws ${on.opened[k]} ${k}, today's ${off.opened[k]}`);
+      assert.ok(on.asked[k] <= off.asked[k], `${place} ${width}: a new question redraws ${on.asked[k]} ${k}, today's ${off.asked[k]}`);
+    }
+  }
+});
+
+const agent = (id: string, parent: string | null, patch: Partial<AgentInfo> = {}): AgentInfo => ({ id, workspaceId: "ws", parentAgentId: parent, title: id, status: "idle", archivedAt: null, updatedAt: "2026-12-01T10:00:00Z",
+  lastUserMessageAt: null, requiresAttention: false, attentionReason: null, attentionTimestamp: null, createdAt: null, pendingPermissionIds: null, ...patch } as AgentInfo);
+
+test("221 agents-as-a-tree: every live descendant by parentAgentId, nested to any depth, parents before children", () => {
+  const agents = [agent("main", null), agent("a", "main"), agent("b", "main", { status: "running" }), agent("a1", "a"), agent("a1x", "a1"),
+    agent("gone", "main", { archivedAt: "2026-12-01T00:00:00Z" }), agent("helper", "main", { background: true }), agent("other", null)];
+  const tree = agentTree(agents, "main");
+  assert.deepEqual(tree.map(n => [n.agentId, n.depth, n.parentAgentId]), [["a", 1, "main"], ["a1", 2, "a"], ["a1x", 3, "a1"], ["b", 1, "main"]]);
+  assert.equal(descendants(childrenOf(agents), "main"), 4, "archived and background agents aren't subagents on screen");
+  assert.equal(descendants(childrenOf(agents), "other"), 0);
+  // A cycle in parent links never loops.
+  assert.equal(descendants(childrenOf([agent("x", "y"), agent("y", "x")]), "x"), 1);
+  assert.equal(agentTree(agents, "main", 2).length, 2, "capped");
+  assert.equal(inboxRowSchema.shape.subagents.safeParse(4).success, true, "an inbox row carries its subagent count");
+});
+
+const failing = (patch = {}) => workspace({ prs: [pr({ snapshot: snapshot({ state: "OPEN", failedChecks: [], otherFailedChecks: ["lint (docs)"], ...patch }) })] });
+
+test("222 an-added-check-is-repaired: a failing optional check joins the repairs only once the developer adds it", () => {
+  const w = failing();
+  assert.equal(tasksFor(w).filter(t => t.kind === "checks").length, 0, "an optional check alone isn't a repair");
+  const state = { version: 1, workspaces: [w] } as State;
+  const after = controlWorkspace(state, { workspaceId: w.id, repairCheck: { prKey: w.prs[0]!.key, check: "lint (docs)" } }, Date.now());
+  assert.deepEqual(after.prs[0]!.repairChecks, ["lint (docs)"]);
+  const task = tasksFor(after).find(t => t.kind === "checks");
+  assert.ok(task, "Add to repairs puts it in the next message");
+  assert.match(task.title, /lint \(docs\)/);
+  // A required check is repaired already, and a check that passed can't be added.
+  assert.throws(() => controlWorkspace({ version: 1, workspaces: [failing({ failedChecks: ["unit"] })] } as State, { workspaceId: "workspace", repairCheck: { prKey: w.prs[0]!.key, check: "unit" } }, Date.now()), /required check/);
+  assert.throws(() => controlWorkspace({ version: 1, workspaces: [failing()] } as State, { workspaceId: "workspace", repairCheck: { prKey: w.prs[0]!.key, check: "build" } }, Date.now()), /isn't failing/);
+});
+
+test("222: a required-checks repair reads exactly as before when nothing was added", () => {
+  const w = workspace({ prs: [pr({ snapshot: snapshot({ state: "OPEN", failedChecks: ["unit"], otherFailedChecks: ["lint (docs)"] }) })] });
+  assert.equal(tasksFor(w).find(t => t.kind === "checks")?.title, "Fix required checks on example/app#1: unit");
+});
+
+test("223 keys-reach-the-reader: the index walks, Enter and → enter the reader, a-e pick, ⌘↵ sends, Esc and ← go back", () => {
+  const k = (key: string, patch = {}) => keyIntent({ key, meta: false, ctrl: false, alt: false, shift: false, typing: false, inReader: false, narrowOpen: false, question: true, ...patch });
+  assert.deepEqual(k("j"), { kind: "step", by: 1 });
+  assert.deepEqual(k("ArrowUp"), { kind: "step", by: -1 });
+  assert.deepEqual(k("Enter"), { kind: "enter" });
+  assert.deepEqual(k("ArrowRight"), { kind: "enter" });
+  assert.deepEqual(k("b"), { kind: "option", letter: "B" });
+  assert.deepEqual(k("c", { inReader: true }), { kind: "option", letter: "C" });
+  assert.equal(k("b", { question: false }), null, "no question, no pick");
+  assert.deepEqual(k("Enter", { meta: true, inReader: true }), { kind: "send" });
+  assert.deepEqual(k("Escape", { inReader: true }), { kind: "back" });
+  assert.deepEqual(k("ArrowLeft", { inReader: true }), { kind: "back" });
+  assert.equal(k("j", { inReader: true }), null, "inside the reader j is the reader's");
+  assert.equal(k("j", { typing: true }), null, "never while typing");
+  assert.equal(k("k", { ctrl: true }), null, "a modified key stays Paseo's");
+});
+
+test("indexSections: the goal is first on wide surfaces and under Needs you on the side panel and phone", () => {
+  assert.deepEqual(indexSections(true).slice(0, 2), ["goal", "needs"]);
+  assert.deepEqual(indexSections(false).slice(0, 2), ["needs", "goal"]);
+});
+
+test("stackRows: a row per stack of two or more PRs and one per lone PR, the ones to fix first", () => {
+  const s = (patch = {}) => snapshot({ state: "OPEN", ...patch });
+  const prs = [pr({ key: "example/app#1", number: 1, stack: "Retries", snapshot: s({ state: "MERGED" }) }), pr({ key: "example/app#2", number: 2, stack: "Retries", parent: "example/app#1", snapshot: s({ failedChecks: ["unit"] }) }),
+    pr({ key: "example/app#3", number: 3, stack: "Lone", snapshot: s() })];
+  const rows = stackRows(prs);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0]!.kind, "stack");
+  assert.equal(rows[0]!.kind === "stack" && rows[0]!.words, "2 PRs · 1 to fix");
+  assert.equal(rows[1]!.kind, "lone");
+});
+
+test("sectionSummary: a folded header keeps its count and its most urgent state in words", () => {
+  const w = workspace({ prs: [pr({ snapshot: snapshot({ state: "OPEN", conflict: true }) })] });
+  const ctx = { rows: [], needs: [], cards: [], links: 0, permissions: 0, brief: false };
+  assert.deepEqual(sectionSummary("prs", w, 0, ctx), { count: 1, state: "1 to fix", tone: "danger" });
+  assert.deepEqual(sectionSummary("needs", w, 0, { ...ctx, permissions: 1 }), { count: 1, state: "a tool waits for your OK", tone: "warning" });
+  assert.equal(sectionSummary("agents", w, 0, { ...ctx, rows: [{ agentId: w.mainAgentId, status: "running", subagents: 8 }] }).state, "1 working · 8 subagents");
+});

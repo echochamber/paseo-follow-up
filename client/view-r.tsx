@@ -2,11 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { usePaseo, useRpc } from "@getpaseo/plugin/client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pressable, Text } from "./text";
 import { ScrollView } from "./keyboard";
 import { RichText } from "./rich-text";
-import { Button, IconButton, errorText, focusRing, text, type Theme } from "./kit";
+import { Button, IconButton, focusRing, text, type Theme } from "./kit";
 import { readable, runningColor, toneColor } from "./theme";
 import { CardOpenContext, ShownCard } from "./shown-cards";
 import { useCards, type ViewCard } from "./card-data";
@@ -19,8 +18,7 @@ import { PrDetail } from "./pr-sheet";
 import { RecentSteps } from "./agent-card";
 import { ReplyBox } from "./home";
 import { NeedsYouList } from "./needs-you";
-import { useToast } from "@getpaseo/plugin/client/ui";
-import { agentTreeRpc, controlRpc } from "../shared/contracts";
+import { agentTreeRpc } from "../shared/contracts";
 import { pointedCards, stableOrder, startsFolded } from "../shared/card-view";
 import { ago, needsYou, prTone, stackOrder, type NeedItem } from "../shared/attention";
 import { compactPrStatus, checksState } from "../shared/pr-status";
@@ -653,19 +651,4 @@ function PrRepairs({ w, prKey, now, theme, compact, onPick }: { w: Workspace; pr
   </View>;
 }
 
-/**
- * Add to repairs beside a failing optional check (invariant 222): the same follow.control the add_repair tool runs. A
- * required check is repaired already, so only optional ones carry it; one already added says so.
- */
-export function AddToRepairs({ workspace: w, pr, check, theme, compact }: { workspace: Workspace; pr: Pr; check: string; theme: Theme; compact: boolean }) {
-  const control = useRpc(controlRpc); const toast = useToast(); const cache = useQueryClient();
-  const added = !!pr.repairChecks?.includes(check);
-  const run = useMutation({ mutationFn: () => control({ workspaceId: w.id, repairCheck: { prKey: pr.key, check } }),
-    onSuccess: () => { toast.show(`${check} is in the next message to the main agent`, { variant: "success" }); void cache.invalidateQueries({ queryKey: ["follow-up"] }); }, onError: e => toast.error(errorText(e)) });
-  if (added || run.isSuccess) return <Text style={[text(theme.colors, compact).small, { flexShrink: 0 }]}>In repairs</Text>;
-  return <Button theme={theme} compact={compact} kind="ghost" icon="Wrench" title="Add to repairs" accessibilityLabel={`Add ${check} to the repairs for #${pr.number}`} loading={run.isPending} onPress={() => run.mutate()} />;
-}
-
-/** The reader's answer to "what is in this workspace" for tests: the index rows for one workspace, no React. */
 export type { Row as ViewRRow };
-void useQuery;
