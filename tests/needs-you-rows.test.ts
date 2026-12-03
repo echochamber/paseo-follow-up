@@ -138,3 +138,42 @@ test("3: a fresh install's backlog is one Needs-you line that counts once and op
   assert.equal(shut.filter(e => e.type === "row").length, 1, "folded, only the question's row");
   assert.equal(entries(true).filter(e => e.type === "row").length, 4, "open, every backlog workspace with its own Send");
 });
+
+// The coordinator's two cases, from another branch's renders (fictional data).
+const finishedMain = (w: ReturnType<typeof workspace>, brief: Record<string, unknown> | null) => {
+  const at = new Date(clock - 60_000).toISOString();
+  return { agentId: w.mainAgentId, workspaceId: w.id, title: "Main", workspaceTitle: w.title, multiRoot: false, status: "idle", delegatedFrom: null, resumesAt: null, lastActivityAt: at,
+    needs: { reasons: [{ reason: "finished", at, detail: "", dedupeKey: "finished" }], since: at }, snooze: null, signedOffAt: null, undoable: false, seq: 1, muteTurn: false, enable_finish_flags: true, brief } as never;
+};
+const mergeAsk = { id: "b341", kind: "action", state: "open", source: "agent", ask: "Merge #341 so declined trials pause from tomorrow", questionIds: [] };
+
+test("1: an Action that names its PR keeps \"#341\" on Home's row, beside the #341 chip", async () => {
+  const { buildHome } = await import("../shared/home");
+  const { pr: mkPr, snapshot } = await import("./fixtures");
+  const w = workspace({ prs: [mkPr({ key: "example/app#341", number: 341, snapshot: snapshot({ reviewDecision: "APPROVED" }) })] });
+  const model = buildHome({ rows: [finishedMain(w, mergeAsk)], tracked: [w], paseo: [{ id: w.id, name: "Trial pauses", project: "acme", activityAt: null } as never], now: clock });
+  const row = model.byKey.get(`agent:${w.mainAgentId}`) ?? model.byKey.get(`ws:${w.id}`)!;
+  assert.equal(row.line, "Merge #341 so declined trials pause from tomorrow", "never \"Merge so declined trials pause\"");
+});
+
+test("1: an Action beside Ready to finish: the view's header, its Needs you section and the panel's block all say 2", async () => {
+  const { needsCount, sectionSummary } = await import("../shared/view-r");
+  const { needsYouBlock } = await import("../shared/needs-block");
+  const { batchSchema } = await import("../shared/model");
+  const finish = batchSchema.parse({ id: "fin", tasks: [{ key: "completion", kind: "completion", target: "workspace", title: "Check the work is finished", fingerprint: "f" }], state: "pending",
+    createdAt: new Date(clock - 30_000).toISOString(), sentAt: null, settledAt: null, messageId: "fin-message", attempts: 0, result: "", recipientAgentId: null });
+  const w = workspace({ prs: [], batches: [finish] });
+  const items = needsYou(w, clock);
+  assert.ok(items.some(i => i.kind === "send" && i.finish), "Ready to finish waits on you");
+  const extra = { permissions: 0, brief: mergeAsk as never, questions: w.questions };
+  const header = needsCount(items, extra);
+  const section = sectionSummary("needs", w, clock, { rows: [], cards: [], links: 0, needs: items, ...extra }).count;
+  assert.equal(header, 2, "the header: the Action and Ready to finish");
+  assert.equal(section, header, "the Needs you section");
+  assert.equal(needsYouBlock(items, mergeAsk as never, w.questions).count, header, "the panel's and Home pane's block");
+  // Both surfaces build that brief from the one open-ask rule: the header never drops it while the block draws it.
+  const { readFile } = await import("node:fs/promises");
+  const panel = await readFile(new URL("../client/panel.tsx", import.meta.url), "utf8");
+  assert.match(panel, /needsCount\(needsYou\(w, now\), \{ permissions: permissions\?\.count \?\? 0, brief: ask\?\.card \? ask\.brief : null/);
+  assert.match(panel, /brief: ask\?\.card \? \{[^}]*ask: ask\.brief \}/);
+});
