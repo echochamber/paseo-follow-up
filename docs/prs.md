@@ -10,8 +10,8 @@
   `gt`, and caches for 10 minutes.
 - **What the setting holds.** The default, per-repository overrides, merge methods, and the review-fix command. The
   first start seeds `/fix-pr` when that command or skill exists.
-- **What agents do with review comments** (`reviewComments`, default and per repository, beside the review-fix command
-  in the same Review comments row): **Fix and reply** (`reply`, the default and what every install did before) fixes,
+- **Review comments** (`reviewComments`, default and per repository, the first row of Shipping PRs; **Fix with**, the
+  review-fix command, follows it and hides when it is Off): **Fix and reply** (`reply`, the default and what every install did before) fixes,
   pushes, then answers and closes the threads it addressed; **Fix only** (`fix`) pushes the fix and leaves every GitHub
   comment and thread to people, so no repair title, hook or batch text asks for a reply (`FIX_ONLY_LINE`, invariant
   245); **Off** (`off`) sends no review-comment repairs, and the threads still show on the PR. One workspace's hook text

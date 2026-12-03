@@ -1,4 +1,4 @@
-// review-comment-wording-follows-the-setting: Shipping PRs → Review comments → What agents do. "reply" (the default,
+// review-comment-wording-follows-the-setting: Shipping PRs → Review comments (Fix with, the command, follows it unless Off). "reply" (the default,
 // what every install did before) fixes then answers and closes the addressed threads; "fix" pushes the fix and leaves
 // every GitHub comment to people, so no repair, hook or batch text asks the agent to reply or resolve; "off" sends no
 // review-comment repairs at all. Fixtures are fictional.
@@ -83,4 +83,18 @@ test("default and per repository, set by people and agents alike (set_pr_workflo
   assert.match(server, /if \(reviewComments\) config\.reviewComments = reviewComments;/);
   // The hook and the stdio bridge are built from the same text (scripts/build.mjs inlines shared/agent-text.mjs).
   for (const f of ["server/hook-source.ts", "server/mcp-source.ts"]) assert.ok((await src(f)).includes(FIX_ONLY_LINE), f);
+});
+
+test("Settings: the choice is the row named Review comments, first; Fix with (the command) follows it, hidden under Off", async () => {
+  const ui = await src("client/shipping.tsx");
+  assert.match(ui, /label="Review comments" hint=\{hint\}/, "the choice carries the name");
+  assert.doesNotMatch(ui, /What agents do/);
+  // Default card and each repository: the choice comes first, and Fix with only when the choice isn't Off.
+  assert.match(ui, /<ReviewCommentsSelect value=\{data\.reviewComments\}[\s\S]{0,300}\{data\.reviewComments !== "off" && <ReviewFixSelect label="Fix with"/);
+  assert.match(ui, /<ReviewCommentsSelect value=\{row\.reviewComments\}[\s\S]{0,300}\{\(row\.reviewComments \?\? view\.reviewComments\) !== "off" && <ReviewFixSelect label="Fix with"/);
+  assert.doesNotMatch(ui, /<ReviewFixSelect label="Review comments"/);
+  // The agent tool uses the same words.
+  const mcp = await src("server/mcp.mjs");
+  assert.match(mcp, /Review comments as reviewComments/);
+  assert.match(mcp, /Fix with as reviewFix/);
 });

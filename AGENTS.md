@@ -2783,7 +2783,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Guarded by `tests/onboarding.test.ts`, `tests/setup-popup.test.ts`, `tests/job-rows.test.ts` and
    `tests/fresh-install-defaults.test.ts`.
 245. **Review-comment wording follows the setting** (`review-comment-wording-follows-the-setting`). Shipping PRs' Review
-   comments row holds what agents do with review comments, default and per repository (`reviewComments`,
+   comments row (first; Fix with, the command, follows it and hides under Off) holds what agents do with review
+   comments, default and per repository (`reviewComments`,
    `shared/pr-workflow.ts`; agents set it with `set_pr_workflow`): Fix and reply (`reply`, the default, so an upgrade
    keeps its text byte for byte), Fix only (`fix`) or Off (`off`). Under Fix only no repair title, hook, bridge or batch
    text asks the agent to reply to or resolve a thread (`THREAD_REPLY_WORDS`); it is told to push the fix and leave every

@@ -7031,16 +7031,21 @@ async function configOptionShots({ shoot, call, seeded }) {
         await vis(page, "Summaries").evaluate(el => { el.scrollIntoView({ block: "start" }); for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollHeight > p.clientHeight && getComputedStyle(p).overflowY !== "visible") { p.scrollTop -= 120; break; } });
         await page.waitForTimeout(600); await noSideways(page, "cfg-settings-agents");
       });
-      // Shipping PRs → Review comments → What agents do: every choice (Fix and reply, Fix only, Off), once per device and theme.
+      // Shipping PRs → Review comments, first: every choice (Fix and reply, Fix only, Off), once per device and theme.
+      // Fix with (the command) follows it, and hides under Off.
       if (state === "on") for (const choice of ["reply", "fix", "off"]) {
         await actPlanned(call, billing.agentId, "set_pr_workflow", { reviewComments: choice });
         const label = { reply: "Fix and reply", fix: "Fix only", off: "Off" }[choice];
         await shoot(`cfg-shipping-${choice}-${device}-${theme}`, size, theme, async page => {
           await page.setViewportSize(size); await openSettingsAt(page, "following", size);
-          const row = vis(page, "What agents do");
-          await row.waitFor({ timeout: 60_000 });
-          await row.evaluate(el => el.scrollIntoView({ block: "center" }));
+          const ship = vis(page, "Ship PRs with");
+          await ship.waitFor({ timeout: 60_000 });
+          await ship.evaluate(el => el.scrollIntoView({ block: "center" }));
+          await vis(page, "Review comments").waitFor();
           await page.getByText(label, { exact: true }).filter({ visible: true }).first().waitFor();
+          const fixWith = await vis(page, "Fix with").count();
+          if (choice === "off" && fixWith) throw new Error("cfg-shipping-off: Fix with shows under Off");
+          if (choice !== "off" && !fixWith) throw new Error(`cfg-shipping-${choice}: no Fix with row`);
           await page.waitForTimeout(600); await noSideways(page, "cfg-shipping");
         });
       }
