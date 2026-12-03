@@ -6688,8 +6688,8 @@ async function configOptionShots({ shoot, call, seeded }) {
       });
       await shoot(`cfg-chat-${state}-${device}-${theme}`, size, theme, async page => {
         await page.setViewportSize(DESKTOP); await openChat(page, spec.title, spec.prompt);
-        if (device === "desktop") await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-        else await page.setViewportSize(PHONE);
+        // Paseo's own chat, nothing of Follow-up's docked (the panel has its own shot below).
+        if (device === "phone") await page.setViewportSize(PHONE);
         await page.getByPlaceholder(/^Message the agent/).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
         await page.waitForTimeout(2500);
         if (state === "on") { await pill(page).first().waitFor({ timeout: 30_000 }); if (!await cards(page).count()) throw new Error("cfg-chat-on: no Follow-up card in the chat"); }
@@ -6710,18 +6710,16 @@ async function configOptionShots({ shoot, call, seeded }) {
         if (state === "on" && !summaryRow) throw new Error("cfg-panel-on: no Summary row");
         await noSideways(page, "cfg-panel");
       });
-      // The new workspace view (beta, #489) beside the same chat: on, the pill and cards with it; off, neither.
+      // The new workspace view (beta, #489) with the switches on and off: off, no pill, no chat card, no Summary.
       await set({ ...values, enable_new_workspace_view: true });
       await shoot(`cfg-newview-${state}-${device}-${theme}`, size, theme, async page => {
         await page.setViewportSize(DESKTOP); await openChat(page, spec.title, spec.prompt);
         await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
         if (device === "phone") await page.setViewportSize(PHONE);
         await page.waitForTimeout(2500);
-        if (device === "desktop") {
-          if (state === "on") await pill(page).first().waitFor({ timeout: 30_000 });
-          else if (await pill(page).count()) throw new Error("cfg-newview-off: the pill shows with it off");
-          if (state === "off" && await cards(page).count()) throw new Error("cfg-newview-off: a Follow-up card shows with Cards in chats off");
-        }
+        await page.getByText(/^Needs you$/i).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+        if (state === "off" && await pill(page).count()) throw new Error("cfg-newview-off: the pill shows with it off");
+        if (state === "off" && await cards(page).count()) throw new Error("cfg-newview-off: a Follow-up card shows with Cards in chats off");
         if (await page.getByText(/^Summary$|Writing a summary/).filter({ visible: true }).count() && state === "off") throw new Error("cfg-newview-off: a Summary shows");
         await noSideways(page, "cfg-newview");
       });
@@ -9865,9 +9863,9 @@ try {
         else await page.getByRole("progressbar").first().waitFor();
         if (step === "setup") await page.getByText("Checking…").first().waitFor({ state: "hidden", timeout: 30000 }).catch(() => {});
         // The step ends on where everything else is: scroll its last line into view.
-        if (frame === "setup-end") await page.getByText(/^Where Follow-up shows and its keys/).filter({ visible: true }).last().scrollIntoViewIfNeeded();
+        if (frame === "setup-end") { await page.getByText("Settings → Chats & display").filter({ visible: true }).last().waitFor(); await page.waitForTimeout(800); const end = page.getByText(/^Where Follow-up shows and its keys/).filter({ visible: true }).last(); await end.evaluate(el => el.scrollIntoView({ block: "end" })); await page.waitForTimeout(300); await end.evaluate(el => el.scrollIntoView({ block: "end" })); }
         // Close: the popup goes away and Home keeps its one Finish setup line.
-        if (frame === "closed") { await page.getByRole("button", { name: "Close" }).filter({ visible: true }).first().click(); await page.getByRole("button", { name: "Finish setup" }).filter({ visible: true }).first().waitFor(); }
+        if (frame === "closed") { await page.getByLabel("Set up Follow-up").filter({ visible: true }).first().getByRole("button", { name: "Close", exact: true }).click(); await page.getByRole("button", { name: "Finish setup" }).filter({ visible: true }).first().waitFor(); }
         if (frame === "done") { await page.getByRole("button", { name: "Finish" }).filter({ visible: true }).click(); await page.getByText("You're set up").first().waitFor(); }
         await page.waitForTimeout(700);
       });

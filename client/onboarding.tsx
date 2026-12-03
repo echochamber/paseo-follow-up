@@ -244,10 +244,13 @@ function SettingsLink({ theme, compact, before, label, after = ".", category, de
   const c = theme.colors; const t = text(c);
   return <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center" }}>
     <Text style={t.meta}>{before}</Text>
-    <Pressable accessibilityRole="link" accessibilityLabel={`Open Follow-up settings, ${label.replace("Settings → ", "")}`} onPress={() => deps.openSettings(category)} hitSlop={8} style={{ minHeight: compact ? 44 : 20, justifyContent: "center" }}>
-      <Text style={[t.meta, { color: c.foreground, textDecorationLine: "underline" }]}>{label}</Text>
-    </Pressable>
-    <Text style={t.meta}>{after}</Text>
+    {/* The closing mark rides with the link so a narrow line never strands it alone. */}
+    <View style={{ flexDirection: "row", alignItems: "center" }}>
+      <Pressable accessibilityRole="link" accessibilityLabel={`Open Follow-up settings, ${label.replace("Settings → ", "")}`} onPress={() => deps.openSettings(category)} hitSlop={8} style={{ minHeight: compact ? 44 : 20, justifyContent: "center" }}>
+        <Text style={[t.meta, { color: c.foreground, textDecorationLine: "underline" }]}>{label}</Text>
+      </Pressable>
+      <Text style={t.meta}>{after}</Text>
+    </View>
   </View>;
 }
 
