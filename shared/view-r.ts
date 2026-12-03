@@ -1,0 +1,131 @@
+import { prTone, stackOrder, type NeedItem, type PrTone } from "./attention";
+import type { Pr, Workspace } from "./model";
+import { agentRunning, type InboxRow } from "./inbox";
+
+/**
+ * The new workspace view's pure parts (client/view-r.tsx, invariants 220-223): the index's section order, what a
+ * folded section header says, how PRs group into rows, and which key does what. The client draws; this decides.
+ */
+
+export type IndexSection = "goal" | "needs" | "agents" | "prs" | "links" | "tasks" | "cards";
+
+/**
+ * The index's sections in order. Wide (the tab, Home's pane): the goal first, so every screen says what the workspace
+ * is for. Narrow (the side panel, a phone): Needs you first and the goal under it, so the first screen is the decision.
+ */
+export function indexSections(wide: boolean): IndexSection[] {
+  return wide ? ["goal", "needs", "agents", "prs", "links", "tasks", "cards"] : ["needs", "goal", "agents", "prs", "links", "tasks", "cards"];
+}
+
+/** A section header's count and the most urgent thing in it, in words, for when it is folded. */
+export type SectionSummary = { count: number; state: string | null; tone: "danger" | "warning" | "plain" };
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const STATE_RANK: PrTone[] = ["danger", "warning", "pending", "draft", "approved", "unknown", "merged", "closed"];
+
+/**
+ * Needs you, one entry per index row (invariant 224, one-needs-you-count): the tool asks as one row, the brief, then
+ * needsYou's items. Every Needs-you number in the view (the section header open and folded, the header's "N need you",
+ * the overview's "N things need you") is needsCount of this list, so they always agree.
+ */
+export type NeedEntry = { kind: "permissions"; count: number } | { kind: "brief" } | { kind: "item"; item: NeedItem };
+export function needsEntries(items: readonly NeedItem[], extra: { permissions: number; brief: boolean }): NeedEntry[] {
+  return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...(extra.brief ? [{ kind: "brief" as const }] : []), ...items.map(item => ({ kind: "item" as const, item }))];
+}
+export const needsCount = (items: readonly NeedItem[], extra: { permissions: number; brief: boolean }): number => needsEntries(items, extra).length;
+
+export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "mainAgentId" | "contributorAgentIds"> & { obligations?: Workspace["obligations"] }, now: number, ctx: {
+  rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; links: number; permissions: number; brief: boolean;
+  tasks?: readonly { status: string }[];
+}): SectionSummary {
+  void now;
+  switch (s) {
+    case "needs": {
+      const count = needsCount(ctx.needs, { permissions: ctx.permissions, brief: ctx.brief });
+      if (!count) return { count: 0, state: null, tone: "plain" };
+      const first = ctx.permissions ? "permission" : ctx.brief ? "brief" : ctx.needs[0]!.kind;
+      const stopped = ctx.needs.some(n => n.kind === "question" && n.state === "stopped");
+      const state = stopped ? "an agent stopped for your answer" : first === "permission" ? "a tool waits for your OK" : first === "question" || first === "brief" ? "a question waits" : first === "merge" ? "a merge waits" : first === "send" ? "repairs to send" : first === "reviewers" ? "reviewers to add" : "waits on you";
+      return { count, state, tone: "warning" };
+    }
+    case "prs": {
+      const open = w.prs.filter(p => p.snapshot?.state === "OPEN");
+      const fix = open.filter(p => prTone(p) === "danger").length;
+      const look = open.filter(p => prTone(p) === "warning").length;
+      const approved = open.filter(p => prTone(p) === "approved").length;
+      const state = fix ? `${fix} to fix` : look ? `${plural(look, "needs", "need")} a look` : approved ? `${approved} approved` : open.length ? "in review" : w.prs.length ? "all merged" : null;
+      return { count: w.prs.length, state, tone: fix ? "danger" : look ? "warning" : "plain" };
+    }
+    case "agents": {
+      const ids = [w.mainAgentId, ...(w.contributorAgentIds ?? []).filter(id => id !== w.mainAgentId)];
+      const rows = ctx.rows.filter(r => ids.includes(r.agentId));
+      const working = rows.filter(agentRunning).length;
+      const subs = rows.reduce((n, r) => n + (r.subagents ?? 0), 0);
+      const state = [working ? `${working} working` : "idle", subs ? plural(subs, "subagent") : null].filter(Boolean).join(" · ");
+      return { count: ids.length, state, tone: "plain" };
+    }
+    case "tasks": {
+      const tasks = ctx.tasks ?? w.obligations ?? [];
+      const open = tasks.filter(t => t.status !== "done" && t.status !== "waived");
+      const blocked = open.filter(t => t.status === "blocked").length;
+      return { count: open.length, state: blocked ? `${blocked} waiting on you` : open.length ? null : tasks.length ? "all done" : null, tone: blocked ? "warning" : "plain" };
+    }
+    case "cards": {
+      const live = ctx.cards.filter(c => c.freshness.kind === "live").length;
+      return { count: ctx.cards.length, state: live ? `${live} live` : null, tone: "plain" };
+    }
+    case "links": return { count: ctx.links, state: null, tone: "plain" };
+    default: return { count: 0, state: null, tone: "plain" };
+  }
+}
+
+/**
+ * The index's PR rows: one per stack of two or more PRs ("4 PRs · 1 to fix"), one per PR outside a stack. Order: the
+ * stacks and lone PRs that need something first (worst state), then the rest as they were tracked.
+ */
+export type StackRow = { kind: "stack"; stack: string; prs: Pr[]; worst: PrTone; words: string } | { kind: "lone"; pr: Pr };
+export function stackRows(prs: readonly Pr[]): StackRow[] {
+  const names = [...new Set(prs.map(p => p.stack))];
+  const out = names.map((stack, i): [StackRow, number] => {
+    const mine = stackOrder(prs.filter(p => p.stack === stack));
+    if (mine.length === 1) return [{ kind: "lone", pr: mine[0]! }, i];
+    const tones = mine.map(prTone);
+    const worst = STATE_RANK.find(t => tones.includes(t)) ?? "unknown";
+    const fix = tones.filter(t => t === "danger").length;
+    const look = tones.filter(t => t === "warning").length;
+    const merged = tones.filter(t => t === "merged").length;
+    const words = [plural(mine.length, "PR"), fix ? `${fix} to fix` : look ? `${look} to look at` : merged === mine.length ? "all merged" : merged ? `${merged} merged` : null].filter(Boolean).join(" · ");
+    return [{ kind: "stack", stack, prs: mine, worst, words }, i];
+  });
+  const rank = (r: StackRow) => { const t = r.kind === "lone" ? prTone(r.pr) : r.worst; return t === "danger" ? 0 : t === "warning" ? 1 : 2; };
+  return out.sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
+}
+
+/**
+ * One key, what it does in the view (web; invariant 223, keys-reach-the-reader). Outside text fields only, with no
+ * ⌘/Ctrl/Alt except ⌘↵ (Send). j/k and ↑/↓ walk the index; Enter or → move into the reader (its first option, else its
+ * first control); a-e pick an option of the question in the reader; Esc or ← go back to the index.
+ */
+export type KeyIntent = { kind: "step"; by: 1 | -1 } | { kind: "enter" } | { kind: "option"; letter: string } | { kind: "send" } | { kind: "back" } | null;
+export function keyIntent(k: { key: string; meta: boolean; ctrl: boolean; alt: boolean; shift: boolean; typing: boolean; inReader: boolean; narrowOpen: boolean; question: boolean }): KeyIntent {
+  if ((k.meta || k.ctrl) && k.key === "Enter" && k.question && k.inReader && !k.typing) return { kind: "send" };
+  if (k.meta || k.ctrl || k.alt || k.typing) return null;
+  if (k.key === "Escape" || (k.key === "ArrowLeft" && k.inReader)) return k.inReader || k.narrowOpen ? { kind: "back" } : null;
+  if (!k.inReader && !k.shift && (k.key === "j" || k.key === "ArrowDown")) return { kind: "step", by: 1 };
+  if (!k.inReader && !k.shift && (k.key === "k" || k.key === "ArrowUp")) return { kind: "step", by: -1 };
+  if (!k.inReader && (k.key === "Enter" || k.key === "ArrowRight")) return { kind: "enter" };
+  if (k.question && !k.shift && /^[a-e]$/.test(k.key)) return { kind: "option", letter: k.key.toUpperCase() };
+  return null;
+}
+
+/**
+ * What is queued or sent for one PR, in a few plain words ("Restack queued", "Conflict fix and checks fix queued"):
+ * the stack reader's and All's line under a PR. The instruction the agent gets reads in full only in the PR's reader.
+ */
+const TASK_WORD: Record<string, string> = { conflict: "conflict fix", review: "review fix", checks: "checks fix", restack: "restack", obligation: "task", inventory: "cleanup", completion: "finish check" };
+export function queuedWords(tasks: readonly { kind: string; sent: boolean }[]): string | null {
+  const group = (sent: boolean) => [...new Set(tasks.filter(x => x.sent === sent).map(x => TASK_WORD[x.kind] ?? "repair"))];
+  const parts = [[group(true), "with the agent"], [group(false), "queued"]] as const;
+  const s = parts.filter(([w]) => w.length).map(([w, tail]) => `${w.length > 1 ? `${w.slice(0, -1).join(", ")} and ${w.at(-1)}` : w[0]} ${tail}`).join(" · ");
+  return s ? s[0]!.toUpperCase() + s.slice(1) : null;
+}

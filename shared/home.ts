@@ -7,7 +7,7 @@ import { liveLine, needsYou, prTone, stackOrder, workspaceSnoozed, type NeedItem
 import { activity, type Activity } from "./activity";
 import { followUpObligations, recoveryBatch } from "./follow-up";
 import { sayNew, rowWord, flagHeadline, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
-import { flagFate, rowTitle, sectionOf, type InboxRow } from "./inbox";
+import { agentRunning, flagFate, rowTitle, sectionOf, type InboxRow } from "./inbox";
 import { settled, summary } from "./model";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { isOpen as questionOpen } from "./questions";
@@ -320,7 +320,6 @@ function agentLine(w: Workspace | undefined, agentId: string, row: InboxRow | un
   return { lead: work ? { text: work.text, position: positionText(work) } : null, line: work && state ? lowerFirst(state) : state };
 }
 
-const RUNNING_STATUSES = ["running", "initializing"];
 /**
  * running-and-needs-you-are-separate (invariant 240): whether agents run and what a workspace needs from the developer
  * are two facts. Groups place a row by what it needs; this counts, per workspace, the root agents that are running (the
@@ -330,7 +329,7 @@ const RUNNING_STATUSES = ["running", "initializing"];
 export function runningIn(rows: readonly Pick<InboxRow, "agentId" | "workspaceId" | "status">[], tracked: Iterable<Pick<Workspace, "id" | "runtimeBusy">>): Map<string, number> {
   const out = new Map<string, number>();
   for (const r of rows) {
-    if (!RUNNING_STATUSES.includes(r.status)) continue;
+    if (!agentRunning(r)) continue;
     const key = r.workspaceId ?? `agent:${r.agentId}`;
     out.set(key, (out.get(key) ?? 0) + 1);
   }

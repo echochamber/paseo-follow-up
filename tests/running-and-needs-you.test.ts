@@ -92,3 +92,15 @@ test("every row layout draws the running mark with the Working rows' spinner (Ho
   assert.match(mark, /<Spinner /, "the same running marker Working rows use");
   assert.doesNotMatch(mark, /useMinute|useState|setInterval/, "no clock: the mark never redraws its row on a tick");
 });
+
+test("the new workspace view's index says both: its Needs-you count and its agents working, from the same rule", async () => {
+  const { sectionSummary } = await import("../shared/view-r");
+  const w = ws("busy", { mainAgentId: "ask", contributorAgentIds: ["helper"], prs: mergeReady() });
+  const rows = [flagged("ask", "review", 4, { workspaceId: "busy", status: "running" }), row("helper", { workspaceId: "busy", status: "initializing" })];
+  const ctx = { rows, needs: [{ kind: "merge" }] as never, cards: [], links: 0, permissions: 0, brief: true };
+  assert.match(sectionSummary("needs", w, NOW, ctx).state ?? "", /./, "Needs you has its own line");
+  assert.equal(sectionSummary("needs", w, NOW, ctx).count, 2);
+  assert.match(sectionSummary("agents", w, NOW, ctx).state, /^2 working/);
+  // Home counts the same agents for the same workspace.
+  assert.equal(runningIn(rows, [w]).get("busy"), 2);
+});

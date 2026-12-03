@@ -12,6 +12,7 @@ import { BackgroundAgents } from "./background-agents";
 import { deepFreeze } from "./store";
 import { copyOnAccess, detach, peek, type Changes } from "./cow";
 import { z } from "zod";
+import { AGENT_TREE_MAX, type AgentTreeNode } from "../shared/inbox";
 import { BRIEF_ORIGINS_MAX, briefOriginSchema, emptyInbox, entrySchema, expired, inboxStateSchema, newEntry, reduce, StaleSignOff, type Entry, type InboxEvent, type InboxRow, type InboxState, type Reason, liveFlag, withoutRunState, FACT_REASONS, endedPrs, prEndEvent, reviewersBriefPr, markNotified, notifiedBefore, prNotice, pruneNotified } from "../shared/inbox";
 import type { State as FollowState, Workspace as FollowWorkspace } from "../shared/model";
 import { reviewersAskStands } from "../shared/attention";
@@ -1106,6 +1107,20 @@ export class Inbox {
     return (await this.store.snapshot()).entries[agentId]?.brief ?? null;
   }
 
+  /**
+   * One root agent's subagents as a tree (invariant 221, agents-as-a-tree): every live descendant by Paseo's
+   * parentAgentId, from the directory snapshot the list already holds. No daemon request and no timeline read, so
+   * opening a folded "N subagents" row never wakes an agent (invariant 1).
+   */
+  async tree(agentId: string): Promise<{ nodes: AgentTreeNode[]; more: number }> {
+    // From the last directory snapshot only, never waiting on Paseo (tests/rpc-ack.test.ts); with none yet, it starts a
+    // read and the client's next open gets it.
+    if (!this.cache) void this.refreshDirectory().catch(() => undefined);
+    const agents = this.cache?.agents ?? [];
+    const nodes = agentTree(agents, agentId);
+    return { nodes, more: Math.max(0, descendants(childrenOf(agents), agentId) - nodes.length) };
+  }
+
   /** Rows for every root agent that is flagged, snoozed, running or signed off today, plus Unsorted. */
   async list(): Promise<{ enabled: boolean; rows: InboxRow[]; unsorted: InboxRow[] | null; firstRun: boolean; batchUndo: { at: string; count: number } | null; signOffs: number; briefStats: BriefStats; overseer: InboxRow | null }> {
     const enabled = await this.on();
@@ -1129,6 +1144,9 @@ export class Inbox {
       if (parent && parent.workspaceId === a.workspaceId) continue;
       roots.set(a.id, { agent: a, delegatedFrom: parent ? parent.id : null });
     }
+    // invariant 221 (agents-as-a-tree): each root's live descendants by Paseo's parentAgentId, counted once per list
+    // from the directory snapshot already held (no daemon request, never a timeline read: invariant 1).
+    const kids = childrenOf(agents);
     const rootsPer = new Map<string, number>();
     for (const { agent } of roots.values()) if (agent.workspaceId) rootsPer.set(agent.workspaceId, (rootsPer.get(agent.workspaceId) ?? 0) + 1);
     const row = (agent: AgentInfo, delegatedFrom: string | null, e: Entry | undefined): InboxRow => {
@@ -1151,6 +1169,7 @@ export class Inbox {
       brief: live.brief,
       turnStartedAt,
       ...(agent.backgroundWork ? { backgroundWork: agent.backgroundWork } : {}),
+      ...(descendants(kids, agent.id) ? { subagents: descendants(kids, agent.id) } : {}),
       };
     };
     const rows: InboxRow[] = [];
@@ -1296,3 +1315,30 @@ export function followUpEvents(follow: FollowState, enablePrClosed: boolean): { 
 
 /** A brief answer's queue item: one per answer, so Retry and a double click are the same item. */
 export const briefItemId = (agentId: string, answerId: string) => `brief:${agentId}:${answerId}`;
+
+/** Live (not archived) agents by parent id, in the directory's order. */
+export function childrenOf(agents: readonly AgentInfo[]): Map<string, AgentInfo[]> {
+  const out = new Map<string, AgentInfo[]>();
+  for (const a of agents) if (a.parentAgentId && !a.archivedAt && a.background !== true) { const list = out.get(a.parentAgentId) ?? []; list.push(a); out.set(a.parentAgentId, list); }
+  return out;
+}
+/** How many live descendants an agent has, any depth (a cycle counts each agent once). */
+export function descendants(kids: ReadonlyMap<string, readonly AgentInfo[]>, id: string): number {
+  const seen = new Set<string>([id]); const todo = [id]; let n = 0;
+  while (todo.length) for (const k of kids.get(todo.pop()!) ?? []) if (!seen.has(k.id)) { seen.add(k.id); n++; todo.push(k.id); }
+  return n;
+}
+/** An agent's live descendants, depth first (each parent before its children), with their depth under it (1 = a child). */
+export function agentTree(agents: readonly AgentInfo[], rootId: string, cap = AGENT_TREE_MAX): AgentTreeNode[] {
+  const kids = childrenOf(agents); const out: AgentTreeNode[] = []; const seen = new Set<string>([rootId]);
+  const walk = (id: string, depth: number) => {
+    for (const a of kids.get(id) ?? []) {
+      if (seen.has(a.id) || out.length >= cap) continue;
+      seen.add(a.id);
+      out.push({ agentId: a.id, parentAgentId: id, depth, title: a.title?.trim() || null, status: a.status, workspaceId: a.workspaceId, lastActivityAt: a.updatedAt ?? null });
+      walk(a.id, depth + 1);
+    }
+  };
+  walk(rootId, 1);
+  return out;
+}
