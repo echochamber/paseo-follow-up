@@ -2497,7 +2497,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    in the workspace's Follow-up view (the card; the question in Needs you, docked beside the chat as Show Follow-up beside
    the chat says; Your questions). With the new workspace view on (invariant 220) the tap opens its reader at the
    question's or card's row (`openViewAt`, `viewAtRow`), and a chat question, with no Your questions there, is words
-   only; a removed card, a settled question or one
+   only and never names it ("answered in this chat"); a removed card, a settled question or one
    not read yet is words only. Never noisy, one item per moment: each card, question or request draws once, at its
    first call, and its finished follow-on calls fold into it (`foldsIntoMoment`; the transform returns no items, so
    Paseo's group neither shows nor counts them): a re-show or remove of a drawn card, a repeated ask, `record_answer`,

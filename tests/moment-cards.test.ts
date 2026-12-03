@@ -118,6 +118,18 @@ test("the new workspace view: a question card opens the reader at its ask, a car
   assert.equal(viewAtRow({ kind: "card", id: "old-plot" }, rows), null, "an Earlier card has no row: the reader opens it alone");
 });
 
+test("the new workspace view has no Your questions: a chat question's card never names it there", () => {
+  const card = { kind: "chat-question", requestId: "ctx-1", question: "Why cap retries?" } as MomentCard;
+  const r = (x: object, newView: boolean) => momentView(card, { request: { state: "asking", answer: null, workspaceId: "wks_acme", via: "chat", ...x } as never, newView });
+  const states = [{}, { state: "chat", answer: "Unbounded retries amplify an outage." }, { state: "chat", answer: null }, { state: "withdrawn" }, { state: "failed" }];
+  for (const x of states) assert.doesNotMatch(r(x, true).meta, /Your questions/, `setting on, ${JSON.stringify(x)}`);
+  assert.equal(r({}, true).meta, "Your question");
+  assert.equal(r(states[1]!, true).meta, "Your question · answered in this chat");
+  assert.equal(r({ state: "withdrawn" }, true).meta, "Your question · withdrawn");
+  assert.equal(r({}, false).meta, "Your question · its answer will be kept in Your questions", "setting off: unchanged");
+  assert.equal(r(states[1]!, false).meta, "Your question · answer kept in Your questions");
+});
+
 test("the client wires it: one transform, the live stores, the off switches at render, no RPC of its own", async () => {
   const chat = await readFile(new URL("../client/chat.tsx", import.meta.url), "utf8");
   assert.match(chat, /followChatItem\(item, moments, displayValues\(\)\)/, "the transform reads the Display switches");
