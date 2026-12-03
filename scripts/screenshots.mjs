@@ -50,7 +50,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges"];
+const REVIEW_SHOTS = ["closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -121,7 +121,7 @@ if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Pase
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 /** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
 const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -3153,6 +3153,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("pr-stats-off")) await prStatsOffShots({ shoot });
   if (only.includes("archive")) await archiveShots({ shoot, call });
   if (only.includes("first-frame")) await firstFrameShots({ shoot, billing, out });
+  if (only.includes("restart")) await restartShots({ shoot, cli, out, billing });
   if (only.includes("put-in-chat")) await putInChatShots({ shoot, seeded, call, billing });
   if (only.includes("sending")) await sendingShots({ shoot, seeded, call, home });
   if (only.includes("advanced")) await advancedShots({ shoot });
@@ -3465,6 +3466,96 @@ async function firstFrameShots({ shoot, billing, out }) {
   }
   await fs.writeFile(join(out, "first-frame.json"), JSON.stringify(timings, null, 2));
   log(`first-frame: ${timings.map(t => `${t.surface}/${t.size}/${t.theme} ${t.prRowMs === null ? "no PR row before the read" : `${t.prRowMs} ms`}`).join("; ")}`);
+}
+
+/**
+ * A client restart (`--only restart`, invariant 213 a-client-restart-never-blanks-follow-up, Paseo 0.16+): Paseo stops
+ * and starts Follow-up's client on a plugin reload and, on 0.19's web app, on a popstate navigation. Every Follow-up
+ * request and subscribe is held on the page's socket from just before the restart, so nothing the worker sends can
+ * fill the new client: each surface on screen before (the chat's header button and pill; Home) must be back within
+ * one frame of the new client drawing anything, from what the last client kept, and still there while the worker's
+ * answers are held; the shot is that page. restart.json has each surface's blank
+ * frames and time per trigger; any surface out longer than `MAX_MISSING` frames fails the run.
+ */
+async function restartShots({ shoot, cli, out, billing }) {
+  const MAX_MISSING = 1, WATCH_MS = 3000;
+  // Paseo 0.19 asks before it runs a plugin's client code; the harness answers with the app's own "allow every plugin".
+  const TRUST_PLUGINS = () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } };
+  const popstate = /(^|\D)0\.(19|[2-9]\d)\.\d+/.test(paseoVersion ?? "");
+  let holding = false; const queued = [];
+  const hold = ws => {
+    const server = ws.connectToServer();
+    ws.onMessage(m => { if (holding && typeof m === "string" && m.includes('"follow.')) queued.push(() => server.send(m)); else server.send(m); });
+    server.onMessage(m => ws.send(m));
+  };
+  const release = () => { holding = false; for (const send of queued.splice(0)) { try { send(); } catch { /* its page closed */ } } };
+  const SURFACES = () => {
+    const vis = e => !!e && e.checkVisibility?.() && e.getClientRects().length > 0;
+    const q = sel => [...document.querySelectorAll(sel)].filter(vis);
+    return {
+      header: q('[aria-label="Follow-up"]:not([data-testid])').length > 0,
+      pill: q('[aria-label^="Follow-up ·"]').length > 0,
+      home: q('[data-testid="follow-up-home-split"]').some(e => /Billing retries/.test(e.innerText || "")),
+    };
+  };
+  const results = [];
+  const triggers = {
+    reload: async () => { await cli("plugin", "reload", "follow-up"); },
+    ...(popstate ? { popstate: page => page.evaluate(() => { const p = `${location.pathname}?restart=${Date.now()}`; history.pushState(history.state, "", p); dispatchEvent(new PopStateEvent("popstate", { state: history.state })); }) } : {}),
+  };
+  const scenes = {
+    chat: async page => { await openChat(page, "Billing retries", billing.prompt); await page.getByRole("button", { name: /^Follow-up · / }).first().waitFor(); },
+    home: async page => { await openHome(page); await (await homeRow(page, "Billing retries")).waitFor(); },
+  };
+  const measure = async (page, scene, trigger) => {
+    await page.waitForTimeout(1500);
+    const before = await page.evaluate(`(${SURFACES})()`);
+    // The surfaces' nodes before: a restart draws new ones (a run where nothing restarted proves nothing).
+    await page.evaluate(() => { for (const e of document.querySelectorAll('[aria-label^="Follow-up"], [data-testid="follow-up-home-split"]')) e.__beforeRestart = true; });
+    holding = true;
+    await page.evaluate(src => {
+      const f = eval(src); window.__restartFrames = []; const t0 = performance.now();
+      const tick = () => { if (window.__restartStop) return; window.__restartFrames.push({ t: performance.now() - t0, ...f() }); requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    }, `(${SURFACES})`);
+    await triggers[trigger](page);
+    await page.waitForTimeout(WATCH_MS);
+    const frames = await page.evaluate(() => { window.__restartStop = true; return window.__restartFrames; });
+    const restarted = await page.evaluate(() => [...document.querySelectorAll('[aria-label^="Follow-up"], [data-testid="follow-up-home-split"]')].some(e => !e.__beforeRestart));
+    // Paseo's own part of a popstate restart (its root remounts, the bundle is evaluated again) draws no Follow-up at
+    // all; from the frame the new client draws anything, every surface must be there within MAX_MISSING frames.
+    const keys = Object.keys(before).filter(k => before[k]);
+    const gone = frames.findIndex(f => keys.some(k => !f[k]));
+    const back = gone < 0 ? -1 : frames.findIndex((f, i) => i > gone && keys.some(k => f[k]));
+    const surfaces = {};
+    for (const k of keys) {
+      let missing = 0, blankMs = 0, from = null, late = 0;
+      frames.forEach((f, i) => { if (!f[k]) { missing++; if (back >= 0 && i >= back) late++; from ??= f.t; } else if (from !== null) { blankMs += f.t - from; from = null; } });
+      if (from !== null) blankMs += frames.at(-1).t - from;
+      surfaces[k] = { missingFrames: missing, afterClientDraws: late, blankMs: Math.round(blankMs), atEnd: !!frames.at(-1)?.[k] };
+    }
+    const bad = Object.entries(surfaces).filter(([, v]) => v.afterClientDraws > MAX_MISSING || !v.atEnd).map(([k, v]) => `${k} out ${v.afterClientDraws} frames after the client drew (${v.blankMs} ms in all)${v.atEnd ? "" : ", still out"}`);
+    if (!Object.keys(surfaces).length) bad.push("no Follow-up surface on screen before the restart");
+    if (!restarted) bad.push("nothing restarted");
+    results.push({ scene, trigger, restarted, frames: frames.length, surfaces, ok: !bad.length });
+    if (bad.length) throw new Error(`restart ${scene}/${trigger}: ${bad.join("; ")}`);
+  };
+  const SIZES = [["desktop", { width: 1280, height: 800 }], ["phone", PHONE]];
+  for (const trigger of Object.keys(triggers)) for (const [scene, open] of Object.entries(scenes)) for (const theme of ["light", "dark"]) for (const [size, vp] of SIZES) {
+    // The check runs once per scene and trigger (desktop, light); every other frame is a render of the same moment.
+    const check = theme === "light" && size === "desktop";
+    await shoot(`restart-${scene}-${trigger}-${size}-${theme}`, vp, theme, async page => {
+      await open(page);
+      await page.setViewportSize(vp); await page.waitForTimeout(800);
+      // Off the sidebar row it clicked: the remount would draw that row's hover card (host and path) in the shot.
+      await page.mouse.move(Math.round(vp.width / 2), 8); await page.waitForTimeout(400);
+      if (check) await measure(page, scene, trigger);
+      else { holding = true; await triggers[trigger](page); await page.waitForTimeout(WATCH_MS); }
+    }, { ws: hold, init: TRUST_PLUGINS, after: async () => release() });
+    release();
+  }
+  await fs.writeFile(join(out, "restart.json"), JSON.stringify(results, null, 2));
+  log(`restart: ${results.map(r => `${r.scene}/${r.trigger} ${Object.entries(r.surfaces).map(([k, v]) => `${k} ${v.missingFrames}f ${v.blankMs}ms`).join(", ")}`).join("; ")}${popstate ? "" : " (Paseo before 0.19: no popstate restart)"}`);
 }
 
 /**

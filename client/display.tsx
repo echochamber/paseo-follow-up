@@ -15,6 +15,7 @@ import { appVisible, onVisible } from "./visibility";
 import { NEW_NAME } from "../shared/new-name";
 import { isLanguageChoice, languageOptions, languageRowShown, localesNow, SAME_AS_PASEO } from "../shared/i18n";
 import { useAppLocale, useText } from "./i18n";
+import { recallLastKnown, registerLastKnown } from "./last-known";
 
 type Display = import("zod").infer<typeof displayPreferences.schema>;
 const listeners = new Set<(values: Display) => void>();
@@ -233,11 +234,16 @@ export function contributeDisplay(client: PluginClientContext, item: PluginSideb
   const pollDisplay = () => { if (timer) return; void refresh(); timer = setInterval(() => { if (appVisible()) void refresh(); }, 60_000); };
   const stopPoll = () => { if (timer) clearInterval(timer); timer = null; };
   // The feed went down (the worker restarted): read now and poll until it is back.
+  // a-client-restart-never-blanks-follow-up (invariant 213): the last client's Display document draws the first frame
+  // (the header button and pill wait on these values); the feed's first event replaces it.
+  const kept = recallLastKnown("display", displayFeed.event);
+  if (kept) apply(kept);
+  const offKeep = registerLastKnown("display", () => latestDoc);
   const feed = openFeed(client, displayFeed, {}, { event: doc => { generation += 1; apply(doc); }, down: pollDisplay, up: stopPoll });
   if (!feed) pollDisplay();
   const offVisible = onVisible(() => { if (!feed?.live) void refresh(); });
   return () => {
-    disposed = true; feed?.stop();
+    disposed = true; offKeep(); feed?.stop();
     if (timer) clearInterval(timer); offVisible();
     listeners.delete(update); latestDoc = null;
     sidebar.dispose();

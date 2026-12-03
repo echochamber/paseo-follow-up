@@ -23,6 +23,7 @@ import { createFilterStep } from "../shared/search-focus";
 import type { ContextRequest } from "../shared/catch-up";
 import { pendingRemovals, settleRemovals, subscribePendingRemovals } from "./pending-removals";
 import { settledIssues, withPendingIssues } from "../shared/optimistic-removals";
+import { recallLastKnown, registerLastKnown } from "./last-known";
 
 /**
  * What Home adds on top of the inbox, live and Paseo stores (1.3.0-beta.2): the sort choice, external
@@ -105,6 +106,17 @@ export function createHomeExtras(client: PluginClientContext) {
   // Agent updates arrive in bursts (every status change); only title or workspace changes matter, coalesced.
   const emitSoon = () => { if (pending) return; pending = setTimeout(() => { pending = null; emit(); }, 250); };
   const offRemovals = subscribePendingRemovals(() => { const before = shownQueue.out; if (readQueue() !== before) emit(); });
+  // a-client-restart-never-blanks-follow-up (invariant 213): the last client's home-feed values draw the first frame
+  // (Home, the badge's queue, Compass lines); the feed's first event replaces them. Values only: no side effects.
+  const kept = recallLastKnown("home", homeFeed.event.extend({ rank: homeFeed.event.shape.rank.nullable(), overseer: homeFeed.event.shape.overseer.nullable() }));
+  let heard = !!kept;
+  if (kept) {
+    priorities = kept.priorities; rank = kept.rank; overseer = kept.overseer;
+    context = kept.context ?? []; dispatches = kept.dispatches ?? []; prStatsOn = kept.prStats ?? false;
+    queue = kept.queue ?? NO_QUEUE; compass = kept.compass ?? {}; if (kept.usage) usage = kept.usage;
+  }
+  const offKeep = registerLastKnown("home", () => heard
+    ? { priorities, rank, overseer, usage, usageLive: true, context, dispatches, prStats: prStatsOn, queue, compass } : null);
 
   // One pending timer per poll (it used to append one per run and never drop it: about 8 a minute for an open Home).
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -173,6 +185,7 @@ export function createHomeExtras(client: PluginClientContext) {
     event: event => {
       if (stopped) return;
       reportInstalledVersion(event.version);
+      heard = true;
       priorities = event.priorities; rank = event.rank; overseer = event.overseer;
       if (event.context) setContext(event.context);
       if (event.dispatches) dispatches = event.dispatches;
@@ -354,7 +367,7 @@ export function createHomeExtras(client: PluginClientContext) {
       const set = agentWatchers.get(agentId) ?? new Set(); set.add(listener); agentWatchers.set(agentId, set);
       return () => { set.delete(listener); if (!set.size) agentWatchers.delete(agentId); };
     },
-    async stop() { stopped = true; stopFeeds(); offRemovals(); offVisible(); offSearchFocus(); activity.clear(); for (const t of timers) clearTimeout(t); timers.clear(); if (pending) clearTimeout(pending); listeners.clear(); unsubscribe(); await release?.(); },
+    async stop() { stopped = true; offKeep(); stopFeeds(); offRemovals(); offVisible(); offSearchFocus(); activity.clear(); for (const t of timers) clearTimeout(t); timers.clear(); if (pending) clearTimeout(pending); listeners.clear(); unsubscribe(); await release?.(); },
   };
 }
 export type HomeExtras = ReturnType<typeof createHomeExtras>;

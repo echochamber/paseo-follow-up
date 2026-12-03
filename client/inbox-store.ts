@@ -9,6 +9,7 @@ import { onNoReviewRepos, setHandedBackPrs } from "../shared/pr-workflow";
 import { subscribeDisplay } from "./display";
 import { onVisible, whileVisible } from "./visibility";
 import { createDoneWindows } from "./done-windows";
+import { recallLastKnown, registerLastKnown } from "./last-known";
 
 type List = RpcOutput<typeof inboxListRpc>;
 /**
@@ -50,6 +51,12 @@ export function createInboxStore(client: PluginClientContext) {
   const dones = createDoneWindows(emit);
   const rpcList = (): Promise<List> => client.rpc(inboxListRpc, data?.etag ? { etag: data.etag } : {});
   const act = (input: RpcInput<typeof inboxActRpc>) => client.rpc(inboxActRpc, input);
+
+  // a-client-restart-never-blanks-follow-up (invariant 213): the last client's rows draw the first frame. Kept without
+  // its etag, so the first read is never answered "unchanged" against it; the feed's first event replaces it.
+  const kept = recallLastKnown("inbox", inboxListRpc.output);
+  if (kept) { data = { ...kept, etag: undefined }; setHandedBackPrs(kept.handedBack ?? []); }
+  const offKeep = registerLastKnown("inbox", () => data ? { ...data, etag: undefined, unchanged: undefined } : null);
 
   let feed: Feed | null = null;
   const pushed = () => feed?.live === true;
@@ -170,7 +177,7 @@ export function createInboxStore(client: PluginClientContext) {
     clearRecent() { recent = null; emit(); },
     refresh,
     nudge,
-    stop() { stopped = true; feed?.stop(); offVisible(); offNoReview(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); unsubscribe(); },
+    stop() { stopped = true; offKeep(); feed?.stop(); offVisible(); offNoReview(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); unsubscribe(); },
 
     /**
      * Dismiss an agent's ask (dismissing-anything-in-needs-you-sends-the-agent-nothing): it leaves Needs you at once and
