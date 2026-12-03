@@ -1,7 +1,8 @@
 // Renders Follow-up's moment cards (invariant 195) in an isolated Paseo daemon's web UI: a card shown (live, and one
 // removed since), a question asked (waiting, answered) and a question asked in chat (asking, answered). The state is
 // real: the agent enrolls, shows cards, asks and notes through Follow-up's RPCs, then a replayed turn carries those
-// calls with the results Follow-up gave. Desktop 1440 and a 390x844 phone, light and dark. All data is fictional.
+// calls with the results Follow-up gave. Desktop 1440 and a 390x844 phone, light and dark; then the taps with the new
+// workspace view on (the reader at the question or card: side panel, tab, phone). All data is fictional.
 // Usage: node scripts/check-moment-cards.mjs [--pack <paseo-follow-up.tgz>] [--out <dir>]
 // Needs PLAYWRIGHT_CORE (a playwright-core directory) and CHROMIUM (a Chromium/headless-shell binary). Run it through harness-slot.
 import assert from "node:assert/strict";
@@ -17,6 +18,7 @@ import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { createPaseoApi } from "@getpaseo/client";
 import { harness, spawnDaemon } from "./harness.mjs";
 import { harnessEnv, harnessConfig } from "./harness-env.mjs";
+import { launchBrowser } from "./harness-browser.mjs";
 await harness();
 const exec = promisify(execFile);
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
@@ -96,7 +98,7 @@ try {
   await until("the replayed turn", async () => (await client.fetchAgentTimeline(agent.id, { projection: "canonical", limit: 100 })).entries.some(e => e.item.type === "assistant_message" && /week over week/.test(e.item.text)));
 
   const { chromium } = createRequire(join(process.env.PLAYWRIGHT_CORE, "package.json"))("playwright-core");
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, headless: true });
+  const browser = await launchBrowser(chromium, { executablePath: process.env.CHROMIUM, headless: true });
   const report = [];
   for (const [form, viewport] of [["desktop", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]]) for (const scheme of ["light", "dark"]) {
     context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: scheme, deviceScaleFactor: 2 });
@@ -157,6 +159,47 @@ try {
   await page.getByText(/^Follow sync workspace$/).first().evaluate(n => n.scrollIntoView({ block: "start" })); await page.mouse.move(0, 0);
   await page.waitForTimeout(800);
   await page.screenshot({ path: join(out, "moments-desktop-light-opened-question.png") });
+  await context.close(); context = null;
+
+  // The new workspace view (Display enable_new_workspace_view on): a tap opens its reader at the question's or the
+  // card's row; a chat question has no Your questions there, so its card is words only. Side panel (docked, 1440),
+  // the tab (1440, docking off) and the phone (390), light and dark.
+  const display = async values => { const plan = await call("follow.agent-act", { tool: "set_display", args: { values } }); if (plan.planId) await call("follow.agent-act", { tool: "set_display", args: { values, confirm: true, planId: plan.planId } }); };
+  await display({ enable_new_workspace_view: true });
+  const reader = page => page.locator('[data-testid="follow-up-reader"]').filter({ visible: true });
+  const tapIn = async (where, scheme, viewport, anchor, name, expect) => {
+    context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: scheme, deviceScaleFactor: 2 });
+    const errors = []; context.on("weberror", e => errors.push(String(e.error())));
+    await context.addInitScript(INIT);
+    const p = await context.newPage();
+    await p.goto(`http://127.0.0.1:${port}/`);
+    await p.getByText("Charge retries", { exact: true }).first().click({ timeout: 30000 });
+    await p.setViewportSize(viewport);
+    await unfold(p);
+    await p.getByText("Waiting for you", { exact: true }).first().waitFor({ timeout: 30000 });
+    await p.waitForTimeout(1000);
+    if (name === "chat") {
+      // Words only: the chat question's card has no link role with the new view on.
+      const links = await p.getByRole("link", { name: /Why do we cap retries/ }).count();
+      assert.equal(links, 0, `${where} ${scheme}: a chat question is words only in the new view`);
+    } else {
+      await p.getByText(anchor, { exact: true }).first().click({ timeout: 30000 });
+      await until(`${where} ${scheme}: the reader at ${expect}`, async () => (await reader(p).getByText(expect, { exact: false }).count()) > 0, 40);
+    }
+    await p.mouse.move(0, 0); await p.waitForTimeout(800);
+    await p.screenshot({ path: join(out, `moments-view-r-${where}-${scheme}-${name}.png`) });
+    assert.deepEqual(errors, [], `${where} ${scheme} ${name}: no page errors`);
+    await context.close(); context = null;
+  };
+  for (const scheme of ["light", "dark"]) {
+    await tapIn("panel", scheme, { width: 1440, height: 1000 }, "Waiting for you", "question", "Cap retries at 5 or 8");
+    await tapIn("panel", scheme, { width: 1440, height: 1000 }, "Retry latency, last 24 h", "card", "p95 retry delay 41 s");
+    await tapIn("panel", scheme, { width: 1440, height: 1000 }, null, "chat");
+    await tapIn("phone", scheme, { width: 390, height: 844 }, "Waiting for you", "question", "Cap retries at 5 or 8");
+    await tapIn("phone", scheme, { width: 390, height: 844 }, "Retry latency, last 24 h", "card", "p95 retry delay 41 s");
+  }
+  await display({ enable_dock_beside_chat: false });
+  for (const scheme of ["light", "dark"]) await tapIn("tab", scheme, { width: 1440, height: 1000 }, "Waiting for you", "question", "Cap retries at 5 or 8");
   await browser.close();
   console.log(JSON.stringify({ out, report }, null, 2));
 } finally {
