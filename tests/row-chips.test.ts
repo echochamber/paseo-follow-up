@@ -46,5 +46,5 @@ test("a lone chip truncates instead of overflowing; the time never shrinks", asy
   const s = await src();
   for (const name of ["export function BadgeView(", "export function PrChipView("]) assert.match(block(s, name), /flexShrink: 1, minWidth: 0/, name);
   assert.match(block(s, "export function PrChipView("), /flexShrink: 0, color: c\.foreground[^]*\{s\.pr\.label\}/, "the PR number never truncates; its checks text does");
-  assert.match(block(s, "function RowTime("), /testID="follow-up-row-time" style=\{\{ flexShrink: 0 \}\}/);
+  assert.match(block(s, "function RowTime("), /testID="follow-up-row-time" style=\{\{ flexShrink: 0[,}]/);
 });
