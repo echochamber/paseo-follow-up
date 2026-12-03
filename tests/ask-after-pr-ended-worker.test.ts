@@ -20,6 +20,7 @@ type Pull = { state: "OPEN" | "MERGED" | "CLOSED"; at: string | null };
 
 /** GitHub's GraphQL for these PRs. A merge or close time goes out only when the query asks for that field. */
 async function github(pulls: Map<number, Pull>) {
+  let held: { number: number; reached: boolean; released: Promise<void> } | null = null;
   const server = createServer(async (req, res) => {
     let raw = ""; for await (const chunk of req) raw += chunk;
     const send = (status: number, body: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
@@ -27,6 +28,7 @@ async function github(pulls: Map<number, Pull>) {
     const { query } = JSON.parse(raw) as { query: string };
     // A probe (the change-first read) gets nothing it can compare, so every read is a full one.
     if (/r0:repository/.test(query)) return send(200, { data: {} });
+    if (held && query.includes(`pullRequest(number:${held.number})`)) { held.reached = true; await held.released; }
     const rules = { pageInfo: { hasNextPage: false }, nodes: [] };
     const repository: Record<string, unknown> = { defaultBranchRef: { name: "main", branchProtectionRule: null, rules } };
     for (const [, alias, number] of query.matchAll(/(p\d+):pullRequest\(number:(\d+)\)/g)) {
@@ -45,7 +47,14 @@ async function github(pulls: Map<number, Pull>) {
     send(200, { data: { rateLimit: { cost: 1, remaining: 4000, resetAt: "2099-01-01T00:00:00Z", limit: 5000 }, repository } });
   });
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  return { url: `http://127.0.0.1:${(server.address() as { port: number }).port}`, close: () => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }) };
+  /** Leaves every read of this PR unanswered until released; the answer then says what GitHub says by then. */
+  const hold = (number: number) => {
+    let open!: () => void;
+    const read = { number, reached: false, released: new Promise<void>(resolve => { open = resolve; }) };
+    held = read;
+    return { reached: () => read.reached, release: () => { held = null; open(); } };
+  };
+  return { hold, url: `http://127.0.0.1:${(server.address() as { port: number }).port}`, close: () => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }) };
 }
 
 test("pr-linked-asks-expire: the real worker keeps an ask filed after its PR ended, and closes one the PR outlived", { timeout: 180_000 }, async t => {
@@ -106,7 +115,7 @@ test("pr-linked-asks-expire: the real worker keeps an ask filed after its PR end
 
   type Brief = { turnId: string | null; state: string; outcome: string | null };
   const brief = async () => (await call<{ brief: Brief | null }>("follow.inbox-brief", { agentId: AGENT })).brief;
-  const row = async () => (await call<{ rows: { agentId: string; needs?: { reasons: { reason: string }[] } | null }[] }>("follow.inbox-list", {})).rows.find(r => r.agentId === AGENT);
+  const row = async () => (await call<{ rows: { agentId: string; turnStartedAt?: string | null; needs?: { reasons: { reason: string }[] } | null }[] }>("follow.inbox-list", {})).rows.find(r => r.agentId === AGENT);
   const asking = async () => !!(await row())?.needs?.reasons.some(r => r.reason === "finished");
   const stored = async (number: number) => (await call<{ workspace: { prs: { number: number; snapshot: { state: string } | null }[] } }>("follow.get", { workspaceId: WORKSPACE })).workspace.prs.find(p => p.number === number)?.snapshot?.state;
   /** GitHub changes, and Follow-up reads it (the developer's Refresh). */
@@ -123,6 +132,8 @@ test("pr-linked-asks-expire: the real worker keeps an ask filed after its PR end
   const observed = async () => { const from = passes; await until(() => passes >= from + 2, "two more inbox passes", 30_000); };
   const turn = async (turnId: string, ask: string, kind: "action" | "review", pr: number, during?: () => Promise<void>) => {
     emit("agent.turn_started", { agent, turnId });
+    // The hook runs in the background: a call made before the inbox has the turn would not count as this turn's.
+    await until(async () => !!(await row())?.turnStartedAt, `the start of ${turnId}`, 30_000);
     await call("follow.needs-you", { agentId: AGENT, ask, kind, links: [{ label: "PR", pr: `#${pr}` }] });
     await during?.();
     emit("agent.turn_ended", { agent, turnId, outcome: { kind: "completed" } });
@@ -138,6 +149,15 @@ test("pr-linked-asks-expire: the real worker keeps an ask filed after its PR end
   const snapshot = async (number: number) => (await call<{ workspace: { prs: { number: number; snapshot: Snapshot | null }[] } }>("follow.get", { workspaceId: WORKSPACE })).workspace.prs.find(p => p.number === number)!.snapshot!;
   const record = async () => JSON.parse(await readFile(join(host.directory, "hook-state", `needs-you-${AGENT}.json`), "utf8")) as { at: number; openPrs: string[] };
   const second = () => new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
+  /**
+   * Parks Follow-up's refresh inside a read of this PR. Refreshes run one at a time, so until the read is released no
+   * other can start or save: what happens meanwhile reaches the saved PR only through Follow-up's merge action.
+   */
+  const parkReads = async (number: number) => {
+    const read = hub.hold(number);
+    await until(async () => { await call("follow.refresh", { workspaceId: WORKSPACE }); return read.reached(); }, `a read of #${number} held`, 30_000);
+    return read.release;
+  };
   /** The developer's Merge in Follow-up, up to `gh pr merge` waiting to acknowledge. */
   const startMerge = async (number: number) => {
     const plan = await call<{ id: string }>("follow.prepare-pr-action", { workspaceId: WORKSPACE, prKey: `example/app#${number}`, kind: "merge" });
@@ -180,30 +200,39 @@ test("pr-linked-asks-expire: the real worker keeps an ask filed after its PR end
   await t.test("Follow-up's own merge time, written when gh acknowledges, never closes an ask made after GitHub merged", async () => {
     await register(17, { state: "OPEN", at: null });
     const acknowledge = await startMerge(17);
-    const mergedBefore = second();
-    pulls.set(17, { state: "MERGED", at: mergedBefore });
-    await turn("t6", "Check production after #17", "action", 17, async () => {
-      try { assert.equal((await snapshot(17)).state, "OPEN", "Follow-up hasn't read the merge when the agent asks"); }
-      finally { await acknowledge(); }
-    });
-    assert.ok(Date.parse((await snapshot(17)).mergedAt!) >= (await record()).at, "the saved merge time is after the call");
-    await observed();
-    assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "Follow-up's own merge time never closes an ask");
-    await until(async () => { await call("follow.refresh", { workspaceId: WORKSPACE }); return (await snapshot(17)).endedAt === mergedBefore; }, "GitHub's time for #17", 30_000);
-    await observed();
-    assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "GitHub's time is before the call");
+    const release = await parkReads(17);
+    try {
+      const mergedBefore = second();
+      pulls.set(17, { state: "MERGED", at: mergedBefore });
+      await turn("t6", "Check production after #17", "action", 17, async () => {
+        try { assert.equal((await snapshot(17)).state, "OPEN", "Follow-up hasn't read the merge when the agent asks"); }
+        finally { await acknowledge(); }
+      });
+      const own = await snapshot(17);
+      assert.ok(Date.parse(own.mergedAt!) >= (await record()).at, "the saved merge time is after the call");
+      assert.equal(own.endedAt, undefined, "and it is Follow-up's, not GitHub's");
+      await observed();
+      assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "Follow-up's own merge time never closes an ask");
+      release();
+      await until(async () => { await call("follow.refresh", { workspaceId: WORKSPACE }); return (await snapshot(17)).endedAt === mergedBefore; }, "GitHub's time for #17", 30_000);
+      await observed();
+      assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "GitHub's time is before the call");
+    } finally { release(); }
   });
   await t.test("an ask made before the developer merges in Follow-up closes once GitHub has been read", async () => {
     await register(18, { state: "OPEN", at: null });
     await turn("t7", "Merge #18", "action", 18);
     const finish = await startMerge(18);
-    const mergedAfter = await later();
-    pulls.set(18, { state: "MERGED", at: mergedAfter });
-    await finish();
-    await observed();
-    assert.equal((await brief())?.state, "open", "no time from GitHub yet");
-    await until(async () => { await call("follow.refresh", { workspaceId: WORKSPACE }); return (await brief())?.state === "superseded"; }, "the ask closed after GitHub's read", 30_000);
-    assert.equal(await asking(), false);
+    const release = await parkReads(18);
+    try {
+      pulls.set(18, { state: "MERGED", at: await later() });
+      await finish();
+      await observed();
+      assert.equal((await brief())?.state, "open", "no time from GitHub yet");
+      release();
+      await until(async () => { await call("follow.refresh", { workspaceId: WORKSPACE }); return (await brief())?.state === "superseded"; }, "the ask closed after GitHub's read", 30_000);
+      assert.equal(await asking(), false);
+    } finally { release(); }
   });
   await t.test("a PR read merged at the call is no later transition, even with GitHub's clock ahead", async () => {
     await register(19, { state: "MERGED", at: new Date(Date.now() + 60_000).toISOString() });
