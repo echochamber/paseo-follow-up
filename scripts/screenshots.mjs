@@ -6578,6 +6578,17 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
     log(`${name}: ${marks.length ? marks.join(" | ") : "no running marks"}`);
     if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`);
   };
+  // The workspace opens on whichever agent tab Paseo picks; the main agent's tab holds its prompt.
+  const openBusy = async page => {
+    await page.getByText(spec.title, { exact: true }).first().click({ timeout: 30_000 });
+    const prompt = page.getByText(spec.prompt).filter({ visible: true }).first();
+    if (!await prompt.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
+      for (const el of await page.getByText(spec.title, { exact: true }).filter({ visible: true }).all()) {
+        const b = await el.boundingBox(); if (b && b.x > 400 && b.y > 46 && b.y < 95) { await el.click(); break; }
+      }
+      await prompt.waitFor({ timeout: 30_000 });
+    }
+  };
   const sidebarView = async (page, on) => {
     await page.goto(`${ORIGIN}/settings/sidebar`);
     await page.getByText("Default view", { exact: true }).first().click();
@@ -6594,14 +6605,14 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
       await park(page, size); await report(page, `rn-sidebar-1440-${theme}`);
     });
     await shoot(`rn-panel-1440-${theme}`, size, theme, async page => {
-      await page.setViewportSize(size); await openChat(page, spec.title, spec.prompt);
+      await page.setViewportSize(size); await openBusy(page);
       await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
       await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
       await page.locator('[data-testid="follow-up-view-panel"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
       await page.waitForTimeout(1200); await park(page, size); await report(page, `rn-panel-1440-${theme}`);
     });
     await shoot(`rn-tab-1440-${theme}`, size, theme, async page => {
-      await page.setViewportSize(size); await openChat(page, spec.title, spec.prompt);
+      await page.setViewportSize(size); await openBusy(page);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
       await page.locator('[data-testid="follow-up-view-tab"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
       await page.waitForTimeout(1200); await park(page, size); await report(page, `rn-tab-1440-${theme}`);
@@ -6622,7 +6633,7 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
   };
   for (const theme of ["light", "dark"]) {
     await shoot(`rn-newview-panel-1440-${theme}`, size, theme, async page => {
-      await page.setViewportSize(size); await openChat(page, spec.title, spec.prompt);
+      await page.setViewportSize(size); await openBusy(page);
       await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
       await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
       await page.locator('[data-testid="follow-up-view-panel"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
@@ -6630,7 +6641,7 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
       await sections(page, `rn-newview-panel-1440-${theme}`); await report(page, `rn-newview-panel-1440-${theme}`);
     });
     await shoot(`rn-newview-tab-1440-${theme}`, size, theme, async page => {
-      await page.setViewportSize(size); await openChat(page, spec.title, spec.prompt);
+      await page.setViewportSize(size); await openBusy(page);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
       await page.locator('[data-testid="follow-up-view-tab"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
       await index(page).waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000); await park(page, size);
@@ -6654,9 +6665,12 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
   for (const theme of ["light", "dark"]) {
     await shoot(`rn-brief-1440-${theme}`, size, theme, async page => {
       await page.setViewportSize(size); await openHome(page);
-      const head = page.getByRole("heading").filter({ hasText: /needs you|running/i }).filter({ visible: true }).first();
-      await head.waitFor({ timeout: 60_000 }); await page.waitForTimeout(800); await park(page, size);
-      log(`rn-brief-1440-${theme}: headline "${(await head.textContent())?.trim()}"`); await report(page, `rn-brief-1440-${theme}`);
+      await page.getByText("Nothing needs you", { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      await page.waitForTimeout(1200); await park(page, size);
+      // The brief pane's headline (the right pane) and the Morning brief row's line, whatever they say.
+      const said = await page.evaluate(() => [...document.querySelectorAll('[role="heading"], h1, h2')].filter(el => el.getClientRects().length && el.getBoundingClientRect().left > 1150).map(el => el.textContent.trim()).slice(0, 2));
+      const row = await page.getByText("Morning brief", { exact: true }).filter({ visible: true }).first().evaluate(el => el.parentElement?.parentElement?.textContent?.trim() ?? "").catch(() => "");
+      log(`rn-brief-1440-${theme}: brief pane "${said.join(" / ")}"; brief row "${row}"`); await report(page, `rn-brief-1440-${theme}`);
     });
   }
 }
