@@ -180,7 +180,7 @@ Settings (the gear on Home, or ⌘K → **Follow-up: settings**) has seven categ
 
 - General: updates (Install automatically, Tell me or Off; Stable or Beta), setup, and the release notes.
 - Following: which projects and workspaces Follow-up follows, auto-send, how each repository ships PRs (GitHub or
-  Graphite, the merge method, how agents handle review comments), and Trust bypass for permission prompts.
+  Graphite, the merge method, how agents handle review comments: fix and reply, fix only so people write every GitHub comment, or off), and Trust bypass for permission prompts.
 - Reviewers: who **Add reviewers** asks, with a default for every repository and a list per repository.
 - Agents: the helper agents, their switches, models and costs (Dispatch is the role that starts Dispatch's work), what
   agents do while a question waits, and, on Paseo 0.15, Wait for background jobs.

@@ -317,7 +317,7 @@ export default function contribute(server: PluginServerContext) {
     },
   });
   engine.scheduledTasks = scheduledTasks;
-  engine.wording = { reviewFix: repo => commandName(prWorkflow.reviewFix(repo)) };
+  engine.wording = { reviewFix: repo => commandName(prWorkflow.reviewFix(repo)), reviewComments: repo => prWorkflow.reviewComments(repo) };
   actions.settleTasks = w => engine.settleTasks(w);
   const governor = new Governor();
   const linkedStore = new LinkedStore(directory);
@@ -1293,16 +1293,17 @@ export default function contribute(server: PluginServerContext) {
     if (refresh) prWorkflow.onChanged();
     return view;
   });
-  handle(rpc.setPrWorkflowRpc, async ({ repo, setting, default: fallback, mergeMethod, reviewFix, review, deploy }) => {
+  handle(rpc.setPrWorkflowRpc, async ({ repo, setting, default: fallback, mergeMethod, reviewFix, reviewComments, review, deploy }) => {
     await requireReady();
     if ((setting !== undefined || mergeMethod !== undefined || review !== undefined || deploy !== undefined || (reviewFix !== undefined && repo)) && !repo) throw new Error("Name the repository (owner/name) to change.");
     await prWorkflow.mutate(config => {
       if (fallback !== undefined) config.default = fallback;
-      if (!repo) { if (reviewFix) config.reviewFix = reviewFix; return; }
+      if (!repo) { if (reviewFix) config.reviewFix = reviewFix; if (reviewComments) config.reviewComments = reviewComments; return; }
       const own = config.repos[repoKey(repo)] ??= {};
       if (setting !== undefined) { if (setting === null) delete own.workflow; else own.workflow = setting; }
       if (mergeMethod !== undefined) { if (mergeMethod === null) delete own.mergeMethod; else own.mergeMethod = mergeMethod; }
       if (reviewFix !== undefined) { if (reviewFix === null) delete own.reviewFix; else own.reviewFix = reviewFix; }
+      if (reviewComments !== undefined) { if (reviewComments === null) delete own.reviewComments; else own.reviewComments = reviewComments; }
       if (review !== undefined) { if (review === null || review === "team") delete own.review; else own.review = review; }
       if (deploy !== undefined) { if (deploy === null) delete own.deploy; else own.deploy = deploy; }
     });

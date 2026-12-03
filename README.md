@@ -47,7 +47,8 @@ steps.
 ### Automatic follow-ups, through merge, deploy and after
 
 Before the merge, failed checks, merge conflicts and review comments go back to the agent that made the PR by
-themselves. After it, the tasks an agent recorded come due when the PR merges, when it's deployed, a set number of days
+themselves. Where your team wants every GitHub comment written by a person, set review comments to Fix only (the agent
+pushes the fix and never replies) or Off, per repository, in Settings → Following → Shipping PRs. After it, the tasks an agent recorded come due when the PR merges, when it's deployed, a set number of days
 later or at a time you pick, and go back to the agent that owns them: verify it in production, reply in the Slack
 thread once it's live, check the numbers again next week. Work isn't done when the agent stops, or even when the PR merges. Merging
 and answering stay yours: see [what it never does on its own](#what-it-never-does-on-its-own).

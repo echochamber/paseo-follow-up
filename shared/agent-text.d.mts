@@ -1,5 +1,5 @@
 // Types for shared/agent-text.mjs (plain JS: scripts/build.mjs inlines it into the agent hook and the stdio bridge).
-export type Workflow = { mode?: string; reviewFix?: string | null; noReview?: boolean } | null | undefined;
+export type Workflow = { mode?: string; reviewFix?: string | null; noReview?: boolean; reviewComments?: "reply" | "fix" | "off" } | null | undefined;
 export const TOOL_NAMES: string[];
 export function named(text: string, isNative: boolean): string;
 export const detachedNotice: string;
@@ -11,6 +11,7 @@ export const dueHeader: string;
 export const syncBookkeeping: string;
 export const syncCall: string;
 export const ENVELOPE_GUIDANCE: string;
+export const FIX_ONLY_LINE: string;
 export function batchParagraph(workflow: Workflow): string;
 export const NO_REVIEW_MERGE: string;
 export function mergeLine(workflow: Workflow): string;

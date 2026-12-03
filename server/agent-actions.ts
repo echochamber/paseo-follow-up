@@ -212,7 +212,7 @@ export type AgentActionDeps = {
   /** Settings → Agents → Show Progress runs, for agent_settings (set_outside_runs is an RPC tool). */
   outsideRuns?: { status(): Promise<OutsideRunsStatus> };
   /** Each known repository's PR workflow (Settings → Following → Shipping PRs). */
-  prWorkflows?: () => Promise<{ default: string; repos: { repo: string; effective: string; setting: string; reason: string; reviewFix: unknown }[]; reviewFix: unknown }>;
+  prWorkflows?: () => Promise<{ default: string; repos: { repo: string; effective: string; setting: string; reason: string; reviewFix: unknown; reviewComments?: unknown }[]; reviewFix: unknown; reviewComments?: unknown }>;
   /** Runs a developer RPC's own handler (the button's path), and checks an input against its contract. */
   rpc?: { call(method: string, input: unknown, actor?: Actor): Promise<unknown>; validate(method: string, input: unknown): Promise<unknown> };
   /** The acting agent's title, for the "on the developer's behalf" record (shared/actor.ts). The caller is live, so reading it wakes nothing. */
@@ -323,7 +323,7 @@ export class AgentActions {
         const wait = await this.d.wait?.status().catch(() => null);
         const outside = await this.d.outsideRuns?.status().catch(() => null);
         return { ...(outside?.seen || outside?.enabled === false ? { showProgressRuns: { on: outside.enabled, ...(outside.unknownFormat ? { stopped: "Progress's file format changed, so Follow-up stopped reading it." } : {}), change: "set_outside_runs, only when the developer asks." } } : {}), ...(wait ? { waitForBackgroundJobs: { ...wait, note: waitNote(wait), change: "set_wait_for_jobs, only when the developer asks." } } : {}), roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r), does: ROLE_INFO[r.role].does })), change: "The developer changes these in Follow-up settings → Agents.",
-          ...(workflows ? { prWorkflow: { default: workflows.default, reviewFix: workflows.reviewFix, repos: workflows.repos.map(r => ({ repo: r.repo, workflow: r.effective, setting: r.setting, why: r.reason, reviewFix: r.reviewFix ?? workflows.reviewFix })), change: "The developer changes these in Follow-up settings → Following → Shipping PRs." } } : {}) };
+          ...(workflows ? { prWorkflow: { default: workflows.default, reviewFix: workflows.reviewFix, reviewComments: workflows.reviewComments ?? "reply", repos: workflows.repos.map(r => ({ repo: r.repo, workflow: r.effective, setting: r.setting, why: r.reason, reviewFix: r.reviewFix ?? workflows.reviewFix, reviewComments: r.reviewComments ?? workflows.reviewComments ?? "reply" })), change: "The developer changes these in Follow-up settings → Following → Shipping PRs." } } : {}) };
       }
       case "add_reviewers": return this.planReviewers(caller, args);
       case "merge": return this.planPr(caller, tool, "merge", args);
