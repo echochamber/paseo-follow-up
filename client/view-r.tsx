@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { usePaseo, useRpc } from "@getpaseo/plugin/client";
@@ -24,7 +24,9 @@ import { ago, needsYou, prTone, stackOrder, type NeedItem } from "../shared/atte
 import { compactPrStatus, checksState } from "../shared/pr-status";
 import { followUpObligations } from "../shared/follow-up";
 import { workspaceNow, lowerLead } from "../shared/now";
-import { indexSections, needsCount, needsEntries, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, viewAtRow, type IndexSection } from "../shared/view-r";
+import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
+import type { RowChip, RowChips } from "../shared/row-chips";
+import { indexSections, needChips, needsCount, needsEntries, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, viewAtRow, type IndexSection } from "../shared/view-r";
 import { takeViewAt, useViewAt } from "./view-at";
 import type { AgentTreeNode, InboxRow } from "../shared/inbox";
 import type { Pr, Workspace } from "../shared/model";
@@ -58,7 +60,10 @@ type Open =
   | { kind: "spec" } | { kind: "link"; key: string } | { kind: "links-all" }
   | { kind: "agent"; id: string; node?: AgentTreeNode } | { kind: "subagents"; id: string }
   | { kind: "overview" };
-type Row = { key: string; section: IndexSection; icon: string; color: string; title: string; meta?: string | null; metaColor?: string; open: Open; a11y?: string; muted?: boolean; depth?: number; expanded?: boolean };
+type Row = { key: string; section: IndexSection; icon: string; color: string; title: string; meta?: string | null; metaColor?: string; open: Open; a11y?: string; muted?: boolean; depth?: number; expanded?: boolean;
+  /** A Needs-you question's one-click chips (invariant 200, needChips): answer from the index; Read opens it in the reader. */
+  chips?: RowChips | null };
+type OnChip = (s: ChipRow, chip: RowChip) => void;
 
 export const INDEX_W = (width: number) => width >= 1400 ? 320 : width >= 1100 ? 300 : 272;
 const LINKS_SHOWN = 3;
@@ -102,7 +107,12 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   // A "N subagents" row only folds: the reader keeps what it shows (readerFor, agents-as-a-tree).
   const open: Open = readerFor<Open>(sel?.open ?? null, gone ? null : opened, (a, b) => openKey(a) === openKey(b), { kind: "overview" });
   useEffect(() => { if (sel && sel.key !== selKey) setSelKey(sel.key); }, [sel?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A chip answers in place (the row holds "Sending … Undo" for the window); Read opens the row in the reader.
+  // Through a ref, so a redraw never hands every chip line a new handler.
+  const pickRef = useRef<(key: string) => void>(() => undefined);
+  const onChip = useRowChipActions(null, useCallback((s: ChipRow) => pickRef.current(s.key), []));
   const toggleSubs = (id: string) => setOpenSubs(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  pickRef.current = key => { const r = byKey.get(key); if (r) pick(r); };
   const pick = (row: Row | null, o?: Open, how: "press" | "step" = "press") => {
     const does = rowSelect(row?.open.kind ?? "", how);
     if (row?.open.kind === "subagents") { if (does.fold) toggleSubs(row.open.id); if (does.select) { setOpened(open); setSelKey(row.key); } return; }
@@ -192,7 +202,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
       nav={!wide ? { back: () => setNarrowOpen(false), prev: at > 0 ? () => step(-1) : null, next: at < index.rows.length - 1 ? () => step(1) : null, where: sel && SECTION_LABEL[sel.section] ? `${SECTION_LABEL[sel.section]} · ${sectionRows.indexOf(sel) + 1} of ${sectionRows.length}` : "Overview" } : null}
       position={sel?.section === "needs" && needs.length > 1 && needs.includes(sel) ? { at: needs.indexOf(sel) + 1, of: needs.length, prev: needs.indexOf(sel) > 0 ? () => pick(needs[needs.indexOf(sel!) - 1]!) : null, next: needs.indexOf(sel) < needs.length - 1 ? () => pick(needs[needs.indexOf(sel!) + 1]!) : null } : null} />
   </View>;
-  const list = <IndexList index={index} selected={sel?.key ?? null} theme={theme} compact={compact} onPick={r => pick(r)} wide={wide} openAll={() => pick(null, { kind: "prs-all" })} />;
+  const list = <IndexList index={index} selected={sel?.key ?? null} theme={theme} compact={compact} onPick={r => pick(r)} wide={wide} openAll={() => pick(null, { kind: "prs-all" })} onChip={onChip} />;
   if (wide) return <View testID="follow-up-view-r" style={{ flex: 1, minHeight: 0 }}>
     {place !== "panel" && top}
     {header}
@@ -253,7 +263,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
     const about = batch ? [...new Set(batch.tasks.map(t => t.target.includes("#") ? `#${t.target.split("#").pop()}` : null).filter(Boolean))].join(", ") : "";
     const title = n.kind === "send" ? `Send ${n.what}${about ? ` · ${about}` : ""}` : n.title;
     const meta = n.kind === "question" ? (n.state === "stopped" ? "stopped" : null) : n.kind === "merge" ? (title.includes(`#${n.number}`) ? null : `#${n.number}`) : n.kind === "send" ? (w.enable_auto_sends ? "auto" : null) : null;
-    out.push({ key: `need:${n.key}`, section: "needs", icon, color, title, meta, metaColor: n.kind === "question" && n.state === "stopped" ? readable(c.statusWarning, c) : undefined, open: { kind: "need", item: n } });
+    out.push({ key: `need:${n.key}`, section: "needs", icon, color, title, meta, metaColor: n.kind === "question" && n.state === "stopped" ? readable(c.statusWarning, c) : undefined, open: { kind: "need", item: n }, chips: needChips(e, w) });
   }
   // Agents: one row each, main first, with what it is doing now; its subagents fold under it as a tree.
   const byAgent = new Map(inboxRows.map(r => [r.agentId, r]));
@@ -323,13 +333,13 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
 type Index = ReturnType<typeof useIndexRows>;
 
 /** The index: the sections in order, each folding from its header; a folded one is left out of j/k too. */
-function IndexList({ index, selected, theme, compact, onPick, wide, openAll }: { index: Index; selected: string | null; theme: Theme; compact: boolean; onPick: (r: Row) => void; wide: boolean; openAll: () => void }) {
+function IndexList({ index, selected, theme, compact, onPick, wide, openAll, onChip }: { index: Index; selected: string | null; theme: Theme; compact: boolean; onPick: (r: Row) => void; wide: boolean; openAll: () => void; onChip: OnChip }) {
   return <View accessibilityRole="list" style={{ paddingTop: wide ? 4 : 0 }}>
-    {index.sections.map(s => <IndexSectionBlock key={s} section={s} index={index} selected={selected} theme={theme} compact={compact} onPick={onPick} wide={wide} openAll={openAll} />)}
+    {index.sections.map(s => <IndexSectionBlock key={s} section={s} index={index} selected={selected} theme={theme} compact={compact} onPick={onPick} wide={wide} openAll={openAll} onChip={onChip} />)}
   </View>;
 }
 
-function IndexSectionBlock({ section: s, index, selected, theme, compact, onPick, wide, openAll }: { section: IndexSection; index: Index; selected: string | null; theme: Theme; compact: boolean; onPick: (r: Row) => void; wide: boolean; openAll: () => void }) {
+function IndexSectionBlock({ section: s, index, selected, theme, compact, onPick, wide, openAll, onChip }: { section: IndexSection; index: Index; selected: string | null; theme: Theme; compact: boolean; onPick: (r: Row) => void; wide: boolean; openAll: () => void; onChip: OnChip }) {
   const c = theme.colors; const t = text(c, compact);
   // Remembered per device (invariant 132's one fold); Needs you starts open, as every section does.
   const fold = useFold(`view-r.${s}`, true);
@@ -355,7 +365,7 @@ function IndexSectionBlock({ section: s, index, selected, theme, compact, onPick
       </Pressable>}
     </View>}
     {fold.open && !rows.length && <Text style={[t.meta, { paddingHorizontal: pad, paddingVertical: 6 }]}>Nothing needs you right now</Text>}
-    {fold.open && rows.map(r => <IndexRow key={r.key} row={r} selected={selected === r.key} theme={theme} compact={compact} lines={r.muted || (!wide && r.section === "needs") ? 2 : 1} onPress={() => onPick(r)} />)}
+    {fold.open && rows.map(r => <IndexRow key={r.key} row={r} selected={selected === r.key} theme={theme} compact={compact} lines={r.muted || (!wide && r.section === "needs") ? 2 : 1} onPress={() => onPick(r)} onChip={onChip} />)}
   </View>;
 }
 
@@ -364,16 +374,23 @@ function RowGlyph({ icon, color, size, theme }: { icon: string; color: string; s
   return <Icon name={icon} size={size} color={color} />;
 }
 
-function IndexRow({ row: r, selected, theme, compact, lines = 1, onPress }: { row: Row; selected: boolean; theme: Theme; compact: boolean; lines?: number; onPress: () => void }) {
+function IndexRow({ row: r, selected, theme, compact, lines = 1, onPress, onChip }: { row: Row; selected: boolean; theme: Theme; compact: boolean; lines?: number; onPress: () => void; onChip?: OnChip }) {
   const c = theme.colors;
   const indent = (r.depth ?? 0) * 14;
+  // One per question, so the held line keys on the row (workspaceId null), never on the workspace.
+  const chipRow = useMemo<ChipRow | null>(() => r.chips && onChip ? { key: r.key, workspaceId: null, chips: r.chips } : null, [r.key, r.chips, onChip]);
+  const shownLines = chipRow ? Math.max(lines, 2) : lines;
   return <Pressable accessibilityRole="button" accessibilityState={{ selected, ...(r.expanded !== undefined ? { expanded: r.expanded } : {}) }} aria-selected={selected} accessibilityLabel={r.a11y ?? [r.title, r.meta].filter(Boolean).join(", ")} onPress={onPress}
-    style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: lines > 1 ? "flex-start" : "center", gap: 9, marginHorizontal: compact ? 8 : 6, paddingLeft: 8 + indent, paddingRight: 8,
-      paddingVertical: lines > 1 ? (compact ? 10 : 6) : 0, minHeight: compact ? 44 : 30, borderRadius: 6, backgroundColor: selected ? c.surface2 : state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
+    style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: shownLines > 1 ? "flex-start" : "center", gap: 9, marginHorizontal: compact ? 8 : 6, paddingLeft: 8 + indent, paddingRight: 8,
+      paddingVertical: shownLines > 1 ? (compact ? 10 : 6) : 0, minHeight: compact ? 44 : 30, borderRadius: 6, backgroundColor: selected ? c.surface2 : state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     {/* A subagent's tree line: a thin rule down the left, so the nesting reads without a box. */}
     {!!r.depth && <View style={{ position: "absolute", left: 8 + indent - 8, top: 0, bottom: 0, width: 1, backgroundColor: c.border }} />}
-    <View style={{ width: 16, alignItems: "center", paddingTop: lines > 1 ? (compact ? 3 : 2) : 0 }}><RowGlyph icon={r.icon} color={r.color} size={14} theme={theme} /></View>
-    <RichText plain numberOfLines={lines} style={{ flex: 1, minWidth: 0, color: r.muted || r.open.kind === "subagents" ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText>
+    <View style={{ width: 16, alignItems: "center", paddingTop: shownLines > 1 ? (compact ? 3 : 2) : 0 }}><RowGlyph icon={r.icon} color={r.color} size={14} theme={theme} /></View>
+    {chipRow ? <View style={{ flex: 1, minWidth: 0 }}>
+      <RichText plain numberOfLines={lines} style={{ color: c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText>
+      <ChipLine s={chipRow} theme={theme} layout={compact ? "touch" : "dense"} onChip={onChip!} top={compact ? 8 : 5} />
+    </View>
+    : <RichText plain numberOfLines={lines} style={{ flex: 1, minWidth: 0, color: r.muted || r.open.kind === "subagents" ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText>}
     {!!r.meta && <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "46%", color: r.metaColor ?? c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{r.meta}</Text>}
   </Pressable>;
 }
