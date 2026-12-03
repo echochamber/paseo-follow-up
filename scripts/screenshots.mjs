@@ -3260,7 +3260,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("split")) await splitShots({ shoot, seeded, call, out });
   if (only.includes("settings-tabs")) await settingsTabsShots({ shoot, out });
   if (only.includes("morning-brief")) await morningBriefShots({ shoot, call, home });
-  if (only.includes("daily-brief")) await dailyBriefShots({ shoot, home });
+  if (only.includes("daily-brief")) await dailyBriefShots({ shoot, home, call, seeded });
   if (only.includes("compass")) await compassShots({ shoot, call, home, seeded });
   if (only.includes("compass-suggest")) await compassSuggestShots({ shoot, call, home, seeded });
   if (only.includes("compass-readers")) await compassReadersShots({ shoot, call, home });
@@ -7706,7 +7706,7 @@ async function briefSinceShots({ shoot, call, home }) {
  * `calendar` (what the morning read keeps; the brief reads no calendar of its own) on the view's own day, and the queue
  * as linear-queue.json, so a raised issue nobody's on heads the list. Fictional titles only.
  */
-async function dailyBriefShots({ shoot, home }) {
+async function dailyBriefShots({ shoot, home, call, seeded }) {
   const dir = join(home, "plugin-data", "follow-up");
   const now = BASE + VIEW;
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
@@ -7724,9 +7724,28 @@ async function dailyBriefShots({ shoot, home }) {
       ...state, calendar: { day, at: new Date(now - 3 * 3600_000).toISOString(), events } }));
     await fs.writeFile(join(dir, "linear-queue.json"), JSON.stringify(briefSinceQueue()));
   };
-  for (const theme of ["light", "dark"]) for (const [device, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+  // Off (today's view), then on (Display enable_new_workspace_view, set the way an agent sets it): the brief is Home's,
+  // the same either way, and with the setting on a phone's Needs you today line opens its workspace in the new view.
+  const agentId = seeded.workspaces[0].agentId;
+  for (const on of [false, true]) {
+    if (on) await actPlanned(call, agentId, "set_display", { values: { enable_new_workspace_view: true } });
+    for (const theme of ["light", "dark"]) for (const [device, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) await briefShot(on, theme, device, viewport);
+    for (const theme of ["light", "dark"]) if (on) await seed(), await shoot(`daily-brief-on-line-phone-${theme}`, PHONE, theme, async page => {
+      await page.setViewportSize(PHONE);
+      await openHome(page);
+      await page.getByText("Morning brief", { exact: true }).filter({ visible: true }).first().click();
+      await page.getByText(/^Needs you today · \d+$/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
+      await page.getByText("Search filters", { exact: true }).filter({ visible: true }).first().click();
+      await page.locator('[data-testid="follow-up-view-home"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      const inNew = await page.locator('[data-testid="follow-up-index"], [data-testid="follow-up-reader"]').filter({ visible: true }).count();
+      if (!inNew) failures.push(`daily-brief-on-line-phone-${theme}: the line didn't open the new workspace view`);
+      await page.waitForTimeout(1500);
+    });
+  }
+  await actPlanned(call, agentId, "set_display", { values: { enable_new_workspace_view: false } });
+  async function briefShot(on, theme, device, viewport) {
     await seed();
-    await shoot(`daily-brief-${device}-${theme}`, viewport, theme, async page => {
+    await shoot(`daily-brief${on ? "-on" : ""}-${device}-${theme}`, viewport, theme, async page => {
       await page.setViewportSize(viewport);
       await openHome(page);
       if (viewport.width < 768) await page.getByText("Morning brief", { exact: true }).filter({ visible: true }).first().click();
@@ -7739,6 +7758,7 @@ async function dailyBriefShots({ shoot, home }) {
       if (!more || !last) throw new Error("daily-brief: no Since line actions to check");
       const mid = b => b.y + b.height / 2;
       if (Math.abs(mid(more) - mid(last)) > 4) failures.push(`daily-brief-${device}-${theme}: ⋯ wrapped onto its own line`);
+      await page.mouse.move(Math.round(viewport.width / 2), 8);
     });
   }
 }
