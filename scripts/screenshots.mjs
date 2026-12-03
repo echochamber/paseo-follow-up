@@ -10172,8 +10172,9 @@ try {
   // device (each shot is a fresh browser context, so a new device) must show Finish setup, never the popup; and a
   // finished setup must never pop on load, on either device.
   if (only.includes("setup-twice")) {
-    await call("follow.set-onboarding", { action: "restart" });
     for (const theme of ["light", "dark"]) await shoot(`setup-twice-closed-on-desktop-${theme}`, DESKTOP, theme, async page => {
+      // Each shot reopens it: the last Close already put the host back to finished.
+      await call("follow.set-onboarding", { action: "restart" });
       await openHome(page, { keepDialogs: true });
       // A finished setup reopened by Set up again (the setup-popup frames finished it), then closed on this device.
       await page.getByText("Welcome to Follow-up").first().waitFor();
