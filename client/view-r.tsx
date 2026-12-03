@@ -26,7 +26,7 @@ import { followUpObligations } from "../shared/follow-up";
 import { workspaceNow, lowerLead } from "../shared/now";
 import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
 import type { RowChip, RowChips } from "../shared/row-chips";
-import { indexSections, needChips, needLook, needsCount, needsEntries, sectionSummary, stackRows, keyIntent, queuedWords, viewAtRow, type IndexSection } from "../shared/view-r";
+import { indexSections, needChips, needLook, needsCount, needsEntries, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, viewAtRow, type IndexSection } from "../shared/view-r";
 import { takeViewAt, useViewAt } from "./view-at";
 import type { AgentTreeNode, InboxRow } from "../shared/inbox";
 import type { Pr, Workspace } from "../shared/model";
@@ -45,7 +45,7 @@ import { allQuestions } from "../shared/outside-run";
  *   remembered per device (`useFold`); Needs you starts open.
  * - Agents are a tree: an agent with subagents (Paseo's parentAgentId, the inbox row's `subagents`) has a folded
  *   "N subagents" row; opening it reads follow.agent-tree (the worker's directory snapshot, never a wake) and shows
- *   them nested, each with its state; any opens in the reader.
+ *   them nested, each with its state; any opens in the reader. That row only folds: the reader keeps what it shows.
  * - Pull requests: one row per stack ("Checkout retries · 4 PRs · 1 to fix") and one per PR outside a stack. A stack
  *   opens in the reader base to top; the section header's "All" opens every stack and lone PR, merged ones folded.
  * - The goal row opens the overview (the goal, what the work waits on, the main agent's last messages) at any time.
@@ -109,7 +109,8 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   // The selected ask left the index (answered, merged, sent): the next ask in its place, else the overview.
   const gone = !!selKey && !sel && (opened?.kind === "need" || opened?.kind === "brief" || opened?.kind === "permissions");
   if (gone || (!selKey && wide && needs.length && !opened)) sel = needs[Math.min(lastNeed.current, needs.length - 1)] ?? null;
-  const open: Open = sel ? (opened && openKey(opened) === openKey(sel.open) ? opened : sel.open) : (opened && !gone ? opened : { kind: "overview" });
+  // A "N subagents" row only folds: the reader keeps what it shows (readerFor, agents-as-a-tree).
+  const open: Open = readerFor<Open>(sel?.open ?? null, gone ? null : opened, (a, b) => openKey(a) === openKey(b), { kind: "overview" });
   useEffect(() => { if (sel && sel.key !== selKey) setSelKey(sel.key); }, [sel?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   // A chip answers in place (the row holds "Sending … Undo" for the window); Read opens the row in the reader.
   // Through a ref, so a redraw never hands every chip line a new handler.
@@ -117,8 +118,9 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const onChip = useRowChipActions(null, useCallback((s: ChipRow) => pickRef.current(s.key), []));
   const toggleSubs = (id: string) => setOpenSubs(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   pickRef.current = key => { const r = byKey.get(key); if (r) pick(r); };
-  const pick = (row: Row | null, o?: Open) => {
-    if (row?.open.kind === "subagents") { toggleSubs(row.open.id); setSelKey(row.key); return; }
+  const pick = (row: Row | null, o?: Open, how: "press" | "step" = "press") => {
+    const does = rowSelect(row?.open.kind ?? "", how);
+    if (row?.open.kind === "subagents") { if (does.fold) toggleSubs(row.open.id); if (does.select) { setOpened(open); setSelKey(row.key); } return; }
     if (row?.section === "needs") lastNeed.current = Math.max(0, needs.indexOf(row));
     setSelKey(row?.key ?? null); setOpened(o ?? row?.open ?? null); if (!wide) setNarrowOpen(true);
   };
@@ -139,7 +141,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
     else if (viewAt.at.kind === "card") pick(null, { kind: "card", id: viewAt.at.id });
   }, [viewAt, viewAtKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const at = sel ? index.rows.indexOf(sel) : -1;
-  const step = (d: number) => { const next = index.rows[Math.max(0, Math.min(index.rows.length - 1, (at < 0 ? (d > 0 ? -1 : 0) : at) + d))]; if (next) pick(next); };
+  const step = (d: number) => { const next = index.rows[Math.max(0, Math.min(index.rows.length - 1, (at < 0 ? (d > 0 ? -1 : 0) : at) + d))]; if (next) pick(next, undefined, "step"); };
   // Keys (web): outside text fields. j/k and ↑/↓ walk the rows, Enter or → enter the reader, a–e pick an option,
   // ⌘↵ sends, Esc or ← go back to the index (shared/view-r.ts keyIntent).
   useEffect(() => {

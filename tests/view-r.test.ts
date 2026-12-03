@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { displayPreferences, DISPLAY_KEYS } from "../shared/display";
-import { indexSections, keyIntent, needsCount, needsEntries, queuedWords, sectionSummary, stackRows } from "../shared/view-r";
+import { indexSections, keyIntent, needsCount, needsEntries, queuedWords, readerFor, rowSelect, sectionSummary, stackRows } from "../shared/view-r";
 import { headline, needsYou } from "../shared/attention";
 import { agentTree, childrenOf, descendants, type AgentInfo } from "../server/inbox";
 import { tasksFor } from "../server/tasks";
@@ -149,4 +149,21 @@ test("queuedWords: a PR's queued repairs read in a few plain words, never the in
   assert.equal(queuedWords([{ kind: "review", sent: true }]), "Review fix with the agent");
   assert.equal(queuedWords([{ kind: "restack", sent: true }, { kind: "conflict", sent: false }]), "Restack with the agent · conflict fix queued");
   assert.equal(queuedWords([{ kind: "checks", sent: false }, { kind: "checks", sent: false }]), "Checks fix queued");
+});
+
+test("221 agents-as-a-tree: a \"N subagents\" row only folds; the reader keeps what it shows (the agent row above opens the chat)", () => {
+  type O = { kind: string; id?: string };
+  const same = (a: O, b: O) => a.kind === b.kind && a.id === b.id;
+  const overview: O = { kind: "overview" }, q1: O = { kind: "need", id: "Q1" }, subs: O = { kind: "subagents", id: "main" };
+  assert.deepEqual(readerFor(subs, q1, same, overview), q1, "folding the subagents keeps the open question in the reader");
+  assert.deepEqual(readerFor(subs, null, same, overview), overview, "nothing open: the overview, never the main agent's chat");
+  assert.deepEqual(readerFor({ kind: "agent", id: "main" }, q1, same, overview), { kind: "agent", id: "main" }, "the agent row opens the chat");
+  assert.deepEqual(readerFor(q1, { kind: "need", id: "Q1", extra: 1 } as O, same, overview), { kind: "need", id: "Q1", extra: 1 }, "the row's own open page is kept");
+  assert.deepEqual(readerFor(null, q1, same, overview), q1);
+});
+
+test("221 agents-as-a-tree: a click on the \"N subagents\" row leaves the highlight where it was; j/k can step onto it", () => {
+  assert.deepEqual(rowSelect("subagents", "press"), { fold: true, select: false, read: false }, "a click (or Enter on it) only folds");
+  assert.deepEqual(rowSelect("subagents", "step"), { fold: false, select: true, read: false }, "j/k lands on it without changing the reader");
+  for (const how of ["press", "step"] as const) assert.deepEqual(rowSelect("agent", how), { fold: false, select: true, read: true }, "every other row selects and reads");
 });
