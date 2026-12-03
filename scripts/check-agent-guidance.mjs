@@ -20,7 +20,11 @@
 // `codex app-server` is logged through a wrapper around the real codex (thread/start carries developerInstructions).
 //
 //   HARNESS_PASEO=system ~/paseo-harness/tools/harness-slot node scripts/check-agent-guidance.mjs \
-//     [--codex] [--codex-model gpt-6-luna] [--out <dir>]
+//     [--codex] [--codex-model gpt-6-luna] [--out <dir>] [--pack <tgz>] [--renders <dir>]
+// --pack installs that tarball instead of packing this checkout (say, main's build, for a before/after).
+// --renders <dir> (Claude only; needs PLAYWRIGHT_CORE and CHROMIUM) serves the web UI on the daemon and, after item 2,
+// shoots the Claude agent's whole chat at desktop 1440 and phone 390, light and dark, into <dir>/<viewport>-<theme>.png,
+// noting whether Paseo drew Claude Code's "Stop hook error occurred" row (invariant 246); item 3 is skipped.
 // Writes report.json, the hook log and the transcripts to --out (default: a temp dir it prints). Real model calls:
 // a few cents. Never touches the live daemon, ~/.paseo or a live plugin.
 import assert from "node:assert/strict";
@@ -45,12 +49,16 @@ const withCodex = process.argv.includes("--codex");
 const codexTrust = process.argv.includes("--codex-trust");
 // --codex-only: skip Claude (its expectations are Paseo 0.17's; on 0.15 run Codex alone).
 const codexOnly = process.argv.includes("--codex-only");
+const rendersDir = arg("--renders", null) ? resolve(arg("--renders")) : null;
+const packArg = arg("--pack", null) ? resolve(arg("--pack")) : null;
+// The in-process daemon labels its host with os.hostname(): a render shows the harness's name, never the machine's.
+if (rendersDir) createRequire(import.meta.url)("./harness-hostname.cjs");
 const codexModel = arg("--codex-model", "gpt-6-luna");
 const liveClaude = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
 const harnessCodexLogin = join(homedir(), "paseo-harness", "logins", "codex");
 const exists = path => access(path).then(() => true, () => false);
 if (!await exists(join(liveClaude, ".credentials.json")) && !process.env.ANTHROPIC_API_KEY) { console.error(`FAIL check-agent-guidance: no Claude credentials in ${liveClaude}`); process.exit(1); }
-const codexLogin = withCodex && await exists(join(harnessCodexLogin, "auth.json"));
+const codexLogin = withCodex && !rendersDir && await exists(join(harnessCodexLogin, "auth.json"));
 
 await harness();
 let cli;
@@ -183,6 +191,42 @@ async function transcript(provider, cwd) {
   return { files, text, conversation };
 }
 
+/** --renders: the Claude agent's chat after the turn-end item, the whole Paseo window, per viewport and theme. */
+async function shootChat(workspaceId, agentId) {
+  const { chromium } = createRequire(join(process.env.PLAYWRIGHT_CORE ?? "", "package.json"))("playwright-core");
+  const { launchBrowser } = await import("./harness-browser.mjs");
+  const { assertNoRealNames } = await import("./real-names.mjs");
+  const browser = await launchBrowser(chromium, { executablePath: process.env.CHROMIUM, headless: true });
+  const serverId = (await readFile(join(home, "server-id"), "utf8")).trim();
+  const shots = [];
+  await mkdir(rendersDir, { recursive: true });
+  try {
+    for (const [viewport, size] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]]) for (const theme of ["light", "dark"]) {
+      const context = await browser.newContext({ viewport: size, colorScheme: theme, deviceScaleFactor: 1, reducedMotion: "reduce", timezoneId: "UTC", locale: "en-US" });
+      const page = await context.newPage(); page.setDefaultTimeout(30_000);
+      try {
+        await page.goto(`http://127.0.0.1:${port}/h/${serverId}/workspace/${workspaceId}`);
+        // The chat opens at its end: wait for the edit turn's words (the reply, else its file), then for it to settle.
+        await page.getByText(/EDITED|notes\.txt/).filter({ visible: true }).last().waitFor({ timeout: 60_000 });
+        await page.waitForTimeout(2500);
+        // No hover card (the host's label) and no focus ring over the chat.
+        await page.mouse.move(size.width - 2, size.height - 2); await page.evaluate(() => document.activeElement?.blur?.());
+        await page.waitForTimeout(600);
+        const text = await page.evaluate(() => document.body.innerText);
+        assertNoRealNames(text, `${viewport}-${theme}`);
+        const file = join(rendersDir, `${viewport}-${theme}.png`);
+        await page.screenshot({ path: file, animations: "disabled", caret: "hide" });
+        shots.push({ file, viewport, theme, stopHookErrorRow: /Stop hook error/i.test(text) });
+      } catch (error) {
+        await page.screenshot({ path: join(rendersDir, `failed-${viewport}-${theme}.png`) }).catch(() => {});
+        shots.push({ viewport, theme, error: error.message.split("\n")[0] });
+      } finally { await context.close(); }
+    }
+  } finally { await browser.close(); }
+  log("renders", { agentId, shots });
+  return shots;
+}
+
 async function runProvider(provider) {
   const r = report.providers[provider] = { items: {} };
   const cwd = join(root, "projects", `acme-checkout-${provider}`); await mkdir(cwd, { recursive: true });
@@ -277,6 +321,7 @@ async function runProvider(provider) {
   // Before Paseo 0.17 the hook gives the whole text again with each block (no system prompt holds it): expected there.
   t2.verdict = one && t2.syncReminder && t2.nudge && (!t2.wholeTextResent || (!hostPrompt && hooksExpected)) && t2.fileWritten && (provider !== "claude" || t2.shownAsError === 0) ? "PASS" : "FAIL";
   log("turn-end", { provider, ...r.items.turnEnd });
+  if (rendersDir && provider === "claude") { r.renders = await shootChat(workspaceId, agent.id); return r; }
 
   // 3. Nothing re-sent on resume: a plugin reload, then the next message reopens the session.
   const before = await transcript(provider, cwd);
@@ -324,8 +369,9 @@ try {
     : { skipped: `no harness login (${harnessCodexLogin}/auth.json missing): run ~/paseo-harness/tools/harness-codex-login.sh once` };
   if (withCodex && !codexLogin) log("codex_skipped", report.codex);
   await writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, mcp: true, real: REAL, providers: codexLogin ? { codex: { env: { CODEX_HOME: harnessCodexLogin } } } : {}, extra: { plugins: { [pluginId]: { source: "directory", path: packedDirectory, enabled: true } } } })));
-  const packageInfo = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { cwd: source, timeout: 120000, maxBuffer: 2 ** 22 })).stdout)[0];
-  await exec("tar", ["-xzf", join(root, packageInfo.filename), "--strip-components=1", "-C", packedDirectory]);
+  const tarball = packArg ?? join(root, JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { cwd: source, timeout: 120000, maxBuffer: 2 ** 22 })).stdout)[0].filename);
+  await exec("tar", ["-xzf", tarball, "--strip-components=1", "-C", packedDirectory]);
+  report.pack = { file: tarball.split("/").pop(), version: JSON.parse(await readFile(join(packedDirectory, "package.json"), "utf8")).version };
   const logger = pino({ level: "warn" }, pino.destination(join(root, "daemon.log")));
   const settingsFile = join(process.env.CLAUDE_CONFIG_DIR, "settings.json");
   // Follow-up's installed hooks (server/agent-hooks.ts), each run through the shim.
@@ -341,7 +387,7 @@ try {
       systemPrompt: { ...preset, append: [preset.append, note].filter(Boolean).join("\n\n") } } });
   } });
   let hooksNow = {};
-  daemon = await createPaseoDaemon({ ...providerConfig, listen: `127.0.0.1:${port}`, paseoHome: home, daemonVersion: paseoVersion.replace(/^\D+/, ""), corsAllowedOrigins: [], hostnames: true, mcpEnabled: true, mcpInjectIntoAgents: true, browserToolsEnabled: false, relayEnabled: false, staticDir: root, mcpDebug: false, agentStoragePath: join(home, "agents"), agentClients: { claude }, providerCatalogRefreshTimeoutMs: 5000, metadataGeneration: { providers: [] }, pluginsEnabled: true, plugins: { [pluginId]: { source: "directory", path: packedDirectory, enabled: true } } }, logger);
+  daemon = await createPaseoDaemon({ ...providerConfig, listen: `127.0.0.1:${port}`, paseoHome: home, daemonVersion: paseoVersion.replace(/^\D+/, ""), corsAllowedOrigins: [], hostnames: true, mcpEnabled: true, mcpInjectIntoAgents: true, browserToolsEnabled: false, relayEnabled: false, staticDir: root, ...(rendersDir ? { webUi: { enabled: true, distDir: null } } : {}), mcpDebug: false, agentStoragePath: join(home, "agents"), agentClients: { claude }, providerCatalogRefreshTimeoutMs: 5000, metadataGeneration: { providers: [] }, pluginsEnabled: true, plugins: { [pluginId]: { source: "directory", path: packedDirectory, enabled: true } } }, logger);
   await daemon.start();
   client = new DaemonClient({ url, clientId: "follow-guidance-isolated-test", clientType: "cli", appVersion: paseoVersion, reconnect: { enabled: false } });
   await client.connect(); await client.fetchAgents({ subscribe: {} });
