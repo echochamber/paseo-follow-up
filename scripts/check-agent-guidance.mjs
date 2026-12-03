@@ -99,7 +99,7 @@ onShutdown(async () => { await client?.close().catch(() => {}); await daemon?.st
 // which nothing but the full text carries (the quote the agent writes back holds only the first sentence).
 const { workspaceText, syncCall, nudgeReason, stopReason, turnEndPrefix } = await import(pathToFileURL(join(source, "shared/agent-text.mjs")).href);
 const FIRST = workspaceText({ native: true, clientEntry: "x", bridge: "y" }).split("\n")[0].replace(/(?<=\.)\s.*$/, "");
-const BODY = "Tasks come due by themselves";
+const BODY = "Follow-up batches contain a batch ID and task list";
 const norm = s => String(s ?? "").replace(/[`*_>"“”]/g, "").replace(/\s+/g, " ").toLowerCase();
 const quotes = text => norm(text).includes(norm(FIRST).replace(/\.$/, ""));
 const count = (text, needle) => text.split(needle).length - 1;
@@ -399,7 +399,7 @@ try {
       systemPrompt: { ...preset, append: [preset.append, note].filter(Boolean).join("\n\n") } } });
   } });
   let hooksNow = {};
-  daemon = await createPaseoDaemon({ ...providerConfig, listen: `127.0.0.1:${port}`, paseoHome: home, daemonVersion: paseoVersion.replace(/^\D+/, ""), corsAllowedOrigins: [], hostnames: true, mcpEnabled: true, mcpInjectIntoAgents: true, browserToolsEnabled: false, relayEnabled: false, staticDir: root, ...(rendersDir ? { webUi: { enabled: true, distDir: null } } : {}), mcpDebug: false, agentStoragePath: join(home, "agents"), agentClients: { claude }, providerCatalogRefreshTimeoutMs: 5000, metadataGeneration: { providers: [] }, pluginsEnabled: true, plugins: { [pluginId]: { source: "directory", path: packedDirectory, enabled: true } } }, logger);
+  daemon = await createPaseoDaemon({ ...providerConfig, listen: `127.0.0.1:${port}`, paseoHome: home, daemonVersion: paseoVersion.replace(/^\D+/, ""), corsAllowedOrigins: [], hostnames: true, mcpEnabled: true, mcpInjectIntoAgents: true, browserToolsEnabled: false, relayEnabled: false, staticDir: root, ...(rendersDir ? { webUi: { enabled: true, distDir: (await load("@getpaseo/server/configuration")).resolveBundledWebUiDistDir() } } : {}), mcpDebug: false, agentStoragePath: join(home, "agents"), agentClients: { claude }, providerCatalogRefreshTimeoutMs: 5000, metadataGeneration: { providers: [] }, pluginsEnabled: true, plugins: { [pluginId]: { source: "directory", path: packedDirectory, enabled: true } } }, logger);
   await daemon.start();
   client = new DaemonClient({ url, clientId: "follow-guidance-isolated-test", clientType: "cli", appVersion: paseoVersion, reconnect: { enabled: false } });
   await client.connect(); await client.fetchAgents({ subscribe: {} });
