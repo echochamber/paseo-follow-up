@@ -368,7 +368,8 @@ same sheets and actions.
   remembered per device (`useFold("view-r.<section>")`); folded, it keeps its count and most urgent state in words
   (`sectionSummary`: "1 to fix", "a question waits", "1 working · 8 subagents").
 - **Agents** are a tree (invariant 221): an agent with subagents has a folded "N subagents" row that reads
-  `follow.agent-tree` when opened and shows them nested, each with its state; any of them opens in the reader.
+  `follow.agent-tree` when opened and shows them nested, each with its state; any of them opens in the reader. The
+  "N subagents" row only folds and unfolds (the reader keeps what it shows); the agent row above it opens the chat.
 - **Pull requests**: one row per stack ("Checkout retries · 4 PRs · 1 to fix") and one per PR outside a stack
   (`stackRows`, the ones to fix first). A stack opens in the reader base to top, joined by a stack line, each PR with
   its state, checks and what's queued for its agent; the header's **All** opens every stack and lone PR, merged ones

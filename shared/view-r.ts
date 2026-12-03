@@ -129,3 +129,13 @@ export function queuedWords(tasks: readonly { kind: string; sent: boolean }[]): 
   const s = parts.filter(([w]) => w.length).map(([w, tail]) => `${w.length > 1 ? `${w.slice(0, -1).join(", ")} and ${w.at(-1)}` : w[0]} ${tail}`).join(" · ");
   return s ? s[0]!.toUpperCase() + s.slice(1) : null;
 }
+
+/**
+ * What the reader shows for the selected row (invariant 221, agents-as-a-tree): the row's own page (kept as opened when
+ * it is the same page), or, for a row that only folds (a "N subagents" row), what was already open, else the fallback.
+ * The agent row above the subagents opens the agent's chat; the subagents row never does.
+ */
+export function readerFor<O extends { kind: string }>(row: O | null, opened: O | null, same: (a: O, b: O) => boolean, fallback: O): O {
+  if (row && row.kind !== "subagents") return opened && same(opened, row) ? opened : row;
+  return opened ?? fallback;
+}
