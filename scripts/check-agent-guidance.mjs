@@ -210,17 +210,22 @@ async function shootChat(workspaceId, agentId) {
   const anchor = () => /EDITED|notes\.txt/;
   try {
     for (const [viewport, size] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]]) for (const theme of ["light", "dark"]) {
-      const context = await browser.newContext({ viewport: size, colorScheme: theme, deviceScaleFactor: 1, reducedMotion: "reduce", timezoneId: "UTC", locale: "en-US" });
+      // Every shot opens at desktop width (a phone's sidebar is a drawer), then narrows.
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: theme, deviceScaleFactor: 1, reducedMotion: "reduce", timezoneId: "UTC", locale: "en-US" });
       const page = await context.newPage(); page.setDefaultTimeout(30_000);
       try {
-        // The agent's own deep link (a workspace link opens its launcher, not the chat).
-        await page.goto(`http://127.0.0.1:${port}/h/${serverId}/agent/${agentId}`);
+        // The sidebar's workspace row opens its chat (Paseo 0.19's agent and workspace links open the launcher).
+        await page.goto(`http://127.0.0.1:${port}/h/${serverId}`);
+        await page.getByText("Acme checkout (claude)", { exact: true }).filter({ visible: true }).first().click({ timeout: 30_000 });
         const words = page.getByText(anchor()).filter({ visible: true }).last();
         // The chat opens at its end: wait for the edit turn's words (the reply, else its file), then for it to settle.
-        if (!await words.waitFor({ timeout: 30_000 }).then(() => true, () => false)) {
-          await page.keyboard.press("Escape").catch(() => {});
+        if (!await words.waitFor({ timeout: 20_000 }).then(() => true, () => false)) {
           await page.getByText("Checkout agent (claude)").filter({ visible: true }).first().click({ timeout: 10_000 }).catch(() => {});
           await words.waitFor({ timeout: 30_000 });
+        }
+        if (viewport === "phone") {
+          await page.setViewportSize(size); await page.waitForTimeout(1000);
+          await words.waitFor({ timeout: 20_000 });
         }
         await page.waitForTimeout(2500);
         // No hover card (the host's label) and no focus ring over the chat.
