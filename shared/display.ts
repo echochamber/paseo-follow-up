@@ -114,6 +114,9 @@ export const displayPreferences = defineSettings({
     // 2.6: a question the developer asks in an agent's chat lands in Your questions (note_question). Off: no agent is
     // offered note_question or told about it. Asking from the panel, Home or /ask still works.
     enable_chat_questions: z.boolean().default(true),
+    // 2.7 beta (invariant 220, new-view-is-opt-in): the workspace view as an index and a reader (client/view-r.tsx).
+    // Off, the default: the view users have today, unchanged. Unset or unreadable reads as off (the default).
+    enable_new_workspace_view: z.boolean().default(false),
     // Follow-up's own language (invariant 199, shared/i18n.ts): "app" (Same as Paseo, also what unset means) or a
     // language Follow-up ships. Any string parses, so a language a later version stops shipping never invalidates the
     // document; it reads as English key by key. set_display accepts only shipped ones (isLanguageChoice).
