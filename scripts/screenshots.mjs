@@ -6638,6 +6638,27 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
     });
   }
   await setView(false);
+  // The brief's headline counts running workspaces only once Needs you is empty: every Needs-you row goes to Later
+  // (the row menu's Later: agent rows through inbox-act, a workspace-only row through its workspace's snooze) while
+  // the held turns keep running, then Home's brief pane at 1440.
+  const until_ = "2026-03-05T09:00:00.000Z";
+  const flagged = (await call("follow.inbox-list", {})).rows.filter(r => r.needs && !r.snooze).map(r => r.agentId);
+  if (flagged.length) await call("follow.inbox-act", { action: "snooze", agentIds: flagged, until: until_ });
+  for (const key of ["rn-merge", "rn-idle", "rn-busy"]) {
+    const w = seeded.workspaces.find(x => x.key === key);
+    await call("follow.control", { workspaceId: w.workspaceId, snooze: { until: until_ } }).catch(error => log(`rn-brief: ${key} workspace snooze: ${error.message}`));
+  }
+  await until("every Needs-you agent row in Later", async () => !(await call("follow.inbox-list", {})).rows.some(r => r.needs && !r.snooze), { tries: 120, every: 500 });
+  const statuses = (await call("follow.inbox-list", {})).rows.filter(r => ["running", "initializing"].includes(r.status)).map(r => `${r.workspaceTitle ?? r.title}${r.snooze ? " (Later)" : ""}`);
+  log(`rn-brief: running agents: ${statuses.join(", ")}`);
+  for (const theme of ["light", "dark"]) {
+    await shoot(`rn-brief-1440-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await openHome(page);
+      const head = page.getByRole("heading").filter({ hasText: /needs you|running/i }).filter({ visible: true }).first();
+      await head.waitFor({ timeout: 60_000 }); await page.waitForTimeout(800); await park(page, size);
+      log(`rn-brief-1440-${theme}: headline "${(await head.textContent())?.trim()}"`); await report(page, `rn-brief-1440-${theme}`);
+    });
+  }
 }
 /**
  * Where a picked row opens (`--only side-panel`, invariant 135) at 1280, light and dark: the workspace view's tab alone
