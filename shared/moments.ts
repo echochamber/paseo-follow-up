@@ -120,6 +120,8 @@ export type MomentView = {
 export type MomentLive = {
   workspace?: { shownCards?: { id: string; title: string }[] | null; questions: Pick<ListQuestion, "id" | "title" | "answer" | "closed" | "options">[] } | null;
   request?: Pick<ContextRequest, "state" | "answer" | "workspaceId" | "via"> | null;
+  /** Display enable_new_workspace_view: its reader has no Your questions, so a chat question opens nothing there. */
+  newView?: boolean;
 };
 
 const firstLine = (text: string | null | undefined) => text ? questionLine(text, 160) : "";
@@ -150,7 +152,7 @@ export function momentView(card: MomentCard, live: MomentLive): MomentView {
   const r = live.request;
   const title = firstLine(card.question);
   if (!r) return { title, meta: "Your question", word: "", tone: "muted", opens: null, answer: null };
-  const opens = r.workspaceId ? "questions" as const : null;
+  const opens = r.workspaceId && !live.newView ? "questions" as const : null;
   if (r.state === "asking") return { title, meta: "Your question · its answer will be kept in Your questions", word: "Asking", tone: "muted", opens, answer: null };
   if (r.state === "withdrawn") return { title, meta: "Your question · removed from Your questions", word: "", tone: "muted", opens: null, answer: null };
   if (r.state === "failed") return { title, meta: "Your question · couldn't be kept", word: "", tone: "muted", opens, answer: null };

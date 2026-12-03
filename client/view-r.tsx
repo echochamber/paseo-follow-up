@@ -24,7 +24,8 @@ import { ago, needsYou, prTone, stackOrder, type NeedItem } from "../shared/atte
 import { compactPrStatus, checksState } from "../shared/pr-status";
 import { followUpObligations } from "../shared/follow-up";
 import { workspaceNow, lowerLead } from "../shared/now";
-import { indexSections, needsCount, needsEntries, sectionSummary, stackRows, keyIntent, queuedWords, type IndexSection } from "../shared/view-r";
+import { indexSections, needsCount, needsEntries, sectionSummary, stackRows, keyIntent, queuedWords, viewAtRow, type IndexSection } from "../shared/view-r";
+import { takeViewAt, useViewAt } from "./view-at";
 import type { AgentTreeNode, InboxRow } from "../shared/inbox";
 import type { Pr, Workspace } from "../shared/model";
 import type { ViewPlace } from "./agent-card";
@@ -112,6 +113,15 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
     const row = jump.to === "needs" ? needs[0] : fix ? index.rows.find(r => r.open.kind === "stack" && r.open.stack === fix.stack) ?? index.rows.find(r => r.open.kind === "pr" && r.open.key === fix.key) : null;
     if (row) pick(row, jump.to === "fix" && fix ? { kind: "pr", key: fix.key } : undefined);
   }, [jump?.at]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A chat card's tap (invariant 195): its question's row, its card's row, or an Earlier card alone in the reader.
+  const viewAt = useViewAt(w.id);
+  useEffect(() => {
+    if (!viewAt) return;
+    const key = viewAtRow(viewAt.at, index.rows.map(r => r.key));
+    const row = key ? byKey.get(key) ?? null : null;
+    if (row) pick(row); else if (viewAt.at.kind === "card") pick(null, { kind: "card", id: viewAt.at.id });
+    takeViewAt(w.id, viewAt);
+  }, [viewAt]); // eslint-disable-line react-hooks/exhaustive-deps
   const at = sel ? index.rows.indexOf(sel) : -1;
   const step = (d: number) => { const next = index.rows[Math.max(0, Math.min(index.rows.length - 1, (at < 0 ? (d > 0 ? -1 : 0) : at) + d))]; if (next) pick(next); };
   // Keys (web): outside text fields. j/k and ↑/↓ walk the rows, Enter or → enter the reader, a–e pick an option,

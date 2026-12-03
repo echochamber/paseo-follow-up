@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createMomentLedger, MOMENT_TOOLS, TOOL_PRESENTATION, type TimelineToolCall } from "../shared/chat";
+import { viewAtRow } from "../shared/view-r";
 import { CARD_TOOLS, followChatItem, momentCard, momentCardSchema, momentLabel, momentView, type MomentCard } from "../shared/moments";
 
 /**
@@ -101,14 +102,37 @@ test("a question asked in chat: asking, then its kept answer; opens Your questio
   assert.equal(momentLabel(answered), "Why do we cap retries at all?. Answered. Your question · answer kept in Your questions");
 });
 
+test("the new workspace view: a question card opens the reader at its ask, a card card at its card; Your questions has no place, so words only", () => {
+  const card = { kind: "chat-question", requestId: "ctx-1", question: "Why cap retries?" } as MomentCard;
+  const request = { state: "asking", answer: null, workspaceId: "wks_acme", via: "chat" } as never;
+  assert.equal(momentView(card, { request }).opens, "questions", "setting off: today's view has Your questions");
+  assert.equal(momentView(card, { request, newView: true }).opens, null, "setting on: no section to open, so no tap that leads nowhere");
+  const q = { kind: "question", id: "Q4", title: "Retry ceiling", workspaceId: "wks_acme" } as MomentCard;
+  const workspace = { questions: [{ id: "Q4", title: "Retry ceiling", answer: null, closed: null, options: [] }] } as never;
+  assert.equal(momentView(q, { workspace, newView: true }).opens, "question");
+  const rows = ["goal", "need:answer:Q7", "need:question:Q4", "card:retry-plot", "earlier"];
+  assert.equal(viewAtRow({ kind: "question", id: "Q4" }, rows), "need:question:Q4");
+  assert.equal(viewAtRow({ kind: "question", id: "Q7" }, rows), "need:answer:Q7", "an answer still to send is the question's row");
+  assert.equal(viewAtRow({ kind: "question", id: "Q9" }, rows), null);
+  assert.equal(viewAtRow({ kind: "card", id: "retry-plot" }, rows), "card:retry-plot");
+  assert.equal(viewAtRow({ kind: "card", id: "old-plot" }, rows), null, "an Earlier card has no row: the reader opens it alone");
+});
+
 test("the client wires it: one transform, the live stores, the off switches at render, no RPC of its own", async () => {
   const chat = await readFile(new URL("../client/chat.tsx", import.meta.url), "utf8");
   assert.match(chat, /followChatItem\(item, moments, displayValues\(\)\)/, "the transform reads the Display switches");
   const view = await readFile(new URL("../client/moments.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(view, /useRpc|client\.rpc|useQuery/, "live facts come from the stores the client keeps");
   assert.match(view, /useCardsOn\(\)/); assert.match(view, /enable_chat_questions/);
-  assert.match(view, /goToCard\(/); assert.match(view, /openSection\(workspaceId, "needs"/); assert.match(view, /openSection\(workspaceId, "questions"/);
-  assert.equal((view.match(/deps\.openSection\(/g) ?? []).length, 2, "Follow-up opens through one target, by section role");
+  for (const kind of ["card", "question", "questions"]) assert.match(view, new RegExp(`\\{ kind: "${kind}"`));
+  assert.equal((view.match(/deps\.open\(/g) ?? []).length, 1, "Follow-up opens through one target");
+  assert.match(view, /const newView = useNewView\(\);[\s\S]*if \(\(card\.kind/, "the card reads the view setting live, before any early return");
+  const index = await readFile(new URL("../index.client.tsx", import.meta.url), "utf8");
+  assert.match(index, /enable_new_workspace_view[\s\S]{0,400}openViewAt\(/, "setting on: the reader at the thing");
+  assert.match(index, /revealQuestion\(/); assert.match(index, /goToCard\(/);
+  const reader = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
+  assert.match(reader, /useViewAt\(w\.id\)/, "the reader takes the chat card's target");
+  assert.match(reader, /viewAtRow\(/);
   const created = await readFile(new URL("../client/created.tsx", import.meta.url), "utf8");
   assert.match(created, /TimelineCard/, "the created card and the moment cards share one frame");
 });

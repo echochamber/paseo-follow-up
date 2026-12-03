@@ -4,34 +4,23 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { RichText } from "./rich-text";
 import { withAlpha } from "./theme";
 import { TimelineCard } from "./timeline-card";
-import { goToCard } from "./card-data";
-import { useCardsOn, subscribeDisplay, displayValues } from "./display";
+import { useCardsOn, useNewView, subscribeDisplay, displayValues } from "./display";
 import { useContextStore } from "./more-context";
 import { useLive, type LiveStore } from "./live";
 import { timelineSupported } from "./created";
 import { MOMENT_KIND, MOMENT_VERSION, momentCardSchema, momentLabel, momentView, type MomentCard, type MomentLive } from "../shared/moments";
 
-/** A section of the workspace's Follow-up view, by its role (the redesign's CardKey: Needs you, Your questions). */
-export type ViewSection = "needs" | "questions";
+/** Where a moment card opens Follow-up: a shown card, a question to answer, or Your questions. */
+export type MomentTarget = { kind: "card"; id: string } | { kind: "question"; id: string } | { kind: "questions" };
 
 export type MomentDeps = {
   store: LiveStore;
   /**
-   * The one way a moment card opens Follow-up: the workspace's view at a section, docked beside the chat or its tab
-   * (index.client.tsx). `focus`: a question id to scroll to in that section.
+   * The one way a moment card opens Follow-up (index.client.tsx): the workspace's view, docked beside the chat or its
+   * tab, at the target; the new view's reader at its row, today's view scrolled to it.
    */
-  openSection(workspaceId: string, section: ViewSection, compact: boolean, focus?: string): void;
+  open(workspaceId: string, target: MomentTarget, compact: boolean): void;
 };
-
-/** A question card's tap: the workspace's view at Needs you, scrolled to the question. */
-function openQuestion(deps: MomentDeps, workspaceId: string, questionId: string, compact: boolean) {
-  deps.openSection(workspaceId, "needs", compact, questionId);
-}
-
-/** A chat question's tap: the workspace's view at Your questions. */
-function openQuestions(deps: MomentDeps, workspaceId: string, compact: boolean) {
-  deps.openSection(workspaceId, "questions", compact);
-}
 
 /** Questions you ask in chat, live: off only once a Display read said so (unknown is on, invariant 7). */
 const useChatQuestionsOn = () => useSyncExternalStore(subscribeDisplay, () => displayValues()?.enable_chat_questions !== false, () => true);
@@ -49,18 +38,20 @@ function MomentCardView({ item, theme, layout, deps }: PluginTimelineItemProps<M
   const card = item.data;
   const cardsOn = useCardsOn();
   const chatOn = useChatQuestionsOn();
+  const newView = useNewView();
   const { requests } = useContextStore();
   const workspaceId = card.kind === "chat-question" ? null : card.workspaceId;
   const workspace = useLive(deps.store, () => workspaceId ? deps.store.get(workspaceId) ?? null : null);
   if ((card.kind === "card" && !cardsOn) || (card.kind === "chat-question" && !chatOn)) return null;
   const request = card.kind === "chat-question" ? requests.find(r => r.id === card.requestId) ?? null : null;
-  const live: MomentLive = card.kind === "chat-question" ? { request } : { workspace: workspace as MomentLive["workspace"] };
+  const live: MomentLive = card.kind === "chat-question" ? { request, newView } : { workspace: workspace as MomentLive["workspace"], newView };
   const view = momentView(card, live);
   const tone = view.tone === "warning" ? c.statusWarning : view.tone === "success" ? c.statusSuccess : c.foregroundMuted;
-  const open = view.opens === "card" && card.kind === "card" && card.workspaceId ? () => goToCard(card.workspaceId!, card.id, layout.compact)
-    : view.opens === "question" && card.kind === "question" && card.workspaceId ? () => openQuestion(deps, card.workspaceId!, card.id, layout.compact)
-    : view.opens === "questions" && request?.workspaceId ? () => openQuestions(deps, request.workspaceId!, layout.compact)
-    : null;
+  const workspaceOf = card.kind === "chat-question" ? request?.workspaceId : card.workspaceId;
+  const target: MomentTarget | null = view.opens === "card" && card.kind === "card" ? { kind: "card", id: card.id }
+    : view.opens === "question" && card.kind === "question" ? { kind: "question", id: card.id }
+    : view.opens === "questions" ? { kind: "questions" } : null;
+  const open = target && workspaceOf ? () => deps.open(workspaceOf, target, layout.compact) : null;
   return <TimelineCard theme={theme} compact={layout.compact} glyph={<Icon name={GLYPH[card.kind]} size={15} color={view.tone === "warning" ? c.statusWarning : c.foregroundMuted} />}
     title={view.title} titleRich strong={!!open} edge={view.tone === "warning" ? withAlpha(c.statusWarning, 0.55) : null} word={view.word} wordColor={tone} meta={view.meta} onPress={open} label={momentLabel(view)} hint={view.opens ? HINT[view.opens] : undefined}>
     {!!view.answer && <RichText plain numberOfLines={2} style={{ color: c.foreground, fontSize: 12, lineHeight: 17, marginTop: 4 }}>{view.answer}</RichText>}
