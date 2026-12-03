@@ -1002,7 +1002,8 @@ export default function contribute(server: PluginServerContext) {
       const obligation = updateObligation(w, { ...input, caller: agentId, workingAgentId });
       syncTaskQuestions(w, Date.now());
       // one-decision-one-card: say so when the blocked task is already asked (or answered) as a question.
-      const note = coverNote(w, obligation.id);
+      // The rules of the fields this call set (trigger, communication) come with its reply (agent-text-has-one-home).
+      const note = [coverNote(w, obligation.id), ...agentText.fieldNotes(input)].filter(Boolean).join(" ");
       changed(w); return { ...w, updatedObligationId: obligation.id, ...(note ? { note } : {}) };
     });
     void engine.nudge(result.id); return result;
