@@ -2486,16 +2486,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    takes no plugin items (checked against `@getpaseo/plugin` 0.18.2), so Follow-up's menu is where they live.
    2026-12-01, the developer: "Copy workspace name (or id if that's a thing), in the context menu of right clicking on
    the workspace". Guarded by `tests/row-menu.test.ts`.
-197. **The brief is one model** (`the-brief-is-one-model`). Home's brief pane and `daily_brief` read one pure function,
-   `dailyBrief` (`shared/daily-brief.ts`), over the same inputs: Home's model (its Needs you, in Home's order), the
-   "Nobody's on it" rows the worker already pushes, and today's meetings. Every line names where it goes (a Home row,
-   or Start… for an issue nobody's on) and the agent tool that acts on it, so nothing on the brief is human-only. The
-   meetings are the ones the ranker's morning read already fetched, kept in `ranker.json` (`calendar`, today's only):
-   the brief reads no calendar of its own and has no timer (the-brief-has-one-timer); the client re-reads them when the
-   queue or a ranking moves. No calendar read today means no day line, never an empty one. 2026-12-01, the developer:
-   "Better daily brief, with what I need to do today ... more like the daily brief schedule I had, connected well to
-   all the other related follow-up features". Guarded by `tests/daily-brief.test.ts`.
-
 195. **Follow-up's moments in a chat are live cards** (`follow-up-moments-are-live-cards`). Three of Follow-up's
    moments in an agent's chat draw as a compact card in the created card's frame (`TimelineCard`,
    `client/timeline-card.tsx`), never a raw tool call: a card the agent showed (`show_card`), a question it asked
@@ -2518,6 +2508,16 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    follow-up stuff, when creating a custom panel for example, or user questions, I really like the new agent and new
    workspace timeline items". Guarded by `tests/moment-cards.test.ts`, `tests/chat-grouping.test.ts` and
    `scripts/check-moment-cards.mjs` (renders).
+197. **The brief is one model** (`the-brief-is-one-model`). Home's brief pane and `daily_brief` read one pure function,
+   `dailyBrief` (`shared/daily-brief.ts`), over the same inputs: Home's model (its Needs you, in Home's order), the
+   "Nobody's on it" rows the worker already pushes, and today's meetings. Every line names where it goes (a Home row,
+   or Start… for an issue nobody's on) and the agent tool that acts on it, so nothing on the brief is human-only. The
+   meetings are the ones the ranker's morning read already fetched, kept in `ranker.json` (`calendar`, today's only):
+   the brief reads no calendar of its own and has no timer (the-brief-has-one-timer); the client re-reads them when the
+   queue or a ranking moves. No calendar read today means no day line, never an empty one. 2026-12-01, the developer:
+   "Better daily brief, with what I need to do today ... more like the daily brief schedule I had, connected well to
+   all the other related follow-up features". Guarded by `tests/daily-brief.test.ts`.
+
 198. **Reads kept for the session follow the installed version** (`install-scoped-reads-follow-the-installed-version`).
    Paseo re-evaluates a plugin's client on its catalog event, but an app that misses that event (its connection drops
    while the update runs) re-reads the catalog on reconnect and keeps a client whose bundle didn't change (an rc or
