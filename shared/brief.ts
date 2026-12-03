@@ -202,34 +202,29 @@ function fromAgent(call: NeedsYouCall): Pick<BriefContent, "kind" | "ask" | "dec
   };
 }
 
-/** The tool saves explicit links on the call, before any PR observation at turn end. */
-type PrReferenceLink = Pick<Brief["links"][number], "pr" | "url">;
-function linkedPrKeys(links: readonly PrReferenceLink[]): (string | null)[] {
-  return links.flatMap(({ pr, url }) => {
-    if (pr) return [pr.toLowerCase()];
-    if (!url) return [];
-    const match = /^https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#]|$)/i.exec(url)
-      ?? /^https:\/\/app\.graphite\.com\/github\/pr\/([\w.-]+\/[\w.-]+)\/(\d+)(?:[/?#]|$)/i.exec(url);
-    return [match ? `${match[1].toLowerCase()}#${Number(match[2])}` : null];
-  });
-}
-
-/** Facts come from the linked PR when it is readable. Link-free reviews keep the usual own-PR context. */
-function subjectPr(s: BriefSources, kind: BriefContent["kind"], links: Brief["links"]): PrState | null {
-  if (!links.length) return kind === "review" ? s.pr ?? null : null;
-  const known = [...(s.prs ?? []), ...(s.pr ? [s.pr] : [])];
-  for (const key of linkedPrKeys(links)) {
-    const pr = known.find(p => p.key.toLowerCase() === key);
-    if (pr) return pr;
+/**
+ * The PR a brief is about, or null. A brief that links PRs is about the first one Follow-up can read (never the lead PR
+ * instead); a review that links none is about the agent's own PR. Anything else is about no PR: an Action to rotate a
+ * key shows no CI state just because a PR is in flight (`brief-pr-facts-referenced`).
+ */
+function subjectPr(s: BriefSources, kind: BriefContent["kind"], links: { pr: string | null }[]): PrState | null {
+  const linked = links.flatMap(l => l.pr ? [l.pr] : []);
+  if (linked.length) {
+    const known = [...(s.prs ?? []), ...(s.pr ? [s.pr] : [])];
+    for (const key of linked) { const p = known.find(p => p.key === key); if (p) return p; }
+    return null;
   }
-  return null;
+  return kind === "review" ? s.pr ?? null : null;
 }
 
-/** Evaluate the saved links against the current observations. Missing facts at turn end do not erase a reference. */
-export function askExpired(brief: Pick<Brief, "state" | "source" | "kind" | "questionIds"> & { links: readonly PrReferenceLink[] }, ended: ReadonlySet<string>): boolean {
+/**
+ * Whether an agent's open Review or Action ask is moot (`pr-linked-asks-expire`): it links PRs and every one has merged
+ * or closed (`ended`, shared/inbox.ts endedPrs). Decisions and asks with questions settle through their own lifecycle.
+ */
+export function askExpired(brief: Pick<Brief, "state" | "source" | "kind" | "questionIds" | "links">, ended: ReadonlySet<string>): boolean {
   if (brief.state !== "open" || brief.source !== "agent" || (brief.kind !== "review" && brief.kind !== "action") || brief.questionIds.length) return false;
-  const references = linkedPrKeys(brief.links);
-  return references.length > 0 && references.every(key => key !== null && ended.has(key));
+  const prs = brief.links.flatMap(l => l.pr ? [l.pr] : []);
+  return prs.length > 0 && prs.every(key => ended.has(key));
 }
 
 /**
@@ -418,6 +413,7 @@ export type BriefEvent =
   | { type: "questions"; answers: Record<string, { choice: string; words: string | null } | null>; /** Every unanswered one was dismissed by the developer. */ dismissed?: boolean }
   /** The PR facts a Follow-up card reported no longer hold (shared/inbox.ts FACT_REASONS): its card of these kinds closes. */
   | { type: "fact_ended"; kinds: BriefKind[] }
+  /** Every PR the agent's open Review or Action links has ended (askExpired): that ask closes. */
   | { type: "ask_ended"; briefId: string };
 
 /** A bare letter, or an option's label, as the developer's message counts as picking it (§2 Keyboard). */

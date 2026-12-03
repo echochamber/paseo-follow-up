@@ -551,18 +551,16 @@ export const INVARIANTS: Invariant[] = [
   },
   {
     id: "pr-linked-asks-expire",
-    why: "An agent's review or action about a pull request stayed open after the PR ended. Expire the ask and its finish once every saved reference is known ended.",
+    why: "An agent's Action to merge a PR still read Needs you after the PR merged. A Review or Action whose linked PRs are all known merged or closed stops asking; an unread or open one keeps it (askExpired).",
     check(w) {
       const pr = w.prs[0];
       if (!pr) return null;
-      const ended = endedPrs([{ enable_tracking: w.enable_tracking, archived: w.archived, prs: [pr] }]);
+      const ended = endedPrs([w]);
       const ask = { state: "open" as const, source: "agent" as const, kind: "action" as const, questionIds: [],
-        links: [{ pr: pr.key, url: null }] };
-      const closed = pr.snapshot?.state === "MERGED" || pr.snapshot?.state === "CLOSED";
-      const shouldExpire = w.enable_tracking && !w.archived && !pr.error && !!pr.snapshot?.complete && closed;
-      if (askExpired(ask, ended) !== shouldExpire) return `#${pr.number} disagrees with its linked ask's expiry`;
-      if (askExpired({ ...ask, links: [...ask.links, { pr: null, url: "https://example.invalid/unknown" }] }, ended))
-        return "an ask with an unknown link expired";
+        links: [{ label: "PR", url: null, path: null, pr: pr.key }] };
+      const known = w.enable_tracking && !w.archived && !pr.error && !!pr.snapshot?.complete && (pr.snapshot.state === "MERGED" || pr.snapshot.state === "CLOSED");
+      if (askExpired(ask, ended) !== known) return `#${pr.number}: its linked ask ${known ? "still asks after it ended" : "expired while it may be open"}`;
+      if (askExpired({ ...ask, kind: "decision" }, ended)) return "a decision expired with its PR";
       return null;
     },
   },

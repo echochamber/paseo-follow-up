@@ -139,6 +139,7 @@ export type InboxEvent =
   | { type: "pr_closed"; dedupeKey: string; detail: string; prKey: string; merged?: boolean; quiet?: boolean; title?: string }
   /** The outside facts (FACT_REASONS) that still hold for this agent's PRs: a flag whose fact ended is withdrawn. */
   | { type: "facts_live"; live: Reason[] }
+  /** The agent's open ask whose linked PRs all ended (shared/brief.ts askExpired): its finish stops asking. */
   | { type: "ask_ended"; briefId: string }
   /** `dismissed`: the developer's Dismiss, a sign-off that also remembers the brief's ask so it isn't flagged again. */
   | { type: "sign_off"; seq?: number; muteTurn?: boolean; dismissed?: boolean }
@@ -698,15 +699,14 @@ export function prEndEvent(pr: { key: string; repo: string; number: number; agen
   return { type: "pr_closed", dedupeKey: `${pr.key}:${s.state}`, detail: `#${pr.number} ${merged ? "merged" : "closed"}`, prKey: pr.key, merged, ...(s.title ? { title: s.title } : {}), ...(merged && !developerMerges(pr) ? { quiet: true } : {}) };
 }
 
-/** A tracked PR is ended only when all its tracked copies agree it is readable and ended. */
+/** Keys of the PRs known merged or closed: every tracked copy of the PR read it ended (an unread copy keeps it open). */
 export function endedPrs(workspaces: readonly { enable_tracking: boolean; archived: boolean; prs: readonly (Parameters<typeof prEndEvent>[0] & { error: string | null })[] }[]): Set<string> {
   const ended = new Set<string>();
   const unknownOrOpen = new Set<string>();
   for (const w of workspaces) {
     if (!w.enable_tracking || w.archived) continue;
     for (const pr of w.prs) {
-      const observations = !pr.error && prEndEvent(pr) ? ended : unknownOrOpen;
-      observations.add(pr.key.toLowerCase());
+      (!pr.error && prEndEvent(pr) ? ended : unknownOrOpen).add(pr.key);
     }
   }
   for (const key of unknownOrOpen) ended.delete(key);

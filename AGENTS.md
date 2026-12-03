@@ -2617,13 +2617,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/done-check.test.ts` and
    `INVARIANTS` ([docs/workspaces.md](docs/workspaces.md)).
 
-210. **PR-linked asks expire** (`pr-linked-asks-expire`). An agent's review or action about explicit PR links
-   leaves Needs you once every referenced PR is known merged or closed. `needs_you` saves the links at the call.
-   The brief keeps their keys or recognized URLs even if a PR is unreadable or ends before turn end. Open, unread,
-   unregistered and unknown references keep the ask. A review with an explicit link does not borrow an unrelated
-   PR's facts. Decisions and tracked questions settle through their own lifecycle. Expiry closes the brief as history
-   and clears its finish reason. Guarded by `tests/ask-expires-with-pr.test.ts` and `INVARIANTS`
-   ([docs/needs-you.md](docs/needs-you.md)).
+210. **PR-linked asks expire** (`pr-linked-asks-expire`). An agent's open Review or Action that links PRs stops
+   asking once every linked PR is known merged or closed: the brief closes as "No longer needed · the PR moved on" and
+   the finish it flagged leaves Needs you. An unread or open PR keeps the ask; a link that is no PR neither blocks nor
+   expires it. Decisions and asks with questions settle through their own lifecycle. Guarded by
+   `tests/ask-expires-with-pr.test.ts` and `INVARIANTS` ([docs/needs-you.md](docs/needs-you.md)).
 
 ## Bugs
 

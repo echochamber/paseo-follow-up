@@ -819,13 +819,12 @@ export class Inbox {
     await this.apply(events);
   }
 
+  /** `pr-linked-asks-expire`: an agent's open Review or Action whose linked PRs have all merged or closed stops asking. */
   private prAskExpiry(follow: FollowState, entries: Readonly<Record<string, Entry>>): { agentId: string; event: InboxEvent }[] {
-    const asking = Object.values(entries).filter(e => e.brief?.state === "open" && e.brief.source === "agent" &&
-      (e.brief.kind === "review" || e.brief.kind === "action") && e.brief.links.length && !e.brief.questionIds.length);
-    if (!asking.length) return [];
+    const open = Object.values(entries).filter(e => e.brief?.state === "open" && e.brief.source === "agent");
+    if (!open.length) return [];
     const ended = endedPrs(follow.workspaces);
-    return asking.flatMap(({ agentId, brief }) => brief && askExpired(brief, ended) ?
-      [{ agentId, event: { type: "ask_ended" as const, briefId: brief.id } }] : []);
+    return open.flatMap(({ agentId, brief }) => askExpired(brief!, ended) ? [{ agentId, event: { type: "ask_ended" as const, briefId: brief!.id } }] : []);
   }
 
   /** #8–#10 from Follow-up's own PR observations. The first pass only primes dedupe keys. */

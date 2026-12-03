@@ -2,9 +2,6 @@ import { tempDir, testStore } from "./support/store-temp-dir";
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { prState, prStates, RESOLVED, validateNeedsYou, type Brief, type NeedsYouCall, type NeedsYouRecord } from "../shared/brief";
-import { flagHeadline } from "../shared/headline";
-import { needsYou, type NeedItem } from "../shared/attention";
-import { buildHome } from "../shared/home";
 import { emptyReviewerConfig, setReviewerConfig } from "../shared/reviewers";
 import { sectionOf } from "../shared/inbox";
 import type { Workspace } from "../shared/model";
@@ -19,7 +16,6 @@ const pull = (number = 12, state: "OPEN" | "MERGED" | "CLOSED" = "OPEN", error: 
   pr({ key: `example/app#${number}`, number, error, snapshot: snapshot({ title: "Add backoff", state, url: `https://github.com/example/app/pull/${number}` }) });
 const ws = (...prs: Workspace["prs"]) => workspace({ title: "Billing retries", prs });
 const action: NeedsYouCall = { ask: "Merge the backoff change", kind: "action", links: [{ label: "PR", pr: "example/app#12" }] };
-const review = (url: string): NeedsYouCall => ({ ask: "Review the linked change", kind: "review", links: [{ label: "PR", url }] });
 
 /** Record links like the tool does and drive the worker's real turn end and PR observation paths. */
 async function fixture(t: TestContext, call: NeedsYouCall, atCall: Workspace, options: {
@@ -93,20 +89,16 @@ test("expiring an unflagged ask preserves an unrelated finish", async t => {
   assert.equal(e.needs?.reasons[0]?.detail, "An unrelated earlier finish");
 });
 
-test("a GitHub URL resolves its own PR; an unregistered URL never borrows the agent's own PR", async t => {
-  const own = pull();
-  const untracked = await fixture(t, review("https://github.com/example/other/pull/13"), ws(own));
-  assert.equal((await untracked.entry()).brief?.factsPr, null);
-  assert.equal((await untracked.observe(ws(pull(12, "MERGED")))).brief?.state, "open");
-
-  const byUrl = await fixture(t, review("https://github.com/EXAMPLE/app/pull/13/files#diff-abc"), ws(own, pull(13)));
-  assert.equal((await byUrl.entry()).brief?.factsPr, "example/app#13");
-  assert.equal((await byUrl.observe(ws(pull(12, "MERGED"), pull(13)))).brief?.state, "open");
-  assert.equal((await byUrl.observe(ws(pull(12, "MERGED"), pull(13, "CLOSED")))).brief?.state, "superseded");
+test("a review links its PR; a link that is no PR neither blocks nor expires the ask", async t => {
+  const docs = { label: "Design notes", url: "https://docs.example.invalid/backoff" };
+  const f = await fixture(t, { ask: "Review the backoff change", kind: "review", links: [{ label: "PR", pr: "example/app#12" }, docs] }, ws(pull()));
+  assert.equal((await f.observe(ws(pull(12, "CLOSED")))).brief?.state, "superseded");
+  const urlOnly = await fixture(t, { ask: "Review the linked notes", kind: "review", links: [docs] }, ws(pull()));
+  assert.equal((await urlOnly.observe(ws(pull(12, "MERGED")))).brief?.state, "open");
 });
 
-test("mixed keys and Graphite URLs wait for every reference to be readable, registered and ended", async t => {
-  const mixed: NeedsYouCall = { ...action, links: [...action.links!, { label: "Companion", url: "https://app.graphite.com/github/pr/example/app/13" }] };
+test("several linked PRs wait for every one to be read and ended", async t => {
+  const mixed: NeedsYouCall = { ...action, links: [...action.links!, { label: "Companion", pr: "example/app#13" }] };
   const f = await fixture(t, mixed, ws(pull(), pull(13)), { closedFlags: false });
   const first = pull(12, "MERGED");
   assert.equal((await f.observe(ws(first))).brief?.state, "open");
@@ -140,10 +132,8 @@ test("a PR ending between the call and turn end expires on the next observation,
   assert.equal(e.needs, null);
 });
 
-test("unscoped and unknown references, decisions and tracked questions stay open", async t => {
-  const unknown: NeedsYouCall = { ...action, links: [...action.links!, { label: "Other PR", url: "https://example.invalid/other/pull/1" }] };
+test("unlinked asks, decisions and tracked questions stay open", async t => {
   const cases: [NeedsYouCall, string[]?][] = [
-    [unknown],
     [{ ask: "Review the proposal", kind: "review" }],
     [{ ask: "Backport the patch?", kind: "decision", links: action.links }],
     [action, ["Q1"]],
@@ -155,20 +145,4 @@ test("unscoped and unknown references, decisions and tracked questions stay open
     assert.ok(e.needs?.reasons.some(r => r.reason === "finished"), call.ask);
   }
   assert.deepEqual(violations(ws(pull(12, "MERGED")), clock).filter(v => v.id === "pr-linked-asks-expire"), []);
-});
-
-test("the reviewer headline uses the agent's words when there are no suggested reviewers", async t => {
-  const w = ws(pull());
-  const f = await fixture(t, { ask: "Confirm the copy with support", kind: "action" }, w);
-  await f.box.apply([{ agentId: agent.id, event: { type: "reviewers", prKey: "example/app#12", detail: "#12",
-    names: [], url: null, dedupeKey: "example/app#12:reviewers" } }]);
-  const row = (await f.box.list()).rows[0];
-  const item: Extract<NeedItem, { kind: "reviewers" }> = { kind: "reviewers", key: "reviewers:example/app#12", prKey: "example/app#12",
-    number: 12, title: "#12 has no reviewers", detail: "Add backoff", suggested: [] };
-  assert.equal(flagHeadline(row, clock, [item])?.line, "Confirm the copy with support");
-  assert.equal(flagHeadline(row, clock, [{ ...item, suggested: ["Release captain"] }])?.line, "Suggested: Release captain");
-  assert.equal(flagHeadline({ ...row, brief: null }, clock, [item])?.line, "Add backoff");
-  const model = buildHome({ now: clock, rows: [row], tracked: [w], paseo: [] });
-  assert.equal(model.byKey.get(`agent:${agent.id}`)?.line, "Confirm the copy with support");
-  assert.equal(needsYou(w, clock).some(i => i.kind === "merge"), false);
 });

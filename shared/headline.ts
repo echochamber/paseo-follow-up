@@ -130,10 +130,8 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
     // An agent's own ask in other words stays its ask.
     const asks = !!brief && briefAsks(brief, row);
     const named = asks ? /^Add reviewers to #\d+: (.+)$/i.exec(brief!.ask)?.[1] : undefined;
-    const own = asks && !/^(Add reviewers to )?#\d+\b/i.test(brief!.ask) ? brief!.ask : null;
-    const line = item
-      ? (item.suggested.length === 0 && brief?.source === "agent" && own) || reviewersLine(item)
-      : named ? `Suggested: ${named.split(" and ").join(", ")}` : own ?? (top.title || "No reviewers yet");
+    const line = item ? reviewersLine(item) : named ? `Suggested: ${named.split(" and ").join(", ")}`
+      : asks && !/^(Add reviewers to )?#\d+\b/i.test(brief!.ask) ? brief!.ask : top.title || "No reviewers yet";
     return { key, label, line, source: "flag" };
   }
   // say-it-once: a PR-state flag's detail ("#240 merged") is the PR chip's text, so the line names the PR by its title.
