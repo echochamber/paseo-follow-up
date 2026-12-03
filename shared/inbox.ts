@@ -624,6 +624,9 @@ export const inboxRowSchema = z.object({
 });
 export type InboxRow = z.infer<typeof inboxRowSchema>;
 
+/** An inbox row's agent is at work (invariant 240): the one rule Home's running count and the view's "N working" read. */
+export const agentRunning = (row: Pick<InboxRow, "status">): boolean => row.status === "running" || row.status === "initializing";
+
 export type Section = "needs" | "later" | "running" | "signed";
 export function sectionOf(row: InboxRow, now: number): Section | null {
   if (row.needs && !row.snooze) return "needs";
