@@ -753,8 +753,13 @@ async function scrollStepToEnd(page) {
       const el = [...(dialog ?? document).querySelectorAll("*")].filter(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
       return el ? { h: el.scrollHeight, top: Math.round(el.scrollTop + el.clientHeight) } : null;
     });
-    if (!at || (again && again.h === at.h && again.top >= again.h - 2)) return;
+    if (!at || (again && again.h === at.h && again.top >= again.h - 2)) break;
   }
+  // The capture blurs whatever has focus, and the popup's focus trap then hands focus to the first control in the
+  // step, scrolling it back to the top. Park focus on the header's Close (outside the scroll) and keep it there.
+  await page.getByLabel("Set up Follow-up").filter({ visible: true }).first().getByRole("button", { name: "Close", exact: true }).focus().catch(() => {});
+  page.keepFocus = true;
+  await page.waitForTimeout(300);
 }
 
 async function progressSeeder({ home, root }) {
