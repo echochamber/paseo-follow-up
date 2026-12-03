@@ -112,15 +112,9 @@ for (const outcome of ["blocked", "completed"] as const) {
     await f.refresh(121_000);
     assert.equal(f.sends.length, 1, "the auto repair must not turn into a Done-check send");
     assert.equal(f.queue.get(queueId)?.state, "cancelled");
-    if (outcome === "completed") {
-      const w = await f.get();
-      assert.match(liveLine(w, f.now()).text, /^Done not declared · The deployment record is unavailable/);
-      assert.equal(f.menu(w).find(item => item.label === "Ask again")?.arg, id);
-      await f.retry(id);
-      await f.refresh();
-      assert.ok(await f.queued());
-      assert.equal(f.sends.length, 1);
-    }
+    const queued = await f.queued();
+    assert.ok(queued, "the developer's request still waits for Ask to finish");
+    assert.equal(needsYou(await f.get(), f.now()).find(i => i.kind === "send")?.batchId, queued.id);
   });
 }
 

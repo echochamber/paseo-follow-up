@@ -763,6 +763,8 @@ export class Engine {
     if (!fresh || !freshBatch || freshBatch.state !== "pending" || fresh.archived || !fresh.enable_tracking) return { cancel: "The workspace changed before it went out." };
     if (fresh.hold) return { cancel: fresh.hold };
     if (item.ref.automatic && (!fresh.enable_auto_sends || this.autoSendsHeld())) return { cancel: "Auto-send was turned off." };
+    // An Auto-sent repair whose conditions cleared down to the Done check never goes out as one (done-check-waits-on-you).
+    if (item.ref.automatic && completionCheck(freshBatch)) return { cancel: "The Done check waits for Ask to finish." };
     item.text = batchPrompt(fresh, freshBatch);
     return { target: { workspaceId: w.id, recipients: [w.mainAgentId] } };
   }
@@ -899,9 +901,10 @@ export class Engine {
     // A human-only outcome isn't a delivery that awaits GitHub: its still-open conditions are held as "person" at once.
     // An in-progress answer holds its unchanged conditions while the agent's work runs (inProgressHolds), then they go
     // out again like any unacknowledged condition, toward the same cap.
-    const stillDelivered = (b: Batch) => b.state !== "completed" ||
-      (completionCheck(b) && !!b.sentAt) ||
-      !(b.unacknowledged || b.humanOnly || b.inProgress && !inProgressHolds(w, b, this.now()));
+    // A sent Done check stays delivered once it settles, acknowledged or not, so it isn't queued again for the same
+    // condition (a-settled-done-check-is-not-queued-again); Ask again (a Retry) releases it.
+    const stillDelivered = (b: Batch) => completionCheck(b) ? b.movedOn?.why !== "retried" && (b.state !== "completed" || !!b.sentAt || !b.unacknowledged) :
+      b.state !== "completed" || !(b.unacknowledged || b.humanOnly || b.inProgress && !inProgressHolds(w, b, this.now()));
     const delivered = new Set(w.batches.filter(b => ["sending", "sent", "completed", "blocked", "uncertain"].includes(b.state) && stillDelivered(b))
       .flatMap(b => b.tasks.filter(t => b.state !== "completed" || b.inProgress || !isRepair(t) || !readSince(w, t, b.settledAt)).map(conditionId)));
     const completion = tasks.find(t => t.kind === "completion");
@@ -927,22 +930,6 @@ export class Engine {
     const fresh = open.filter(t => !held.some(h => h.task === t));
     if (held.length || w.heldTasks?.length) w.heldTasks = held;
     let pending = w.batches.find(b => b.state === "pending" && !isRecovery(b));
-    // A manually requested repeat may wait for Send while its earlier delivery still stands. If work changes, retire
-    // that request instead of reusing it for a repair. Other pending batches keep the usual reconciliation.
-    const pendingAt = pending?.createdAt;
-    if (pending && completionCheck(pending)) {
-      const conditions = pending.tasks.map(conditionId);
-      const askedAgain = w.batches.some(b => b.state === "completed" && completionCheck(b) && b.movedOn?.why === "retried" &&
-        b.movedOn.at === pendingAt && b.tasks.some(t => conditions.includes(conditionId(t))));
-      if (askedAgain) {
-        if (!fresh.length && completionId && conditions.includes(completionId)) {
-          w.nextMessage = messageText(w, pending);
-          return;
-        }
-        pending.state = "cancelled"; pending.result = "Conditions resolved before delivery";
-        pending = undefined;
-      }
-    }
     if (!fresh.length) {
       if (pending) { pending.state = "cancelled"; pending.result = "Conditions resolved before delivery"; }
       if (w.nextMessage) w.nextMessage = null;
