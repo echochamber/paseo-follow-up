@@ -717,10 +717,13 @@ const NOW_LINE_STATES = [
  * Needs-you row; a plain Working row; and a Waiting row (signed off, its PR in review). Fictional data only.
  */
 const RUNNING_NEEDS_STATES = [
-  { key: "rn-busy", project: "app", title: "acme-refunds", minute: 150, prompt: "ACME-412: refund a single line of an invoice and record why.", waitFor: "running", flag: false,
+  // Its turn ends with the review ask (the flag), then the second agent's message starts it again (runningNeedsShots).
+  { key: "rn-busy", project: "app", title: "acme-refunds", minute: 150, prompt: "ACME-412: refund a single line of an invoice and record why.",
+    // No tool step in this turn: an edit or command turn draws Follow-up's bookkeeping reminder, whose reply (no ask)
+    // would replace the review brief, and a running agent outlives a finish that asked nothing.
     steps: [rpc("follow.enroll", { goal: "ACME-412 Line-item refunds" }),
-      rpc("follow.needs-you", { kind: "review", ask: "Check the refund reason list before customers see it", context: "Seven reasons, from Damaged to Changed my mind; support asked for the list to stay short." }),
-      think("Wire the refund ledger entry while the reason list is reviewed."), bash("pnpm test refunds", "pass 27"), { hold: true }],
+      msg("Line-item refunds work behind a flag. The reason list needs your review before customers see it."),
+      rpc("follow.needs-you", { kind: "review", ask: "Check the refund reason list before customers see it", context: "Seven reasons, from Damaged to Changed my mind; support asked for the list to stay short." })],
     helpers: [{ title: "Refund emails", prompt: "Write the refund confirmation email for line-item refunds.", waitFor: "running",
       steps: [think("One template, the refunded line and its reason at the top."), bash("pnpm test emails/refund", "pass 8"), { hold: true }] }] },
   { key: "rn-merge", project: "app", title: "acme-invoices", minute: 156, prompt: "ACME-418: partial refunds on split invoices, then backfill the old ones.", waitFor: "running", flag: false,
@@ -3283,7 +3286,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   }
   if (only.includes("review-mode")) await reviewModeShots({ shoot, call });
   if (only.includes("who-merges")) await whoMergesShots({ shoot });
-  if (only.includes("running-needs")) await runningNeedsShots({ shoot, call, seeded });
+  if (only.includes("running-needs")) await runningNeedsShots({ shoot, call, seeded, home });
   if (only.includes("deploy-check")) await deployCheckShots({ shoot, call });
   if (only.includes("pr-link")) await prLinkShots({ shoot, billing });
   if (only.includes("merge-click")) await mergeClickShots({ shoot, billing });
@@ -6546,11 +6549,24 @@ async function workspaceViewShots({ shoot, call, seeded, cli, plugin }) {
  * acme-refunds, and Home on a 390 phone, light and dark, each in the full Paseo window. Logs each surface's marks
  * ("N running" after a row's line); fails only on sideways scroll, so the same shot records main's UI as "before".
  */
-async function runningNeedsShots({ shoot, call, seeded }) {
+async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
+  // Paseo 0.19 asks "Allow plugin in this app?" in a fresh browser (invariant 214); the developer has allowed Follow-up.
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
   const busy = seeded.workspaces.find(w => w.key === "rn-busy");
   const spec = RUNNING_NEEDS_STATES.find(w => w.key === "rn-busy");
-  // The review ask was raised mid-turn, so seed() didn't wait for its flag.
-  await until("acme-refunds' ask on its running row", async () => (await call("follow.inbox-list", {})).rows.some(r => r.agentId === busy.agentId && r.needs && ["running", "initializing"].includes(r.status)), { tries: 120, every: 500 });
+  // The second agent messages the main agent, which works again while its review ask stays open: another agent's
+  // message (Paseo's envelope) never clears a flag, as the developer's own message would.
+  const helper = busy.helpers[0];
+  const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8"));
+  scripts[`agent:${busy.agentId}`] = [think("Wire the refund ledger entry while the reason list is reviewed."), bash("pnpm test refunds/ledger", "pass 12"), { hold: true }];
+  await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
+  await client.sendMessage(busy.agentId, `<paseo-system kind="agent-message" source-agent-id="${helper.agentId}" source-agent-title="${helper.title}">\nThe refund email template is in; it reads the reason from the ledger entry, so that can go next.\n</paseo-system>`, { messageId: "shots-rn-busy-helper-note" });
+  let seen = null;
+  await until(() => `acme-refunds' ask on its running row (last: ${JSON.stringify(seen)})`, async () => {
+    const r = (await call("follow.inbox-list", {})).rows.find(x => x.agentId === busy.agentId);
+    seen = r ? { status: r.status, needs: r.needs?.reasons.map(x => x.reason) ?? null, brief: r.brief ? `${r.brief.kind}/${r.brief.source}/${r.brief.state}` : null } : null;
+    return !!r?.needs && ["running", "initializing"].includes(r.status);
+  }, { tries: 120, every: 500 });
   await inboxTicks(null, 1);
   const size = { ...DESKTOP, height: 1000 };
   // Off every row and sidebar entry: a hovered sidebar workspace draws its hover card (host and path).
@@ -6594,6 +6610,33 @@ async function runningNeedsShots({ shoot, call, seeded }) {
       await (await homeRow(page, spec.title)).waitFor(); await page.waitForTimeout(600); await report(page, `rn-phone-390-${theme}`);
     });
   }
+  // The new workspace view (Display enable_new_workspace_view, #489) for acme-refunds: its Needs-you section and the
+  // Agents row's running count, as the side panel and as the tab. On through set_display, as an agent's would; off after.
+  const setView = on => actPlanned(call, busy.agentId, "set_display", { values: { enable_new_workspace_view: on } });
+  await setView(true);
+  const index = page => page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
+  const sections = async (page, name) => {
+    const heads = await index(page).getByRole("button").evaluateAll(els => els.map(el => el.getAttribute("aria-label") ?? el.textContent ?? "").filter(t => /^(Needs you|Agents)\b/.test(t)).slice(0, 4));
+    log(`${name}: ${heads.join(" | ") || "no Needs you / Agents headers"}`);
+  };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`rn-newview-panel-1440-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await openChat(page, spec.title, spec.prompt);
+      await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+      await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+      await page.locator('[data-testid="follow-up-view-panel"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      await index(page).waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000); await park(page, size);
+      await sections(page, `rn-newview-panel-1440-${theme}`); await report(page, `rn-newview-panel-1440-${theme}`);
+    });
+    await shoot(`rn-newview-tab-1440-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await openChat(page, spec.title, spec.prompt);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      await page.locator('[data-testid="follow-up-view-tab"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      await index(page).waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000); await park(page, size);
+      await sections(page, `rn-newview-tab-1440-${theme}`); await report(page, `rn-newview-tab-1440-${theme}`);
+    });
+  }
+  await setView(false);
 }
 /**
  * Where a picked row opens (`--only side-panel`, invariant 135) at 1280, light and dark: the workspace view's tab alone
