@@ -205,14 +205,23 @@ async function shootChat(workspaceId, agentId) {
   const serverId = (await readFile(join(home, "server-id"), "utf8")).trim();
   const shots = [];
   await mkdir(rendersDir, { recursive: true });
+  // Follow-up's first-run welcome would cover the chat.
+  await client.invokePluginRpc(pluginId, "follow.set-onboarding", { action: "skip" }).catch(error => log("onboarding_skip_failed", { message: error.message }));
+  const anchor = () => /EDITED|notes\.txt/;
   try {
     for (const [viewport, size] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]]) for (const theme of ["light", "dark"]) {
       const context = await browser.newContext({ viewport: size, colorScheme: theme, deviceScaleFactor: 1, reducedMotion: "reduce", timezoneId: "UTC", locale: "en-US" });
       const page = await context.newPage(); page.setDefaultTimeout(30_000);
       try {
-        await page.goto(`http://127.0.0.1:${port}/h/${serverId}/workspace/${workspaceId}`);
+        // The agent's own deep link (a workspace link opens its launcher, not the chat).
+        await page.goto(`http://127.0.0.1:${port}/h/${serverId}/agent/${agentId}`);
+        const words = page.getByText(anchor()).filter({ visible: true }).last();
         // The chat opens at its end: wait for the edit turn's words (the reply, else its file), then for it to settle.
-        await page.getByText(/EDITED|notes\.txt/).filter({ visible: true }).last().waitFor({ timeout: 60_000 });
+        if (!await words.waitFor({ timeout: 30_000 }).then(() => true, () => false)) {
+          await page.keyboard.press("Escape").catch(() => {});
+          await page.getByText("Checkout agent (claude)").filter({ visible: true }).first().click({ timeout: 10_000 }).catch(() => {});
+          await words.waitFor({ timeout: 30_000 });
+        }
         await page.waitForTimeout(2500);
         // No hover card (the host's label) and no focus ring over the chat.
         await page.mouse.move(size.width - 2, size.height - 2); await page.evaluate(() => document.activeElement?.blur?.());
