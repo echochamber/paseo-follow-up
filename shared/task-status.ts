@@ -2,9 +2,9 @@ import { finishedTask } from "./finished";
 import { blockedOnDeveloper } from "./model";
 import type { ListObligation as Obligation, ListWorkspace as Workspace } from "./list";
 import { taskSchedule } from "./task-trigger";
+import { dueLabel } from "./task-due";
 import { isLive } from "./agent-load";
 import { obligationDelivery } from "./task-rows";
-import { waitOf, waitText } from "./waiting";
 
 /**
  * A task's status line, shared by the task row and the Task sheet (invariant `a-task-only-says-working-when-its-agent-is`).
@@ -95,15 +95,33 @@ export function taskStatus(o: Obligation, w: Workspace, agents: TaskAgents = w.t
   // An Auto task riding the next message reads like every task in it: just Queued or Sent (the strip says when and why).
   const delivery = obligationDelivery(w, o);
   if (delivery) return { text: delivery === "sent" ? "Sent" : "Queued", tone: delivery, agentId: null };
-  // a-waiting-obligation-names-its-blocker: a wait on an agent links it, when Paseo can still open it.
-  const wait = waitOf(o);
-  if (wait) {
-    const live = wait.agentId ? agents[wait.agentId] : undefined;
-    const open = live && PRESENCE[live.state].opens;
-    return { text: waitText({ ...w, taskAgents: agents }, o, now), tone: "blocked", agentId: open ? wait.agentId! : null, link: open ? PRESENCE[live.state].link : null };
-  }
   const schedule = taskSchedule(o, w, now);
-  return schedule.ready ? { text: "Ready to send", tone: "ready", agentId: null } : { text: schedule.label, tone: "scheduled", agentId: null };
+  if (schedule.ready) return { text: "Ready to send", tone: "ready", agentId: null };
+  if (o.status !== "waiting") return { text: schedule.label, tone: "scheduled", agentId: null };
+  const wait = waitingOn(o, w, agents, o.enable_follow_up && o.trigger ? schedule.label : dueLabel(o, w, now));
+  return { ...wait, text: wait.text ?? NOTHING_NAMED };
+}
+
+/** A waiting task with no PR, other agent or re-check date: it says so rather than "Open". */
+export const NOTHING_NAMED = "Waiting · no PR, agent or date";
+
+/** The agent a waiting task waits on: the one recorded on it (workingAgentId), unless that is the main agent keeping it. */
+export const waitedAgent = (o: Pick<Obligation, "status" | "workingAgentId">, mainAgentId: string) =>
+  o.status === "waiting" && o.workingAgentId && o.workingAgentId !== mainAgentId ? o.workingAgentId : null;
+
+/**
+ * What a waiting task waits on (a-waiting-task-names-its-blocker), derived from what it already stores, never from a
+ * field the agent fills in: the agent recorded on it and whether it is running ("Waiting on Copy review · working"),
+ * then what moves it (`moves`: "After #232 merges", "Re-check Dec 9", a check-back time). The one wording for the task
+ * row, the Task sheet and the live line. `text` is null when nothing is known.
+ */
+export function waitingOn(o: Obligation, w: Pick<Workspace, "mainAgentId">, agents: TaskAgents, moves: string | null): Omit<TaskStatus, "text"> & { text: string | null } {
+  const id = waitedAgent(o, w.mainAgentId);
+  const live = id ? agents[id] : undefined;
+  if (!id) return { text: moves, tone: "scheduled", agentId: null };
+  const who = live ? `Waiting on ${name(live)} · ${PRESENCE[live.state].word}` : "Waiting on an agent Paseo doesn't list";
+  const text = moves ? `${who} · ${moves[0].toLowerCase()}${moves.slice(1)}` : who;
+  return live ? { text, tone: live.state, agentId: PRESENCE[live.state].opens ? id : null, link: PRESENCE[live.state].link } : { text, tone: "unknown", agentId: null, link: null };
 }
 
 /**

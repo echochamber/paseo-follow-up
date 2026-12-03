@@ -20,7 +20,7 @@ import { agentCard, automaticHold, batchView, holdSuperseded } from "./status";
 import { conditionId, isCapped, mainWait, NO_PROGRESS_CAP, personHeld, personPart, sendDecision, stuckRepair } from "./send-decision";
 import { messageStrip, obligationDelivery, repairRows } from "./task-rows";
 import { followUpObligations } from "./follow-up";
-import { PRESENCE, claimsWorking, taskStatus } from "./task-status";
+import { PRESENCE, claimsWorking, taskStatus, waitedAgent } from "./task-status";
 import { cadence, movingReason, OBSERVATION_FRESH_MS, POLL_IDLE_MS, RUNNING_POLL_MS, TICK_MS } from "./poll";
 import { staleUpdatePhase, type UpdatePhase } from "./updates";
 import { foldedAsk, needsYouBlock, onceViolation } from "./needs-block";
@@ -33,7 +33,6 @@ import { GONE_REASON } from "./queue";
 import { taskSchedule } from "./task-trigger";
 import { taskDue } from "./task-due";
 import { taskViewRows } from "./task-view";
-import { waitOf, waitStale } from "./waiting";
 import { askRefusal } from "./reopen";
 import { ISSUES, cardRemoval, withPendingIssues, withPendingRemovals } from "./optimistic-removals";
 import { emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "./question-draft";
@@ -78,21 +77,6 @@ export const INVARIANTS: Invariant[] = [
       const mounts = [Date.parse(w.updatedAt) || 0, now, now - 375];
       const angles = mounts.map(m => spinAngle(spinStart(m), now, 750));
       return angles.every(a => Math.abs(a - angles[0]) < 1e-9) ? null : `spinners mounted at ${mounts.join(", ")} show ${angles.map(a => a.toFixed(1)).join("°, ")}°`;
-    },
-  },
-  {
-    id: "a-waiting-obligation-names-its-blocker",
-    why: "Named waits on an agent or CI stay visible even when a recheck is due, and an overdue wait reads stale on every task row.",
-    check(w, now) {
-      if (!w.obligations.some(o => waitOf(o))) return null;
-      for (const { o, kind, meta } of taskViewRows(w, w.taskAgents, now)) {
-        const wait = waitOf(o);
-        if (!wait || wait.kind === "date" || ["scheduled", "needs-you"].includes(kind)) continue;
-        const stale = waitStale(w, o, now);
-        if (kind !== (stale ? "stalled" : "blocked") || !/waiting on /i.test(meta))
-          return `task ${o.id} reads "${meta}" instead of its ${stale ? "stale " : ""}${wait.kind} wait`;
-      }
-      return null;
     },
   },
   {
@@ -224,6 +208,20 @@ export const INVARIANTS: Invariant[] = [
       const listed = new Set(needsYou(w, now).map(i => i.key));
       const lost = w.enable_tracking && !w.archived ? (w.questions ?? []).filter(q => awaitingSend(q) && !listed.has(`answer:${q.id}`)) : [];
       return lost.length ? `${lost.map(q => q.id).join(", ")} ${lost.length === 1 ? "is" : "are"} waiting to be sent but not in Needs you` : null;
+    },
+  },
+  {
+    id: "a-waiting-task-names-its-blocker",
+    why: "A waiting task read \"Re-check Dec 9\" or \"Open\" while another agent did the work it waited on. Its line is derived from what it stores (shared/task-status.ts waitingOn): the other agent recorded on it and whether it runs, its PRs and stage, its re-check date; never \"Open\", and never a field the agent fills in.",
+    check(w, now) {
+      const agents = w.taskAgents ?? {};
+      for (const o of followUpObligations(w)) {
+        if (o.status !== "waiting") continue;
+        const s = taskStatus(o, w, agents, now);
+        if (s.text === "Open") return `waiting task ${o.id} reads "Open"`;
+        if (waitedAgent(o, w.mainAgentId) && s.tone !== "queued" && s.tone !== "sent" && s.tone !== "ready" && !s.text.startsWith("Waiting on ")) return `waiting task ${o.id} reads "${s.text}" without the agent it waits on`;
+      }
+      return null;
     },
   },
   {

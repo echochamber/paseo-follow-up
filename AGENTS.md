@@ -2637,6 +2637,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    expires it. Decisions and asks with questions settle through their own lifecycle. Guarded by
    `tests/ask-expires-with-pr.test.ts` and `INVARIANTS` ([docs/needs-you.md](docs/needs-you.md)).
 
+212. **A waiting task names its blocker** (`a-waiting-task-names-its-blocker`). A waiting task's line is derived from
+   what it already stores, never from a field the agent fills in: the other agent recorded on it (`workingAgentId`, not
+   the main agent) and whether it runs ("Waiting on Copy pass · idle"), then its PRs and stage ("after #232 merges") or
+   its re-check date. One function, `waitingOn` (`shared/task-status.ts`), words the task row, the Task sheet and the
+   live line; with nothing known it reads "Waiting · no PR, agent or date", never "Open". Guarded by
+   `tests/waiting-task-blocker.test.ts` and `INVARIANTS` ([docs/workspaces.md](docs/workspaces.md)).
+
 ## Bugs
 
 Every bug is fixed for its whole class:

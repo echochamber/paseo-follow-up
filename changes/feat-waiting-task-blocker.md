@@ -1,0 +1,1 @@
+- A waiting task names the agent it waits on and whether that agent is running, next to its PR or re-check date. One with nothing known says so instead of Open.

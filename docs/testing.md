@@ -293,8 +293,6 @@ PLAYWRIGHT_CORE=<playwright-core dir> CHROMIUM=<chromium binary> ~/paseo-harness
   on the dialog, phone and pill, answers waiting to be sent, Sign off as the escape hatch, and the waiting row's
   one-click Send). `--only a,b` shoots a subset. Home is reached with
   `scripts/ui-home.mjs`, which fails the shot instead of shooting the wrong page.
-- **Waiting obligations (`--only waiting-blocker`).** Review frames show the developer's ask, agent, CI and date
-  wait labels, a stale agent wait, its task sheet, and Home's Waiting row. Desktop and 390×844 phone, light and dark.
 - **Theme.** Dark for desktop shots, light for the phone shot; `--scheme dark|light` overrides both.
 - **README images and plugin media.** `npm run shots:readme` (`scripts/readme-shots.sh`) re-renders every README image,
   the plugin page's `media` slides and the [guide](guide.md)'s phone and sidebar shots, into `docs/screenshots/`:
