@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createElement as ce } from "react";
+import { Fragment, createElement as ce } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { testQueryClient } from "./support/query-client";
 import { tempDir } from "./support/store-temp-dir";
@@ -25,7 +25,7 @@ const { rpc, rpcCalls } = await import("./support/native/plugin-client.mjs" as s
 const { SetupGate, resetSetupSession } = await import("../client/setup-gate");
 const { deviceStorage, setDeviceBackend, setViewStatus } = await import("../shared/settings-nav");
 
-const view = (over: Partial<OnboardingView> = {}): OnboardingView => ({ install: "fresh", status: "active", step: "defaults", show: true, offer: false, holdsAutoSends: false, closed: false, ...over });
+const view = (over: Partial<OnboardingView> = {}): OnboardingView => ({ install: "fresh", status: "active", step: "defaults", show: true, offer: false, holdsAutoSends: false, closed: false, reopened: false, ...over });
 const T0 = new Date("2031-04-02T08:00:00Z");
 const later = (min: number) => new Date(T0.getTime() + min * 60_000);
 const settledFile = (): OnboardingFile => ({ ...initialOnboarding("fresh", T0), status: "done", step: "tour", settledAt: later(5).toISOString(), updatedAt: later(5).toISOString() });
@@ -67,6 +67,23 @@ test("Close is the host's: kept on its step, cleared by Finish setup (start), Fi
   assert.equal(onboardingView({ ...closed, status: "done" }, later(4).getTime()).closed, false, "no Close once setup is over");
 });
 
+test("Set up again closed without finishing puts the host back as it was, on every device", () => {
+  for (const status of ["done", "skipped"] as const) {
+    const reopened = applyOnboarding({ ...settledFile(), status }, "restart", null, later(9));
+    assert.equal(onboardingView(reopened, later(9).getTime()).reopened, true);
+    const moved = applyOnboarding(reopened, "step", "checks", later(10));
+    const closed = applyOnboarding(moved, "close", null, later(11));
+    assert.deepEqual([closed.status, closed.closed, closed.reopenedFrom], [status, false, null], `${status}: back as it was, no Close left`);
+    const v = onboardingView(closed, later(11).getTime());
+    assert.deepEqual([v.show, v.closed, v.reopened], [false, false, false], "no popup and no Finish setup line on any device");
+    assert.equal(finishSetupLine(v, false), null);
+  }
+  const finished = applyOnboarding(applyOnboarding(settledFile(), "restart", null, later(9)), "finish", null, later(12));
+  assert.deepEqual([finished.status, finished.reopenedFrom], ["done", null], "finishing it again ends the reopen");
+  const first = applyOnboarding({ ...initialOnboarding("fresh", T0), status: "active", step: "checks" }, "close", null, later(1));
+  assert.deepEqual([first.status, first.closed], ["active", true], "a first setup's Close keeps it under way, with Finish setup");
+});
+
 test("repair: a settled setup back on its welcome page with no recorded restart returns to done, once", () => {
   const reopened: OnboardingFile = { ...settledFile(), status: "active", step: "intro", repaired: false };
   const fixed = repairReopened(reopened)!;
@@ -103,7 +120,7 @@ rpc.reply = (name: string, input: unknown) => {
   if (name === "follow.onboarding") return current;
   if (name === "follow.set-onboarding") {
     const { action } = input as { action: string };
-    if (action === "close") current = { ...current, closed: true };
+    if (action === "close") current = current.reopened ? { ...current, status: "done", show: false, reopened: false } : { ...current, closed: true };
     return current;
   }
   if (name === "follow.onboarding-checks") return { checks: [], checkedAt: T0.toISOString() };
@@ -154,4 +171,18 @@ test("phone: setup still opens once the device is known and nobody closed it", a
   assert.equal(dialogs(gate), 1, "under way, not closed anywhere: it opens");
   await act(async () => { gate.unmount(); });
   setDeviceBackend(null); setViewStatus("none");
+});
+
+test("phone: Close on a reopened setup leaves no popup and no Finish setup line, and tells the host", async () => {
+  current = view({ install: "existing", step: "intro", reopened: true }); resetSetupSession(); setViewStatus("none"); deviceStorage.set(SETUP_CLOSED_KEY, "");
+  const { FinishSetupLine } = await import("../client/setup-gate");
+  const gate = await mount(createElement(Fragment, null, createElement(SetupGate, { surface: "home", theme, compact: phone }), createElement(FinishSetupLine, { theme, compact: phone })));
+  assert.equal(dialogs(gate), 1);
+  const close = gate.root.findAll(n => typeof n.props.onOpenChange === "function" && n.props.open === true).at(0)!;
+  await act(async () => { (close.props.onOpenChange as (open: boolean) => void)(false); }); await tick();
+  assert.equal(dialogs(gate), 0);
+  assert.deepEqual(rpcCalls.filter(c => c.name === "follow.set-onboarding").at(-1)?.input, { action: "close" });
+  assert.equal(gate.root.findAll(n => n.props.accessibilityLabel === "Finish setup").length, 0, "nothing to finish: it is done again");
+  assert.notEqual(deviceStorage.get(SETUP_CLOSED_KEY), "1", "no device Close left behind");
+  await act(async () => { gate.unmount(); });
 });

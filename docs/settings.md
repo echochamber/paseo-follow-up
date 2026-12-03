@@ -181,7 +181,7 @@ First, pick where it lives:
   Setup ending or Set up again clears the Close.
 - **Setup never shows twice** (`setup-never-shows-twice`, invariant 244): the gate decides nothing while the host's view
   or this device's saved Close is unknown. A finished or skipped setup reopens only on `restart` (recorded as
-  `reopenedAt`); `start` never reopens it. The worker logs every status change with its action, and repairs once a
+  `reopenedAt`); `start` never reopens it, and Close on a reopened setup puts it back as it was (`reopenedFrom`). The worker logs every status change with its action, and repairs once a
   settled record left on its welcome page with no recorded restart (`repairReopened`). The rules are
   `shared/setup-popup.ts`; the frame, welcome and done pages are `client/setup-dialog.tsx`; the session (which surface
   draws it, the done page) is `client/setup-ui.ts`. The desktop dialog keeps one height, so steps never resize it.

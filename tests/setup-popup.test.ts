@@ -25,7 +25,7 @@ const { deviceStorage, setViewStatus } = await import("../shared/settings-nav");
 // No device document in these renders: this device's Close is known (setup-never-shows-twice waits while it loads).
 setViewStatus("none");
 
-const view = (over: Partial<OnboardingView> = {}): OnboardingView => ({ install: "fresh", status: "new", step: "intro", show: true, offer: false, holdsAutoSends: true, closed: false, ...over });
+const view = (over: Partial<OnboardingView> = {}): OnboardingView => ({ install: "fresh", status: "new", step: "intro", show: true, offer: false, holdsAutoSends: true, closed: false, reopened: false, ...over });
 const note = (version: string): ReleaseNote => ({ version, date: "2026-11-20", items: ["A change."] });
 
 // ---------- the rules ----------

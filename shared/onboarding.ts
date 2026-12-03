@@ -85,6 +85,11 @@ export const onboardingFileSchema = z.object({
    * (setup-never-shows-twice); a record reopened before this field existed is repaired once (`repairReopened`).
    */
   reopenedAt: z.string().nullable().default(null),
+  /**
+   * What a restart reopened (done or skipped), while that reopened setup is open. Closing it without finishing puts the
+   * host back there, so a Set up again closed half way never keeps popping on another device.
+   */
+  reopenedFrom: z.enum(["done", "skipped"]).nullable().default(null),
   /** The one-time repair ran (or wasn't needed): never again on this host. */
   repaired: z.boolean().default(false),
 });
@@ -101,6 +106,8 @@ export const onboardingViewSchema = z.object({
   holdsAutoSends: z.boolean().default(false),
   /** Close put the popup away on some device; Home keeps a Finish setup line instead (only while `show`). */
   closed: z.boolean().default(false),
+  /** A finished or skipped setup reopened by Set up again: Close puts it back as it was, with no Finish setup line. */
+  reopened: z.boolean().default(false),
 });
 export type OnboardingView = z.infer<typeof onboardingViewSchema>;
 
@@ -113,7 +120,7 @@ export function classifyInstall(present: readonly string[]): InstallKind {
 }
 
 export function initialOnboarding(install: InstallKind, now: Date): OnboardingFile {
-  return { version: 1, install, status: install === "fresh" ? "new" : "idle", step: null, createdAt: now.toISOString(), updatedAt: null, offeredAt: null, offerDismissed: false, settledAt: null, closed: false, reopenedAt: null, repaired: true };
+  return { version: 1, install, status: install === "fresh" ? "new" : "idle", step: null, createdAt: now.toISOString(), updatedAt: null, offeredAt: null, offerDismissed: false, settledAt: null, closed: false, reopenedAt: null, reopenedFrom: null, repaired: true };
 }
 
 /**
@@ -152,7 +159,7 @@ export function setupEntry(view: Pick<OnboardingView, "status" | "step"> | null 
 }
 
 export function onboardingView(file: OnboardingFile, now: number): OnboardingView {
-  return { install: file.install, status: file.status, step: file.step ?? "intro", show: file.status === "new" || file.status === "active", offer: offerVisible(file, now), holdsAutoSends: holdsAutoSends(file), closed: file.closed && (file.status === "new" || file.status === "active") };
+  return { install: file.install, status: file.status, step: file.step ?? "intro", show: file.status === "new" || file.status === "active", offer: offerVisible(file, now), holdsAutoSends: holdsAutoSends(file), closed: file.closed && (file.status === "new" || file.status === "active"), reopened: file.status === "active" && !!file.reopenedFrom };
 }
 
 export const ONBOARDING_ACTIONS = ["start", "step", "finish", "skip", "restart", "dismiss-offer", "close"] as const;
@@ -167,13 +174,16 @@ export function applyOnboarding(file: OnboardingFile, action: OnboardingAction, 
     // setup: only restart (the developer's Set up again) does (setup-never-shows-twice).
     case "start": if (settled(file)) return file; return { ...next, status: "active", step: file.status === "active" ? file.step ?? "intro" : "intro", closed: false };
     case "step": return { ...next, status: file.status === "new" || file.status === "idle" ? "active" : file.status, step: step ?? file.step };
-    case "finish": return { ...next, status: "done", settledAt: file.settledAt ?? at, closed: false };
-    case "skip": return { ...next, status: "skipped", offerDismissed: true, settledAt: file.settledAt ?? at, closed: false };
+    case "finish": return { ...next, status: "done", settledAt: file.settledAt ?? at, closed: false, reopenedFrom: null };
+    case "skip": return { ...next, status: "skipped", offerDismissed: true, settledAt: file.settledAt ?? at, closed: false, reopenedFrom: null };
     // "Set up Follow-up again" from Settings or ⌘K: always from the start, any install kind.
-    case "restart": return { ...next, status: "active", step: "intro", offerDismissed: true, closed: false, reopenedAt: settled(file) ? at : file.reopenedAt };
+    case "restart": return { ...next, status: "active", step: "intro", offerDismissed: true, closed: false, reopenedAt: settled(file) ? at : file.reopenedAt, reopenedFrom: settled(file) ? file.status as "done" | "skipped" : file.reopenedFrom };
     case "dismiss-offer": return { ...next, offerDismissed: true };
-    // Close (X): put the popup away on every device. Setup stays on its step; Finish setup (start) opens it there.
-    case "close": return file.status === "new" || file.status === "active" ? { ...next, closed: true } : file;
+    // Close (X): put the popup away on every device. Setup stays on its step; Finish setup (start) opens it there. A
+    // settled setup that Set up again reopened goes back as it was: closing it half way never leaves it under way.
+    case "close":
+      if (file.status === "active" && file.reopenedFrom) return { ...next, status: file.reopenedFrom, step: null, closed: false, reopenedFrom: null };
+      return file.status === "new" || file.status === "active" ? { ...next, closed: true } : file;
   }
 }
 

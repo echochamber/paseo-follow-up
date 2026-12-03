@@ -20,7 +20,7 @@ test("first run: an empty data folder is a fresh install and Home shows the flow
   const store = new OnboardingStore(dir, at("2026-11-09T10:00:00Z"));
   assert.equal((await store.init()).install, "fresh");
   const view = await store.view();
-  assert.deepEqual(view, { install: "fresh", status: "new", step: "intro", show: true, offer: false, holdsAutoSends: true, closed: false });
+  assert.deepEqual(view, { install: "fresh", status: "new", step: "intro", show: true, offer: false, holdsAutoSends: true, closed: false, reopened: false });
 });
 
 test("first run: any Follow-up data on disk is an existing install, never shown the flow", async t => {

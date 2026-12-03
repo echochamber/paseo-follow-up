@@ -102,6 +102,12 @@ export function Setup({ theme, compact, view, deps }: { theme: Theme; compact: b
   // Close only puts the popup away: say where it went, once, in words (the a11y hint says the same).
   const closeUi = () => {
     // Close is the host's (setup-never-shows-twice): put away on every device, not only this one.
+    // A finished setup reopened by Set up again goes back to finished: nothing to come back to, so no Finish setup line.
+    if (view.reopened) {
+      cache.setQueryData<OnboardingView>(onboardingKey, v => v && { ...v, show: false, reopened: false });
+      move.mutate({ action: "close" });
+      return;
+    }
     closeSetup(); cache.setQueryData<OnboardingView>(onboardingKey, v => v && { ...v, closed: true }); move.mutate({ action: "close" });
     toast.show("Setup stays where you left it. Finish setup on Home opens it again."); };
   const closeDone = () => { setupSession.set({ done: false }); deps.openHome?.(); };
