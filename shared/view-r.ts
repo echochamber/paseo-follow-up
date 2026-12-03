@@ -142,6 +142,26 @@ export function queuedWords(tasks: readonly { kind: string; sent: boolean }[]): 
 }
 
 /**
+ * What the reader shows for the selected row (invariant 221, agents-as-a-tree): the row's own page (kept as opened when
+ * it is the same page), or, for a row that only folds (a "N subagents" row), what was already open, else the fallback.
+ * The agent row above the subagents opens the agent's chat; the subagents row never does.
+ */
+export function readerFor<O extends { kind: string }>(row: O | null, opened: O | null, same: (a: O, b: O) => boolean, fallback: O): O {
+  if (row && row.kind !== "subagents") return opened && same(opened, row) ? opened : row;
+  return opened ?? fallback;
+}
+
+/**
+ * What reaching an index row does (invariant 221): a press (click, or Enter on it) or a j/k step. A "N subagents" row
+ * only folds when pressed and leaves the highlight where it was, so the highlighted row matches the reader; a step
+ * may land on it (to fold it with Enter) without changing the reader. Every other row is selected and read.
+ */
+export function rowSelect(kind: string, how: "press" | "step"): { fold: boolean; select: boolean; read: boolean } {
+  if (kind !== "subagents") return { fold: false, select: true, read: true };
+  return how === "press" ? { fold: true, select: false, read: false } : { fold: false, select: true, read: false };
+}
+
+/**
  * Where a chat card opens the new view (invariant 195): a question's Needs-you row (its ask, else its answer still to
  * send), a card's row. Null when the index has no row for it (a settled question, an Earlier card): the caller opens
  * the reader at the card alone, or leaves the view as it is.
