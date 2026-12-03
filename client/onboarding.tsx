@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { onboardingKey, useInstalledVersion } from "./install-scope";
+import { onboardingKey } from "./install-scope";
 import { openLink } from "./open-link";
 import { Animated, Easing, Platform, View, type ViewStyle, type ScrollView as NativeScrollView } from "react-native";
 import { Pressable, Text } from "./text";
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { followSettingsRpc, onboardingChecksRpc, onboardingRpc, setFollowSettingsRpc, setOnboardingRpc } from "../shared/contracts";
+import { followSettingsRpc, onboardingChecksRpc, setFollowSettingsRpc, setOnboardingRpc } from "../shared/contracts";
 import { displayPreferences } from "../shared/display";
 import { ONBOARDING_STEPS, autoSendWrites, checksSummary, type Check, type Checks, type OnboardingStep, type OnboardingView } from "../shared/onboarding";
 import { Button, IconButton, errorText, text, type Theme } from "./kit";
@@ -28,12 +28,7 @@ export { onboardingKey };
 const checksKey = ["follow-up", "onboarding-checks"];
 const followKey = ["follow-up", "follow-settings"];
 
-/** The server's view of setup. Read once per installed version (no polling, invariant 198) and refreshed after each action. */
-export function useOnboarding() {
-  const read = useRpc(onboardingRpc);
-  useInstalledVersion();
-  return useQuery({ queryKey: onboardingKey, queryFn: () => read({}), staleTime: Infinity, retry: 1 });
-}
+export { useOnboarding } from "./onboarding-read";
 
 export type SetupDeps = {
   /** Opens Follow-up's settings, on a category when given (agents, reviewers, following). */

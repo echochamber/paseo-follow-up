@@ -25,6 +25,7 @@ test("every reader goes through rankerEnabled with the install kind: the ranker,
   assert.match(server, /if \(rankerEnabled\(on, await onboarding\.init\(\)\.then\(f => f\.install, \(\) => null\)\)\) add\(roles\.ranker\.provider, "AI priority"\);/);
   assert.match(server, /installKind: \(\) => onboarding\.init\(\)\.then\(f => f\.install, \(\) => null\)/, "display_settings reports the effective value");
   assert.doesNotMatch(server, /enable_ranker !== false/, "no reader treats unset as on");
+  assert.match(await src("client/job-rows.tsx"), /const install = useOnboarding\(\)\.data\?\.install \?\? null;/, "the same read setup uses");
   assert.match(await src("client/job-rows.tsx"), /field === "enable_ranker" \? rankerEnabled\(display\.values, install\)/);
   assert.match(await src("server/agent-actions.ts"), /enable_ranker: rankerEnabled\(current\.values/);
   assert.ok(SETUP_JOBS.includes("ranker"), "setup shows it with its switch and cost");
