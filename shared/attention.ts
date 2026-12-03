@@ -8,7 +8,7 @@ import { sentence } from "./errors";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, statusKnown, summary, type Task, type Status } from "./model";
 import type { ListBatch as Batch, ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { BASELINE_REASON, backlogOnly, STALE_REASON, MAIN_WAIT, NO_PROGRESS_CAP, QUIET_WAIT, holdsQueue, mainWait, personPart, stuckBatch } from "./send-decision";
-import { workingLine } from "./task-status";
+import { waitingOn, workingLine } from "./task-status";
 import { owedTask } from "./task-view";
 import { taskDue } from "./task-due";
 import { clockLabel, pendingAt } from "./task-trigger";
@@ -548,9 +548,11 @@ export function liveLine(w: Workspace, now = Date.now()): { icon: LiveIcon; text
   // With what moves it ("· after #232 merges"), so the line never reads as if that task were happening now.
   // A wait with its own check-back time names the time (the soonest one): "Registry publish · checks back 12:15".
   const timed = followUpObligations(w).filter(o => o.status === "waiting" && o.enable_follow_up && pendingAt(o.trigger)).sort((a, b) => a.trigger!.at!.localeCompare(b.trigger!.at!))[0];
-  if (timed) return { icon: "waiting", text: `${timed.title} · checks back ${clockLabel(timed.trigger!.at!, now)}`, since: null };
+  // A running agent recorded on it comes first (waitingOn, a-waiting-task-names-its-blocker).
+  const named = (o: typeof timed, moves: string | null) => { const on = waitingOn(o!, w, w.taskAgents ?? {}, moves)?.text ?? moves; return { icon: "waiting" as const, text: on ? `${o!.title} · ${on[0].toLowerCase()}${on.slice(1)}` : o!.title, since: null }; };
+  if (timed) return named(timed, `Checks back ${clockLabel(timed.trigger!.at!, now)}`);
   const waiting = followUpObligations(w).find(o => o.status === "waiting");
-  if (waiting) { const d = taskDue(waiting, w, now); const moves = d && !d.due && !titleSaysTrigger(waiting.title, d.label) ? d.label : null; return { icon: "waiting", text: moves ? `${waiting.title} · ${moves[0].toLowerCase()}${moves.slice(1)}` : waiting.title, since: null }; }
+  if (waiting) { const d = taskDue(waiting, w, now); return named(waiting, d && !d.due && !titleSaysTrigger(waiting.title, d.label) ? d.label : null); }
   // GitHub off (works-without-github): nothing is retrying and the statuses below are from before, so the line says
   // why, in the Pull requests card's words (githubOffLine), never "retrying".
   if (w.githubOff && w.prs.some(p => p.snapshot?.state !== "MERGED" && p.snapshot?.state !== "CLOSED")) return { icon: "waiting", text: githubOffLine(w.githubOff)!.title, since: null };
