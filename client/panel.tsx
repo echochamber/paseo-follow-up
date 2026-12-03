@@ -41,6 +41,7 @@ import { ViewR } from "./view-r";
 import { HeadMore, ViewRHeader } from "./view-r-header";
 import { useNewView } from "./display";
 import { needsCount } from "../shared/view-r";
+import { allQuestions } from "../shared/outside-run";
 import { useLinkedSheets } from "./linked";
 import { PanelMore } from "./panel-menu";
 import { openRowChat, type StepOpeners } from "./open-steps";
@@ -597,7 +598,7 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
   if (newView) {
     const wideR = width >= 760 && !compact;
     // one-needs-you-count (invariant 224): the header's "N need you" is the index's Needs-you count.
-    const needsN = needsCount(needsYou(w, now), { permissions: permissions?.count ?? 0, brief: !!ask?.card });
+    const needsN = needsCount(needsYou(w, now), { permissions: permissions?.count ?? 0, brief: ask?.card ? ask.brief : null, questions: allQuestions(w) });
     const rHead = <ViewRHeader workspace={w} theme={theme} compact={compact} now={now} needs={needsN} wide={wideR} width={width} onHome={place === "home" ? undefined : openOverview}
       titleLead={head?.lead} titleTail={head?.tail} actions={head?.actions} resize={resize} onRefresh={() => update.mutate()} refreshing={update.isPending}
       onAuto={next => auto.mutate(next)} autoPending={auto.isPending} notice={loadError ?? null} moves={moves?.(lay)} onOpenPr={openPr} onPart={to => setJump({ to, at: Date.now() })}
@@ -609,7 +610,7 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
         <ViewR workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wideR} width={width} header={rHead} top={place === "home" ? top : undefined} jump={jump} rows={rows} openAgent={openAgent}
           browserReady={browser.data?.ready ?? false}
           parts={{ messages: guard("messages", <MessagesCard workspace={w} theme={theme} compact={compact} openAgent={openAgent} now={now} />), permissions: permissions?.node ?? null, permissionCount: permissions?.count ?? 0,
-            brief: ask?.card ? { title: mainBrief?.ask || "The main agent asks", card: guard("brief", ask.card) } : null, editLinks: linkSheets.open }} />
+            brief: ask?.card ? { title: mainBrief?.ask || "The main agent asks", card: guard("brief", ask.card), ask: ask.brief } : null, editLinks: linkSheets.open }} />
       </PeekHost>
       {guard("pr-sheet", <PrSheet workspace={w} prKey={detailPending ? null : sheet?.key ?? null} intent={sheet?.intent ?? null} theme={theme} compact={compact} browserReady={browser.data?.ready ?? false} onClose={() => setSheet(null)} />)}
       {guard("question-sheet", <QuestionSheet workspace={w} questionId={detailPending ? null : question} fallback={oldQuestion} theme={theme} compact={compact} openAgent={openAgent} onClose={() => setQuestion(null)} />)}
