@@ -10147,7 +10147,8 @@ try {
   // setup-popup: setup's popup on this fresh install: the welcome page, two steps, the tour (the sidebar's new-row choice) and the done page,
   // desktop and 390x844, light and dark.
   if (only.includes("setup-popup")) {
-    const frames = [["welcome", null], ["checks", "checks"], ["defaults", "defaults"], ["tour", "tour"], ["done", "tour"], ["closed", "defaults"]];
+    // Closed before done: once setup is finished, Set up again closed half way goes back to finished (invariant 244).
+    const frames = [["welcome", null], ["checks", "checks"], ["defaults", "defaults"], ["closed", "defaults"], ["tour", "tour"], ["done", "tour"]];
     for (const [frame, step] of frames) for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) for (const theme of ["light", "dark"]) {
       await shoot(`setup-popup-${frame}-${device}-${theme}`, vp, theme, async page => {
         await call("follow.set-onboarding", { action: "restart" });
@@ -10174,10 +10175,11 @@ try {
     await call("follow.set-onboarding", { action: "restart" });
     for (const theme of ["light", "dark"]) await shoot(`setup-twice-closed-on-desktop-${theme}`, DESKTOP, theme, async page => {
       await openHome(page, { keepDialogs: true });
-      const close = page.getByRole("button", { name: "Close" }).filter({ visible: true }).first();
-      if (await close.isVisible().catch(() => false)) await close.click();
-      await page.getByRole("button", { name: "Finish setup" }).filter({ visible: true }).first().waitFor();
-      await page.waitForTimeout(700);
+      // A finished setup reopened by Set up again (the setup-popup frames finished it), then closed on this device.
+      await page.getByText("Welcome to Follow-up").first().waitFor();
+      await page.getByRole("button", { name: "Close" }).filter({ visible: true }).first().click();
+      await page.getByText("Welcome to Follow-up").first().waitFor({ state: "hidden" });
+      await page.waitForTimeout(1500);
     });
     for (const [state, action] of [["closed", null], ["finished", "finish"]]) {
       if (action) await call("follow.set-onboarding", { action });
