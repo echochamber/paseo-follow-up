@@ -2609,6 +2609,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    and maintainers can merge. Guarded by `tests/who-merges.test.ts`, `tests/pr-workflow.test.ts` and `INVARIANTS`
    ([docs/prs.md](docs/prs.md#who-merges)).
 
+209. **A settled Done check is not queued again** (`a-settled-done-check-is-not-queued-again`). A sent Done check
+   that settles without a declaration stays delivered for the same completion condition. Its row reads “Done not
+   declared” and includes any recorded acknowledgment. Ask to finish again in the row menu sends a new check in that one
+   click (refused while another message is queued or awaits acknowledgment) and leaves earlier delivery evidence in place. An older acknowledgment with no send timestamp
+   carries no reason or Ask again action. Only a main agent’s declaration can record Done. Guarded by
+   `tests/done-check.test.ts` and
+   `INVARIANTS` ([docs/workspaces.md](docs/workspaces.md)).
+
 212. **A waiting obligation names its blocker** (`a-waiting-obligation-names-its-blocker`). A waiting obligation
    can name an agent, CI or a date (`update_obligation.waitingOn`, `shared/waiting.ts`), shown on its task and live
    lines. A wait on the developer becomes a blocked ask in Needs you. A Waiting update that keeps asking the
@@ -2617,7 +2625,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    without progress, even after a recheck. For linked CI, a new head or a change in checks moves the clock when
    Follow-up records the observation. Repeating the same date preserves its recheck, even once due.
    Guarded by `tests/waiting-obligation-blocker.test.ts` and `INVARIANTS` ([docs/workspaces.md](docs/workspaces.md#what-a-wait-waits-on)).
-
 
 ## Bugs
 

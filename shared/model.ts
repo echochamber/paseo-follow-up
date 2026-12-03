@@ -169,6 +169,8 @@ export const batchSchema = z.object({
   automatic: z.boolean().optional(),
   /** The agent's turn ended without acknowledge_batch; Follow-up settled it from GitHub instead (settleUnacknowledged). */
   unacknowledged: z.boolean().optional(),
+  /** Explicit evidence for a Done check, including acknowledgments saved before the delivery receipt. */
+  doneCheckOutcome: z.enum(["acknowledged", "declared"]).optional(),
   /**
    * The agent acknowledged it blocked with nothing left for an agent: only a person can move what is still open (a
    * reviewer re-reviews or dismisses a stale review, access is granted). Settled completed, and its still-open
@@ -229,6 +231,8 @@ export const workspaceSchema = z.object({
     unconfirmed: z.array(z.string()).optional() }).nullable(),
   /** The main agent declared Done while only Follow-up's own waits remained (a rollout, a refresh); recorded as Done once they clear. */
   declaration: z.object({ summary: textSchema, at: z.string() }).nullable().optional(),
+  /** The completed check for the current completion condition, kept on the row even when its history is paged. */
+  doneCheckResult: z.object({ batchId: idSchema, reason: z.string().max(500) }).nullable().optional(),
   /** Why the worker holds queued repairs although nothing in this record blocks them (unloaded/long-idle agent, setup). */
   sendWait: z.enum(["stale", "limit", "setup", "unloaded", "paced"]).nullable().optional(),
   /**
@@ -361,6 +365,7 @@ export type BlockerOwner = "agent" | "developer" | "wait";
 /** `contrary`: positive evidence that shipped work regressed (a rollback). It takes back a Done even though nobody acts. */
 export type Blocker = { text: string; owner: BlockerOwner; contrary?: true };
 export type CompletionGate = { blockers: Blocker[]; unconfirmed: string[] };
+export const DONE_CHECK_DECLARED = "The main agent declared Done.";
 /** A completion check is the nudge to declare Done; it never blocks Done itself. */
 export const completionCheck = (b: Pick<Batch, "tasks">): boolean => b.tasks.length > 0 && b.tasks.every(t => t.kind === "completion");
 export function completionGate(w: ListWorkspace, now = Date.now()): CompletionGate {

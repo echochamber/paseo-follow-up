@@ -61,7 +61,7 @@ import { repoKey } from "./shared/reviewers";
 import { Graphite } from "./server/graphite";
 import { BrowserBridge } from "./server/browser-bridge";
 import { PrActions } from "./server/pr-actions";
-import { AgentActions, AGENT_TOOLS, controlWorkspace, type AgentTool } from "./server/agent-actions";
+import { AgentActions, AGENT_TOOLS, controlAndSend, type AgentTool } from "./server/agent-actions";
 import { PaseoGateway, paseoHome, clientEntry, daemonOptions, closeConnections, sessionGuardOwnsInterruption, compactionJustDelivered } from "./server/daemon";
 import { mcpSource } from "./server/mcp-source";
 import * as agentText from "./shared/agent-text.mjs";
@@ -1195,7 +1195,7 @@ export default function contribute(server: PluginServerContext) {
   });
   handle(rpc.controlRpc, async input => {
     await requireReady();
-    return store.mutate(state => controlWorkspace(state, input, Date.now(), clientTimeZone));
+    return controlAndSend(store, engine, input, Date.now(), clientTimeZone);
   });
   handle(rpc.refreshRpc, async ({ workspaceId }) => {
     await requireReady();
