@@ -129,3 +129,14 @@ export function queuedWords(tasks: readonly { kind: string; sent: boolean }[]): 
   const s = parts.filter(([w]) => w.length).map(([w, tail]) => `${w.length > 1 ? `${w.slice(0, -1).join(", ")} and ${w.at(-1)}` : w[0]} ${tail}`).join(" · ");
   return s ? s[0]!.toUpperCase() + s.slice(1) : null;
 }
+
+/**
+ * Where a chat card opens the new view (invariant 195): a question's Needs-you row (its ask, else its answer still to
+ * send), a card's row. Null when the index has no row for it (a settled question, an Earlier card): the caller opens
+ * the reader at the card alone, or leaves the view as it is.
+ */
+export type ViewAt = { kind: "question"; id: string } | { kind: "card"; id: string };
+export function viewAtRow(at: ViewAt, rowKeys: readonly string[]): string | null {
+  const keys = at.kind === "question" ? [`need:question:${at.id}`, `need:answer:${at.id}`] : [`card:${at.id}`];
+  return keys.find(k => rowKeys.includes(k)) ?? null;
+}
