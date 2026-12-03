@@ -1202,6 +1202,15 @@ const R_BODY = [
   "",
   "The on-call asked that nothing add more than 5 ms to the `payment_attempts` write path before the Dec 12 freeze. Writes run at 18 ms p95 today.",
 ].join("\n");
+/** What each R_EARLIER turn says it finished, as its follow_needs_you (kind done) call. Invented. */
+const R_EARLIER_DONE = [
+  "Nothing needed: the decline flow is mapped and six codes are worth retrying.",
+  "Nothing needed: #2141 holds the retry policy.",
+  "Nothing needed: idempotency keys are in #2142.",
+  "Nothing needed: the banner is in #2143.",
+  "Nothing needed: the spike alert is in #2144.",
+  "Nothing needed: guest receipts are in #2151 and #2152.",
+];
 const R_EARLIER = [
   ["ACME-412: retry declined card payments automatically. Start by reading how declines flow today.", [rpc("follow.enroll", { goal: "ACME-412 Retry declined card payments with idempotency keys, show the shopper, alert on spikes" }),
     msg("Declines come back from the gateway as one of 14 codes. Six of them are worth retrying:\n\n- `insufficient_funds`\n- `processing_error`\n- `try_again_later`\n- `issuer_unavailable`\n- `do_not_honor` (once)\n- `generic_decline` (once)\n\nThe rest are final. I'll write the policy against that list.")]],
@@ -1213,7 +1222,10 @@ const R_EARLIER = [
 ];
 const R_STATES = [
   { key: "r-packed", title: "Retry failed card payments at checkout", minute: 196, prompt: "Keep going: the scheduler next, and tell me what you need from me.", waitFor: "running",
-    earlier: R_EARLIER.map(([prompt, steps]) => ({ prompt, steps })),
+    // Each earlier turn ends the way the turn-end check asks (follow_needs_you, kind done). Without it the check queued
+    // at each earlier turn's end goes out when the clock steps past the held "Keep going" turn, Paseo cancels that turn
+    // to deliver it, and the cancel can read as the developer's Stop: "Follow-up is paused" tops Needs you.
+    earlier: R_EARLIER.map(([prompt, steps], i) => ({ prompt, steps: [...steps, rpc("follow.needs-you", { kind: "done", ask: R_EARLIER_DONE[i] })] })),
     steps: [
       ...[2141, 2142, 2143, 2144].map((number, i, all) => rpc("follow.register-pr", { repo: "acme/storefront", number, stack: "Checkout retries", ...(i ? { parentNumber: all[i - 1] } : {}) })),
       rpc("follow.register-pr", { repo: "acme/storefront", number: 2160, stack: "Decline logging" }),
@@ -10257,6 +10269,8 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
   await call("follow.workspace-spec", { workspaceId: ws.workspaceId, action: "set", url: "https://docs.acme.dev/payments/checkout-retry-spec", title: "Checkout retry spec" });
   // The main agent's turn is still running: wait until its questions and tasks are recorded before the cards go in.
   for (let i = 0; i < 60; i++) { const w = (await call("follow.get", { workspaceId: ws.workspaceId }))?.workspace; if ((w?.questions ?? []).filter(q => !q.answer).length >= 3 && (w?.obligations ?? []).length >= 4) break; await new Promise(r => setTimeout(r, 1000)); }
+  // The seed never pauses Follow-up: a hold here is a fixture fault (see R_STATES' earlier), not a state to shoot.
+  { const held = (await call("follow.get", { workspaceId: ws.workspaceId }))?.workspace?.hold; if (held) throw new Error(`view-r seed is held: ${held}`); }
   const clock = JSON.parse(await fs.readFile(clockFile, "utf8")); const nowFake = Math.round(clock.fake + (Date.now() - clock.real) * clock.rate);
   for (const [id, title, hours, blocks] of [...R_CARDS()].sort((a, b) => b[2] - a[2])) {
     await setDaemonClock(nowFake - Math.round(hours * 3600_000));
