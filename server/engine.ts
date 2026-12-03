@@ -902,7 +902,7 @@ export class Engine {
     // An in-progress answer holds its unchanged conditions while the agent's work runs (inProgressHolds), then they go
     // out again like any unacknowledged condition, toward the same cap.
     // A sent Done check stays delivered once it settles, acknowledged or not, so it isn't queued again for the same
-    // condition (a-settled-done-check-is-not-queued-again); Ask again (a Retry) releases it.
+    // condition (a-settled-done-check-is-not-queued-again); Ask to finish again (a Retry) releases it.
     const stillDelivered = (b: Batch) => completionCheck(b) ? b.movedOn?.why !== "retried" && (b.state !== "completed" || !!b.sentAt || !b.unacknowledged) :
       b.state !== "completed" || !(b.unacknowledged || b.humanOnly || b.inProgress && !inProgressHolds(w, b, this.now()));
     const delivered = new Set(w.batches.filter(b => ["sending", "sent", "completed", "blocked", "uncertain"].includes(b.state) && stillDelivered(b))

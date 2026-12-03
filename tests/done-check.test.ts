@@ -4,6 +4,7 @@ import { controlWorkspace } from "../server/agent-actions";
 import { Engine, repairItemId, type Gateway, type Runtime } from "../server/engine";
 import { Store } from "../server/store";
 import { liveLine, needsYou } from "../shared/attention";
+import type { InboxRow } from "../shared/inbox";
 import { buildHome } from "../shared/home";
 import { completionCheck } from "../shared/model";
 import { SETTLE_MS } from "../shared/send-decision";
@@ -42,7 +43,12 @@ async function fixture(t: { after(fn: () => unknown): void }, initial = snapshot
     return b.id;
   };
   const retry = async (id: string) => store.mutate(s => { controlWorkspace(s, { workspaceId: w.id, retryBatchId: id }, now); });
-  const row = (w: Awaited<ReturnType<typeof get>>) => buildHome({ rows: [], tracked: [w], paseo: [], now }).byKey.get(`ws:${w.id}`)!;
+  // The main agent's turn ended, so the inbox flags its row finished with a brief that asks nothing.
+  const finished = (w: Awaited<ReturnType<typeof get>>) => ({ agentId: w.mainAgentId, workspaceId: w.id, workspaceTitle: "Receipt footer", status: "idle",
+    needs: { reasons: [{ reason: "finished" as const, at: new Date(now).toISOString(), detail: "", dedupeKey: `${w.mainAgentId}:finished` }], since: new Date(now).toISOString() },
+    brief: { kind: "unknown", source: "none", state: "open", ask: "No ask stated", at: new Date(now).toISOString() } }) as unknown as InboxRow;
+  const home = (w: Awaited<ReturnType<typeof get>>) => buildHome({ rows: [finished(w)], tracked: [w], paseo: [], now });
+  const row = (w: Awaited<ReturnType<typeof get>>) => { const h = home(w); return h.byKey.get(`agent:${w.mainAgentId}`) ?? h.byKey.get(`ws:${w.id}`)!; };
   const menu = (w: Awaited<ReturnType<typeof get>>) => rowMenu({ s: row(w), flagged: false, snoozedUntil: null, w, needs: needsYou(w, now), branch: null, canAsk: false }).flatMap(group => group.items);
   await engine.tick();
   return { store, engine, queue, sends, get, queued, refresh, send, retry, row, menu, now: () => now, holdDelivery: (held: boolean) => { holdDelivery = held; } };
@@ -57,6 +63,7 @@ test("a timed-out Done check stays delivered until the completion condition chan
   assert.equal(w.batches.find(b => b.id === id)?.unacknowledged, true);
   assert.equal(await f.queued(), undefined);
   assert.equal(liveLine(w, f.now()).text, "Done not declared");
+  assert.equal(f.row(w).line, "Done not declared", "Home's finished row says it, not \"No ask stated\"");
   assert.equal(w.completion, null);
   await f.store.mutate(s => { s.workspaces[0]!.prs[0]!.snapshot!.head = "new-head"; });
   await f.refresh();
@@ -72,7 +79,7 @@ test("the acknowledged reason is shown and Ask again queues a separate check for
   const w = await f.get();
   assert.equal(w.completion, null, "acknowledging does not declare Done");
   assert.match(f.row(w).line, /^Done not declared · The release record/);
-  const action = f.menu(w).find(item => item.label === "Ask again");
+  const action = f.menu(w).find(item => item.label === "Ask to finish again");
   assert.equal(action?.arg, id);
   assert.deepEqual(violations(w, f.now()), []);
   const completed = w.batches.find(b => b.id === id)!;
@@ -142,7 +149,7 @@ test("an acknowledgment using declaration wording still shows the reason", async
   const w = await f.get();
   assert.equal(w.completion, null);
   assert.equal(liveLine(w, f.now()).text, `Done not declared · ${words}`);
-  assert.ok(f.menu(w).some(item => item.label === "Ask again"));
+  assert.ok(f.menu(w).some(item => item.label === "Ask to finish again"));
 });
 
 test("a legacy acknowledgment without a send timestamp has no reason or Ask again action", async t => {
@@ -157,7 +164,7 @@ test("a legacy acknowledgment without a send timestamp has no reason or Ask agai
   await f.refresh();
   const w = await f.get();
   assert.doesNotMatch(liveLine(w, f.now()).text, /Done not declared|A reason saved/);
-  assert.ok(!f.menu(w).some(item => item.label === "Ask again"));
+  assert.ok(!f.menu(w).some(item => item.label === "Ask to finish again"));
   await assert.rejects(f.retry(id), /cannot be retried/);
 });
 

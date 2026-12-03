@@ -268,7 +268,7 @@ all read it (`agentCard` stays as a pure helper for the invariants; the panel no
   declare Done" with **Ask to finish**, whether Auto is on or off. Done settles any open Done check
   (`settleDoneChecks`).
 - After a sent check settles without a declaration, the same completion condition stays delivered. The workspace row
-  says **Done not declared** with the agent's acknowledgment when recorded. **Ask again** in the row menu queues the
+  says **Done not declared** with the agent's acknowledgment when recorded. **Ask to finish again** in the row menu queues the
   check for **Ask to finish**. An older acknowledgment saved without a send timestamp has no reason or Ask again
   action.
 - A queued batch never claims it "sends when the agent is idle". Repairs Auto won't send because the agent is idle
