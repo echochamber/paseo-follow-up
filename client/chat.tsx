@@ -3,11 +3,13 @@ import { Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
 import type { PluginClientContext, PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
-import { FOLLOW_TOOL_ICON, answerCardSchema, answerCardWhose, batchCardSchema, createMomentLedger, followTimelineItem, parseBatchPrompt, toolRowSchema, type AnswerCard, type BatchCard, type ToolRow } from "../shared/chat";
+import { FOLLOW_TOOL_ICON, answerCardSchema, answerCardWhose, batchCardSchema, createMomentLedger, parseBatchPrompt, toolRowSchema, type AnswerCard, type BatchCard, type ToolRow } from "../shared/chat";
 import { parseAnswerMessage, parseAnswersMessage } from "../shared/questions";
 import { envelopeParts } from "../shared/queue";
 import { CREATED_KIND, CREATED_VERSION, createdCard } from "../shared/created";
 import { timelineSupported } from "./created";
+import { displayValues } from "./display";
+import { MOMENT_KIND, MOMENT_VERSION, followChatItem } from "../shared/moments";
 import { unconfirmedNote, unconfirmedRefs } from "../shared/status";
 import { Reveal } from "./motion";
 import { tint, withAlpha } from "./theme";
@@ -155,12 +157,17 @@ export function contributeChat(client: PluginClientContext) {
   const moments = createMomentLedger();
   const removers = [
     // Routine bookkeeping stays Paseo's own tool call so it groups with the turn's other calls (a plugin item always
-    // seals Paseo's group); only the Done card and a question asked leave the group. See TOOL_PRESENTATION.
+    // seals Paseo's group); only the Done card and the moment cards (shared/moments.ts) leave the group. See TOOL_PRESENTATION.
     client.addTimelineTransformer({
       id: "follow-tool-calls", query: { itemType: "tool_call" },
       transform({ item }) {
-        const row = followTimelineItem(item, moments);
-        if (row) return { items: [{ type: "plugin" as const, kind: TOOL_KIND, version: 1, data: row }] };
+        // Follow-up's own: a moment card (a card shown, a question asked; client/moments.tsx) or the Done card's row.
+        const own = followChatItem(item, moments, displayValues());
+        // A follow-on call its moment's card already shows (a re-show, a remove, the reply to a noted question) drops out:
+        // an empty list takes it out of Paseo's stream, so its group neither shows nor counts it.
+        if (own?.kind === "fold") return { items: [] };
+        if (own?.kind === "moment") return { items: [{ type: "plugin" as const, kind: MOMENT_KIND, version: MOMENT_VERSION, data: own.data }] };
+        if (own) return { items: [{ type: "plugin" as const, kind: TOOL_KIND, version: 1, data: own.data }] };
         // Paseo's create_agent / create_workspace: the created card (client/created.tsx). A call whose result has no id
         // keeps Paseo's row.
         const card = createdCard(item);
