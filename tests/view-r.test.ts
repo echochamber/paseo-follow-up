@@ -7,7 +7,7 @@ import { indexSections, keyIntent, needsCount, needsEntries, sectionSummary, sta
 import { headline, needsYou } from "../shared/attention";
 import { agentTree, childrenOf, descendants, type AgentInfo } from "../server/inbox";
 import { tasksFor } from "../server/tasks";
-import { controlWorkspace } from "../server/agent-actions";
+import { controlAndSend, controlWorkspace } from "../server/agent-actions";
 import { inboxRowSchema } from "../shared/inbox";
 import type { State } from "../shared/model";
 import { pr, snapshot, workspace } from "./fixtures";
@@ -67,6 +67,15 @@ test("222 an-added-check-is-repaired: a failing optional check joins the repairs
   // A required check is repaired already, and a check that passed can't be added.
   assert.throws(() => controlWorkspace({ version: 1, workspaces: [failing({ failedChecks: ["unit"] })] } as State, { workspaceId: "workspace", repairCheck: { prKey: w.prs[0]!.key, check: "unit" } }, Date.now()), /required check/);
   assert.throws(() => controlWorkspace({ version: 1, workspaces: [failing()] } as State, { workspaceId: "workspace", repairCheck: { prKey: w.prs[0]!.key, check: "build" } }, Date.now()), /isn't failing/);
+});
+
+test("222: an added check reaches the queued message in the click's own write, not on a tick the governor may hold", async () => {
+  const state = { version: 1, workspaces: [failing()] } as State;
+  let inWrite = false; const settled: string[] = [];
+  const store = { mutate: async <T>(fn: (s: State) => T) => { inWrite = true; try { return fn(state); } finally { inWrite = false; } } };
+  const engine = { sendPending: async () => state.workspaces[0]!, settleTasks: (w: { id: string; prs: { repairChecks?: string[] }[] }) => { assert.ok(inWrite, "inside the store write"); assert.deepEqual(w.prs[0]!.repairChecks, ["lint (docs)"]); settled.push(w.id); } };
+  await controlAndSend(store, engine as never, { workspaceId: "workspace", repairCheck: { prKey: state.workspaces[0]!.prs[0]!.key, check: "lint (docs)" } });
+  assert.deepEqual(settled, ["workspace"]);
 });
 
 test("222: a required-checks repair reads exactly as before when nothing was added", () => {

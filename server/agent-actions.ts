@@ -168,12 +168,14 @@ export function controlWorkspace(state: State, input: { workspaceId: string; rep
  * The control panel's switches with their sends: Ask again (a Retry on a settled Done check) sends the new check at once,
  * the same click as Ask to finish. The Retry button, the row menu and the retry_batch tool all come here.
  */
-export async function controlAndSend(store: { mutate<T>(fn: (state: State) => T): Promise<T> }, engine: Pick<AgentActionDeps["engine"], "sendPending">,
+export async function controlAndSend(store: { mutate<T>(fn: (state: State) => T): Promise<T> }, engine: Pick<AgentActionDeps["engine"], "sendPending" | "settleTasks">,
   input: Parameters<typeof controlWorkspace>[1], now = Date.now(), timeZone?: string | null): Promise<Workspace> {
   let askAgain: string | undefined;
   const w = await store.mutate(state => {
     const asked = input.retryBatchId ? findWorkspace(state, input.workspaceId).batches.find(b => b.id === input.retryBatchId) : undefined;
     const w = controlWorkspace(state, input, now, timeZone);
+    // An added check joins the queued message in this write (invariant 222), never on a tick the governor may hold.
+    if (input.repairCheck) engine.settleTasks?.(w);
     if (asked?.state === "completed" && completionCheck(asked)) askAgain = w.batches.at(-1)?.id;
     return w;
   });
@@ -192,7 +194,7 @@ export type AgentActionDeps = {
     confirm(planId: string, scope: "target" | "downstack"): Promise<Result>;
     requestReviewers(workspaceId: string, key: string, logins?: string[]): Promise<Result>;
   };
-  engine: { sendPending(workspaceId: string, batchId: string): Promise<Workspace>; activate(workspaceId: string): Promise<Workspace> };
+  engine: { sendPending(workspaceId: string, batchId: string): Promise<Workspace>; activate(workspaceId: string): Promise<Workspace>; /** Re-derives the queued message inside a store write (Engine.settleTasks). */ settleTasks?(w: Workspace): void };
   inbox: {
     list(): Promise<{ enabled: boolean; rows: InboxRow[] }>;
     act(input: InboxAction): Promise<{ results: { agentId: string; ok: boolean; cameBack: boolean }[] }>;
