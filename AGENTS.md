@@ -111,6 +111,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
+| Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
 | Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
@@ -2485,6 +2486,28 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    takes no plugin items (checked against `@getpaseo/plugin` 0.18.2), so Follow-up's menu is where they live.
    2026-12-01, the developer: "Copy workspace name (or id if that's a thing), in the context menu of right clicking on
    the workspace". Guarded by `tests/row-menu.test.ts`.
+195. **Follow-up's moments in a chat are live cards** (`follow-up-moments-are-live-cards`). Three of Follow-up's
+   moments in an agent's chat draw as a compact card in the created card's frame (`TimelineCard`,
+   `client/timeline-card.tsx`), never a raw tool call: a card the agent showed (`show_card`), a question it asked
+   (`ask_question`) and a question the developer asked in chat (`note_question`). One pure parser decides
+   (`followChatItem`, `shared/moments.ts`), and a card reads its state live from the stores the client already keeps
+   (the live list's `shownCards` and `questions`, Your questions' requests), so it makes no request of its own: Waiting
+   for you, then Answered with the choice or Withdrawn; Asking, then Answered and kept (never the answer again: it is right
+   below in the chat). A tap opens the thing
+   in the workspace's Follow-up view (the card; the question in Needs you, docked beside the chat as Show Follow-up beside
+   the chat says; Your questions). With the new workspace view on (invariant 220) the tap opens its reader at the
+   question's or card's row (`openViewAt`, `viewAtRow`), and a chat question, with no Your questions there, is words
+   only; a removed card, a settled question or one
+   not read yet is words only. Never noisy, one item per moment: each card, question or request draws once, at its
+   first call, and its finished follow-on calls fold into it (`foldsIntoMoment`; the transform returns no items, so
+   Paseo's group neither shows nor counts them): a re-show or remove of a drawn card, a repeated ask, `record_answer`,
+   `withdraw_question`, a repeated note, the `context_reply` that answers it. Running, failed and refused calls, and
+   calls for a moment no card stands for, stay in Paseo's group; routine tools stay routine. The off switches
+   (invariant 193) hold at both ends: Agent cards off draws no card item and Questions you ask in chat off no question
+   item, in the transform (`featuresOff`) and at render. 2026-12-01, the developer: "More nice timeline items for
+   follow-up stuff, when creating a custom panel for example, or user questions, I really like the new agent and new
+   workspace timeline items". Guarded by `tests/moment-cards.test.ts`, `tests/chat-grouping.test.ts` and
+   `scripts/check-moment-cards.mjs` (renders).
 197. **The brief is one model** (`the-brief-is-one-model`). Home's brief pane and `daily_brief` read one pure function,
    `dailyBrief` (`shared/daily-brief.ts`), over the same inputs: Home's model (its Needs you, in Home's order), the
    "Nobody's on it" rows the worker already pushes, and today's meetings. Every line names where it goes (a Home row,
