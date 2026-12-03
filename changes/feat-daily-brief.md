@@ -1,3 +1,2 @@
-- The brief on Home now opens with your day: a line about its shape and today's meetings with the open stretches marked. On a phone it lists what needs you today.
-- The brief's waiting line is now a count ("4 waiting on others") that opens that group.
-- Agents can read the same brief with the daily_brief tool.
+- The brief on Home now opens with your day: its shape and today's meetings. On a phone it lists what needs you today.
+- The waiting line is a count that opens that group. Agents read the brief with daily_brief.
