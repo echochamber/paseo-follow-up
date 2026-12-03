@@ -374,6 +374,17 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
+    id: "a-settled-done-check-is-not-queued-again",
+    why: "A check that settled without a declaration waits for the developer to ask again or the completion condition to change.",
+    check(w) {
+      const settled = w.batches.find(b => b.id === w.doneCheckResult?.batchId);
+      if (!settled) return null;
+      const checked = new Set(settled.tasks.map(conditionId));
+      return w.batches.some(b => b.state === "pending" && completionCheck(b) && b.tasks.some(t => checked.has(conditionId(t))))
+        ? "A completed Done check still has a matching check queued" : null;
+    },
+  },
+  {
     id: "done-check-waits-on-you", why: "the Done check never auto-sends, so it must show as yours to send, never as Sending",
     check: (w, now) => {
       const check = w.batches.find(b => b.state === "pending" && completionCheck(b));
