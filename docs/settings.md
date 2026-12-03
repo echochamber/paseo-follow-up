@@ -179,8 +179,13 @@ First, pick where it lives:
   step is its welcome page (the logo, the pitch, four features, Set up Follow-up, a quiet What's new link), the other
   steps follow with "2 of N" and a progress rule, and Finish shows a done page. `SetupGate` (`client/setup-gate.tsx`)
   draws it on whichever surface mounts first (Home, the panel, the sidebar item), once per app session. Close puts it
-  away on this device (`follow-up.setup.closed`, a view key) and tells the server nothing: setup stays on its step and
-  Home shows "Finish setup", which opens it there. Setup ending or Set up again clears the Close. The rules are
+  away on every device (`set-onboarding` `close`; the older per-device `follow-up.setup.closed` view key is still read
+  and told to the host once): setup stays on its step and Home shows "Finish setup" (`start`), which opens it there.
+  Setup ending or Set up again clears the Close.
+- **Setup never shows twice** (`setup-never-shows-twice`, invariant 244): the gate decides nothing while the host's view
+  or this device's saved Close is unknown. A finished or skipped setup reopens only on `restart` (recorded as
+  `reopenedAt`); `start` never reopens it, and Close on a reopened setup puts it back as it was (`reopenedFrom`). The worker logs every status change with its action, and repairs once a
+  settled record left on its welcome page with no recorded restart (`repairReopened`). The rules are
   `shared/setup-popup.ts`; the frame, welcome and done pages are `client/setup-dialog.tsx`; the session (which surface
   draws it, the done page) is `client/setup-ui.ts`. The desktop dialog keeps one height, so steps never resize it.
 - **RPCs:** `follow.onboarding`, `follow.set-onboarding`, `follow.onboarding-checks`. **Tools:**
