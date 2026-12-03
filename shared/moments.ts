@@ -120,7 +120,7 @@ export type MomentView = {
 export type MomentLive = {
   workspace?: { shownCards?: { id: string; title: string }[] | null; questions: Pick<ListQuestion, "id" | "title" | "answer" | "closed" | "options">[] } | null;
   request?: Pick<ContextRequest, "state" | "answer" | "workspaceId" | "via"> | null;
-  /** Display enable_new_workspace_view: its reader has no Your questions, so a chat question opens nothing there. */
+  /** Display enable_new_workspace_view: its reader has no Your questions, so a chat question opens nothing there and its line never names it. */
   newView?: boolean;
 };
 
@@ -153,11 +153,13 @@ export function momentView(card: MomentCard, live: MomentLive): MomentView {
   const title = firstLine(card.question);
   if (!r) return { title, meta: "Your question", word: "", tone: "muted", opens: null, answer: null };
   const opens = r.workspaceId && !live.newView ? "questions" as const : null;
-  if (r.state === "asking") return { title, meta: "Your question · its answer will be kept in Your questions", word: "Asking", tone: "muted", opens, answer: null };
-  if (r.state === "withdrawn") return { title, meta: "Your question · removed from Your questions", word: "", tone: "muted", opens: null, answer: null };
+  // The new view has no Your questions: its lines name only what is true there (the answer is in this chat).
+  const on = !!live.newView;
+  if (r.state === "asking") return { title, meta: on ? "Your question" : "Your question · its answer will be kept in Your questions", word: "Asking", tone: "muted", opens, answer: null };
+  if (r.state === "withdrawn") return { title, meta: on ? "Your question · withdrawn" : "Your question · removed from Your questions", word: "", tone: "muted", opens: null, answer: null };
   if (r.state === "failed") return { title, meta: "Your question · couldn't be kept", word: "", tone: "muted", opens, answer: null };
   // The answer itself is right below in this chat: the card only says it was kept, never repeats it.
-  return { title, meta: r.answer ? "Your question · answer kept in Your questions" : "Your question · answered in this chat", word: "Answered", tone: "success", opens, answer: null };
+  return { title, meta: r.answer && !on ? "Your question · answer kept in Your questions" : "Your question · answered in this chat", word: "Answered", tone: "success", opens, answer: null };
 }
 
 /** The card's accessibility label: everything it says, in reading order. */
