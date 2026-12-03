@@ -33,7 +33,7 @@ const deps = { signOff() {}, openNext() {}, openAgent() {}, openPanel() {}, work
 async function done(props: Record<string, unknown>): Promise<number> {
   let r!: Rendered;
   const orig = console.error; console.error = () => {};
-  try { await act(async () => { r = create(createElement(QueryClientProvider, { client: clients[clients.push(testQueryClient({ defaultOptions: { queries: { retry: false } } })) - 1] }, createElement(BriefCard, { item: { data: b }, theme: { colors }, layout: { compact: false }, agentId: "main-agent", deps, ...props }))); await new Promise(res => setTimeout(res, 20)); }); }
+  try { await act(async () => { r = create(createElement(QueryClientProvider, { client: clients[clients.push(testQueryClient({ defaultOptions: { queries: { retry: false } } })) - 1] }, createElement(BriefCard, { item: { data: b }, theme: { colors }, layout: { compact: false }, agentId: "main-agent", deps, ...props }))); }); }
   finally { console.error = orig; }
   try { return r.root.findAll(n => typeof n.type === "string" && typeof n.props.onPress === "function" && /^Done\b/.test(String(n.props.accessibilityLabel ?? ""))).length; }
   finally { await act(() => r.unmount()); }

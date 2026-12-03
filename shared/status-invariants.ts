@@ -13,8 +13,8 @@ import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, reviewersB
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, newEntry, prEndEvent, REASONS, reduce, type InboxRow } from "./inbox";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
-import { activeNeeds, liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
-import { buildHome, HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from "./home";
+import { liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
+import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from "./home";
 import { needsEntries } from "./view-r";
 import { freshPriorities, type Priority } from "./priorities";
 import { agentCard, automaticHold, batchView, finishLine, holdSuperseded } from "./status";
@@ -823,14 +823,8 @@ export const INVARIANTS: Invariant[] = [
         if (n.some(e => e.kind === "brief")) return `a brief pointing at ${q.questionId} is its own row beside it`;
         break;
       }
-      // A running main agent never hides what its workspace asks.
-      if (w.enable_tracking && !w.archived && activeNeeds(w, now).length) {
-        const at = new Date(now).toISOString();
-        const row = { agentId: w.mainAgentId, workspaceId: w.id, title: "Main", workspaceTitle: w.title, multiRoot: false, status: "running", delegatedFrom: null, resumesAt: null, lastActivityAt: at,
-          needs: null, snooze: null, signedOffAt: null, undoable: false, seq: 1, muteTurn: false, enable_finish_flags: true, brief: null } as unknown as InboxRow;
-        const model = buildHome({ rows: [row], tracked: [w as never], paseo: [], now });
-        if (!model.groups.find(g => g.id === "needs")?.items.length) return `a running main agent hides ${activeNeeds(w, now)[0]!.title}`;
-      }
+      // A running agent never hiding its workspace's ask is buildHome's (tests/needs-you-rows.test.ts): a Home build per
+      // check would break a-check-costs-linear-in-its-workspace.
       // A Done check out with the agent has its line, so a finish never reads "No ask stated" meanwhile.
       const v = batchView(w, now);
       if (v?.kind === "finish" && v.phase === "sent" && !finishLine(w, now)) return "the Done check is out but has no line";
