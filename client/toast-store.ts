@@ -116,8 +116,8 @@ export type ActionSpec<T> = {
    */
   reconcile?: (error: unknown) => void;
   /**
-   * runUndoable only: the surface that started it says what is about to go, with its own Undo (a held chip row on a
-   * phone), so no toast is drawn over the list. The window still runs, and Ctrl+Z still finds it.
+   * runUndoable only: the surface that started it says what is about to go, with its own Undo (a held chip row, on
+   * every surface), so no toast is drawn over the list. The window still runs, and Ctrl+Z still finds it.
    */
   inPlace?: boolean;
 };

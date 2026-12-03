@@ -268,10 +268,10 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   a phone and in the sidebar view as a sheet. One peek at a time, Esc closes it and focus goes back to the row. The card
   reads the list's own copy of the question (the list carries open questions whole), so opening it reads nothing. Options
   that don't fit the row (each shown one keeps 24 readable characters; Read's width is reserved first) are counted on
-  Read ("Read all 5"). A pick, Done or Sign off is held on the client for the toast's 6 s Undo window (`runUndoable`) and
+  Read ("Read all 5"). A pick, Done or Sign off is held on the client for a 6 s Undo window (`runUndoable`) and
   sent only when it ends, through the card's own path (`follow.answer-question`, `follow.sign-off`); meanwhile the row
-  holds its place and reads "Sending A · CSV [Undo]", then "Sent" for 2 s. On a phone that row's Undo is the only one:
-  the window runs without a toast over the rows below (`inPlace`; Ctrl+Z still finds it). In the new workspace view
+  holds its place and reads "Sending A · CSV [Undo]", then "Sent" for 2 s. That row's Undo is the only one, on every
+  surface: the window runs without a toast over the list (`inPlace`; Ctrl+Z still finds it). In the new workspace view
   (Display › New workspace view) each index Needs-you question row carries the same line (`needChips` in
   `shared/view-r.ts`, on `needsEntries`' rows, so the count stays one), and its Read opens the row in the reader. A line
   draws nothing until it is measured, then its chips once; a line drawn later starts at the last measured width. Cost

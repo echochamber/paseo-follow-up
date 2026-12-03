@@ -108,7 +108,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   // A chip answers in place (the row holds "Sending … Undo" for the window); Read opens the row in the reader.
   // Through a ref, so a redraw never hands every chip line a new handler.
   const pickRef = useRef<(key: string) => void>(() => undefined);
-  const onChip = useRowChipActions(null, useCallback((s: ChipRow) => pickRef.current(s.key), []), compact);
+  const onChip = useRowChipActions(null, useCallback((s: ChipRow) => pickRef.current(s.key), []));
   const toggleSubs = (id: string) => setOpenSubs(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   pickRef.current = key => { const r = byKey.get(key); if (r) pick(r); };
   const pick = (row: Row | null, o?: Open) => {

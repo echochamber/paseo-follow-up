@@ -10227,16 +10227,18 @@ async function needsYouChipShots({ shoot: shootAny, call, seeded }) {
     if (await close.count()) await close.last().click(); else await page.keyboard.press("Escape");
     await cardText(page, LONG_TEXT).waitFor({ state: "hidden", timeout: 5000 }).catch(() => undefined);
   };
+  // --held-only: just the held and undone states (a change to what a held row shows).
+  const heldOnly = argv.includes("--held-only");
   for (const [surface, { viewport, open }] of surfaces) for (const theme of ["light", "dark"]) {
     const tag = `${surface}-${theme}`;
-    await shoot(`nyc-${surface}-rest-${theme}`, viewport, theme, async page => { const scope = await open(page); await page.mouse.move(2, 2); await page.waitForTimeout(500); if (surface === "phone") await overflow(page, `rest-${tag}`, PHONE.width);
+    if (!heldOnly) await shoot(`nyc-${surface}-rest-${theme}`, viewport, theme, async page => { const scope = await open(page); await page.mouse.move(2, 2); await page.waitForTimeout(500); if (surface === "phone") await overflow(page, `rest-${tag}`, PHONE.width);
       // Read's target and its neighbours' boxes (hitSlop is not in the DOM box: client/row-chips.tsx adds 6 + 6 on touch).
       const boxes = await scope.locator('[aria-label^="Read Q1 in full"], [aria-label^="Answer Q1 with"]').evaluateAll(es => es.filter(e => e.getBoundingClientRect().width > 0).map(e => { const r = e.getBoundingClientRect(); return { label: e.getAttribute("aria-label").slice(0, 48), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; }));
       // A phone chip's target: its box plus the 6 + 6 hitSlop must reach 44 pt.
       await discs(page, tag);
       checks.push({ name: `boxes-${tag}`, boxes, ...(surface === "phone" ? { ok: boxes.length > 0 && boxes.every(b => b.h + 12 >= 44) } : {}) }); });
-    await shoot(`nyc-${surface}-read-${theme}`, viewport, theme, async page => { const scope = await open(page); await read(page, scope, surface); if (surface === "phone") await overflow(page, `read-${tag}`, PHONE.width); page.keepPointer = true; });
-    await shoot(`nyc-${surface}-read-end-${theme}`, viewport, theme, async page => { const scope = await open(page); const card = await read(page, scope, surface); await toEnd(card); await page.waitForTimeout(300); page.keepPointer = true; });
+    if (!heldOnly) await shoot(`nyc-${surface}-read-${theme}`, viewport, theme, async page => { const scope = await open(page); await read(page, scope, surface); if (surface === "phone") await overflow(page, `read-${tag}`, PHONE.width); page.keepPointer = true; });
+    if (!heldOnly) await shoot(`nyc-${surface}-read-end-${theme}`, viewport, theme, async page => { const scope = await open(page); const card = await read(page, scope, surface); await toEnd(card); await page.waitForTimeout(300); page.keepPointer = true; });
     // Held: the frame is taken the moment the row says "Sending C · … [Undo]"; the shot is the row after Undo.
     await shoot(`nyc-${surface}-undone-${theme}`, viewport, theme, async page => {
       const scope = await open(page);
@@ -10244,9 +10246,10 @@ async function needsYouChipShots({ shoot: shootAny, call, seeded }) {
       await visible(page.getByRole("button", { name: UNDO })).waitFor({ timeout: 4000 });
       await page.mouse.move(2, 2);
       await shoot.now(`nyc-${surface}-held-${theme}`, page, theme);
+      // The held row's Undo is the only one, on every surface: no toast over the list.
+      checks.push({ name: `held-no-toast-${tag}`, ok: !(await page.getByText(/^Answering Q1 with/).filter({ visible: true }).count()) });
       if (surface === "phone") {
         await overflow(page, `held-${tag}`, PHONE.width);
-        checks.push({ name: `held-no-toast-${tag}`, ok: !(await page.getByText(/^Answering Q1 with/).filter({ visible: true }).count()) });
         const undo = await visible(scope.getByRole("button", { name: UNDO })).boundingBox();
         checks.push({ name: `undo-target-${tag}`, h: undo && Math.round(undo.height), ok: !!undo && undo.height + 12 >= 44 });
       }
@@ -10256,7 +10259,7 @@ async function needsYouChipShots({ shoot: shootAny, call, seeded }) {
   }
   // A 1280 window: no room beside the row, so the peek goes below or above it and must never cover the row or its chips.
   const LAPTOP = { width: 1280, height: 800 };
-  for (const theme of ["light", "dark"]) await shoot(`nyc-home1280-read-${theme}`, LAPTOP, theme, async page => {
+  if (!heldOnly) for (const theme of ["light", "dark"]) await shoot(`nyc-home1280-read-${theme}`, LAPTOP, theme, async page => {
     await openHome(page); await page.setViewportSize(LAPTOP);
     const readBtn = visible(page.getByRole("button", { name: LONG_READ })); await readBtn.waitFor({ timeout: 60_000 }); await page.waitForTimeout(700);
     await read(page, page, "home");
@@ -10268,17 +10271,17 @@ async function needsYouChipShots({ shoot: shootAny, call, seeded }) {
     page.keepPointer = true;
   });
   // Read under the pointer at 1440: a link, never a filled pill (the rest peek may open beside it).
-  for (const theme of ["light", "dark"]) await shoot(`nyc-home-read-hover-${theme}`, DESKTOP, theme, async page => {
+  if (!heldOnly) for (const theme of ["light", "dark"]) await shoot(`nyc-home-read-hover-${theme}`, DESKTOP, theme, async page => {
     await SURFACES.home.open(page);
     await visible(page.getByRole("button", { name: SHORT_READ })).hover(); await page.waitForTimeout(200);
     await shoot.now(`nyc-home-read-hover-${theme}`, page, theme);
     page.keepPointer = true;
   });
   // The short question's card too (two options: a short card, no scroll).
-  for (const [surface, { viewport, open }] of surfaces) await shoot(`nyc-${surface}-read-short-light`, viewport, "light", async page => { const scope = await open(page); await read(page, scope, surface, SHORT_READ); page.keepPointer = true; });
+  if (!heldOnly) for (const [surface, { viewport, open }] of surfaces) await shoot(`nyc-${surface}-read-short-light`, viewport, "light", async page => { const scope = await open(page); await read(page, scope, surface, SHORT_READ); page.keepPointer = true; });
   // The new workspace view (Display enable_new_workspace_view, Paseo 0.16+): the same chip line on the index's Needs-you
-  // question rows, in the tab at 1440, the side panel and the phone; at rest and with a pick held (on a phone, no toast
-  // over the rows below: the row's Undo is the only one). Read opens the row in the reader.
+  // question rows, in the tab at 1440, the side panel and the phone; at rest and with a pick held (no toast over the
+  // list: the row's Undo is the only one). Read opens the row in the reader.
   if (paseo016) {
     const long = seeded.workspaces.find(w => w.key === "nyc-long");
     await actPlanned(call, long.agentId, "set_display", { values: { enable_new_workspace_view: true } });
@@ -10302,20 +10305,20 @@ async function needsYouChipShots({ shoot: shootAny, call, seeded }) {
       }],
     };
     for (const [place, [vp, open]] of Object.entries(OPEN)) for (const theme of ["light", "dark"]) {
-      await shoot(`nyc-view-${place}-rest-${theme}`, vp, theme, async page => { await open(page); await rest(page); if (place === "phone") await overflow(page, `view-rest-${place}-${theme}`, PHONE.width); await discs(page, `view-${place}-${theme}`); });
+      if (!heldOnly) await shoot(`nyc-view-${place}-rest-${theme}`, vp, theme, async page => { await open(page); await rest(page); if (place === "phone") await overflow(page, `view-rest-${place}-${theme}`, PHONE.width); await discs(page, `view-${place}-${theme}`); });
       await shoot(`nyc-view-${place}-undone-${theme}`, vp, theme, async page => {
         const scope = await open(page);
         await visible(scope.getByRole("button", { name: LONG_PICK })).click();
         await visible(scope.getByRole("button", { name: UNDO })).waitFor({ timeout: 4000 });
         await rest(page);
         await shoot.now(`nyc-view-${place}-held-${theme}`, page, theme);
-        if (place === "phone") checks.push({ name: `view-held-no-toast-${theme}`, ok: !(await page.getByText(/^Answering Q1 with/).filter({ visible: true }).count()) });
+        checks.push({ name: `view-held-no-toast-${place}-${theme}`, ok: !(await page.getByText(/^Answering Q1 with/).filter({ visible: true }).count()) });
         await visible(scope.getByRole("button", { name: UNDO })).click();
         await visible(scope.getByRole("button", { name: LONG_PICK })).waitFor({ timeout: 4000 });
       });
     }
     // Read on the phone's index opens the row in the reader (the whole question there).
-    for (const theme of ["light", "dark"]) await shoot(`nyc-view-phone-read-${theme}`, PHONE, theme, async page => {
+    if (!heldOnly) for (const theme of ["light", "dark"]) await shoot(`nyc-view-phone-read-${theme}`, PHONE, theme, async page => {
       const scope = await OPEN.phone[1](page);
       await visible(scope.getByRole("button", { name: LONG_READ })).click();
       await cardText(page, LONG_TEXT).waitFor({ timeout: 15_000 }); await page.waitForTimeout(500);

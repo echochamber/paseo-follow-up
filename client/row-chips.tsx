@@ -58,10 +58,11 @@ export const holdForReview = (key: string, what: string) => setHeld(key, { what,
 const pickWords = (c: Extract<RowChip, { kind: "pick" }>) => `${c.letter} · ${c.label}`;
 
 /**
- * What a chip does, for Home and the sidebar view alike. `open` opens the row: Read's way where no peek host shows
- * questions. `touch` (a phone): the held row's own Undo is the only one, so no toast covers the rows below it.
+ * What a chip does, for Home, the sidebar view and the new view alike. `open` opens the row: Read's way where no peek
+ * host shows questions. A held row's own Undo is the only one on every surface, so no toast covers the list (Ctrl+Z
+ * still finds the window for its 6 s).
  */
-export function useRowChipActions(inbox: InboxStore | null, open: (s: ChipRow) => void, touch = false) {
+export function useRowChipActions(inbox: InboxStore | null, open: (s: ChipRow) => void) {
   const toast = useToast();
   const answer = useRpc(answerQuestionRpc);
   const self = useRef<(s: ChipRow, chip: RowChip) => void>(() => undefined);
@@ -79,7 +80,7 @@ export function useRowChipActions(inbox: InboxStore | null, open: (s: ChipRow) =
     if (chip.kind === "signoff") {
       if (r.target.kind !== "agent" || !inbox) return;
       const agentId = r.target.agentId;
-      id = runUndoable("Signing off", { label: "Sign off", toast, run: () => inbox.signOff([agentId]), success: null, failure: "Sign-off didn't work", inPlace: touch,
+      id = runUndoable("Signing off", { label: "Sign off", toast, run: () => inbox.signOff([agentId]), success: null, failure: "Sign-off didn't work", inPlace: true,
         onSuccess: () => sent("Signed off"), onError: e => setHeld(k, { what: "Sign off", state: "failed", reason: errorText(e), undo: undone, retry: () => { undone(); self.current(s, chip); } }) }, undone, `chip:${s.key}`);
       setHeld(k, { what: "Sign off", state: "holding", undo: () => { if (id !== null) dismissToast(id); undone(); } });
       return;
@@ -92,7 +93,7 @@ export function useRowChipActions(inbox: InboxStore | null, open: (s: ChipRow) =
     id = runUndoable(chip.kind === "pick" ? `Answering ${t.questionId} with ${pickWords(chip)}` : "Telling the agent it's done", {
       label: "Answer", toast,
       run: () => answer({ workspaceId: t.workspaceId, questionId: t.questionId, choice, action: "send" }),
-      success: null, failure: `Answer to ${t.questionId} not sent`, open: () => open(s), inPlace: touch,
+      success: null, failure: `Answer to ${t.questionId} not sent`, open: () => open(s), inPlace: true,
       onSuccess: () => sent(what),
       // The row keeps saying what didn't go, with Retry in place (the toast offers Retry and Open too).
       onError: e => setHeld(k, { what, state: "failed", reason: errorText(e), undo: undone, retry: () => { undone(); self.current(s, chip); } }),
@@ -100,7 +101,7 @@ export function useRowChipActions(inbox: InboxStore | null, open: (s: ChipRow) =
       reconcile: () => { setHeld(k, null); toast.show(`${t.questionId} was already answered elsewhere. Nothing was sent.`, { variant: "info" }); },
     }, undone, `chip:${s.key}`);
     setHeld(k, { what, state: "holding", undo: () => { if (id !== null) dismissToast(id); undone(); } });
-  }, [inbox, open, toast, answer, touch]);
+  }, [inbox, open, toast, answer]);
   self.current = act;
   return act;
 }

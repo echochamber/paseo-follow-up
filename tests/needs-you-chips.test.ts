@@ -173,6 +173,31 @@ test("a phone pick's Undo is on its row: the window runs with no toast over the 
   } finally { hosts.splice(hosts.indexOf(98), 1); for (const x of toastsNow()) dismissToast(x.id); t.mock.timers.reset(); }
 });
 
+test("a held row is its own Undo on every surface: a desktop pick or sign-off draws no toast over the list", { timeout: 120_000 }, async () => {
+  const { createElement } = await import("react");
+  const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const { bundleClient, newProbe } = await import("./support/view-probe");
+  (globalThis as { __viewProbe?: unknown }).__viewProbe = newProbe();
+  const m = await bundleClient(process.cwd(), "held-no-toast", `export { useRowChipActions } from "./client/row-chips"; export { toastsNow, shownToasts, dismissToast, hosts } from "./client/toast-store";`) as Record<string, (...a: never[]) => never>;
+  const hosts = m.hosts as never as number[]; hosts.push(97);
+  const chips = rowChips({ key: "question", agentId: null, workspaceId: "acme-1", questions: [q("Q1", "AB")] as never })!;
+  const signoff = { kind: "signoff" } as RowChip;
+  const agentRow = { key: "agent-1", workspaceId: "acme-2", chips: { ...chips, target: { kind: "agent", agentId: "agent-1" }, chips: [signoff] } };
+  const inbox = { signOff: async () => undefined };
+  let act1: ((s: unknown, c: RowChip) => void) | null = null;
+  // One hook for Home, the sidebar view and the new view's tab, panel and phone: no surface flag to get wrong.
+  const Probe = () => { act1 = (m.useRowChipActions as never as (i: unknown, o: () => void) => typeof act1)(inbox, () => undefined); return null; };
+  let r: { unmount(): void } | null = null;
+  await act(() => { r = create(createElement(Probe)); });
+  try {
+    await act(() => { act1!({ key: "question", workspaceId: "acme-1", chips }, chips.chips[0]!); act1!(agentRow, signoff); });
+    const all = (m.toastsNow as never as () => { message: string }[])();
+    assert.equal(all.length, 2, "both windows run (Ctrl+Z still finds them)");
+    assert.deepEqual((m.shownToasts as never as () => unknown[])(), [], "and no Undo toast is drawn over the list");
+  } finally { for (const x of (m.toastsNow as never as () => { id: number }[])()) (m.dismissToast as never as (id: number) => void)(x.id); hosts.splice(hosts.indexOf(97), 1); await act(() => r!.unmount()); }
+});
+
 test("the new view's index: a Needs-you question row offers Home's chips, one row per needsEntries entry, no second count", async () => {
   const { needsEntries, needsCount, needChips } = await import("../shared/view-r");
   const { needsYou } = await import("../shared/attention");

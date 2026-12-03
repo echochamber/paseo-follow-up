@@ -2530,10 +2530,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    with peekStep's `pin`), and as a sheet on a phone and in the sidebar view (`lines={false}`: a row's own tap still
    opens the row). Nothing is hover-only: click, tap and keyboard focus reach the same card; one peek at a time; Esc
    closes and returns focus to the row. The card reads the list's copy of the question (`livePeekQuestion`): no read per
-   row and none on open. A pick, Done or Sign off waits out the toast's Undo window on the client and only then runs the
+   row and none on open. A pick, Done or Sign off waits out a 6 s Undo window on the client and only then runs the
    card's own RPC (Undo, a reload or a closed tab sends nothing), and the clicked row holds its place
-   (`keepInPlace`) reading "Sending … [Undo]", then "Sent"; on a phone that row's Undo is the only one (no toast over
-   the rows below; Ctrl+Z still undoes). In the new workspace view (invariant 220) each index Needs-you question row
+   (`keepInPlace`) reading "Sending … [Undo]", then "Sent"; that row's Undo is the only one on every surface (no toast
+   over the list; Ctrl+Z still undoes). In the new workspace view (invariant 220) each index Needs-you question row
    carries the same line (`needChips`, on `needsEntries`' rows: no row or count of its own, invariant 224); its Read
    opens the row in the reader. A line draws no chip until it is measured. 2026-12-02, the developer on the 11-29 chips: "you see a small
    snippet of text for the question and the answers ... For this to be usable it needs to actually give the full info
