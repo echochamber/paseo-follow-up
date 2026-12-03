@@ -106,7 +106,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
-| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list | `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
+| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
@@ -2648,13 +2648,44 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/harness-browser.test.ts` (the key and value Paseo reads, every context and page, and a scan for any script
    that launches Chromium itself) ([docs/testing.md](docs/testing.md#rules-for-harness-daemons)).
 
+220. **The new workspace view is opt-in and never costs more** (`new-view-is-opt-in`). The index-and-reader view
+   (`client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`; [docs/client.md](docs/client.md#the-new-workspace-view-beta))
+   draws only while the Display field `enable_new_workspace_view` is on (default off; unset or unreadable reads off,
+   invariant 7; `set_display` sets it). Off, `WorkspaceView` draws exactly what it drew before. On, opening the view and
+   a new question arriving draw no more texts or views and make no more reads than today's view on the same packed
+   workspace (`tests/support/view-r-cost.ts`; 2026-12-03: tab 1440 open 243 texts · 244 views · 5 reads against
+   296 · 572 · 8, side panel 440 92 · 103 · 5 against 297 · 536 · 8). Every section of the index folds from its header
+   (click or Enter), per device (`useFold`, invariant 132), and folded keeps its count and most urgent state in words
+   (`sectionSummary`). Guarded by `tests/view-r.test.ts`.
+221. **Agents are a tree, read without waking anyone** (`agents-as-a-tree`). An agent's subagents are Paseo's
+   parentAgentId links: the inbox row carries how many live ones it has (`subagents`, counted once per list from the
+   directory snapshot the worker holds), and opening its "N subagents" row reads `follow.agent-tree` (`Inbox.tree`,
+   `agentTree` in `server/inbox.ts`): every live descendant, nested to any depth, from the same snapshot. No daemon
+   request and no timeline read (invariant 1); archived and background agents (invariant 9) aren't listed. Any
+   subagent opens in the reader, whose Chat reads through `follow.agent-turn`. Guarded by `tests/view-r.test.ts`.
+222. **An added check is repaired** (`an-added-check-is-repaired`). A failing optional check is no repair until the
+   developer adds it: Add to repairs beside it in the PR reader (`AddToRepairs`, `client/pr-sheet.tsx`), or an
+   agent's `add_repair`, sets `follow.control` `repairCheck`, kept on the PR (`repairChecks`). While it fails it joins
+   that PR's checks repair (`tasksFor`, `server/tasks.ts`); a required check is refused (it is repaired already), and
+   so is one not failing now. The click's own write re-derives the queued message (`Engine.settleTasks`), so it never waits
+   for a tick the governor holds. Without an added check the repair's title and fingerprint are what they always were.
+   Guarded by `tests/view-r.test.ts`.
+223. **Keys reach the reader** (`keys-reach-the-reader`). In the new view (web), j/k and ↑/↓ walk the index, Enter or
+   → move focus into the reader (a question's first option, else its first control), a-e pick an option of the open
+   question, ⌘↵ sends it and Esc or ← go back to the index; never while typing, never with ⌘/Ctrl/Alt except ⌘↵. One
+   map decides it (`keyIntent`, `shared/view-r.ts`). Guarded by `tests/view-r.test.ts`.
+224. **One Needs-you count** (`one-needs-you-count`). In the new view, every Needs-you number (the section header,
+   open or folded, the header's "N need you", the overview's "N things need you") is `needsCount` of one list,
+   `needsEntries` (`shared/view-r.ts`): one entry per index row, the tool asks as one row, then the brief, then
+   `needsYou`'s items. Guarded by `tests/view-r.test.ts`.
+
 242. **Off means fully off** (`off-means-fully-off`). Every switch that takes a Follow-up feature away takes all of it:
    nothing drawn, no background work, no model calls and no words to agents for that feature, and a switch that can't
    be read means on (invariant 7). Summaries (`enable_summaries`): `AboutService` answers `off` to every read and
    starts no job, on open, ahead of time (the 10-minute pass doesn't even list Needs you), on Rewrite or an agent's
    wait, nor one already collecting when it was turned off; no client reads `follow.workspace-about`, the panel's
    Summary row and the row menu's Rewrite summary are gone, `workspace_about` joins `FEATURE_TOOLS` (never listed,
-   refused on call), and no saved sentence reaches Compass's index or Rename. Cards in chats (`enable_chat_cards`): the
+   refused on call), and no saved sentence reaches Compass's index or Rename (the new workspace view, invariant 220, shows the goal and never reads a Summary). Cards in chats (`enable_chat_cards`): the
    worker appends no brief card to any chat (a brief that arrives while off is dropped, never held to arrive later),
    Follow-up's timeline transformers leave Paseo's own rows, and a card appended earlier draws nothing; Needs you, Home
    and the pill still show everything. The composer pill (`enable_composer_pill`) registers nothing with Paseo, and a

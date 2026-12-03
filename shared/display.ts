@@ -121,6 +121,9 @@ export const displayPreferences = defineSettings({
     // needs, and the cards for repairs, answers, Done, created agents and Follow-up's tool rows. Off: the worker appends
     // no card to any chat and the client draws Paseo's own rows; Needs you, Home and the pill still show everything.
     enable_chat_cards: z.boolean().default(true),
+    // 2.7 beta (invariant 220, new-view-is-opt-in): the workspace view as an index and a reader (client/view-r.tsx).
+    // Off, the default: the view users have today, unchanged. Unset or unreadable reads as off (the default).
+    enable_new_workspace_view: z.boolean().default(false),
     // Follow-up's own language (invariant 199, shared/i18n.ts): "app" (Same as Paseo, also what unset means) or a
     // language Follow-up ships. Any string parses, so a language a later version stops shipping never invalidates the
     // document; it reads as English key by key. set_display accepts only shipped ones (isLanguageChoice).

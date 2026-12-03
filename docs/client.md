@@ -354,6 +354,40 @@ the next, so the decision reads first as it does in one column. Activity and Spe
   every layout; the others follow Your questions in one column and take their own slots in the pool with more.
 - **Amber is Needs you's alone**: stale tasks and Your questions' unread chip are neutral.
 
+## The new workspace view (beta)
+
+Settings → Inbox & display → **New workspace view (beta)** (Display `enable_new_workspace_view`, default off;
+invariant 220) draws the workspace view as an index and a reader (`client/view-r.tsx`). Off, `WorkspaceView` draws as
+above, unchanged. On, `WorkspaceViewBody` returns `ViewR` with its own one-row header (`client/view-r-header.tsx`:
+⌂ Home, the title, the status, the stack bar, Checked and ↻, Auto-send, ⋯ with Settings and the version), and keeps the
+same sheets and actions.
+
+- **The index** (left, 272-320 px wide from 760; the whole page on the side panel and a phone): one line per thing in
+  the workspace, in fixed sections (`indexSections`, `shared/view-r.ts`): the goal, Needs you, Agents, Pull requests,
+  Spec and linked, Tasks, Cards. Narrow, the goal sits under Needs you. Every section header folds it (click or Enter),
+  remembered per device (`useFold("view-r.<section>")`); folded, it keeps its count and most urgent state in words
+  (`sectionSummary`: "1 to fix", "a question waits", "1 working · 8 subagents").
+- **Agents** are a tree (invariant 221): an agent with subagents has a folded "N subagents" row that reads
+  `follow.agent-tree` when opened and shows them nested, each with its state; any of them opens in the reader.
+- **Pull requests**: one row per stack ("Checkout retries · 4 PRs · 1 to fix") and one per PR outside a stack
+  (`stackRows`, the ones to fix first). A stack opens in the reader base to top, joined by a stack line, each PR with
+  its state, checks and what's queued for its agent; the header's **All** opens every stack and lone PR, merged ones
+  folded. A PR opens `PrDetail` (`client/pr-sheet.tsx`, the sheet's facts and controls inline), where each failing
+  optional check has **Add to repairs** (invariant 222).
+- **The reader** opens on the first ask on wide surfaces; a question there is two columns (`QuestionBody` `split`:
+  the text left, options, field and Send right). Narrow, a row pushes the reader with Back and ‹ ›, and a question's
+  answer foot sticks to the bottom (`footSticky`) with Later and Reply. Cards open at full width with a reply box to
+  their agent; a question's card link opens it in the reader with "Back to Q1" (`CardOpenContext`). The goal row opens
+  the overview (the goal, what the work waits on, the main agent's last messages) at any time; it is also what the
+  reader shows when nothing waits.
+- **Keys** (invariant 223, `keyIntent`): j/k and ↑/↓ walk the index, Enter or → move into the reader, a-e pick an
+  option, ⌘↵ sends, Esc or ← go back. The header's "5 need you" and "1 to fix" select the first ask and the first PR to
+  fix.
+- **One Needs-you count** (invariant 224): the section header (open and folded), the header's "N need you" and the
+  overview count the same rows, `needsCount(needsEntries(...))` in `shared/view-r.ts`; `headline` takes that count.
+- **Cost**: `tests/support/view-r-cost.ts` measures opening the view and a new question, off and on; on never costs
+  more (`tests/view-r.test.ts`).
+
 ## Chat section
 
 The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-chat-section-keeps-what-it-read`):
