@@ -10060,6 +10060,10 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
       await page.keyboard.press("Enter"); await page.waitForTimeout(600);
       const on = await page.evaluate(() => { const a = document.activeElement; return { role: a?.getAttribute("role"), label: a?.getAttribute("aria-label") ?? "", inReader: !!a?.closest('[data-testid="follow-up-reader"]') }; });
       if (!(on.inReader && on.role === "radio")) throw new Error(`r-keys: Enter left focus on ${JSON.stringify(on)}, not the reader's first option`);
+      // The ring is the point of this shot: capture keeps the focus (it blurs by default), and it must be drawn.
+      page.keepFocus = true;
+      const ring = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
+      if (ring === "none") throw new Error("r-keys: the focused option draws no ring");
     };
     await shoot(`r-keys-enter-${theme}`, TAB, theme, async page => { await keys(page); });
     await shoot(`r-keys-b-${theme}`, TAB, theme, async page => {

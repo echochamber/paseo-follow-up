@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { displayPreferences, DISPLAY_KEYS } from "../shared/display";
-import { indexSections, keyIntent, needsCount, needsEntries, sectionSummary, stackRows } from "../shared/view-r";
+import { indexSections, keyIntent, needsCount, needsEntries, queuedWords, sectionSummary, stackRows } from "../shared/view-r";
 import { headline, needsYou } from "../shared/attention";
 import { agentTree, childrenOf, descendants, type AgentInfo } from "../server/inbox";
 import { tasksFor } from "../server/tasks";
@@ -140,4 +140,13 @@ test("224 one-needs-you-count: the section header, its folded summary, the heade
   assert.deepEqual(words, [`${n} need${n === 1 ? "s" : ""} you`], "the header's status");
   // Without a count, the header reads as before (today's view is unchanged).
   assert.deepEqual(headline(w, now).filter(p => p.tone === "warning").map(p => p.text), [`${items.length} need${items.length === 1 ? "s" : ""} you`]);
+});
+
+test("queuedWords: a PR's queued repairs read in a few plain words, never the instruction the agent gets", () => {
+  assert.equal(queuedWords([]), null);
+  assert.equal(queuedWords([{ kind: "restack", sent: false }]), "Restack queued");
+  assert.equal(queuedWords([{ kind: "conflict", sent: false }, { kind: "checks", sent: false }]), "Conflict fix and checks fix queued");
+  assert.equal(queuedWords([{ kind: "review", sent: true }]), "Review fix with the agent");
+  assert.equal(queuedWords([{ kind: "restack", sent: true }, { kind: "conflict", sent: false }]), "Restack with the agent · conflict fix queued");
+  assert.equal(queuedWords([{ kind: "checks", sent: false }, { kind: "checks", sent: false }]), "Checks fix queued");
 });

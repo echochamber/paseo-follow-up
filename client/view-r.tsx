@@ -24,7 +24,7 @@ import { ago, needsYou, prTone, stackOrder, type NeedItem } from "../shared/atte
 import { compactPrStatus, checksState } from "../shared/pr-status";
 import { followUpObligations } from "../shared/follow-up";
 import { workspaceNow, lowerLead } from "../shared/now";
-import { indexSections, needsCount, needsEntries, sectionSummary, stackRows, keyIntent, type IndexSection } from "../shared/view-r";
+import { indexSections, needsCount, needsEntries, sectionSummary, stackRows, keyIntent, queuedWords, type IndexSection } from "../shared/view-r";
 import type { AgentTreeNode, InboxRow } from "../shared/inbox";
 import type { Pr, Workspace } from "../shared/model";
 import type { ViewPlace } from "./agent-card";
@@ -577,7 +577,7 @@ function StackLadder({ w, prs, now, theme, compact, onPick }: { w: Workspace; pr
   return <View>
     {prs.map((p, i) => {
       const tone = prTone(p); const st = compactPrStatus(p); const s = p.snapshot;
-      const queued = live.flatMap(b => b.tasks.filter(x => x.target === p.key).map(x => ({ title: x.title, sent: b.state === "sent" })));
+      const queued = queuedWords(live.flatMap(b => b.tasks.filter(x => x.target === p.key).map(x => ({ kind: x.kind, sent: b.state === "sent" }))));
       const checks = s?.state === "OPEN" ? checksLine(p) : null;
       return <Pressable key={p.key} accessibilityRole="button" accessibilityLabel={`#${p.number} ${s?.title ?? ""}, ${st.label}`} onPress={() => onPick({ kind: "pr", key: p.key })}
         style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", gap: 12, paddingRight: 8, borderRadius: 6, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
@@ -593,7 +593,7 @@ function StackLadder({ w, prs, now, theme, compact, onPick }: { w: Workspace; pr
             <Text style={[t.meta, { flexShrink: 0, color: tone === "danger" || tone === "warning" ? toneColor(c, tone) : c.foregroundMuted }]}>#{p.number} · {prWord(st.label)}</Text>
           </View>
           {!!checks && <Text numberOfLines={2} style={t.small}>{checks}</Text>}
-          {queued.map(q => <RichText plain key={q.title} numberOfLines={1} style={t.small}>{`${q.sent ? "With the agent: " : "Queued for the agent: "}${q.title}`}</RichText>)}
+          {!!queued && <Text numberOfLines={1} style={t.small}>{queued}</Text>}
         </View>
       </Pressable>;
     })}
