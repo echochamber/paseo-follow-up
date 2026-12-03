@@ -51,7 +51,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r"];
+const REVIEW_SHOTS = ["needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "daily-brief", "copy-workspace"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -122,7 +122,7 @@ if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Pase
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 /** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
 const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("needs-you-chips") ? PASEO_015_OR_LATER : only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("needs-you-chips") ? PASEO_015_OR_LATER : only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("copy-workspace") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -3296,6 +3296,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("split")) await splitShots({ shoot, seeded, call, out });
   if (only.includes("settings-tabs")) await settingsTabsShots({ shoot, out });
   if (only.includes("morning-brief")) await morningBriefShots({ shoot, call, home });
+  if (only.includes("daily-brief")) await dailyBriefShots({ shoot, home, call, seeded });
   if (only.includes("compass")) await compassShots({ shoot, call, home, seeded });
   if (only.includes("compass-suggest")) await compassSuggestShots({ shoot, call, home, seeded });
   if (only.includes("compass-readers")) await compassReadersShots({ shoot, call, home });
@@ -3311,6 +3312,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("pr-stats")) await prStatsShots({ shoot });
   if (only.includes("pr-stats-off")) await prStatsOffShots({ shoot });
   if (only.includes("archive")) await archiveShots({ shoot, call });
+  if (only.includes("copy-workspace")) await copyWorkspaceShots({ shoot, call, seeded });
   if (only.includes("first-frame")) await firstFrameShots({ shoot, billing, out });
   if (only.includes("restart")) await restartShots({ shoot, cli, out, billing });
   if (only.includes("put-in-chat")) await putInChatShots({ shoot, seeded, call, billing });
@@ -3726,6 +3728,101 @@ async function restartShots({ shoot, cli, out, billing }) {
  * and phone (long-press), light and dark, 2x. The worktree facts and the refusal are stand-ins on the page's daemon
  * socket (the harness seeds directory workspaces); the real archive goes to the harness daemon.
  */
+/**
+ * Copy workspace name / Copy workspace ID (`every-workspace-row-copies-its-name-and-id`) on every surface that draws
+ * the row menu, light and dark, each shot the whole Paseo window: Home (1440 right-click, 390 long-press, then Copy
+ * workspace ID picked with its toast and the clipboard read back), Follow-up's sidebar view (right-click), and the
+ * workspace view's ⋯ in the tab (1440), the side panel (1440) and on a phone (390), with Display
+ * enable_new_workspace_view off (today's view) and on (the index and reader). Fails on sideways scroll.
+ */
+async function copyWorkspaceShots({ shoot: shootAny, call, seeded }) {
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { scale: 2, init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  const title = "Billing retries";
+  const ws = seeded.workspaces.find(w => w.key === "billing");
+  const TAB = DESKTOP;
+  const touch = async (page, x, y, ms) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    await page.waitForTimeout(ms);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+    // The page's clock is fixed: move it on, or the sheet's guard (no pick within 350 ms of the lift) never arms.
+    page.copyClock = (page.copyClock ?? BASE + VIEW) + 1000;
+    await page.clock.setFixedTime(page.copyClock);
+    await page.waitForTimeout(400);
+  };
+  const item = (page, name) => page.getByRole("menuitem", { name }).filter({ visible: true }).first();
+  const shown = async (page, name) => {
+    for (const label of ["Copy workspace name", "Copy workspace ID"]) await item(page, label).waitFor({ timeout: 20_000 });
+    await item(page, "Copy workspace ID").scrollIntoViewIfNeeded();
+    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`);
+  };
+  const view = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true }).first();
+  const more = async (page, place) => {
+    const button = view(page, place).getByRole("button", { name: "More actions for this workspace" }).first();
+    await button.waitFor({ timeout: 30_000 }); await button.click(); await page.waitForTimeout(400);
+  };
+  const openWs = async page => { await page.getByText(title, { exact: true }).first().click({ timeout: 30_000 }); await page.waitForTimeout(1500); };
+  const openTab = async page => {
+    await page.setViewportSize(TAB); await openWs(page);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    await view(page, "tab").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000);
+  };
+  const openPanel = async page => {
+    await page.setViewportSize(TAB); await openWs(page);
+    await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+    await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+    await view(page, "panel").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000);
+  };
+  const openPhone = async page => {
+    await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, title)).click();
+    await view(page, "home").waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500);
+  };
+  const homeMenu = async (page, vp) => {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openHome(page);
+    if (vp === PHONE) await page.setViewportSize(PHONE);
+    const row = await homeRow(page, title); await row.scrollIntoViewIfNeeded();
+    if (vp === PHONE) { const b = await row.boundingBox(); await touch(page, b.x + 80, b.y + b.height / 2, 900); await page.waitForTimeout(500); }
+    else await row.click({ button: "right", position: { x: 160, y: 18 } });
+    await shown(page, "Home's row menu");
+  };
+  const copied = async (page, vp, capture) => {
+    const el = item(page, "Copy workspace ID");
+    if (vp === PHONE) { const b = await el.boundingBox(); await touch(page, b.x + b.width / 2, b.y + b.height / 2, 60); } else await el.click();
+    await page.getByText("Workspace ID copied").filter({ visible: true }).first().waitFor();
+    await capture();
+    const text = await page.evaluate(() => navigator.clipboard.readText());
+    if (text !== ws.workspaceId) throw new Error(`the clipboard holds ${JSON.stringify(text)}, not the workspace's id`);
+  };
+  const sidebarView = async page => {
+    await page.goto(`${ORIGIN}/settings/sidebar`);
+    await page.getByText("Default view", { exact: true }).first().click();
+    await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+    await openHome(page); await page.setViewportSize(TAB);
+    const row = page.getByTestId("plugin-sidebar-view").getByRole("button", { name: new RegExp(`^${title}`) }).first();
+    await row.waitFor({ timeout: 60_000 }); await row.click({ button: "right" });
+    await shown(page, "the sidebar view's row menu");
+  };
+  const setView = on => actPlanned(call, ws.agentId, "set_display", { values: { enable_new_workspace_view: on } });
+  for (const setting of ["off", "on"]) {
+    await setView(setting === "on");
+    for (const theme of ["light", "dark"]) {
+      const tag = `${setting}-${theme}`;
+      for (const [size, vp] of [["desktop", TAB], ["phone", PHONE]]) {
+        await shoot(`copy-workspace-home-${size}-${tag}`, vp, theme, async page => { await homeMenu(page, vp); });
+        // The toast closes before a settled frame: catch it the moment it shows (shoot.now), then check the clipboard.
+        await shoot(`copy-workspace-picked-${size}-${tag}`, vp, theme, async page => { await homeMenu(page, vp); await copied(page, vp, () => shootAny.now(`copy-workspace-toast-${size}-${tag}`, page, theme)); });
+      }
+      await shoot(`copy-workspace-tab-${tag}`, TAB, theme, async page => { await openTab(page); await more(page, "tab"); await shown(page, "the tab's ⋯"); });
+      await shoot(`copy-workspace-panel-${tag}`, TAB, theme, async page => { await openPanel(page); await more(page, "panel"); await shown(page, "the side panel's ⋯"); });
+      await shoot(`copy-workspace-view-phone-${tag}`, PHONE, theme, async page => { await openPhone(page); await more(page, "home"); await shown(page, "the phone view's ⋯"); });
+      if (setting === "off") await shoot(`copy-workspace-sidebar-view-${theme}`, TAB, theme, async page => { await sidebarView(page); });
+    }
+  }
+  await setView(false);
+}
+
 async function archiveShots({ shoot, call }) {
   const working = "Billing retries"; const done = "Dark mode tokens"; const real = "Onboarding email";
   const proxy = ({ worktree = null, refuse = null } = {}) => ws => {
@@ -7734,6 +7831,69 @@ async function briefSinceShots({ shoot, call, home }) {
     await row.waitFor({ timeout: 20_000 });
     if (!phone) await row.hover();
   });
+}
+
+/**
+ * The daily brief (docs/morning-brief.md#the-daily-brief, invariant 197): Home's brief pane with today's meetings,
+ * the day line and Needs you today, desktop and phone, light and dark. The meetings are seeded as ranker.json's
+ * `calendar` (what the morning read keeps; the brief reads no calendar of its own) on the view's own day, and the queue
+ * as linear-queue.json, so a raised issue nobody's on heads the list. Fictional titles only.
+ */
+async function dailyBriefShots({ shoot, home, call, seeded }) {
+  const dir = join(home, "plugin-data", "follow-up");
+  const now = BASE + VIEW;
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  // Meetings as offsets from the view's start of day in the host's zone (the clock the worker reads).
+  const midnight = now - (now - new Date(`${day}T00:00:00`).getTime());
+  const at = (h, m = 0) => new Date(midnight + (h * 60 + m) * 60_000).toISOString();
+  const events = [
+    { title: "Standup", start: at(9, 30), end: at(9, 45), url: "https://calendar.example.com/e/standup" },
+    { title: "Pricing review", start: at(11), end: at(12), url: "https://calendar.example.com/e/pricing" },
+    { title: "Platform sync", start: at(16, 30), end: at(17), url: null },
+  ];
+  const seed = async () => {
+    let state = {}; try { state = JSON.parse(await fs.readFile(join(dir, "ranker.json"), "utf8")); } catch { /* fresh */ }
+    await fs.writeFile(join(dir, "ranker.json"), JSON.stringify({ version: 1, lastHash: null, lastRunAt: null, lastModelAt: null, day: null, runsToday: 0, health: {}, notStarted: [], last: null, slackSince: null, errors: {}, planning: null, prev: {}, model: null,
+      ...state, calendar: { day, at: new Date(now - 3 * 3600_000).toISOString(), events } }));
+    await fs.writeFile(join(dir, "linear-queue.json"), JSON.stringify(briefSinceQueue()));
+  };
+  // Off (today's view), then on (Display enable_new_workspace_view, set the way an agent sets it): the brief is Home's,
+  // the same either way, and with the setting on a phone's Needs you today line opens its workspace in the new view.
+  const agentId = seeded.workspaces[0].agentId;
+  for (const on of [false, true]) {
+    if (on) await actPlanned(call, agentId, "set_display", { values: { enable_new_workspace_view: true } });
+    for (const theme of ["light", "dark"]) for (const [device, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) await briefShot(on, theme, device, viewport);
+    for (const theme of ["light", "dark"]) if (on) await seed(), await shoot(`daily-brief-on-line-phone-${theme}`, PHONE, theme, async page => {
+      await page.setViewportSize(PHONE);
+      await openHome(page);
+      await page.getByText("Morning brief", { exact: true }).filter({ visible: true }).first().click();
+      await page.getByText(/^Needs you today · \d+$/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
+      await page.getByText("Search filters", { exact: true }).filter({ visible: true }).first().click();
+      await page.locator('[data-testid="follow-up-view-home"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      const inNew = await page.locator('[data-testid="follow-up-index"], [data-testid="follow-up-reader"]').filter({ visible: true }).count();
+      if (!inNew) failures.push(`daily-brief-on-line-phone-${theme}: the line didn't open the new workspace view`);
+      await page.waitForTimeout(1500);
+    });
+  }
+  await actPlanned(call, agentId, "set_display", { values: { enable_new_workspace_view: false } });
+  async function briefShot(on, theme, device, viewport) {
+    await seed();
+    await shoot(`daily-brief${on ? "-on" : ""}-${device}-${theme}`, viewport, theme, async page => {
+      await page.setViewportSize(viewport);
+      await openHome(page);
+      if (viewport.width < 768) await page.getByText("Morning brief", { exact: true }).filter({ visible: true }).first().click();
+      await page.getByText(viewport.width < 768 ? /^Needs you today · \d+$/ : /^Already sorted$/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
+      await page.getByLabel(/^Today's meetings:/).filter({ visible: true }).first().waitFor({ timeout: 20_000 });
+      await page.waitForTimeout(400);
+      // A Since line's ⋯ never wraps onto a line of its own: it shares a line with the last action button.
+      const more = await page.getByRole("button", { name: /^More ways to start / }).filter({ visible: true }).first().boundingBox();
+      const last = await page.getByRole("button", { name: /^Plan as artifact/ }).filter({ visible: true }).first().boundingBox();
+      if (!more || !last) throw new Error("daily-brief: no Since line actions to check");
+      const mid = b => b.y + b.height / 2;
+      if (Math.abs(mid(more) - mid(last)) > 4) failures.push(`daily-brief-${device}-${theme}: ⋯ wrapped onto its own line`);
+      await page.mouse.move(Math.round(viewport.width / 2), 8);
+    });
+  }
 }
 
 async function settingsTabsShots({ shoot, out }) {

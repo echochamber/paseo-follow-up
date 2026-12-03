@@ -22,7 +22,8 @@ import { ValueFeed, WorkspacesFeed } from "./server/feeds";
 import { ContextRequests, contextRecipient, questionRecipient } from "./server/context-requests";
 import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
 import { agentContextPrompt, contextFor, deckCards, type ContextVia } from "./shared/catch-up";
-import { buildHome } from "./shared/home";
+import { briefPane, buildHome } from "./shared/home";
+import { dailyBrief } from "./shared/daily-brief";
 import { workspaceNow } from "./shared/now";
 import { needsYou } from "./shared/attention";
 import type { SortMode } from "./shared/sort";
@@ -1485,6 +1486,19 @@ export default function contribute(server: PluginServerContext) {
       return { key: c.key, kind: c.kind, workspaceId: c.s.workspaceId, agentId: c.s.agentId, title: c.s.title, line: c.s.line, questionId: c.questionId ?? null,
         item: c.item && "title" in c.item ? String((c.item as { title?: unknown }).title ?? "") || null : null, context: r ? { id: r.id, state: r.state, target: r.target } : null };
     }) };
+  });
+  // The daily brief (invariant 197, the-brief-is-one-model): the same dailyBrief() Home's pane draws, over the same
+  // inputs. Its meetings are the ones the morning read kept (ranker.json `calendar`): no calendar read of its own.
+  handle(rpc.dailyBriefRpc, async () => {
+    await requireReady();
+    const now = Date.now();
+    const [state, list, paseoList, priorities, settings, context, queue, kept, clock] = await Promise.all([store.snapshot(), inbox.list(), paseoWorkspaces(), priorityStore.read(), inboxSettings(),
+      contextRequests.list(), nobodyOnIt().catch(() => undefined), ranker?.calendarToday(now).catch(() => null) ?? Promise.resolve(null), briefClock()]);
+    const tracked = state.workspaces.filter(w => w.enable_tracking);
+    const model = buildHome({ rows: list.rows, tracked, paseo: paseoList, now, sort: (settings as { home_sort?: SortMode }).home_sort, priorities, questions: context });
+    const meetings = kept?.events ?? null;
+    return { meetings, meetingsAt: kept?.at ?? null, timeZone: clock.timeZone,
+      brief: dailyBrief({ model, pane: briefPane({ model, rows: list.rows, tracked, now }), nobody: queue?.needs ?? [], meetings, now, timeZone: clock.timeZone }) };
   });
   handle(rpc.contextListRpc, async ({ workspaceId, state, query }) => {
     const all = await contextRequests.list(workspaceId ? { workspaceId } : {});
