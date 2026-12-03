@@ -1,3 +1,4 @@
+import { featureOffError } from "../shared/agent-text.mjs";
 import { turnAutoSendOn } from "../shared/settings";
 import type { OutsideRunsStatus } from "./outside-runs";
 import { outsideQuestions, runOpen, runWork } from "../shared/outside-run";
@@ -451,6 +452,8 @@ export class AgentActions {
     if (!w) throw new Error(`No tracked workspace matches ${args.workspaceId}.`);
     // refresh: the panel's Rewrite. Writes a new sentence (one small model call) even when one is cached.
     const view = await this.d.about.view(w.id, { open: true, wait: true, refresh: !!args.refresh });
+    // Summaries off (off-means-fully-off): the same words as any tool a switch took away.
+    if (view.status === "off") throw new Error(featureOffError("workspace_about"));
     const r = view.record;
     return { workspaceId: w.id, title: w.title, status: view.status, summary: r?.gist ?? null, gist: r?.gist ?? null, generatedAt: r?.generatedAt ?? null,
       links: (r?.links ?? view.links).map(l => ({ kind: l.kind, key: l.key, url: l.url, title: l.title, state: l.state, priority: l.priority, due: l.due, who: l.who })),

@@ -982,7 +982,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 
 62. **A settings link lands on its category** (`settings-link-lands-on-its-category`). Paseo 0.16 draws a plugin's
    settings screens as tabs on its plugin page, so there each settings category (General, Following, Reviewers,
-   Agents, Inbox & display, in that order) is its own screen and Follow-up draws no tabs of its own; 0.15 lists every
+   Agents, Chats & display, in that order) is its own screen and Follow-up draws no tabs of its own; 0.15 lists every
    screen as a ••• menu row, so it keeps one screen with Follow-up's tabs (`client/settings-screens.ts`, detected from
    the 0.16 client API). General keeps the old id `projects`, so saved links land on the first tab. Every link into
    settings passes its category to `openSettings`, which remembers it and opens the screen that shows it; nothing
@@ -1667,20 +1667,17 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the agent's start). No return in the session_open hook hands out the bridge without the tools. Before, discovery
    found no agent, and the hook returned the bridge alone: no tools until the next session. Guarded by
    `tests/first-session-tools.test.ts` and `scripts/check-native-tools.mjs` (`npm run test:native`, the real host).
-119. **Every setup step has something to do** (`every-setup-step-has-something-to-do`). Setup shows a step only when
-   this host gives it something to set (`setupSteps`, `shared/onboarding.ts`), from facts setup already reads: without
-   the GitHub CLI signed in, Shipping and Reviewers go (there's no PR to ship or review); with no repository seen,
-   Shipping goes; a copy not installed from npm skips Updates (it updates from its checkout); with no provider in Paseo,
-   Helper agents goes and the checks step's one Agents row says what to set up. A fact not known yet keeps the step
-   (invariant 7); the count ("2 of 5") and Back follow the steps shown, and a flow saved on a skipped step resumes on
-   the next one shown (`shownStep`). Everything a skipped step sets stays in Settings. Setup never reads as broken:
-   a provider Paseo is still loading is "still checking" (re-checked every 3 s for up to a minute), never "no provider
-   ready", and with none at all there's one note, not an alarm per provider. 2026-11-25, the developer: onboarding is
-   the gate before sharing Follow-up; tried as a stranger (a packed tarball on a fresh PASEO_HOME with no gh, no
-   mcpproxy, and Claude only, Codex only, another provider only or none), a host without GitHub walked two empty
-   GitHub steps and a host with no provider saw red on every helper. Guarded by `tests/onboarding.test.ts` and
-   `scripts/screenshots.mjs --only onboarding --variant <no-gh|claude|codex|other|none>` (every step shown, desktop
-   and 390×844, light and dark; writes `onboarding-<variant>.json`).
+119. **Every setup step has something to do** (`every-setup-step-has-something-to-do`). Since 2.7 setup is the welcome
+   page and one step (invariant 243), so no step can be empty; what stays is that setup never reads as broken: a
+   provider Paseo is still loading is "still checking" (re-checked every 3 s for up to a minute), never "no provider
+   ready", and with none at all there's one Agents note, not an alarm per provider; GitHub missing or signed out is an
+   optional row with how to turn it on. A step a 2.6 setup saved (checks, defaults, shipping, reviewers, updates,
+   helpers, tour) resumes on the one step (`stepSchema`, `LEGACY_STEPS`). 2026-11-25, the developer: onboarding is the
+   gate before sharing Follow-up; tried as a stranger (a packed tarball on a fresh PASEO_HOME with no gh, no mcpproxy,
+   and Claude only, Codex only, another provider only or none), a host without GitHub walked two empty GitHub steps
+   and a host with no provider saw red on every helper. Guarded by `tests/onboarding.test.ts` and
+   `scripts/screenshots.mjs --only onboarding --variant <no-gh|claude|codex|other|none>` (both pages, desktop and
+   390×844, light and dark; writes `onboarding-<variant>.json`).
 
 120. **Release notes show what they're written with** (`release-notes-show-their-bold`). What's new and every
    version's notes render a line's `**bold**` as semibold runs (`inlineRuns`, `shared/changelog.ts`), links read as
@@ -1733,13 +1730,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the rules are `setupPopup`, `finishSetupLine` and `setupOwner` in `shared/setup-popup.ts`). Close (X) puts it away on
    this device only (`follow-up.setup.closed` in the device's view state): the server hears nothing, setup stays on its
    step, and Home shows one "Finish setup" line that opens the popup again on that step. Setup ending (finished,
-   skipped, by the developer or an agent) and Set up again clear the Close. The steps keep their ids and moves, so
-   agents' `onboarding_status`, `onboarding_checks` and `set_onboarding` are unchanged; existing installs and upgrades
+   skipped, by the developer or an agent) and Set up again clear the Close. Agents' `onboarding_status`, `onboarding_checks` and
+   `set_onboarding` keep their actions, and an older step name reads as the one step (invariant 243); existing installs and upgrades
    see no popup and keep What's new. The desktop dialog has one height for every page, so moving between steps never
    resizes it; its copy names no agent provider. 2026-11-26, the developer: a first install should get "a proper,
    professional welcome popup with the logo" instead of the plain release notes, and setup should live in that popup,
    not Home's panel. Before, a first install saw setup take Home's place, with nothing on the other surfaces. Guarded
-   by `tests/setup-popup.test.ts` and `scripts/screenshots.mjs --only setup-popup` (welcome, two steps, the tour, done;
+   by `tests/setup-popup.test.ts` and `scripts/screenshots.mjs --only setup-popup` (welcome, the one step, done;
    desktop and 390×844, light and dark).
 124. **Your question always gets its answer** (`your-question-always-gets-its-answer`). A question the developer asks an
    agent (Your questions' field, `/ask` in its chat, More context, an agent's `ask_context`, or typed in the agent's own
@@ -2469,7 +2466,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 193. **A feature turned off costs agents nothing** (`settings-turn-features-off-for-agents`). A 2.6 feature an agent
    drives has a Display switch, on by default (an unreadable or older document reads on, invariant 7): cards
    (`enable_cards`, `show_card`) and questions asked in chat (`enable_chat_questions`, `note_question`), in Settings →
-   Agents → Questions (Agent cards, Questions you ask in chat). Off, the tool is in no session's list and refuses a call (`featuresOff`, one table,
+   Chats & display → In your chats (Agent cards, Questions you ask in chat; Agents → Questions until 2.7). Off, the tool is in no session's list and refuses a call (`featuresOff`, one table,
    `FEATURE_TOOLS` in `shared/agent-text.mjs`, read by `toolList`, the native attach, the per-call check, the bridge and
    the hook through `brief.json`), no paragraph or sentence that names it reaches the agent (workspace text, the
    bridge's instructions), and nothing of it is drawn (cards: `useCardsOn`). A new feature that adds a tool and words
@@ -2650,6 +2647,37 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    every locator timed out behind that sheet, which nobody in a harness presses. Guarded by
    `tests/harness-browser.test.ts` (the key and value Paseo reads, every context and page, and a scan for any script
    that launches Chromium itself) ([docs/testing.md](docs/testing.md#rules-for-harness-daemons)).
+
+242. **Off means fully off** (`off-means-fully-off`). Every switch that takes a Follow-up feature away takes all of it:
+   nothing drawn, no background work, no model calls and no words to agents for that feature, and a switch that can't
+   be read means on (invariant 7). Summaries (`enable_summaries`): `AboutService` answers `off` to every read and
+   starts no job, on open, ahead of time (the 10-minute pass doesn't even list Needs you), on Rewrite or an agent's
+   wait, nor one already collecting when it was turned off; no client reads `follow.workspace-about`, the panel's
+   Summary row and the row menu's Rewrite summary are gone, `workspace_about` joins `FEATURE_TOOLS` (never listed,
+   refused on call), and no saved sentence reaches Compass's index or Rename. Cards in chats (`enable_chat_cards`): the
+   worker appends no brief card to any chat (a brief that arrives while off is dropped, never held to arrive later),
+   Follow-up's timeline transformers leave Paseo's own rows, and a card appended earlier draws nothing; Needs you, Home
+   and the pill still show everything. The composer pill (`enable_composer_pill`) registers nothing with Paseo, and a
+   Display value read before the button layer subscribed decides from the first registration (2026-12-03: it started
+   on, so a kept document saying off could flash the pill). The switches live where what they touch lives: Settings →
+   Chats & display → In your chats (the pill, Cards in chats, Ask agents to state what they need, Agent cards,
+   Questions you ask in chat), Where it shows (sidebar item, header button, Needs-you inbox), and Settings → Agents for
+   jobs that spend model usage on their own, each with its cost in plain words (`ROLE_COST`). Every one is a Display
+   field, so agents set it with `set_display`, and every field defaults on, so upgrades keep today's behaviour.
+   2026-12-03: a user asked how to switch Summaries off, and neither the Summary nor the chat's brief card had a switch. Guarded by `tests/off-means-fully-off.test.ts`, `tests/about.test.ts` and `tests/brief-timeline.test.ts`.
+
+243. **Setup asks only what must be chosen** (`setup-asks-only-what-must-be-chosen`). First-run setup is the welcome page
+   and one step (`ONBOARDING_STEPS`): what Follow-up needs to work (the checks: GitHub signed in, optional; a provider;
+   tools), then the choices that change the developer's chats (Cards in chats, the composer pill, Ask agents to state
+   what they need, Trust bypass agents), then the ones that spend their model usage without a click (Follow every
+   workspace, Auto-send repairs, and the Summaries and AI priority job rows, `SETUP_JOBS`, each saying its cost). Every
+   choice writes what Settings writes (`CHOICE_WRITES`), and the step ends with where everything else is: shipping and
+   reviewers in Following, models and the Overseer in Agents, updates (installed on their own after a fresh install's
+   setup, `updatesConsent`) in General, where it shows in Chats & display. Nothing else is asked up front. Auto-send
+   still holds until setup ends, and acts only on what appears after it's on (invariant 203). 2026-12-03, the
+   developer: "think what's also needed to be added in the setup of the plugin"; setup had seven steps, five of them
+   for things a new user doesn't need to choose before using it, and none for what Follow-up adds to their chats.
+   Guarded by `tests/onboarding.test.ts`, `tests/setup-popup.test.ts` and `tests/job-rows.test.ts`.
 
 ## Bugs
 

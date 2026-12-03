@@ -1,3 +1,4 @@
+import { displayValues } from "./display";
 import { useEffect, useMemo, useRef } from "react";
 import { usePaseo, useRpc } from "@getpaseo/plugin/client";
 import { copyText, useToast } from "@getpaseo/plugin/client/ui";
@@ -62,7 +63,7 @@ export function useRowMenu(host: RowMenuHost) {
       const wsSnooze = wsOnly && w!.snooze && workspaceSnoozed(w!, needs, Date.now()) ? w!.snooze : null;
       const workspaceLater = wsOnly ? { snoozedUntil: wsSnooze ? wakeLabel({ until: wsSnooze.until, at: wsSnooze.at }, Date.now()) || null : null } : null;
       const listed = s.workspaceId ? paseo.get(s.workspaceId) : undefined;
-      return rowMenu({ t: textNow(), s, workspaceLater, flagged: !!row?.needs, snoozedUntil: row?.needs && row.snooze ? wakeLabel(row.snooze, Date.now()) || null : null, w, needs, branch: listed?.branch ?? null, canAsk: !!prefillAsk && overseerOn,
+      return rowMenu({ t: textNow(), summaries: displayValues()?.enable_summaries !== false, s, workspaceLater, flagged: !!row?.needs, snoozedUntil: row?.needs && row.snooze ? wakeLabel(row.snooze, Date.now()) || null : null, w, needs, branch: listed?.branch ?? null, canAsk: !!prefillAsk && overseerOn,
         archive: deps().archiveWorkspace ? listed?.archive ?? null : null, settings: !!deps().host.openSettings, ...(deps().setPinned && listed && "pinnedAt" in listed ? { pinnedAt: listed.pinnedAt ?? null } : {}) });
     };
     const pick = (s: Workstream, item: RowMenuItem): Promise<boolean> => {

@@ -12,14 +12,14 @@ import { Button, Chip, Switch, errorText, text, type Theme } from "./kit";
 import { Spinner } from "./motion";
 
 /**
- * The helper jobs as rows: setup's Helper agents step and Settings → Agents both render <JobRows>, so they show the same
+ * The helper jobs as rows: setup's step and Settings → Agents both render <JobRows>, so they show the same
  * thing for the same job (tests/job-rows.test.ts). What a row says comes from shared/job-rows.ts.
  */
 export const agentSettingsKey = ["follow-up", "agent-settings"];
 type RoleView = AgentSettingsView["roles"][number];
 const SAME = "__same";
 const DEFAULT = "__default";
-const SWITCH: Partial<Record<AgentRole, "enable_overseer" | "enable_ranker">> = { overseer: "enable_overseer", ranker: "enable_ranker" };
+const SWITCH: Partial<Record<AgentRole, "enable_overseer" | "enable_ranker" | "enable_summaries">> = { about: "enable_summaries", overseer: "enable_overseer", ranker: "enable_ranker" };
 
 /** The one read of roles and the provider catalog, shared by every screen that shows the jobs. */
 export function useAgentSettings() {
@@ -132,6 +132,7 @@ export function JobRow({ row, r, catalog, loading, theme, compact, busy, open, o
       {enabled !== undefined && <Switch theme={theme} compact={compact} label={row.blocked ? "Unavailable" : enabled ? "On" : "Off"} accessibilityLabel={row.title} hint={row.blocked ? row.notice?.text : undefined} value={enabled} disabled={!onEnable} onChange={v => onEnable?.(v)} />}
     </View>
     <Text style={[t.meta, off && { opacity: 0.6 }]}>{row.does}</Text>
+    {row.cost && <Text style={[t.meta, { fontSize: 12, lineHeight: 16 }, off && { opacity: 0.6 }]}>{row.cost}</Text>}
     {/* An off row dims, but never its warning: the one line that says why must stay readable. */}
     <View style={{ opacity: off && row.notice?.tone !== "warning" ? 0.6 : 1, gap: 6, marginTop: 8 }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
@@ -205,6 +206,8 @@ export function JobLine({ row, r, catalog, loading, theme, compact, busy, open, 
           {/* A fixed switch column, so every row's Change lines up whether or not it has a switch. */}
           <View style={{ minWidth: 84, alignItems: "flex-end" }}>{toggle}</View>
         </View>}
+    {/* The cost in plain words (ROLE_COST), the one line setup adds to a job: it decides the switch. */}
+    {row.cost && <Text style={[t.meta, { fontSize: 12, lineHeight: 16, paddingLeft: compact ? 0 : 116, paddingBottom: compact ? 6 : 0 }, off && { opacity: 0.6 }]}>{row.cost}</Text>}
     {warning && <View style={{ gap: 6, alignItems: "flex-start", paddingLeft: compact ? 0 : 116, paddingBottom: compact ? 8 : 0 }}>
       <Text accessibilityRole="alert" style={[t.meta, { fontSize: 12, lineHeight: 16, color: c.statusWarning }]}>{warning.text}</Text>
       {use && <Button theme={theme} compact={compact} kind="secondary" title="Use recommended" accessibilityLabel={`Use ${row.recPick} for ${row.title}`} disabled={busy} onPress={use} />}

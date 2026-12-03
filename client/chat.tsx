@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { chatCardsOn } from "./display";
 import { Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
 import type { PluginClientContext, PluginTimelineItemProps } from "@getpaseo/plugin/client";
@@ -159,6 +160,8 @@ export function contributeChat(client: PluginClientContext) {
     client.addTimelineTransformer({
       id: "follow-tool-calls", query: { itemType: "tool_call" },
       transform({ item }) {
+        // Cards in chats off (off-means-fully-off): Paseo's own row, the created card included.
+        if (!chatCardsOn()) return undefined;
         const row = followTimelineItem(item, moments);
         if (row) return { items: [{ type: "plugin" as const, kind: TOOL_KIND, version: 1, data: row }] };
         // Paseo's create_agent / create_workspace: the created card (client/created.tsx). A call whose result has no id
@@ -170,6 +173,7 @@ export function contributeChat(client: PluginClientContext) {
     client.addTimelineTransformer({
       id: "follow-batch-prompts", query: { itemType: "user_message" },
       transform({ item }) {
+        if (!chatCardsOn()) return undefined;
         // One message can carry several parts (an answer and the repairs that rode along, shared/queue.ts): a card each,
         // in order. A part no card recognises keeps the whole message as Paseo's plain row.
         const cards = envelopeParts(item.text).map(promptCard);

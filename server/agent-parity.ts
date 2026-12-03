@@ -3,7 +3,7 @@ import { MAX_IMAGES } from "../shared/images";
 import { QUESTION_REF } from "../shared/outside-run";
 import { z } from "zod";
 import { AGENT_ROLES, savedRoleSchema } from "../shared/agent-settings";
-import { ONBOARDING_ACTIONS, ONBOARDING_STEPS } from "../shared/onboarding";
+import { ONBOARDING_ACTIONS, stepSchema } from "../shared/onboarding";
 import { setPrWorkflowInputSchema } from "../shared/pr-workflow";
 import { prStatsInputSchema, setPrStatsInputSchema, statsRepoName } from "../shared/pr-stats-settings";
 import { reviewerListSchema } from "../shared/reviewers";
@@ -85,7 +85,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "onboarding_status", rpc: "follow.onboarding", kind: "read", input: none },
   { name: "onboarding_checks", rpc: "follow.onboarding-checks", kind: "read", input: z.strictObject({ fresh: z.boolean().optional() }) },
   { name: "set_onboarding", rpc: "follow.set-onboarding", kind: "planned", before: { rpc: "follow.onboarding" },
-    input: z.strictObject({ action: z.enum(ONBOARDING_ACTIONS).optional(), step: z.enum(ONBOARDING_STEPS).optional(), ...confirm }) },
+    input: z.strictObject({ action: z.enum(ONBOARDING_ACTIONS).optional(), step: stepSchema.optional(), ...confirm }) },
   // Home: Priority sort, provider limits, the Overseer
   { name: "priorities", rpc: "follow.priorities", kind: "read", input: none },
   { name: "rank_status", rpc: "follow.rank-status", kind: "read", input: none },

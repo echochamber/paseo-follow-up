@@ -25,7 +25,8 @@ paseo plugin install npm:paseo-follow-up
 ```
 
 You need Paseo 0.15 or later and Node 22+ on the machine Paseo runs on; a signed-in GitHub CLI (`gh`) there is optional and turns on PR tracking. It works with any agent Paseo runs. Then open
-Follow-up in Paseo's sidebar. A two-minute setup walks you through the rest.
+Follow-up in Paseo's sidebar. A one-page setup checks GitHub and your agents and asks what Follow-up may do on its own
+and in your chats, saying what each choice costs.
 
 ## What it does
 
@@ -105,6 +106,11 @@ I built it for myself, to keep up with my own agents, and it made me a lot more 
 - Merge, request reviewers or archive. Those take your click, or an agent's plan that you confirmed.
 - Answer a question for you.
 - Wake a resting agent just to read it. It reads the transcript on disk instead.
+
+Everything it adds can be turned off, and off means off: Settings → Chats & display has what it adds to your chats
+(the pill, its cards in chats, agent cards, questions you ask in chat, the nudge to say what an agent needs) and where
+it shows; Settings → Agents has the jobs that use your model usage on their own (Summaries, AI priority), each with
+what it costs; Settings → Following has auto-send.
 
 It runs on your machine with your own GitHub sign-in. [Data and access](docs/data-access.md) says exactly what it reads and
 writes.

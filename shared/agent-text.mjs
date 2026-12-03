@@ -92,7 +92,7 @@ export function workspaceText({ contributor = false, workflow, native = false, c
  * tool is never offered and no words about it reach the agent, so it costs no tokens. Only an explicit false is off;
  * a missing or unreadable document means on (invariant 7). `values` is the Display document or brief.json.
  */
-export const FEATURE_TOOLS = { enable_cards: "show_card", enable_chat_questions: "note_question" };
+export const FEATURE_TOOLS = { enable_cards: "show_card", enable_chat_questions: "note_question", enable_summaries: "workspace_about" };
 export function featuresOff(values) {
   return Object.entries(FEATURE_TOOLS).filter(([key]) => values?.[key] === false).map(([, tool]) => tool);
 }

@@ -114,6 +114,13 @@ export const displayPreferences = defineSettings({
     // 2.6: a question the developer asks in an agent's chat lands in Your questions (note_question). Off: no agent is
     // offered note_question or told about it. Asking from the panel, Home or /ask still works.
     enable_chat_questions: z.boolean().default(true),
+    // 2.7 (off-means-fully-off): the Summary, one sentence under each workspace's title written by a small model. Off:
+    // no Summary job runs (on open, ahead of time or on Rewrite), none is drawn and none reaches an agent or a job.
+    enable_summaries: z.boolean().default(true),
+    // 2.7 (off-means-fully-off): Follow-up's cards in agents' chats: the card at the end of a turn saying what the agent
+    // needs, and the cards for repairs, answers, Done, created agents and Follow-up's tool rows. Off: the worker appends
+    // no card to any chat and the client draws Paseo's own rows; Needs you, Home and the pill still show everything.
+    enable_chat_cards: z.boolean().default(true),
     // Follow-up's own language (invariant 199, shared/i18n.ts): "app" (Same as Paseo, also what unset means) or a
     // language Follow-up ships. Any string parses, so a language a later version stops shipping never invalidates the
     // document; it reads as English key by key. set_display accepts only shipped ones (isLanguageChoice).

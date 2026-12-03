@@ -1,0 +1,1 @@
+- Turn off Summaries, or Follow-up's cards in your chats, and nothing of them runs or shows. Setup is now one page that asks only what changes your chats or uses your model usage, with the cost beside each.

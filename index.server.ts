@@ -346,6 +346,8 @@ export default function contribute(server: PluginServerContext) {
   const usage = new UsageReader(paseoHome);
   // Unknown is not off: an unreadable document keeps the inbox on with its defaults.
   const inboxSettings = async () => { try { const state = await displaySettings.read(); if (state.status === "ready") return state.values; } catch {} return displayPreferences.schema.parse({}); };
+  /** Display `enable_summaries` (off-means-fully-off): false only on an explicit off. */
+  const summariesOn = async () => (await inboxSettings()).enable_summaries !== false;
   // The brief's timeline rows need a plugin session; the handler contexts carry one. Rows wait until one is seen.
   type PaseoApi = PluginHandlerContext["paseo"];
   let api: PaseoApi | null = null;
@@ -358,6 +360,7 @@ export default function contribute(server: PluginServerContext) {
       if (!api) throw new Error("The plugin session isn't ready");
       await api.agents.ref(agentId).timeline.append({ type: "plugin", id: brief.id, kind: BRIEF_KIND, version: BRIEF_VERSION, data: brief });
     },
+    enabled: async () => (await inboxSettings()).enable_chat_cards !== false,
   });
   // Discovery already reads agent metadata. Its updates are the retry signal, including idle agents reloaded
   // without a turn. No per-agent observer, poll or timeline read is added.
@@ -537,13 +540,13 @@ export default function contribute(server: PluginServerContext) {
   };
   /**
    * What the bridge and the Stop hook read: is the inbox on, may agents be nudged, who has a prompt showing, and the
-   * switches that take a feature from agents (shared/agent-text.mjs featuresOff: enable_cards, enable_chat_questions).
+   * switches that take a feature from agents (shared/agent-text.mjs featuresOff: enable_cards, enable_chat_questions, enable_summaries).
    */
   const writeBriefState = async () => {
     const values = await inboxSettings();
     const path = join(directory, "brief.json");
     const temporary = `${path}.${randomUUID()}`;
-    await writeFile(temporary, JSON.stringify({ enable_inbox: values.enable_inbox, enable_brief_nudge: values.enable_brief_nudge, enable_cards: values.enable_cards, enable_chat_questions: values.enable_chat_questions, pending: inbox.pendingPermissions(), at: Date.now() }), { mode: 0o600 });
+    await writeFile(temporary, JSON.stringify({ enable_inbox: values.enable_inbox, enable_brief_nudge: values.enable_brief_nudge, enable_cards: values.enable_cards, enable_chat_questions: values.enable_chat_questions, enable_summaries: values.enable_summaries, pending: inbox.pendingPermissions(), at: Date.now() }), { mode: 0o600 });
     await rename(temporary, path);
   };
   let inboxError: string | null = null;
@@ -1907,7 +1910,8 @@ export default function contribute(server: PluginServerContext) {
     role: async () => { const r = await agentSettings.role("about"); return { provider: r.provider, model: r.model, thinking: r.thinking, label: providerName(r.provider) }; },
     clock: briefClock, sweepAt: async () => (await morningBrief!.settings()).sweepAt,
     index: async () => {
-      const [rows, holders, aboutFile, linked] = await Promise.all([overseer!.workstreams(), issueHolders(), aboutStore.read(), linkedOf()]);
+      // Summaries off (off-means-fully-off): a saved sentence stays on disk but reaches no job.
+      const [rows, holders, aboutFile, linked] = await Promise.all([overseer!.workstreams(), issueHolders(), summariesOn().then(on => on ? aboutStore.read() : { entries: {} as Record<string, { gist?: string }> }), linkedOf()]);
       const titles = new Map(linked.map(([id, l]) => [id, l.items.flatMap(i => i.title ? [i.title] : [])]));
       return {
         workspaces: rows.map(w => ({ id: w.workspaceId, title: w.title, summary: aboutFile.entries[w.workspaceId]?.gist ?? null, branch: w.branch, linked: titles.get(w.workspaceId) ?? [], prs: [] })),
@@ -2025,6 +2029,7 @@ export default function contribute(server: PluginServerContext) {
     workspace: async id => (await store.snapshot()).workspaces.find(w => w.id === id && w.enable_tracking && !w.archived) ?? null,
     context: aboutContext, usage: () => usage.read(),
     firstMessage: async agentId => { await historyCache.load(); return historyCache.get(agentId)?.history.goal ?? null; }, roomForBackground: async () => governor.allowsBackground(), roomOnDemand: async () => governor.allowsExtras(),
+    enabled: summariesOn,
   });
   handle(rpc.workspaceAboutRpc, async ({ workspaceId, open, refresh }, { paseo }) => { await requireReady(); seen(paseo); return about.view(workspaceId, { open, refresh }); });
   // Rename title with AI (server/rename.ts): stored data only, Summaries' model, Paseo's own workspace title.
@@ -2037,7 +2042,7 @@ export default function contribute(server: PluginServerContext) {
       const rows = await gateway.directory.read().catch(() => null);
       const row = rows?.workspaces.find(x => x.id === workspaceId) as { gitRuntime?: { currentBranch?: string | null } | null } | undefined;
       if (!w && !row) return null;
-      const summary = currentSummary((await aboutStore.read()).entries[workspaceId])?.gist ?? null;
+      const summary = await summariesOn() ? currentSummary((await aboutStore.read()).entries[workspaceId])?.gist ?? null : null;
       const links = (await linkedStore.read()).workspaces[workspaceId]?.items ?? [];
       // Agent titles from the cached list (no fetch_agent, no timeline): never wakes an agent.
       const agents = (rows?.agents ?? []).map(r => r.agent).filter(a => a.workspaceId === workspaceId && !a.archivedAt && a.title).map(a => a.title!);
@@ -2059,6 +2064,8 @@ export default function contribute(server: PluginServerContext) {
     await ready;
     if (stopped || loadError) return;
     try {
+      // Summaries off: no pass at all, not even the list it would start from.
+      if (!await summariesOn()) throw new Error("off");
       const rows = (await inbox.list()).rows.filter(r => r.needs && !r.snooze);
       const state = await store.snapshot();
       // Needs you only, and never dormant workspaces.
@@ -2383,8 +2390,8 @@ export default function contribute(server: PluginServerContext) {
     await requireReady();
     const before = await onboarding.init();
     const view = await onboarding.act(action, step ?? null);
-    // A fresh install passing the Updates step, or skipping setup, takes Install automatically (see updatesConsent).
-    if (updatesConsent({ install: before.install, settled: !!before.settledAt, action, from: before.step, to: step ?? null }) && !(await updatesStore.read()).mode)
+    // A fresh install finishing or skipping setup takes Install automatically (see updatesConsent).
+    if (updatesConsent({ install: before.install, settled: !!before.settledAt, action }) && !(await updatesStore.read()).mode)
       await updater.setSettings({ mode: "auto" }).catch(() => undefined);
     return view;
   });
