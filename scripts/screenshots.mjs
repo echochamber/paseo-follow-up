@@ -774,27 +774,30 @@ const PROGRESS_STATES = [
  * grow or re-render it, so scroll until two reads in a row sit at the bottom of a height that stopped changing.
  */
 async function scrollStepToEnd(page) {
+  // Setup's own dialog: Paseo can have another visible [role="dialog"] earlier in the page, and the first one found
+  // held nothing to scroll, so the step stayed at its top without a word.
+  const scrollTo = end => page.evaluate(end => {
+    // The visible dialog holding the step's last line (desktop's own dialog, or Paseo's sheet on a phone).
+    const dialog = [...document.querySelectorAll('[role="dialog"]')].find(d => d.getBoundingClientRect().height > 0 && d.textContent.includes("Settings → Chats & display"));
+    if (!dialog) throw new Error("scrollStepToEnd: setup's dialog isn't showing");
+    const el = [...dialog.querySelectorAll("*")].filter(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
+    if (!el) throw new Error("scrollStepToEnd: setup's step has nothing to scroll");
+    if (end) el.scrollTo(0, el.scrollHeight);
+    return { h: el.scrollHeight, bottom: Math.round(el.scrollTop + el.clientHeight) };
+  }, end);
   for (let i = 0; i < 12; i++) {
-    const at = await page.evaluate(() => {
-      const dialog = [...document.querySelectorAll('[role="dialog"]')].find(d => d.getBoundingClientRect().height > 0);
-      const el = [...(dialog ?? document).querySelectorAll("*")].filter(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
-      if (!el) return null;
-      el.scrollTo(0, el.scrollHeight);
-      return { h: el.scrollHeight, top: Math.round(el.scrollTop + el.clientHeight) };
-    });
+    const at = await scrollTo(true);
     await page.waitForTimeout(400);
-    const again = await page.evaluate(() => {
-      const dialog = [...document.querySelectorAll('[role="dialog"]')].find(d => d.getBoundingClientRect().height > 0);
-      const el = [...(dialog ?? document).querySelectorAll("*")].filter(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
-      return el ? { h: el.scrollHeight, top: Math.round(el.scrollTop + el.clientHeight) } : null;
-    });
-    if (!at || (again && again.h === at.h && again.top >= again.h - 2)) break;
+    const again = await scrollTo(false);
+    if (again.h === at.h && again.bottom >= again.h - 2) break;
   }
   // The capture blurs whatever has focus, and the popup's focus trap then hands focus to the first control in the
   // step, scrolling it back to the top. Park focus on the header's Close (outside the scroll) and keep it there.
   await page.getByLabel("Set up Follow-up").filter({ visible: true }).first().getByRole("button", { name: "Close", exact: true }).focus().catch(() => {});
   page.keepFocus = true;
   await page.waitForTimeout(300);
+  const end = await scrollTo(false);
+  if (end.bottom < end.h - 2) throw new Error(`scrollStepToEnd: the step went back to ${end.bottom}px of ${end.h}px`);
 }
 
 async function progressSeeder({ home, root }) {
