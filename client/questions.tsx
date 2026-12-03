@@ -23,7 +23,7 @@ import { type ActivityTone } from "../shared/activity";
 import { activityPage, type ActivityTab } from "../shared/history";
 import { PAGE, pageInfo } from "../shared/paged";
 import { Pager } from "./paged-list";
-import { Button, Card, CardRow, Chip, FoldRow, IconButton, SubmitScope, errorText, text, type Theme } from "./kit";
+import { Button, Card, CardRow, Chip, FoldRow, IconButton, SubmitScope, errorText, focusRing, text, type Theme } from "./kit";
 import { Spinner } from "./motion";
 import { DictationField, useCaret, type FieldPad } from "./dictation";
 import { NoteLink } from "./brief";
@@ -87,13 +87,14 @@ function deliveryLine(w: ListWorkspace, q: ListQuestion, now: number): { icon: s
 }
 
 /** A radio card: the question options, and setup's Updates choice (no letter there). */
-export function OptionCard({ theme, letter, label, consequence, recommended, selected, disabled, onPress, compact, dense = false, own = false, clamp }: { theme: Theme; letter?: string; own?: boolean; /** Lines of the consequence while not picked (the pinned answer area); picked, it reads in full. */ clamp?: number; label: string; consequence?: string; recommended: boolean; selected: boolean; disabled: boolean; onPress: () => void; compact: boolean; dense?: boolean }) {
+export function OptionCard({ theme, letter, label, consequence, recommended, selected, disabled, onPress, compact, dense = false, own = false, clamp, ring = false }: { theme: Theme; letter?: string; own?: boolean; /** A keyboard focus ring (the new view, where Enter moves focus to the first option). */ ring?: boolean; /** Lines of the consequence while not picked (the pinned answer area); picked, it reads in full. */ clamp?: number; label: string; consequence?: string; recommended: boolean; selected: boolean; disabled: boolean; onPress: () => void; compact: boolean; dense?: boolean }) {
   const c = theme.colors; const t = text(c);
   return <Pressable accessibilityRole="radio" aria-checked={selected} accessibilityState={{ checked: selected, disabled }} accessibilityLabel={`${letter ? `${letter}. ` : ""}${label}${recommended ? ". Recommended" : ""}${consequence ? `. ${consequence}` : ""}`}
     disabled={disabled} onPress={onPress}
     style={state => ({ flexDirection: "row", gap: 10, paddingHorizontal: dense ? 10 : 12, paddingVertical: compact ? 12 : dense ? 8 : 10, borderRadius: 8, borderWidth: selected ? 1.5 : 1,
       borderColor: selected ? c.accent : c.border, margin: selected ? 0 : 0.5,
-      backgroundColor: selected ? withAlpha(c.accent, 0.08) : state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered && !disabled ? c.surface1 : "transparent" })}>
+      backgroundColor: selected ? withAlpha(c.accent, 0.08) : state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered && !disabled ? c.surface1 : "transparent",
+      ...(ring ? focusRing((state as { focused?: boolean }).focused, c) : null) })}>
     <View style={{ width: 18, height: 18, marginTop: 1, borderRadius: 9, borderWidth: selected ? 5 : 1.5, borderColor: selected ? c.accent : c.foregroundMuted }} />
     <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4 }}>
@@ -328,10 +329,10 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   const twoCols = split && open && !dense;
   const pinOptions = twoCols;
   const options = !!q.options.length && !doneOnly && <View accessibilityRole="radiogroup" accessibilityLabel={`Options for ${q.id}`} style={{ gap: pinOptions ? 4 : 6 }}>
-    {q.options.map(o => <OptionCard key={o.letter} theme={theme} compact={compact} dense={dense || pinOptions} clamp={pinOptions ? 2 : undefined} letter={o.letter} label={o.label} consequence={o.consequence} recommended={q.recommend === o.letter}
+    {q.options.map(o => <OptionCard key={o.letter} theme={theme} compact={compact} dense={dense || pinOptions} clamp={pinOptions ? 2 : undefined} ring={split || footSticky} letter={o.letter} label={o.label} consequence={o.consequence} recommended={q.recommend === o.letter}
       selected={(open ? choice : q.answer?.choice) === o.letter} disabled={!open || run.isPending} onPress={() => setChoice(o.letter)} />)}
     {/* Built in on every question with options, after the agent's own: the developer's own answer. */}
-    {(open || isOther(q.answer?.choice)) && <OptionCard theme={theme} compact={compact} dense={dense || pinOptions} own label={OTHER_LABEL} consequence={open && !dense ? "Write your own answer" : undefined} recommended={false}
+    {(open || isOther(q.answer?.choice)) && <OptionCard theme={theme} compact={compact} dense={dense || pinOptions} ring={split || footSticky} own label={OTHER_LABEL} consequence={open && !dense ? "Write your own answer" : undefined} recommended={false}
       selected={open ? other : isOther(q.answer?.choice)} disabled={!open || run.isPending} onPress={() => setChoice(OTHER)} />}
   </View>;
   // Context comes before the options so the developer reads why before choosing.

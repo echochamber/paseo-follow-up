@@ -10072,7 +10072,9 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
   for (const theme of ["light", "dark"]) await shoot(`r-pr-optional-added-${theme}`, TAB, theme, async page => {
     await openTab(page); await pickRow(page, /^#2160 /);
     if (await addBtn(page).isVisible()) await addBtn(page).click();
-    await reader(page).getByText("In repairs", { exact: true }).first().waitFor({ timeout: 30_000 }); await rest(page);
+    await reader(page).getByText("In repairs", { exact: true }).first().waitFor({ timeout: 30_000 });
+    // The queued repair, once the engine has built it: the shot shows the queue, not the moment before.
+    await reader(page).getByText(/added by the developer/).first().waitFor({ timeout: 60_000 }); await rest(page);
   });
   // 10. The setting off: today's view unchanged, and Settings → Display with the switch.
   await setView(false);

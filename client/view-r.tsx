@@ -19,7 +19,7 @@ import { RecentSteps } from "./agent-card";
 import { ReplyBox } from "./home";
 import { NeedsYouList } from "./needs-you";
 import { agentTreeRpc } from "../shared/contracts";
-import { pointedCards, stableOrder, startsFolded } from "../shared/card-view";
+import { freshLabel, pointedCards, stableOrder, startsFolded } from "../shared/card-view";
 import { ago, needsYou, prTone, stackOrder, type NeedItem } from "../shared/attention";
 import { compactPrStatus, checksState } from "../shared/pr-status";
 import { followUpObligations } from "../shared/follow-up";
@@ -298,7 +298,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
     const earlier = sorted.filter(x => !asked.has(x.id) && startsFolded(x, now));
     cards = { byId: new Map(data.cards.map(x => [x.id, x])), current: sorted.filter(x => !earlier.includes(x)), earlier };
     for (const card of cards.current) out.push({ key: `card:${card.id}`, section: "cards", icon: cardGlyph(card), color: c.foregroundMuted, title: card.title,
-      meta: card.freshness.kind === "live" ? "live" : ago(card.updatedAt, now), metaColor: card.freshness.kind === "live" ? readable(c.statusSuccess, c) : undefined, open: { kind: "card", id: card.id } });
+      meta: card.freshness.kind === "live" ? "live" : freshLabel(card.freshness.kind, card.freshness.label, card.updatedAt, now).replace(/^Updated /, ""), metaColor: card.freshness.kind === "live" ? readable(c.statusSuccess, c) : undefined, open: { kind: "card", id: card.id } });
     if (cards.earlier.length) out.push({ key: "earlier", section: "cards", icon: "History", color: c.foregroundMuted, title: "Earlier", meta: String(cards.earlier.length), open: { kind: "earlier" } });
   }
   const sections = indexSections(wide);
