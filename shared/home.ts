@@ -6,7 +6,7 @@ import { sendingOf, type Sending } from "./sending";
 import { liveLine, needsYou, prTone, stackOrder, workspaceSnoozed, type NeedItem, type PrTone } from "./attention";
 import { activity, type Activity } from "./activity";
 import { followUpObligations, recoveryBatch } from "./follow-up";
-import { sayNew, rowWord, flagHeadline, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
+import { rowLine, rowWord, flagHeadline, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
 import { agentRunning, flagFate, rowTitle, sectionOf, type InboxRow } from "./inbox";
 import { settled, summary } from "./model";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
@@ -420,7 +420,7 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
       const h = flagHeadline(row, now, items, w && w.mainAgentId === row.agentId ? w.outsideRun : null, w && w.mainAgentId === row.agentId ? doneCheckLine(w) : null);
       if (!h) continue;
       // a-headline-says-only-what-is-new: the row's chip names its PR, so the line drops that ref ("on #240").
-      const chip = prChip(w); const line = sayNew(h.line, { chip: chip?.label });
+      const chip = prChip(w); const line = rowLine(h, { chip: chip?.label });
       // An Older row never carries a live workspace item: with one, it stays in Needs you.
       const group = fate === "older" && !(w && needsYou(w, now).length) ? "older" : "needs";
       out.push(make({ ...base, group, tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: rowWord(h),
@@ -430,7 +430,7 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     } else if (section === "later") {
       const h = flagHeadline({ ...row, snooze: null }, now);
       out.push(make({ ...base, group: "later", tier: null, icon: "AlarmClock", tone: "muted", word: h ? rowWord(h) : null,
-        line: h && sayNew(h.line, { chip: prChip(w)?.label }) !== rowWord(h) ? sayNew(h.line, { chip: prChip(w)?.label }) : "", badges: [], pr: prChip(w), at: row.needs?.since ?? null, wakeAt: row.snooze?.until ?? null }));
+        line: h && rowLine(h, { chip: prChip(w)?.label }) !== rowWord(h) ? rowLine(h, { chip: prChip(w)?.label }) : "", badges: [], pr: prChip(w), at: row.needs?.since ?? null, wakeAt: row.snooze?.until ?? null }));
       if (row.workspaceId) covered.add(row.workspaceId);
     } else if (section === "running") {
       const sending = w && w.mainAgentId === row.agentId ? sendingOf(w, now, { held }) : null;
@@ -450,11 +450,11 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     const h = workspaceHeadline(items);
     // Later on the workspace's own needs: it waits in Later until its time or a new need.
     if (group === "later" && h) {
-      out.push(make({ ...base, group: "later", tier: null, icon: "AlarmClock", tone: "muted", word: rowWord(h), line: sayNew(h.line, { chip: prChip(w)?.label }), badges: [], pr: prChip(w), at: w.updatedAt, wakeAt: w.snooze?.until ?? null, readyToArchive: false }));
+      out.push(make({ ...base, group: "later", tier: null, icon: "AlarmClock", tone: "muted", word: rowWord(h), line: rowLine(h, { chip: prChip(w)?.label }), badges: [], pr: prChip(w), at: w.updatedAt, wakeAt: w.snooze?.until ?? null, readyToArchive: false }));
       continue;
     }
     if (group === "needs" && h) {
-      out.push(make({ ...base, group: "needs", tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: rowWord(h), line: sayNew(h.line, { chip: prChip(w)?.label }),
+      out.push(make({ ...base, group: "needs", tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: rowWord(h), line: rowLine(h, { chip: prChip(w)?.label }),
         badges: badges({ headline: h, workspace: w, items }), pr: prChip(w), at: askedAt(h, items, w) ?? w.updatedAt, readyToArchive: false, chips: chipsOf(h.key, null, w, items, null, prChip(w)) }));
       continue;
     }
@@ -618,7 +618,8 @@ const MOVE: Partial<Record<HeadlineKey, string>> = {
 const keyOfWord = (word: string | null): HeadlineKey | null => (Object.entries(HEADLINE_WORD).find(([, w]) => w === word)?.[0] as HeadlineKey | undefined) ?? null;
 
 /** Brief pane v0 (design §4): a headline that names the first move, the waiting note, what cleared, Done while away. */
-export function briefPane(input: { model: HomeModel; rows: InboxRow[]; tracked: Workspace[]; now: number }): BriefPaneModel {
+/** `counts`: Home's status counts as the list shows them (arrangedCounts), the one Needs-you number; absent, the model's own. */
+export function briefPane(input: { model: HomeModel; rows: InboxRow[]; tracked: Workspace[]; now: number; counts?: HomeCounts }): BriefPaneModel {
   const { model, rows, tracked, now } = input;
   const since = lastWorkdayEnd(now);
   const get = (id: HomeGroupId) => model.groups.find(g => g.id === id)?.items ?? [];
@@ -629,7 +630,9 @@ export function briefPane(input: { model: HomeModel; rows: InboxRow[]; tracked: 
   let headline: string;
   if (first) {
     const key = keyOfWord(first.word);
-    const more = needs.length > 1 ? ` ${plural(needs.length - 1, "other thing", "other things")} after that.` : "";
+    // The one Needs-you number (invariant 249): the brief line beside this headline says the same count.
+    const total = input.counts?.needs ?? needs.length;
+    const more = total > 1 ? ` ${plural(total - 1, "other thing", "other things")} after that.` : "";
     headline = `Start with ${first.title}. ${(key && MOVE[key]) ?? "It needs you."}${more}`;
   } else headline = sending.length || running
     ? `Nothing needs you. ${[running ? `${running} running` : "", sending.length ? `${sending.length} sending` : ""].filter(Boolean).join(", ")}.`
@@ -641,7 +644,7 @@ export function briefPane(input: { model: HomeModel; rows: InboxRow[]; tracked: 
   const cleared = merged || signed ? [merged ? `${plural(merged, "PR")} merged` : "", signed ? `${signed} signed off` : ""].filter(Boolean).join(", ") : null;
   const log = followUpLog(tracked, since);
   return { headline, first, waiting: waitingNote, cleared, away: { count: log.length, top: log.slice(0, 4) },
-    counts: homeCounts(model) };
+    counts: input.counts ?? homeCounts(model) };
 }
 
 /** "Mon 18:00": when "since you were away" starts, for the pane's labels. */

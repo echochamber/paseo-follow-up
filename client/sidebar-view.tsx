@@ -13,9 +13,9 @@ import { HomeList, OVERSEER_KEY, type OverseerRowState } from "./home-list";
 import { sidebarSelected, withAlpha } from "./theme";
 import { DisplayMenu, FilterAgainLine, FilterField, filterKey, FilterLine, LayoutNotice, OVERSEER_FIRST, StatusBadges, useListFilter } from "./home-chrome";
 import { searchFooter } from "../shared/search";
-import { arrangedCounts, homeViewFiltered } from "../shared/home-arrange";
+import { homeViewFiltered } from "../shared/home-arrange";
 import type { HomeGroupId } from "../shared/home";
-import { useArranged, useHomeModel, type HomeSources } from "./home-data";
+import { useArranged, useHomeCounts, useHomeModel, type HomeSources } from "./home-data";
 import { useRowMenu } from "./row-actions";
 import { RenameHost } from "./rename";
 import { resortHome, type Workstream } from "../shared/home";
@@ -86,7 +86,7 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
     const { arranged, view: display, facts } = useArranged(sources, model);
     // The status badges: counts as the list shows them, and the one-group filter Home's strip sets.
     const [status, setStatus] = useState<HomeGroupId | null>(null);
-    const counts = useMemo(() => arrangedCounts(model, arranged), [model, arranged]);
+    const counts = useHomeCounts(sources, model);
     const rank = useSyncExternalStore(sources.extras.subscribe, sources.extras.rank, sources.extras.rank);
     const agents = refs.useAgents({});
     const workspaces = refs.useWorkspaces({});

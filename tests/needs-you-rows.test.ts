@@ -48,3 +48,35 @@ test("5: a message from another agent reads \"From <agent>\" once in the side pa
   const src = await readFile(new URL("../client/turn-view.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(src, /`From \$\{r\.from\}`/, "the row draws the sender label as given");
 });
+
+test("1: a Home row keeps the PR number an ask names, even beside that PR's chip", async () => {
+  const { buildHome } = await import("../shared/home");
+  const w = workspace({ questions: [ask("Q1", { title: "Ship #1 now or wait for the reminder fix?", question: "Ship #1 now or wait for the reminder fix?" })] });
+  const model = buildHome({ rows: [], tracked: [w], paseo: [{ id: w.id, name: "Reminder emails", project: "acme", activityAt: null } as never], now: clock });
+  const row = model.byKey.get(`ws:${w.id}`)!;
+  assert.equal(row.pr?.label, "#1", "the row's chip names #1");
+  assert.match(row.line, /#1\b/, "the agent's own words keep their PR number");
+  // Follow-up's own words still drop the ref the chip shows (say-it-once).
+  const { rowLine } = await import("../shared/headline");
+  assert.equal(rowLine({ line: "Merge conflict to fix on #1" }, { chip: "#1" }), "Merge conflict to fix");
+});
+
+test("1: every Home-level Needs-you number reads one count (Display's filters applied, like the strip)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { readdir } = await import("node:fs/promises");
+  const dir = new URL("../client/", import.meta.url);
+  for (const f of await readdir(dir)) {
+    if (!/\.tsx?$/.test(f)) continue;
+    const src = await readFile(new URL(f, dir), "utf8");
+    assert.doesNotMatch(src, /\bhomeCounts\(/, `client/${f}: a Needs-you count reads useHomeCounts, never the unfiltered model`);
+    assert.doesNotMatch(src, /rows\(\)\.filter\(r => r\.needs/, `client/${f}: counts flagged inbox rows on its own`);
+    if (f !== "home-data.ts") assert.doesNotMatch(src, /\barrangedCounts\(/, `client/${f}: counts through useHomeCounts`);
+  }
+  // The brief pane's line and headline say the count they are given.
+  const { briefPane, buildHome } = await import("../shared/home");
+  const w = workspace({ questions: [ask("Q1"), ask("Q2")] });
+  const model = buildHome({ rows: [], tracked: [w], paseo: [], now: clock });
+  const pane = briefPane({ model, rows: [], tracked: [w], now: clock, counts: { needs: 3 } as never });
+  assert.equal(pane.counts.needs, 3);
+  assert.match(pane.headline, /2 other things/);
+});

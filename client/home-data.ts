@@ -1,8 +1,8 @@
 import { autoSendHold } from "../shared/sending";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import { buildHome, type HomeModel, type PaseoWorkspaceLite } from "../shared/home";
-import { arrangeHome, type ArrangedHome, type HomeView } from "../shared/home-arrange";
+import { buildHome, type HomeCounts, type HomeModel, type PaseoWorkspaceLite } from "../shared/home";
+import { arrangeHome, arrangedCounts, type ArrangedHome, type HomeView } from "../shared/home-arrange";
 import type { ArchiveFacts } from "../shared/row-menu";
 import type { InboxStore } from "./inbox-store";
 import type { LiveStore } from "./live";
@@ -110,6 +110,18 @@ export function useHomeModel(sources: HomeSources): HomeModel {
   const questions = useSyncExternalStore(extras.subscribe, extras.context, extras.context);
   const deps = [inbox, live, paseo, extras, a, b, c, now, sort, priorities, overseer, hold, raised, compass, questions];
   return useMemo(() => sharedHome(deps, () => buildHome({ rows: inbox.rows(), tracked: live.all(), paseo: paseo.all(), now: Date.now(), sort, priorities, hidden: overseer ? [overseer] : [], hold, compass, raised, questions })), deps);
+}
+
+/**
+ * Home's status counts (one-needs-you-count, invariant 249): Display's filters applied, pinned rows in their group,
+ * "Nobody's on it" rows in Needs you (arrangedCounts). Home's strip and group header, its brief line, the sidebar view's
+ * badges, the sidebar item's badge and "Done while you were away" all read this, so every Needs-you number is one.
+ */
+export function useHomeCounts(sources: HomeSources, model?: HomeModel): HomeCounts {
+  const own = useHomeModel(sources);
+  const m = model ?? own;
+  const { arranged } = useArranged(sources, m);
+  return useMemo(() => arrangedCounts(m, arranged), [m, arranged]);
 }
 
 /**
