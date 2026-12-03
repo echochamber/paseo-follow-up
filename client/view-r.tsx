@@ -132,9 +132,18 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
       const r = root();
       if (intent.kind === "step") { e.preventDefault(); step(intent.by); }
       else if (intent.kind === "enter") {
-        // The reader's first control: a question's first option, else its first button or link.
-        const first = r?.querySelector?.(`[role="radio"]`) ?? r?.querySelector?.(`button, [role="button"], [role="link"], textarea, input`);
-        if (first?.focus) { e.preventDefault(); if (!wide && !narrowOpen) setNarrowOpen(true); first.focus(); }
+        // Only from an index row (its press selects it first) or from nothing focused; a section header's Enter folds.
+        const onRow = !!el?.closest?.(`[data-testid="follow-up-index"]`) && el?.getAttribute?.("aria-selected") !== null && el?.getAttribute?.("aria-selected") !== undefined;
+        const nothing = !el || el.tagName === "BODY";
+        if (!onRow && !nothing) return;
+        if (nothing) e.preventDefault();
+        if (!wide && !narrowOpen && sel) setNarrowOpen(true);
+        // After the pick re-renders the reader: its first control, a question's first option before anything else.
+        setTimeout(() => {
+          const rr = root();
+          const first = rr?.querySelector?.(`[role="radio"]`) ?? rr?.querySelector?.(`button, [role="button"], [role="link"], textarea, input`);
+          first?.focus?.();
+        }, 60);
       } else if (intent.kind === "option") {
         const radios = Array.from(r?.querySelectorAll?.(`[role="radio"]`) ?? []);
         const hit = radios.find(x => (x.getAttribute?.("aria-label") ?? "").startsWith(`${intent.letter}. `));
