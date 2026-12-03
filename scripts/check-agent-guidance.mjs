@@ -144,7 +144,11 @@ async function reviewHooks(home) {
 }
 
 const launches = new Map();
-const items = agentId => daemon.agentManager.getTimeline(agentId) ?? [];
+// Paseo 0.19 made getTimeline async (a Promise, so `.slice` threw inside every wait and each turn timed out): read it
+// through refresh, which takes either, and keep the last read for the synchronous readers below.
+const timelines = new Map();
+const items = agentId => timelines.get(agentId) ?? [];
+const refresh = async agentId => { timelines.set(agentId, (await daemon.agentManager.getTimeline(agentId)) ?? []); return items(agentId); };
 const replyAfter = (agentId, from) => items(agentId).slice(from).filter(i => i.type === "assistant_message").map(i => i.text).join("\n");
 /** Sends one prompt and waits for the turn (with any Stop-hook continuation) to end and stay ended. */
 /** Waits until the agent has been out of a turn for 5 s (a turn another message started, like the turn-end event's). */
@@ -157,10 +161,11 @@ async function idle(agentId, label) {
   }, { baseMs: 240_000 });
 }
 async function turn(agentId, text, label) {
-  const from = items(agentId).length;
+  const from = (await refresh(agentId)).length;
   await client.sendMessage(agentId, text);
   let quietSince = 0;
-  await waitUntil(`${label}: the turn ends`, () => {
+  await waitUntil(`${label}: the turn ends`, async () => {
+    await refresh(agentId);
     const agent = daemon.agentManager.getAgent(agentId);
     if (agent?.lastError) throw new Error(`${label}: ${agent.lastError}`);
     const done = agent?.lifecycle !== "running" && items(agentId).length > from;
@@ -227,6 +232,14 @@ async function shootChat(workspaceId, agentId) {
   return shots;
 }
 
+/** Keeps the transcripts with the evidence; Claude's live in its real config dir, so they move out of it. */
+async function keepTranscripts(provider, cwd, found) {
+  const { files } = found ?? await transcript(provider, cwd);
+  await mkdir(join(out, `transcripts-${provider}`), { recursive: true });
+  for (const file of files) await copyFile(file, join(out, `transcripts-${provider}`, file.split("/").pop()));
+  if (provider === "claude") await rm(join(liveClaude, "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-")), { recursive: true, force: true });
+}
+
 async function runProvider(provider) {
   const r = report.providers[provider] = { items: {} };
   const cwd = join(root, "projects", `acme-checkout-${provider}`); await mkdir(cwd, { recursive: true });
@@ -249,8 +262,9 @@ async function runProvider(provider) {
     try {
       const warm = await turn(agent.id, `${noTools} Reply READY.`, `${provider} first turn`);
       const msg = () => items(agent.id).slice(warm.from).find(i => i.type === "user_message" && String(i.text ?? "").startsWith(turnEndPrefix));
-      await waitUntil(`${provider}: the first turn-end message`, () => !!msg(), { baseMs: 90_000 }).catch(() => undefined);
+      await waitUntil(`${provider}: the first turn-end message`, async () => (await refresh(agent.id), !!msg()), { baseMs: 90_000 }).catch(() => undefined);
       if (msg()) await idle(agent.id, `${provider} first turn-end reply`).catch(() => undefined);
+      await refresh(agent.id);
       carried = String(msg()?.text ?? "");
     } catch (error) { r.items.instructions = { verdict: "FAIL", error: error.message }; }
   }
@@ -288,8 +302,9 @@ async function runProvider(provider) {
   const hooksExpected = provider === "claude" || codexTrust;
   // The turn-end event's message starts a turn of its own after this one: wait for it (and its reply) when it is due.
   const message = () => items(agent.id).slice(edit.from).find(i => i.type === "user_message" && String(i.text ?? "").startsWith(turnEndPrefix));
-  if (!hooksExpected) await waitUntil(`${provider}: the turn-end message`, () => !!message(), { baseMs: 90_000 }).catch(() => undefined);
+  if (!hooksExpected) await waitUntil(`${provider}: the turn-end message`, async () => (await refresh(agent.id), !!message()), { baseMs: 90_000 }).catch(() => undefined);
   if (message()) await idle(agent.id, `${provider} turn-end reply`).catch(() => undefined);
+  await refresh(agent.id);
   const said = message();
   const reason = blocks[0]?.reason ?? said?.text ?? "";
   const calls = items(agent.id).slice(edit.from).filter(i => i.type === "tool_call").map(i => i.name);
@@ -321,7 +336,7 @@ async function runProvider(provider) {
   // Before Paseo 0.17 the hook gives the whole text again with each block (no system prompt holds it): expected there.
   t2.verdict = one && t2.syncReminder && t2.nudge && (!t2.wholeTextResent || (!hostPrompt && hooksExpected)) && t2.fileWritten && (provider !== "claude" || t2.shownAsError === 0) ? "PASS" : "FAIL";
   log("turn-end", { provider, ...r.items.turnEnd });
-  if (rendersDir && provider === "claude") { r.renders = await shootChat(workspaceId, agent.id); return r; }
+  if (rendersDir && provider === "claude") { r.renders = await shootChat(workspaceId, agent.id); await keepTranscripts(provider, cwd); return r; }
 
   // 3. Nothing re-sent on resume: a plugin reload, then the next message reopens the session.
   const before = await transcript(provider, cwd);
@@ -353,10 +368,7 @@ async function runProvider(provider) {
   // it always has there: what this item guards is Paseo 0.17's system prompt, so it is reported but not judged.
   r.items.resume.verdict = !hostPrompt ? "n/a (Paseo before 0.17 gives the text per session)" : reopened && r.items.resume.bodyCopiesAfter <= Math.max(1, r.items.resume.bodyCopiesBefore) && r.items.resume.bodyCopiesAfter === r.items.resume.bodyCopiesBefore && r.items.resume.conversationCopiesAfter === r.items.resume.conversationCopiesBefore && !r.items.resume.sessionStartAddsWorkspace && r.items.resume.stillQuotes ? "PASS" : "FAIL";
   log("resume", { provider, ...r.items.resume });
-  // Keep the transcripts with the evidence; Claude's live in its real config dir, so they move out of it.
-  await mkdir(join(out, `transcripts-${provider}`), { recursive: true });
-  for (const file of after.files) await copyFile(file, join(out, `transcripts-${provider}`, file.split("/").pop()));
-  if (provider === "claude") await rm(join(liveClaude, "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-")), { recursive: true, force: true });
+  await keepTranscripts(provider, cwd, after);
   r.elapsedMs = Date.now() - start;
   return r;
 }
