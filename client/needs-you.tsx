@@ -15,7 +15,7 @@ import { sameText } from "../shared/home";
 import type { ListWorkspace as Workspace } from "../shared/list";
 import { Button, Card, CardRow, Chip, PrLinkButton, errorText, text, type Theme } from "./kit";
 import type { Colors } from "./theme";
-import { QuestionBody, QuestionDismissX, meanwhile } from "./questions";
+import { QuestionBody, QuestionDismissX, StateLine, blockState, meanwhile } from "./questions";
 import { needsYouBlock } from "../shared/needs-block";
 import { age } from "../shared/inbox";
 import { isDoneOnly, questionState } from "../shared/questions";
@@ -314,7 +314,11 @@ function QuestionAsk({ workspace: w, questionId, context, theme, compact, now, o
   if (!q) return null;
   // The open card's body says a failed send itself (Not sent · Retry, by the answer): the line above it stays on what
   // the agent does, so the failure is said once (answering-is-optimistic renders).
-  const state = meanwhile(w, q, pending?.error ? null : pending);
+  // one-question-block: only a failed or sending answer, or an agent that stopped (or builds, or a big question), says
+  // anything here; the usual "holds what this affects and keeps working on the rest" says nothing.
+  // An agent stopped for this question is said by the view's header ("Main agent stopped until you answer Q1"), so the
+  // block doesn't say it again; only a big question's reason stays.
+  const state = pending && !pending.error ? meanwhile(w, q, pending) : blockState(q, { stoppedSaid: true });
   // "Q1 · title" (DESIGN.md): the chip leads so a long title wraps under itself. The age stays on the right, except where
   // the card is narrow (a phone, the 320 panel): there it moves to a meta line under the title, so the title keeps the
   // width instead of squeezing to 2-3 lines beside chip, age, chevron and x (2026-11-29 polish audit P2-5).
@@ -349,10 +353,7 @@ function QuestionAsk({ workspace: w, questionId, context, theme, compact, now, o
           under the buttons goes what they do. */}
       <QuestionBody workspace={w} question={q} theme={theme} compact={compact} now={now} openAgent={openAgent} inline afterAsk={<>
         {!!context && <RichText selectable linkColor={c.foreground} style={[t.body, { color: c.foregroundMuted }]}>{context}</RichText>}
-        <View style={{ flexDirection: "row", gap: 6 }}>
-          <View style={{ paddingTop: 2 }}><Icon name={state.icon} size={12} color={state.color(c)} /></View>
-          <Text style={[t.small, { flex: 1, color: state.color(c) }]}>{state.text}</Text>
-        </View>
+        {state && <StateLine state={state} theme={theme} />}
       </>} />
     </RevealScope>
   </CardRow>;

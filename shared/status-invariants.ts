@@ -38,6 +38,7 @@ import { ISSUES, cardRemoval, withPendingIssues, withPendingRemovals } from "./o
 import { emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "./question-draft";
 import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
+import { questionText } from "./questions";
 export { reopenViolations } from "./reopen";
 
 /**
@@ -53,6 +54,23 @@ const lines = (w: Workspace, now: number) => [liveLine(w, now).text, agentCard(w
 const keptList = z.array(listEntrySchema);
 
 export const INVARIANTS: Invariant[] = [
+  {
+    id: "one-question-block",
+    why: "2026-12-02, the developer: \"The artifact link is also in the question and in the 'attachment'\". The question block shows a link its text names by the link's title and never again below it; every other link stays below, none is lost.",
+    check(w) {
+      for (const q of w.questions) {
+        const links = q.links ?? [];
+        const { text, below } = questionText(q.question, links);
+        for (const l of links) {
+          const inText = !!l.url && q.question.includes(l.url);
+          if (inText && below.includes(l)) return `${q.id}: ${l.url} is in its text and repeated below`;
+          if (!inText && !below.includes(l)) return `${q.id}: a link its text doesn't name is gone`;
+          if (inText && !text.includes(l.url!)) return `${q.id}: ${l.url} left its text`;
+        }
+      }
+      return null;
+    },
+  },
   {
     id: "a-client-restart-never-blanks-follow-up",
     why: "2026-12-03, the developer: \"when switching workspaces sometimes it turns off follow-up for a few seconds\". Paseo 0.19's web app restarts every plugin client on a popstate navigation (Back, Workspace Switcher's fallback), and the new client's stores started empty, so the header button, pill, badge, Home and the view vanished until the worker's feeds answered. Each store keeps its last state in sessionStorage when the client stops (shared/last-known.ts) and the next client draws it on its first frame (scripts/screenshots.mjs --only restart).",

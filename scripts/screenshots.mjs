@@ -51,7 +51,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart"];
+const REVIEW_SHOTS = ["question-block", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -1100,6 +1100,33 @@ const QL_STATES = [
       msg("Opened #8811 upstream from the fork.")] },
 ];
 
+/**
+ * The one question block (`--only question-block`, invariant 206): a long question with five options, a link in its text
+ * and one beside it, and a long note; the same question in the side panel, the 1440 tab, the chat and a 390 phone.
+ * `--question-block-before` names the shots `before-qb-*` for the same flow on the code before the change.
+ */
+const QB_PAGE = { label: "Checkout retry design", url: "https://example.com/acme/checkout-retry-design" };
+const QB_DOC = { label: "Card network retry rules", url: "https://example.com/acme/network-retry-rules" };
+const QB_QUESTION = `How should checkout retry a declined card? The flows and their numbers are on the design page: ${QB_PAGE.url}. Which one do I build first?`;
+const QB_NOTE = "Last month 4.1% of card payments were soft declines (insufficient funds, issuer timeouts). Our processor allows up to 15 retries in 30 days per card, but the card networks fine merchants who retry a hard decline even once. Support saw 212 tickets about double charges after manual retries, and most came from customers who pressed Pay again while the first attempt was still pending. The design page has the timings for each flow and the copy the shopper sees.";
+const QB_OPTIONS = [
+  { label: "Retry soft declines once after a day", consequence: "Recovers about half of soft declines with no extra fees; the shopper waits a day for the order to confirm." },
+  { label: "Retry with backoff up to four times", consequence: "Recovers the most, about 70%, but needs the idempotency backfill first and two more alerts." },
+  { label: "Ask the shopper to pick another card", consequence: "No automatic retries at all; the checkout shows a clear message and keeps the cart for a week." },
+  { label: "Retry only for returning customers", consequence: "Limits the risk to accounts with a payment history; new shoppers see the message from C." },
+  { label: "Ship the message now, retries later", consequence: "The shopper sees what happened today; retries land in a second PR after the backfill." },
+];
+const qbAsk = (title, question) => rpc("follow.ask-question", { title, question, background: QB_NOTE, links: [QB_PAGE, QB_DOC], options: QB_OPTIONS.map((o, i) => ({ letter: "ABCDE"[i], ...o })), recommend: "A" });
+const QB_STATES = [
+  { key: "qb-long", title: "Checkout card retries", minute: 198, prompt: "ACME-520: retry declined cards at checkout.",
+    steps: [rpc("follow.enroll", { goal: "ACME-520 Retry declined cards at checkout" }),
+      qbAsk("Which retry flow do I build first?", QB_QUESTION),
+      msg("The retry flows are drafted. One call decides which ships first."),
+      rpc("follow.needs-you", { kind: "decision", ask: "Which retry flow do I build first?", questions: ["Q1"] })] },
+  { key: "qb-stop", title: "Refund emails", minute: 199, prompt: "ACME-521: email the shopper when a refund lands.",
+    steps: [rpc("follow.enroll", { goal: "ACME-521 Refund emails" }), msg("Drafting the refund email.")] },
+];
+
 /** pick-notes only (task 32deeb27): decision cards with no tracked question, one decision and two. */
 const PICK_NOTES = [
   { key: "pn-one", title: "Export encoding", minute: 176, prompt: "APP-190: export invoices as a spreadsheet finance can open.",
@@ -1242,7 +1269,7 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : [])];
   // Keyboard shots need the answer workspace and the Home fixtures, without unrelated held repair turns.
   if ((only.includes("keyboard-room") || only.includes("enter-send"))) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
   if (only.includes("overseer-pane")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key)));
@@ -3310,6 +3337,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("pr-now")) await prNowShots({ shoot, call, seeded });
   if (only.includes("panel-folds")) await panelFoldShots({ shoot });
   if (only.includes("question-links")) await questionLinksShots({ shoot, call, seeded, home });
+  if (only.includes("question-block")) await questionBlockShots({ shoot, call, seeded });
   if (only.includes("workspace-view")) await workspaceViewShots({ shoot, call, seeded, cli, plugin });
   if (only.includes("cards")) await cardsShots({ shoot, call, seeded });
   if (only.includes("side-panel")) await sidePanelShots({ shoot, call, seeded });
@@ -5840,6 +5868,95 @@ async function questionLinksShots({ shoot, call, seeded, home }) {
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("the panel overflows");
     });
   }
+}
+
+/** `--only question-block`: see QB_STATES. Logs each block's height and its element counts (`qb-cost`). */
+async function questionBlockShots({ shoot, call, seeded }) {
+  const before = argv.includes("--question-block-before");
+  const name = n => `${before ? "before-" : ""}qb-${n}`;
+  const long = QB_STATES[0], stop = QB_STATES[1];
+  const TALL = { width: 1440, height: 1100 };
+  const vis = l => l.filter({ visible: true }).first();
+  const view = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true }).first();
+  const sideways = async (page, n) => { if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${n} scrolls sideways`); };
+  // The block: from the question's text to its Send, the smallest element holding both (the question, its context, the
+  // options and the actions), the same span before and after. Its height and how many elements and text runs it draws.
+  const cost = async (page, n) => {
+    const r = await page.evaluate(() => {
+      const asks = ["How should checkout retry", "Should refund emails"];
+      const sends = [...document.querySelectorAll('[role="button"], button')].filter(b => b.offsetParent && /^Send/.test(b.getAttribute("aria-label") ?? b.textContent.trim()));
+      const seen = new Set(), out = [];
+      for (const s of sends) {
+        let el = s;
+        while (el && el !== document.body && !asks.some(q => (el.textContent ?? "").includes(q))) el = el.parentElement;
+        if (!el || el === document.body || seen.has(el)) continue;
+        seen.add(el);
+        const box = el.getBoundingClientRect();
+        const texts = [...el.querySelectorAll("*")].filter(x => [...x.childNodes].some(t => t.nodeType === 3 && t.textContent.trim())).length;
+        out.push({ height: Math.round(box.height), views: el.querySelectorAll("div").length, texts, x: Math.round(box.left) });
+      }
+      return out;
+    });
+    for (const x of r) console.log(`qb-cost ${n} @x${x.x}: height ${x.height}px, ${x.views} views, ${x.texts} texts`);
+  };
+  const openPanel = async (page, spec = long) => {
+    await page.setViewportSize(TALL); await openChat(page, spec.title, spec.prompt);
+    await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+    await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+    const v = view(page, "panel"); await v.waitFor({ timeout: 60_000 }); await vis(v.getByRole("radiogroup", { name: /Options for Q1/ })).waitFor({ timeout: 60_000 });
+    await vis(v.getByRole("radiogroup", { name: /Options for Q1/ })).scrollIntoViewIfNeeded(); await page.waitForTimeout(600);
+    return v;
+  };
+  const openTab = async page => {
+    await page.setViewportSize({ width: 1440, height: 900 }); await openChat(page, long.title, long.prompt);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    const v = view(page, "tab"); await v.waitFor({ timeout: 60_000 }); await vis(v.getByRole("radiogroup", { name: /Options for Q1/ })).waitFor({ timeout: 60_000 }); await page.waitForTimeout(1200);
+    return v;
+  };
+  const other = async root => {
+    await vis(root.getByRole("radio", { name: /^Something else/ })).click();
+    await vis(root.getByLabel(/^Your answer to Q1/)).fill("Retry soft declines once, but only after the backfill lands; ship the message first.");
+  };
+  const note = async root => {
+    await vis(root.getByRole("radio", { name: /^B\. Retry with backoff/ })).click();
+    const add = root.getByRole("button", { name: /^Add a note for the agent about Q1/ }).filter({ visible: true });
+    if (await add.count()) await add.first().click();
+    await vis(root.getByLabel(/^Note for the agent/)).fill("Only after the backfill; cap it at three.");
+  };
+  for (const theme of ["light", "dark"]) {
+    await shoot(name(`panel-${theme}`), TALL, theme, async page => { await openPanel(page); await cost(page, name(`panel-${theme}`)); await sideways(page, "panel"); });
+    await shoot(name(`panel-other-${theme}`), TALL, theme, async page => { const v = await openPanel(page); await other(v); await page.waitForTimeout(300); await cost(page, name(`panel-other-${theme}`)); });
+    // A bare pick: its optional note is one quiet line until it has words or the caret.
+    await shoot(name(`panel-pick-${theme}`), TALL, theme, async page => { const v = await openPanel(page); await vis(v.getByRole("radio", { name: /^B\. Retry with backoff/ })).click(); await page.mouse.click(5, 5); await page.waitForTimeout(300); await cost(page, name(`panel-pick-${theme}`)); });
+    await shoot(name(`panel-note-${theme}`), TALL, theme, async page => { const v = await openPanel(page); await note(v); await page.waitForTimeout(300); await cost(page, name(`panel-note-${theme}`)); });
+    await shoot(name(`tab-${theme}`), { width: 1440, height: 900 }, theme, async page => { await openTab(page); await cost(page, name(`tab-${theme}`)); await sideways(page, "tab"); });
+    await shoot(name(`chat-${theme}`), TALL, theme, async page => {
+      await page.setViewportSize(TALL); await openChat(page, long.title, long.prompt);
+      const radio = vis(page.getByRole("radio", { name: /^A\. Retry soft declines once/ }).or(page.getByRole("button", { name: /^A\. Retry soft declines once|Retry soft declines once after a day/ })));
+      await radio.waitFor({ timeout: 60_000 }); await radio.scrollIntoViewIfNeeded(); await page.waitForTimeout(600);
+      await cost(page, name(`chat-${theme}`)); await sideways(page, "chat");
+    });
+    await shoot(name(`phone-${theme}`), PHONE, theme, async page => {
+      await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, long.title)).click();
+      await vis(page.getByRole("radiogroup", { name: /Options for Q1/ })).waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+      await cost(page, name(`phone-${theme}`)); await sideways(page, "phone");
+    });
+    await shoot(name(`phone-other-${theme}`), PHONE, theme, async page => {
+      await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, long.title)).click();
+      await vis(page.getByRole("radiogroup", { name: /Options for Q1/ })).waitFor({ timeout: 60_000 });
+      await other(page); await page.waitForTimeout(400); await sideways(page, "phone-other");
+    });
+  }
+  // The agent stopped for its question: Settings → Agents → While a question is open → Stop, then the agent asks.
+  await shoot(name("stop-settings"), DESKTOP, "light", async page => {
+    await openSettingsAt(page, "agents");
+    await vis(page.getByText("While a question is open")).waitFor({ timeout: 60_000 });
+    const select = vis(page.getByRole("button", { name: /While a question is open/ }).or(page.getByRole("combobox", { name: /While a question is open/ })));
+    await select.click(); await vis(page.getByText("Stop", { exact: true })).click(); await page.waitForTimeout(800);
+  });
+  const stopAgent = seeded.workspaces.find(w => w.key === "qb-stop").agentId;
+  await call("follow.ask-question", { agentId: stopAgent, title: "Send refund emails from the shop's domain?", question: "Should refund emails come from the shop's own domain? It needs a DNS record the shop has to add.", options: [{ letter: "A", label: "The shop's domain", consequence: "Looks right to shoppers; each shop adds one DNS record." }, { letter: "B", label: "Our domain", consequence: "Works today; some shoppers read it as spam." }], recommend: "B" });
+  for (const theme of ["light", "dark"]) await shoot(name(`stop-panel-${theme}`), TALL, theme, async page => { await openPanel(page, stop); await cost(page, name(`stop-panel-${theme}`)); });
 }
 
 /**
