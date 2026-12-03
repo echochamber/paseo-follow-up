@@ -383,6 +383,8 @@ same sheets and actions.
 - **Keys** (invariant 223, `keyIntent`): j/k and ↑/↓ walk the index, Enter or → move into the reader, a-e pick an
   option, ⌘↵ sends, Esc or ← go back. The header's "5 need you" and "1 to fix" select the first ask and the first PR to
   fix.
+- **One Needs-you count** (invariant 224): the section header (open and folded), the header's "N need you" and the
+  overview count the same rows, `needsCount(needsEntries(...))` in `shared/view-r.ts`; `headline` takes that count.
 - **Cost**: `tests/support/view-r-cost.ts` measures opening the view and a new question, off and on; on never costs
   more (`tests/view-r.test.ts`).
 

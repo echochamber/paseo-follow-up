@@ -25,7 +25,7 @@ import { StackBar, STALE_MS } from "./header";
  */
 export const CHECKED_WORDS_MIN = 1240;
 
-export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, onHome, titleLead, titleTail, actions, resize, more, onRefresh, refreshing, onAuto, autoPending, notice, moves, onOpenPr, onPart }: {
+export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, onHome, titleLead, titleTail, actions, resize, more, onRefresh, refreshing, onAuto, autoPending, notice, moves, onOpenPr, onPart, needs }: {
   workspace: Workspace; theme: Theme; compact: boolean; now: number;
   /** One row (the view is at least 760 px wide). */ wide: boolean;
   /** The view's width: "Checked 1m" in words from CHECKED_WORDS_MIN. */ width: number;
@@ -36,9 +36,11 @@ export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, on
   onRefresh: () => void; refreshing: boolean; onAuto: (next: boolean) => void; autoPending: boolean; notice: string | null; moves?: ReactNode; onOpenPr?: (key: string) => void;
   /** "5 need you" and "1 to fix" select the matching row in the index. */
   onPart?: (to: "needs" | "fix") => void;
+  /** The view's Needs-you count (shared/view-r.ts needsCount), so "N need you" matches the index (invariant 224). */
+  needs?: number;
 }) {
   const c = theme.colors; const t = text(c, compact);
-  const parts = headline(w, now);
+  const parts = headline(w, now, needs);
   const checked = w.prs.map(p => p.snapshot?.observedAt).filter((v): v is string => !!v).sort().at(-1);
   const stale = !!checked && w.prs.some(p => p.snapshot?.state === "OPEN") && now - Date.parse(checked) > STALE_MS;
   const checkedText = w.githubOff ? "Not checking GitHub" : checked ? `Checked ${ago(checked, now)}${stale ? " · may be out of date" : ""}` : "Checks GitHub every 15s";

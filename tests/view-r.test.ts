@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { displayPreferences, DISPLAY_KEYS } from "../shared/display";
-import { indexSections, keyIntent, sectionSummary, stackRows } from "../shared/view-r";
+import { indexSections, keyIntent, needsCount, needsEntries, sectionSummary, stackRows } from "../shared/view-r";
+import { headline, needsYou } from "../shared/attention";
 import { agentTree, childrenOf, descendants, type AgentInfo } from "../server/inbox";
 import { tasksFor } from "../server/tasks";
 import { controlWorkspace } from "../server/agent-actions";
@@ -14,7 +15,7 @@ import { pr, snapshot, workspace } from "./fixtures";
 /**
  * The new workspace view (Display enable_new_workspace_view, beta): an index and a reader, client/view-r.tsx.
  * Invariants 220 (new-view-is-opt-in), 221 (agents-as-a-tree), 222 (an-added-check-is-repaired) and 223
- * (keys-reach-the-reader).
+ * (keys-reach-the-reader) and 224 (one-needs-you-count).
  */
 
 test("220 new-view-is-opt-in: off by default, unknown reads off, and set_display takes it", () => {
@@ -112,4 +113,22 @@ test("sectionSummary: a folded header keeps its count and its most urgent state 
   assert.deepEqual(sectionSummary("prs", w, 0, ctx), { count: 1, state: "1 to fix", tone: "danger" });
   assert.deepEqual(sectionSummary("needs", w, 0, { ...ctx, permissions: 1 }), { count: 1, state: "a tool waits for your OK", tone: "warning" });
   assert.equal(sectionSummary("agents", w, 0, { ...ctx, rows: [{ agentId: w.mainAgentId, status: "running", subagents: 8 }] }).state, "1 working · 8 subagents");
+});
+
+test("224 one-needs-you-count: the section header, its folded summary, the header's words and the overview say one number", () => {
+  const now = Date.parse("2026-12-01T12:00:00Z");
+  const w = workspace({ hold: "Paused while the release settles", prs: [pr({ snapshot: snapshot({ state: "OPEN", conflict: true }) })] });
+  const items = needsYou(w, now);
+  assert.ok(items.length >= 1, "the fixture has a Needs-you item");
+  const extra = { permissions: 3, brief: true };
+  const n = needsCount(items, extra);
+  // One entry per index row: three tool asks are one row ("3 agents ask to run a tool").
+  assert.equal(needsEntries(items, extra).length, n);
+  assert.equal(n, items.length + 2);
+  const ctx = { rows: [], cards: [], links: 0, needs: items, ...extra };
+  assert.equal(sectionSummary("needs", w, now, ctx).count, n, "section header and folded header");
+  const words = headline(w, now, n).filter(p => p.tone === "warning").map(p => p.text);
+  assert.deepEqual(words, [`${n} need${n === 1 ? "s" : ""} you`], "the header's status");
+  // Without a count, the header reads as before (today's view is unchanged).
+  assert.deepEqual(headline(w, now).filter(p => p.tone === "warning").map(p => p.text), [`${items.length} need${items.length === 1 ? "s" : ""} you`]);
 });

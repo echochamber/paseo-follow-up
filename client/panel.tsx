@@ -40,6 +40,7 @@ import { WorkspaceHeader } from "./header";
 import { ViewR } from "./view-r";
 import { HeadMore, ViewRHeader } from "./view-r-header";
 import { useNewView } from "./display";
+import { needsCount } from "../shared/view-r";
 import { useLinkedSheets } from "./linked";
 import { PanelMore } from "./panel-menu";
 import { openRowChat, type StepOpeners } from "./open-steps";
@@ -595,7 +596,9 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
   // exactly what is below; on, the same sheets and actions, laid out by client/view-r.tsx.
   if (newView) {
     const wideR = width >= 760 && !compact;
-    const rHead = <ViewRHeader workspace={w} theme={theme} compact={compact} now={now} wide={wideR} width={width} onHome={place === "home" ? undefined : openOverview}
+    // one-needs-you-count (invariant 224): the header's "N need you" is the index's Needs-you count.
+    const needsN = needsCount(needsYou(w, now), { permissions: permissions?.count ?? 0, brief: !!ask?.card });
+    const rHead = <ViewRHeader workspace={w} theme={theme} compact={compact} now={now} needs={needsN} wide={wideR} width={width} onHome={place === "home" ? undefined : openOverview}
       titleLead={head?.lead} titleTail={head?.tail} actions={head?.actions} resize={resize} onRefresh={() => update.mutate()} refreshing={update.isPending}
       onAuto={next => auto.mutate(next)} autoPending={auto.isPending} notice={loadError ?? null} moves={moves?.(lay)} onOpenPr={openPr} onPart={to => setJump({ to, at: Date.now() })}
       more={sources ? <PanelMore w={w} sources={sources} theme={theme} compact={compact} openChat={navigation ? row => openRowChat(row, compact, chatOpeners(navigation, { openView, dockSide })) : undefined} openQuestion={setQuestion} openSettings={() => openSettings()} showMenu={setMoreMenu} />

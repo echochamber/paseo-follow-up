@@ -24,7 +24,7 @@ import { ago, needsYou, prTone, stackOrder, type NeedItem } from "../shared/atte
 import { compactPrStatus, checksState } from "../shared/pr-status";
 import { followUpObligations } from "../shared/follow-up";
 import { workspaceNow, lowerLead } from "../shared/now";
-import { indexSections, sectionSummary, stackRows, keyIntent, type IndexSection } from "../shared/view-r";
+import { indexSections, needsCount, needsEntries, sectionSummary, stackRows, keyIntent, type IndexSection } from "../shared/view-r";
 import type { AgentTreeNode, InboxRow } from "../shared/inbox";
 import type { Pr, Workspace } from "../shared/model";
 import type { ViewPlace } from "./agent-card";
@@ -214,11 +214,14 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   // The goal: what the workspace is for; it opens the overview at any time.
   if (w.goal?.trim()) out.push({ key: "goal", section: "goal", icon: "Target", color: c.foregroundMuted, title: w.goal.trim(), muted: true, open: { kind: "overview" }, a11y: `Goal: ${w.goal.trim()}. Opens the overview` });
   // Needs you: pending permissions, the main agent's open brief, then one row per item in Needs you's own order.
-  if (parts.permissionCount) out.push({ key: "permissions", section: "needs", icon: "ShieldQuestion", color: c.statusWarning, title: parts.permissionCount === 1 ? "An agent asks to run a tool" : `${parts.permissionCount} agents ask to run a tool`, meta: "allow or deny", open: { kind: "permissions" } });
-  if (parts.brief) out.push({ key: "brief", section: "needs", icon: "MessageCircleQuestion", color: c.statusWarning, title: parts.brief.title, open: { kind: "brief" } });
+  // One row per needsEntries entry (invariant 224, one-needs-you-count): every Needs-you number counts these rows.
+  const entries = needsEntries(needsYou(w, now), { permissions: parts.permissionCount, brief: !!parts.brief });
   const glyph = (n: NeedItem): [string, string] => n.kind === "question" ? ["MessageCircleQuestion", c.statusWarning] : n.kind === "merge" ? ["GitMerge", readable(c.statusSuccess, c)]
     : n.kind === "send" ? ["Wrench", c.statusDanger] : n.kind === "reviewers" ? ["Users", c.statusWarning] : ["CircleAlert", c.statusWarning];
-  for (const n of needsYou(w, now)) {
+  for (const e of entries) {
+    if (e.kind === "permissions") { out.push({ key: "permissions", section: "needs", icon: "ShieldQuestion", color: c.statusWarning, title: e.count === 1 ? "An agent asks to run a tool" : `${e.count} agents ask to run a tool`, meta: "allow or deny", open: { kind: "permissions" } }); continue; }
+    if (e.kind === "brief") { out.push({ key: "brief", section: "needs", icon: "MessageCircleQuestion", color: c.statusWarning, title: parts.brief!.title, open: { kind: "brief" } }); continue; }
+    const n = e.item;
     const [icon, color] = glyph(n);
     // A send names the PRs its repairs are about, so "1 to fix" and "2 repairs" can be told apart.
     const batch = n.kind === "send" ? w.batches.find(b => b.id === n.batchId) : null;
@@ -493,7 +496,7 @@ function Reader({ open, workspace: w, theme, compact, now, place, wide, rows, ca
     case "overview": {
       // The goal, what the work waits on, and the main agent's last words; reachable at any time from the goal row.
       const main = workspaceNow(w, rows, now).find(n => n.role === "main");
-      const waiting = needsYou(w, now).length + parts.permissionCount + (parts.brief ? 1 : 0);
+      const waiting = needsCount(needsYou(w, now), { permissions: parts.permissionCount, brief: !!parts.brief });
       const live = w.batches.filter(b => b.state === "pending" || b.state === "sending" || b.state === "sent" || b.state === "uncertain");
       const waits = w.prs.filter(p => p.snapshot?.state === "OPEN" && prTone(p) !== "approved").map(p => {
         const tone = prTone(p); const word = prWord(compactPrStatus(p).label);

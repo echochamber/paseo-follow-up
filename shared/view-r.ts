@@ -23,6 +23,17 @@ export type SectionSummary = { count: number; state: string | null; tone: "dange
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const STATE_RANK: PrTone[] = ["danger", "warning", "pending", "draft", "approved", "unknown", "merged", "closed"];
 
+/**
+ * Needs you, one entry per index row (invariant 224, one-needs-you-count): the tool asks as one row, the brief, then
+ * needsYou's items. Every Needs-you number in the view (the section header open and folded, the header's "N need you",
+ * the overview's "N things need you") is needsCount of this list, so they always agree.
+ */
+export type NeedEntry = { kind: "permissions"; count: number } | { kind: "brief" } | { kind: "item"; item: NeedItem };
+export function needsEntries(items: readonly NeedItem[], extra: { permissions: number; brief: boolean }): NeedEntry[] {
+  return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...(extra.brief ? [{ kind: "brief" as const }] : []), ...items.map(item => ({ kind: "item" as const, item }))];
+}
+export const needsCount = (items: readonly NeedItem[], extra: { permissions: number; brief: boolean }): number => needsEntries(items, extra).length;
+
 export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "mainAgentId" | "contributorAgentIds"> & { obligations?: Workspace["obligations"] }, now: number, ctx: {
   rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; links: number; permissions: number; brief: boolean;
   tasks?: readonly { status: string }[];
@@ -30,7 +41,7 @@ export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "main
   void now;
   switch (s) {
     case "needs": {
-      const count = ctx.needs.length + ctx.permissions + (ctx.brief ? 1 : 0);
+      const count = needsCount(ctx.needs, { permissions: ctx.permissions, brief: ctx.brief });
       if (!count) return { count: 0, state: null, tone: "plain" };
       const first = ctx.permissions ? "permission" : ctx.brief ? "brief" : ctx.needs[0]!.kind;
       const stopped = ctx.needs.some(n => n.kind === "question" && n.state === "stopped");

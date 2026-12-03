@@ -2656,6 +2656,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    → move focus into the reader (a question's first option, else its first control), a-e pick an option of the open
    question, ⌘↵ sends it and Esc or ← go back to the index; never while typing, never with ⌘/Ctrl/Alt except ⌘↵. One
    map decides it (`keyIntent`, `shared/view-r.ts`). Guarded by `tests/view-r.test.ts`.
+224. **One Needs-you count** (`one-needs-you-count`). In the new view, every Needs-you number (the section header,
+   open or folded, the header's "N need you", the overview's "N things need you") is `needsCount` of one list,
+   `needsEntries` (`shared/view-r.ts`): one entry per index row, the tool asks as one row, then the brief, then
+   `needsYou`'s items. Guarded by `tests/view-r.test.ts`.
 
 ## Bugs
 

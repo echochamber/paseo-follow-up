@@ -481,21 +481,25 @@ export function doneFoldWords(merged: number, closed: number): { show: string; h
   const what = merged && closed ? "merged and closed" : closed ? "closed" : "merged";
   return { show: merged && closed ? `${n} more: ${merged} merged, ${closed} closed` : `${n} more ${what}`, hide: `Hide ${what}`, spoken: `${n} ${what} PR${n === 1 ? "" : "s"}` };
 }
-/** "2 of 6 PRs merged, 3 need you, 1 to fix": counts that say where the work stands. */
-export function headline(w: Workspace, now = Date.now()): HeadlinePart[] {
+/**
+ * "2 of 6 PRs merged, 3 need you, 1 to fix": counts that say where the work stands. `needs`: the Needs-you count to
+ * say, when the caller already has it (the new workspace view passes shared/view-r.ts needsCount, so its header, its
+ * section and its overview say one number, `one-needs-you-count`); a count also shows beside Done then.
+ */
+export function headline(w: Workspace, now = Date.now(), needs?: number): HeadlinePart[] {
   const bar = stackBar(w);
   const parts: HeadlinePart[] = [];
   const state = summary(w, now);
+  const needPart = (n: number): HeadlinePart[] => n ? [{ text: `${n} need${n === 1 ? "s" : ""} you`, tone: "warning" }] : [];
   if (state.status === "done") {
     const unconfirmed = w.completion?.unconfirmed ?? [];
     const closed = w.prs.filter(p => p.snapshot?.state === "CLOSED").length, shipped = w.prs.length - closed;
     const done = (verb: string) => `Done · ${shipped || !closed ? `${plural(shipped, "PR")} ${verb}${closed ? `, ${closed} closed` : ""}` : `${plural(closed, "PR")} closed`}`;
-    return unconfirmed.length ? [{ text: done("merged"), tone: "success" }, { text: `deploy unconfirmed for ${unconfirmedRefs(unconfirmed)}`, tone: "warning" }]
-      : [{ text: done("shipped"), tone: "success" }];
+    return unconfirmed.length ? [{ text: done("merged"), tone: "success" }, { text: `deploy unconfirmed for ${unconfirmedRefs(unconfirmed)}`, tone: "warning" }, ...needPart(needs ?? 0)]
+      : [{ text: done("shipped"), tone: "success" }, ...needPart(needs ?? 0)];
   }
   parts.push({ text: bar.total ? prCountText(bar) : "No PRs registered yet" });
-  const need = needsYou(w, now).length;
-  if (need) parts.push({ text: `${need} need${need === 1 ? "s" : ""} you`, tone: "warning" });
+  parts.push(...needPart(needs ?? needsYou(w, now).length));
   // A PR whose only open condition waits on a person (a-human-only-outcome-is-a-human-item) isn't the agent's to fix.
   const personOnly = (p: Pr) => !p.snapshot?.conflict && !p.snapshot?.failedChecks?.length && !!w.heldTasks?.some(h => h.held === "person" && h.task.target === p.key);
   const repair = w.prs.filter(p => needsRepair(p) && !personOnly(p)).length;
