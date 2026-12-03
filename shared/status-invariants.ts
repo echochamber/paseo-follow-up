@@ -5,7 +5,9 @@ import { oneReading } from "./status";
 import type { Actor } from "./actor";
 import { ANY_HOOK_TEXT_PREFIXES } from "./message-sender";
 import { BATCH_PREFIXES, RECOVERY_TITLES } from "./legacy";
-import type { ListWorkspace as Workspace } from "./list";
+import { listEntrySchema, type ListWorkspace as Workspace } from "./list";
+import { z } from "zod";
+import { decodeLastKnown, encodeLastKnown } from "./last-known";
 import { answerMessage, awaitingSend, duplicateOpenQuestions, findTaskCover, isOpen, isOther, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
 import { briefAnswer, briefAnswers, briefAsks, briefStep, reviewersBriefPr, shouldReopen, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
@@ -48,7 +50,23 @@ export type Invariant = { id: string; why: string; check(w: Workspace, now: numb
 const inFlight = (w: Workspace) => w.batches.some(b => ["sending", "sent"].includes(b.state));
 const lines = (w: Workspace, now: number) => [liveLine(w, now).text, agentCard(w, now)?.line ?? "", batchView(w, now)?.line ?? "", ...needsYou(w, now).flatMap(i => [i.title, "blocker" in i ? i.blocker ?? "" : ""])];
 
+const keptList = z.array(listEntrySchema);
+
 export const INVARIANTS: Invariant[] = [
+  {
+    id: "a-client-restart-never-blanks-follow-up",
+    why: "2026-12-03, the developer: \"when switching workspaces sometimes it turns off follow-up for a few seconds\". Paseo 0.19's web app restarts every plugin client on a popstate navigation (Back, Workspace Switcher's fallback), and the new client's stores started empty, so the header button, pill, badge, Home and the view vanished until the worker's feeds answered. Each store keeps its last state in sessionStorage when the client stops (shared/last-known.ts) and the next client draws it on its first frame (scripts/screenshots.mjs --only restart).",
+    check(w, now) {
+      try {
+        const entry = w;
+        const text = encodeLastKnown([entry], now);
+        if (!text) return null; // too large to keep: the store keeps nothing and draws as before
+        const back = decodeLastKnown(text, keptList, now + 1_000);
+        if (!back || back.length !== 1 || back[0]!.id !== w.id || back[0]!.title !== entry.title || back[0]!.archived !== entry.archived) return `${w.id}'s kept list entry doesn't come back`;
+        return null;
+      } catch (e) { return `keeping ${w.id} threw ${String(e).slice(0, 60)}`; }
+    },
+  },
   {
     id: "spinners-turn-in-step",
     why: "2026-12-02, the developer: the \"working\" spinners are \"at different times for each workspace\": each web spinner's CSS spin started when its row mounted. Every spinner runs from one origin (shared/spin.ts), so two spinners mounted at different times show the same angle at the same moment (scripts/screenshots.mjs --only spinner-phase).",

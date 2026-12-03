@@ -6,7 +6,7 @@ import type { PluginButtonIconProps, PluginClientContext, PluginSidebarItemProps
 import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
 import { listRpc, workspacesFeed } from "../shared/contracts";
 import { openFeed, type Feed } from "./feeds";
-import { isArchivedEntry, listEntry, splitReadStamps, withReadStamps, type ArchivedListWorkspace, type ListEntry, type ListWorkspace, type ReadStamps } from "../shared/list";
+import { isArchivedEntry, listEntry, listEntrySchema, splitReadStamps, withReadStamps, type ArchivedListWorkspace, type ListEntry, type ListWorkspace, type ReadStamps } from "../shared/list";
 import type { Workspace } from "../shared/model";
 import { activeNeeds, needsYou } from "../shared/attention";
 import { useSidebarViewActive } from "./inbox";
@@ -24,6 +24,8 @@ import { settledAnswers, withPendingAnswers } from "../shared/optimistic-answers
 import { pendingRemovals, settleRemovals, subscribePendingRemovals } from "./pending-removals";
 import { settledRemovals, withPendingRemovals } from "../shared/optimistic-removals";
 export { acceptWorkspace } from "./live-copies";
+import { z } from "zod";
+import { recallLastKnown, registerLastKnown } from "./last-known";
 
 /** The backstop poll; agent changes `nudge` it sooner (1.4.0). Nothing while the app is hidden. */
 const POLL_MS = 15_000;
@@ -71,6 +73,16 @@ export function createLiveStore(client: PluginClientContext) {
   const pushed = () => feed?.live === true;
   /** Each workspace's read stamps (read-stamps-never-count): they arrive apart from its entry and are filled back in here. */
   let stamps = new Map<string, ReadStamps>();
+  const hold = (next: Map<string, ListEntry>) => {
+    all = next;
+    workspaces = new Map([...all.values()].filter((w): w is ListWorkspace => !isArchivedEntry(w)).map(w => [w.id, w]));
+    archived = [...all.values()].filter(isArchivedEntry);
+  };
+  // a-client-restart-never-blanks-follow-up (invariant 213): the last client's list draws the first frame. No revision,
+  // so the feed's first event (or the first read) replaces it whole; nothing is settled against it.
+  const kept = recallLastKnown("workspaces", z.array(listEntrySchema));
+  if (kept) hold(new Map(kept.map(w => [w.id, w])));
+  const offKeep = registerLastKnown("workspaces", () => all.size ? [...all.values()] : null);
   const apply = (result: { full?: boolean; workspaces: ListEntry[]; removed?: string[]; revision?: number; reads?: Record<string, ReadStamps> }) => {
       const diff = result.full === false;
       const reads = result.reads ?? {};
@@ -83,9 +95,7 @@ export function createLiveStore(client: PluginClientContext) {
       // Stamps alone: the held entry with its new stamps (a new object only for those workspaces).
       const sent = new Set(result.workspaces.map(w => w.id));
       for (const id of Object.keys(reads)) { const held = next.get(id); if (held && !sent.has(id)) next.set(id, withReadStamps(held, stamps.get(id))); }
-      all = next; revision = result.revision;
-      workspaces = new Map([...all.values()].filter((w): w is ListWorkspace => !isArchivedEntry(w)).map(w => [w.id, w]));
-      archived = [...all.values()].filter(isArchivedEntry);
+      hold(next); revision = result.revision;
       settle(result.workspaces);
       emit();
   };
@@ -107,9 +117,7 @@ export function createLiveStore(client: PluginClientContext) {
     const entry = listEntry(w);
     // A whole read carries fresh stamps: keep them for the entries the feed sends bare after it.
     const read = splitReadStamps(entry).stamps; if (read) stamps.set(w.id, read);
-    all = new Map(all).set(w.id, entry);
-    workspaces = new Map([...all.values()].filter((x): x is ListWorkspace => !isArchivedEntry(x)).map(x => [x.id, x]));
-    archived = [...all.values()].filter(isArchivedEntry);
+    hold(new Map(all).set(w.id, entry));
     settle([entry]);
     emit();
   };
@@ -128,7 +136,7 @@ export function createLiveStore(client: PluginClientContext) {
     nudge: () => { if (nudged || stopped || pushed()) return; nudged = setTimeout(() => { nudged = null; if (timer) clearTimeout(timer); void poll(); }, 1_500); },
     /** A fresh read of one workspace this store follows; kept only if newer (acceptWorkspace). */
     accept,
-    stop() { stopped = true; offPending(); offRemovals(); shown = new Map(); opened.delete(accept); feed?.stop(); offVisible(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); },
+    stop() { stopped = true; offKeep(); offPending(); offRemovals(); shown = new Map(); opened.delete(accept); feed?.stop(); offVisible(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); },
   };
 }
 export type LiveStore = ReturnType<typeof createLiveStore>;

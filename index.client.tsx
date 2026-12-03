@@ -27,6 +27,7 @@ import { contributeRowBadges } from "./client/row-badges";
 import { LargeRedirect, LARGE_SCREEN } from "./client/large";
 import { bindDismissInbox } from "./client/dismiss";
 import { createInboxStore } from "./client/inbox-store";
+import { keepLastKnown, startLastKnownClient } from "./client/last-known";
 import { contributeInboxCommands } from "./client/inbox";
 import { setAppLocaleSource } from "./client/i18n";
 import type { BriefDeps } from "./client/brief";
@@ -57,10 +58,23 @@ const PANEL = "follow-up";
 const VIEW = "follow-up-view";
 /** A card an agent shows, larger: its own screen, `{ workspaceId, card }`. */
 const CARD_SCREEN = "follow-up-card";
+const TIME_ZONE_SENT = "follow-up:time-zone-sent";
+const timeZoneSent = (): string | null => { try { return globalThis.sessionStorage?.getItem(TIME_ZONE_SENT) ?? null; } catch { return null; } };
+const markTimeZoneSent = (timeZone: string) => { try { globalThis.sessionStorage?.setItem(TIME_ZONE_SENT, timeZone); } catch { /* sent again next start */ } };
+/** The page going away (a reload, the tab closing) keeps what the stores hold, as a client stop does. */
+const onPageHide = (keep: () => void): (() => void) => {
+  const w = globalThis as { addEventListener?: (t: string, l: () => void) => void; removeEventListener?: (t: string, l: () => void) => void };
+  if (typeof w.addEventListener !== "function") return () => undefined;
+  w.addEventListener("pagehide", keep);
+  return () => w.removeEventListener?.("pagehide", keep);
+};
+
 /** Old settings screen ids, kept only so saved links and restored routes still open the one settings page. */
 const LEGACY_SETTINGS_SCREENS = [LEGACY_SETTINGS_SCREEN, "project-settings", "display-settings"];
 
 export default function contribute(host: PluginClientContext) {
+  // a-client-restart-never-blanks-follow-up (invariant 213): counted before any store recalls what the last client kept.
+  const endLastKnown = startLastKnownClient();
   const visibility = withButtonVisibility(host);
   const client = visibility.client;
   const openPanel = (workspaceId: string) => client.openPanel(VIEW, { workspaceId, location: "workspace" });
@@ -69,10 +83,11 @@ export default function contribute(host: PluginClientContext) {
   // A category (agents, reviewers, following) is saved first, so settings opens on it (drilled in on a phone).
   // An agent's "tonight"/"tomorrow" snooze resolves on the daemon: tell it this device's timezone (docs/needs-you.md).
   // Retried a few times, since the host may not be reachable yet while the app starts.
+  // The worker keeps it across restarts, so a client restart in the same page (Back, a plugin reload) doesn't send it again.
   const reportTimeZone = (attempt = 0) => {
     let timeZone: string | undefined; try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return; }
-    if (!timeZone) return;
-    client.rpc(clientTimeZoneRpc, { timeZone }).then(r => { if (!r.ok) throw new Error("rejected"); })
+    if (!timeZone || timeZoneSent() === timeZone) return;
+    client.rpc(clientTimeZoneRpc, { timeZone }).then(r => { if (!r.ok) throw new Error("rejected"); markTimeZoneSent(timeZone); })
       .catch(() => { if (attempt < 4) setTimeout(() => reportTimeZone(attempt + 1), [5_000, 30_000, 120_000, 600_000][attempt]); });
   };
   reportTimeZone();
@@ -235,7 +250,11 @@ export default function contribute(host: PluginClientContext) {
   const views = sidebarViewHost(host);
   if (views) removers.push(views.addSidebarView({ id: "needs-you", title: "Follow-up: Needs you", description: "Agents that need you until you sign them off, then your workspaces.", Component: inboxSidebarView(sources, () => client.openScreen({ screenId: OVERVIEW, params: { item: OVERSEER_KEY, at: String(Date.now()) } }), openPanel, dockSide, searchKey) }));
 
+  const offPageHide = onPageHide(() => keepLastKnown());
+
   return async () => {
+    // First, while every store still holds its values (invariant 213): the next client draws them on its first frame.
+    keepLastKnown(); offPageHide(); endLastKnown();
     setReportFallback(null); setReportError(null); setNewFallback(null);
     stopped = true;
     offActivity(); visibility.dispose(); removeDisplay(); offSettle(); store.stop(); inbox.stop();
