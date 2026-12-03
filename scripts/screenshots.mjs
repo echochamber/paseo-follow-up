@@ -122,7 +122,7 @@ if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Pase
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 /** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
 const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("copy-workspace") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -3275,7 +3275,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("pr-stats")) await prStatsShots({ shoot });
   if (only.includes("pr-stats-off")) await prStatsOffShots({ shoot });
   if (only.includes("archive")) await archiveShots({ shoot, call });
-  if (only.includes("copy-workspace")) await copyWorkspaceShots({ shoot, billing });
+  if (only.includes("copy-workspace")) await copyWorkspaceShots({ shoot, call, seeded });
   if (only.includes("first-frame")) await firstFrameShots({ shoot, billing, out });
   if (only.includes("restart")) await restartShots({ shoot, cli, out, billing });
   if (only.includes("put-in-chat")) await putInChatShots({ shoot, seeded, call, billing });
@@ -3691,12 +3691,17 @@ async function restartShots({ shoot, cli, out, billing }) {
  * socket (the harness seeds directory workspaces); the real archive goes to the harness daemon.
  */
 /**
- * every-workspace-row-copies-its-name-and-id (invariant 194): the row menu open with Copy workspace name and Copy
- * workspace ID beside Copy branch name, on Home (desktop right-click, phone long-press) and in the workspace view's ⋯;
- * then Copy workspace ID picked, its toast on screen and the clipboard read back. Desktop 1440 light, phone 390 dark.
+ * Copy workspace name / Copy workspace ID (`every-workspace-row-copies-its-name-and-id`) on every surface that draws
+ * the row menu, light and dark, each shot the whole Paseo window: Home (1440 right-click, 390 long-press, then Copy
+ * workspace ID picked with its toast and the clipboard read back), Follow-up's sidebar view (right-click), and the
+ * workspace view's ⋯ in the tab (1440), the side panel (1440) and on a phone (390), with Display
+ * enable_new_workspace_view off (today's view) and on (the index and reader). Fails on sideways scroll.
  */
-async function copyWorkspaceShots({ shoot, billing }) {
+async function copyWorkspaceShots({ shoot: shootAny, call, seeded }) {
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { scale: 2, init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
   const title = "Billing retries";
+  const ws = seeded.workspaces.find(w => w.key === "billing");
+  const TAB = DESKTOP;
   const touch = async (page, x, y, ms) => {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
@@ -3709,16 +3714,40 @@ async function copyWorkspaceShots({ shoot, billing }) {
     await page.waitForTimeout(400);
   };
   const item = (page, name) => page.getByRole("menuitem", { name }).filter({ visible: true }).first();
-  const open = async (page, vp) => {
+  const shown = async (page, name) => {
+    for (const label of ["Copy workspace name", "Copy workspace ID"]) await item(page, label).waitFor({ timeout: 20_000 });
+    await item(page, "Copy workspace ID").scrollIntoViewIfNeeded();
+    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`);
+  };
+  const view = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true }).first();
+  const more = async (page, place) => {
+    const button = view(page, place).getByRole("button", { name: "More actions for this workspace" }).first();
+    await button.waitFor({ timeout: 30_000 }); await button.click(); await page.waitForTimeout(400);
+  };
+  const openWs = async page => { await page.getByText(title, { exact: true }).first().click({ timeout: 30_000 }); await page.waitForTimeout(1500); };
+  const openTab = async page => {
+    await page.setViewportSize(TAB); await openWs(page);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    await view(page, "tab").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000);
+  };
+  const openPanel = async page => {
+    await page.setViewportSize(TAB); await openWs(page);
+    await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+    await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+    await view(page, "panel").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000);
+  };
+  const openPhone = async page => {
+    await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, title)).click();
+    await view(page, "home").waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500);
+  };
+  const homeMenu = async (page, vp) => {
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await openHome(page);
     if (vp === PHONE) await page.setViewportSize(PHONE);
     const row = await homeRow(page, title); await row.scrollIntoViewIfNeeded();
     if (vp === PHONE) { const b = await row.boundingBox(); await touch(page, b.x + 80, b.y + b.height / 2, 900); await page.waitForTimeout(500); }
     else await row.click({ button: "right", position: { x: 160, y: 18 } });
-    for (const name of ["Copy workspace name", "Copy workspace ID"]) await item(page, name).waitFor();
-    await item(page, "Copy workspace ID").scrollIntoViewIfNeeded();
-    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error("the menu scrolls sideways");
+    await shown(page, "Home's row menu");
   };
   const copied = async (page, vp, capture) => {
     const el = item(page, "Copy workspace ID");
@@ -3726,21 +3755,34 @@ async function copyWorkspaceShots({ shoot, billing }) {
     await page.getByText("Workspace ID copied").filter({ visible: true }).first().waitFor();
     await capture();
     const text = await page.evaluate(() => navigator.clipboard.readText());
-    if (!text || /\s/.test(text)) throw new Error(`the clipboard holds ${JSON.stringify(text)}, not a workspace id`);
+    if (text !== ws.workspaceId) throw new Error(`the clipboard holds ${JSON.stringify(text)}, not the workspace's id`);
   };
-  for (const [size, vp, theme] of [["desktop", DESKTOP, "light"], ["phone", PHONE, "dark"]]) {
-    await shoot(`copy-workspace-menu-${size}-${theme}`, vp, theme, async page => { await open(page, vp); }, { scale: 2 });
-    // The toast closes before a settled frame: catch it the moment it shows (shoot.now), then check the clipboard.
-    await shoot(`copy-workspace-picked-${size}-${theme}`, vp, theme, async page => { await open(page, vp); await copied(page, vp, () => shoot.now(`copy-workspace-toast-${size}-${theme}`, page, theme)); }, { scale: 2 });
+  const sidebarView = async page => {
+    await page.goto(`${ORIGIN}/settings/sidebar`);
+    await page.getByText("Default view", { exact: true }).first().click();
+    await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+    await openHome(page); await page.setViewportSize(TAB);
+    const row = page.getByTestId("plugin-sidebar-view").getByRole("button", { name: new RegExp(`^${title}`) }).first();
+    await row.waitFor({ timeout: 60_000 }); await row.click({ button: "right" });
+    await shown(page, "the sidebar view's row menu");
+  };
+  const setView = on => actPlanned(call, ws.agentId, "set_display", { values: { enable_new_workspace_view: on } });
+  for (const setting of ["off", "on"]) {
+    await setView(setting === "on");
+    for (const theme of ["light", "dark"]) {
+      const tag = `${setting}-${theme}`;
+      for (const [size, vp] of [["desktop", TAB], ["phone", PHONE]]) {
+        await shoot(`copy-workspace-home-${size}-${tag}`, vp, theme, async page => { await homeMenu(page, vp); });
+        // The toast closes before a settled frame: catch it the moment it shows (shoot.now), then check the clipboard.
+        await shoot(`copy-workspace-picked-${size}-${tag}`, vp, theme, async page => { await homeMenu(page, vp); await copied(page, vp, () => shootAny.now(`copy-workspace-toast-${size}-${tag}`, page, theme)); });
+      }
+      await shoot(`copy-workspace-tab-${tag}`, TAB, theme, async page => { await openTab(page); await more(page, "tab"); await shown(page, "the tab's ⋯"); });
+      await shoot(`copy-workspace-panel-${tag}`, TAB, theme, async page => { await openPanel(page); await more(page, "panel"); await shown(page, "the side panel's ⋯"); });
+      await shoot(`copy-workspace-view-phone-${tag}`, PHONE, theme, async page => { await openPhone(page); await more(page, "home"); await shown(page, "the phone view's ⋯"); });
+      if (setting === "off") await shoot(`copy-workspace-sidebar-view-${theme}`, TAB, theme, async page => { await sidebarView(page); });
+    }
   }
-  // The workspace view's ⋯ draws the same menu.
-  await shoot("copy-workspace-panel-more-desktop-light", DESKTOP, "light", async page => {
-    await openChat(page, title, billing.prompt);
-    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-    const more = page.getByRole("button", { name: "More actions for this workspace" }).first();
-    await more.waitFor(); await more.click();
-    for (const name of ["Copy workspace name", "Copy workspace ID"]) await item(page, name).waitFor();
-  }, { scale: 2 });
+  await setView(false);
 }
 
 async function archiveShots({ shoot, call }) {
