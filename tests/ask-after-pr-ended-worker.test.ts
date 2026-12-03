@@ -1,0 +1,165 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fakeServer, hangingHost, type Registered } from "./support/hanging-host";
+import { until } from "./support/until";
+
+/**
+ * Invariant 210, `pr-linked-asks-expire`, on the real worker: contribute() from index.server.ts, its own needs_you
+ * handler, turn events, GitHub reads over HTTP and the inbox loop. Only Paseo and GitHub are fakes. A linked ask closes
+ * when a PR it links ended after the call that made it, never because the PR had already ended when the agent asked.
+ *
+ * Everything server-side is imported after hangingHost(): index.server.ts and server/daemon.ts read PASEO_HOME at import.
+ */
+const WORKSPACE = "workspace";
+const AGENT = "main-agent";
+type Pull = { state: "OPEN" | "MERGED" | "CLOSED"; at: string | null };
+
+/** GitHub's GraphQL for these PRs. A merge or close time goes out only when the query asks for that field. */
+async function github(pulls: Map<number, Pull>) {
+  const server = createServer(async (req, res) => {
+    let raw = ""; for await (const chunk of req) raw += chunk;
+    const send = (status: number, body: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
+    if (req.url !== "/graphql") return send(404, { message: "Not Found" });
+    const { query } = JSON.parse(raw) as { query: string };
+    // A probe (the change-first read) gets nothing it can compare, so every read is a full one.
+    if (/r0:repository/.test(query)) return send(200, { data: {} });
+    const rules = { pageInfo: { hasNextPage: false }, nodes: [] };
+    const repository: Record<string, unknown> = { defaultBranchRef: { name: "main", branchProtectionRule: null, rules } };
+    for (const [, alias, number] of query.matchAll(/(p\d+):pullRequest\(number:(\d+)\)/g)) {
+      const p = pulls.get(Number(number))!;
+      repository[alias!] = {
+        number: Number(number), title: "Add backoff", url: `https://github.com/example/app/pull/${number}`, state: p.state, updatedAt: new Date().toISOString(),
+        headRefOid: "abc1234", headRefName: `backoff-${number}`, baseRefName: "main", isDraft: false, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: "APPROVED",
+        isInMergeQueue: false, autoMergeRequest: null, mergeCommit: null, author: { login: "alice" },
+        ...(/\bmergedAt\b/.test(query) ? { mergedAt: p.state === "MERGED" ? p.at : null } : {}),
+        ...(/\bclosedAt\b/.test(query) ? { closedAt: p.state === "OPEN" ? null : p.at } : {}),
+        reviewRequests: { pageInfo: { hasNextPage: false }, nodes: [] }, latestReviews: { pageInfo: { hasNextPage: false }, nodes: [] },
+        baseRef: { branchProtectionRule: null, rules, associatedPullRequests: { nodes: [] } }, reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [] },
+        commits: { nodes: [{ commit: { oid: "abc1234", statusCheckRollup: null } }] },
+      };
+    }
+    send(200, { data: { rateLimit: { cost: 1, remaining: 4000, resetAt: "2099-01-01T00:00:00Z", limit: 5000 }, repository } });
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  return { url: `http://127.0.0.1:${(server.address() as { port: number }).port}`, close: () => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }) };
+}
+
+test("pr-linked-asks-expire: the real worker keeps an ask filed after its PR ended, and closes one the PR outlived", { timeout: 180_000 }, async t => {
+  const host = await hangingHost();
+  t.after(() => host.close());
+  const pulls = new Map<number, Pull>();
+  const hub = await github(pulls);
+  t.after(() => hub.close());
+  process.env.FOLLOW_UP_GITHUB_API = hub.url;
+  process.env.GH_TOKEN = "fixture-token";
+  await writeFile(join(host.root, "bin", "gt"), "#!/bin/sh\nexit 1\n");
+
+  // Paseo: one idle main agent, whose every turn ends with a plain reply.
+  const agent = { id: AGENT, provider: "pi", cwd: "/fixture", title: "Main", createdAt: new Date().toISOString(), workspaceId: WORKSPACE, status: "idle", archivedAt: null, labels: {}, parentAgentId: null, lastUserMessageAt: null, pendingPermissions: [], activeTurn: null };
+  const page = <T>(entries: T[]) => async () => ({ entries, pageInfo: { hasMore: false, nextCursor: null } });
+  const daemon: Record<string, unknown> = {
+    connectionState: { status: "connected" },
+    fetchAgents: page([{ agent }]), fetchWorkspaces: page([{ id: WORKSPACE, name: "Billing retries" }]),
+    listProjects: async () => ({ projects: [] }), fetchAgent: async () => ({ agent }), listProviderSubagents: async () => ({ subagents: [] }),
+    fetchAgentTimeline: async () => ({ entries: [{ item: { type: "assistant_message", text: "Asked." }, seqStart: 1, seqEnd: 1 }], startCursor: { epoch: "e", seq: 1 }, endCursor: { epoch: "e", seq: 1 }, epoch: "e", reset: false, hasOlder: false, hasNewer: false, error: null, gap: false, staleCursor: false }),
+    getLastServerInfoMessage: () => ({ version: "0.15.2", features: {} }), listPlugins: async () => [],
+  };
+  class FakeDaemon { constructor() { return new Proxy(daemon, { get: (target, key) => key === "then" ? undefined : target[key as string] ?? (async () => ({})) }) as never; } }
+  const scope = globalThis as unknown as { require: NodeJS.Require };
+  const real = scope.require;
+  scope.require = Object.assign((id: string) => id === "@getpaseo/client/internal/daemon-client" ? { DaemonClient: FakeDaemon } : real(id), real) as NodeJS.Require;
+  t.after(() => { scope.require = real; });
+
+  // The inbox loop is the worker's 15 s timer: run it sooner, and count its finished passes.
+  const timer = globalThis.setTimeout;
+  let passes = 0;
+  globalThis.setTimeout = ((run: (...a: unknown[]) => void, ms?: number, ...rest: unknown[]) => {
+    const loop = ms === 15_000 && String(run).includes("inboxLoop");
+    if (loop) passes++;
+    return timer(run, loop ? 100 : ms, ...rest);
+  }) as typeof setTimeout;
+  t.after(() => { globalThis.setTimeout = timer; });
+
+  const { stateSchema } = await import("../shared/model");
+  const { emptyInbox } = await import("../shared/inbox");
+  const { workspace } = await import("./fixtures");
+  const now = new Date().toISOString();
+  await writeFile(join(host.directory, "state.json"), JSON.stringify(stateSchema.parse({ version: 1, workspaces: [workspace({ id: WORKSPACE, mainAgentId: AGENT, title: "Billing retries", prs: [], updatedAt: now })] })));
+  await writeFile(join(host.directory, "inbox.json"), JSON.stringify({ ...emptyInbox(), importedAt: now, primedAt: now, notifiedAt: now }));
+
+  const { default: contribute } = await import("../index.server");
+  const { server, handlers } = fakeServer();
+  const events = new Map<string, ((event: unknown, context: unknown) => unknown)[]>();
+  (server as { on: unknown }).on = (name: string, handler: (event: unknown, context: unknown) => unknown) => { events.set(name, [...events.get(name) ?? [], handler]); return () => undefined; };
+  const stop = contribute(server as never) as unknown as () => Promise<void>;
+  t.after(() => stop());
+  const paseo = { agents: { ref: () => ({ refresh: async () => ({ agent }), timeline: { append: async () => undefined } }) } };
+  const call = async <T = unknown>(name: string, input: unknown) => { const h = handlers.get(name) as Registered; return await h.run(await h.input.parseAsync(input), { paseo }) as T; };
+  const emit = (name: string, event: object) => { for (const handler of events.get(name) ?? []) void (async () => handler(event, { paseo }))().catch(() => undefined); };
+
+  type Brief = { turnId: string | null; state: string; outcome: string | null };
+  const brief = async () => (await call<{ brief: Brief | null }>("follow.inbox-brief", { agentId: AGENT })).brief;
+  const row = async () => (await call<{ rows: { agentId: string; needs?: { reasons: { reason: string }[] } | null }[] }>("follow.inbox-list", {})).rows.find(r => r.agentId === AGENT);
+  const asking = async () => !!(await row())?.needs?.reasons.some(r => r.reason === "finished");
+  const stored = async (number: number) => (await call<{ workspace: { prs: { number: number; snapshot: { state: string } | null }[] } }>("follow.get", { workspaceId: WORKSPACE })).workspace.prs.find(p => p.number === number)?.snapshot?.state;
+  /** GitHub changes, and Follow-up reads it (the developer's Refresh). */
+  const read = async (number: number, pull: Pull) => {
+    pulls.set(number, pull);
+    await until(async () => { await call("follow.refresh", { workspaceId: WORKSPACE }); return await stored(number) === pull.state; }, `#${number} read as ${pull.state}`, 30_000);
+  };
+  const register = async (number: number, pull: Pull) => {
+    pulls.set(number, pull);
+    await call("follow.register-pr", { agentId: AGENT, repo: "example/app", number, stack: `Backoff ${number}` });
+    await read(number, pull);
+  };
+  /** Two more passes of the inbox loop: at least one began after everything above. */
+  const observed = async () => { const from = passes; await until(() => passes >= from + 2, "two more inbox passes", 30_000); };
+  const turn = async (turnId: string, ask: string, kind: "action" | "review", pr: number, during?: () => Promise<void>) => {
+    emit("agent.turn_started", { agent, turnId });
+    await call("follow.needs-you", { agentId: AGENT, ask, kind, links: [{ label: "PR", pr: `#${pr}` }] });
+    await during?.();
+    emit("agent.turn_ended", { agent, turnId, outcome: { kind: "completed" } });
+    await until(async () => (await brief())?.turnId === turnId, `the brief of ${turnId}`, 30_000);
+  };
+  const earlier = () => new Date(Date.now() - 3_600_000).toISOString();
+  /** GitHub reports whole seconds, so a transition after a call is at least in the next one. */
+  const later = async () => { const next = (Math.floor(Date.now() / 1000) + 1) * 1000; await until(() => Date.now() >= next, "GitHub's next whole second"); return new Date(next).toISOString().replace(".000Z", "Z"); };
+  await call("follow.list", {});
+
+  // Asked about PRs that had already merged or closed: nothing changed since the call, so the ask stays.
+  await register(12, { state: "MERGED", at: earlier() });
+  await turn("t1", "Check production after #12", "action", 12);
+  await observed();
+  assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "an Action filed after the merge stays in Needs you");
+  await register(13, { state: "CLOSED", at: earlier() });
+  await turn("t2", "Review why #13 was closed", "review", 13);
+  await observed();
+  assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "a Review filed after the close stays in Needs you");
+
+  // The PR merges between the call and the turn end, so before the brief exists: that ask is moot.
+  await register(14, { state: "OPEN", at: null });
+  await turn("t3", "Merge #14", "action", 14, async () => read(14, { state: "MERGED", at: await later() }));
+  await until(async () => (await brief())?.state === "superseded", "the moot ask closed", 30_000);
+  assert.equal((await brief())?.outcome, "No longer needed · the PR moved on");
+  assert.equal(await asking(), false);
+
+  // Asked again after that merge: the later call is the one that carries the ask now.
+  await turn("t4", "Merge #14", "action", 14);
+  await observed();
+  assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "the same ask repeated after the merge stays");
+
+  // Closed without merging, after the turn: the close time read from GitHub closes the review.
+  await register(15, { state: "OPEN", at: null });
+  await turn("t5", "Review #15", "review", 15);
+  await observed();
+  assert.equal((await brief())?.state, "open");
+  await read(15, { state: "CLOSED", at: await later() });
+  await until(async () => (await brief())?.state === "superseded", "the moot ask closed", 30_000);
+  assert.equal(await asking(), false);
+
+  const saved = JSON.parse(await readFile(join(host.directory, "state.json"), "utf8")) as { workspaces: { prs: { number: number }[] }[] };
+  assert.ok(saved.workspaces[0]!.prs.length, "the worker's own state, in the temp root");
+});

@@ -1,0 +1,1 @@
+- A Review or Action an agent asks about pull requests that had already merged or closed, such as checking production after a merge, now stays in Needs you. It leaves on its own only when a linked pull request merges or closes after the ask.

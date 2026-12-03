@@ -406,12 +406,12 @@ export class Inbox {
   currentTurn(agentId: string): { turnId: string | null; at: number } | null { return this.turns.get(agentId) ?? null; }
 
   /** The sources every brief has: the agent's needs_you for this turn and its PR state. */
-  private async sources(agentId: string, since: number | null, turnId: string | null): Promise<Pick<BriefSources, "agent" | "pr" | "prs">> {
+  private async sources(agentId: string, since: number | null, turnId: string | null): Promise<Pick<BriefSources, "agent" | "agentAt" | "pr" | "prs">> {
     const b = this.o.briefs;
     if (!b) return {};
     const [record, pr, prs] = await Promise.all([b.call(agentId).catch(() => null), b.pr(agentId).catch(() => null), b.prs?.(agentId).catch(() => []) ?? []]);
-    const current = record && (turnId && record.turnId === turnId || since !== null && record.at >= since) ? record.call : null;
-    return { agent: current, pr, prs };
+    const current = record && (turnId && record.turnId === turnId || since !== null && record.at >= since) ? record : null;
+    return { agent: current?.call ?? null, agentAt: current?.at ?? null, pr, prs };
   }
 
   /** A decider that creates a brief, flagged when the event's reason is newly on the entry. */
@@ -819,7 +819,7 @@ export class Inbox {
     await this.apply(events);
   }
 
-  /** `pr-linked-asks-expire`: an agent's open Review or Action whose linked PRs have all merged or closed stops asking. */
+  /** `pr-linked-asks-expire`: an agent's open Review or Action whose linked PRs have all merged or closed, one since it asked, stops asking. */
   private prAskExpiry(follow: FollowState, entries: Readonly<Record<string, Entry>>): { agentId: string; event: InboxEvent }[] {
     const open = Object.values(entries).filter(e => e.brief?.state === "open" && e.brief.source === "agent");
     if (!open.length) return [];

@@ -571,16 +571,20 @@ export const INVARIANTS: Invariant[] = [
   },
   {
     id: "pr-linked-asks-expire",
-    why: "An agent's Action to merge a PR still read Needs you after the PR merged. A Review or Action whose linked PRs are all known merged or closed stops asking; an unread or open one keeps it (askExpired).",
+    why: "An agent's Action to merge a PR still read Needs you after the PR merged; then an Action to check production, asked after the merge, was dropped at once. A Review or Action whose linked PRs are all known merged or closed, one of them since the call, stops asking; an unread or open PR, a call made after the end, or an unknown time keeps it (askExpired).",
     check(w) {
       const pr = w.prs[0];
       if (!pr) return null;
       const ended = endedPrs([w]);
-      const ask = { state: "open" as const, source: "agent" as const, kind: "action" as const, questionIds: [],
-        links: [{ label: "PR", url: null, path: null, pr: pr.key }] };
+      const ask = (calledAt?: string) => ({ state: "open" as const, source: "agent" as const, kind: "action" as const, questionIds: [],
+        links: [{ label: "PR", url: null, path: null, pr: pr.key }], ...(calledAt ? { calledAt } : {}) });
+      const before = "1970-01-02T00:00:00.000Z";
       const known = w.enable_tracking && !w.archived && !pr.error && !!pr.snapshot?.complete && (pr.snapshot.state === "MERGED" || pr.snapshot.state === "CLOSED");
-      if (askExpired(ask, ended) !== known) return `#${pr.number}: its linked ask ${known ? "still asks after it ended" : "expired while it may be open"}`;
-      if (askExpired({ ...ask, kind: "decision" }, ended)) return "a decision expired with its PR";
+      const timed = known && ended.get(pr.key)! > Date.parse(before);
+      if (askExpired(ask(before), ended) !== timed) return `#${pr.number}: its linked ask ${timed ? "still asks after it ended" : "expired while it may be open"}`;
+      if (askExpired(ask("9999-01-01T00:00:00.000Z"), ended)) return `#${pr.number}: an ask made after it ended expired`;
+      if (askExpired(ask(), ended)) return `#${pr.number}: an ask with no call time expired`;
+      if (askExpired({ ...ask(before), kind: "decision" }, ended)) return "a decision expired with its PR";
       return null;
     },
   },

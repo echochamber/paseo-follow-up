@@ -22,9 +22,11 @@
   agent, and not the repository's maintainers). Invariants `outside-fact-is-live` (`factFlagViolations`),
   `agent-merges-asks-nothing` and `a-pr-you-cant-merge-never-asks-you`.
 - **PR-linked asks expire** (`pr-linked-asks-expire`, invariant 210). An agent's Review or Action whose `needs_you`
-  links PRs (`pr` links) stops asking once every one of them is known merged or closed. Its card reads "No longer
-  needed · the PR moved on" and the finish it flagged leaves Needs you. An unread or open PR keeps the ask. Decisions
-  and asks with questions follow their own lifecycle.
+  links PRs (`pr` links) stops asking once every one of them is known merged or closed, at least one of them since that
+  call: GitHub's merge or close time against the brief's `calledAt`. Its card reads "No longer needed · the PR moved
+  on" and the finish it flagged leaves Needs you. An ask about PRs that had already ended stays, and so does one a later
+  call repeats. An unread or open PR keeps the ask, as does an unknown time (a brief saved without `calledAt`, a closed
+  PR read before Follow-up kept its close time). Decisions and asks with questions follow their own lifecycle.
 - **In-flight work reads as waiting.** A PR registered with `agentMerges`, or any PR in a No review repository
   (`agentMerges(pr)`, [review mode](prs.md#review-mode)), is the agent's own merge, so it asks the developer for
   neither reviewers nor a merge. A PR in a repository where the developer's GitHub access is below write waits on that
