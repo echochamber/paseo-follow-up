@@ -51,7 +51,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "daily-brief", "copy-workspace", "running-needs", "config-options"];
+const REVIEW_SHOTS = ["needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "config-options", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "daily-brief", "copy-workspace", "running-needs"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -10279,7 +10279,8 @@ try {
   // setup-popup: setup's popup on this fresh install: the welcome page, the one step (top and end), the done page and
   // Close, desktop and 390x844, light and dark.
   if (only.includes("setup-popup")) {
-    const frames = [["welcome", null], ["setup", "setup"], ["setup-end", "setup"], ["done", "setup"], ["closed", "setup"]];
+    // Closed before done: once setup is finished, Set up again closed half way goes back to finished (invariant 244).
+    const frames = [["welcome", null], ["setup", "setup"], ["setup-end", "setup"], ["closed", "setup"], ["done", "setup"]];
     for (const [frame, step] of frames) for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) for (const theme of ["light", "dark"]) {
       await shoot(`setup-popup-${frame}-${device}-${theme}`, vp, theme, async page => {
         await call("follow.set-onboarding", { action: "restart" });
@@ -10296,6 +10297,33 @@ try {
         if (frame === "done") { await page.getByRole("button", { name: "Finish" }).filter({ visible: true }).click(); await page.getByText("You're set up").first().waitFor(); }
         await page.waitForTimeout(700);
       });
+    }
+    await call("follow.set-onboarding", { action: "restart" });
+  }
+  // setup-twice (setup-never-shows-twice, invariant 244): setup put away on the desktop, then Home loading on another
+  // device (each shot is a fresh browser context, so a new device) must show Finish setup, never the popup; and a
+  // finished setup must never pop on load, on either device.
+  if (only.includes("setup-twice")) {
+    for (const theme of ["light", "dark"]) await shoot(`setup-twice-closed-on-desktop-${theme}`, DESKTOP, theme, async page => {
+      // Each shot reopens it: the last Close already put the host back to finished.
+      await call("follow.set-onboarding", { action: "restart" });
+      await openHome(page, { keepDialogs: true });
+      // A finished setup reopened by Set up again (the setup-popup frames finished it), then closed on this device.
+      await page.getByText("Welcome to Follow-up").first().waitFor();
+      await page.getByRole("button", { name: "Close" }).filter({ visible: true }).first().click();
+      await page.getByText("Welcome to Follow-up").first().waitFor({ state: "hidden" });
+      await page.waitForTimeout(1500);
+    });
+    for (const [state, action] of [["closed", null], ["finished", "finish"]]) {
+      if (action) await call("follow.set-onboarding", { action });
+      for (const [device, vp] of [["phone", PHONE], ["desktop", DESKTOP]]) for (const theme of ["light", "dark"]) {
+        await shoot(`setup-twice-${state}-next-load-${device}-${theme}`, vp, theme, async page => {
+          await openHome(page, { keepDialogs: true });
+          if (vp.width < 768) await page.setViewportSize(vp);
+          // Long enough for the host's answer and the device document to arrive, and for a popup to open.
+          await page.waitForTimeout(3000);
+        });
+      }
     }
     await call("follow.set-onboarding", { action: "restart" });
   }
