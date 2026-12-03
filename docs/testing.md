@@ -166,6 +166,12 @@ refuse to render when 600 draws no heavier than 400. `scripts/daemon-counter.mjs
   `scripts/harness.mjs`, never a fixed attempt count. Its budget is `baseMs` (sized for an idle VM) times
   `loadFactor()`: the 1-minute load per core, between 1 and 6, re-read on every poll. A shared VM at load 30 on
   8 cores runs every wait about 4× slower, and a fixed count failed `test:install` three times in four runs there.
+- **Launch browsers through `harness-browser`.** Every script that opens a browser launches it with `launchBrowser` or
+  `launchPersistentContext` from `scripts/harness-browser.mjs` (types for tests in `scripts/harness-browser.d.mts`), never playwright's `chromium.launch` itself. Every
+  context it makes turns on Paseo's own General → "Run plugins without asking" (`@paseo:plugin-execution-approval-bypass`
+  in the page's storage) before the app loads: Paseo 0.19.0 asks once per host before it runs a plugin's client code
+  (#11717), and in a harness nobody presses Allow, so every render behind that sheet timed out (invariant 214).
+  `tests/harness-browser.test.ts` fails on a script that launches Chromium itself.
 - **Isolate the env with `harnessEnv`.** Every script that spawns a daemon, the Paseo CLI or a plugin builds the
   child env with `harnessEnv(root, { home, set })` from `scripts/harness-env.mjs` (`applyEnv` for an in-process
   daemon). It puts `HOME`, `XDG_CONFIG_HOME`, `PASEO_HOME`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME` inside the temp

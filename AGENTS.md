@@ -2616,6 +2616,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    carries no reason or Ask again action. Only a main agent’s declaration can record Done. Guarded by
    `tests/done-check.test.ts` and
    `INVARIANTS` ([docs/workspaces.md](docs/workspaces.md)).
+210. **PR-linked asks expire** (`pr-linked-asks-expire`). An agent's open Review or Action that links PRs stops
+   asking once every linked PR is known merged or closed: the brief closes as "No longer needed · the PR moved on" and
+   the finish it flagged leaves Needs you. An unread or open PR keeps the ask; a link that is no PR neither blocks nor
+   expires it. Decisions and asks with questions settle through their own lifecycle. Guarded by
+   `tests/ask-expires-with-pr.test.ts` and `INVARIANTS` ([docs/needs-you.md](docs/needs-you.md)).
 213. **A client restart never blanks Follow-up** (`a-client-restart-never-blanks-follow-up`). Paseo stops and starts a
    plugin's client on a plugin reload and, on Paseo 0.19's web app, on every popstate navigation (browser Back,
    Workspace Switcher's fallback when the row isn't in Paseo's sidebar). The new client's stores (the tracked list,
@@ -2630,12 +2635,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    off follow-up for a few seconds"; the harness measured the header button, pill and timeline card gone for ~300 ms on
    each restart with local answers, seconds on a busy host. Guarded by `tests/last-known.test.ts`,
    `scripts/screenshots.mjs --only restart` and `INVARIANTS` ([docs/client.md](docs/client.md#a-client-restart)).
-
-210. **PR-linked asks expire** (`pr-linked-asks-expire`). An agent's open Review or Action that links PRs stops
-   asking once every linked PR is known merged or closed: the brief closes as "No longer needed · the PR moved on" and
-   the finish it flagged leaves Needs you. An unread or open PR keeps the ask; a link that is no PR neither blocks nor
-   expires it. Decisions and asks with questions settle through their own lifecycle. Guarded by
-   `tests/ask-expires-with-pr.test.ts` and `INVARIANTS` ([docs/needs-you.md](docs/needs-you.md)).
+214. **Harness pages run plugins** (`harness-pages-run-plugins`). Every browser a harness script opens comes from
+   `scripts/harness-browser.mjs` (`launchBrowser`, `launchPersistentContext`), and every context it makes sets Paseo's
+   own "Run plugins without asking" switch (`PLUGIN_BYPASS_KEY`) before the app's first script, so a page draws
+   Follow-up, never Paseo's "Allow plugin in this app?" sheet. Older Paseo ignores the key. 2026-12-03, the Paseo
+   0.19.0 check: 0.19.0 asks once per host before running a plugin's client code (#11717), and all 16 review shots and
+   every locator timed out behind that sheet, which nobody in a harness presses. Guarded by
+   `tests/harness-browser.test.ts` (the key and value Paseo reads, every context and page, and a scan for any script
+   that launches Chromium itself) ([docs/testing.md](docs/testing.md#rules-for-harness-daemons)).
 
 ## Bugs
 

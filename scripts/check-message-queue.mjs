@@ -34,6 +34,7 @@ import { harnessEnv, harnessConfig, daemonCrashes } from "./harness-env.mjs";
 import { createRequire } from "node:module";
 import { openHome } from "./ui-home.mjs";
 import { assertNoRealNames } from "./real-names.mjs";
+import { launchBrowser } from "./harness-browser.mjs";
 await harness();
 const exec = promisify(execFile);
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
@@ -304,7 +305,7 @@ const cases = {
   async renders() {
     const r = report.cases.renders = { timeScale: RENDER_TIME_SCALE, shots: [], states: {} };
     const { chromium } = createRequire(join(process.env.PLAYWRIGHT_CORE ?? "", "package.json"))("playwright-core");
-    browser = await chromium.launch({ executablePath: process.env.CHROMIUM, headless: true });
+    browser = await launchBrowser(chromium, { executablePath: process.env.CHROMIUM, headless: true });
     const origin = `http://127.0.0.1:${port}`;
     const serverId = (await fs.readFile(join(home, "server-id"), "utf8")).trim();
     const DESKTOP = { width: 1280, height: 900 }; const PHONE = { width: 390, height: 844 };
