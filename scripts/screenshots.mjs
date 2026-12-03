@@ -734,6 +734,29 @@ const PROGRESS_STATES = [
  * project shares. `write(key, ws)` adds a workspace's run right after it is created, before its agent's turn, as the
  * agent's own progress_* calls would; `finish` writes Progress's answer queue and settings mirror.
  */
+/**
+ * Scrolls setup's step to its end and keeps it there: the step's rows load late (the checks, the helper models) and
+ * grow or re-render it, so scroll until two reads in a row sit at the bottom of a height that stopped changing.
+ */
+async function scrollStepToEnd(page) {
+  for (let i = 0; i < 12; i++) {
+    const at = await page.evaluate(() => {
+      const dialog = [...document.querySelectorAll('[role="dialog"]')].find(d => d.getBoundingClientRect().height > 0);
+      const el = [...(dialog ?? document).querySelectorAll("*")].filter(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
+      if (!el) return null;
+      el.scrollTo(0, el.scrollHeight);
+      return { h: el.scrollHeight, top: Math.round(el.scrollTop + el.clientHeight) };
+    });
+    await page.waitForTimeout(400);
+    const again = await page.evaluate(() => {
+      const dialog = [...document.querySelectorAll('[role="dialog"]')].find(d => d.getBoundingClientRect().height > 0);
+      const el = [...(dialog ?? document).querySelectorAll("*")].filter(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
+      return el ? { h: el.scrollHeight, top: Math.round(el.scrollTop + el.clientHeight) } : null;
+    });
+    if (!at || (again && again.h === at.h && again.top >= again.h - 2)) return;
+  }
+}
+
 async function progressSeeder({ home, root }) {
   const { createHash } = await import("node:crypto");
   const real = await fs.realpath(root);
@@ -4540,6 +4563,7 @@ async function shootOnboarding({ shoot, call }) {
           el?.scrollTo(0, el.scrollHeight);
         });
         await page.waitForTimeout(300);
+        await scrollStepToEnd(page);
       });
     }
   }
@@ -9863,7 +9887,7 @@ try {
         else await page.getByRole("progressbar").first().waitFor();
         if (step === "setup") await page.getByText("Checking…").first().waitFor({ state: "hidden", timeout: 30000 }).catch(() => {});
         // The step ends on where everything else is: scroll its last line into view.
-        if (frame === "setup-end") { await page.getByText("Settings → Chats & display").filter({ visible: true }).last().waitFor(); await page.waitForTimeout(800); const end = page.getByText(/^Where Follow-up shows and its keys/).filter({ visible: true }).last(); await end.evaluate(el => el.scrollIntoView({ block: "end" })); await page.waitForTimeout(300); await end.evaluate(el => el.scrollIntoView({ block: "end" })); }
+        if (frame === "setup-end") { await page.getByText("Settings → Chats & display").filter({ visible: true }).last().waitFor(); await scrollStepToEnd(page); }
         // Close: the popup goes away and Home keeps its one Finish setup line.
         if (frame === "closed") { await page.getByLabel("Set up Follow-up").filter({ visible: true }).first().getByRole("button", { name: "Close", exact: true }).click(); await page.getByRole("button", { name: "Finish setup" }).filter({ visible: true }).first().waitFor(); }
         if (frame === "done") { await page.getByRole("button", { name: "Finish" }).filter({ visible: true }).click(); await page.getByText("You're set up").first().waitFor(); }
