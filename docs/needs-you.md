@@ -242,6 +242,11 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
 - **Grouping** (`shared/home.ts`): every workstream in one list, grouped by what it needs (`HOME_GROUPS`: needs,
   sending, running, waiting, later, quiet). A tracked workspace's group comes from `trackedGroup`, which reads the
   status model ([workspaces.md](workspaces.md#status-model)).
+- **Running beside an ask** (invariant `running-and-needs-you-are-separate`): the group says what a row needs, never
+  whether its agents run. `runningIn` counts each workspace's running root agents and every row carries the count
+  (`running`); a Needs-you row draws it after its line ("· 2 running", Working's spinner), and the workspace's other
+  root agents' Working rows fold into it, so it shows once. The brief's "Nothing needs you. N running." counts every
+  workspace with a running agent (`HomeModel.running`); group counts stay their own rows.
 - **A row's age** (`one-age-per-ask`): a row headlined by a question is as old as the question (`askedAt`), so Home,
   the sidebar, Catch up's meta line and the card's "Asked 39m ago" agree; `age` and `ago` count the same floored
   minutes. Question titles start with a capital (`questionTitle`), and a narrow card (a phone, under `NARROW_ASK_PX`)

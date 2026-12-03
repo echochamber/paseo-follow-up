@@ -1,6 +1,6 @@
 import { prTone, stackOrder, type NeedItem, type PrTone } from "./attention";
 import type { Pr, Workspace } from "./model";
-import type { InboxRow } from "./inbox";
+import { agentRunning, type InboxRow } from "./inbox";
 
 /**
  * The new workspace view's pure parts (client/view-r.tsx, invariants 220-223): the index's section order, what a
@@ -59,7 +59,7 @@ export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "main
     case "agents": {
       const ids = [w.mainAgentId, ...(w.contributorAgentIds ?? []).filter(id => id !== w.mainAgentId)];
       const rows = ctx.rows.filter(r => ids.includes(r.agentId));
-      const working = rows.filter(r => r.status === "running" || r.status === "initializing").length;
+      const working = rows.filter(agentRunning).length;
       const subs = rows.reduce((n, r) => n + (r.subagents ?? 0), 0);
       const state = [working ? `${working} working` : "idle", subs ? plural(subs, "subagent") : null].filter(Boolean).join(" · ");
       return { count: ids.length, state, tone: "plain" };
