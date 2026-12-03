@@ -2478,6 +2478,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    gates every chat open's side-panel step (`rowOpenSteps`' `dock`). 2026-12-01, the developer before 2.6.0 stable:
    "I want users to be able to turn off the custom agent panels for example, and to configure if the sidebar opens the
    follow-up tab or not". Guarded by `tests/feature-switches.test.ts`.
+194. **Every workspace row copies its name and id** (`every-workspace-row-copies-its-name-and-id`). The shared row menu
+   (`rowMenu`, `shared/row-menu.ts`) lists Copy workspace name and Copy workspace ID on every row with a workspace,
+   tracked or not, before Copy branch name, so Home, search results, the sidebar view (right-click, long-press,
+   Shift+F10) and the workspace view's ⋯ all have them; each copies and says so in a toast. Paseo's own sidebar menu
+   takes no plugin items (checked against `@getpaseo/plugin` 0.18.2), so Follow-up's menu is where they live.
+   2026-12-01, the developer: "Copy workspace name (or id if that's a thing), in the context menu of right clicking on
+   the workspace". Guarded by `tests/row-menu.test.ts`.
 197. **The brief is one model** (`the-brief-is-one-model`). Home's brief pane and `daily_brief` read one pure function,
    `dailyBrief` (`shared/daily-brief.ts`), over the same inputs: Home's model (its Needs you, in Home's order), the
    "Nobody's on it" rows the worker already pushes, and today's meetings. Every line names where it goes (a Home row,
@@ -2488,13 +2495,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    "Better daily brief, with what I need to do today ... more like the daily brief schedule I had, connected well to
    all the other related follow-up features". Guarded by `tests/daily-brief.test.ts`.
 
-194. **Every workspace row copies its name and id** (`every-workspace-row-copies-its-name-and-id`). The shared row menu
-   (`rowMenu`, `shared/row-menu.ts`) lists Copy workspace name and Copy workspace ID on every row with a workspace,
-   tracked or not, before Copy branch name, so Home, search results, the sidebar view (right-click, long-press,
-   Shift+F10) and the workspace view's ⋯ all have them; each copies and says so in a toast. Paseo's own sidebar menu
-   takes no plugin items (checked against `@getpaseo/plugin` 0.18.2), so Follow-up's menu is where they live.
-   2026-12-01, the developer: "Copy workspace name (or id if that's a thing), in the context menu of right clicking on
-   the workspace". Guarded by `tests/row-menu.test.ts`.
 198. **Reads kept for the session follow the installed version** (`install-scoped-reads-follow-the-installed-version`).
    Paseo re-evaluates a plugin's client on its catalog event, but an app that misses that event (its connection drops
    while the update runs) re-reads the catalog on reconnect and keeps a client whose bundle didn't change (an rc or
