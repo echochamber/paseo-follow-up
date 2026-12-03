@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { controlWorkspace } from "../server/agent-actions";
+import { controlAndSend } from "../server/agent-actions";
 import { Engine, repairItemId, type Gateway, type Runtime } from "../server/engine";
 import { Store } from "../server/store";
 import { liveLine, needsYou } from "../shared/attention";
@@ -42,7 +42,7 @@ async function fixture(t: { after(fn: () => unknown): void }, initial = snapshot
     await engine.sendPending(w.id, b.id);
     return b.id;
   };
-  const retry = async (id: string) => store.mutate(s => { controlWorkspace(s, { workspaceId: w.id, retryBatchId: id }, now); });
+  const retry = async (id: string) => { await controlAndSend(store, engine, { workspaceId: w.id, retryBatchId: id }, now); await engine.idle(); };
   // The main agent's turn ended, so the inbox flags its row finished with a brief that asks nothing.
   const finished = (w: Awaited<ReturnType<typeof get>>) => ({ agentId: w.mainAgentId, workspaceId: w.id, workspaceTitle: "Receipt footer", status: "idle",
     needs: { reasons: [{ reason: "finished" as const, at: new Date(now).toISOString(), detail: "", dedupeKey: `${w.mainAgentId}:finished` }], since: new Date(now).toISOString() },
@@ -71,7 +71,7 @@ test("a timed-out Done check stays delivered until the completion condition chan
   assert.equal(f.sends.length, 1, "the changed check still waits for an explicit Send");
 });
 
-test("the acknowledged reason is shown and Ask again queues a separate check for explicit Send", async t => {
+test("the acknowledged reason is shown and Ask again sends a separate check in one click", async t => {
   const f = await fixture(t);
   const id = await f.send();
   await f.engine.acknowledge("main-agent", id, "completed", "The release record still needs verification.");
@@ -86,22 +86,39 @@ test("the acknowledged reason is shown and Ask again queues a separate check for
   const contradictory = { ...w, batches: [...w.batches, { ...completed, id: "queued", state: "pending" as const }] };
   assert.ok(violations(contradictory, f.now()).some(v => v.id === "a-settled-done-check-is-not-queued-again"));
   await f.retry(action.arg!);
-  await f.refresh(121_000);
-  assert.equal(f.sends.length, 1, "Ask again and Auto-send do not send the new check");
-  assert.notEqual((await f.queued())?.id, id);
-  assert.equal((await f.queued())?.attempts, 1, "an explicitly requested check has a fresh delivery retry count");
-  await f.send();
-  assert.equal(f.sends.length, 2);
+  assert.equal(f.sends.length, 2, "Ask again sends the new check, with no Ask to finish after it");
+  const again = (await f.get()).batches.at(-1)!;
+  assert.notEqual(again.id, id);
+  assert.ok(completionCheck(again) && again.state !== "pending");
+  assert.equal(again.attempts, 1, "an explicitly requested check has a fresh delivery retry count");
+  assert.equal(again.automatic, undefined, "the developer's click, never an Auto-send");
 });
 
-for (const outcome of ["blocked", "completed"] as const) {
+test("Ask again is refused while a repair awaits acknowledgment", async t => {
+  const f = await fixture(t);
+  const id = await f.send();
+  await f.engine.acknowledge("main-agent", id, "completed", "The release record still needs verification.");
+  await f.refresh();
+  await f.store.mutate(s => {
+    const w = s.workspaces[0]!;
+    const repair = { ...w.batches.find(b => b.id === id)!, id: "repair-1", messageId: "repair-message-1", state: "sent" as const, tasks: [{ ...w.batches[0]!.tasks[0]!, kind: "conflict" as const, key: "conflict:example" }] };
+    delete repair.doneCheckOutcome;
+    w.batches.push(repair);
+  });
+  await assert.rejects(f.retry(id), /already queued or with the main agent/);
+  assert.equal(f.sends.length, 1);
+  assert.equal(await f.queued(), undefined);
+});
+
+// Ask again (a completed check) sends at once, so only a blocked check's Retry is left queued here.
+for (const outcome of ["blocked"] as const) {
   test(`a ${outcome} Done check cannot be auto-sent when a queued conflict clears`, async t => {
     const closed = snapshot({ state: "CLOSED" });
     const f = await fixture(t, closed);
     const id = await f.send();
     await f.engine.acknowledge("main-agent", id, outcome, "The deployment record is unavailable.");
     await f.refresh();
-    await f.retry(id); // The blocked Retry action on both revisions, and Ask again on this branch.
+    await f.retry(id);
 
     f.holdDelivery(true);
     await f.store.mutate(s => { s.workspaces[0]!.prs[0]!.snapshot = { ...closed, state: "OPEN", conflict: true }; });
@@ -180,9 +197,7 @@ test("a fresh acknowledgment is recorded even when it arrives before the send re
   await f.refresh();
   assert.match(liveLine(await f.get(), f.now()).text, /^Done not declared · The rollout/);
   await f.retry(id);
-  await f.refresh();
-  assert.ok(await f.queued());
-  assert.equal(f.sends.length, 1);
+  assert.equal(f.sends.length, 2, "Ask again sends at once");
 });
 
 test("recording an explicit declaration retires the check even after the workspace reopens", async t => {

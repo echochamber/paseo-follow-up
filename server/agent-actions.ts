@@ -155,6 +155,22 @@ export function controlWorkspace(state: State, input: { workspaceId: string; ena
   return w;
 }
 
+/**
+ * The control panel's switches with their sends: Ask again (a Retry on a settled Done check) sends the new check at once,
+ * the same click as Ask to finish. The Retry button, the row menu and the retry_batch tool all come here.
+ */
+export async function controlAndSend(store: { mutate<T>(fn: (state: State) => T): Promise<T> }, engine: Pick<AgentActionDeps["engine"], "sendPending">,
+  input: Parameters<typeof controlWorkspace>[1], now = Date.now(), timeZone?: string | null): Promise<Workspace> {
+  let askAgain: string | undefined;
+  const w = await store.mutate(state => {
+    const asked = input.retryBatchId ? findWorkspace(state, input.workspaceId).batches.find(b => b.id === input.retryBatchId) : undefined;
+    const w = controlWorkspace(state, input, now, timeZone);
+    if (asked?.state === "completed" && completionCheck(asked)) askAgain = w.batches.at(-1)?.id;
+    return w;
+  });
+  return askAgain ? engine.sendPending(w.id, askAgain) : w;
+}
+
 type Result = { state: "submitted" | "failed" | "uncertain"; result: string };
 export type AgentActionDeps = {
   /** The resource governor holds auto-sends machine-wide: queued Sending rows say they go out when it eases. */
@@ -518,7 +534,7 @@ export class AgentActions {
   }
 
   private async control(caller: string, tool: AgentTool, input: Parameters<typeof controlWorkspace>[1]) {
-    const w = await this.d.store.mutate(state => controlWorkspace(state, input, this.now(), this.d.timeZone?.()));
+    const w = await controlAndSend(this.d.store, this.d.engine, input, this.now(), this.d.timeZone?.());
     await this.note(caller, w.mainAgentId, tool);
     return { workspaceId: w.id, enable_auto_sends: w.enable_auto_sends, hold: w.hold, snooze: w.snooze ?? null, batches: w.batches.filter(b => !["completed", "cancelled"].includes(b.state)).map(b => ({ id: b.id, state: b.state })) };
   }
