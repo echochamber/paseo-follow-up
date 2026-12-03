@@ -19,6 +19,8 @@ import { DEFAULT_SORT, sortItems, type SortMode } from "./sort";
 import { messageSender, notificationText, senderLabel, workItems } from "./message-sender";
 import { ANSWER_TIER, type ContextRequest } from "./catch-up";
 import { questionLine, questionsByWorkspace } from "./your-questions";
+import { chipsSig, rowChips, type RowChips } from "./row-chips";
+import { prLink } from "./presentation";
 
 /**
  * Home (design §3): every workstream in one list, grouped by what it needs from the developer. Pure, so the
@@ -144,9 +146,12 @@ export type Workstream = {
   running?: number;
   /** Sending rows: the Send now the server would take (never one that waits on the developer: that's in Needs you). */
   sendNow?: { batchId: string; count: number; what: string } | null;
+  /** Needs-you rows: the one line of one-click chips that answers the headline ask (shared/row-chips.ts, #397). */
+  chips?: RowChips | null;
   /** Changes whenever anything shown on the row changes, so a memoised row re-renders only then. */
   sig: string;
 };
+
 
 export type HomeGroup = { id: HomeGroupId; title: string; items: Workstream[] };
 export type HomeModel = {
@@ -300,9 +305,22 @@ export function badges(input: { headline: Headline | null; row?: InboxRow; works
 
 function sigOf(s: Omit<Workstream, "sig">): string {
   return [s.group, s.tier, s.icon, s.tone, s.title, s.agent, s.lead ? `${s.lead.text}:${s.lead.position}` : "", s.line, s.word, s.at, s.wakeAt ?? "", s.readyToArchive, s.badges.map(b => b.text).join("|"), s.pr ? `${s.pr.label}:${s.pr.checks?.text}` : "",
-    s.priority ? `${s.priority.reason}:${s.priority.source?.label}` : "", s.compass ?? "", s.sendNow ? `send:${s.sendNow.batchId}` : "", s.running ?? 0].join("\u0001");
+    s.priority ? `${s.priority.reason}:${s.priority.source?.label}` : "", s.compass ?? "", s.sendNow ? `send:${s.sendNow.batchId}` : "", chipsSig(s.chips), s.running ?? 0].join("\u0001");
 }
 const sendNowOf = (s: Sending) => s.state === "queued" && s.canSendNow ? { batchId: s.batchId, count: s.count, what: s.what } : null;
+/** Where a review row's Open #N goes: the row's PR through prLink (Graphite or GitHub), like every row that names a PR. */
+function chipPrUrl(w: Workspace | undefined, pr: PrChip): string | null {
+  const n = Number(/^#(\d+)/.exec(pr.label)?.[1]);
+  const found = w?.prs.find(p => p.number === n);
+  return found ? prLink(found).url : pr.url;
+}
+/** The row's chips: its headline's ask, the questions in Needs-you order (the one the line names first). */
+function chipsOf(key: HeadlineKey, agentId: string | null, w: Workspace | undefined, items: readonly NeedItem[], brief: InboxRow["brief"] | null | undefined, pr: PrChip | null): RowChips | null {
+  const order = items.filter((i): i is Extract<NeedItem, { kind: "question" }> => i.kind === "question").map(i => i.questionId);
+  const qs = (w?.questions ?? []).filter(q => questionOpen(q));
+  const questions = [...order.map(id => qs.find(q => q.id === id)).filter(<T,>(q: T | undefined): q is T => !!q), ...qs.filter(q => !order.includes(q.id))];
+  return rowChips({ key, agentId, workspaceId: w?.id ?? null, brief: brief ?? null, questions: questions as never, pr: pr ? { label: pr.label, url: chipPrUrl(w, pr) } : null });
+}
 const make = (s: Omit<Workstream, "sig">): Workstream => ({ ...s, sig: sigOf(s) });
 const stripSig = ({ sig: _sig, ...s }: Workstream): Omit<Workstream, "sig"> => s;
 const lowerFirst = lowerLead;
@@ -406,7 +424,8 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
       // An Older row never carries a live workspace item: with one, it stays in Needs you.
       const group = fate === "older" && !(w && needsYou(w, now).length) ? "older" : "needs";
       out.push(make({ ...base, group, tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: rowWord(h),
-        line: line === rowWord(h) ? "" : line, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: askedAt(h, items, w) ?? row.needs!.since }));
+        line: line === rowWord(h) ? "" : line, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: askedAt(h, items, w) ?? row.needs!.since,
+        chips: group === "needs" ? chipsOf(h.key, row.agentId, w, w ? needsYou(w, now) : [], row.brief, chip) : null }));
       if (row.workspaceId) covered.add(row.workspaceId);
     } else if (section === "later") {
       const h = flagHeadline({ ...row, snooze: null }, now);
@@ -436,7 +455,7 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     }
     if (group === "needs" && h) {
       out.push(make({ ...base, group: "needs", tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: rowWord(h), line: sayNew(h.line, { chip: prChip(w)?.label }),
-        badges: badges({ headline: h, workspace: w, items }), pr: prChip(w), at: askedAt(h, items, w) ?? w.updatedAt, readyToArchive: false }));
+        badges: badges({ headline: h, workspace: w, items }), pr: prChip(w), at: askedAt(h, items, w) ?? w.updatedAt, readyToArchive: false, chips: chipsOf(h.key, null, w, items, null, prChip(w)) }));
       continue;
     }
     const sending = group === "sending" ? sendingOf(w, now, { held }) : null;
