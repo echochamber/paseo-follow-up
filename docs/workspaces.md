@@ -411,7 +411,7 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
   nothing. Every 10 minutes the worker reads that receipt into each task's `nudged` (`maintainTasks`); two nudges with
   no change to the task make it **stale** (`isStale`: "Stale · #231 deployed · nudged twice, no answer"), and it is
   never closed for the agent (only a supersede by id waives one). The task row says the moving fact: "Due · #231
-  merged", "After #232 merges", "Re-check Nov 25", "Due since Nov 22" (`dueLabel` through `taskSchedule`). A waiting task with another agent recorded on it (`workingAgentId`, not the main agent) names that agent and whether it runs first ("Waiting on Copy pass · idle · re-check Nov 25"); with no PR, agent or date it says so (`waitingOn`, invariant 212). The same pass stamps tasks from
+  merged", "After #232 merges", "Re-check Nov 25", "Due since Nov 22" (`dueLabel` through `taskSchedule`). A waiting task whose recorded agent (`workingAgentId`, not the main agent) is running names it first ("Waiting on Copy pass · working · re-check Nov 25"); an idle, closed or unlisted one is left out, since the field stays after an agent finishes (`waitingOn`, invariant 212). The same pass stamps tasks from
   before due-by-fact (a re-check 3 days out, `finishedAt` now) and prunes finished tasks 30 days after `finishedAt`
   unless something still reads them (`pruneBlocked`): every task finished in a workspace not yet declared done (the
   completion batch's fingerprint lists every task), an unsettled batch carrying it, an open question naming it.

@@ -212,14 +212,17 @@ export const INVARIANTS: Invariant[] = [
   },
   {
     id: "a-waiting-task-names-its-blocker",
-    why: "A waiting task read \"Re-check Dec 9\" or \"Open\" while another agent did the work it waited on. Its line is derived from what it stores (shared/task-status.ts waitingOn): the other agent recorded on it and whether it runs, its PRs and stage, its re-check date; never \"Open\", and never a field the agent fills in.",
+    why: "A waiting task read \"Re-check Dec 9\" while another agent was running the work it waited on. Its line is derived from what it stores (shared/task-status.ts waitingOn): the agent recorded on it, named only while it runs (workingAgentId stays after an agent finishes, and a finished agent isn't a blocker), then its PRs and stage or its re-check date; never a field the agent fills in.",
     check(w, now) {
       const agents = w.taskAgents ?? {};
       for (const o of followUpObligations(w)) {
         if (o.status !== "waiting") continue;
         const s = taskStatus(o, w, agents, now);
-        if (s.text === "Open") return `waiting task ${o.id} reads "Open"`;
-        if (waitedAgent(o, w.mainAgentId) && s.tone !== "queued" && s.tone !== "sent" && s.tone !== "ready" && !s.text.startsWith("Waiting on ")) return `waiting task ${o.id} reads "${s.text}" without the agent it waits on`;
+        const id = waitedAgent(o, w.mainAgentId);
+        const running = !!id && agents[id]?.state === "working";
+        if (["queued", "sent", "ready"].includes(s.tone)) continue;
+        if (running && !s.text.startsWith("Waiting on ")) return `waiting task ${o.id} reads "${s.text}" without the running agent it waits on`;
+        if (!running && s.text.startsWith("Waiting on ")) return `waiting task ${o.id} names an agent that isn't running: "${s.text}"`;
       }
       return null;
     },
