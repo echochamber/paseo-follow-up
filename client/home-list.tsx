@@ -15,7 +15,7 @@ import { Spinner } from "./motion";
 import { Button, focusRing, rowDomId, type Theme } from "./kit";
 import { useListKeys } from "./list-keys";
 import { bindRowDoubleClick, useRowOpen } from "./row-open";
-import { ChipLine, heldKey, isHeld, useHeldVersion } from "./row-chips";
+import { ChipLine, heldKey, isHeld, useHeldVersion, type ChipRow } from "./row-chips";
 import { keepInPlace } from "../shared/keep-in-place";
 import type { RowChip } from "../shared/row-chips";
 import { walkOrder } from "../shared/list-keys";
@@ -107,7 +107,7 @@ export type HomeListProps = {
   /** The selected row's fill. Paseo's sidebar view passes its own selected-item colour (sidebarSelected); Home: surface2. */
   selectedBg?: string;
   /** Needs-you rows' one-click chips (client/row-chips.tsx useRowChipActions). Absent: no chip line. */
-  onChip?: (s: Workstream, chip: RowChip) => void;
+  onChip?: (s: ChipRow, chip: RowChip) => void;
 };
 
 const noMenu: OpenRowMenu = () => undefined;
@@ -427,7 +427,7 @@ export function rowDetail(s: Workstream, view: HomeView, facts: HomeListProps["f
 const lineText = (s: Workstream, hit: RowHit | null): string => hit?.via ? `${FIELD_LABEL[hit.via.field]} · ${hit.via.text}`.slice(0, 60)
   : [s.lead && [s.lead.text, s.lead.position].filter(Boolean).join(" "), s.word && s.group !== "needs" ? s.word : null, s.line].filter(Boolean).join(" · ") + (s.word && s.group === "needs" && s.line ? " · " : "");
 
-type RowProps = { s: Workstream; sig: string; detail?: RowDetail; detailSig?: string; theme: Theme; dense: boolean; touch: boolean; selected: boolean; onSelect: (key: string) => void; onOpen?: (key: string) => void; onMenu: OpenRowMenu; menuOpen?: boolean; hit?: RowHit | null; onSendNow?: (s: Workstream) => Promise<void>; selectedBg?: string; onChip?: (s: Workstream, chip: RowChip) => void };
+type RowProps = { s: Workstream; sig: string; detail?: RowDetail; detailSig?: string; theme: Theme; dense: boolean; touch: boolean; selected: boolean; onSelect: (key: string) => void; onOpen?: (key: string) => void; onMenu: OpenRowMenu; menuOpen?: boolean; hit?: RowHit | null; onSendNow?: (s: Workstream) => Promise<void>; selectedBg?: string; onChip?: (s: ChipRow, chip: RowChip) => void };
 const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect, onOpen, onMenu, menuOpen = false, hit = null, onSendNow, selectedBg, detail, onChip }: RowProps) {
   rowDraws++;
   // Title › Branch name swaps the row's title; everything else reads the workstream as built.

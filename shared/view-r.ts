@@ -1,6 +1,7 @@
 import { prTone, stackOrder, type NeedItem, type PrTone } from "./attention";
 import type { Pr, Workspace } from "./model";
 import type { InboxRow } from "./inbox";
+import { rowChips, type RowChips } from "./row-chips";
 
 /**
  * The new workspace view's pure parts (client/view-r.tsx, invariants 220-223): the index's section order, what a
@@ -33,6 +34,16 @@ export function needsEntries(items: readonly NeedItem[], extra: { permissions: n
   return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...(extra.brief ? [{ kind: "brief" as const }] : []), ...items.map(item => ({ kind: "item" as const, item }))];
 }
 export const needsCount = (items: readonly NeedItem[], extra: { permissions: number; brief: boolean }): number => needsEntries(items, extra).length;
+/**
+ * An index row's one-click chips (invariant 200): a question entry offers the chips Home's row offers for that
+ * question, Read last (it opens the row in the reader). They sit on needsEntries' rows, so they add no row and no count.
+ */
+export function needChips(e: NeedEntry, w: Pick<Workspace, "id" | "questions">): RowChips | null {
+  if (e.kind !== "item" || e.item.kind !== "question") return null;
+  const id = e.item.questionId;
+  const q = w.questions.find(x => x.id === id);
+  return q ? rowChips({ key: "question", agentId: null, workspaceId: w.id, questions: [q] }) : null;
+}
 
 export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "mainAgentId" | "contributorAgentIds"> & { obligations?: Workspace["obligations"] }, now: number, ctx: {
   rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; links: number; permissions: number; brief: boolean;

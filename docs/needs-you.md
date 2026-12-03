@@ -270,8 +270,12 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   that don't fit the row (each shown one keeps 24 readable characters; Read's width is reserved first) are counted on
   Read ("Read all 5"). A pick, Done or Sign off is held on the client for the toast's 6 s Undo window (`runUndoable`) and
   sent only when it ends, through the card's own path (`follow.answer-question`, `follow.sign-off`); meanwhile the row
-  holds its place and reads "Sending A · CSV [Undo]", then "Sent" for 2 s. Cost (Home, 20 question rows):
-  `tests/home-cost.test.ts`.
+  holds its place and reads "Sending A · CSV [Undo]", then "Sent" for 2 s. On a phone that row's Undo is the only one:
+  the window runs without a toast over the rows below (`inPlace`; Ctrl+Z still finds it). In the new workspace view
+  (Display › New workspace view) each index Needs-you question row carries the same line (`needChips` in
+  `shared/view-r.ts`, on `needsEntries`' rows, so the count stays one), and its Read opens the row in the reader. A line
+  draws nothing until it is measured, then its chips once; a line drawn later starts at the last measured width. Cost
+  (Home, 20 question rows): `tests/home-cost.test.ts`.
 - **Search, sort and colour:**
   - `shared/search.ts`: the client-side omnibox index. `rowHit` turns a hit into what the list Row shows (in-place
     highlights, or line 2 as "<Field> · excerpt" for a field the row hides); search results are that Row

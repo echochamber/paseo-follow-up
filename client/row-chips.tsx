@@ -40,6 +40,11 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => { listener
  * workspace row (a new key), and the line must stay where the click was.
  */
 export const heldKey = (s: Pick<Workstream, "key" | "workspaceId">) => s.workspaceId ? `ws:${s.workspaceId}` : s.key;
+/**
+ * What a chip line needs from its row: a Home row, or a new-view index row (one per question, so its `workspaceId` is
+ * null and its held line keys on the row: two questions of one workspace never share it).
+ */
+export type ChipRow = Pick<Workstream, "key" | "workspaceId" | "chips">;
 /** After the send, "Sent …" stays this long before the row's next ask (its next question's chips) takes the place. */
 export const SENT_HOLD_MS = 2_000;
 /** For a list that keeps an acted-on row in place: redraws when any held line changes. */
@@ -56,11 +61,11 @@ const pickWords = (c: Extract<RowChip, { kind: "pick" }>) => `${c.letter} · ${c
  * What a chip does, for Home and the sidebar view alike. `open` opens the row: Read's way where no peek host shows
  * questions. `touch` (a phone): the held row's own Undo is the only one, so no toast covers the rows below it.
  */
-export function useRowChipActions(inbox: InboxStore, open: (s: Workstream) => void, touch = false) {
+export function useRowChipActions(inbox: InboxStore | null, open: (s: ChipRow) => void, touch = false) {
   const toast = useToast();
   const answer = useRpc(answerQuestionRpc);
-  const self = useRef<(s: Workstream, chip: RowChip) => void>(() => undefined);
-  const act = useCallback((s: Workstream, chip: RowChip) => {
+  const self = useRef<(s: ChipRow, chip: RowChip) => void>(() => undefined);
+  const act = useCallback((s: ChipRow, chip: RowChip) => {
     const r = s.chips; if (!r) return;
     if (chip.kind === "read") { open(s); return; }
     if (chip.kind === "openpr") { openLinkQuietly(chip.url, { workspaceId: s.workspaceId }); return; }
@@ -72,7 +77,7 @@ export function useRowChipActions(inbox: InboxStore, open: (s: Workstream) => vo
     // Every chip that changes something is held the same way: the row says what goes and offers Undo where the chips
     // were, and nothing leaves until the toast's window ends. Sign off too, so its row doesn't slide away under the pointer.
     if (chip.kind === "signoff") {
-      if (r.target.kind !== "agent") return;
+      if (r.target.kind !== "agent" || !inbox) return;
       const agentId = r.target.agentId;
       id = runUndoable("Signing off", { label: "Sign off", toast, run: () => inbox.signOff([agentId]), success: null, failure: "Sign-off didn't work", inPlace: touch,
         onSuccess: () => sent("Signed off"), onError: e => setHeld(k, { what: "Sign off", state: "failed", reason: errorText(e), undo: undone, retry: () => { undone(); self.current(s, chip); } }) }, undone, `chip:${s.key}`);
@@ -115,7 +120,7 @@ const chipRing = (focused: boolean | undefined, c: Theme["colors"]) => { const r
 const lineWidth: Record<Layout, number> = { wide: 0, touch: 0, dense: 0 };
 
 /** The chip line, under the row's text. */
-export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, anchor, top = 0 }: { s: Workstream; theme: Theme; layout: Layout; onChip: (s: Workstream, chip: RowChip) => void;
+export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, anchor, top = 0 }: { s: ChipRow; theme: Theme; layout: Layout; onChip: (s: ChipRow, chip: RowChip) => void;
   /** The row's element: Read's peek hangs beside it on desktop Home. */
   anchor?: () => unknown;
   /** The space above the line (it sits under the row's text). */

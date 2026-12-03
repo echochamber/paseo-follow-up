@@ -172,3 +172,20 @@ test("a phone pick's Undo is on its row: the window runs with no toast over the 
     assert.deepEqual(sent, ["A"], "left alone, it sends when the window ends");
   } finally { hosts.splice(hosts.indexOf(98), 1); for (const x of toastsNow()) dismissToast(x.id); t.mock.timers.reset(); }
 });
+
+test("the new view's index: a Needs-you question row offers Home's chips, one row per needsEntries entry, no second count", async () => {
+  const { needsEntries, needsCount, needChips } = await import("../shared/view-r");
+  const { needsYou } = await import("../shared/attention");
+  const { workspace, clock } = await import("./fixtures");
+  const { questionSchema } = await import("../shared/questions");
+  const ask = (id: string, letters: string, recommend: string) => questionSchema.parse({ id, title: `${id} title`, question: `${id} in full`, recommend, askedBy: "main-agent", askedAt: new Date(clock - 60_000).toISOString(), mode: "stop",
+    options: [...letters].map(letter => ({ letter, label: `Option ${letter}`, consequence: `What ${letter} costs` })) });
+  const w = workspace({ prs: [], questions: [ask("Q1", "ABC", "B"), ask("Q2", "AB", "A")] });
+  const entries = needsEntries(needsYou(w, clock), { permissions: 1, brief: true });
+  const chips = entries.map(e => needChips(e, w));
+  assert.deepEqual(chips.map(r => r ? label(r.chips) : null), [null, null, ["A", "B*", "C", "read"], ["A*", "B", "read"]], "permissions and the brief draw no chips; each question its own");
+  assert.deepEqual(chips.map(r => r?.target.kind === "question" ? r.target.questionId : null), [null, null, "Q1", "Q2"]);
+  const home = rowChips({ key: "question", agentId: null, workspaceId: w.id, questions: [w.questions[0]] as never });
+  assert.deepEqual(chips[2], home, "the same chips Home's row offers for that question");
+  assert.equal(needsCount(needsYou(w, clock), { permissions: 1, brief: true }), entries.length, "chips add no row and no count");
+});

@@ -2515,11 +2515,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    closes and returns focus to the row. The card reads the list's copy of the question (`livePeekQuestion`): no read per
    row and none on open. A pick, Done or Sign off waits out the toast's Undo window on the client and only then runs the
    card's own RPC (Undo, a reload or a closed tab sends nothing), and the clicked row holds its place
-   (`keepInPlace`) reading "Sending … [Undo]", then "Sent". 2026-12-02, the developer on the 11-29 chips: "you see a small
+   (`keepInPlace`) reading "Sending … [Undo]", then "Sent"; on a phone that row's Undo is the only one (no toast over
+   the rows below; Ctrl+Z still undoes). In the new workspace view (invariant 220) each index Needs-you question row
+   carries the same line (`needChips`, on `needsEntries`' rows: no row or count of its own, invariant 224); its Read
+   opens the row in the reader. A line draws no chip until it is measured. 2026-12-02, the developer on the 11-29 chips: "you see a small
    snippet of text for the question and the answers ... For this to be usable it needs to actually give the full info
    to the user, a lot of the time we have large questions with lots of text." Guarded by `tests/needs-you-chips.test.ts`
-   (rules, the fit at phone and sidebar widths, the pin) and `tests/home-cost.test.ts` (Home with 20 rows: the chips and
-   Read's open make 0 reads).
+   (rules, the fit at phone and sidebar widths, the pin, the phone's Undo, the index) and `tests/home-cost.test.ts`
+   (Home with 20 rows: the chips and Read's open make 0 reads; the first frame draws main's texts).
 
 202. **Every remove is instant** (`every-remove-is-instant`). Whatever the developer removes (a shown card's ⋯ → Remove,
    the Needs-you x on any workspace item) is gone on the click, everywhere: the click puts it in

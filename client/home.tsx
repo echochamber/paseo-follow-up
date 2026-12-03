@@ -52,7 +52,7 @@ import { DisplayMenu, FilterLine, LayoutNotice, ListTop, SearchField, StatusStri
 import { arrangedCounts, homeViewFiltered } from "../shared/home-arrange";
 import { useArranged, useHomeModel, useTick, type HomeSources } from "./home-data";
 import { laterLabel, useInbox, UndoBar, useNextRelay, useSidebarViewActive } from "./inbox";
-import { livePeekQuestion, useRowChipActions } from "./row-chips";
+import { livePeekQuestion, useRowChipActions, type ChipRow } from "./row-chips";
 import { Spinner } from "./motion";
 import { Setup, SetupOffer, useOnboarding } from "./onboarding";
 import { FinishSetupLine, SetupGate } from "./setup-gate";
@@ -190,7 +190,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const onSelect = useCallback((key: string) => { if (route) route(key); else setSelected(key === BRIEF_KEY ? null : key); }, [route]);
   // #397: a row's chips act in place; +N and Write answer show the ask in full (the pane, or the item's screen on a phone).
   const peekQuestion = useMemo(() => livePeekQuestion(deps.sources.live), [deps.sources.live]);
-  const onChip = useRowChipActions(inbox, useCallback((s: Workstream) => onSelect(s.key), [onSelect]), compact);
+  const onChip = useRowChipActions(inbox, useCallback((s: ChipRow) => onSelect(s.key), [onSelect]), compact);
   // A key names a row (`ws:…`, an agent row) or, from a ⌘K or chat link, an agent (`agent:<id>`): one lookup for both.
   const resolve = (key: string | null) => key ? model.byKey.get(key) ?? (key.startsWith("agent:") ? [...model.byKey.values()].find(x => x.agentId === key.slice(6)) ?? null : null) : null;
   const current = resolve(selected);
