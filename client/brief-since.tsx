@@ -88,13 +88,19 @@ function LineActions({ source, actions, c, compact, onStarted }: { source: strin
     catch (e) { toast.error(errorText(e)); openNew({ source }); }
     finally { setBusy(null); }
   };
-  // Each button keeps its whole label (never squeezed to "Plan as ar…"): a row that doesn't fit wraps instead.
+  // Each button keeps its whole label (never squeezed to "Plan as ar…"): a row that doesn't fit wraps instead. ⋯ wraps
+  // with the last button, never onto a line of its own.
+  const shown = actions.slice(0, 2);
+  const button = (a: DispatchAction) => <BarBtn key={a.id} c={c} compact={compact} small primary={false} disabled={!!busy} b={{ name: busy === a.id ? `${a.name}…` : a.name, icon: actionIcon(a.icon), key: null }} onPress={() => void start(a)} />;
   return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 }}>
-    {actions.slice(0, 2).map(a => <BarBtn key={a.id} c={c} compact={compact} small primary={false} disabled={!!busy} b={{ name: busy === a.id ? `${a.name}…` : a.name, icon: actionIcon(a.icon), key: null }} onPress={() => void start(a)} />)}
-    <Pressable accessibilityRole="button" accessibilityLabel={`More ways to start ${source} in ${NEW_NAME}`} onPress={() => openNew({ source })}
-      style={(s: Hover) => ({ minHeight: compact ? 44 : 32, minWidth: compact ? 44 : 32, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: s.pressed ? c.surface2 : s.hovered ? c.surface1 : "transparent", ...focusRing(c, s.focused) })}>
-      <Icon name="Ellipsis" size={16} color={c.foreground} />
-    </Pressable>
+    {shown.slice(0, -1).map(button)}
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      {shown.slice(-1).map(button)}
+      <Pressable accessibilityRole="button" accessibilityLabel={`More ways to start ${source} in ${NEW_NAME}`} onPress={() => openNew({ source })}
+        style={(s: Hover) => ({ minHeight: compact ? 44 : 32, minWidth: compact ? 44 : 32, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: s.pressed ? c.surface2 : s.hovered ? c.surface1 : "transparent", ...focusRing(c, s.focused) })}>
+        <Icon name="Ellipsis" size={16} color={c.foreground} />
+      </Pressable>
+    </View>
   </View>;
 }
 

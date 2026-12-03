@@ -71,7 +71,10 @@ test("Cards in chats off: every chat row stays Paseo's own (tool calls, the crea
   const answer = { type: "user_message", text: "Follow-up answer Q1 (acme): A — Ship it" };
   try {
     display.publishDisplay(values({ enable_chat_cards: false }));
-    for (const item of [declare, created]) assert.equal(tool.transform({ item }), undefined, "off: Paseo's row");
+    // #465's moment cards (a card shown, a question asked) are Follow-up's too: off, Paseo's own row.
+    const shown = { type: "tool_call", callId: "c3", name: "mcp__paseo__follow_show_card", status: "completed", detail: { input: { title: "Retry curve" }, output: { output: { cardId: "k1", title: "Retry curve" } } } };
+    const asked = { type: "tool_call", callId: "c4", name: "mcp__paseo__follow_ask_question", status: "completed", detail: { input: { question: "Retry declines?" }, output: { output: { id: "Q2" } } } };
+    for (const item of [declare, created, shown, asked]) assert.equal(tool.transform({ item }), undefined, "off: Paseo's row");
     assert.equal(prompts.transform({ item: answer }), undefined, "off: Paseo's plain message");
     assert.equal(display.chatCardsOn(), false);
     // On (and unknown) draws Follow-up's cards as before.
