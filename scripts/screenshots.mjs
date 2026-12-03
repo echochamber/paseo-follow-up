@@ -10041,7 +10041,10 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     await shoot(`r-agents-open-${theme}`, TAB, theme, async page => {
       await openTab(page); await pickRow(page, subsRow); await index(page).getByRole("button", { name: /^Index size check/ }).first().waitFor({ timeout: 20_000 });
       // The row only folds: the reader keeps the open question, never the main agent's chat (agents-as-a-tree).
-      await reader(page).getByText(/^Q1 · /).first().waitFor({ timeout: 5_000 }); await rest(page);
+      await reader(page).getByText(/^Q1 · /).first().waitFor({ timeout: 5_000 });
+      // and the highlight stays on the row the reader shows.
+      if (await index(page).getByRole("button", { name: /^Q1 · / }).first().getAttribute("aria-selected") !== "true") throw new Error("r-agents-open: the click moved the highlight off Q1");
+      await rest(page);
     });
     await shoot(`r-agents-sub-${theme}`, TAB, theme, async page => {
       await openTab(page); await pickRow(page, subsRow); await pickRow(page, /^Scheduler load test/); await rest(page);

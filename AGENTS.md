@@ -2666,8 +2666,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `agentTree` in `server/inbox.ts`): every live descendant, nested to any depth, from the same snapshot. No daemon
    request and no timeline read (invariant 1); archived and background agents (invariant 9) aren't listed. Any
    subagent opens in the reader, whose Chat reads through `follow.agent-turn`. The "N subagents" row only folds and
-   unfolds: the reader keeps what it shows (`readerFor`, `shared/view-r.ts`); the agent row above it opens that
-   agent's chat. Guarded by `tests/view-r.test.ts`.
+   unfolds: the reader keeps what it shows (`readerFor`, `shared/view-r.ts`) and a click leaves the highlight where it
+   was, so the highlighted row matches the reader (`rowSelect`); j/k may step onto it and Enter folds it there. The
+   agent row above it opens that agent's chat. Guarded by `tests/view-r.test.ts`.
 222. **An added check is repaired** (`an-added-check-is-repaired`). A failing optional check is no repair until the
    developer adds it: Add to repairs beside it in the PR reader (`AddToRepairs`, `client/pr-sheet.tsx`), or an
    agent's `add_repair`, sets `follow.control` `repairCheck`, kept on the PR (`repairChecks`). While it fails it joins

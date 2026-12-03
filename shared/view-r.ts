@@ -139,3 +139,13 @@ export function readerFor<O extends { kind: string }>(row: O | null, opened: O |
   if (row && row.kind !== "subagents") return opened && same(opened, row) ? opened : row;
   return opened ?? fallback;
 }
+
+/**
+ * What reaching an index row does (invariant 221): a press (click, or Enter on it) or a j/k step. A "N subagents" row
+ * only folds when pressed and leaves the highlight where it was, so the highlighted row matches the reader; a step
+ * may land on it (to fold it with Enter) without changing the reader. Every other row is selected and read.
+ */
+export function rowSelect(kind: string, how: "press" | "step"): { fold: boolean; select: boolean; read: boolean } {
+  if (kind !== "subagents") return { fold: false, select: true, read: true };
+  return how === "press" ? { fold: true, select: false, read: false } : { fold: false, select: true, read: false };
+}

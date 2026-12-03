@@ -24,7 +24,7 @@ import { ago, needsYou, prTone, stackOrder, type NeedItem } from "../shared/atte
 import { compactPrStatus, checksState } from "../shared/pr-status";
 import { followUpObligations } from "../shared/follow-up";
 import { workspaceNow, lowerLead } from "../shared/now";
-import { indexSections, needsCount, needsEntries, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, type IndexSection } from "../shared/view-r";
+import { indexSections, needsCount, needsEntries, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, type IndexSection } from "../shared/view-r";
 import type { AgentTreeNode, InboxRow } from "../shared/inbox";
 import type { Pr, Workspace } from "../shared/model";
 import type { ViewPlace } from "./agent-card";
@@ -102,8 +102,9 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const open: Open = readerFor<Open>(sel?.open ?? null, gone ? null : opened, (a, b) => openKey(a) === openKey(b), { kind: "overview" });
   useEffect(() => { if (sel && sel.key !== selKey) setSelKey(sel.key); }, [sel?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleSubs = (id: string) => setOpenSubs(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
-  const pick = (row: Row | null, o?: Open) => {
-    if (row?.open.kind === "subagents") { toggleSubs(row.open.id); setOpened(open); setSelKey(row.key); return; }
+  const pick = (row: Row | null, o?: Open, how: "press" | "step" = "press") => {
+    const does = rowSelect(row?.open.kind ?? "", how);
+    if (row?.open.kind === "subagents") { if (does.fold) toggleSubs(row.open.id); if (does.select) { setOpened(open); setSelKey(row.key); } return; }
     if (row?.section === "needs") lastNeed.current = Math.max(0, needs.indexOf(row));
     setSelKey(row?.key ?? null); setOpened(o ?? row?.open ?? null); if (!wide) setNarrowOpen(true);
   };
@@ -114,7 +115,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
     if (row) pick(row, jump.to === "fix" && fix ? { kind: "pr", key: fix.key } : undefined);
   }, [jump?.at]); // eslint-disable-line react-hooks/exhaustive-deps
   const at = sel ? index.rows.indexOf(sel) : -1;
-  const step = (d: number) => { const next = index.rows[Math.max(0, Math.min(index.rows.length - 1, (at < 0 ? (d > 0 ? -1 : 0) : at) + d))]; if (next) pick(next); };
+  const step = (d: number) => { const next = index.rows[Math.max(0, Math.min(index.rows.length - 1, (at < 0 ? (d > 0 ? -1 : 0) : at) + d))]; if (next) pick(next, undefined, "step"); };
   // Keys (web): outside text fields. j/k and ↑/↓ walk the rows, Enter or → enter the reader, a–e pick an option,
   // ⌘↵ sends, Esc or ← go back to the index (shared/view-r.ts keyIntent).
   useEffect(() => {
