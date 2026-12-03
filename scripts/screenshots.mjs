@@ -6662,6 +6662,14 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
   await until("every Needs-you agent row in Later", async () => !(await call("follow.inbox-list", {})).rows.some(r => r.needs && !r.snooze), { tries: 120, every: 500 });
   const statuses = (await call("follow.inbox-list", {})).rows.filter(r => ["running", "initializing"].includes(r.status)).map(r => `${r.workspaceTitle ?? r.title}${r.snooze ? " (Later)" : ""}`);
   log(`rn-brief: running agents: ${statuses.join(", ")}`);
+  // The headline says "Nothing needs you. N running." only with no calendar read today (dailyBrief's meetings null);
+  // the fake meeting source's empty list makes it the day line ("No meetings today"). Clear the morning read's saved
+  // calendar, as a host with no calendar source has it.
+  const rankerFile = join(home, "plugin-data", "follow-up", "ranker.json");
+  const ranker = await fs.readFile(rankerFile, "utf8").then(JSON.parse, () => null);
+  if (ranker) { await fs.writeFile(`${rankerFile}.tmp`, JSON.stringify({ ...ranker, calendar: null })); await fs.rename(`${rankerFile}.tmp`, rankerFile); }
+  log(`rn-brief: ranker.json calendar was ${ranker ? JSON.stringify(ranker.calendar)?.slice(0, 120) : "absent"}; now null`);
+  await inboxTicks(null, 1);
   for (const theme of ["light", "dark"]) {
     await shoot(`rn-brief-1440-${theme}`, size, theme, async page => {
       await page.setViewportSize(size); await openHome(page);
