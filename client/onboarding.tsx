@@ -100,7 +100,10 @@ export function Setup({ theme, compact, view, deps }: { theme: Theme; compact: b
   const finish = () => { setupSession.set({ done: true }); move.mutate({ action: "finish" }, { onError: () => setupSession.set({ done: false }) }); };
   const ui = useSetupSession();
   // Close only puts the popup away: say where it went, once, in words (the a11y hint says the same).
-  const closeUi = () => { closeSetup(); toast.show("Setup stays where you left it. Finish setup on Home opens it again."); };
+  const closeUi = () => {
+    // Close is the host's (setup-never-shows-twice): put away on every device, not only this one.
+    closeSetup(); cache.setQueryData<OnboardingView>(onboardingKey, v => v && { ...v, closed: true }); move.mutate({ action: "close" });
+    toast.show("Setup stays where you left it. Finish setup on Home opens it again."); };
   const closeDone = () => { setupSession.set({ done: false }); deps.openHome?.(); };
   const skip = () => move.mutate({ action: "skip" }, { onSuccess: () => toast.show("Setup skipped. Set it up any time from Follow-up settings, General.") });
   const last = index === steps.length - 1;

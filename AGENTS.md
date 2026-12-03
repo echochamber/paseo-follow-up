@@ -1731,10 +1731,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    link away), then the steps, then a done page. It opens on whichever Follow-up surface mounts first (Home, the
    workspace panel, the sidebar item), once per app session, like What's new (`SetupGate`, `client/setup-gate.tsx`;
    the rules are `setupPopup`, `finishSetupLine` and `setupOwner` in `shared/setup-popup.ts`). Close (X) puts it away on
-   this device only (`follow-up.setup.closed` in the device's view state): the server hears nothing, setup stays on its
-   step, and Home shows one "Finish setup" line that opens the popup again on that step. Setup ending (finished,
-   skipped, by the developer or an agent) and Set up again clear the Close. The steps keep their ids and moves, so
-   agents' `onboarding_status`, `onboarding_checks` and `set_onboarding` are unchanged; existing installs and upgrades
+   every device (the host's `close`, invariant 244; `follow-up.setup.closed` in the device's view state is the older
+   per-device Close, still honoured and told to the host once): setup stays on its step, and Home shows one "Finish
+   setup" line that opens the popup again on that step. Setup ending (finished, skipped, by the developer or an agent)
+   and Set up again clear the Close. The steps keep their ids and moves, so agents' `onboarding_status`,
+   `onboarding_checks` and `set_onboarding` (which gained `close`) work as before; existing installs and upgrades
    see no popup and keep What's new. The desktop dialog has one height for every page, so moving between steps never
    resizes it; its copy names no agent provider. 2026-11-26, the developer: a first install should get "a proper,
    professional welcome popup with the logo" instead of the plain release notes, and setup should live in that popup,
@@ -2650,6 +2651,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    every locator timed out behind that sheet, which nobody in a harness presses. Guarded by
    `tests/harness-browser.test.ts` (the key and value Paseo reads, every context and page, and a scan for any script
    that launches Chromium itself) ([docs/testing.md](docs/testing.md#rules-for-harness-daemons)).
+244. **Setup never shows twice** (`setup-never-shows-twice`). Setup's popup opens only when the host says setup is under
+   way and nobody put it away, never while either is unknown: no host answer yet, or this device's saved Close still
+   loading (`setupPopup` with `closed` undefined, `setupClosed` in `client/setup-ui.ts`; the phone's device document
+   arrives after the first paint). Close is the host's (`close` in `applyOnboarding`, `onboarding.json` `closed`), so a
+   Close on one device holds on every device. A finished or skipped setup goes back to under way only on an explicit
+   restart (Set up Follow-up again, or an agent's confirmed `set_onboarding restart`), which records `reopenedAt`;
+   `start`, `step` and `close` never reopen it. Every status change is logged with the action that made it. A record a
+   settled setup was put back to its welcome page in before `reopenedAt` existed is repaired once at worker start
+   (`repairReopened`: settled, on intro, no recorded restart → done). The ⌘K "Follow-up: Set up again" row matches only
+   words about setting up again, never "checks", "gh" or "welcome". 2026-12-03, the developer: on the phone "every time
+   the plugin loads ... the follow-up setup, like, welcome to follow-up. It's really annoying"; the host record of a
+   setup finished weeks before read active on its welcome page (exactly what Set up again writes, with nothing saying
+   who asked), the desktop had put the popup away on its own device only, and the phone's gate decided before its
+   device document loaded. Guarded by `tests/setup-never-shows-twice.test.ts` and `tests/setup-popup.test.ts`.
 
 ## Bugs
 

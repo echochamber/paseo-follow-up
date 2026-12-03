@@ -9668,6 +9668,31 @@ try {
     }
     await call("follow.set-onboarding", { action: "restart" });
   }
+  // setup-twice (setup-never-shows-twice, invariant 244): setup put away on the desktop, then Home loading on another
+  // device (each shot is a fresh browser context, so a new device) must show Finish setup, never the popup; and a
+  // finished setup must never pop on load, on either device.
+  if (only.includes("setup-twice")) {
+    await call("follow.set-onboarding", { action: "restart" });
+    for (const theme of ["light", "dark"]) await shoot(`setup-twice-closed-on-desktop-${theme}`, DESKTOP, theme, async page => {
+      await openHome(page, { keepDialogs: true });
+      const close = page.getByRole("button", { name: "Close" }).filter({ visible: true }).first();
+      if (await close.isVisible().catch(() => false)) await close.click();
+      await page.getByRole("button", { name: "Finish setup" }).filter({ visible: true }).first().waitFor();
+      await page.waitForTimeout(700);
+    });
+    for (const [state, action] of [["closed", null], ["finished", "finish"]]) {
+      if (action) await call("follow.set-onboarding", { action });
+      for (const [device, vp] of [["phone", PHONE], ["desktop", DESKTOP]]) for (const theme of ["light", "dark"]) {
+        await shoot(`setup-twice-${state}-next-load-${device}-${theme}`, vp, theme, async page => {
+          await openHome(page, { keepDialogs: true });
+          if (vp.width < 768) await page.setViewportSize(vp);
+          // Long enough for the host's answer and the device document to arrive, and for a popup to open.
+          await page.waitForTimeout(3000);
+        });
+      }
+    }
+    await call("follow.set-onboarding", { action: "restart" });
+  }
   // The gallery's setup: the same welcome page, desktop light and phone dark.
   if (only.includes("gallery")) for (const [surface, vp, theme] of [["desktop-light", DESKTOP, "light"], ["phone-dark", PHONE, "dark"]]) await shoot(`gallery-setup-${surface}`, vp, theme, async page => {
     await openHome(page, { keepDialogs: true });
