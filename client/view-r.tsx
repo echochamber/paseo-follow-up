@@ -119,7 +119,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   useEffect(() => {
     if (Platform.OS !== "web") return;
     type Key = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; target: unknown; defaultPrevented?: boolean; preventDefault(): void };
-    type El = { tagName?: string; isContentEditable?: boolean; closest?(q: string): El | null; querySelector?(q: string): El | null; querySelectorAll?(q: string): ArrayLike<El>; focus?(): void; click?(): void; getAttribute?(n: string): string | null };
+    type El = { tagName?: string; isContentEditable?: boolean; closest?(q: string): El | null; querySelector?(q: string): El | null; querySelectorAll?(q: string): ArrayLike<El>; focus?(o?: { focusVisible?: boolean }): void; click?(): void; getAttribute?(n: string): string | null };
     const doc = (globalThis as { document?: { addEventListener(t: string, f: (e: Key) => void, capture?: boolean): void; removeEventListener(t: string, f: (e: Key) => void, capture?: boolean): void; activeElement?: El | null; querySelector?(q: string): El | null } }).document; if (!doc) return;
     const root = () => doc.querySelector?.(`[data-testid="follow-up-reader"]`) ?? null;
     const onRow = (el: El | null) => !!el?.closest?.(`[data-testid="follow-up-index"]`) && el?.getAttribute?.("aria-selected") != null;
@@ -129,7 +129,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
       setTimeout(() => {
         const rr = root();
         const first = rr?.querySelector?.(`[role="radio"]`) ?? rr?.querySelector?.(`button, [role="button"], [role="link"], textarea, input`);
-        first?.focus?.();
+        first?.focus?.({ focusVisible: true }); // a key moved it: ring it as keyboard focus
       }, 60);
     };
     // Enter on an index row, read on the way down: the row's Pressable stops the key (its press selects the row), so
@@ -158,7 +158,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
       } else if (intent.kind === "option") {
         const radios = Array.from(r?.querySelectorAll?.(`[role="radio"]`) ?? []);
         const hit = radios.find(x => (x.getAttribute?.("aria-label") ?? "").startsWith(`${intent.letter}. `));
-        if (hit) { e.preventDefault(); hit.click?.(); hit.focus?.(); }
+        if (hit) { e.preventDefault(); hit.click?.(); hit.focus?.({ focusVisible: true }); }
       } else if (intent.kind === "send") {
         const send = Array.from(r?.querySelectorAll?.(`[role="button"], button`) ?? []).find(x => /^Send/.test(x.getAttribute?.("aria-label") ?? ""));
         if (send?.click) { e.preventDefault(); send.click(); }
