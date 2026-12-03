@@ -617,6 +617,8 @@ export const inboxRowSchema = z.object({
     /** An add-reviewers brief's PR, so the client withdraws it with the PR's reviewers flag (`withoutWithdrawnAsks`). */ prKey: z.string().optional() }).nullable().optional(),
   /** When the agent's current turn started, if the worker saw it start (status invariant running-is-not-stale). */
   turnStartedAt: z.string().nullable().optional(),
+  /** Its live subagents by Paseo's parentAgentId, any depth (invariant 221); absent means none. follow.agent-tree lists them. */
+  subagents: z.number().int().positive().optional(),
   /** Paseo 0.16: the agent's live background work (shells, tasks); absent means none or a 0.15 host. */
   backgroundWork: z.number().int().positive().optional(),
 });
@@ -723,3 +725,9 @@ export function sameAsk(a: string, b: string): boolean {
 }
 /** What needs_you tells an agent whose restated ask the developer had dismissed. */
 export const DISMISSED_ASK_NOTE = "The developer dismissed this ask: it no longer needs them, so it wasn't flagged again and nothing was sent. Don't raise it again; if something really changed, say what changed in a new ask.";
+
+/** The most subagents follow.agent-tree lists for one agent (the rest are counted, not listed). */
+export const AGENT_TREE_MAX = 200;
+/** One subagent under a root agent (follow.agent-tree): its parent, its depth under the root (1 = a child) and its state. */
+export const agentTreeNodeSchema = z.object({ agentId: z.string(), parentAgentId: z.string(), depth: z.number().int().positive(), title: z.string().nullable(), status: z.string(), workspaceId: z.string().nullable(), lastActivityAt: z.string().nullable() });
+export type AgentTreeNode = z.infer<typeof agentTreeNodeSchema>;
