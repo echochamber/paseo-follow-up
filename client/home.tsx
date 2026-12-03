@@ -559,7 +559,8 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   const flagged = !!row?.needs;
   // one-done-button: while an action card waits here, Done tells the agent and Sign off doesn't, so Sign off yields:
   // never the primary, and the row's ✕ instead of a ✓ that would read as Done.
-  const actionOpen = !!w && asks.some(i => i.kind === "question" && allQuestions(w).some(q => q.id === i.questionId && isDoneOnly(q)));
+  // A bare Action brief (no task card) has the card's own Done now too (invariant 249), so it counts.
+  const actionOpen = !!w && asks.some(i => i.kind === "question" && allQuestions(w).some(q => q.id === i.questionId && isDoneOnly(q))) || (!!b && b.kind === "action" && briefAsks(b, row));
   const signOffIcon = actionOpen ? "X" : "Check";
   const planned = paneButtons({ permissions: agent.permissions.length, decisions: !!b?.decisions.some(d => d.options.length), items, flagged, hasAgent: !!s.agentId });
   const plan = actionOpen && planned.primary === "sign_off" ? { ...planned, primary: "item" as const } : planned;
