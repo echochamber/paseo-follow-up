@@ -148,3 +148,27 @@ test("a question peek knows whether Read pinned it: only a pinned one may open o
   assert.equal(questionPeekAllowed(peekStep(PEEK_CLOSED, { type: "pin", id }), { beside: false }), true);
   assert.equal(questionPeekAllowed(peekStep(peekStep(PEEK_CLOSED, { type: "enter", id: "agent-1", t: 0 }), { type: "tick", t: 10_000 }), { beside: false }), true, "an agent's turn peek is not gated");
 });
+
+test("a phone pick's Undo is on its row: the window runs with no toast over the list, and Undo or Ctrl+Z still sends nothing", async t => {
+  const { runUndoable, toastsNow, shownToasts, pushToast, hosts, dismissToast, undoShortcut } = await import("../client/toast-store");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  hosts.push(98);
+  try {
+    const sent: string[] = []; let undone = 0;
+    const spec = { label: "Answer", run: async () => { sent.push("A"); }, success: null, inPlace: true };
+    const id = runUndoable("Answering Q1 with A · Tonight", spec, () => { undone++; });
+    assert.ok(id !== null && toastsNow().some(x => x.id === id), "the window is a toast in the store (Ctrl+Z finds it)");
+    assert.equal(shownToasts().some(x => x.id === id), false, "but none is drawn over the row below");
+    // Three visible toasts never push a held window out, and the held window never pushes a visible one out.
+    const others = [pushToast("info", "one"), pushToast("info", "two"), pushToast("info", "three")];
+    assert.deepEqual(shownToasts().map(x => x.message), ["one", "two", "three"]);
+    assert.ok(toastsNow().some(x => x.id === id));
+    for (const o of others) dismissToast(o);
+    assert.equal(undoShortcut({ key: "z", metaKey: false, ctrlKey: true, shiftKey: false, altKey: false, target: null }, false), true);
+    t.mock.timers.tick(6_100); await new Promise(r => setImmediate(r));
+    assert.deepEqual(sent, [], "undone: nothing sent"); assert.equal(undone, 1);
+    runUndoable("Answering Q1 with A · Tonight", spec, () => { undone++; });
+    t.mock.timers.tick(6_100); await new Promise(r => setImmediate(r));
+    assert.deepEqual(sent, ["A"], "left alone, it sends when the window ends");
+  } finally { hosts.splice(hosts.indexOf(98), 1); for (const x of toastsNow()) dismissToast(x.id); t.mock.timers.reset(); }
+});
