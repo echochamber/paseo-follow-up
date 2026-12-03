@@ -101,7 +101,8 @@ provider id of its own.
 - **Turn-end checks** (`turnEnd: "event"`, also a Codex that won't run the Stop hook, [above](#when-codex-doesnt-run-the-hooks)): the Stop hook's checks (sync after a turn that changed something, the
   `needs_you` nudge, due tasks) run from Paseo's turn-end event instead (`server/turn-end.ts`), with the hook's own
   words and the same decision (`turnEndDecision`, [one turn-end decision](#one-place-for-the-words-one-turn-end-decision)). An event can't block a
-  stop, so they go as one queued message after the turn, only when something is due, never for the turn that message
+  stop, so they go as one queued message after the turn, only when something is due, never into a running turn and
+  never after the agent started a newer turn (that turn's own end is checked; `turnEndDelivery`, invariant 247), never for the turn that message
   started (told from that turn's own prompt, so a worker restart in between can't start a loop), and only to the agent
   whose turn just ended (it is loaded). The `needs_you` nudge, free in-turn on a hook but a whole turn here, follows
   only a turn the developer started (their message or a card answer), never a repair, a recovery or another agent's
