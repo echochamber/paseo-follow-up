@@ -2739,8 +2739,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    map decides it (`keyIntent`, `shared/view-r.ts`). Guarded by `tests/view-r.test.ts`.
 224. **One Needs-you count** (`one-needs-you-count`). In the new view, every Needs-you number (the section header,
    open or folded, the header's "N need you", the overview's "N things need you") is `needsCount` of one list,
-   `needsEntries` (`shared/view-r.ts`): one entry per index row, the tool asks as one row, then the brief, then
-   `needsYou`'s items. Guarded by `tests/view-r.test.ts`.
+   `needsEntries` (`shared/view-r.ts`): one entry per index row, the tool asks as one row, then the asks and rows of
+   the workspace's one Needs you block (`needsYouBlock`), so the count is the panel block's too. Guarded by
+   `tests/view-r.test.ts`.
 240. **Running and needs you are separate** (`running-and-needs-you-are-separate`). Whether a workspace's agents run
    and what it needs from the developer are two facts, worked out once in `buildHome` (`shared/home.ts`): the group
    places a row by what it needs, and `runningIn` counts its running root agents (at least one while it reads busy),
@@ -2751,6 +2752,34 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`HomeModel.running`), whichever group it's in. Whether one agent runs is one rule, `agentRunning`
    (`shared/inbox.ts`), which the new workspace view's Agents row ("2 working", beside its Needs-you count) reads too. 2026-12-03, the developer: "workspaces can also be running and also
    need me. Right now, it's either that or either this". Guarded by `tests/running-and-needs-you.test.ts`.
+249. **One ask reads the same everywhere** (`one-ask-reads-the-same-everywhere`). An ask is one row, counted once, in
+   the same words, icon and buttons on every surface (Home, the sidebar view, the new view's index and reader, the side
+   panel, the pill, Catch up, `inbox_list`):
+   - **One Home-level count.** Home's strip and group header, its brief line and headline, the sidebar view's badges,
+     the sidebar item's badge and "Done while you were away" read `useHomeCounts` (`client/home-data.ts`:
+     `arrangedCounts`, Display's filters applied); no client calls `homeCounts` on the unfiltered model or counts
+     flagged inbox rows. A group counts its lines (`groupLines`, `shared/home.ts`).
+   - **One Needs-you list per workspace.** The new view's rows are the block's (`needsEntries` over `needsYouBlock`): a
+     brief that points at an open question is that question's row (invariant 79), and each row wears its kind's icon
+     and words, Home's (`needLook`, `shared/view-r.ts`): a Review or a repair never reads as "a question waits".
+   - **The agent's words stay whole.** A row drops a PR ref its chip shows only from Follow-up's own lines
+     (`rowLine`, `Headline.agentWords`): a question, a decision or a brief's ask keeps its "#N".
+   - **One Done-check line.** A finish that stated no ask reads the settled check's line, or, while Ask again's check is
+     out, that the agent is checking (`finishLine`, `shared/status.ts`), on Home, the pill, `inbox_list` and the
+     Overseer (`rowFlagHeadline`), never "No ask stated".
+   - **A running agent never hides an ask.** A running root agent's Working row leaves its workspace uncovered while
+     the workspace asks something (`activeNeeds`): the workspace's own Needs-you row shows (an approved PR reads Merge)
+     with "· N running", and the Working row folds into it (invariant 240). Merging under a running agent is the
+     developer's call; nothing in `mergeReady` or `needsYou` held it, only Home's bookkeeping did.
+   - **A fresh install's backlog is one line.** A workspace whose only ask is the backlog Auto-send found when it
+     turned on (invariant 203; the send item's `backlog`) is drawn behind one Needs-you line, "N repairs waiting for
+     your OK" (`backlog` entry, `shared/list-entries.ts`), that counts once and opens to those workspaces, each with its
+     own Send. There is still no send-all.
+   - **Same buttons.** A brief card draws its moves on every surface (an Action's Done included); `embedded` only means
+     the pane has its own reply box. Home's pane passed it since its Overview days and dropped them.
+   - **"From" once.** A message from another agent reads its sender label as given (`messageHead`, `shared/turn.ts`).
+   2026-12-03, the developer's six (plus a seventh) on #482 and #490. Guarded by `tests/needs-you-rows.test.ts`,
+   `tests/action-done-everywhere.test.ts` and `INVARIANTS`.
 
 ## Bugs
 
