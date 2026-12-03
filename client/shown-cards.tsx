@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { RichText } from "./rich-text";
 import { Platform, View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -170,6 +170,9 @@ export function useShownCards(w: Workspace, { theme, compact, now, openQuestion 
   };
 }
 
+/** Set by a view that shows a card in place (the new view's reader, client/view-r.tsx): a link row opens it there. */
+export const CardOpenContext = createContext<((cardId: string) => void) | null>(null);
+
 /**
  * The row under a question that points at a card (and Needs you's line): a thumbnail (its first image), the card's
  * title, what it holds and "below". A tap scrolls to the card on desktop, or opens it full screen on a phone.
@@ -178,16 +181,18 @@ export function CardLinkRow({ workspace: w, cardId, theme, compact, dense = fals
   const c = theme.colors; const t = text(c, compact);
   const on = useCardsOn();
   const data = useCards(w.id, w.shownCards, !dense && on);
+  const openHere = useContext(CardOpenContext);
   const listed = w.shownCards?.find(s => s.id === cardId);
   if (!on) return null;
   if (!listed) return <Text style={t.meta}>The card this pointed at was removed.</Text>;
   const card = data.cards.find(x => x.id === cardId);
   const thumb = card ? firstImage(card.blocks) : null;
-  const where = compact ? "open" : "below";
-  if (dense) return <Pressable accessibilityRole="link" accessibilityLabel={`${listed.title}, ${where}`} onPress={() => goToCard(w.id, cardId, compact)}>
+  const here = !!openHere; const where = compact || here ? "open" : "below";
+  const go = () => openHere ? openHere(cardId) : goToCard(w.id, cardId, compact);
+  if (dense) return <Pressable accessibilityRole="link" accessibilityLabel={`${listed.title}, ${where}`} onPress={go}>
     <Text numberOfLines={1} style={t.meta}><RichText plain style={{ color: c.foreground, fontWeight: "600" }}>{listed.title}</RichText> {where}</Text>
   </Pressable>;
-  return <Pressable accessibilityRole="link" accessibilityLabel={`${listed.title}${card?.contents ? `, ${card.contents}` : ""}, ${compact ? "opens it" : "below"}`} onPress={() => goToCard(w.id, cardId, compact)}
+  return <Pressable accessibilityRole="link" accessibilityLabel={`${listed.title}${card?.contents ? `, ${card.contents}` : ""}, ${compact || here ? "opens it" : "below"}`} onPress={go}
     style={s => ({ flexDirection: "row", alignItems: "center", gap: 10, padding: 6, marginHorizontal: -6, borderRadius: 6, minHeight: compact ? 48 : undefined, backgroundColor: s.pressed ? c.surface2 : (s as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     {thumb ? <MiniThumb src={thumb} workspaceId={w.id} theme={theme} size={{ width: 48, height: 30 }} />
       : <View style={{ width: 30, height: 30, borderRadius: 6, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}><Icon name="LayoutList" size={14} color={c.foregroundMuted} /></View>}
@@ -197,7 +202,7 @@ export function CardLinkRow({ workspace: w, cardId, theme, compact, dense = fals
     </View>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
       <Text style={t.meta}>{where}</Text>
-      <Icon name={compact ? "ChevronRight" : "ArrowDown"} size={13} color={c.foregroundMuted} />
+      <Icon name={compact || here ? "ChevronRight" : "ArrowDown"} size={13} color={c.foregroundMuted} />
     </View>
   </Pressable>;
 }

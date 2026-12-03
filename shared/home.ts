@@ -7,7 +7,7 @@ import { liveLine, needsYou, prTone, stackOrder, workspaceSnoozed, type NeedItem
 import { activity, type Activity } from "./activity";
 import { followUpObligations, recoveryBatch } from "./follow-up";
 import { sayNew, rowWord, flagHeadline, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
-import { flagFate, rowTitle, sectionOf, type InboxRow } from "./inbox";
+import { agentRunning, flagFate, rowTitle, sectionOf, type InboxRow } from "./inbox";
 import { settled, summary } from "./model";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { isOpen as questionOpen } from "./questions";
@@ -19,6 +19,8 @@ import { DEFAULT_SORT, sortItems, type SortMode } from "./sort";
 import { messageSender, notificationText, senderLabel, workItems } from "./message-sender";
 import { ANSWER_TIER, type ContextRequest } from "./catch-up";
 import { questionLine, questionsByWorkspace } from "./your-questions";
+import { chipsSig, rowChips, type RowChips } from "./row-chips";
+import { prLink } from "./presentation";
 
 /**
  * Home (design §3): every workstream in one list, grouped by what it needs from the developer. Pure, so the
@@ -136,11 +138,20 @@ export type Workstream = {
    * lines. A live note is a reason: a row the ranker gave no reason shows it (docs/compass.md).
    */
   compass?: string | null;
+  /**
+   * How many of the workspace's agents are running (an agent row without a workspace: its own agent), whichever group
+   * the row is in (`runningIn`, invariant 240). Needs-you rows show it after their line ("2 running"); every other group
+   * says it by being there.
+   */
+  running?: number;
   /** Sending rows: the Send now the server would take (never one that waits on the developer: that's in Needs you). */
   sendNow?: { batchId: string; count: number; what: string } | null;
+  /** Needs-you rows: the one line of one-click chips that answers the headline ask (shared/row-chips.ts, #397). */
+  chips?: RowChips | null;
   /** Changes whenever anything shown on the row changes, so a memoised row re-renders only then. */
   sig: string;
 };
+
 
 export type HomeGroup = { id: HomeGroupId; title: string; items: Workstream[] };
 export type HomeModel = {
@@ -153,6 +164,8 @@ export type HomeModel = {
   sort: SortMode; rankedAt: string | null;
   /** The fresh external priorities the Priority sort read, so `resortHome` orders the same rows the same way. */
   priorities?: Map<string, Priority>;
+  /** How many workspaces have a running agent, in any group (invariant 240): what a summary's "N running" counts. */
+  running?: number;
 };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -292,9 +305,22 @@ export function badges(input: { headline: Headline | null; row?: InboxRow; works
 
 function sigOf(s: Omit<Workstream, "sig">): string {
   return [s.group, s.tier, s.icon, s.tone, s.title, s.agent, s.lead ? `${s.lead.text}:${s.lead.position}` : "", s.line, s.word, s.at, s.wakeAt ?? "", s.readyToArchive, s.badges.map(b => b.text).join("|"), s.pr ? `${s.pr.label}:${s.pr.checks?.text}` : "",
-    s.priority ? `${s.priority.reason}:${s.priority.source?.label}` : "", s.compass ?? "", s.sendNow ? `send:${s.sendNow.batchId}` : ""].join("\u0001");
+    s.priority ? `${s.priority.reason}:${s.priority.source?.label}` : "", s.compass ?? "", s.sendNow ? `send:${s.sendNow.batchId}` : "", chipsSig(s.chips), s.running ?? 0].join("\u0001");
 }
 const sendNowOf = (s: Sending) => s.state === "queued" && s.canSendNow ? { batchId: s.batchId, count: s.count, what: s.what } : null;
+/** Where a review row's Open #N goes: the row's PR through prLink (Graphite or GitHub), like every row that names a PR. */
+function chipPrUrl(w: Workspace | undefined, pr: PrChip): string | null {
+  const n = Number(/^#(\d+)/.exec(pr.label)?.[1]);
+  const found = w?.prs.find(p => p.number === n);
+  return found ? prLink(found).url : pr.url;
+}
+/** The row's chips: its headline's ask, the questions in Needs-you order (the one the line names first). */
+function chipsOf(key: HeadlineKey, agentId: string | null, w: Workspace | undefined, items: readonly NeedItem[], brief: InboxRow["brief"] | null | undefined, pr: PrChip | null): RowChips | null {
+  const order = items.filter((i): i is Extract<NeedItem, { kind: "question" }> => i.kind === "question").map(i => i.questionId);
+  const qs = (w?.questions ?? []).filter(q => questionOpen(q));
+  const questions = [...order.map(id => qs.find(q => q.id === id)).filter(<T,>(q: T | undefined): q is T => !!q), ...qs.filter(q => !order.includes(q.id))];
+  return rowChips({ key, agentId, workspaceId: w?.id ?? null, brief: brief ?? null, questions: questions as never, pr: pr ? { label: pr.label, url: chipPrUrl(w, pr) } : null });
+}
 const make = (s: Omit<Workstream, "sig">): Workstream => ({ ...s, sig: sigOf(s) });
 const stripSig = ({ sig: _sig, ...s }: Workstream): Omit<Workstream, "sig"> => s;
 const lowerFirst = lowerLead;
@@ -311,6 +337,27 @@ function agentLine(w: Workspace | undefined, agentId: string, row: InboxRow | un
   const state = stated || !n.state.text ? fallback : n.state.text;
   return { lead: work ? { text: work.text, position: positionText(work) } : null, line: work && state ? lowerFirst(state) : state };
 }
+
+/**
+ * running-and-needs-you-are-separate (invariant 240): whether agents run and what a workspace needs from the developer
+ * are two facts. Groups place a row by what it needs; this counts, per workspace, the root agents that are running (the
+ * inbox's statuses), at least one while the workspace reads busy (`runtimeBusy`). Keyed by workspace id, or
+ * `agent:<id>` for an agent with no workspace. Every row reads its count from here.
+ */
+export function runningIn(rows: readonly Pick<InboxRow, "agentId" | "workspaceId" | "status">[], tracked: Iterable<Pick<Workspace, "id" | "runtimeBusy">>): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows) {
+    if (!agentRunning(r)) continue;
+    const key = r.workspaceId ?? `agent:${r.agentId}`;
+    out.set(key, (out.get(key) ?? 0) + 1);
+  }
+  for (const w of tracked) if (w.runtimeBusy && !out.get(w.id)) out.set(w.id, 1);
+  return out;
+}
+/** What a Needs-you row says after its line while its agents run ("2 running"); null on every other row. */
+export const runningMark = (s: Pick<Workstream, "group" | "running">): string | null => s.group === "needs" && s.running ? `${s.running} running` : null;
+/** A row's running count: its workspace's, or its own agent's when it has no workspace. */
+const runningOf = (running: ReadonlyMap<string, number>, s: Pick<Workstream, "workspaceId" | "key">) => running.get(s.workspaceId ?? s.key) ?? 0;
 
 /** The Home group of a tracked workspace without an agent row: the order buildHome uses below. */
 export function trackedGroup(w: Workspace, now: number): HomeGroupId {
@@ -377,7 +424,8 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
       // An Older row never carries a live workspace item: with one, it stays in Needs you.
       const group = fate === "older" && !(w && needsYou(w, now).length) ? "older" : "needs";
       out.push(make({ ...base, group, tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: rowWord(h),
-        line: line === rowWord(h) ? "" : line, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: askedAt(h, items, w) ?? row.needs!.since }));
+        line: line === rowWord(h) ? "" : line, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: askedAt(h, items, w) ?? row.needs!.since,
+        chips: group === "needs" ? chipsOf(h.key, row.agentId, w, w ? needsYou(w, now) : [], row.brief, chip) : null }));
       if (row.workspaceId) covered.add(row.workspaceId);
     } else if (section === "later") {
       const h = flagHeadline({ ...row, snooze: null }, now);
@@ -407,7 +455,7 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     }
     if (group === "needs" && h) {
       out.push(make({ ...base, group: "needs", tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: rowWord(h), line: sayNew(h.line, { chip: prChip(w)?.label }),
-        badges: badges({ headline: h, workspace: w, items }), pr: prChip(w), at: askedAt(h, items, w) ?? w.updatedAt, readyToArchive: false }));
+        badges: badges({ headline: h, workspace: w, items }), pr: prChip(w), at: askedAt(h, items, w) ?? w.updatedAt, readyToArchive: false, chips: chipsOf(h.key, null, w, items, null, prChip(w)) }));
       continue;
     }
     const sending = group === "sending" ? sendingOf(w, now, { held }) : null;
@@ -444,6 +492,12 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     }
   }
 
+  // One row per workspace (invariant 240): a workspace in Needs you keeps its other root agents' Working rows off the
+  // list; they run, and its Needs-you row says so with its count. Sending rows stay: they say what is about to be sent.
+  const needing = new Set(out.filter(s => s.group === "needs" && s.workspaceId).map(s => s.workspaceId!));
+  const listed = needing.size ? out.filter(s => !(s.group === "running" && s.workspaceId && needing.has(s.workspaceId))) : out;
+  const running = runningIn(rows, tracked.values());
+
   // Facts the sorts read: latest activity, importance, deadlines and fresh external priorities.
   const lastActivity = new Map<string, string>();
   const bump = (key: string | null, at: string | null | undefined) => { if (key && at && (!lastActivity.has(key) || lastActivity.get(key)! < at)) lastActivity.set(key, at); };
@@ -452,11 +506,11 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
   for (const w of tracked.values()) bump(w.id, w.updatedAt);
   // A priority is per workspace, its reason about one row: only that row shows it (`row-lines-own-row`).
   const rowsOf = new Map<string, Workstream[]>();
-  for (const s of out) if (s.workspaceId) rowsOf.set(s.workspaceId, [...rowsOf.get(s.workspaceId) ?? [], s]);
+  for (const s of listed) if (s.workspaceId) rowsOf.set(s.workspaceId, [...rowsOf.get(s.workspaceId) ?? [], s]);
   const owner = new Map([...fresh.byWorkspace].map(([id, p]) => [id, priorityRow(p, rowsOf.get(id) ?? [], tracked.get(id)?.mainAgentId ?? null)]));
   // A Compass line belongs to the row a whole-workspace reason would: the workspace's own row or its main agent's.
   const noteOwner = new Map(Object.keys(input.compass ?? {}).map(id => [id, owner.get(id) ?? priorityRow({ workspaceId: id }, rowsOf.get(id) ?? [], tracked.get(id)?.mainAgentId ?? null)]));
-  const finished: Workstream[] = out.map(s => {
+  const finished: Workstream[] = listed.map(s => {
     const w = s.workspaceId ? tracked.get(s.workspaceId) : undefined;
     const p = s.workspaceId && owner.get(s.workspaceId) === s.key ? fresh.byWorkspace.get(s.workspaceId) : undefined;
     const activityAt = [s.at, lastActivity.get(s.key) ?? null, s.workspaceId ? lastActivity.get(s.workspaceId) ?? null : null].filter((x): x is string => !!x).sort().at(-1) ?? null;
@@ -467,14 +521,15 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     // Last in line, so it never pushes out a badge that asks for something.
     const badges = w && recentMainChange(w, now) ? [...s.badges, { text: "Main agent changed", tone: "muted" as const }].slice(0, 2) : s.badges;
     const compass = s.workspaceId && noteOwner.get(s.workspaceId) === s.key ? input.compass![s.workspaceId] : null;
-    return make({ ...stripSig(s), badges, activityAt, urgent, due, priority, compass });
+    const n = runningOf(running, s);
+    return make({ ...stripSig(s), badges, activityAt, urgent, due, priority, compass, ...(n ? { running: n } : {}) });
   });
   const byGroup = new Map<HomeGroupId, Workstream[]>(HOME_GROUPS.map(g => [g, []]));
   for (const s of finished) byGroup.get(s.group)!.push(s);
   for (const id of HOME_GROUPS) byGroup.set(id, sortGroup(byGroup.get(id)!, sort, id, fresh.byWorkspace));
   const groups = HOME_GROUPS.map(id => ({ id, title: GROUP_TITLE[id], items: byGroup.get(id)! })).filter(g => g.items.length > 0);
   const hold = input.hold && byGroup.get("sending")!.length ? input.hold : null;
-  return { groups, needs: byGroup.get("needs")!.length, byKey: new Map(finished.map(s => [s.key, s])), hold, sort, rankedAt: fresh.rankedAt, priorities: fresh.byWorkspace, ...(input.raised ? { raised: input.raised } : {}) };
+  return { groups, needs: byGroup.get("needs")!.length, running: new Set(finished.filter(s => s.running || s.group === "running").map(s => s.workspaceId ?? s.key)).size, byKey: new Map(finished.map(s => [s.key, s])), hold, sort, rankedAt: fresh.rankedAt, priorities: fresh.byWorkspace, ...(input.raised ? { raised: input.raised } : {}) };
 }
 
 /** One group in a sort's order. Quiet folds by project; each fold keeps the chosen order. */
@@ -567,15 +622,17 @@ export function briefPane(input: { model: HomeModel; rows: InboxRow[]; tracked: 
   const { model, rows, tracked, now } = input;
   const since = lastWorkdayEnd(now);
   const get = (id: HomeGroupId) => model.groups.find(g => g.id === id)?.items ?? [];
-  const needs = get("needs"), sending = get("sending"), live = get("running"), waiting = get("waiting");
+  const needs = get("needs"), sending = get("sending"), waiting = get("waiting");
+  // invariant 240: "N running" counts every workspace with a running agent, whichever group it's in.
+  const running = model.running ?? get("running").length;
   const first = needs[0] ?? null;
   let headline: string;
   if (first) {
     const key = keyOfWord(first.word);
     const more = needs.length > 1 ? ` ${plural(needs.length - 1, "other thing", "other things")} after that.` : "";
     headline = `Start with ${first.title}. ${(key && MOVE[key]) ?? "It needs you."}${more}`;
-  } else headline = sending.length || live.length
-    ? `Nothing needs you. ${[live.length ? `${live.length} running` : "", sending.length ? `${sending.length} sending` : ""].filter(Boolean).join(", ")}.`
+  } else headline = sending.length || running
+    ? `Nothing needs you. ${[running ? `${running} running` : "", sending.length ? `${sending.length} sending` : ""].filter(Boolean).join(", ")}.`
     : "Nothing needs you.";
   const oldestWait = waiting[0];
   const waitingNote = oldestWait ? `${oldestWait.title}${oldestWait.pr ? ` (${oldestWait.pr.label})` : ""}: ${oldestWait.line || "waiting"}${waiting.length > 1 ? `, and ${waiting.length - 1} more waiting on others` : ""}.` : null;

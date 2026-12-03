@@ -109,6 +109,7 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `add_reviewers` | `follow.request-reviewers` | planned |
 | `merge`, `enable_merge_when_ready`, `disable_merge_when_ready` | `follow.prepare-pr-action`, `follow.confirm-pr-action` | planned |
 | `send_repairs` | `follow.send` | write |
+| `add_repair` | `follow.control` (`repairCheck`) | write. Add to repairs beside a failing optional check in the new view's PR reader (invariant 222). |
 | `set_auto_send`, `clear_hold`, `retry_batch` | `follow.control` | write. `set_auto_send` with `task` is the task sheet's Auto-send switch (`taskAuto`); `retry_batch` with `task` is a capped task's Retry (`retryTask`). |
 | `snooze_workspace` | `follow.control` (`snooze`) | planned; Later and Bring back now on a workspace-only Needs-you row |
 | `make_main_agent` | `follow.control` (`mainAgentId`) | planned; claim rules in `checkMainClaim` |
@@ -167,6 +168,7 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `report_send` | `follow.report-issue-send` | planned; hands the developer's report to an agent, a new agent in a workspace or a new workspace, like Report an issue's Send; `workspaceId` names the workspace it's about. [report-issue.md](report-issue.md#send-to) |
 | `workspace_status` | `follow.created-items` | read. The chat's created-agent / created-workspace cards: live states from the engine's cached directory rows and Follow-up's line for the workspace ([client.md](client.md#created-agent-and-workspace-cards)). |
 | `trust_bypass_status` | `follow.trust-bypass` | read |
+| `daily_brief` | `follow.daily-brief` | read. The daily brief as Home's brief pane shows it (`dailyBrief`, invariant 197): the headline, today's meetings from the morning read (`meetings` null: none read today), Needs you today with each line's target and tool, and what's already sorted ([morning-brief.md](morning-brief.md#the-daily-brief)). |
 | `catch_up_deck` | `follow.catch-up-deck` | read. Catch up's deck as Home would deal it (one card per ask, Home's Needs-you order and `home_sort`), each card with its More context ask. Built when read from the worker's own state; the client deals the same deck from Home's model ([needs-you.md](needs-you.md#catch-up)). |
 | `context_requests`, `ask_context`, `question_action` | `follow.context-list`, `follow.context-ask`, `follow.question-action` | read / planned / planned. Your questions and More context: `ask_context` asks a workspace's main agent, a named agent (main or contributor of a tracked workspace) or, with `cardKey`, More context about a card (a queued message; it may wake, since the developer asked); never the caller. `context_requests` filters by `state` (all, open, tasks) and `query`. `question_action` is Done, Reply, Make a task or Withdraw, recorded as `agent:<id>`; it never reads an answer for the developer, and the asked agent can't act on its own question. The RPC's `seen` (a chat question's answer landed while its chat was on screen) is the client's alone and has no tool: an agent can't see the developer's screen, so parity has nothing to mirror. |
 
@@ -294,6 +296,7 @@ nothing. On 0.15 there is no `client.subscribe`, and the client polls the RPCs a
 | Getting started | `follow.onboarding`, `follow.set-onboarding`, `follow.onboarding-checks` |
 | Chat: created agent and workspace cards | `follow.created-items` |
 | Reply box `/` list | `follow.agent-commands` (an agent's slash commands and skills, asked of Paseo only while the agent is loaded, else its last list from `commands.json`; `server/agent-commands.ts`) |
+| The new view's Agents tree (invariant 221) | `follow.agent-tree` (an agent's live subagents by parentAgentId, from the worker's directory snapshot; exempt in `PARITY`: agents read parent links with Paseo's `list_agents`) |
 | Agent peek (panel lines, Home rows), the Chat section | `follow.agent-turn` (an unloaded agent's current turn from its saved transcript, never the daemon; a loaded agent is read through Paseo's own timeline). `turns` (the Chat section's Show earlier messages, at most 8): that many turns back, every row and full-length text |
 | Report a bug (Settings → General → Help, ⌘K, `/report-issue`, error toasts, the row menu's Report a bug…) | `follow.report-issue-targets`, `follow.report-issue-send`, `follow.report-issue-link` |
 | Release notes and updates | `follow.release-notes`, `follow.whats-new-seen`, `follow.updates`, `follow.set-updates`, `follow.install-update`, `follow.retry-move`, `follow.dismiss-update-notice` |

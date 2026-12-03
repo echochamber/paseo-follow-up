@@ -85,10 +85,11 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `shared/spin.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
-| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx` | [needs-you](docs/needs-you.md) |
+| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx` | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
+| The daily brief: the day's headline, today's meetings on a line, Needs you today (Home's brief pane, `daily_brief`) | `shared/daily-brief.ts`, `client/daily-brief.tsx` | [morning-brief](docs/morning-brief.md#the-daily-brief) |
 | Settings → Compass (was Morning brief): this week's plan (from Compass, a link, off; the one-time import and the move into Compass), the queue's settings and the brief's When | `shared/morning-brief.ts`, `server/morning-brief.ts`, `client/morning-brief-settings.tsx` | [morning-brief](docs/morning-brief.md#settings) |
 | The brief's sources: recipes matched by tools, discovery, health, switches, Retry, Ask for unknown sources; the one mcpproxy call site (tool-read only) | `shared/brief-sources.ts`, `server/brief-sources.ts`, `server/source-tools.ts`, `shared/ask.ts`, `server/ask.ts` | [morning-brief](docs/morning-brief.md#sources) |
 | Compass: the one place for priority inputs (Settings → Compass: its sources and the built-in inputs, each with a role), the sources that set the developer's priorities (who, places, roles, reading notes, glossary), their reads, notes and matching, plans on arrival; pinned context on screen (the panel's Why it matters, Home's reason line, Catch up's line) | `shared/compass.ts`, `server/compass.ts`, `client/compass-settings.tsx`, `client/why-it-matters.tsx` | [compass](docs/compass.md) |
@@ -106,10 +107,11 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
-| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list | `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
+| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
+| Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
 | Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
@@ -2478,6 +2480,44 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    gates every chat open's side-panel step (`rowOpenSteps`' `dock`). 2026-12-01, the developer before 2.6.0 stable:
    "I want users to be able to turn off the custom agent panels for example, and to configure if the sidebar opens the
    follow-up tab or not". Guarded by `tests/feature-switches.test.ts`.
+194. **Every workspace row copies its name and id** (`every-workspace-row-copies-its-name-and-id`). The shared row menu
+   (`rowMenu`, `shared/row-menu.ts`) lists Copy workspace name and Copy workspace ID on every row with a workspace,
+   tracked or not, before Copy branch name, so Home, search results, the sidebar view (right-click, long-press,
+   Shift+F10) and the workspace view's ⋯ all have them; each copies and says so in a toast. Paseo's own sidebar menu
+   takes no plugin items (checked against `@getpaseo/plugin` 0.18.2), so Follow-up's menu is where they live.
+   2026-12-01, the developer: "Copy workspace name (or id if that's a thing), in the context menu of right clicking on
+   the workspace". Guarded by `tests/row-menu.test.ts`.
+195. **Follow-up's moments in a chat are live cards** (`follow-up-moments-are-live-cards`). Three of Follow-up's
+   moments in an agent's chat draw as a compact card in the created card's frame (`TimelineCard`,
+   `client/timeline-card.tsx`), never a raw tool call: a card the agent showed (`show_card`), a question it asked
+   (`ask_question`) and a question the developer asked in chat (`note_question`). One pure parser decides
+   (`followChatItem`, `shared/moments.ts`), and a card reads its state live from the stores the client already keeps
+   (the live list's `shownCards` and `questions`, Your questions' requests), so it makes no request of its own: Waiting
+   for you, then Answered with the choice or Withdrawn; Asking, then Answered and kept (never the answer again: it is right
+   below in the chat). A tap opens the thing
+   in the workspace's Follow-up view (the card; the question in Needs you, docked beside the chat as Show Follow-up beside
+   the chat says; Your questions). With the new workspace view on (invariant 220) the tap opens its reader at the
+   question's or card's row (`openViewAt`, `viewAtRow`), and a chat question, with no Your questions there, is words
+   only; a removed card, a settled question or one
+   not read yet is words only. Never noisy, one item per moment: each card, question or request draws once, at its
+   first call, and its finished follow-on calls fold into it (`foldsIntoMoment`; the transform returns no items, so
+   Paseo's group neither shows nor counts them): a re-show or remove of a drawn card, a repeated ask, `record_answer`,
+   `withdraw_question`, a repeated note, the `context_reply` that answers it. Running, failed and refused calls, and
+   calls for a moment no card stands for, stay in Paseo's group; routine tools stay routine. The off switches
+   (invariant 193) hold at both ends: Agent cards off draws no card item and Questions you ask in chat off no question
+   item, in the transform (`featuresOff`) and at render. 2026-12-01, the developer: "More nice timeline items for
+   follow-up stuff, when creating a custom panel for example, or user questions, I really like the new agent and new
+   workspace timeline items". Guarded by `tests/moment-cards.test.ts`, `tests/chat-grouping.test.ts` and
+   `scripts/check-moment-cards.mjs` (renders).
+197. **The brief is one model** (`the-brief-is-one-model`). Home's brief pane and `daily_brief` read one pure function,
+   `dailyBrief` (`shared/daily-brief.ts`), over the same inputs: Home's model (its Needs you, in Home's order), the
+   "Nobody's on it" rows the worker already pushes, and today's meetings. Every line names where it goes (a Home row,
+   or Start… for an issue nobody's on) and the agent tool that acts on it, so nothing on the brief is human-only. The
+   meetings are the ones the ranker's morning read already fetched, kept in `ranker.json` (`calendar`, today's only):
+   the brief reads no calendar of its own and has no timer (the-brief-has-one-timer); the client re-reads them when the
+   queue or a ranking moves. No calendar read today means no day line, never an empty one. 2026-12-01, the developer:
+   "Better daily brief, with what I need to do today ... more like the daily brief schedule I had, connected well to
+   all the other related follow-up features". Guarded by `tests/daily-brief.test.ts`.
 
 198. **Reads kept for the session follow the installed version** (`install-scoped-reads-follow-the-installed-version`).
    Paseo re-evaluates a plugin's client on its catalog event, but an app that misses that event (its connection drops
@@ -2505,6 +2545,26 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Paseo doesn't offer, which the SDK alone could never show. Guarded by `tests/i18n.test.ts` (a test-only locale
    switches the moves, every key has a translator's note, every locale file has only known keys, the export is
    current) and `tests/agent-parity.test.ts` ([docs/translations.md](docs/translations.md)).
+200. **Needs-you chips: read before you pick** (`needs-you-chips-read-before-you-pick`). A Needs-you row answers its
+   headline ask with one line of chips (`rowChips`, `shared/row-chips.ts`): a question's options, an action card's
+   Done, Sign off, Open #N. A question row's line always ends with Read, whose width is reserved before any option's
+   (`fitChips`), so it is never pushed off the line; it opens the question card itself (`QuestionBody`, the one every
+   surface answers with, invariant 41), never a summary of it: in the row's peek on desktop Home (`PeekHost`, one host
+   for agent turns and questions, `questionPeekId`; a question row peeks its question on rest or focus, Read pins it
+   with peekStep's `pin`), and as a sheet on a phone and in the sidebar view (`lines={false}`: a row's own tap still
+   opens the row). Nothing is hover-only: click, tap and keyboard focus reach the same card; one peek at a time; Esc
+   closes and returns focus to the row. The card reads the list's copy of the question (`livePeekQuestion`): no read per
+   row and none on open. A pick, Done or Sign off waits out a 6 s Undo window on the client and only then runs the
+   card's own RPC (Undo, a reload or a closed tab sends nothing), and the clicked row holds its place
+   (`keepInPlace`) reading "Sending … [Undo]", then "Sent"; that row's Undo is the only one on every surface (no toast
+   over the list; Ctrl+Z still undoes). In the new workspace view (invariant 220) each index Needs-you question row
+   carries the same line (`needChips`, on `needsEntries`' rows: no row or count of its own, invariant 224); its Read
+   opens the row in the reader. A line draws no chip until it is measured. 2026-12-02, the developer on the 11-29 chips: "you see a small
+   snippet of text for the question and the answers ... For this to be usable it needs to actually give the full info
+   to the user, a lot of the time we have large questions with lots of text." Guarded by `tests/needs-you-chips.test.ts`
+   (rules, the fit at phone and sidebar widths, the pin, the phone's Undo, the index) and `tests/home-cost.test.ts`
+   (Home with 20 rows: the chips and Read's open make 0 reads; the first frame draws main's texts).
+
 202. **Every remove is instant** (`every-remove-is-instant`). Whatever the developer removes (a shown card's ⋯ → Remove,
    the Needs-you x on any workspace item) is gone on the click, everywhere: the click puts it in
    `client/pending-removals.ts` before the request, and every surface reads its workspaces through one overlay,
@@ -2668,6 +2728,50 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    who asked; no agent called it, and Settings → General's first row is Set up again, right above the release notes,
    whose welcome page links What's new), the desktop had put the popup away on its own device only, and the phone's gate decided before its
    device document loaded. Guarded by `tests/setup-never-shows-twice.test.ts` and `tests/setup-popup.test.ts`.
+
+220. **The new workspace view is opt-in and never costs more** (`new-view-is-opt-in`). The index-and-reader view
+   (`client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`; [docs/client.md](docs/client.md#the-new-workspace-view-beta))
+   draws only while the Display field `enable_new_workspace_view` is on (default off; unset or unreadable reads off,
+   invariant 7; `set_display` sets it). Off, `WorkspaceView` draws exactly what it drew before. On, opening the view and
+   a new question arriving draw no more texts or views and make no more reads than today's view on the same packed
+   workspace (`tests/support/view-r-cost.ts`; 2026-12-03: tab 1440 open 243 texts · 244 views · 5 reads against
+   296 · 572 · 8, side panel 440 92 · 103 · 5 against 297 · 536 · 8). Every section of the index folds from its header
+   (click or Enter), per device (`useFold`, invariant 132), and folded keeps its count and most urgent state in words
+   (`sectionSummary`). Guarded by `tests/view-r.test.ts`.
+221. **Agents are a tree, read without waking anyone** (`agents-as-a-tree`). An agent's subagents are Paseo's
+   parentAgentId links: the inbox row carries how many live ones it has (`subagents`, counted once per list from the
+   directory snapshot the worker holds), and opening its "N subagents" row reads `follow.agent-tree` (`Inbox.tree`,
+   `agentTree` in `server/inbox.ts`): every live descendant, nested to any depth, from the same snapshot. No daemon
+   request and no timeline read (invariant 1); archived and background agents (invariant 9) aren't listed. Any
+   subagent opens in the reader, whose Chat reads through `follow.agent-turn`. The "N subagents" row only folds and
+   unfolds: the reader keeps what it shows (`readerFor`, `shared/view-r.ts`) and a click leaves the highlight where it
+   was, so the highlighted row matches the reader (`rowSelect`); j/k may step onto it and Enter folds it there. The
+   agent row above it opens that agent's chat. Guarded by `tests/view-r.test.ts`.
+222. **An added check is repaired** (`an-added-check-is-repaired`). A failing optional check is no repair until the
+   developer adds it: Add to repairs beside it in the PR reader (`AddToRepairs`, `client/pr-sheet.tsx`), or an
+   agent's `add_repair`, sets `follow.control` `repairCheck`, kept on the PR (`repairChecks`). While it fails it joins
+   that PR's checks repair (`tasksFor`, `server/tasks.ts`); a required check is refused (it is repaired already), and
+   so is one not failing now. The click's own write re-derives the queued message (`Engine.settleTasks`), so it never waits
+   for a tick the governor holds. Without an added check the repair's title and fingerprint are what they always were.
+   Guarded by `tests/view-r.test.ts`.
+223. **Keys reach the reader** (`keys-reach-the-reader`). In the new view (web), j/k and ↑/↓ walk the index, Enter or
+   → move focus into the reader (a question's first option, else its first control), a-e pick an option of the open
+   question, ⌘↵ sends it and Esc or ← go back to the index; never while typing, never with ⌘/Ctrl/Alt except ⌘↵. One
+   map decides it (`keyIntent`, `shared/view-r.ts`). Guarded by `tests/view-r.test.ts`.
+224. **One Needs-you count** (`one-needs-you-count`). In the new view, every Needs-you number (the section header,
+   open or folded, the header's "N need you", the overview's "N things need you") is `needsCount` of one list,
+   `needsEntries` (`shared/view-r.ts`): one entry per index row, the tool asks as one row, then the brief, then
+   `needsYou`'s items. Guarded by `tests/view-r.test.ts`.
+240. **Running and needs you are separate** (`running-and-needs-you-are-separate`). Whether a workspace's agents run
+   and what it needs from the developer are two facts, worked out once in `buildHome` (`shared/home.ts`): the group
+   places a row by what it needs, and `runningIn` counts its running root agents (at least one while it reads busy),
+   stamped on every row as `running`. One row per workspace: a workspace in Needs you keeps its other root agents'
+   Working rows off the list, and its row says "· 2 running" after its line, with Working's spinner (`runningMark`,
+   `RunningMark` in `client/home-list.tsx`, on Home, the sidebar view and phones); the order inside Needs you doesn't
+   move. A group counts its own rows; a summary's "N running" counts every workspace with a running agent
+   (`HomeModel.running`), whichever group it's in. Whether one agent runs is one rule, `agentRunning`
+   (`shared/inbox.ts`), which the new workspace view's Agents row ("2 working", beside its Needs-you count) reads too. 2026-12-03, the developer: "workspaces can also be running and also
+   need me. Right now, it's either that or either this". Guarded by `tests/running-and-needs-you.test.ts`.
 
 ## Bugs
 

@@ -192,7 +192,8 @@ row) for quick moves without opening it. `rowMenu()` in `shared/row-menu.ts` lis
 2. Answer Q<n> for up to two open questions.
 3. Resume follow-up, Send N repairs and Retry repairs, each shown only when it applies.
 4. Open chat, and Ask the Overseer about this (it pre-fills the omnibox and doesn't send).
-5. Copy branch name, Rename title with AI…, Rewrite summary, Make <agent> the main agent, Stop
+5. Copy workspace name, Copy workspace ID (on every row with a workspace, tracked or not; invariant 194), Copy
+   branch name, Rename title with AI…, Rewrite summary, Make <agent> the main agent, Stop
    following… (which asks first), and Archive workspace….
 6. Report a bug…: the Report sheet, already about that workspace (invariant 154,
    [report-issue.md](report-issue.md#about-a-workspace)). Last, in its own section, on every row with a workspace,
@@ -354,6 +355,42 @@ the next, so the decision reads first as it does in one column. Activity and Spe
   every layout; the others follow Your questions in one column and take their own slots in the pool with more.
 - **Amber is Needs you's alone**: stale tasks and Your questions' unread chip are neutral.
 
+## The new workspace view (beta)
+
+Settings → Inbox & display → **New workspace view (beta)** (Display `enable_new_workspace_view`, default off;
+invariant 220) draws the workspace view as an index and a reader (`client/view-r.tsx`). Off, `WorkspaceView` draws as
+above, unchanged. On, `WorkspaceViewBody` returns `ViewR` with its own one-row header (`client/view-r-header.tsx`:
+⌂ Home, the title, the status, the stack bar, Checked and ↻, Auto-send, ⋯ with Settings and the version), and keeps the
+same sheets and actions.
+
+- **The index** (left, 272-320 px wide from 760; the whole page on the side panel and a phone): one line per thing in
+  the workspace, in fixed sections (`indexSections`, `shared/view-r.ts`): the goal, Needs you, Agents, Pull requests,
+  Spec and linked, Tasks, Cards. Narrow, the goal sits under Needs you. Every section header folds it (click or Enter),
+  remembered per device (`useFold("view-r.<section>")`); folded, it keeps its count and most urgent state in words
+  (`sectionSummary`: "1 to fix", "a question waits", "1 working · 8 subagents").
+- **Agents** are a tree (invariant 221): an agent with subagents has a folded "N subagents" row that reads
+  `follow.agent-tree` when opened and shows them nested, each with its state; any of them opens in the reader. The
+  "N subagents" row only folds and unfolds: the reader keeps what it shows and a click leaves the highlight where it
+  was (j/k can step onto the row, Enter folds it there); the agent row above it opens the chat.
+- **Pull requests**: one row per stack ("Checkout retries · 4 PRs · 1 to fix") and one per PR outside a stack
+  (`stackRows`, the ones to fix first). A stack opens in the reader base to top, joined by a stack line, each PR with
+  its state, checks and what's queued for its agent; the header's **All** opens every stack and lone PR, merged ones
+  folded. A PR opens `PrDetail` (`client/pr-sheet.tsx`, the sheet's facts and controls inline), where each failing
+  optional check has **Add to repairs** (invariant 222).
+- **The reader** opens on the first ask on wide surfaces; a question there is two columns (`QuestionBody` `split`:
+  the text left, options, field and Send right). Narrow, a row pushes the reader with Back and ‹ ›, and a question's
+  answer foot sticks to the bottom (`footSticky`) with Later and Reply. Cards open at full width with a reply box to
+  their agent; a question's card link opens it in the reader with "Back to Q1" (`CardOpenContext`). The goal row opens
+  the overview (the goal, what the work waits on, the main agent's last messages) at any time; it is also what the
+  reader shows when nothing waits.
+- **Keys** (invariant 223, `keyIntent`): j/k and ↑/↓ walk the index, Enter or → move into the reader, a-e pick an
+  option, ⌘↵ sends, Esc or ← go back. The header's "5 need you" and "1 to fix" select the first ask and the first PR to
+  fix.
+- **One Needs-you count** (invariant 224): the section header (open and folded), the header's "N need you" and the
+  overview count the same rows, `needsCount(needsEntries(...))` in `shared/view-r.ts`; `headline` takes that count.
+- **Cost**: `tests/support/view-r-cost.ts` measures opening the view and a new question, off and on; on never costs
+  more (`tests/view-r.test.ts`).
+
 ## Chat section
 
 The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-chat-section-keeps-what-it-read`):
@@ -498,7 +535,8 @@ can only return plugin items, so a transformed call always leaves the group and 
 - **Classify every agent tool.** Follow-up's tools and Wait's are classified in `TOOL_PRESENTATION`
   (`shared/chat.ts`).
 - **Routine bookkeeping returns `undefined`** and stays Paseo's own call.
-- **Only a moment the developer must see becomes a row:** `declare_done`'s card, or `ask_question`.
+- **Only a moment the developer must see becomes a row or card:** `declare_done`'s card, and the moment cards
+  (`show_card`, `ask_question`, `note_question`; [below](#follow-up-s-moments-in-the-chat)).
 - **A new tool is routine** unless it's such a moment.
 - **A repeated `declare_done`** for the same workspace and summary draws one card.
 - **Tests and screenshots:** `tests/chat-grouping.test.ts`. `scripts/check-chat-grouping.mjs` renders a synthetic
@@ -585,6 +623,34 @@ group no longer counts it, the same as the Done card (a transform can only repla
   text has Paseo's `<key>_count=` summary in front of the JSON (the object is in `structuredContent`). Tests run every
   reader over the real shapes in `tests/fixtures/paseo-tool-results.ts` (`tests/tool-result.test.ts`).
 
+
+## Follow-up's moments in the chat
+
+Three of Follow-up's own calls draw as a card in the created card's frame (`client/timeline-card.tsx`, shared by
+both), parsed by `followChatItem` (`shared/moments.ts`) and drawn by `client/moments.tsx` (invariant 195):
+
+| Moment | Card says | Tap opens |
+| --- | --- | --- |
+| `show_card`, the first show of each card | the card's live title; "Agent card · in Follow-up", or removed | the card (`goToCard`: scrolled to beside the chat, else its own screen) |
+| `ask_question` | Q-id and title; "Waiting for you", then "Answered" with the choice and words, or Withdrawn | the workspace's Follow-up view (docked beside the chat unless that's off or on a phone), scrolled to it in Needs you, while it is open |
+| `note_question` | the developer's question; "Asking", then "Answered · answer kept in Your questions" (the answer itself is right below in the chat) | the workspace's Follow-up view at Your questions, docked like the question's |
+
+- **One target:** every tap goes through `open(workspaceId, target, compact)` (`client/moments.tsx`, wired in
+  `index.client.tsx`), the target a card, a question or Your questions.
+- **The new workspace view** (Display `enable_new_workspace_view` on): the tap opens the view as above and sets the
+  target in `client/view-at.ts` (`openViewAt`); the reader (`client/view-r.tsx`) picks the question's Needs-you row
+  (its ask, else its answer still to send) or the card's row (`viewAtRow`, `shared/view-r.ts`), and an Earlier card
+  opens alone in the reader. A view that opens late still takes the target for 10 s. That view has no Your questions,
+  so a chat question's card is words only there.
+- **Live, no request:** a card reads the live store (`shownCards`, `questions`) and Your questions' store
+  (`useContextStore`), both kept current by the feeds.
+- **One item per moment:** the ledger keeps the first call per card, question or request. A finished follow-on call
+  to a drawn one (a re-show or remove, a repeated ask or note, `record_answer`, `withdraw_question`, the `context_reply`
+  that answers a noted question) folds into its card: the transform returns no items, so it leaves Paseo's stream and
+  its group's count, and the card's live words say what it did. Running, failed and refused calls stay in the group.
+- **Off switches:** Agent cards off and Questions you ask in chat off drop their item in the transform and at render.
+- **Skipped on purpose:** `register_pr` and `update_obligation` are frequent bookkeeping; a card would pull them out of
+  the group, and PR chips already show on the created cards.
 
 ## Images in agent text
 

@@ -37,6 +37,11 @@ import { Button, Card, CardRow, FoldRow, IconButton, errorText, text, useNow, ty
 import { VersionMark } from "./updates";
 import { Reveal, Skeleton } from "./motion";
 import { WorkspaceHeader } from "./header";
+import { ViewR } from "./view-r";
+import { HeadMore, ViewRHeader } from "./view-r-header";
+import { useNewView } from "./display";
+import { needsCount } from "../shared/view-r";
+import { useLinkedSheets } from "./linked";
 import { PanelMore } from "./panel-menu";
 import { openRowChat, type StepOpeners } from "./open-steps";
 import type { HomeSources } from "./home-data";
@@ -489,6 +494,10 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
   onSent?: () => void;
 }) {
   const control = useRpc(controlRpc); const refresh = useRpc(refreshRpc); const browserRead = useRpc(browserStatusRpc);
+  // Display enable_new_workspace_view (invariant 220): off unless the document says on.
+  const newView = useNewView();
+  const [jump, setJump] = useState<{ to: "needs" | "fix"; at: number } | null>(null);
+  const linkSheets = useLinkedSheets(w, theme, layout.compact);
   const cache = useQueryClient(); const toast = useToast();
   const now = useNow(30_000);
   // A sheet draws detail the list copy leaves out: one opened on the first frame appears when the read lands.
@@ -583,6 +592,31 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
     { key: "log", node: log }, { key: "extras", node: extras },
   ].filter(x => !!x.node);
   const one = <>{shipped}{needs}{pointedCards}{agentCard}{messages}{questions}{shownCards}{history}{stacks}{tasks}{log}{extras}</>;
+  // The new workspace view (Display enable_new_workspace_view, beta; invariant 220): an index and a reader. Off draws
+  // exactly what is below; on, the same sheets and actions, laid out by client/view-r.tsx.
+  if (newView) {
+    const wideR = width >= 760 && !compact;
+    // one-needs-you-count (invariant 224): the header's "N need you" is the index's Needs-you count.
+    const needsN = needsCount(needsYou(w, now), { permissions: permissions?.count ?? 0, brief: !!ask?.card });
+    const rHead = <ViewRHeader workspace={w} theme={theme} compact={compact} now={now} needs={needsN} wide={wideR} width={width} onHome={place === "home" ? undefined : openOverview}
+      titleLead={head?.lead} titleTail={head?.tail} actions={head?.actions} resize={resize} onRefresh={() => update.mutate()} refreshing={update.isPending}
+      onAuto={next => auto.mutate(next)} autoPending={auto.isPending} notice={loadError ?? null} moves={moves?.(lay)} onOpenPr={openPr} onPart={to => setJump({ to, at: Date.now() })}
+      more={sources ? <PanelMore w={w} sources={sources} theme={theme} compact={compact} openChat={navigation ? row => openRowChat(row, compact, chatOpeners(navigation, { openView, dockSide })) : undefined} openQuestion={setQuestion} openSettings={() => openSettings()} showMenu={setMoreMenu} />
+        : <HeadMore theme={theme} compact={compact} openSettings={openSettings} showMenu={setMoreMenu} />} />;
+    const mainBrief = rows.find(r => r.agentId === w.mainAgentId)?.brief;
+    return <View testID={`follow-up-view-${place}`} onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
+      <PeekHost where={place === "panel" ? "panel" : "main"} theme={theme} compact={compact} openAgent={openAgent} names={agentName} enabled={place === "panel"}>
+        <ViewR workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wideR} width={width} header={rHead} top={place === "home" ? top : undefined} jump={jump} rows={rows} openAgent={openAgent}
+          browserReady={browser.data?.ready ?? false}
+          parts={{ messages: guard("messages", <MessagesCard workspace={w} theme={theme} compact={compact} openAgent={openAgent} now={now} />), permissions: permissions?.node ?? null, permissionCount: permissions?.count ?? 0,
+            brief: ask?.card ? { title: mainBrief?.ask || "The main agent asks", card: guard("brief", ask.card) } : null, editLinks: linkSheets.open }} />
+      </PeekHost>
+      {guard("pr-sheet", <PrSheet workspace={w} prKey={detailPending ? null : sheet?.key ?? null} intent={sheet?.intent ?? null} theme={theme} compact={compact} browserReady={browser.data?.ready ?? false} onClose={() => setSheet(null)} />)}
+      {guard("question-sheet", <QuestionSheet workspace={w} questionId={detailPending ? null : question} fallback={oldQuestion} theme={theme} compact={compact} openAgent={openAgent} onClose={() => setQuestion(null)} />)}
+      {linkSheets.element}
+      {moreMenu}
+    </View>;
+  }
   return <View testID={`follow-up-view-${place}`} onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
     {/* Agent rows peek at their agent's turn on hover (client/turn-view.tsx), where Chat section starts folded. */}
     <PeekHost where={place === "panel" ? "panel" : "main"} theme={theme} compact={compact} openAgent={openAgent} names={agentName} enabled={place === "panel"}>

@@ -97,6 +97,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "overseer_ask", rpc: "follow.overseer-ask", kind: "planned", input: z.strictObject({ text: z.string().trim().min(1).max(2000).optional(), images: imagePaths, ...confirm }) },
   // Catch up's deck; Your questions and More context (ask, read, act); the asked agent answers with context_reply
   { name: "catch_up_deck", rpc: "follow.catch-up-deck", kind: "read", input: none },
+  { name: "daily_brief", rpc: "follow.daily-brief", kind: "read", input: none },
   // Questions still asking in full; settled ones (answers up to 4000 characters, read or not) as the newest few and a count:
   // 30 days of unread answers would run past TOOL_BUDGET. state=open narrows to the unread ones, and offset/limit pages them.
   { name: "context_requests", rpc: "follow.context-list", kind: "read", input: z.strictObject({ workspaceId: id.optional(), state: z.enum(["all", "open", "tasks"]).optional(), query: z.string().max(200).optional(), ...pageInput }), toRpc: ({ offset: _o, limit: _l, ...a }) => a,
@@ -226,10 +227,12 @@ export const DISPLAY_TOOLS = ["display_settings", "set_display"] as const;
  */
 export const PARITY: Record<string, { tools: readonly string[]; note?: string } | { exempt: string } | { pending: string }> = {
   "follow.list": { tools: ["list_prs", "workspace_status"] },
+  // The daily brief (invariant 197): daily_brief answers from the same dailyBrief(); each line's click is its `tool`.
+  "follow.daily-brief": { tools: ["daily_brief", "answer_question", "merge", "sign_off", "dispatch", "inbox_act"] },
   "follow.get": { tools: ["list_prs", "workspace_status"] },
   // The Activity card's pages: workspace_status pages the same history (questions, batches) with its own offset.
   "follow.activity": { tools: ["workspace_status"] },
-  "follow.control": { tools: ["set_auto_send", "clear_hold", "retry_batch", "make_main_agent", "snooze_workspace"] },
+  "follow.control": { tools: ["set_auto_send", "clear_hold", "retry_batch", "add_repair", "make_main_agent", "snooze_workspace"] },
   "follow.send": { tools: ["send_repairs"] },
   "follow.recover": { tools: ["run_recovery"] },
   "follow.refresh": { tools: ["refresh"] },
@@ -328,6 +331,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.sweep-queue": { tools: ["sweep_queue"], note: "The queue screen's Sweep now." },
   // The peek (client/turn-view.tsx): read-only, draws what an agent's chat already shows.
   "follow.agent-commands": { exempt: "The reply box's `/` list reads an agent's own slash commands; it changes nothing. An agent has its own commands in its session." },
+  "follow.agent-tree": { exempt: "The new workspace view's Agents tree: an agent's subagents by Paseo's parentAgentId, read from the directory snapshot; it changes nothing. Agents read the same parent links with Paseo's list_agents tool." },
   "follow.agent-turn": { exempt: "The peek draws an unloaded agent's last turn from its transcript on disk; it changes nothing. An agent reads another agent's activity with Paseo's own get_agent_activity, and what it is on with workspace_now." },
 };
 

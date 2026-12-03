@@ -1,6 +1,6 @@
 import { LEGACY_SETTINGS_SCREEN } from "./shared/legacy";
 import { openLinkQuietly, LinkBrowser } from "./client/open-link";
-import { contributeDisplay } from "./client/display";
+import { contributeDisplay, displayValues } from "./client/display";
 import { createNewKey, createSearchKey, installSearchShortcut } from "./client/search-key";
 import { requestSearch } from "./client/search-focus";
 import { contributeNewRow } from "./client/new-entry";
@@ -19,6 +19,8 @@ import { createHomeExtras } from "./client/home-view";
 import { setContextSource } from "./client/more-context";
 import { contributeChat } from "./client/chat";
 import { contributeCreated } from "./client/created";
+import { contributeMoments } from "./client/moments";
+import { dockBesideChat } from "./client/open-steps";
 import { hasFeeds } from "./client/feeds";
 import { createLiveStore, headerIcon, sidebarItem } from "./client/live";
 import { FOLLOW_UP_ICON } from "./client/follow-up-icon";
@@ -45,7 +47,8 @@ import { runAction } from "./client/toast-store";
 import { KeyboardRoom } from "./client/keyboard";
 import { ToastHost } from "./client/toasts";
 import { CardScreen } from "./client/shown-cards";
-import { bindOpenLarge } from "./client/card-data";
+import { bindOpenLarge, goToCard, revealQuestion } from "./client/card-data";
+import { openViewAt } from "./client/view-at";
 
 /** Home. The same screen id the Overview had, so the sidebar row, ⌘K and saved links land on Home. */
 const OVERVIEW = HOME_SCREEN;
@@ -90,6 +93,7 @@ export default function contribute(host: PluginClientContext) {
   };
   reportTimeZone();
   const openOverview = () => client.openScreen({ screenId: OVERVIEW });
+  const openGroup = (group: string) => client.openScreen({ screenId: OVERVIEW, params: { group, at: String(Date.now()) } });
   const openLog = () => client.openScreen({ screenId: OVERVIEW, params: { view: "log" } });
   const openQueue = () => client.openScreen({ screenId: OVERVIEW, params: { view: "queue" } });
   const openCatchUp = () => client.openScreen({ screenId: OVERVIEW, params: { view: "catchup", at: "0", n: String(Date.now()) } });
@@ -154,7 +158,7 @@ export default function contribute(host: PluginClientContext) {
     holdAnswered: agentId => inbox.holdAnswered(agentId),
   };
   const openItem = (key: string, extra: { question?: string } = {}) => client.openScreen({ screenId: OVERVIEW, params: { item: key, ...(extra.question ? { question: extra.question } : {}) } });
-  const homeDeps = { sources, openSettings, openPanel, dockSide, openLog, openQueue, openCatchUp, openStats, openHome: openOverview, openItem, briefDeps, searchKey, newKey };
+  const homeDeps = { sources, openSettings, openPanel, dockSide, openLog, openQueue, openCatchUp, openStats, openHome: openOverview, openGroup, openItem, briefDeps, searchKey, newKey };
   const Overview = (props: PluginScreenProps) => <KeyboardRoom compact={props.layout.compact}><FollowHome {...props} deps={homeDeps} />{reportHost(props)}</KeyboardRoom>;
   const Panel = (props: PluginWorkspacePanelProps) => <KeyboardRoom compact={props.layout.compact}><FollowPanel {...props} place="panel" openSettings={openSettings} openOverview={openOverview} openView={openPanel} dockSide={dockSide} inbox={inbox} live={store} briefDeps={briefDeps} sources={sources} />{reportHost(props)}</KeyboardRoom>;
   const ViewTab = (props: PluginWorkspacePanelProps) => <KeyboardRoom compact={props.layout.compact}><FollowPanel {...props} place="tab" openSettings={openSettings} openOverview={openOverview} dockSide={dockSide} inbox={inbox} live={store} briefDeps={briefDeps} sources={sources} />{reportHost(props)}</KeyboardRoom>;
@@ -205,6 +209,17 @@ export default function contribute(host: PluginClientContext) {
     contributeChat(client),
     // Agents and workspaces an agent creates: a card that opens them, relayed through Home (timeline items get no navigation).
     contributeCreated(client, { watchAgent: hasFeeds(client) ? extras.watchAgent : null, openAgent: briefDeps.openAgent, openWorkspace: workspaceId => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), openWorkspace: workspaceId } }) }),
+    // A card shown, a question asked, a question asked in chat: a card that opens it (client/moments.tsx). The view
+    // opens docked beside the chat unless Display enable_dock_beside_chat is off or it's a phone (no side panel), else
+    // the tab. Display enable_new_workspace_view on: the reader at the question's or card's row (client/view-at.ts).
+    // Off: a card scrolls into view where it shows, else opens large; a question scrolls into Needs you.
+    contributeMoments(client, { store, open: (workspaceId, target, compact) => {
+      const newView = displayValues()?.enable_new_workspace_view === true;
+      if (target.kind === "card" && !newView) { goToCard(workspaceId, target.id, compact); return; }
+      if (newView && target.kind !== "questions") openViewAt(workspaceId, target);
+      if (!compact && dockBesideChat() !== false) dockSide(workspaceId); else openPanel(workspaceId);
+      if (!newView && target.kind === "question") revealQuestion(workspaceId, target.id);
+    } }),
     contributeFollowUpPill(client, { inbox, live: store, openPanel, openNext }),
     // Paseo 0.17.1+: Done on sidebar workspace rows, in place of the worker's Done label (client/row-badges.tsx).
     contributeRowBadges(host, store),
