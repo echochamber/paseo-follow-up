@@ -27,6 +27,7 @@ import { contributeRowBadges } from "./client/row-badges";
 import { LargeRedirect, LARGE_SCREEN } from "./client/large";
 import { bindDismissInbox } from "./client/dismiss";
 import { createInboxStore } from "./client/inbox-store";
+import { keepLastKnown, noteLastKnownHost, startLastKnownClient } from "./client/last-known";
 import { contributeInboxCommands } from "./client/inbox";
 import { setAppLocaleSource } from "./client/i18n";
 import type { BriefDeps } from "./client/brief";
@@ -57,10 +58,22 @@ const PANEL = "follow-up";
 const VIEW = "follow-up-view";
 /** A card an agent shows, larger: its own screen, `{ workspaceId, card }`. */
 const CARD_SCREEN = "follow-up-card";
+/** Tells the kept records whose host this client is (invariant 213), from the host a mounted surface was given. */
+function KeptHost({ id }: { id?: string }): null { noteLastKnownHost(id); return null; }
+/** The page going away (a reload, the tab closing) keeps what the stores hold, as a client stop does. */
+const onPageHide = (keep: () => void): (() => void) => {
+  const w = globalThis as { addEventListener?: (t: string, l: () => void) => void; removeEventListener?: (t: string, l: () => void) => void };
+  if (typeof w.addEventListener !== "function") return () => undefined;
+  w.addEventListener("pagehide", keep);
+  return () => w.removeEventListener?.("pagehide", keep);
+};
+
 /** Old settings screen ids, kept only so saved links and restored routes still open the one settings page. */
 const LEGACY_SETTINGS_SCREENS = [LEGACY_SETTINGS_SCREEN, "project-settings", "display-settings"];
 
 export default function contribute(host: PluginClientContext) {
+  // a-client-restart-never-blanks-follow-up (invariant 213): counted before any store recalls what the last client kept.
+  const endLastKnown = startLastKnownClient();
   const visibility = withButtonVisibility(host);
   const client = visibility.client;
   const openPanel = (workspaceId: string) => client.openPanel(VIEW, { workspaceId, location: "workspace" });
@@ -91,7 +104,7 @@ export default function contribute(host: PluginClientContext) {
   setReportFallback(() => client.openScreen({ screenId: OVERVIEW }));
   setReportError((message, at) => openReportSheet({ kind: "bug", error: message, at }));
   // Every navigable surface registers the host's browser for loopback links (client/open-link.ts).
-  const reportHost = (props: PluginSurfaceProps | PluginWorkspacePanelProps) => <><LinkBrowser navigation={props.navigation} serverId={props.host?.id} /><ReportSheetHost theme={props.theme} layout={props.layout} openAgent={props.navigation ? agentId => props.navigation!.openAgent({ agentId }) : undefined} /><RenameHost theme={props.theme} compact={props.layout.compact} /></>;
+  const reportHost = (props: PluginSurfaceProps | PluginWorkspacePanelProps) => <><KeptHost id={props.host?.id} /><LinkBrowser navigation={props.navigation} serverId={props.host?.id} /><ReportSheetHost theme={props.theme} layout={props.layout} openAgent={props.navigation ? agentId => props.navigation!.openAgent({ agentId }) : undefined} /><RenameHost theme={props.theme} compact={props.layout.compact} /></>;
   const Settings = (props: PluginSurfaceProps & { category?: SettingsCategory }) => <KeyboardRoom compact={props.layout.compact}><FollowSettings {...props} openSetup={openSetup} openReport={() => openReportSheet()} openSettings={category => openSettings(category)} />{reportHost(props)}</KeyboardRoom>;
   // Paseo 0.16: one settings screen per category (its own tabs); 0.15: one screen with Follow-up's tabs (client/settings-screens.ts).
   const settings = createSettings(client, Settings);
@@ -235,7 +248,11 @@ export default function contribute(host: PluginClientContext) {
   const views = sidebarViewHost(host);
   if (views) removers.push(views.addSidebarView({ id: "needs-you", title: "Follow-up: Needs you", description: "Agents that need you until you sign them off, then your workspaces.", Component: inboxSidebarView(sources, () => client.openScreen({ screenId: OVERVIEW, params: { item: OVERSEER_KEY, at: String(Date.now()) } }), openPanel, dockSide, searchKey) }));
 
+  const offPageHide = onPageHide(() => keepLastKnown());
+
   return async () => {
+    // First, while every store still holds its values (invariant 213): the next client draws them on its first frame.
+    keepLastKnown(); offPageHide(); endLastKnown();
     setReportFallback(null); setReportError(null); setNewFallback(null);
     stopped = true;
     offActivity(); visibility.dispose(); removeDisplay(); offSettle(); store.stop(); inbox.stop();
