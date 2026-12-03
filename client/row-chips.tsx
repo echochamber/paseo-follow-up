@@ -13,7 +13,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { answerQuestionRpc } from "../shared/contracts";
-import { CHIP_CAP, CHIP_LABEL_MAX, chipSpoken, chipsSig, fitChips, visibleChips, type RowChip, type RowChips } from "../shared/row-chips";
+import { CHIP_LABEL_MAX, chipSpoken, chipsSig, fitChips, type RowChip, type RowChips } from "../shared/row-chips";
 import { questionPeekId } from "../shared/peek";
 import { usePeekOpen, type PeekQuestion } from "./turn-view";
 import type { LiveStore } from "./live";
@@ -108,14 +108,22 @@ export const FRESH_CHIPS_MS = 700;
 /** A chip's keyboard ring: the full accent, so it stands apart from the pill's own hairline border. */
 const chipRing = (focused: boolean | undefined, c: Theme["colors"]) => { const r = focusRing(focused, c); return "outlineWidth" in r ? { ...r, outlineColor: c.accent } : r; };
 
+/**
+ * The last measured line width per layout: every row's line in one list is as wide as the next, so a line drawn after
+ * the first (a row arriving, Home drawn again) starts at the right fit and never draws twice. Its own onLayout corrects it.
+ */
+const lineWidth: Record<Layout, number> = { wide: 0, touch: 0, dense: 0 };
+
 /** The chip line, under the row's text. */
-export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, anchor }: { s: Workstream; theme: Theme; layout: Layout; onChip: (s: Workstream, chip: RowChip) => void;
+export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, anchor, top = 0 }: { s: Workstream; theme: Theme; layout: Layout; onChip: (s: Workstream, chip: RowChip) => void;
   /** The row's element: Read's peek hangs beside it on desktop Home. */
-  anchor?: () => unknown }) {
+  anchor?: () => unknown;
+  /** The space above the line (it sits under the row's text). */
+  top?: number }) {
   const c = theme.colors;
   const peekOpen = usePeekOpen();
   const h = useHeldChip(heldKey(s));
-  const [width, setWidth] = useState(0);
+  const [width, setWidth] = useState(lineWidth[layout]);
   // The chip line's last drawn height: a held pick keeps it, so a two-line phone row doesn't shrink under the pointer.
   const lineH = useRef(0);
   const r = s.chips as RowChips;
@@ -140,7 +148,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
     // The row holds its place and says what is about to go; Undo sits where the chips were.
     const word = h.state === "holding" ? (h.what === "Sign off" ? "Signing off" : "Sending") : h.state === "sent" ? (h.what === "Signed off" ? "" : "Sent") : "Not sent";
     const col = h.state === "failed" ? c.statusDanger : c.foregroundMuted;
-    return <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap, minHeight: Math.max(height, lineH.current) }}>
+    return <View accessibilityLiveRegion="polite" style={{ marginTop: top, flexDirection: "row", alignItems: "center", gap, minHeight: Math.max(height, lineH.current) }}>
       <Icon name={h.state === "holding" ? "Clock" : h.state === "sent" ? "Check" : "CircleAlert"} size={size} color={col} />
       <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: col, fontSize: size }}>{word}{word && h.what !== "Sign off" ? " " : ""}{h.what !== "Sign off" && <Text style={{ color: c.foreground, fontWeight: "500" }}>{h.what}</Text>}{h.state === "failed" && h.reason ? ` · ${h.reason}` : ""}</Text>
       {h.state === "holding" && <Pressable accessibilityRole="button" accessibilityLabel={`Undo: don't send ${h.what}`} hitSlop={slop} onPress={h.undo}
@@ -160,19 +168,21 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   const charPx = size * 0.64;
   const chrome = 3 + disc + 5 + (touch ? 12 : 9) + 2;
   const readPx = (touch ? 12 : 9) * 2 + size + 5 + 4 * charPx;
+  // Until the line is measured nothing is drawn in it (an estimate would be drawn invisible, then redrawn): the line
+  // keeps one chip's height, so the row doesn't jump when the chips arrive.
   const fitted = width > 0
     ? fitChips(r.chips, width, { charPx, chrome, recChrome: chrome + 5 + (size - 1), gap, maxLabel: Math.max(CHIP_LABEL_MAX[layout] * (touch ? 1.4 : 1), 24 * charPx), floorChars: 24, readPx, readMorePx: 3.5 * charPx, lines: 2 })
-    : visibleChips(r.chips, CHIP_CAP[layout]).map(chip => ({ chip, max: chip.kind === "pick" ? CHIP_LABEL_MAX[layout] : null, brk: false }));
+    : [];
   const read = (chip: RowChip) => {
     if (peekOpen && r.target.kind === "question") peekOpen(questionPeekId(r.target.workspaceId, r.target.questionId), anchor ?? (() => null));
     else onChip(s, chip);
   };
-  // Until the line is measured its chips are an estimate: drawn invisible and not pressable, so a quick click never
-  // lands on a chip that moves when the real fit replaces it (a click aimed at C once opened Read).
+  // Chips are drawn only at a measured fit, so a quick click never lands on a chip that moves when a better fit
+  // replaces it (a click aimed at C once opened Read).
   const measured = width > 0;
-  return <View {...pointer} onLayout={e => { const w = Math.round(e.nativeEvent.layout.width); if (w !== width) setWidth(w); lineH.current = Math.round(e.nativeEvent.layout.height); }}
-    style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: gap, rowGap: slop.top, // the break spacer adds a second gap: rows sit two slops apart, so hit areas never overlap
- minHeight: height, minWidth: 0, alignSelf: "stretch", ...(!measured ? { opacity: 0 } : fresh ? { opacity: 0.55 } : {}) }}>
+  return <View {...pointer} onLayout={e => { const w = Math.round(e.nativeEvent.layout.width); lineWidth[layout] = w; if (w !== width) setWidth(w); lineH.current = Math.round(e.nativeEvent.layout.height); }}
+    style={{ marginTop: top, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: gap, rowGap: slop.top, // the break spacer adds a second gap: rows sit two slops apart, so hit areas never overlap
+ minHeight: height, minWidth: 0, alignSelf: "stretch", ...(fresh ? { opacity: 0.55 } : {}) }}>
     {fitted.flatMap(({ chip, max, brk }, i) => {
       const spoken = chipSpoken(chip, r.target);
       const action = chip.kind === "done" || chip.kind === "signoff";
@@ -192,10 +202,9 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
         {chip.kind === "pick" ? <>
           {/* The letter in a disc, the same on every option; the recommended one's disc is a step stronger, its pill
               border too, and it says so in words. Never coloured: it informs, it isn't the loudest thing on the row. */}
-          <View style={{ width: disc, height: disc, borderRadius: disc / 2, alignItems: "center", justifyContent: "center",
-            backgroundColor: chip.recommended ? withAlpha(c.foreground, 0.14) : c.surface2 }}>
-            <Text style={{ color: c.foreground, fontSize: size - 1, fontWeight: "600" }}>{chip.letter}</Text>
-          </View>
+          {/* One text, no box around it: the disc is the text's own fill (overflow hidden rounds it on iOS too). */}
+          <Text style={{ width: disc, height: disc, lineHeight: disc, borderRadius: disc / 2, overflow: "hidden", textAlign: "center",
+            backgroundColor: chip.recommended ? withAlpha(c.foreground, 0.14) : c.surface2, color: c.foreground, fontSize: size - 1, fontWeight: "600" }}>{chip.letter}</Text>
           <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foreground, fontSize: size }}>{chip.label}</Text>
           {/* The card's own mark (a thumb, as in "Recommended"): one vocabulary on both, never a colour. */}
           {/* flexShrink 0: a cut label must not squeeze the thumb. */}

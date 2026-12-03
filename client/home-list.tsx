@@ -361,9 +361,9 @@ export function WakeTime({ until, c, size = 12 }: { until: string; c: Colors; si
 let rowDraws = 0, chipRails = 0;
 export const rowRenders = () => ({ rows: rowDraws, rails: chipRails });
 /** The right-hand time: when a Later row comes back, otherwise how long ago. */
-const RowTime = memo(function RowTime({ s, c, size }: { s: Workstream; c: Colors; size: number }) {
-  return <View testID="follow-up-row-time" style={{ flexShrink: 0 }}>{s.group === "later" && s.wakeAt ? <WakeTime until={s.wakeAt} c={c} size={size} /> : <Age iso={s.at} c={c} size={size} />}</View>;
-}, (a, b) => a.s.sig === b.s.sig && a.c === b.c && a.size === b.size);
+const RowTime = memo(function RowTime({ s, c, size, top = 0 }: { s: Workstream; c: Colors; size: number; top?: number }) {
+  return <View testID="follow-up-row-time" style={{ flexShrink: 0, paddingTop: top }}>{s.group === "later" && s.wakeAt ? <WakeTime until={s.wakeAt} c={c} size={size} /> : <Age iso={s.at} c={c} size={size} />}</View>;
+}, (a, b) => a.s.sig === b.s.sig && a.c === b.c && a.size === b.size && a.top === b.top);
 
 /**
  * row-chips-never-cover-the-time: a desktop row's badges and PR chip, in priority order (most telling first). They yield
@@ -503,7 +503,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       {detail ? detail.meta && <MetaLine s={s} d={detail} c={c} touch dim={older} />
         : !!s.pr && <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17, fontVariant: ["tabular-nums"], ...(older ? { opacity: 0.6 } : {}) }}><PrSummaryText s={s} c={c} /></Text>}
       {sendNow && <View style={{ flexDirection: "row", marginTop: 6 }}>{sendNow}</View>}
-      {chips && <View style={{ marginTop: 8 }}><ChipLine s={s} theme={theme} layout="touch" onChip={onChip!} anchor={anchor} /></View>}
+      {chips && <ChipLine s={s} theme={theme} layout="touch" onChip={onChip!} anchor={anchor} top={8} />}
     </View> : dense ? <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
       {/* Paseo's row: the title with the time on its line, Follow-up's line (one line, cut with "…"), then the detail line. */}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -517,7 +517,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       {/* Three lines at most, like Paseo's rows plus Follow-up's line: the reason line stays on Home and in the workspace view. */}
       {!detail && !!why && <PriorityLine reason={why.reason} source={why.source} c={c} size={11} lines={2} />}
       {detail?.meta && <MetaLine s={s} d={detail} c={c} touch={false} dim={older} />}
-      {chips && <View style={{ marginTop: 4 }}><ChipLine s={s} theme={theme} layout="dense" onChip={onChip!} anchor={anchor} /></View>}
+      {chips && <ChipLine s={s} theme={theme} layout="dense" onChip={onChip!} anchor={anchor} top={4} />}
     </View> : <View style={{ flex: 1, minWidth: 0, gap: 1, paddingVertical: why ? 4 : 0, ...(chips ? { paddingTop: 6, paddingBottom: 5 } : {}) }}><View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       {/* The title keeps its width (up to 55 %) and the chips yield; only beside Send now, which can't, does it shrink. */}
       <Text numberOfLines={1} style={{ flexShrink: sendNow ? 1 : 0, minWidth: 0, maxWidth: "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
@@ -536,8 +536,8 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       <ChipRail s={rail} c={c} dim={older} />
       {sendNow}
     </View>{!!why && <View style={{ paddingRight: 40 }}><PriorityLine reason={why.reason} source={why.source} c={c} /></View>}
-      {chips && <View style={{ marginTop: 4 }}><ChipLine s={s} theme={theme} layout="wide" onChip={onChip!} anchor={anchor} /></View>}</View>}
-    {!touch && !dense && showTime && (chips ? <View style={{ paddingTop: 7 }}><RowTime s={s} c={c} size={12} /></View> : <RowTime s={s} c={c} size={12} />)}
+      {chips && <ChipLine s={s} theme={theme} layout="wide" onChip={onChip!} anchor={anchor} top={4} />}</View>}
+    {!touch && !dense && showTime && <RowTime s={s} c={c} size={12} top={chips ? 7 : 0} />}
   </Pressable>;
 }, (a, b) => a.sig === b.sig && a.selected === b.selected && a.theme === b.theme && a.dense === b.dense && a.touch === b.touch && a.onSelect === b.onSelect && a.onOpen === b.onOpen && a.onMenu === b.onMenu && a.menuOpen === b.menuOpen && sameHit(a.hit, b.hit) && a.onSendNow === b.onSendNow && a.selectedBg === b.selectedBg && a.detailSig === b.detailSig && a.onChip === b.onChip);
 

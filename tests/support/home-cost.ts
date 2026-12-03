@@ -56,8 +56,14 @@ export async function measureHome(root: string, tag: string, layout: "wide" | "t
   const opened = diff(s);
   const fields = probe.inputs.length;
   await act(() => { after.r.unmount(); });
+  // Home drawn again (a remount, a row arriving): the line width is known, so the chips draw once, right, with no refit.
+  const again = await draw(createElement(m.PeekHost as never, { where: "main", theme, compact: true, lines: false, questions, children: list(true) } as never));
+  const s1 = snap();
+  await act(() => { for (const l of probe.layouts.splice(0)) l.onLayout({ nativeEvent: { layout: { width: touch ? 330 : 600, height: 32, x: 0, y: 0 } } }); });
+  const againFit = diff(s1);
+  await act(() => { again.r.unmount(); });
   client.clear();
-  return { rows: model.groups.find(g => g.id === "needs")?.items.length ?? 0, before: before.cost, after: after.cost, fit, read: opened, fields, rpcNames: { ...probe.rpcs } };
+  return { rows: model.groups.find(g => g.id === "needs")?.items.length ?? 0, before: before.cost, after: after.cost, fit, read: opened, again: again.cost, againFit, fields, rpcNames: { ...probe.rpcs } };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
