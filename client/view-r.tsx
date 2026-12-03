@@ -460,7 +460,7 @@ function Reader({ open, workspace: w, theme, compact, now, place, wide, rows, ca
           {cards.earlier.map(x => <Pressable key={x.id} accessibilityRole="button" onPress={() => onPick({ kind: "card", id: x.id })}
             style={s => ({ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, paddingHorizontal: 8, borderRadius: 6, backgroundColor: (s as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
             <Icon name={cardGlyph(x)} size={14} color={c.foregroundMuted} />
-            <View style={{ flex: 1, minWidth: 0 }}><RichText plain numberOfLines={1} style={t.label}>{x.title}</RichText>{!!x.summary && <Text numberOfLines={1} style={t.small}>{x.summary}</Text>}</View>
+            <View style={{ flex: 1, minWidth: 0 }}><RichText plain numberOfLines={1} style={t.label}>{x.title}</RichText>{!!x.summary && <RichText plain numberOfLines={1} style={t.small}>{x.summary}</RichText>}</View>
             <Text style={t.small}>{ago(x.updatedAt, now)}</Text>
           </Pressable>)}</>;
         break;
@@ -479,7 +479,7 @@ function Reader({ open, workspace: w, theme, compact, now, place, wide, rows, ca
       body = <>{open.kind === "tasks-done" && head("CircleCheck", readable(c.statusSuccess, c), "Done tasks")}
         {tasks.map(o => <View key={o.id} style={{ marginBottom: 16 }}>
           {open.kind === "task" ? head(o.status === "blocked" ? "CircleAlert" : "Circle", c.foregroundMuted, o.title, [statusWord(o.status), o.afterPrs.length ? `after ${o.afterPrs.map(k => `#${k.split("#").pop()}`).join(", ")} merges` : null].filter(Boolean).join(" · "))
-            : <Text style={t.label}>{o.title}</Text>}
+            : <RichText plain style={t.label}>{o.title}</RichText>}
           {!!o.evidence && <RichText selectable style={[t.body, { color: c.foregroundMuted, paddingLeft: open.kind === "task" ? 26 : 0 }]}>{o.evidence}</RichText>}
         </View>)}</>;
       break;
@@ -593,7 +593,7 @@ function StackLadder({ w, prs, now, theme, compact, onPick }: { w: Workspace; pr
             <Text style={[t.meta, { flexShrink: 0, color: tone === "danger" || tone === "warning" ? toneColor(c, tone) : c.foregroundMuted }]}>#{p.number} · {prWord(st.label)}</Text>
           </View>
           {!!checks && <Text numberOfLines={2} style={t.small}>{checks}</Text>}
-          {queued.map(q => <Text key={q.title} numberOfLines={1} style={t.small}>{q.sent ? "With the agent: " : "Queued for the agent: "}{q.title}</Text>)}
+          {queued.map(q => <RichText plain key={q.title} numberOfLines={1} style={t.small}>{`${q.sent ? "With the agent: " : "Queued for the agent: "}${q.title}`}</RichText>)}
         </View>
       </Pressable>;
     })}

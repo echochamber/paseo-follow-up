@@ -1113,7 +1113,9 @@ export class Inbox {
    * opening a folded "N subagents" row never wakes an agent (invariant 1).
    */
   async tree(agentId: string): Promise<{ nodes: AgentTreeNode[]; more: number }> {
-    if (!this.cache) await this.refreshDirectory().catch(() => undefined);
+    // From the last directory snapshot only, never waiting on Paseo (tests/rpc-ack.test.ts); with none yet, it starts a
+    // read and the client's next open gets it.
+    if (!this.cache) void this.refreshDirectory().catch(() => undefined);
     const agents = this.cache?.agents ?? [];
     const nodes = agentTree(agents, agentId);
     return { nodes, more: Math.max(0, descendants(childrenOf(agents), agentId) - nodes.length) };
