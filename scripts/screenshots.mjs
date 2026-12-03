@@ -3469,7 +3469,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("panel-folds")) await panelFoldShots({ shoot });
   if (only.includes("question-links")) await questionLinksShots({ shoot, call, seeded, home });
   if (only.includes("workspace-view")) await workspaceViewShots({ shoot, call, seeded, cli, plugin });
-  if (only.includes("needs-you-chips")) await needsYouChipShots({ shoot });
+  if (only.includes("needs-you-chips")) await needsYouChipShots({ shoot, call, seeded });
   if (only.includes("cards")) await cardsShots({ shoot, call, seeded });
   if (only.includes("side-panel")) await sidePanelShots({ shoot, call, seeded });
   if (only.includes("feature-switches")) await featureSwitchShots({ shoot, call, seeded });
@@ -10010,7 +10010,11 @@ async function menuBoundsShots({ shoot }) {
  * With --gifs: one frame sequence per surface (row -> Read -> pick -> Undo) as gif-<name>/NNNN.png plus frames.json
  * ({file, ms}[]); any GIF encoder turns it into a GIF. Writes needs-you-chips.json (overflow checks).
  */
-async function needsYouChipShots({ shoot }) {
+async function needsYouChipShots({ shoot: shootAny, call, seeded }) {
+  // Paseo 0.19 asks "Allow plugin in this app?" in a fresh browser; the developer has allowed Follow-up already.
+  // (An init runs in the page, so it can't call another: the GIF's cursor init sets the same key itself.)
+  const TRUST = () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } };
+  const shoot = Object.assign((name, vp, theme, drive, opts = {}) => shootAny(name, vp, theme, drive, { init: TRUST, ...opts }), { now: shootAny.now });
   const checks = [];
   const LONG_READ = /^Read Q1 in full: Where should exports/;
   const LONG_PICK = /^Answer Q1 with C, Stream exports/;
@@ -10079,6 +10083,7 @@ async function needsYouChipShots({ shoot }) {
       await shoot.now(`nyc-${surface}-held-${theme}`, page, theme);
       if (surface === "phone") {
         await overflow(page, `held-${tag}`, PHONE.width);
+        checks.push({ name: `held-no-toast-${tag}`, ok: !(await page.getByText(/^Answering Q1 with/).filter({ visible: true }).count()) });
         const undo = await visible(scope.getByRole("button", { name: UNDO })).boundingBox();
         checks.push({ name: `undo-target-${tag}`, h: undo && Math.round(undo.height), ok: !!undo && undo.height + 12 >= 44 });
       }
@@ -10108,11 +10113,58 @@ async function needsYouChipShots({ shoot }) {
   });
   // The short question's card too (two options: a short card, no scroll).
   for (const [surface, { viewport, open }] of surfaces) await shoot(`nyc-${surface}-read-short-light`, viewport, "light", async page => { const scope = await open(page); await read(page, scope, surface, SHORT_READ); page.keepPointer = true; });
+  // The new workspace view (Display enable_new_workspace_view, Paseo 0.16+): the same chip line on the index's Needs-you
+  // question rows, in the tab at 1440, the side panel and the phone; at rest and with a pick held (on a phone, no toast
+  // over the rows below: the row's Undo is the only one). Read opens the row in the reader.
+  if (paseo016) {
+    const long = seeded.workspaces.find(w => w.key === "nyc-long");
+    await actPlanned(call, long.agentId, "set_display", { values: { enable_new_workspace_view: true } });
+    const TAB = { width: 1440, height: 900 };
+    const view = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true }).first();
+    const index = page => page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
+    const rest = async page => { await page.mouse.move(Math.round(page.viewportSize().width / 2), 8); await page.waitForTimeout(500); };
+    const openWs = async page => { await page.getByText("Large CSV exports", { exact: true }).first().click({ timeout: 30000 }); await page.waitForTimeout(1500); };
+    const ready = async page => { await visible(index(page).getByRole("button", { name: LONG_PICK })).waitFor({ timeout: 60_000 }); await page.waitForTimeout(700); return index(page); };
+    const OPEN = {
+      tab: [TAB, async page => { await page.setViewportSize(TAB); await openWs(page); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); await view(page, "tab").waitFor({ timeout: 60_000 }); return ready(page); }],
+      panel: [TAB, async page => {
+        await page.setViewportSize(TAB); await openWs(page);
+        await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+        await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+        await view(page, "panel").waitFor({ timeout: 60_000 }); return ready(page);
+      }],
+      phone: [PHONE, async page => {
+        await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, "Large CSV exports")).click();
+        await view(page, "home").waitFor({ timeout: 60_000 }); return ready(page);
+      }],
+    };
+    for (const [place, [vp, open]] of Object.entries(OPEN)) for (const theme of ["light", "dark"]) {
+      await shoot(`nyc-view-${place}-rest-${theme}`, vp, theme, async page => { await open(page); await rest(page); if (place === "phone") await overflow(page, `view-rest-${place}-${theme}`, PHONE.width); });
+      await shoot(`nyc-view-${place}-undone-${theme}`, vp, theme, async page => {
+        const scope = await open(page);
+        await visible(scope.getByRole("button", { name: LONG_PICK })).click();
+        await visible(scope.getByRole("button", { name: UNDO })).waitFor({ timeout: 4000 });
+        await rest(page);
+        await shoot.now(`nyc-view-${place}-held-${theme}`, page, theme);
+        if (place === "phone") checks.push({ name: `view-held-no-toast-${theme}`, ok: !(await page.getByText(/^Answering Q1 with/).filter({ visible: true }).count()) });
+        await visible(scope.getByRole("button", { name: UNDO })).click();
+        await visible(scope.getByRole("button", { name: LONG_PICK })).waitFor({ timeout: 4000 });
+      });
+    }
+    // Read on the phone's index opens the row in the reader (the whole question there).
+    for (const theme of ["light", "dark"]) await shoot(`nyc-view-phone-read-${theme}`, PHONE, theme, async page => {
+      const scope = await OPEN.phone[1](page);
+      await visible(scope.getByRole("button", { name: LONG_READ })).click();
+      await cardText(page, LONG_TEXT).waitFor({ timeout: 15_000 }); await page.waitForTimeout(500);
+    });
+    await actPlanned(call, long.agentId, "set_display", { values: { enable_new_workspace_view: false } });
+  }
   await fs.writeFile(join(out, "needs-you-chips.json"), JSON.stringify(checks, null, 2));
   if (!argv.includes("--gifs")) return;
 
   // ---- GIF frames: row -> Read (the whole question) -> pick -> Undo, with a drawn cursor (Playwright's video has none).
   const cursor = () => {
+    try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ }
     const install = () => {
       const a = document.createElement("div");
       a.style.cssText = "position:fixed;top:0;left:0;width:22px;height:26px;pointer-events:none;z-index:2147483647;opacity:0";
