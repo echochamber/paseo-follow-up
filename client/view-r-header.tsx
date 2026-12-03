@@ -51,10 +51,11 @@ export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, on
     {parts.map((part, i) => <Text key={part.text} {...press(part.tone, part.text)} style={toneOf(part.tone) ? { color: toneOf(part.tone), fontWeight: "600" } : { color: c.foreground }}>{i ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{" · "}</Text> : null}{part.text}</Text>)}
   </Text>;
   // Narrow: the status's parts wrap only between "·" parts, never inside one ("1 to fix" stays whole); each "·" stays
-  // with the part before it, so a wrapped line never starts with one.
-  const statusParts = <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 0, rowGap: 0 }}>
+  // with the part before it, so a wrapped line never starts with one. The space after it is the row's columnGap: a
+  // trailing space inside a wrapped flex item collapses on the web ("merged ·5 need you").
+  const statusParts = <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 0 }}>
     {parts.map((part, i) => <Text key={part.text} numberOfLines={1} {...press(part.tone, part.text)} style={[t.meta, toneOf(part.tone) ? { color: toneOf(part.tone), fontWeight: "600" } : { color: c.foreground }]}>
-      {part.text}{i < parts.length - 1 ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{" · "}</Text> : null}</Text>)}
+      {part.text}{i < parts.length - 1 ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{" ·"}</Text> : null}</Text>)}
   </View>;
   const home = onHome ? <IconButton icon="House" label="Home" tooltip onPress={onHome} theme={theme} compact={compact} /> : null;
   // Wide: one line with an ellipsis. Narrow (below 760): up to two lines, since the status has its own row there.

@@ -120,8 +120,26 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
     if (Platform.OS !== "web") return;
     type Key = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; target: unknown; defaultPrevented?: boolean; preventDefault(): void };
     type El = { tagName?: string; isContentEditable?: boolean; closest?(q: string): El | null; querySelector?(q: string): El | null; querySelectorAll?(q: string): ArrayLike<El>; focus?(): void; click?(): void; getAttribute?(n: string): string | null };
-    const doc = (globalThis as { document?: { addEventListener(t: string, f: (e: Key) => void): void; removeEventListener(t: string, f: (e: Key) => void): void; activeElement?: El | null; querySelector?(q: string): El | null } }).document; if (!doc) return;
+    const doc = (globalThis as { document?: { addEventListener(t: string, f: (e: Key) => void, capture?: boolean): void; removeEventListener(t: string, f: (e: Key) => void, capture?: boolean): void; activeElement?: El | null; querySelector?(q: string): El | null } }).document; if (!doc) return;
     const root = () => doc.querySelector?.(`[data-testid="follow-up-reader"]`) ?? null;
+    const onRow = (el: El | null) => !!el?.closest?.(`[data-testid="follow-up-index"]`) && el?.getAttribute?.("aria-selected") != null;
+    const intoReader = () => {
+      if (!wide && !narrowOpen && sel) setNarrowOpen(true);
+      // After the pick re-renders the reader: its first control, a question's first option before anything else.
+      setTimeout(() => {
+        const rr = root();
+        const first = rr?.querySelector?.(`[role="radio"]`) ?? rr?.querySelector?.(`button, [role="button"], [role="link"], textarea, input`);
+        first?.focus?.();
+      }, 60);
+    };
+    // Enter on an index row, read on the way down: the row's Pressable stops the key (its press selects the row), so
+    // the bubbling listener below never sees it (keys-reach-the-reader).
+    const down = (e: Key) => {
+      if (e.key !== "Enter" || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      // A "N subagents" row folds its tree; it has nothing to read.
+      const el = e.target as El | null;
+      if (onRow(el) && el?.getAttribute?.("aria-expanded") == null) intoReader();
+    };
     const on = (e: Key) => {
       if (e.defaultPrevented) return;
       const el = e.target as El | null;
@@ -133,17 +151,10 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
       if (intent.kind === "step") { e.preventDefault(); step(intent.by); }
       else if (intent.kind === "enter") {
         // Only from an index row (its press selects it first) or from nothing focused; a section header's Enter folds.
-        const onRow = !!el?.closest?.(`[data-testid="follow-up-index"]`) && el?.getAttribute?.("aria-selected") !== null && el?.getAttribute?.("aria-selected") !== undefined;
+        // A row's Enter never bubbles this far (its Pressable takes it as the press): `down` reads that one.
         const nothing = !el || el.tagName === "BODY";
-        if (!onRow && !nothing) return;
-        if (nothing) e.preventDefault();
-        if (!wide && !narrowOpen && sel) setNarrowOpen(true);
-        // After the pick re-renders the reader: its first control, a question's first option before anything else.
-        setTimeout(() => {
-          const rr = root();
-          const first = rr?.querySelector?.(`[role="radio"]`) ?? rr?.querySelector?.(`button, [role="button"], [role="link"], textarea, input`);
-          first?.focus?.();
-        }, 60);
+        if (nothing) { e.preventDefault(); intoReader(); }
+        else if (onRow(el) && e.key !== "Enter") intoReader();
       } else if (intent.kind === "option") {
         const radios = Array.from(r?.querySelectorAll?.(`[role="radio"]`) ?? []);
         const hit = radios.find(x => (x.getAttribute?.("aria-label") ?? "").startsWith(`${intent.letter}. `));
@@ -157,7 +168,8 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
         else doc.querySelector?.(`[data-testid="follow-up-index"] [aria-selected="true"]`)?.focus?.();
       }
     };
-    doc.addEventListener("keydown", on); return () => doc.removeEventListener("keydown", on);
+    doc.addEventListener("keydown", down, true); doc.addEventListener("keydown", on);
+    return () => { doc.removeEventListener("keydown", down, true); doc.removeEventListener("keydown", on); };
   });
   const advance = () => { const i = needs.findIndex(r => r.key === sel?.key); const next = needs[i + 1] ?? needs[i - 1] ?? null; lastNeed.current = Math.max(0, i); if (next) pick(next); else { setSelKey(null); setOpened({ kind: "overview" }); } };
   const sectionRows = sel ? index.rows.filter(r => r.section === sel!.section) : [];
@@ -435,7 +447,7 @@ function Reader({ open, workspace: w, theme, compact, now, place, wide, rows, ca
     }
     case "prs-all": {
       const groups = stackRows(w.prs);
-      body = <>{head("GitPullRequest", c.foreground, "All pull requests", `${w.prs.length} PRs in ${groups.length} ${groups.length === 1 ? "group" : "stacks and lone PRs"}`)}
+      body = <>{head("GitPullRequest", c.foreground, "All pull requests", allWords(w.prs.length, groups))}
         {groups.map(g => <View key={g.kind === "lone" ? g.pr.key : g.stack} style={{ marginBottom: 18 }}>
           {g.kind === "stack" ? <AllStack w={w} stack={g.stack} words={g.words} now={now} theme={theme} compact={compact} onPick={onPick} />
             : <StackLadder w={w} prs={[g.pr]} now={now} theme={theme} compact={compact} onPick={onPick} />}
@@ -633,6 +645,13 @@ function LinkLine({ theme, compact, icon, glyph, title, url, onPress }: { theme:
     <View style={{ flex: 1, minWidth: 0 }}><RichText plain numberOfLines={1} style={t.label}>{title}</RichText><Text numberOfLines={1} style={t.small}>{url}</Text></View>
     <Icon name="ExternalLink" size={13} color={c.foregroundMuted} />
   </Pressable>;
+}
+
+/** All pull requests' subtitle: "7 PRs in 2 stacks and 1 lone PR", each kind named only when there is one. */
+function allWords(prs: number, groups: readonly { kind: "stack" | "lone" }[]): string {
+  const stacks = groups.filter(g => g.kind === "stack").length; const lone = groups.length - stacks;
+  const parts = [stacks ? `${stacks} ${stacks === 1 ? "stack" : "stacks"}` : null, lone ? `${lone} lone ${lone === 1 ? "PR" : "PRs"}` : null].filter(Boolean);
+  return `${prs} ${prs === 1 ? "PR" : "PRs"}${parts.length ? ` in ${parts.join(" and ")}` : ""}`;
 }
 
 /** A PR's state as the index's right slot says it: the PR rows' own words, short and lower case. */
