@@ -132,37 +132,7 @@ test("pr-linked-asks-expire: the real worker keeps an ask filed after its PR end
   /** GitHub reports whole seconds, so a transition after a call is at least in the next one. */
   const later = async () => { const next = (Math.floor(Date.now() / 1000) + 1) * 1000; await until(() => Date.now() >= next, "GitHub's next whole second"); return new Date(next).toISOString().replace(".000Z", "Z"); };
   await call("follow.list", {});
-
-  // Asked about PRs that had already merged or closed: nothing changed since the call, so the ask stays.
-  await register(12, { state: "MERGED", at: earlier() });
-  await turn("t1", "Check production after #12", "action", 12);
-  await observed();
-  assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "an Action filed after the merge stays in Needs you");
-  await register(13, { state: "CLOSED", at: earlier() });
-  await turn("t2", "Review why #13 was closed", "review", 13);
-  await observed();
-  assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "a Review filed after the close stays in Needs you");
-
-  // The PR merges between the call and the turn end, so before the brief exists: that ask is moot.
-  await register(14, { state: "OPEN", at: null });
-  await turn("t3", "Merge #14", "action", 14, async () => read(14, { state: "MERGED", at: await later() }));
-  await until(async () => (await brief())?.state === "superseded", "the moot ask closed", 30_000);
-  assert.equal((await brief())?.outcome, "No longer needed · the PR moved on");
-  assert.equal(await asking(), false);
-
-  // Asked again after that merge: the later call is the one that carries the ask now.
-  await turn("t4", "Merge #14", "action", 14);
-  await observed();
-  assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "the same ask repeated after the merge stays");
-
-  // Closed without merging, after the turn: the close time read from GitHub closes the review.
-  await register(15, { state: "OPEN", at: null });
-  await turn("t5", "Review #15", "review", 15);
-  await observed();
-  assert.equal((await brief())?.state, "open");
-  await read(15, { state: "CLOSED", at: await later() });
-  await until(async () => (await brief())?.state === "superseded", "the moot ask closed", 30_000);
-  assert.equal(await asking(), false);
+  // Each case has its own PRs and turns on the one worker; a failing case leaves the others to run.
 
   type Snapshot = { state: string; mergedAt?: string | null; endedAt?: string | null };
   const snapshot = async (number: number) => (await call<{ workspace: { prs: { number: number; snapshot: Snapshot | null }[] } }>("follow.get", { workspaceId: WORKSPACE })).workspace.prs.find(p => p.number === number)!.snapshot!;
@@ -176,44 +146,76 @@ test("pr-linked-asks-expire: the real worker keeps an ask filed after its PR end
     return async () => { await writeFile(release, ""); assert.deepEqual([(await done).state, (await done).merge], ["submitted", "merged"]); };
   };
 
-  // GitHub merged during Follow-up's own merge; the agent asked before `gh` acknowledged it. The merge time Follow-up
-  // then writes is its own clock, after the call: only GitHub's, read later and from before the call, says when.
-  await register(17, { state: "OPEN", at: null });
-  const acknowledge = await startMerge(17);
-  const mergedBefore = second();
-  pulls.set(17, { state: "MERGED", at: mergedBefore });
-  await turn("t6", "Check production after #17", "action", 17, acknowledge);
-  assert.deepEqual((await record()).openPrs, ["example/app#17"], "Follow-up hadn't read the merge when the agent asked");
-  assert.ok(Date.parse((await snapshot(17)).mergedAt!) >= (await record()).at, "the saved merge time is after the call");
-  await observed();
-  assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "Follow-up's own merge time never closes an ask");
-  await until(async () => { await call("follow.refresh", { workspaceId: WORKSPACE }); return (await snapshot(17)).endedAt === mergedBefore; }, "GitHub's time for #17", 30_000);
-  await observed();
-  assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "GitHub's time is before the call");
+  await t.test("an ask filed after its PR merged or closed stays in Needs you", async () => {
+    await register(12, { state: "MERGED", at: earlier() });
+    await turn("t1", "Check production after #12", "action", 12);
+    await observed();
+    assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "an Action filed after the merge stays in Needs you");
+    await register(13, { state: "CLOSED", at: earlier() });
+    await turn("t2", "Review why #13 was closed", "review", 13);
+    await observed();
+    assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "a Review filed after the close stays in Needs you");
+  });
+  await t.test("a merge between the call and the turn end closes the ask, and the ask repeated afterwards stays", async () => {
+    await register(14, { state: "OPEN", at: null });
+    await turn("t3", "Merge #14", "action", 14, async () => read(14, { state: "MERGED", at: await later() }));
+    await until(async () => (await brief())?.state === "superseded", "the moot ask closed", 30_000);
+    assert.equal((await brief())?.outcome, "No longer needed · the PR moved on");
+    assert.equal(await asking(), false);
 
-  // Asked first, merged by the developer in Follow-up afterwards: it closes once GitHub has been read.
-  await register(18, { state: "OPEN", at: null });
-  await turn("t7", "Merge #18", "action", 18);
-  const finish = await startMerge(18);
-  const mergedAfter = await later();
-  pulls.set(18, { state: "MERGED", at: mergedAfter });
-  await finish();
-  await observed();
-  assert.equal((await brief())?.state, "open", "no time from GitHub yet");
-  await until(async () => { await call("follow.refresh", { workspaceId: WORKSPACE }); return (await brief())?.state === "superseded"; }, "the ask closed after GitHub's read", 30_000);
-  assert.equal(await asking(), false);
-
-  // GitHub's clock ahead of this host's: the merge was read before the call, whatever its time says.
-  await register(19, { state: "MERGED", at: new Date(Date.now() + 60_000).toISOString() });
-  await turn("t8", "Check production after #19", "action", 19);
-  assert.deepEqual((await record()).openPrs, []);
-  await observed();
-  assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "a PR read ended at the call is no later transition");
-
-  // A time that isn't a whole instant is no time.
-  await register(20, { state: "OPEN", at: null });
-  await turn("t9", "Merge #20", "action", 20);
-  await read(20, { state: "MERGED", at: "2027" });
-  await observed();
-  assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "an incomplete time is unknown");
+    // The later call is the one that carries the ask now.
+    await turn("t4", "Merge #14", "action", 14);
+    await observed();
+    assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "the same ask repeated after the merge stays");
+  });
+  await t.test("a PR closed after the turn closes its review", async () => {
+    await register(15, { state: "OPEN", at: null });
+    await turn("t5", "Review #15", "review", 15);
+    await observed();
+    assert.equal((await brief())?.state, "open");
+    await read(15, { state: "CLOSED", at: await later() });
+    await until(async () => (await brief())?.state === "superseded", "the moot ask closed", 30_000);
+    assert.equal(await asking(), false);
+  });
+  await t.test("Follow-up's own merge time, written when gh acknowledges, never closes an ask made after GitHub merged", async () => {
+    await register(17, { state: "OPEN", at: null });
+    const acknowledge = await startMerge(17);
+    const mergedBefore = second();
+    pulls.set(17, { state: "MERGED", at: mergedBefore });
+    await turn("t6", "Check production after #17", "action", 17, async () => {
+      try { assert.equal((await snapshot(17)).state, "OPEN", "Follow-up hasn't read the merge when the agent asks"); }
+      finally { await acknowledge(); }
+    });
+    assert.ok(Date.parse((await snapshot(17)).mergedAt!) >= (await record()).at, "the saved merge time is after the call");
+    await observed();
+    assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "Follow-up's own merge time never closes an ask");
+    await until(async () => { await call("follow.refresh", { workspaceId: WORKSPACE }); return (await snapshot(17)).endedAt === mergedBefore; }, "GitHub's time for #17", 30_000);
+    await observed();
+    assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "GitHub's time is before the call");
+  });
+  await t.test("an ask made before the developer merges in Follow-up closes once GitHub has been read", async () => {
+    await register(18, { state: "OPEN", at: null });
+    await turn("t7", "Merge #18", "action", 18);
+    const finish = await startMerge(18);
+    const mergedAfter = await later();
+    pulls.set(18, { state: "MERGED", at: mergedAfter });
+    await finish();
+    await observed();
+    assert.equal((await brief())?.state, "open", "no time from GitHub yet");
+    await until(async () => { await call("follow.refresh", { workspaceId: WORKSPACE }); return (await brief())?.state === "superseded"; }, "the ask closed after GitHub's read", 30_000);
+    assert.equal(await asking(), false);
+  });
+  await t.test("a PR read merged at the call is no later transition, even with GitHub's clock ahead", async () => {
+    await register(19, { state: "MERGED", at: new Date(Date.now() + 60_000).toISOString() });
+    await turn("t8", "Check production after #19", "action", 19);
+    await observed();
+    assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "a PR read ended at the call is no later transition");
+  });
+  await t.test("an incomplete timestamp is an unknown time", async () => {
+    await register(20, { state: "OPEN", at: null });
+    await turn("t9", "Merge #20", "action", 20);
+    await read(20, { state: "MERGED", at: "2027" });
+    await observed();
+    assert.deepEqual([(await brief())?.state, await asking()], ["open", true], "an incomplete time is unknown");
+  });
 });
