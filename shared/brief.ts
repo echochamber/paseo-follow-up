@@ -567,7 +567,6 @@ export function answeredOutcome(decisions: BriefDecision[]): string {
   return `You picked ${asked.map((d, i) => `${i + 1}. ${isOther(d.chosen) ? OTHER_LABEL : d.chosen ?? "skipped"}`).join(" · ")}`;
 }
 
-/** F7: the one muted timeline line for a "Nothing needed" turn: "Nothing needed · <what was finished>". */
 /**
  * a-done-card-is-never-answered: an agent's own done brief (not flagged) is the one muted "Nothing needed" line in every
  * state. It asked nothing, so it never reads "You replied", "Answered" or "The agent kept going", even a version stored
@@ -575,6 +574,7 @@ export function answeredOutcome(decisions: BriefDecision[]): string {
  */
 export const quietDone = (b: Pick<Brief, "kind" | "source" | "flagged">): boolean => b.kind === "done" && b.source === "agent" && !b.flagged;
 
+/** F7: the one muted timeline line for a "Nothing needed" turn: "Nothing needed · <what was finished>". */
 export function nothingNeededLine(ask: string): string {
   const rest = ask.replace(/^\s*nothing(?: is)? needed(?: from you)?\s*[.:·—–-]?\s*/i, "").trim();
   return rest ? `Nothing needed · ${rest}` : "Nothing needed";
