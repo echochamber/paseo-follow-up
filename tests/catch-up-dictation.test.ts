@@ -140,7 +140,6 @@ test("a note on a lettered pick takes the same mic, and the note is what's sent"
   dictationHost.set(hook);
   const c = await card();
   await c.press(/^Retry once after a day|^A\b|Option A/);
-  await c.press(/^Add a note/);
   assert.ok(c.labelled(/^Dictate/), "the note field has the mic");
   await c.act(() => { ctl.onText("only for card_declined"); ctl.bump(); });
   await c.press(/^Send your Q5 answer/);
