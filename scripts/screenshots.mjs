@@ -233,7 +233,7 @@ function pulls() {
     // view-r only (the new workspace view, ported from proto/view-v3-r's view-v3 seed): two stacks. Checkout retries:
     // merged, approved (Merge waits), failing required check (the repair), draft. Guest receipts: in review, and a
     // conflict. And one PR outside a stack whose only failure is an optional check (e2e (visual)), for Add to repairs.
-    ...(only.includes("view-r") ? {
+    ...(only.includes("view-r") || only.includes("needs-you-rows") ? {
       2141: { repo: "acme/storefront", title: "Retry policy for declined card payments", state: "MERGED", author: "dana", checks: [ok("test"), ok("lint")] },
       2142: { repo: "acme/storefront", title: "Idempotency keys for payment retries", state: "OPEN", author: "dana", base: "branch-2141", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] },
       2143: { repo: "acme/storefront", title: "Show retry progress on the order page", state: "OPEN", author: "dana", base: "branch-2142", reviewers: ["ravi"], checks: [failed("unit (checkout)"), ok("lint")] },
@@ -256,6 +256,7 @@ function pulls() {
       ...Object.fromEntries([["Archive old carts nightly", 471], ["Rename the plan tiers", 472], ["Cache shipping quotes", 473], ["Gift card balance page", 474], ["Order notes in the admin", 475], ["Bulk price edits", 476]].map(([title, n]) => [n, { title, state: "OPEN", author: "dana", conflict: true, reviewers: ["ravi"], checks: [ok("test"), ok("lint")] }])),
       477: { title: "ACME-522: Render invoice PDFs with the new letterhead", state: "OPEN", author: "dana", conflict: true, reviewers: ["kofi"], checks: [ok("test"), ok("lint")] },
       478: { title: "ACME-526: Split shipments across warehouses", state: "OPEN", author: "dana", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] },
+      341: { title: "Pause trials when a card is declined", state: "OPEN", author: "dana", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] },
       479: { title: "ACME-530: Reminder email schedule", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [ok("test"), ok("lint")] },
     } : {}),
     ...(only.includes("question-links") ? { 8811: { title: "Cap retries for forked builds", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [] } } : {}),
@@ -753,7 +754,7 @@ const RUNNING_NEEDS_STATES = [
 
 /**
  * needs-you-rows only (invariant 249, one-ask-reads-the-same-everywhere; PR #498's seven items): an ask naming its own
- * PR (#461) beside that PR's chip; a background workspace's question, which Display's Show background (off) hides; a
+ * PR (#461) beside that PR's chip; a question in the ops project, which Display's Project filter (app and web) hides; a
  * merged PR whose Done check is asked again (needsYouRowsShots); six workspaces whose conflicts predate Auto-send (the
  * fresh-install backlog); a decision brief over Q1 beside Q2; a review ask beside a conflict repair, and another
  * agent's note in the chat; an approved PR under a running agent; an open Action brief. Every name and number is invented.
@@ -765,7 +766,7 @@ const NEEDS_YOU_ROWS_STATES = [
     steps: [rpc("follow.enroll", { goal: "ACME-510 Payment reminders" }), rpc("follow.register-pr", { repo: "example/app", number: 461, stack: "Payment reminders" }),
       ask("Ship #461 now or wait for the reminder fix?", "Ship #461 now or wait for the reminder fix? The fix moves the send time to the customer's morning.", ["Ship #461 now", "Wait for the fix"]),
       msg("#461 is in review. Q1 decides whether it ships before the send-time fix.")] },
-  { key: "nr-bg", project: "web", title: "acme-nightly-export", minute: 203, background: true, prompt: "Run the nightly order export and tell me if anything needs a call.",
+  { key: "nr-bg", project: "ops", title: "acme-nightly-export", minute: 203, prompt: "Run the nightly order export and tell me if anything needs a call.",
     steps: [rpc("follow.enroll", { goal: "Nightly order export" }), ask("Export window", "Run the nightly export at 02:00 or 04:00 UTC?", ["02:00 UTC", "04:00 UTC"]), msg("The export is ready; Q1 picks its window.")] },
   { key: "nr-finish", project: "app", title: "acme-coupon-expiry", minute: 206, prompt: "ACME-514: expire unused coupon codes after 90 days.", flag: false,
     steps: [rpc("follow.enroll", { goal: "ACME-514 Expire unused coupons" }), rpc("follow.register-pr", { repo: "example/app", number: 462, stack: "Coupon expiry" }),
@@ -790,6 +791,11 @@ const NEEDS_YOU_ROWS_STATES = [
     steps: [rpc("follow.enroll", { goal: "ACME-530 Reminder email schedule" }), rpc("follow.register-pr", { repo: "example/app", number: 479, stack: "Reminder schedule" }),
       msg("#479 moves reminders to 09:00 in the customer's time zone."),
       rpc("follow.needs-you", { kind: "action", ask: "Check the reminder emails in production after #479", context: "Send yourself a test reminder from the admin once #479 deploys; it should arrive at 09:00 your time." })] },
+  // An approved, green PR and an Action that names it, the main agent's turn over: Merge, Ready to finish and the Action.
+  { key: "nr-trial", project: "app", title: "Trial pauses", minute: 240, prompt: "APP-254: pause a trial when its card is declined instead of cancelling it.",
+    steps: [rpc("follow.enroll", { goal: "APP-254 Trial pauses" }), rpc("follow.register-pr", { repo: "example/app", number: 341, stack: "Trial pauses" }),
+      msg("Opened example/app#341; Ravi approved it and checks are green."),
+      rpc("follow.needs-you", { kind: "action", ask: "Merge #341 so declined trials pause from tomorrow", links: [{ label: "PR", pr: "example/app#341" }] })] },
 ];
 
 /**
@@ -1458,7 +1464,7 @@ async function seed({ call, home }) {
   // Two projects, so the sidebar and Quiet's folds don't read as one repo.
   const repos = {};
   // New (`--only new`) starts worktrees, so its projects are Git repositories on main, in folders of their own.
-  for (const name of ["app", "web"]) {
+  for (const name of ["app", "web", ...(only.includes("needs-you-rows") ? ["ops"] : [])]) {
     repos[name] = join(tmpdir(), only.includes("pr-now") ? "follow-up-shots-fixture-pr-now" : only.includes("new") ? "follow-up-shots-fixture-new" : "follow-up-shots-fixture", name); await fs.mkdir(repos[name], { recursive: true });
     if ((only.includes("new") || only.includes("pr-now")) && !existsSync(join(repos[name], ".git"))) {
       const git = (...a) => exec("git", ["-C", repos[name], ...a], { timeout: 30000 });
@@ -1471,11 +1477,12 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("running-needs") ? RUNNING_NEEDS_STATES : []), ...(only.includes("needs-you-rows") ? NEEDS_YOU_ROWS_STATES : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("running-needs") ? RUNNING_NEEDS_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : [])];
   // running-needs draws its five rows alone.
   if (only.includes("running-needs")) specs.splice(0, specs.length, ...specs.filter(w => RUNNING_NEEDS_STATES.includes(w)));
   // needs-you-rows too: its own workspaces only.
-  if (only.includes("needs-you-rows")) specs.splice(0, specs.length, ...specs.filter(w => NEEDS_YOU_ROWS_STATES.includes(w)));
+  // (and view-r's packed workspace, first: its minute is the earliest)
+  if (only.includes("needs-you-rows")) specs.splice(0, specs.length, ...specs.filter(w => w === R_STATES[0] || NEEDS_YOU_ROWS_STATES.includes(w)));
   // Keyboard shots need the answer workspace and the Home fixtures, without unrelated held repair turns.
   if ((only.includes("keyboard-room") || only.includes("enter-send"))) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing", "ny-lone"].includes(w.key)));
   if (only.includes("needs-you-chips")) specs.splice(0, specs.length, ...specs.filter(w => ["audit", "billing"].includes(w.key) || NYC_STATES.includes(w)));
@@ -1495,7 +1502,7 @@ async function seed({ call, home }) {
   const progress = only.includes("progress") ? await progressSeeder({ home, root: repos.app }) : null;
   for (const spec of specs) {
     await setDaemonClock(at(spec.minute));
-    const w = await api.workspaces.create({ title: spec.title, source: { kind: "directory", path: repos[spec.project ?? "app"] }, ...(spec.background ? { background: true } : {}) });
+    const w = await api.workspaces.create({ title: spec.title, source: { kind: "directory", path: repos[spec.project ?? "app"] } });
     const agent = await createFixtureAgent(w, spec.title);
     // Discovery can miss an agent created a moment ago on a loaded machine: retry that one error for up to 20 s.
     for (let tries = 0; ; tries++) {
@@ -6732,7 +6739,7 @@ async function workspaceViewShots({ shoot, call, seeded, cli, plugin }) {
  * Needs-you rows (`--only needs-you-rows`, invariant 249 one-ask-reads-the-same-everywhere, PR #498), review only:
  * acme-coupon-expiry's Done check is answered, then asked again (the new check out with its agent); acme-invoice-pdf's
  * main agent gets a note from its Letterhead assets agent and works on; the six backlog workspaces turn Auto-send on
- * over conflicts they already had. Then Home at 1440 (folded and with the backlog line open), Home's detail pane on
+ * over conflicts they already had; Display's Project filter hides the ops project. Then Home at 1440 (folded and with the backlog line open), Home's detail pane on
  * acme-reminder-emails' Action brief, Follow-up's sidebar view, Home on a 390 phone, and the new workspace view as a
  * tab (acme-shipping-rules, acme-invoice-pdf) and as the side panel (acme-invoice-pdf), light and dark, each in the full
  * Paseo window. Logs every Needs-you count and row line it can read; fails only on sideways scroll, so the same set
@@ -6757,7 +6764,9 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
     check = (await workspace(finish.workspaceId))?.batches.find(b => b.tasks.some(t => t.kind === "completion") && ["pending", "sending", "sent"].includes(b.state));
     return !!check;
   }, { tries: 120, every: 500 });
-  await setScript(finish.agentId, [msg("Not yet: the email telling customers their code expired isn't written.")]);
+  // The agent answers the check through acknowledge_batch, as the check message asks, without declaring Done.
+  await setScript(finish.agentId, [rpc("follow.acknowledge", { batchId: check.id, outcome: "completed", result: "Not yet: the email telling customers their code expired isn't written." }),
+    msg("Not yet: the email telling customers their code expired isn't written.")]);
   if (check.state === "pending") await call("follow.send", { workspaceId: finish.workspaceId, batchId: check.id });
   let settled = null;
   await until("acme-coupon-expiry's check answered", async () => {
@@ -6785,11 +6794,19 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
     await until(`${w.title}'s repair`, async () => { await call("follow.refresh", {}); return !!(await workspace(w.workspaceId))?.batches.some(b => b.state === "pending"); }, { tries: 120, every: 500 });
     await call("follow.control", { workspaceId: w.workspaceId, enable_auto_sends: true });
   }
-  await until("the backlog's baseline", async () => {
-    await call("follow.refresh", {});
+  // The baseline is taken on the workspace's next full pass. follow.refresh doesn't wait, and a refresh that arrives
+  // while another pass runs folds into it (Engine.tick), so refresh one workspace still missing it per try.
+  let missingBase = [];
+  await until(() => `the backlog's baseline (missing ${missingBase.join(", ")})`, async () => {
     const list = (await call("follow.list", {})).workspaces;
-    return NEEDS_YOU_ROWS_BACKLOG.every((_, i) => list.find(x => x.id === ws(`nr-bl-${i + 1}`).workspaceId)?.autoSendsBaseline?.keys?.length);
-  }, { tries: 120, every: 500 });
+    missingBase = NEEDS_YOU_ROWS_BACKLOG.map((_, i) => ws(`nr-bl-${i + 1}`)).filter(w => !list.find(x => x.id === w.workspaceId)?.autoSendsBaseline?.keys?.length);
+    if (missingBase.length) await call("follow.refresh", { workspaceId: missingBase[0].workspaceId });
+    missingBase = missingBase.map(w => w.title);
+    return !missingBase.length;
+  }, { tries: 240, every: 1000 });
+  // 1. Display's Project filter keeps app and web, so acme-nightly-export's question (ops) is hidden: every Needs-you
+  // count should leave it out. (A background workspace has no main agent Follow-up can activate, so a filter stands in.)
+  await actPlanned(call, review.agentId, "set_display", { values: { home_view: { projects: ["app", "web"] } } });
   await inboxTicks(null, 2);
   const rows = (await call("follow.inbox-list", {})).rows.filter(r => r.needs);
   log(`nr: flagged agent rows: ${rows.map(r => `${r.workspaceTitle ?? r.title} (${r.status}, ${r.needs.reasons.map(x => x.reason).join("+")}${r.brief ? `, ${r.brief.kind}` : ""})`).join("; ")}`);
@@ -6812,7 +6829,8 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
       for (const el of await page.getByText(s.title, { exact: true }).filter({ visible: true }).all()) {
         const b = await el.boundingBox(); if (b && b.x > 400 && b.y > 46 && b.y < 95) { await el.click(); break; }
       }
-      await prompt.waitFor({ timeout: 30_000 });
+      // A long chat (acme-invoice-pdf's, after the other agent's note) scrolls its first prompt out of view.
+      await prompt.waitFor({ timeout: 8000 }).catch(() => page.waitForTimeout(1500));
     }
   };
   const sidebarView = async (page, on) => {
@@ -6850,13 +6868,40 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
       await (await homeRow(page, spec("nr-chip").title)).waitFor(); await page.waitForTimeout(600); await report(page, `nr-phone-390-${theme}`);
     });
   }
+  // Trial pauses: its row keeps "#341" in the Action's words, on Home at 1440 and on a phone.
+  const trialRow = async page => { const row = await homeRow(page, spec("nr-trial").title); await row.waitFor(); await row.scrollIntoViewIfNeeded(); return row; };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`nr-trial-home-1440-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await openHome(page); const row = await trialRow(page);
+      log(`nr-trial-home-1440-${theme}: row "${(await row.getAttribute("aria-label")) ?? (await row.textContent())}"`);
+      await park(page, size); await report(page, `nr-trial-home-1440-${theme}`);
+    });
+    await shoot(`nr-trial-phone-390-${theme}`, PHONE, theme, async page => {
+      await openHome(page); await page.setViewportSize(PHONE); const row = await trialRow(page); await page.waitForTimeout(600);
+      log(`nr-trial-phone-390-${theme}: row "${(await row.getAttribute("aria-label")) ?? (await row.textContent())}"`);
+      await report(page, `nr-trial-phone-390-${theme}`);
+    });
+  }
   // The new workspace view (Display enable_new_workspace_view), on through set_display as an agent's would; off after.
   const setView = on => actPlanned(call, review.agentId, "set_display", { values: { enable_new_workspace_view: on } });
+  // view-r's packed workspace (Retry failed card payments at checkout), set up as viewRShots does: the spec and its cards.
+  const packed = seeded.workspaces.find(w => w.key === R_STATES[0].key);
+  await writeCardFixtures(join(tmpdir(), "follow-up-shots-fixture", "app"));
+  await call("follow.workspace-spec", { workspaceId: packed.workspaceId, action: "set", url: "https://docs.acme.dev/payments/checkout-retry-spec", title: "Checkout retry spec" });
+  for (let i = 0; i < 60; i++) { const w = (await call("follow.get", { workspaceId: packed.workspaceId }))?.workspace; if ((w?.questions ?? []).filter(q => !q.answer).length >= 3 && (w?.obligations ?? []).length >= 4) break; await new Promise(r => setTimeout(r, 1000)); }
+  const clock = JSON.parse(await fs.readFile(clockFile, "utf8")); const nowFake = Math.round(clock.fake + (Date.now() - clock.real) * clock.rate);
+  for (const [id, title, hours, blocks] of [...R_CARDS()].sort((a, b) => b[2] - a[2])) {
+    await setDaemonClock(nowFake - Math.round(hours * 3600_000));
+    await call("follow.show", { agentId: packed.agentId, id, title, blocks });
+  }
+  await setDaemonClock(nowFake);
   await setView(true);
   const index = page => page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
   const sections = async (page, name) => {
     const heads = await index(page).getByRole("button").evaluateAll(els => els.map(el => el.getAttribute("aria-label") ?? el.textContent ?? "").filter(Boolean).slice(0, 14));
     log(`${name}: index ${heads.join(" | ") || "empty"}`);
+    const header = await page.getByText(/\bneeds? you\b/i).filter({ visible: true }).allTextContents().catch(() => []);
+    log(`${name}: "need you" texts ${JSON.stringify([...new Set(header)].slice(0, 6))}`);
   };
   const asTab = (key, name, theme) => shoot(name, size, theme, async page => {
     await page.setViewportSize(size); await openWorkspace(page, key);
@@ -6865,9 +6910,34 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
     await index(page).waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000); await park(page, size);
     await sections(page, name); await report(page, name);
   });
+  // The packed workspace's default tab and phone (Needs you: Send 2 repairs and #2152's conflict), as viewRShots shoots them.
+  const reader = page => page.locator('[data-testid="follow-up-reader"]').filter({ visible: true }).first();
+  for (const theme of ["light", "dark"]) {
+    await shoot(`nr-r-default-tab-1440-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await page.getByText(R_STATES[0].title, { exact: true }).first().click({ timeout: 30_000 }); await page.waitForTimeout(1500);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      await page.locator('[data-testid="follow-up-view-tab"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(2500);
+      await reader(page).getByRole("radio", { name: /^A\. / }).first().waitFor({ timeout: 20_000 }).catch(() => log(`nr-r-default-tab-1440-${theme}: Q1's options not on screen`));
+      await park(page, size); await sections(page, `nr-r-default-tab-1440-${theme}`); await report(page, `nr-r-default-tab-1440-${theme}`);
+    });
+    await shoot(`nr-r-default-phone-390-${theme}`, PHONE, theme, async page => {
+      await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, R_STATES[0].title)).click();
+      await page.locator('[data-testid="follow-up-view-home"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000);
+      await sections(page, `nr-r-default-phone-390-${theme}`); await report(page, `nr-r-default-phone-390-${theme}`);
+    });
+  }
   for (const theme of ["light", "dark"]) {
     await asTab("nr-decision", `nr-newview-decision-tab-1440-${theme}`, theme);
     await asTab("nr-review", `nr-newview-review-tab-1440-${theme}`, theme);
+    await asTab("nr-trial", `nr-newview-trial-tab-1440-${theme}`, theme);
+    await shoot(`nr-newview-trial-panel-1440-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await openWorkspace(page, "nr-trial");
+      await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+      await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+      await page.locator('[data-testid="follow-up-view-panel"]').filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+      await index(page).waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000); await park(page, size);
+      await sections(page, `nr-newview-trial-panel-1440-${theme}`); await report(page, `nr-newview-trial-panel-1440-${theme}`);
+    });
     await shoot(`nr-newview-review-panel-1440-${theme}`, size, theme, async page => {
       await page.setViewportSize(size); await openWorkspace(page, "nr-review");
       await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
@@ -10282,7 +10352,7 @@ try {
     await fs.rename(join(bin, "gh"), join(bin, "gh-fixture"));
     await fs.writeFile(join(bin, "gh"), `#!/bin/sh\nif [ "$1" = api ] && [ "$2" = user ]; then echo '{"login":"alice-example"}'; exit 0; fi\nexec ${JSON.stringify(join(bin, "gh-fixture"))} "$@"\n`); await fs.chmod(join(bin, "gh"), 0o700);
   }
-  github = await fakeGithub({ dir: root, gh: join(bin, "gh"), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") ? { owners: ["example", "acme"] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}) });
+  github = await fakeGithub({ dir: root, gh: join(bin, "gh"), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("needs-you-rows") ? { owners: ["example", "acme"] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool.
   const noMcpproxy = !!variant;
