@@ -69,7 +69,6 @@ test("a pick and its note survive the question card unmounting and mounting agai
   forgetDrafts({ device: true });
   const a = await body();
   await a.press(/^B\. On disk/);
-  await a.press(/^Add a note/);
   await a.type("Under the cache dir");
   a.unmount();
   const b = await body();
@@ -124,7 +123,6 @@ test("the chat's card and the view card, remounted in turn, show the same pick a
   forgetDrafts({ device: true });
   const v = await body();
   await v.press(/^B\. On disk/);
-  await v.press(/^Add a note/);
   await v.type("Under the cache dir");
   v.unmount();
   const c = await chat();

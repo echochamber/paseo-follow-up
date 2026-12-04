@@ -20,6 +20,7 @@ import { ImageField, useImageAttachments, type ImageAttachments } from "./image-
 import { errorText, mootNote } from "../shared/errors";
 import { PRIMARY_FORM } from "./dock";
 import { QuestionContextBlock } from "./question-context";
+import { QuestionBody } from "./questions";
 import { OTHER, OTHER_LABEL, OWN_ANSWER_HINT, briefAnswerStatus, isDoneOnly, isOpen, isOther, TASK_DONE, type Question } from "../shared/questions";
 import type { ListQuestion, ListWorkspace } from "../shared/list";
 import { useDetailGate, useWorkspace } from "./workspace-data";
@@ -583,6 +584,8 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   const tight = isTight(b, compact, height);
   const pad = compact ? 14 : 16;
   const multi = selectsFirst(b);
+  // One open question behind a one-decision card: the question block answers it (one-question-block).
+  const asked = !multi && b.decisions.length === 1 && workspace && !doneQ ? (() => { const q = decisionQuestion(b, b.decisions[0].id, workspace.questions); return q && isOpen(q) && !isDoneOnly(q) ? q : null; })() : null;
   // One answer path: a decision stored as an open question (the brief points at it) is answered as that question
   // (follow.answer-question), like the panel's, Home's and the pill's; the brief resolves once its questions settle
   // (briefQuestionsEvent). Only a decision with no tracked question goes through the brief's own action.
@@ -655,10 +658,13 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
         <RichText accessibilityRole="header" style={compact || bare ? text(c, compact).ask : { color: c.foreground, fontSize: 19, lineHeight: 26, fontWeight: "600", letterSpacing: -0.2 }}>{askText}</RichText>
       </View>
 
-      <BriefBody b={b} c={c} compact={compact} tight={tight} embedded={embedded} height={height} mode={multi ? "select" : "send"} picks={picks}
+      {/* one-question-block (invariant 206): a card about one open question draws the question block itself, the same
+          component as the workspace view's Needs you, so the two look and behave the same and share one draft. */}
+      {asked ? <QuestionBody workspace={workspace!} question={asked} theme={theme} compact={compact} inline dismissAt="host" openAgent={deps.openAgent} />
+        : <BriefBody b={b} c={c} compact={compact} tight={tight} embedded={embedded} height={height} mode={multi ? "select" : "send"} picks={picks}
         onPick={(decisionId, letter) => { if (!busy) pick(decisionId, letter); }} busy={busy} onSend={sendOne}
         words={words} onWords={(decisionId, t) => setDraft(keyOf(decisionId), { words: t })} onSendOther={sendOther}
-        notes={notes} notesOpen={notesOpen} onNote={(decisionId, t) => setDraft(keyOf(decisionId), { words: t })} onNoteOpen={(decisionId, open) => setDraft(keyOf(decisionId), open ? { noteOpen: true } : { noteOpen: false, words: "" })} doneIds={doneQ ? [doneQ.id] : []} img={img} workspace={workspace} openAgent={deps.openAgent} />
+        notes={notes} notesOpen={notesOpen} onNote={(decisionId, t) => setDraft(keyOf(decisionId), { words: t })} onNoteOpen={(decisionId, open) => setDraft(keyOf(decisionId), open ? { noteOpen: true } : { noteOpen: false, words: "" })} doneIds={doneQ ? [doneQ.id] : []} img={img} workspace={workspace} openAgent={deps.openAgent} />}
 
       {multi && <SendBar b={b} picks={sendable} noted={notedCount(sendable, openNotes)} busy={busy} error={error} onSend={sendAll} c={c} compact={compact} />}
 
