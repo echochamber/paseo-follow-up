@@ -1,4 +1,1 @@
-- Home rows in a narrow list no longer leave a lone "·" or a cut "1." behind: a squeezed line shows words or nothing, and "N running" shows whole or as its spinner alone.
-- A row's PR summary reads "#2143 +5" in the sidebar's detail line and the chip, as it already did on phones.
-- A row no longer repeats its workspace's name as "› agent" when the agent is named the same.
-- Short options such as "4%" show whole on question chips instead of "4..".
+Narrow Home rows no longer leave a lone "·" or a cut "1.", PR summaries read "#2143 +5", a row no longer repeats its workspace name, and short options like "4%" show whole.
