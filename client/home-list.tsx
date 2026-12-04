@@ -3,7 +3,7 @@ import { NEW_NAME } from "../shared/new-name";
 import { View, type FlatList as NativeFlatList } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, FlatList } from "@getpaseo/plugin/client/ui";
-import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, lineBasis, lineWidth, prChipSpoken, railChips, railKeeps } from "../shared/home";
+import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, lineBasis, lineWidth, prChipSpoken, railChips, railKeeps, runningMark } from "../shared/home";
 import { ASK_KEY, excerpt, FIELD_LABEL, type OmniboxItem, type Range, type RowHit, type SearchHit, sameHit } from "../shared/search";
 import { AskRow, PriorityLine } from "./home-chrome";
 import { age, wakeLabel, wakeShort } from "../shared/inbox";
@@ -15,6 +15,9 @@ import { Spinner } from "./motion";
 import { Button, focusRing, rowDomId, type Theme } from "./kit";
 import { useListKeys } from "./list-keys";
 import { bindRowDoubleClick, useRowOpen } from "./row-open";
+import { ChipLine, heldKey, isHeld, useHeldVersion, type ChipRow } from "./row-chips";
+import { keepInPlace } from "../shared/keep-in-place";
+import type { RowChip } from "../shared/row-chips";
 import { walkOrder } from "../shared/list-keys";
 import { BRIEF_KEY, OVERSEER_KEY, QUIET_PAGE, listEntries, type Entry } from "../shared/list-entries";
 import { RowMenu, useRowMenuTrigger, type OpenRowMenu, type RowMenuOpen } from "./row-menu";
@@ -22,7 +25,7 @@ import type { RowMenuItem, RowMenuSection } from "../shared/row-menu";
 import { homeGroupOpen, writeHomeGroupOpen } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
 import { usePeekLine } from "./turn-view";
-import { linePress } from "../shared/peek";
+import { linePress, questionPeekId } from "../shared/peek";
 import { DEFAULT_HOME_VIEW, rowTitle, type ArrangedHome, type HomeView } from "../shared/home-arrange";
 import type { PaseoWorkspaceLite } from "../shared/home";
 
@@ -103,6 +106,8 @@ export type HomeListProps = {
   keys?: { mode: "select" | "focus"; onOpen: (key: string) => void; onKeys?: () => void; scope?: { current: unknown }; claimBody?: boolean };
   /** The selected row's fill. Paseo's sidebar view passes its own selected-item colour (sidebarSelected); Home: surface2. */
   selectedBg?: string;
+  /** Needs-you rows' one-click chips (client/row-chips.tsx useRowChipActions). Absent: no chip line. */
+  onChip?: (s: ChipRow, chip: RowChip) => void;
 };
 
 const noMenu: OpenRowMenu = () => undefined;
@@ -110,7 +115,7 @@ const noMenu: OpenRowMenu = () => undefined;
 /** Where a phone row's text starts: its 14 padding, the 18 glyph, the 10 gap. Older's explainer lines up with it. */
 export const TOUCH_ROW_TEXT = 14 + 18 + 10;
 
-export function HomeList({ model, theme, dense = false, touch, selectedKey, onSelect, briefLine, renderExpanded, header, footer, top, afterNeeds, raised, emptyAction, results, hits = null, activeResult = 0, onResult, filter = null, arranged = null, view = DEFAULT_HOME_VIEW, facts, overseer = null, stackOverseer = false, asking = false, menu, onSendNow, keys, selectedBg, overseerInResults = false, overseerActive = false, activeBg }: HomeListProps) {
+export function HomeList({ model, theme, dense = false, touch, selectedKey, onSelect, briefLine, renderExpanded, header, footer, top, afterNeeds, raised, emptyAction, results, hits = null, activeResult = 0, onResult, filter = null, arranged = null, view = DEFAULT_HOME_VIEW, facts, overseer = null, stackOverseer = false, asking = false, menu, onSendNow, keys, selectedBg, overseerInResults = false, overseerActive = false, activeBg, onChip }: HomeListProps) {
   const c = theme.colors;
   const onOpen = useRowOpen(keys?.onOpen);
   const [openMenu, setOpenMenu] = useState<RowMenuOpen | null>(null);
@@ -130,9 +135,27 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
   const toggle = useCallback((key: string) => { if (key === "needs") setNeedsClosed(v => !v); else writeHomeGroupOpen(key, !homeGroupOpen(key)); }, []);
   const toggleProject = useCallback((p: string) => setOpenProjects(s => { const n = new Set(s); if (n.has(p)) n.delete(p); else n.add(p); return n; }), []);
 
-  const data = useMemo(() => listEntries({ model, closed, openProjects, pages, briefLine, results, hits, filter, overseer: !!overseer, touch, afterNeeds: !!afterNeeds, arranged, overseerInResults }),
+  const entries = useMemo(() => listEntries({ model, closed, openProjects, pages, briefLine, results, hits, filter, overseer: !!overseer, touch, afterNeeds: !!afterNeeds, arranged, overseerInResults }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [model, closed, openProjects, pages, briefLine, results, hits, filter, !!overseer, touch, !!afterNeeds, arranged, overseerInResults]);
+  // a-clicked-row-holds-its-place (#397): a row whose chip just sent stays where it was, showing "Sent", until its
+  // line clears, even when the send takes it out of Needs you; rows nobody touched come and go as usual.
+  const heldV = useHeldVersion();
+  const drawn = useRef<Entry[]>([]);
+  const data = useMemo(() => {
+    if (!onChip || results) return entries;
+    // Only a Needs-you row draws the held line, so the same workspace in another group doesn't count as still shown.
+    const nextHeld = new Set(entries.flatMap(e => e.type === "row" && e.s.group === "needs" ? [heldKey(e.s)] : []));
+    // A row is itself in its group: the same workspace can come back in Waiting under the same key while its Needs-you
+    // row still shows "Sent". The kept copy gets its own key, so the list never draws two items with one key.
+    const k = (e: Entry) => e.type === "row" ? `${e.s.group}|${e.key}` : e.key;
+    const prevBy = new Map(drawn.current.map(e => [k(e), e]));
+    const nextKeys = new Set(entries.map(k));
+    return keepInPlace(drawn.current, entries, k, key => { const e = prevBy.get(key); return e?.type === "row" && isHeld(heldKey(e.s)) && !nextHeld.has(heldKey(e.s)); })
+      .map(e => nextKeys.has(k(e)) || e.key.startsWith("held:") ? e : { ...e, key: `held:${e.key}` });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entries, heldV, !!onChip, !!results]);
+  drawn.current = data;
   // A result picks through onResult; Row only knows its key.
   // Read through a ref, so a key that brings new results (and Home's new onResult) never hands every row a new onSelect
   // (typing-never-redraws-unchanged-rows).
@@ -164,7 +187,7 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
       case "result": { const detail = item.archived ? undefined : rowDetail(item.s, view, facts, dense || touch);
         const open = !!selectedBg && selectedKey === item.s.key;
         return <Row s={item.s} sig={item.s.sig} hit={item.hit} theme={theme} dense={dense} touch={touch} selected={open || (!(touch && selectedBg) && item.index === activeResult)} menuOpen={menuKey === item.s.key}
-        onSelect={pickResult} onOpen={onOpen} onMenu={item.archived ? noMenu : onMenu} selectedBg={open ? selectedBg : activeBg} detail={detail} detailSig={detail?.sig} />; }
+        onSelect={pickResult} onOpen={onOpen} onMenu={item.archived ? noMenu : onMenu} selectedBg={open ? selectedBg : activeBg} detail={detail} detailSig={detail?.sig} onChip={onChip} />; }
       case "ask": return <AskRow ask={item.ask} theme={theme} active={item.index === activeResult} dense={dense} touch={touch} sending={!!asking} onPress={() => onResult?.({ provider: "overseer", key: ASK_KEY, ask: item.ask })} />;
       case "brief": return <BriefRow theme={theme} line={briefLine ?? ""} selected={!touch && (selectedKey === null || selectedKey === BRIEF_KEY)} touch={touch} onSelect={onSelect} />;
       case "overseer": return overseer ? <OverseerRow theme={theme} o={overseer} pinned={!!item.pinned} selected={selectedKey === OVERSEER_KEY || (overseerActive && !touch)} touch={touch} stacked={stackOverseer} onSelect={onSelect} selectedBg={selectedKey === OVERSEER_KEY ? selectedBg : activeBg} /> : null;
@@ -185,12 +208,12 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
         const selected = selectedKey === item.key;
         const detail = rowDetail(item.s, view, facts, dense || touch);
         return <View>
-          <Row s={item.s} theme={theme} dense={dense} touch={touch} selected={selected} onSelect={onSelect} onOpen={onOpen} sig={item.s.sig} onMenu={onMenu} menuOpen={menuKey === item.key} hit={item.hit} onSendNow={onSendNow} selectedBg={selectedBg} detail={detail} detailSig={detail.sig} />
+          <Row s={item.s} theme={theme} dense={dense} touch={touch} selected={selected} onSelect={onSelect} onOpen={onOpen} sig={item.s.sig} onMenu={onMenu} menuOpen={menuKey === item.key} hit={item.hit} onSendNow={onSendNow} selectedBg={selectedBg} detail={detail} detailSig={detail.sig} onChip={onChip} />
           {selected && renderExpanded ? renderExpanded(item.s) : null}
         </View>;
       }
     }
-  }, [theme, c, dense, touch, selectedKey, onSelect, briefLine, renderExpanded, toggle, toggleProject, activeResult, onResult, pickResult, model, overseer?.state, overseer?.line, overseer?.ranges, stackOverseer, asking, afterNeeds, raised, emptyAction, onMenu, menuKey, onSendNow, selectedBg, onOpen, view, facts, overseerActive, activeBg]);
+  }, [theme, c, dense, touch, selectedKey, onSelect, briefLine, renderExpanded, toggle, toggleProject, activeResult, onResult, pickResult, model, overseer?.state, overseer?.line, overseer?.ranges, stackOverseer, asking, afterNeeds, raised, emptyAction, onMenu, menuKey, onSendNow, selectedBg, onOpen, view, facts, overseerActive, activeBg, onChip]);
 
   const listRef = useRef<NativeFlatList<Entry>>(null);
   const rootRef = useRef<View>(null);
@@ -338,9 +361,9 @@ export function WakeTime({ until, c, size = 12 }: { until: string; c: Colors; si
 let rowDraws = 0, chipRails = 0;
 export const rowRenders = () => ({ rows: rowDraws, rails: chipRails });
 /** The right-hand time: when a Later row comes back, otherwise how long ago. */
-const RowTime = memo(function RowTime({ s, c, size }: { s: Workstream; c: Colors; size: number }) {
-  return <View testID="follow-up-row-time" style={{ flexShrink: 0 }}>{s.group === "later" && s.wakeAt ? <WakeTime until={s.wakeAt} c={c} size={size} /> : <Age iso={s.at} c={c} size={size} />}</View>;
-}, (a, b) => a.s.sig === b.s.sig && a.c === b.c && a.size === b.size);
+const RowTime = memo(function RowTime({ s, c, size, top = 0 }: { s: Workstream; c: Colors; size: number; top?: number }) {
+  return <View testID="follow-up-row-time" style={{ flexShrink: 0, paddingTop: top }}>{s.group === "later" && s.wakeAt ? <WakeTime until={s.wakeAt} c={c} size={size} /> : <Age iso={s.at} c={c} size={size} />}</View>;
+}, (a, b) => a.s.sig === b.s.sig && a.c === b.c && a.size === b.size && a.top === b.top);
 
 /**
  * row-chips-never-cover-the-time: a desktop row's badges and PR chip, in priority order (most telling first). They yield
@@ -404,22 +427,30 @@ export function rowDetail(s: Workstream, view: HomeView, facts: HomeListProps["f
 const lineText = (s: Workstream, hit: RowHit | null): string => hit?.via ? `${FIELD_LABEL[hit.via.field]} · ${hit.via.text}`.slice(0, 60)
   : [s.lead && [s.lead.text, s.lead.position].filter(Boolean).join(" "), s.word && s.group !== "needs" ? s.word : null, s.line].filter(Boolean).join(" · ") + (s.word && s.group === "needs" && s.line ? " · " : "");
 
-type RowProps = { s: Workstream; sig: string; detail?: RowDetail; detailSig?: string; theme: Theme; dense: boolean; touch: boolean; selected: boolean; onSelect: (key: string) => void; onOpen?: (key: string) => void; onMenu: OpenRowMenu; menuOpen?: boolean; hit?: RowHit | null; onSendNow?: (s: Workstream) => Promise<void>; selectedBg?: string };
-const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect, onOpen, onMenu, menuOpen = false, hit = null, onSendNow, selectedBg, detail }: RowProps) {
+type RowProps = { s: Workstream; sig: string; detail?: RowDetail; detailSig?: string; theme: Theme; dense: boolean; touch: boolean; selected: boolean; onSelect: (key: string) => void; onOpen?: (key: string) => void; onMenu: OpenRowMenu; menuOpen?: boolean; hit?: RowHit | null; onSendNow?: (s: Workstream) => Promise<void>; selectedBg?: string; onChip?: (s: ChipRow, chip: RowChip) => void };
+const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect, onOpen, onMenu, menuOpen = false, hit = null, onSendNow, selectedBg, detail, onChip }: RowProps) {
   rowDraws++;
   // Title › Branch name swaps the row's title; everything else reads the workstream as built.
   const s = detail && detail.title !== raw.title ? { ...raw, title: detail.title } : raw;
   const showTime = detail?.time ?? true;
   // Show › Pull request off takes the PR chip off the wide row's rail too.
-  const rail = detail && !detail.pr ? { ...s, pr: null } : s;
+  const railed = detail && !detail.pr ? { ...s, pr: null } : s;
   const c = theme.colors;
   const trigger = useRowMenuTrigger(s, onMenu, touch);
   // Desktop rows with an agent peek at its turn under a PeekHost (Home); touch rows keep opening the detail pane.
-  const peek = usePeekLine(touch ? null : s.agentId, () => trigger.ref.current);
+  // A question row peeks its question card instead (invariant 200): the whole ask before a chip is picked. Not the
+  // selected row's: Home's pane already shows that card.
+  const asks = !touch && s.group === "needs" && s.chips?.target.kind === "question" ? questionPeekId(s.chips.target.workspaceId, s.chips.target.questionId) : null;
+  const peek = usePeekLine(touch ? null : asks ? (selected ? null : asks) : s.agentId, () => trigger.ref.current);
+  const anchor = useCallback(() => trigger.ref.current, [trigger.ref]);
   useEffect(() => {
     if (touch || menuOpen || !onOpen) return;
     return bindRowDoubleClick(trigger.ref.current as unknown as Parameters<typeof bindRowDoubleClick>[0], () => onOpen(s.key));
   }, [touch, menuOpen, onOpen, s.key, trigger.ref]);
+  // #397: a Needs-you row's one line of chips (never Older or Later, never an archived search hit).
+  const chips = !!onChip && s.group === "needs" && !!s.chips?.chips.length && !(s.icon === "Archive" && s.sig.startsWith("archived:"));
+  // On a chip row the chips are the ask, so "Asks you" gives its room to the question line.
+  const rail = railed;
   const archived = s.icon === "Archive" && s.sig.startsWith("archived:");
   // An Older row is demoted at one level: its title muted, and its glyph and chips keep their hue at 60 % (still
   // readable as an error or a review), never full red beside a grey title.
@@ -445,17 +476,17 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
   // A Later row says when it comes back on screen; the label also keeps how long it has waited.
   const wake = s.group === "later" && s.wakeAt ? wakeLabel({ until: s.wakeAt, at: s.at ?? new Date().toISOString() }, Date.now()) : "";
   const waited = s.group === "later" && s.at ? age(s.at, Date.now()) : "";
-  const label = [s.title + (s.agent ? ` › ${s.agent}` : ""), s.word, s.lead && [s.lead.text, s.lead.position].filter(Boolean).join(" "), s.line, hit?.via && `${FIELD_LABEL[hit.via.field]}: ${hit.via.text}`,
+  const label = [s.title + (s.agent ? ` › ${s.agent}` : ""), s.word, s.lead && [s.lead.text, s.lead.position].filter(Boolean).join(" "), s.line, runningMark(s), hit?.via && `${FIELD_LABEL[hit.via.field]}: ${hit.via.text}`,
     // Every chip, even one a narrow row hides (row-chips-never-cover-the-time).
     ...s.badges.map(b => b.text), s.pr && prChipSpoken(s.pr), wake && `Later until ${wake}`, waited && (waited === "now" ? "just now" : `waiting ${waited}`)].filter(Boolean).join(". ");
   return <Pressable ref={trigger.ref} nativeID={rowDomId(s.key)} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={label} accessibilityHint={quickActionsHint(touch)}
     {...peek} onPress={linePress(peek?.onPress, () => onSelect(s.key))} onLongPress={trigger.onLongPress} delayLongPress={450}
-    style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: dense ? "flex-start" : "center", gap: touch ? 10 : dense ? 8 : 10, minHeight: touch ? 56 : dense ? 36 : 38, paddingLeft: touch ? 14 : dense ? 8 : 16, paddingRight: touch ? 16 : dense ? 8 : 16, paddingVertical: touch ? 12 : dense ? 6 : 0,
+    style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: dense || chips ? "flex-start" : "center", gap: touch ? 10 : dense ? 8 : 10, minHeight: touch ? 56 : dense ? 36 : 38, paddingLeft: touch ? 14 : dense ? 8 : 16, paddingRight: touch ? 16 : dense ? 8 : 16, paddingVertical: touch ? 12 : dense ? 6 : 0,
       ...(touch ? { borderBottomWidth: 1, borderBottomColor: withAlpha(c.border, 0.6) } : {}),
       borderLeftWidth: 2, borderLeftColor: "transparent",
       backgroundColor: selected ? selectedBg ?? c.surface2 : menuOpen || state.pressed && touch ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     {blocking && <BlockingBar color={withAlpha(color, 0.9)} inset={touch ? 8 : 6} />}
-    <View style={{ width: touch ? 18 : 16, alignItems: "center", paddingTop: touch ? 2 : dense ? 1 : 0 }}>
+    <View style={{ width: touch ? 18 : 16, alignItems: "center", paddingTop: touch ? 2 : dense ? 1 : chips ? 7 : 0 }}>
       {s.tone === "running" && s.icon === "LoaderCircle" ? <Spinner color={color} size={13} label="Working" /> : <Icon name={s.icon} size={touch ? 17 : 15} color={color} />}
     </View>
     {/* Phones: title 15/20 over two lines, then state · reason, then the PRs as plain text (no bordered chips). */}
@@ -465,13 +496,14 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
         {showTime && <View style={{ paddingTop: 2 }}><RowTime s={s} c={c} size={12} /></View>}
       </View>
       {via ? <Text numberOfLines={2} style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 18 }}>{via}</Text>
-        : (!!s.word || !!s.line || !!s.lead) && !generic && <Text numberOfLines={2} style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 18 }}>
+        : (!!s.word || !!s.line || !!s.lead) && !generic && <Marked s={s} c={c} size={13} lineHeight={18} align="flex-end"><Text numberOfLines={2} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 13, lineHeight: 18 }}>
         {s.word && s.group === "needs" ? <Text style={{ color, fontWeight: "600" }}>{s.word}</Text> : null}{s.word && s.group === "needs" && s.line ? " · " : ""}{line}
-      </Text>}
+      </Text></Marked>}
       {!!why && <PriorityLine reason={why.reason} source={why.source} c={c} size={12} lines={2} />}
       {detail ? detail.meta && <MetaLine s={s} d={detail} c={c} touch dim={older} />
         : !!s.pr && <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17, fontVariant: ["tabular-nums"], ...(older ? { opacity: 0.6 } : {}) }}><PrSummaryText s={s} c={c} /></Text>}
       {sendNow && <View style={{ flexDirection: "row", marginTop: 6 }}>{sendNow}</View>}
+      {chips && <ChipLine s={s} theme={theme} layout="touch" onChip={onChip!} anchor={anchor} top={8} />}
     </View> : dense ? <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
       {/* Paseo's row: the title with the time on its line, Follow-up's line (one line, cut with "…"), then the detail line. */}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -479,13 +511,14 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
         {showTime && <RowTime s={s} c={c} size={11} />}
       </View>
       {via ? <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{via}</Text>
-        : (!!s.word || !!s.line || !!s.lead) && <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>
+        : (!!s.word || !!s.line || !!s.lead) && <Marked s={s} c={c} size={12} lineHeight={16} align="center"><Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>
         {s.word && s.group === "needs" ? <Text style={{ color, fontWeight: "600" }}>{s.word}</Text> : null}{s.word && s.group === "needs" && s.line ? " · " : ""}{line}
-      </Text>}
+      </Text></Marked>}
       {/* Three lines at most, like Paseo's rows plus Follow-up's line: the reason line stays on Home and in the workspace view. */}
       {!detail && !!why && <PriorityLine reason={why.reason} source={why.source} c={c} size={11} lines={2} />}
       {detail?.meta && <MetaLine s={s} d={detail} c={c} touch={false} dim={older} />}
-    </View> : <View style={{ flex: 1, minWidth: 0, gap: 1, paddingVertical: why ? 4 : 0 }}><View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+      {chips && <ChipLine s={s} theme={theme} layout="dense" onChip={onChip!} anchor={anchor} top={4} />}
+    </View> : <View style={{ flex: 1, minWidth: 0, gap: 1, paddingVertical: why ? 4 : 0, ...(chips ? { paddingTop: 6, paddingBottom: 5 } : {}) }}><View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       {/* The title keeps its width (up to 55 %) and the chips yield; only beside Send now, which can't, does it shrink. */}
       <Text numberOfLines={1} style={{ flexShrink: sendNow ? 1 : 0, minWidth: 0, maxWidth: "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
       {/* A Needs-you row's word (Permission, Question…) is why it's there: it keeps its place, the chips yield first. */}
@@ -500,12 +533,34 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       <Text numberOfLines={1} style={{ flexGrow: 1000, flexShrink: 1, flexBasis: lineBasis(lineText(s, hit), railKeeps(rail)), maxWidth: lineWidth(lineText(s, hit)), minWidth: 0, color: c.foregroundMuted, fontSize: 12, marginLeft: !via && s.word && s.group === "needs" ? -10 : 0 }}>
         {via ?? <>{s.word && s.group === "needs" && s.line ? "\u00a0· " : ""}{line}</>}
       </Text>
+      {!via && <RunningMark s={s} c={c} size={12} lineHeight={16} tight />}
       <ChipRail s={rail} c={c} dim={older} />
       {sendNow}
-    </View>{!!why && <View style={{ paddingRight: 40 }}><PriorityLine reason={why.reason} source={why.source} c={c} /></View>}</View>}
-    {!touch && !dense && showTime && <RowTime s={s} c={c} size={12} />}
+    </View>{!!why && <View style={{ paddingRight: 40 }}><PriorityLine reason={why.reason} source={why.source} c={c} /></View>}
+      {chips && <ChipLine s={s} theme={theme} layout="wide" onChip={onChip!} anchor={anchor} top={4} />}</View>}
+    {!touch && !dense && showTime && <RowTime s={s} c={c} size={12} top={chips ? 7 : 0} />}
   </Pressable>;
-}, (a, b) => a.sig === b.sig && a.selected === b.selected && a.theme === b.theme && a.dense === b.dense && a.touch === b.touch && a.onSelect === b.onSelect && a.onOpen === b.onOpen && a.onMenu === b.onMenu && a.menuOpen === b.menuOpen && sameHit(a.hit, b.hit) && a.onSendNow === b.onSendNow && a.selectedBg === b.selectedBg && a.detailSig === b.detailSig);
+}, (a, b) => a.sig === b.sig && a.selected === b.selected && a.theme === b.theme && a.dense === b.dense && a.touch === b.touch && a.onSelect === b.onSelect && a.onOpen === b.onOpen && a.onMenu === b.onMenu && a.menuOpen === b.menuOpen && sameHit(a.hit, b.hit) && a.onSendNow === b.onSendNow && a.selectedBg === b.selectedBg && a.detailSig === b.detailSig && a.onChip === b.onChip);
+
+/**
+ * running-and-needs-you-are-separate (invariant 240): a Needs-you row whose agents still run says so after its line,
+ * "· ◌ 2 running", with the spinner Working rows draw. It never shrinks (the line gives way first), and it holds no
+ * clock: the spinner turns natively, so the row draws again only when the count moves (its `sig`).
+ */
+/** A narrow row's line with its running mark after it; the line alone (no extra view) when nothing runs. */
+function Marked({ s, c, size, lineHeight, align, children }: { s: Workstream; c: Colors; size: number; lineHeight: number; align: "center" | "flex-end"; children: ReactNode }) {
+  if (!runningMark(s)) return <>{children}</>;
+  return <View style={{ flexDirection: "row", alignItems: align, minWidth: 0 }}>{children}<RunningMark s={s} c={c} size={size} lineHeight={lineHeight} /></View>;
+}
+function RunningMark({ s, c, size, lineHeight, tight = false }: { s: Workstream; c: Colors; size: number; lineHeight: number; /** Wide rows: take back the row gap. */ tight?: boolean }) {
+  const text = runningMark(s);
+  if (!text) return null;
+  return <View style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 4, height: lineHeight, marginLeft: tight ? -6 : 0 }}>
+    <Text style={{ color: c.foregroundMuted, fontSize: size, lineHeight }}>{"\u00a0·"}</Text>
+    <Spinner color={runningColor(c)} size={size - 1} label="Working" />
+    <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: size, lineHeight, fontVariant: ["tabular-nums"] }}>{text}</Text>
+  </View>;
+}
 
 /**
  * Paseo's detail line under a row: branch, project, the PR with its checks, labels (as Display › Show leaves them),

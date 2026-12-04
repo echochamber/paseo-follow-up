@@ -1,6 +1,7 @@
 import { prTone, stackOrder, type NeedItem, type PrTone } from "./attention";
 import type { Pr, Workspace } from "./model";
-import type { InboxRow } from "./inbox";
+import { agentRunning, type InboxRow } from "./inbox";
+import { rowChips, type RowChips } from "./row-chips";
 
 /**
  * The new workspace view's pure parts (client/view-r.tsx, invariants 220-223): the index's section order, what a
@@ -33,6 +34,16 @@ export function needsEntries(items: readonly NeedItem[], extra: { permissions: n
   return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...(extra.brief ? [{ kind: "brief" as const }] : []), ...items.map(item => ({ kind: "item" as const, item }))];
 }
 export const needsCount = (items: readonly NeedItem[], extra: { permissions: number; brief: boolean }): number => needsEntries(items, extra).length;
+/**
+ * An index row's one-click chips (invariant 200): a question entry offers the chips Home's row offers for that
+ * question, Read last (it opens the row in the reader). They sit on needsEntries' rows, so they add no row and no count.
+ */
+export function needChips(e: NeedEntry, w: Pick<Workspace, "id" | "questions">): RowChips | null {
+  if (e.kind !== "item" || e.item.kind !== "question") return null;
+  const id = e.item.questionId;
+  const q = w.questions.find(x => x.id === id);
+  return q ? rowChips({ key: "question", agentId: null, workspaceId: w.id, questions: [q] }) : null;
+}
 
 export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "mainAgentId" | "contributorAgentIds"> & { obligations?: Workspace["obligations"] }, now: number, ctx: {
   rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; links: number; permissions: number; brief: boolean;
@@ -59,7 +70,7 @@ export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "main
     case "agents": {
       const ids = [w.mainAgentId, ...(w.contributorAgentIds ?? []).filter(id => id !== w.mainAgentId)];
       const rows = ctx.rows.filter(r => ids.includes(r.agentId));
-      const working = rows.filter(r => r.status === "running" || r.status === "initializing").length;
+      const working = rows.filter(agentRunning).length;
       const subs = rows.reduce((n, r) => n + (r.subagents ?? 0), 0);
       const state = [working ? `${working} working` : "idle", subs ? plural(subs, "subagent") : null].filter(Boolean).join(" · ");
       return { count: ids.length, state, tone: "plain" };
@@ -128,4 +139,35 @@ export function queuedWords(tasks: readonly { kind: string; sent: boolean }[]): 
   const parts = [[group(true), "with the agent"], [group(false), "queued"]] as const;
   const s = parts.filter(([w]) => w.length).map(([w, tail]) => `${w.length > 1 ? `${w.slice(0, -1).join(", ")} and ${w.at(-1)}` : w[0]} ${tail}`).join(" · ");
   return s ? s[0]!.toUpperCase() + s.slice(1) : null;
+}
+
+/**
+ * What the reader shows for the selected row (invariant 221, agents-as-a-tree): the row's own page (kept as opened when
+ * it is the same page), or, for a row that only folds (a "N subagents" row), what was already open, else the fallback.
+ * The agent row above the subagents opens the agent's chat; the subagents row never does.
+ */
+export function readerFor<O extends { kind: string }>(row: O | null, opened: O | null, same: (a: O, b: O) => boolean, fallback: O): O {
+  if (row && row.kind !== "subagents") return opened && same(opened, row) ? opened : row;
+  return opened ?? fallback;
+}
+
+/**
+ * What reaching an index row does (invariant 221): a press (click, or Enter on it) or a j/k step. A "N subagents" row
+ * only folds when pressed and leaves the highlight where it was, so the highlighted row matches the reader; a step
+ * may land on it (to fold it with Enter) without changing the reader. Every other row is selected and read.
+ */
+export function rowSelect(kind: string, how: "press" | "step"): { fold: boolean; select: boolean; read: boolean } {
+  if (kind !== "subagents") return { fold: false, select: true, read: true };
+  return how === "press" ? { fold: true, select: false, read: false } : { fold: false, select: true, read: false };
+}
+
+/**
+ * Where a chat card opens the new view (invariant 195): a question's Needs-you row (its ask, else its answer still to
+ * send), a card's row. Null when the index has no row for it (a settled question, an Earlier card): the caller opens
+ * the reader at the card alone, or leaves the view as it is.
+ */
+export type ViewAt = { kind: "question"; id: string } | { kind: "card"; id: string };
+export function viewAtRow(at: ViewAt, rowKeys: readonly string[]): string | null {
+  const keys = at.kind === "question" ? [`need:question:${at.id}`, `need:answer:${at.id}`] : [`card:${at.id}`];
+  return keys.find(k => rowKeys.includes(k)) ?? null;
 }
