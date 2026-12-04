@@ -185,6 +185,12 @@ export const batchSchema = z.object({
    */
   waitingOn: z.string().max(500).optional(),
   /**
+   * Keys of this batch's tasks whose condition went away after the answer named `waitingOn` (the conflict resolved, the
+   * PR merged): the part no longer waits on a person for them, even if the condition comes back as new work
+   * (a-person-part-leaves-with-its-task, settleGoneParts in shared/send-decision.ts).
+   */
+  partGone: z.array(z.string().max(500)).max(50).optional(),
+  /**
    * The agent acknowledged it in_progress: it (or its own subagent) is already working on it. Settled completed, not a
    * failure; its unchanged conditions are not sent again while that work runs (inProgressHolds, shared/send-decision.ts),
    * only once the workspace is quiet or the condition changes (invariant a-changed-review-updates-never-cancels).

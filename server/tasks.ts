@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { communicationReady } from "../shared/communication";
 import { taskSchedule } from "../shared/task-trigger";
 import { isWorkspaceRoot, type WorkspaceAgent } from "./workspace-agent";
-import { personPart, taskUpdate } from "../shared/send-decision";
+import { addedChecks, mergedParent, personPart, repairable, reviewAsks, taskUpdate } from "../shared/send-decision";
 import { FIX_ONLY_LINE, type ReviewComments } from "../shared/pr-workflow";
 
 function fingerprint(value: unknown): string { return createHash("sha256").update(JSON.stringify(value)).digest("hex"); }
@@ -24,12 +24,13 @@ export function tasksFor(w: Workspace, now = Date.now(), wording: TaskWording = 
   const tasks: Task[] = [];
   const add = (kind: Task["kind"], target: string, title: string, value: unknown, parts?: string[]) => tasks.push({ key: `${kind}:${target}`, kind, target, title, fingerprint: fingerprint(value), ...(parts ? { parts } : {}) });
   for (const pr of w.prs) {
-    const s = pr.snapshot;
-    if (!s?.complete || pr.error || s.state !== "OPEN" || s.draft) continue;
+    // The same conditions taskGone (shared/send-decision.ts) reads: a task is yielded exactly while it isn't gone.
+    if (!repairable(pr)) continue;
+    const s = pr.snapshot!;
     if (s.conflict) add("conflict", pr.key, `Resolve merge conflicts on ${pr.repo}#${pr.number}`, [s.head, s.base, "conflict"]);
     // Review comments Off: no review-comment repair at all; the threads stay on the PR row for people.
     const comments = wording.reviewComments?.(pr.repo) ?? "reply";
-    if (comments !== "off" && (s.threads.length || s.reviewDecision === "CHANGES_REQUESTED")) {
+    if (comments !== "off" && reviewAsks(s)) {
       // a-person-part-is-a-person-item: the agent's count leaves out the part it said waits on a person (the PR row keeps all).
       const n = s.threads.length - (s.threads.length > 1 && personPart(w, `review:${pr.key}`) ? 1 : 0);
       const reason = s.threads.length ? `${n} open thread${n === 1 ? "" : "s"}` : "changes requested";
@@ -42,11 +43,11 @@ export function tasksFor(w: Workspace, now = Date.now(), wording: TaskWording = 
     }
     // Add to repairs (invariant 222, an-added-check-is-repaired): an optional check the developer added joins the PR's
     // checks repair while it fails. Without one the repair's title and fingerprint are what they always were.
-    const added = (s.otherFailedChecks ?? []).filter(c => pr.repairChecks?.includes(c));
+    const added = addedChecks(pr);
     if (s.failedChecks.length && !added.length) add("checks", pr.key, `Fix required checks on ${pr.repo}#${pr.number}: ${s.failedChecks.join(", ")}`, [s.head, s.failedChecks.slice().sort()]);
     else if (added.length) add("checks", pr.key, `Fix ${s.failedChecks.length ? "checks" : "optional checks"} on ${pr.repo}#${pr.number}: ${[...s.failedChecks, ...added].join(", ")}${s.failedChecks.length ? ` (${added.join(", ")} optional, added by the developer)` : " (added by the developer)"}`, [s.head, s.failedChecks.slice().sort(), added.slice().sort()]);
-    const parent = w.prs.find(p => p.key === pr.parent);
-    if (parent?.snapshot?.state === "MERGED") add("restack", pr.key, wording.github?.(pr.repo) || s.prWorkflow === "github" ? `Restack ${pr.repo}#${pr.number} onto ${s.trunk} after ${parent.repo}#${parent.number} merged: rebase, push with --force-with-lease, and retarget with gh pr edit --base ${s.trunk} if GitHub didn't` : `Reconcile stack parent after ${parent.repo}#${parent.number} merged`, [parent.key, parent.snapshot.head]);
+    const parent = mergedParent(w, pr);
+    if (parent?.snapshot) add("restack", pr.key, wording.github?.(pr.repo) || s.prWorkflow === "github" ? `Restack ${pr.repo}#${pr.number} onto ${s.trunk} after ${parent.repo}#${parent.number} merged: rebase, push with --force-with-lease, and retarget with gh pr edit --base ${s.trunk} if GitHub didn't` : `Reconcile stack parent after ${parent.repo}#${parent.number} merged`, [parent.key, parent.snapshot.head]);
   }
   for (const o of followUpObligations(w)) {
     if (!o.enable_follow_up || !["pending", "waiting"].includes(o.status) || !communicationReady(o.communication)) continue;
