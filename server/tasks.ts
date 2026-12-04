@@ -10,13 +10,16 @@ import { communicationReady } from "../shared/communication";
 import { taskSchedule } from "../shared/task-trigger";
 import { isWorkspaceRoot, type WorkspaceAgent } from "./workspace-agent";
 import { personPart, taskUpdate } from "../shared/send-decision";
+import { FIX_ONLY_LINE, type ReviewComments } from "../shared/pr-workflow";
 
 function fingerprint(value: unknown): string { return createHash("sha256").update(JSON.stringify(value)).digest("hex"); }
 /**
  * `reviewFix`: the repository's review-fix command ("/fix-pr"), or null for Follow-up's built-in steps. Undefined keeps
  * the original "/fix-pr" wording. `github`: the workspace ships plain GitHub, so a merged parent means retargeting.
  */
-export type TaskWording = { reviewFix?: (repo: string) => string | null; github?: (repo: string) => boolean };
+export type TaskWording = { reviewFix?: (repo: string) => string | null; github?: (repo: string) => boolean;
+  /** The repository's Review comments setting (shared/pr-workflow.ts REVIEW_COMMENTS). Undefined: "reply". */
+  reviewComments?: (repo: string) => ReviewComments };
 export function tasksFor(w: Workspace, now = Date.now(), wording: TaskWording = {}): Task[] {
   const tasks: Task[] = [];
   const add = (kind: Task["kind"], target: string, title: string, value: unknown, parts?: string[]) => tasks.push({ key: `${kind}:${target}`, kind, target, title, fingerprint: fingerprint(value), ...(parts ? { parts } : {}) });
@@ -24,12 +27,18 @@ export function tasksFor(w: Workspace, now = Date.now(), wording: TaskWording = 
     const s = pr.snapshot;
     if (!s?.complete || pr.error || s.state !== "OPEN" || s.draft) continue;
     if (s.conflict) add("conflict", pr.key, `Resolve merge conflicts on ${pr.repo}#${pr.number}`, [s.head, s.base, "conflict"]);
-    if (s.threads.length || s.reviewDecision === "CHANGES_REQUESTED") {
+    // Review comments Off: no review-comment repair at all; the threads stay on the PR row for people.
+    const comments = wording.reviewComments?.(pr.repo) ?? "reply";
+    if (comments !== "off" && (s.threads.length || s.reviewDecision === "CHANGES_REQUESTED")) {
       // a-person-part-is-a-person-item: the agent's count leaves out the part it said waits on a person (the PR row keeps all).
       const n = s.threads.length - (s.threads.length > 1 && personPart(w, `review:${pr.key}`) ? 1 : 0);
       const reason = s.threads.length ? `${n} open thread${n === 1 ? "" : "s"}` : "changes requested";
       const fix = wording.reviewFix ? wording.reviewFix(pr.repo) : "/fix-pr";
-      add("review", pr.key, fix ? `Use ${fix} for ${pr.repo}#${pr.number} (${reason})` : `Address review comments on ${pr.repo}#${pr.number} (${reason}): read the unresolved threads, fix, push, then reply and resolve`, [s.head, s.reviewDecision, [...s.threads].sort((a, b) => a.id.localeCompare(b.id))], s.threads.length ? s.threads.map(t => `${t.id}@${t.updatedAt}`).sort() : undefined);
+      // Fix only: the title asks for the fix and says people own every comment; no word of a reply reaches the agent.
+      const title = comments === "fix"
+        ? (fix ? `Use ${fix} for ${pr.repo}#${pr.number} (${reason}): ${FIX_ONLY_LINE}` : `Address review comments on ${pr.repo}#${pr.number} (${reason}): read the open threads, fix, then ${FIX_ONLY_LINE}`)
+        : fix ? `Use ${fix} for ${pr.repo}#${pr.number} (${reason})` : `Address review comments on ${pr.repo}#${pr.number} (${reason}): read the unresolved threads, fix, push, then reply and resolve`;
+      add("review", pr.key, title, [s.head, s.reviewDecision, [...s.threads].sort((a, b) => a.id.localeCompare(b.id))], s.threads.length ? s.threads.map(t => `${t.id}@${t.updatedAt}`).sort() : undefined);
     }
     // Add to repairs (invariant 222, an-added-check-is-repaired): an optional check the developer added joins the PR's
     // checks repair while it fails. Without one the repair's title and fingerprint are what they always were.

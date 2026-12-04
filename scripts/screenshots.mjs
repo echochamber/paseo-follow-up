@@ -51,7 +51,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "daily-brief", "copy-workspace", "running-needs"];
+const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "daily-brief", "copy-workspace", "running-needs", "config-options"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -122,7 +122,7 @@ if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Pase
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 /** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
 const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("needs-you-chips") ? PASEO_015_OR_LATER : only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("copy-workspace") || only.includes("running-needs") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("needs-you-chips") ? PASEO_015_OR_LATER : only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("copy-workspace") || only.includes("running-needs") || only.includes("config-options") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -769,6 +769,38 @@ const PROGRESS_STATES = [
  * project shares. `write(key, ws)` adds a workspace's run right after it is created, before its agent's turn, as the
  * agent's own progress_* calls would; `finish` writes Progress's answer queue and settings mirror.
  */
+/**
+ * Scrolls setup's step to its end and keeps it there: the step's rows load late (the checks, the helper models) and
+ * grow or re-render it, so scroll until two reads in a row sit at the bottom of a height that stopped changing.
+ */
+async function scrollStepToEnd(page) {
+  // The scroller is the step's own: the nearest scrolling ancestor of its last line ("Settings → Chats & display"), so
+  // it is found the same way in the desktop dialog and in Paseo's phone sheet (which is no [role="dialog"]).
+  // scrollTop, never el.scrollTo(0, y): React Native Web replaces a ScrollView node's scrollTo with its own
+  // scrollTo({ x, y }), so scrollTo(0, y) reads as no position and scrolls to the top. Every setup-end frame before
+  // this was taken at the top for that reason.
+  const scrollTo = end => page.evaluate(end => {
+    const last = [...document.querySelectorAll("*")].filter(e => e.childElementCount === 0 && e.textContent.includes("Settings → Chats & display") && e.getClientRects().length).at(-1);
+    if (!last) throw new Error("scrollStepToEnd: the step's last line isn't showing");
+    let el = last.parentElement;
+    while (el && !(el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
+    if (!el) throw new Error("scrollStepToEnd: setup's step has nothing to scroll");
+    if (end) el.scrollTop = el.scrollHeight;
+    return { h: el.scrollHeight, bottom: Math.round(el.scrollTop + el.clientHeight) };
+  }, end);
+  for (let i = 0; i < 12; i++) {
+    const at = await scrollTo(true);
+    await page.waitForTimeout(400);
+    const again = await scrollTo(false);
+    if (again.h === at.h && again.bottom >= again.h - 2) break;
+  }
+  // The capture blurs focus; keep it where it is so the popup's focus handling has nothing to move.
+  page.keepFocus = true;
+  await page.waitForTimeout(800);
+  const end = await scrollTo(false);
+  if (end.bottom < end.h - 2) throw new Error(`scrollStepToEnd: the step is at ${end.bottom}px of ${end.h}px, not its end`);
+}
+
 async function progressSeeder({ home, root }) {
   const { createHash } = await import("node:crypto");
   const real = await fs.realpath(root);
@@ -3561,6 +3593,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("cards")) await cardsShots({ shoot, call, seeded });
   if (only.includes("side-panel")) await sidePanelShots({ shoot, call, seeded });
   if (only.includes("feature-switches")) await featureSwitchShots({ shoot, call, seeded });
+  if (only.includes("config-options")) await configOptionShots({ shoot, call, seeded });
   if (only.includes("agent-card")) await agentCardShots({ shoot, call, seeded, restart: async () => {
     // A daemon restart closes every agent: each card then reads its agent asleep, from what was saved.
     daemon.kill("SIGTERM");
@@ -4601,7 +4634,7 @@ async function splitShots({ shoot, seeded, call, out }) {
  * Chromium on Linux is "not a Mac", so the default is Ctrl+Shift+K. From an agent chat with the cursor in the composer it
  * opens Home with the cursor in Home's search; on Home it only moves the cursor; with Paseo's sidebar collapsed (its own
  * Ctrl+B) it still works; None does nothing; Ctrl+Shift+K works by default and Ctrl+/ does nothing, also after a
- * reload. Renders: Settings → Inbox & display's Keyboard row, Home's search chip and the ⌘K row, light and dark.
+ * reload. Renders: Settings → Chats & display's Keyboard row, Home's search chip and the ⌘K row, light and dark.
  * Writes shortcut.json; any failed check fails the run.
  */
 /**
@@ -4715,13 +4748,8 @@ async function shootOnboarding({ shoot, call }) {
   }
   log("onboarding host:", host.checks.map(r => `${r.id}=${r.state}`).join(" "));
   checks.push({ name: "host", ok: true, rows: host.checks.map(r => ({ id: r.id, state: r.state, detail: r.detail })) });
-  // The steps this host shows (shared/onboarding.ts setupSteps), from the same facts the client reads.
-  const ghRow = host.checks.find(r => r.id === "gh");
-  const repos = (await call("follow.pr-workflow", {})).repos.length;
-  const npm = (await call("follow.updates", {})).installKind === "npm";
-  const github = ghRow?.state === "ok" ? true : ghRow?.state === "off" ? false : null;
-  const noProvider = host.checks.some(r => r.id === "providers");
-  const steps = ONBOARDING_STEPS.filter(step => step === "shipping" ? github !== false && repos !== 0 : step === "reviewers" ? github !== false : step === "updates" ? npm : step === "helpers" ? !noProvider : true);
+  // setup-asks-only-what-must-be-chosen (invariant 243): the welcome page and the one step on every host.
+  const steps = ONBOARDING_STEPS;
   log("onboarding steps:", steps.join(" "));
   checks.push({ name: "steps", ok: true, steps });
   const BROKEN = /undefined|NaN|\[object|null\b|Error:|TypeError|Something went wrong|Couldn't read Paseo/;
@@ -4734,11 +4762,11 @@ async function shootOnboarding({ shoot, call }) {
         await call("follow.set-onboarding", { action: "step", step });
         await openHome(page, { keepDialogs: true });
         if (vp.width < 768) await page.setViewportSize(vp);
-        // Setup is one popup (setup-is-one-popup): the intro is its welcome page, then the steps count from 1 without it.
+        // Setup is one popup (setup-is-one-popup): the welcome page is step 1, the one step step 2.
         if (i === 0) await page.getByText("Welcome to Follow-up").first().waitFor();
-        else await page.getByRole("progressbar", { name: `Step ${i} of ${steps.length - 1}` }).first().waitFor();
-        // The checks step reads the host once; wait for its answers, never the "Checking…" placeholder.
-        if (step === "checks") await page.getByText("Checking…").first().waitFor({ state: "hidden", timeout: 30000 }).catch(() => {});
+        else await page.getByRole("progressbar", { name: `Step ${i + 1} of ${steps.length}` }).first().waitFor();
+        // The step reads the host's checks once; wait for its answers, never the "Checking…" placeholder.
+        if (step === "setup") await page.getByText("Checking…").first().waitFor({ state: "hidden", timeout: 30000 }).catch(() => {});
         await page.waitForTimeout(600);
         const last = i === steps.length - 1;
         const move = i === 0 ? "Set up Follow-up" : last ? "Finish" : /^Continue( anyway)?$/;
@@ -4762,16 +4790,18 @@ async function shootOnboarding({ shoot, call }) {
         await openHome(page, { keepDialogs: true });
         if (vp.width < 768) await page.setViewportSize(vp);
         if (i === 0) await page.getByText("Welcome to Follow-up").first().waitFor();
-        else await page.getByRole("progressbar", { name: `Step ${i} of ${steps.length - 1}` }).first().waitFor();
-        if (step === "checks") await page.getByText("Checking…").first().waitFor({ state: "hidden", timeout: 30000 }).catch(() => {});
+        else await page.getByRole("progressbar", { name: `Step ${i + 1} of ${steps.length}` }).first().waitFor();
+        if (step === "setup") await page.getByText("Checking…").first().waitFor({ state: "hidden", timeout: 30000 }).catch(() => {});
         await page.waitForTimeout(600);
         await page.evaluate(() => {
           const h = [...document.querySelectorAll('[role="heading"]')].find(e => e.getBoundingClientRect().height > 0 && getComputedStyle(e).fontSize === "20px");
           let el = h?.parentElement;
           while (el && !(el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
-          el?.scrollTo(0, el.scrollHeight);
+          // scrollTop: React Native Web's own scrollTo({ x, y }) reads scrollTo(0, y) as the top (see scrollStepToEnd).
+          if (el) el.scrollTop = el.scrollHeight;
         });
         await page.waitForTimeout(300);
+        await scrollStepToEnd(page);
       });
     }
   }
@@ -7066,7 +7096,7 @@ async function sidePanelShots({ shoot, call, seeded }) {
 }
 /**
  * The 2.6 feature switches (`--only feature-switches`, settings-turn-features-off-for-agents): Settings → Agents →
- * Questions' Agent cards and Questions you ask in chat, and Settings → Inbox & display → Show Follow-up beside the chat, desktop 1440 and 390, light and dark;
+ * Questions' Agent cards and Questions you ask in chat, and Settings → Chats & display → Show Follow-up beside the chat, desktop 1440 and 390, light and dark;
  * then each feature off: a workspace with cards shows none in Home's pane (desktop and phone), and with the chat setting
  * and Show Follow-up beside the chat off a sidebar row opens the chat alone (desktop: a phone never docks). Each shot
  * fails on what the switch should have removed, and on sideways scroll.
@@ -7082,9 +7112,9 @@ async function featureSwitchShots({ shoot, call, seeded }) {
   for (const theme of ["light", "dark"]) for (const [device, size] of [["desktop", DESKTOP], ["phone", PHONE]]) {
     await set({ enable_cards: true, enable_chat_questions: true, enable_dock_beside_chat: true });
     await shoot(`fs-settings-agents-${device}-${theme}`, size, theme, async page => {
-      await page.setViewportSize(size); await openSettingsAt(page, "agents", size);
+      await page.setViewportSize(size); await openSettingsAt(page, "display", size);
       await vis(page, "Agent cards").waitFor({ timeout: 60_000 });
-      await vis(page, "While a question is open").evaluate(el => { el.scrollIntoView({ block: "start" }); for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollHeight > p.clientHeight && getComputedStyle(p).overflowY !== "visible") { p.scrollTop -= 140; break; } });
+      await vis(page, "In your chats").evaluate(el => el.scrollIntoView({ block: "start" }));
       await page.waitForTimeout(600); await noSideways(page, "fs-settings-agents");
     });
     await shoot(`fs-settings-display-${device}-${theme}`, size, theme, async page => {
@@ -7095,9 +7125,9 @@ async function featureSwitchShots({ shoot, call, seeded }) {
     });
     await set({ enable_cards: false, enable_chat_questions: false });
     await shoot(`fs-cards-off-settings-${device}-${theme}`, size, theme, async page => {
-      await page.setViewportSize(size); await openSettingsAt(page, "agents", size);
+      await page.setViewportSize(size); await openSettingsAt(page, "display", size);
       await vis(page, "Agent cards").waitFor({ timeout: 60_000 });
-      await vis(page, "While a question is open").evaluate(el => { el.scrollIntoView({ block: "start" }); for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollHeight > p.clientHeight && getComputedStyle(p).overflowY !== "visible") { p.scrollTop -= 140; break; } });
+      await vis(page, "In your chats").evaluate(el => el.scrollIntoView({ block: "start" }));
       await page.waitForTimeout(600);
     });
     await shoot(`fs-cards-off-home-${device}-${theme}`, size, theme, async page => {
@@ -7123,6 +7153,110 @@ async function featureSwitchShots({ shoot, call, seeded }) {
     });
   }
   await set({ open_workspace_on: "view", enable_dock_beside_chat: true, enable_cards: true, enable_chat_questions: true });
+}
+/**
+ * More config options (`--only config-options`, off-means-fully-off): Settings → Chats & display (In your chats, Where it
+ * shows) and Settings → Agents (Summaries with its switch and cost), all on and then off; Billing retries' chat with
+ * the panel docked beside it (desktop) and alone (phone) with the pill and the chat's cards on, then Cards in chats and
+ * the pill off; the panel's Spec, agent and recovery card with and without its Summary row; Home's row menu with and
+ * without Rewrite summary; and the new workspace view (beta) docked beside the chat, on and off. Desktop 1440 and 390, light and dark. Each off shot fails on what the switch should remove,
+ * and every shot on sideways scroll.
+ */
+async function configOptionShots({ shoot, call, seeded }) {
+  const billing = seeded.workspaces.find(w => w.key === "billing");
+  const spec = WORKSPACES.find(w => w.key === "billing");
+  const set = values => actPlanned(call, billing.agentId, "set_display", { values });
+  const ON = { enable_summaries: true, enable_chat_cards: true, enable_composer_pill: true, enable_new_workspace_view: false };
+  const OFF = { enable_summaries: false, enable_chat_cards: false, enable_composer_pill: false };
+  const vis = (page, text) => page.getByText(text, { exact: true }).filter({ visible: true }).first();
+  const noSideways = async (page, name) => { if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`); };
+  const pill = page => page.getByRole("button", { name: /^Follow-up · / }).filter({ visible: true });
+  // The chat's Follow-up cards: the brief card's lines, and the repair and answer cards' headers.
+  const cards = page => page.getByText(/^(Needs you: |Waiting on your answer to |No ask stated|Finished|Decision|Follow-up sent |Your answer)/).filter({ visible: true });
+  for (const theme of ["light", "dark"]) for (const [device, size] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+    for (const [state, values] of [["on", ON], ["off", OFF]]) {
+      await set(values);
+      await shoot(`cfg-settings-chats-${state}-${device}-${theme}`, size, theme, async page => {
+        await page.setViewportSize(size); await openSettingsAt(page, "display", size);
+        await vis(page, "Cards in chats").waitFor({ timeout: 60_000 });
+        await vis(page, "In your chats").evaluate(el => el.scrollIntoView({ block: "start" }));
+        await page.waitForTimeout(600); await noSideways(page, "cfg-settings-chats");
+      });
+      await shoot(`cfg-settings-agents-${state}-${device}-${theme}`, size, theme, async page => {
+        await page.setViewportSize(size); await openSettingsAt(page, "agents", size);
+        await page.getByText(/^Up to 6 short calls an hour/).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+        await vis(page, "Summaries").evaluate(el => { el.scrollIntoView({ block: "start" }); for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollHeight > p.clientHeight && getComputedStyle(p).overflowY !== "visible") { p.scrollTop -= 120; break; } });
+        await page.waitForTimeout(600); await noSideways(page, "cfg-settings-agents");
+      });
+      // Shipping PRs → Review comments, first: every choice (Fix and reply, Fix only, Off), once per device and theme.
+      // Fix with (the command) follows it, and hides under Off.
+      if (state === "on") for (const choice of ["reply", "fix", "off"]) {
+        await actPlanned(call, billing.agentId, "set_pr_workflow", { reviewComments: choice });
+        const label = { reply: "Fix and reply", fix: "Fix only", off: "Off" }[choice];
+        await shoot(`cfg-shipping-${choice}-${device}-${theme}`, size, theme, async page => {
+          await page.setViewportSize(size); await openSettingsAt(page, "following", size);
+          const ship = vis(page, "Ship PRs with");
+          await ship.waitFor({ timeout: 60_000 });
+          await ship.evaluate(el => el.scrollIntoView({ block: "center" }));
+          await vis(page, "Review comments").waitFor();
+          await page.getByText(label, { exact: true }).filter({ visible: true }).first().waitFor();
+          const fixWith = await vis(page, "Fix with").count();
+          if (choice === "off" && fixWith) throw new Error("cfg-shipping-off: Fix with shows under Off");
+          if (choice !== "off" && !fixWith) throw new Error(`cfg-shipping-${choice}: no Fix with row`);
+          await page.waitForTimeout(600); await noSideways(page, "cfg-shipping");
+        });
+      }
+      await actPlanned(call, billing.agentId, "set_pr_workflow", { reviewComments: "reply" });
+      await shoot(`cfg-chat-${state}-${device}-${theme}`, size, theme, async page => {
+        await page.setViewportSize(DESKTOP); await openChat(page, spec.title, spec.prompt);
+        // Paseo's own chat, nothing of Follow-up's docked (the panel has its own shot below).
+        if (device === "phone") await page.setViewportSize(PHONE);
+        await page.getByPlaceholder(/^(Message the agent|Message, @files)/).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+        await page.waitForTimeout(2500);
+        if (state === "on") { await pill(page).first().waitFor({ timeout: 30_000 }); if (!await cards(page).count()) throw new Error("cfg-chat-on: no Follow-up card in the chat"); }
+        else { if (await pill(page).count()) throw new Error("cfg-chat-off: the pill shows with it off"); if (await cards(page).count()) throw new Error(`cfg-chat-off: a Follow-up card shows with Cards in chats off: ${await cards(page).first().innerText()}`); }
+        await noSideways(page, "cfg-chat");
+      });
+      await shoot(`cfg-panel-${state}-${device}-${theme}`, size, theme, async page => {
+        await page.setViewportSize(DESKTOP); await openChat(page, spec.title, spec.prompt);
+        await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+        if (device === "phone") await page.setViewportSize(PHONE);
+        const fold = page.getByRole("button", { name: /^Spec, agent and recovery/ }).filter({ visible: true }).first();
+        await fold.waitFor({ timeout: 60_000 }); await fold.evaluate(el => el.scrollIntoView({ block: "start" }));
+        if (!await vis(page, "Main agent").count()) await fold.click();
+        await vis(page, "Main agent").waitFor({ timeout: 30_000 });
+        await page.waitForTimeout(800);
+        const summaryRow = await page.getByText("Summary", { exact: true }).filter({ visible: true }).count();
+        if (state === "off" && summaryRow) throw new Error("cfg-panel-off: the Summary row shows with Summaries off");
+        if (state === "on" && !summaryRow) throw new Error("cfg-panel-on: no Summary row");
+        await noSideways(page, "cfg-panel");
+      });
+      // The new workspace view (beta, #489) with the switches on and off: off, no pill, no chat card, no Summary.
+      await set({ ...values, enable_new_workspace_view: true });
+      await shoot(`cfg-newview-${state}-${device}-${theme}`, size, theme, async page => {
+        await page.setViewportSize(DESKTOP); await openChat(page, spec.title, spec.prompt);
+        await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+        if (device === "phone") await page.setViewportSize(PHONE);
+        await page.waitForTimeout(2500);
+        await page.getByText(/^Needs you$/i).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+        if (state === "off" && await pill(page).count()) throw new Error("cfg-newview-off: the pill shows with it off");
+        if (state === "off" && await cards(page).count()) throw new Error("cfg-newview-off: a Follow-up card shows with Cards in chats off");
+        if (await page.getByText(/^Summary$|Writing a summary/).filter({ visible: true }).count() && state === "off") throw new Error("cfg-newview-off: a Summary shows");
+        await noSideways(page, "cfg-newview");
+      });
+      await set({ ...values, enable_new_workspace_view: false });
+      if (device === "desktop") await shoot(`cfg-menu-${state}-${theme}`, size, theme, async page => {
+        await openHome(page); await page.setViewportSize(size);
+        await (await homeRow(page, spec.title)).click({ button: "right", position: { x: 160, y: 18 } });
+        const menu = page.getByRole("menu", { name: `Actions for ${spec.title}` }).filter({ visible: true }).first();
+        await menu.waitFor({ timeout: 30_000 }); await page.waitForTimeout(400);
+        const rewrite = await menu.getByText("Rewrite summary", { exact: true }).count();
+        if (state === "off" && rewrite) throw new Error("cfg-menu-off: Rewrite summary is offered with Summaries off");
+        if (state === "on" && !rewrite) throw new Error("cfg-menu-on: no Rewrite summary");
+      });
+    }
+  }
+  await set(ON);
 }
 /**
  * The reply box's `/` list (`--only slash-commands`, docs/client.md#slash-commands): Home's pane for a workspace, `/`
@@ -10299,11 +10433,11 @@ try {
     // Under reduced motion (the context's) StepFade shows the page at once, so there is no fade to wait out.
     await page.getByText("Welcome to Follow-up").first().waitFor();
   });
-  // setup-popup: setup's popup on this fresh install: the welcome page, two steps, the tour (the sidebar's new-row choice) and the done page,
-  // desktop and 390x844, light and dark.
+  // setup-popup: setup's popup on this fresh install: the welcome page, the one step (top and end), the done page and
+  // Close, desktop and 390x844, light and dark.
   if (only.includes("setup-popup")) {
     // Closed before done: once setup is finished, Set up again closed half way goes back to finished (invariant 244).
-    const frames = [["welcome", null], ["checks", "checks"], ["defaults", "defaults"], ["closed", "defaults"], ["tour", "tour"], ["done", "tour"]];
+    const frames = [["welcome", null], ["setup", "setup"], ["setup-end", "setup"], ["closed", "setup"], ["done", "setup"]];
     for (const [frame, step] of frames) for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) for (const theme of ["light", "dark"]) {
       await shoot(`setup-popup-${frame}-${device}-${theme}`, vp, theme, async page => {
         await call("follow.set-onboarding", { action: "restart" });
@@ -10312,11 +10446,11 @@ try {
         if (vp.width < 768) await page.setViewportSize(vp);
         if (frame === "welcome") await page.getByText("Welcome to Follow-up").first().waitFor();
         else await page.getByRole("progressbar").first().waitFor();
-        if (step === "checks") await page.getByText("Checking…").first().waitFor({ state: "hidden", timeout: 30000 }).catch(() => {});
-        // The tour ends on the sidebar's Dispatch switch (NewRowChoice): scroll it into view.
-        if (frame === "tour") await page.getByText(/^To hide Paseo/).filter({ visible: true }).last().scrollIntoViewIfNeeded();
+        if (step === "setup") await page.getByText("Checking…").first().waitFor({ state: "hidden", timeout: 30000 }).catch(() => {});
+        // The step ends on where everything else is: scroll its last line into view.
+        if (frame === "setup-end") { await page.getByText("Settings → Chats & display").filter({ visible: true }).last().waitFor(); await scrollStepToEnd(page); }
         // Close: the popup goes away and Home keeps its one Finish setup line.
-        if (frame === "closed") { await page.getByRole("button", { name: "Close" }).filter({ visible: true }).first().click(); await page.getByRole("button", { name: "Finish setup" }).filter({ visible: true }).first().waitFor(); }
+        if (frame === "closed") { await page.getByLabel("Set up Follow-up").filter({ visible: true }).first().getByRole("button", { name: "Close", exact: true }).click(); await page.getByRole("button", { name: "Finish setup" }).filter({ visible: true }).first().waitFor(); }
         if (frame === "done") { await page.getByRole("button", { name: "Finish" }).filter({ visible: true }).click(); await page.getByText("You're set up").first().waitFor(); }
         await page.waitForTimeout(700);
       });

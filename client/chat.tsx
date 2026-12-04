@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { chatCardsOn } from "./display";
 import { Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
 import type { PluginClientContext, PluginTimelineItemProps } from "@getpaseo/plugin/client";
@@ -161,6 +162,8 @@ export function contributeChat(client: PluginClientContext) {
     client.addTimelineTransformer({
       id: "follow-tool-calls", query: { itemType: "tool_call" },
       transform({ item }) {
+        // Cards in chats off (off-means-fully-off): Paseo's own rows, moment cards, the Done card and the created card included.
+        if (!chatCardsOn()) return undefined;
         // Follow-up's own: a moment card (a card shown, a question asked; client/moments.tsx) or the Done card's row.
         const own = followChatItem(item, moments, displayValues());
         // A follow-on call its moment's card already shows (a re-show, a remove, the reply to a noted question) drops out:
@@ -177,6 +180,7 @@ export function contributeChat(client: PluginClientContext) {
     client.addTimelineTransformer({
       id: "follow-batch-prompts", query: { itemType: "user_message" },
       transform({ item }) {
+        if (!chatCardsOn()) return undefined;
         // One message can carry several parts (an answer and the repairs that rode along, shared/queue.ts): a card each,
         // in order. A part no card recognises keeps the whole message as Paseo's plain row.
         const cards = envelopeParts(item.text).map(promptCard);

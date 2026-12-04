@@ -1,3 +1,4 @@
+import { featureOffError } from "../shared/agent-text.mjs";
 import { turnAutoSendOn } from "../shared/settings";
 import type { OutsideRunsStatus } from "./outside-runs";
 import { outsideQuestions, runOpen, runWork } from "../shared/outside-run";
@@ -31,7 +32,7 @@ import { waitNote, type WaitStatus } from "../shared/wait";
 import { reportInputSchema } from "./report-issue";
 import type { RenameStatus } from "../shared/rename";
 import { isLanguageChoice, LOCALES, SAME_AS_PASEO } from "../shared/i18n";
-import { DISPLAY_KEYS, displayPreferences, HOME_DETAIL_DEFAULT, CATCH_UP_RAIL_DEFAULT, DEFAULT_OPEN_WORKSPACE_ON, OPEN_WORKSPACE_ON } from "../shared/display";
+import { DISPLAY_KEYS, displayPreferences, HOME_DETAIL_DEFAULT, CATCH_UP_RAIL_DEFAULT, DEFAULT_OPEN_WORKSPACE_ON, OPEN_WORKSPACE_ON, rankerEnabled } from "../shared/display";
 import { DEFAULT_SEARCH_SHORTCUT, NEW_SHORTCUTS, SEARCH_SHORTCUTS } from "../shared/search-key";
 import { DEFAULT_SORT, MENU_SORTS } from "../shared/sort";
 import { DEFAULT_HOME_VIEW, GROUPINGS, parseHomeView, SHOW_ITEMS } from "../shared/home-arrange";
@@ -211,7 +212,7 @@ export type AgentActionDeps = {
   /** Settings → Agents → Show Progress runs, for agent_settings (set_outside_runs is an RPC tool). */
   outsideRuns?: { status(): Promise<OutsideRunsStatus> };
   /** Each known repository's PR workflow (Settings → Following → Shipping PRs). */
-  prWorkflows?: () => Promise<{ default: string; repos: { repo: string; effective: string; setting: string; reason: string; reviewFix: unknown }[]; reviewFix: unknown }>;
+  prWorkflows?: () => Promise<{ default: string; repos: { repo: string; effective: string; setting: string; reason: string; reviewFix: unknown; reviewComments?: unknown }[]; reviewFix: unknown; reviewComments?: unknown }>;
   /** Runs a developer RPC's own handler (the button's path), and checks an input against its contract. */
   rpc?: { call(method: string, input: unknown, actor?: Actor): Promise<unknown>; validate(method: string, input: unknown): Promise<unknown> };
   /** The acting agent's title, for the "on the developer's behalf" record (shared/actor.ts). The caller is live, so reading it wakes nothing. */
@@ -225,6 +226,8 @@ export type AgentActionDeps = {
   agentInfo?: (agentId: string) => Promise<MainAgentInfo>;
   /** Settings → Display (host-scoped preferences, trust bypass among them). */
   display?: { read(): Promise<{ revision: string; values: Record<string, unknown> }>; write(revision: string, values: Record<string, unknown>): Promise<unknown> };
+  /** Fresh or existing (onboarding.json): what an unset AI priority reads as (`rankerEnabled`). */
+  installKind?: () => Promise<"fresh" | "existing" | null>;
   /** Report an issue (server/report-issue/): plans and files in Follow-up's repository with its own dry run and confirm. */
   report?: { run(caller: string, args: unknown): Promise<unknown> };
   now?: () => number;
@@ -322,7 +325,7 @@ export class AgentActions {
         const wait = await this.d.wait?.status().catch(() => null);
         const outside = await this.d.outsideRuns?.status().catch(() => null);
         return { ...(outside?.seen || outside?.enabled === false ? { showProgressRuns: { on: outside.enabled, ...(outside.unknownFormat ? { stopped: "Progress's file format changed, so Follow-up stopped reading it." } : {}), change: "set_outside_runs, only when the developer asks." } } : {}), ...(wait ? { waitForBackgroundJobs: { ...wait, note: waitNote(wait), change: "set_wait_for_jobs, only when the developer asks." } } : {}), roles: Object.values(roles).map(r => ({ ...r, summary: roleSummary(r), does: ROLE_INFO[r.role].does })), change: "The developer changes these in Follow-up settings → Agents.",
-          ...(workflows ? { prWorkflow: { default: workflows.default, reviewFix: workflows.reviewFix, repos: workflows.repos.map(r => ({ repo: r.repo, workflow: r.effective, setting: r.setting, why: r.reason, reviewFix: r.reviewFix ?? workflows.reviewFix })), change: "The developer changes these in Follow-up settings → Following → Shipping PRs." } } : {}) };
+          ...(workflows ? { prWorkflow: { default: workflows.default, reviewFix: workflows.reviewFix, reviewComments: workflows.reviewComments ?? "reply", repos: workflows.repos.map(r => ({ repo: r.repo, workflow: r.effective, setting: r.setting, why: r.reason, reviewFix: r.reviewFix ?? workflows.reviewFix, reviewComments: r.reviewComments ?? workflows.reviewComments ?? "reply" })), change: "The developer changes these in Follow-up settings → Following → Shipping PRs." } } : {}) };
       }
       case "add_reviewers": return this.planReviewers(caller, args);
       case "merge": return this.planPr(caller, tool, "merge", args);
@@ -431,7 +434,7 @@ export class AgentActions {
   private async displayTool(caller: string, tool: "display_settings" | "set_display", args: Record<string, any>) {
     if (!this.d.display) throw new Error(`${tool} isn't available in this Follow-up.`);
     const current = await this.d.display.read();
-    if (tool === "display_settings") return { values: { home_sort: DEFAULT_SORT, sidebar_sort: current.values.home_sort ?? DEFAULT_SORT, home_view: DEFAULT_HOME_VIEW, home_detail_fraction: HOME_DETAIL_DEFAULT, catch_up_rail_fraction: CATCH_UP_RAIL_DEFAULT, search_shortcut: DEFAULT_SEARCH_SHORTCUT, open_workspace_on: DEFAULT_OPEN_WORKSPACE_ON, language: SAME_AS_PASEO, ...current.values }, languages: [SAME_AS_PASEO, ...Object.keys(LOCALES)], sorts: MENU_SORTS, groupings: GROUPINGS, show_items: SHOW_ITEMS, open_workspace_on: OPEN_WORKSPACE_ON, search_shortcuts: SEARCH_SHORTCUTS, new_shortcuts: NEW_SHORTCUTS, change: "set_display changes these, only when the developer asked. home_sort orders Home and sidebar_sort the sidebar view (priority, recent, oldest, name); home_sort alone sets both, so give sidebar_sort too (or only it) to set them apart. home_view arranges both: grouping (status, project, none), title (title or branch), show (branch, project, pr, labels, time: true or false), projects and labels (filters; empty shows all) and show_background. home_detail_fraction is the share of Home's width its right pane takes (0.2 to 0.8, default 0.42). catch_up_rail_fraction is the share of the Catch up screen its queue rail takes on a desktop (0.16 to 0.5, default 0.28). search_shortcut is the key that opens Home's search from anywhere: mod-shift-k (the default), mod-shift-h or none. new_shortcut is the key that opens New from anywhere: mod-shift-n, mod-shift-o or none; unset, it is ⌘⇧N in Paseo's desktop app and ⌘⇧O in a browser tab (Chrome keeps Ctrl/Cmd+Shift+N). open_workspace_on is what opening a workspace from Follow-up's sidebar list and Home's Open shows: view (its workspace view as a tab, the default) or chat (its main agent's chat). language is Follow-up's own UI language: app (Same as Paseo, the default) or one of languages; it changes only Follow-up's screens, never what agents read. notices_seen holds Home's one-time notices closed with Got it (notice key → when, e.g. { \"outside-runs:progress\": \"2026-11-28\" }); it merges." };
+    if (tool === "display_settings") return { values: { home_sort: DEFAULT_SORT, sidebar_sort: current.values.home_sort ?? DEFAULT_SORT, home_view: DEFAULT_HOME_VIEW, home_detail_fraction: HOME_DETAIL_DEFAULT, catch_up_rail_fraction: CATCH_UP_RAIL_DEFAULT, search_shortcut: DEFAULT_SEARCH_SHORTCUT, open_workspace_on: DEFAULT_OPEN_WORKSPACE_ON, language: SAME_AS_PASEO, ...current.values, enable_ranker: rankerEnabled(current.values as { enable_ranker?: boolean }, await this.d.installKind?.() ?? null) }, languages: [SAME_AS_PASEO, ...Object.keys(LOCALES)], sorts: MENU_SORTS, groupings: GROUPINGS, show_items: SHOW_ITEMS, open_workspace_on: OPEN_WORKSPACE_ON, search_shortcuts: SEARCH_SHORTCUTS, new_shortcuts: NEW_SHORTCUTS, change: "set_display changes these, only when the developer asked. home_sort orders Home and sidebar_sort the sidebar view (priority, recent, oldest, name); home_sort alone sets both, so give sidebar_sort too (or only it) to set them apart. home_view arranges both: grouping (status, project, none), title (title or branch), show (branch, project, pr, labels, time: true or false), projects and labels (filters; empty shows all) and show_background. home_detail_fraction is the share of Home's width its right pane takes (0.2 to 0.8, default 0.42). catch_up_rail_fraction is the share of the Catch up screen its queue rail takes on a desktop (0.16 to 0.5, default 0.28). search_shortcut is the key that opens Home's search from anywhere: mod-shift-k (the default), mod-shift-h or none. new_shortcut is the key that opens New from anywhere: mod-shift-n, mod-shift-o or none; unset, it is ⌘⇧N in Paseo's desktop app and ⌘⇧O in a browser tab (Chrome keeps Ctrl/Cmd+Shift+N). open_workspace_on is what opening a workspace from Follow-up's sidebar list and Home's Open shows: view (its workspace view as a tab, the default) or chat (its main agent's chat). language is Follow-up's own UI language: app (Same as Paseo, the default) or one of languages; it changes only Follow-up's screens, never what agents read. notices_seen holds Home's one-time notices closed with Got it (notice key → when, e.g. { \"outside-runs:progress\": \"2026-11-28\" }); it merges." };
     const values = args.values as Record<string, unknown> | undefined;
     if (!values || !Object.keys(values).length) throw new Error("set_display: give values, e.g. { enable_trust_bypass: false } or { home_sort: \"recent\" }. display_settings lists them.");
     // home_sort alone sets both surfaces' order (what it did before the sidebar had its own); sidebar_sort says otherwise.
@@ -464,6 +467,8 @@ export class AgentActions {
     if (!w) throw new Error(`No tracked workspace matches ${args.workspaceId}.`);
     // refresh: the panel's Rewrite. Writes a new sentence (one small model call) even when one is cached.
     const view = await this.d.about.view(w.id, { open: true, wait: true, refresh: !!args.refresh });
+    // Summaries off (off-means-fully-off): the same words as any tool a switch took away.
+    if (view.status === "off") throw new Error(featureOffError("workspace_about"));
     const r = view.record;
     return { workspaceId: w.id, title: w.title, status: view.status, summary: r?.gist ?? null, gist: r?.gist ?? null, generatedAt: r?.generatedAt ?? null,
       links: (r?.links ?? view.links).map(l => ({ kind: l.kind, key: l.key, url: l.url, title: l.title, state: l.state, priority: l.priority, due: l.due, who: l.who })),

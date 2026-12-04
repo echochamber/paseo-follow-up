@@ -10,6 +10,13 @@
   `gt`, and caches for 10 minutes.
 - **What the setting holds.** The default, per-repository overrides, merge methods, and the review-fix command. The
   first start seeds `/fix-pr` when that command or skill exists.
+- **Review comments** (`reviewComments`, default and per repository, the first row of Shipping PRs; **Fix with**, the
+  review-fix command, follows it and hides when it is Off): **Fix and reply** (`reply`, the default and what every install did before) fixes,
+  pushes, then answers and closes the threads it addressed; **Fix only** (`fix`) pushes the fix and leaves every GitHub
+  comment and thread to people, so no repair title, hook or batch text asks for a reply (`FIX_ONLY_LINE`, invariant
+  245); **Off** (`off`) sends no review-comment repairs, and the threads still show on the PR. One workspace's hook text
+  covers every repository it touches: any Fix only repository keeps every reply out (`workspaceReviewComments`). With a
+  custom command and Fix only, a team's command can open a PR against the feature branch instead.
 - **RPCs and tools.** `follow.pr-workflow` and `follow.set-pr-workflow`; tools `pr_workflow` and `set_pr_workflow`.
 - **Where the workflow is used.** `scopes.json` carries each agent's workflow, so the hook's and the tools'
   instructions match (`describeAction` in `server/mcp.mjs`). The engine words repairs per repository

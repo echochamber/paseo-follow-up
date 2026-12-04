@@ -273,8 +273,13 @@ export type AboutDeps = {
   roomOnDemand?(): Promise<boolean>;
   /** The "about" role from Settings → Agents: provider, model, effort, daily cap and prompt cap. Default: Claude Haiku, 60 a day. */
   role?(): Promise<{ provider: string; model: string | null; thinking: string | null; dailyCap: number | null; maxPromptChars: number | null }>;
+  /** Display `enable_summaries` (off-means-fully-off): false stops every Summary job and read. Unknown is on (invariant 7). */
+  enabled?(): Promise<boolean>;
   now?: () => number;
 };
+
+/** What every read says while Summaries are off: no record, no job, nothing to draw. */
+export const SUMMARIES_OFF_VIEW: AboutView = { status: "off", record: null, firstMessage: null, links: [], error: null };
 
 export class AboutService {
   private inflight = new Map<string, Promise<void>>();
@@ -286,12 +291,15 @@ export class AboutService {
   collectWaitMs = 300;
   constructor(private deps: AboutDeps) {}
   private now() { return (this.deps.now ?? Date.now)(); }
+  /** False only when the switch says off; a failed read keeps Summaries on (invariant 7). */
+  async on(): Promise<boolean> { return this.deps.enabled ? await this.deps.enabled().catch(() => true) : true; }
 
   /**
    * The section's view. `open` lets it write an overview when needed; collapsed reads only the cache.
    * Writing happens in the background: the view comes back at once as pending and the client polls.
    */
   async view(workspaceId: string, opts: { open?: boolean; refresh?: boolean; wait?: boolean } = {}): Promise<AboutView> {
+    if (!await this.on()) return SUMMARIES_OFF_VIEW;
     const w = await this.deps.workspace(workspaceId);
     const file = await this.deps.store.read();
     const cached = currentSummary(file.entries[workspaceId]);
@@ -357,6 +365,7 @@ export class AboutService {
   /** Pre-writes overviews for workspaces in Needs you: under the daily cap, and only while usage is below the ceiling. */
   async background(workspaceIds: string[]): Promise<{ started: number; skipped: string | null }> {
     if (!workspaceIds.length) return { started: 0, skipped: null };
+    if (!await this.on()) return { started: 0, skipped: "off" };
     if (this.deps.roomForBackground && !await this.deps.roomForBackground().catch(() => true)) return { started: 0, skipped: "memory" };
     const usage = await this.deps.usage().catch(() => ({ accounts: [] }));
     if (!usageAllows(usage.accounts)) return { started: 0, skipped: "usage" };
@@ -402,6 +411,8 @@ export class AboutService {
 
   private start(w: Workspace, inputs: AboutInputs, hash: string, trigger: UsageTrigger): Promise<void> {
     const work = (async () => {
+      // Turned off between the read that asked and the job (off-means-fully-off): no model call.
+      if (!await this.on()) return;
       const role = await this.role();
       // Linked issues and threads are someone else's words: on a provider Follow-up can't take tools from, the Summary
       // reads only the workspace's own work (a-job-that-reads-outside-content-can-only-read).

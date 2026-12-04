@@ -158,10 +158,11 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/settings.tsx`, `client/settings-shell.tsx`, `client/settings-screens.ts` | The settings screens (one per category on Paseo 0.16, one with Follow-up's own tabs on 0.15) and their collapsible sections. |
 | `client/view-store.ts` | The device settings document `follow-up-view` (Paseo 0.16): view state per device, seeded once from localStorage; `<ViewSync />` mounts it on each surface ([settings.md](settings.md#where-settings-live)). |
 | `client/agents.tsx` | Settings → Agents: the shared job rows with each row's More, and Background jobs (Wait). |
-| `client/job-rows.tsx` | The job rows Settings → Agents and setup's Helper agents step share (`JobRows`, `RolePickers`). |
+| `client/job-rows.tsx` | The job rows Settings → Agents and setup's step share (`JobRows`, `RolePickers`). |
 | `client/shipping.tsx` | Settings → Following → Shipping PRs. |
 | `client/review-mode.tsx` | Per-repository review mode: the Settings Review row (its menu uses `MenuItemContent`), the Needs-you reviewers row's "Let the agent merge in <repo>" link, and the Undo toast both share. See [docs/prs.md](prs.md#review-mode). |
 | `client/onboarding.tsx` | Getting started: the steps and their moves. |
+| `client/onboarding-read.ts` | `useOnboarding`: the one read of setup's state (once per installed version), shared by setup, Home and the job rows (the install kind). |
 | `client/setup-gate.tsx`, `client/setup-dialog.tsx`, `client/setup-ui.ts` | Setup's popup (`setup-is-one-popup`): `SetupGate` on the first surface to mount, Home's `FinishSetupLine`, the dialog/sheet frame with the welcome and done pages, and the session store. |
 | `client/updates.tsx` | Settings → General's Updates sections, Home's update notice, setup's Updates step ([updates.md](updates.md)). |
 | `client/install-scope.ts` | Reads kept for the session (`INSTALL_SCOPED_KEYS`: release notes, onboarding) refetch when the client hears a new installed version: a reply that carries it, or the home feed's `version` (invariant 198). |

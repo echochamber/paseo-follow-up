@@ -17,7 +17,7 @@ with the evidence for the feature PRs.
 | `client/card-viewer.tsx` | `MediaViewer`: an image large inside Paseo; a pair side by side from 900 px, else one Before/After switch and press-and-hold to flip. |
 | `client/shown-cards.tsx` | `ShownCard` (head, fold, freshness, ⋯ menu), `useShownCards` (pointed vs. the rest, stable order), `CardLinkRow` (a question's "below" row), `CardScreen` (Open large: the `follow-up-card` screen, the question's answers docked) and `SpecCardChip`. |
 
-**Off switch.** Settings → Agents → Questions → Agent cards (Display `enable_cards`, default on).
+**Off switch.** Settings → Chats & display → In your chats → Agent cards (Display `enable_cards`, default on).
 Off: `show_card` is never offered to or callable by an agent and the workspace text says nothing about it, and the view
 draws no card, no link to one and no spec card. Saved cards stay in `cards.json` and show again when it's on
 ([settings.md](settings.md)).
