@@ -6131,6 +6131,16 @@ async function questionBlockShots({ shoot, call, seeded }) {
     });
     for (const x of r) console.log(`qb-cost ${n} @x${x.x}: height ${x.height}px, ${x.views} views, ${x.texts} texts`);
   };
+  // Off the sidebar row openChat clicked: its card (the host and the fixture path) opens on hover and on keyboard focus,
+  // so move the pointer away and drop the row's focus until the card is gone.
+  const offHoverCard = async page => {
+    const card = page.getByText("/tmp/follow-up-shots-fixture/", { exact: false }).filter({ visible: true });
+    for (let i = 0; i < 10; i++) {
+      await page.mouse.move(1200, 1050); await page.evaluate(() => (document.activeElement)?.blur?.());
+      await page.waitForTimeout(400); if (!await card.count()) return;
+    }
+    throw new Error("a sidebar hover card stays open");
+  };
   const openPanel = async (page, spec = long) => {
     await page.setViewportSize(TALL); await openChat(page, spec.title, spec.prompt);
     await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
@@ -6188,7 +6198,7 @@ async function questionBlockShots({ shoot, call, seeded }) {
   });
   const stopAgent = seeded.workspaces.find(w => w.key === "qb-stop").agentId;
   await call("follow.ask-question", { agentId: stopAgent, title: "Send refund emails from the shop's domain?", question: "Should refund emails come from the shop's own domain? It needs a DNS record the shop has to add.", options: [{ letter: "A", label: "The shop's domain", consequence: "Looks right to shoppers; each shop adds one DNS record." }, { letter: "B", label: "Our domain", consequence: "Works today; some shoppers read it as spam." }], recommend: "B" });
-  for (const theme of ["light", "dark"]) await shoot(name(`stop-panel-${theme}`), TALL, theme, async page => { await openPanel(page, stop); await cost(page, name(`stop-panel-${theme}`)); });
+  for (const theme of ["light", "dark"]) await shoot(name(`stop-panel-${theme}`), TALL, theme, async page => { await openPanel(page, stop); await offHoverCard(page); await cost(page, name(`stop-panel-${theme}`)); });
 }
 
 /**
