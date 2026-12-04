@@ -774,15 +774,29 @@ const PROGRESS_STATES = [
  * grow or re-render it, so scroll until two reads in a row sit at the bottom of a height that stopped changing.
  */
 async function scrollStepToEnd(page) {
-  // Setup's own dialog: Paseo can have another visible [role="dialog"] earlier in the page, and the first one found
-  // held nothing to scroll, so the step stayed at its top without a word.
+  // The scroller is the step's own: the nearest scrolling ancestor of its last line ("Settings → Chats & display"), so
+  // it is found the same way in the desktop dialog and in Paseo's phone sheet (which is no [role="dialog"]).
   const scrollTo = end => page.evaluate(end => {
-    // The visible dialog holding the step's last line (desktop's own dialog, or Paseo's sheet on a phone).
-    const dialog = [...document.querySelectorAll('[role="dialog"]')].find(d => d.getBoundingClientRect().height > 0 && d.textContent.includes("Settings → Chats & display"));
-    if (!dialog) throw new Error("scrollStepToEnd: setup's dialog isn't showing");
-    const el = [...dialog.querySelectorAll("*")].filter(e => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a, b) => b.scrollHeight - a.scrollHeight)[0];
+    const last = [...document.querySelectorAll("*")].filter(e => e.childElementCount === 0 && e.textContent.includes("Settings → Chats & display") && e.getClientRects().length).at(-1);
+    if (!last) throw new Error("scrollStepToEnd: the step's last line isn't showing");
+    let el = last.parentElement;
+    while (el && !(el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
     if (!el) throw new Error("scrollStepToEnd: setup's step has nothing to scroll");
-    if (end) el.scrollTo(0, el.scrollHeight);
+    if (end) {
+      el.scrollTo(0, el.scrollHeight);
+      // Diagnostics: who moves it back. Stacks of scroll writes, scrollIntoView and focus calls, and a replaced scroller.
+      if (!window.__stepWatch) {
+        const log = window.__stepLog = [];
+        const note = what => log.push(`${what} @${Math.round(performance.now())}: ${(new Error().stack ?? "").split("\n").slice(2, 7).map(l => l.trim()).join(" | ")}`);
+        for (const name of ["scrollTo", "scroll", "scrollBy", "scrollIntoView"]) { const f = Element.prototype[name]; Element.prototype[name] = function (...args) { if (this === window.__stepEl || name === "scrollIntoView") note(`${name} on ${this.tagName}${this === window.__stepEl ? " (the step)" : ""}`); return f.apply(this, args); }; }
+        const d = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+        Object.defineProperty(Element.prototype, "scrollTop", { configurable: true, get() { return d.get.call(this); }, set(v) { if (this === window.__stepEl) note(`scrollTop=${v}`); d.set.call(this, v); } });
+        const focus = HTMLElement.prototype.focus; HTMLElement.prototype.focus = function (...args) { note(`focus ${this.tagName} ${this.getAttribute("aria-label") ?? ""}`); return focus.apply(this, args); };
+        window.__stepWatch = true;
+      }
+      if (window.__stepEl && window.__stepEl !== el) window.__stepLog.push(`scroller replaced (old connected: ${window.__stepEl.isConnected})`);
+      window.__stepEl = el;
+    }
     return { h: el.scrollHeight, bottom: Math.round(el.scrollTop + el.clientHeight) };
   }, end);
   for (let i = 0; i < 12; i++) {
@@ -791,13 +805,14 @@ async function scrollStepToEnd(page) {
     const again = await scrollTo(false);
     if (again.h === at.h && again.bottom >= again.h - 2) break;
   }
-  // The capture blurs whatever has focus, and the popup's focus trap then hands focus to the first control in the
-  // step, scrolling it back to the top. Park focus on the header's Close (outside the scroll) and keep it there.
-  await page.getByLabel("Set up Follow-up").filter({ visible: true }).first().getByRole("button", { name: "Close", exact: true }).focus().catch(() => {});
   page.keepFocus = true;
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(1500);
   const end = await scrollTo(false);
-  if (end.bottom < end.h - 2) throw new Error(`scrollStepToEnd: the step went back to ${end.bottom}px of ${end.h}px`);
+  const log = await page.evaluate(() => window.__stepLog ?? []);
+  if (end.bottom < end.h - 2 || log.length) console.log(`[shots] scrollStepToEnd: at ${end.bottom}px of ${end.h}px after 1.5s; ${log.length} event(s):\n  ${log.join("\n  ")}`);
+  // Keep it at its end through the capture (the log above says what moved it, if anything did).
+  await page.evaluate(() => { const el = window.__stepEl; el.scrollTo(0, el.scrollHeight); setInterval(() => { if (el.scrollTop + el.clientHeight < el.scrollHeight - 2) el.scrollTo(0, el.scrollHeight); }, 50); });
+  await page.waitForTimeout(300);
 }
 
 async function progressSeeder({ home, root }) {
