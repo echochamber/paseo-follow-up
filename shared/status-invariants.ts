@@ -9,7 +9,7 @@ import { listEntrySchema, type ListWorkspace as Workspace } from "./list";
 import { z } from "zod";
 import { decodeLastKnown, encodeLastKnown } from "./last-known";
 import { answerMessage, awaitingSend, duplicateOpenQuestions, findTaskCover, isOpen, isOther, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
-import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, reviewersBriefPr, shouldReopen, type Brief } from "./brief";
+import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, newEntry, prEndEvent, REASONS, reduce, type InboxRow } from "./inbox";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
@@ -602,6 +602,19 @@ export const INVARIANTS: Invariant[] = [
         const v = doneBriefViolations(row, items, now)[0];
         if (v) return `${reason}/${source}: ${v.detail}`;
       }
+      return null;
+    },
+  },
+  {
+    id: "a-done-card-is-never-answered",
+    why: "2026-12-04, the side-panel prototype's small workspace: a turn ended with needs_you kind=done, the developer sent the next task, and the chat redrew the done card as a full card reading \"You replied · Answered\". A message leaves a done brief as it was (briefStep), and the card draws a done brief as the one muted Nothing needed line in every state (quietDone), including versions stored before.",
+    check(_w, now) {
+      const at = new Date(now).toISOString();
+      const open = briefStep(null, { type: "create", id: "brief:done", turnId: "t1", content: pickBrief({ agent: { ask: "Nothing needed: the link is fixed.", kind: "done" } }), flagged: false, seq: 1 }, at).brief;
+      if (!open) return "a done needs_you made no brief";
+      const after = briefStep(open, { type: "message", text: "Next task" }, at);
+      if (after.appends.length || after.brief?.state !== "open" || after.brief.outcome) return `a message turned a done brief into ${after.brief?.state} "${after.brief?.outcome}"`;
+      for (const state of ["answered", "superseded", "signed"] as const) if (!quietDone({ ...open, state, outcome: "You replied" } as Brief)) return `a ${state} done brief draws as a closed card`;
       return null;
     },
   },
