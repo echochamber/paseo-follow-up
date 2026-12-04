@@ -35,6 +35,9 @@ test("5: the new view's index gives each kind its own icon and words, as Home's 
   const q = m.needLook(m.needsEntries(needsYou(w, clock), { permissions: 0, brief: null })[0]!);
   assert.equal(q.icon, "MessageCircleQuestion");
   assert.equal(q.state, "a question waits");
+  // The reader's header wears the row's glyph too (the Send row read "Send" in the index and a wrench above its message).
+  const { readFile } = await import("node:fs/promises");
+  assert.doesNotMatch(await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8"), /head\("Wrench"/);
   // The folded header's words follow the first row's kind.
   assert.doesNotMatch(m.sectionSummary("needs", w, clock, { rows: [], needs: [], cards: [], links: 0, permissions: 0, brief: { questionIds: [], kind: "review" } } as never).state ?? "", /question/);
 });

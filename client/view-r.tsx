@@ -454,7 +454,9 @@ function Reader({ open, workspace: w, theme, compact, now, place, wide, rows, ca
           <PrDetail workspace={w} prKey={n.prKey} intent={n.kind === "merge" ? "merge" : "reviewers"} theme={theme} compact={compact} browserReady={browserReady} />
           {reply(w.mainAgentId, `#${n.number}`)}</>;
       } else if (n.kind === "send") {
-        body = <>{head("Wrench", c.statusDanger, `Send ${n.what}`, n.blocker ?? (w.enable_auto_sends ? "Auto-send is on: it goes when the main agent is idle." : "Auto-send is off: it waits for your Send."))}
+        // The index row's glyph and colour (needLook): one ask wears one icon in the row and the reader.
+        const l = needLook({ kind: "item", item: n });
+        body = <>{head(l.icon, headlineColor(l.tone, c), `Send ${n.what}`, n.blocker ?? (w.enable_auto_sends ? "Auto-send is on: it goes when the main agent is idle." : "Auto-send is off: it waits for your Send."))}
           <View style={{ marginHorizontal: compact ? -16 : -12 }}>{parts.messages}</View>
           {failingPrs(w).map(p => <View key={p.key} style={{ marginTop: 18, paddingTop: 16, borderTopWidth: 1, borderTopColor: c.border }}>
             <PrDetail workspace={w} prKey={p.key} intent={null} theme={theme} compact={compact} browserReady={browserReady} />
