@@ -280,6 +280,13 @@ export function rowReserve(r: { title: string; word: string | null; mark: string
  * order this: the overflow is shared by factor times width, so a mark beside a long title still lost a pixel and read
  * "2 runni…" at 1440 (2026-12-04).
  */
+/**
+ * A wide row's title keeps its whole width (up to its 55 % cap) while the rest of the row has `others` beside it (the
+ * word, the line's floor, the running mark, "+N", the gaps), and only below gives way, down to `titleFloor`. With a
+ * shrink factor alone it lost a pixel to its line and read "acme-split-shipme…" at 1440 (2026-12-04).
+ */
+export const titleFloorCss = (title: string, others: number): string =>
+  `min(${Math.ceil(title.length * 6.8)}px, max(${titleFloor(title)}px, 100% - ${others}px), 55%)`;
 export const markFloorCss = (text: string, size: number, reserve: number): string => {
   const whole = 8 + 4 + size + 4 + Math.ceil(size * 0.62) * text.length + 4, spinner = 8 + 4 + size;
   return `min(${whole}px, max(${spinner}px, 100% - ${reserve}px))`;

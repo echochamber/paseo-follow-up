@@ -3,7 +3,7 @@ import { NEW_NAME } from "../shared/new-name";
 import { Platform, View, type FlatList as NativeFlatList } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, FlatList } from "@getpaseo/plugin/client/ui";
-import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, hiddenChips, lineBasis, lineFloor, lineFloorCss, markFloorCss, lineWidth, rowReserve, titleFloor, prChipSpoken, railChips, railKeeps, runningMark } from "../shared/home";
+import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, hiddenChips, lineBasis, lineFloor, lineFloorCss, markFloorCss, titleFloorCss, lineWidth, rowReserve, titleFloor, prChipSpoken, railChips, railKeeps, runningMark } from "../shared/home";
 import { ASK_KEY, excerpt, FIELD_LABEL, type OmniboxItem, type Range, type RowHit, type SearchHit, sameHit } from "../shared/search";
 import { AskRow, PriorityLine } from "./home-chrome";
 import { age, wakeLabel, wakeShort } from "../shared/inbox";
@@ -553,7 +553,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
           shrink factors are ranked a hundredfold apart, line 100000, rail 10000, title 100, running mark 1: never a
           token 0.001, since flex items left to shrink whose factors sum below 1 absorb only that share of the overflow
           (CSS flexbox), and the rest drew over the time. */}
-      <Text numberOfLines={1} style={{ flexShrink: 100, minWidth: titleFloor(titleText), maxWidth: "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
+      <Text numberOfLines={1} style={{ flexShrink: 100, minWidth: Platform.OS === "web" ? titleFloorCss(titleText, 10 + (!via && s.group === "needs" && s.word ? s.word.length * 7 + 10 : 0) + lineFloor(lineText(s, hit)) + (runningMark(s) ? runningMark(s)!.length * 7 + 31 : 0) + (railChips(rail).length > 0 ? 40 : 0) + (sendNow ? 100 : 0)) as unknown as number : titleFloor(titleText), maxWidth: "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
       {/* A Needs-you row's word (Permission, Question…) is why it's there: it keeps its place, the chips yield first. */}
       {!via && s.word && s.group === "needs" ? <Text numberOfLines={1} style={{ flexShrink: 0, color, fontSize: 12 }}>{s.word}</Text> : null}
       {/* -10 takes back the row gap and the separator opens with a no-break space (a leading plain space is trimmed), so
