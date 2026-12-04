@@ -25,10 +25,15 @@ export const LIVE_MALLOC_ENV = Object.freeze({ MALLOC_ARENA_MAX: "2", MALLOC_MMA
 
 /**
  * test:scale's idle budget (realistic seed), derived from CI's own distribution: test:scale runs on CI's runner, so its
- * budget comes from what that runner reads, not from harness terms. 2026-12-02: 75 CI readings of test:scale's idle
- * median under LIVE_MALLOC_ENV from 2026-11-30 05:54 to 2026-12-01 18:53 UTC (tests/fixtures/ci-idle-rss.txt, in CI's
- * order): main's 28 and 47 of PRs that changed no worker code (docs, client, tests), every runner (AMD EPYC 7763/9V74/9V45,
- * Intel 8573C, 8370C, 6973P, 6975P). Read with `node scripts/scale-readings.mjs --since <date> --write`.
+ * budget comes from what that runner reads, not from harness terms. 2026-12-04: 179 CI readings of test:scale's idle
+ * median under LIVE_MALLOC_ENV from 2026-12-01 19:00 to 2026-12-04 05:05 UTC (tests/fixtures/ci-idle-rss.txt, in CI's
+ * order): main's and every PR's (probe/* left out), every attempt of each run (readings-count-every-attempt), every
+ * runner. Read with `node scripts/scale-readings.mjs --since <date> --branch all --write`. No step: main read 231 over
+ * those days (30 readings, SD 4.2) against the 230 before. The spread did move: the fixture before (2026-12-02, 75
+ * latest-attempt readings, SD 5.0) never saw an attempt a re-run replaced, so 245 sat 2.4 SD (of today's 5.7)
+ * over the median and failed a PR that changed nothing at 248 (#492, 1 of those 179). A re-derivation, not a raise:
+ * the same rule (median plus IDLE_SPREAD_SDS) on readings that include the gate's own failures.
+ *   Earlier, 2026-12-02: 75 readings 2026-11-30 to 12-01, median 230, SD 5.0, budget 245.
  *   History, from CI's 784 readings 2026-11-23 to 12-01 (idle-budget-follows-main): main read 217 to 2026-11-28, 222
  *   after #395 (the scale seed's Progress runs: 70 seeded run files the worker reads and holds, an intended test load)
  *   and 230 after #366 (agent cards; its own PR runs read 226 while main read 219), on the same Node, glibc and runners.
@@ -36,14 +41,15 @@ export const LIVE_MALLOC_ENV = Object.freeze({ MALLOC_ARENA_MAX: "2", MALLOC_MMA
  *   noticed: each was under one run's noise. The fixture before (2026-11-25, 36 of main, median 217, SD 4.6) no longer
  *   described main, which sat 1 SD under its 235.4 budget, so PRs that changed nothing failed by chance (236-238).
  *   CI_IDLE_P50_MB: the median of those readings. CI_IDLE_SD_MB: their standard deviation.
- *   IDLE_SPREAD_SDS: how many standard deviations of run-to-run noise the budget absorbs (3 × 5.0 = 15 MB). The idle
+ *   IDLE_SPREAD_SDS: how many standard deviations of run-to-run noise the budget absorbs (3 × 5.7 = 17.1 MB). The idle
  *   budget used SPREAD_SDS (4) until idleDriftVerdict kept its median honest: its margin no longer has to absorb drift.
- * What it catches (stepFailRate over the fixture): a +15 MB step fails 41 % of runs, +20 MB (scale-retain.cjs's
- * synthetic regression) 83 %, +25 MB 92 %; the readings themselves never fail (the highest, 238, is 7 MB under).
+ * What it catches (stepFailRate over the fixture): a +15 MB step fails 31 % of runs, +20 MB (scale-retain.cjs's
+ * synthetic regression) 77 %, +25 MB 91 %; the readings themselves never fail (the highest, #492's 248, is 0.1 MB
+ * under). Before (245 on the old fixture): 41 / 83 / 92 %, bought by failing ~1 run in 180 that changed nothing.
  * tests/scale-budget.test.ts checks these constants against the fixture (drift over 1 MB fails).
  */
-export const CI_IDLE_P50_MB = 230;
-export const CI_IDLE_SD_MB = 5.0;
+export const CI_IDLE_P50_MB = 231;
+export const CI_IDLE_SD_MB = 5.7;
 export const SPREAD_SDS = 4;
 export const IDLE_SPREAD_SDS = 3;
 /** The fewest CI readings a budget is derived from: a standard deviation from a couple of dozen understates the tail. */
@@ -53,7 +59,7 @@ export const REALISTIC_IDLE_BUDGET_MB = CI_IDLE_P50_MB + IDLE_SPREAD_SDS * CI_ID
  * idle-budget-follows-main: main's latest DRIFT_WINDOW test:scale readings, their median against CI_IDLE_P50_MB. Over
  * DRIFT_LIMIT_MB either way, the budget no longer describes main: a step up (find what grew, or re-derive when it is an
  * intended cost) or down (a loose budget hides the next regression). The median of 15 readings has a standard error of
- * ~1.6 MB (1.25 × 5.0 / √15), so 5 MB is ~3 of them: the fixture's own 15-reading windows read 229-231.
+ * ~1.8 MB (1.25 × 5.7 / √15), so 5 MB is ~3 of them: the fixture's own 15-reading windows read 228-236.
  * CI's scale-drift job runs it on every push to main (scripts/scale-readings.mjs --drift).
  */
 export const DRIFT_WINDOW = 15;
@@ -73,6 +79,28 @@ export function scaleDiagReadings(logText) {
     out.push({ idleMb: d.idleMedianMb, peakMb: d.judgedPeakMb ?? null, cpu: d.runner?.model ?? null });
   }
   return out;
+}
+/**
+ * Every attempt of a CI run (readings-count-every-attempt): a re-run replaces the attempt GitHub shows, so reading only
+ * the latest drops exactly the attempts that failed the gate. 2026-12-04: #492's first attempt read 248 and failed, its
+ * re-run read 236, and the derived fixture held only the 236, so the spread a budget took never saw its own failures.
+ */
+export function runAttempts(run) {
+  const n = Math.max(1, Number(run?.run_attempt) || 1);
+  return Array.from({ length: n }, (_, i) => i + 1);
+}
+/** Branches whose readings describe the gate's level: every run except probes (probe/*: deliberate regressions, such as --retain-mb). */
+export const isProbeBranch = branch => /^probe\//.test(branch ?? "");
+/**
+ * The worker's settles around the idle window (idle-reading-names-its-settles), each { s: seconds from the window's
+ * start (negative: before it), dropMb }, oldest first. A settle drops RSS ~40 MB (harness 2026-12-04: 233 → 193 MB, 180 s
+ * into a 240 s window), so a reading with one before or inside its window sits lower than one without.
+ */
+export function settlesAround(settles, window) {
+  if (!window) return [];
+  return (settles ?? []).filter(x => Number.isFinite(x?.at) && x.at <= window.to)
+    .map(x => ({ s: Math.round((x.at - window.from) / 1000), dropMb: Math.round((x.beforeMb ?? 0) - (x.afterMb ?? 0)) }))
+    .sort((a, b) => a.s - b.s);
 }
 /**
  * A named budget for scale-check's --idle-rss-budget: `realistic` (test:scale) or a number of MB. Names keep the
