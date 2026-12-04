@@ -154,7 +154,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      readings at the new level, with the probe that shows the old code moved too.
      **Seed dates are ages** (`seed-dates-are-ages`): every date the harness seeds (merged PRs, review comments, due
      dates) is an age from the run's start, never a fixed day, or the measured cold start moves with the calendar.
-     **`REALISTIC_IDLE_BUDGET_MB` idle RSS** (245: CI's median 230 plus `IDLE_SPREAD_SDS` (3) standard deviations, `scripts/scale-budget.mjs`, checked against `tests/fixtures/ci-idle-rss.txt`).
+     **`REALISTIC_IDLE_BUDGET_MB` idle RSS** (248.1: CI's median 231 plus `IDLE_SPREAD_SDS` (3) standard deviations, `scripts/scale-budget.mjs`, checked against `tests/fixtures/ci-idle-rss.txt`).
+     **Readings count every attempt** (`readings-count-every-attempt`, `runAttempts`): a re-run replaces the attempt
+     GitHub shows, so reading only the latest dropped the very attempts that failed (2026-12-04: #492's 248 hid behind
+     its re-run's 236) and the derived spread never saw its own tail. **The idle reading names its settles**
+     (`idle-reading-names-its-settles`): the worker's HeapSettler drops RSS ~40 MB when it runs (harness: 233 → 193 MB
+     inside a 240 s window), so `scale-diag` carries `idleSettles` (seconds from the window's start, and the drop) and a
+     low reading can be told from a settled one.
      **The idle budget follows main** (`idle-budget-follows-main`): CI's `scale-drift` job (every push to main,
      `scripts/scale-readings.mjs --drift`) fails when the median of main's latest `DRIFT_WINDOW` (15) idle readings
      sits over `DRIFT_LIMIT_MB` (5) from `CI_IDLE_P50_MB`, either way (`idleDriftVerdict`). Then find what grew, or, for

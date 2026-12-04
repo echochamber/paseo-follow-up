@@ -381,3 +381,31 @@ test("read-stamps-never-count: on a host without plugin subscriptions the list p
   assert.equal(churn.over, true);
   assert.equal(feedIdleVerdict([], 90_000).fullPushes, 0, "no answer at all is still caught");
 });
+
+/**
+ * readings-count-every-attempt (2026-12-04): the fixture a budget is derived from read only each run's latest attempt,
+ * so a re-run that passed hid the attempt that failed (#492: 248 failed, its re-run read 236). Every attempt counts,
+ * and probe/* branches (deliberate regressions) never do.
+ */
+test("scale budget: CI readings count every attempt of a run, never probe branches", async () => {
+  const b = await import("../scripts/scale-budget.mjs");
+  assert.deepEqual(b.runAttempts({ run_attempt: 3 }), [1, 2, 3], "a re-run's earlier attempts are read too");
+  assert.deepEqual(b.runAttempts({ run_attempt: 1 }), [1]);
+  assert.deepEqual(b.runAttempts({}), [1]);
+  assert.equal(b.isProbeBranch("probe/scale-retain-20"), true);
+  assert.equal(b.isProbeBranch("main"), false);
+  assert.equal(b.isProbeBranch("fix/probe-names"), false);
+  const src = await (await import("node:fs/promises")).readFile("scripts/scale-readings.mjs", "utf8");
+  assert.match(src, /runAttempts\(run\)/, "scale-readings reads every attempt");
+  assert.doesNotMatch(src, /attempts\/\$\{run\.run_attempt\}/, "not only the latest attempt");
+});
+
+/** idle-reading-names-its-settles: the scale-diag line says where the worker's settles fell around the idle window. */
+test("scale budget: settles around the idle window, in seconds from its start", async () => {
+  const b = await import("../scripts/scale-budget.mjs");
+  const window = { from: 100_000, to: 190_000 };
+  const settles = [{ at: 280_000, beforeMb: 233, afterMb: 193 }, { at: 40_000, beforeMb: 250, afterMb: 205 }, { at: 160_400, beforeMb: 231, afterMb: 192 }];
+  assert.deepEqual(b.settlesAround(settles, window), [{ s: -60, dropMb: 45 }, { s: 60, dropMb: 39 }], "after the window is left out; before is negative");
+  assert.deepEqual(b.settlesAround(undefined, window), []);
+  assert.deepEqual(b.settlesAround(settles, null), []);
+});

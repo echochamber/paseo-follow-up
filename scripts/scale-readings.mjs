@@ -4,16 +4,17 @@
 //
 //   node scripts/scale-readings.mjs --drift
 //     main's latest DRIFT_WINDOW readings against CI_IDLE_P50_MB (idleDriftVerdict); exits 1 when main drifted.
-//   node scripts/scale-readings.mjs --since 2026-11-30T05:38:00Z [--branch main] [--limit 200] [--write]
+//   node scripts/scale-readings.mjs --since 2026-11-30T05:38:00Z [--branch main|all] [--limit 200] [--write]
 //     every reading since then, with its commit, and the median and standard deviation a budget would take; --write
 //     puts the idle medians, in CI's order, in tests/fixtures/ci-idle-rss.txt (then set CI_IDLE_P50_MB/CI_IDLE_SD_MB).
 //
 // Re-deriving (scripts/scale-budget.mjs): from readings at main's current level only (start --since after the step),
-// at least MIN_READINGS of them. Main's own runs count; so do PR runs that change no worker code, which read main's.
+// at least MIN_READINGS of them. Main's own runs count; so do PR runs (--branch all: every branch but probe/*, whose
+// runs are deliberate regressions). Every attempt of a run is read (runAttempts): a re-run hides the attempt it replaced.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { writeFile } from "node:fs/promises";
-import { CI_IDLE_P50_MB, CI_IDLE_SD_MB, DRIFT_WINDOW, MIN_READINGS, idleDriftVerdict, median, scaleDiagReadings } from "./scale-budget.mjs";
+import { CI_IDLE_P50_MB, CI_IDLE_SD_MB, DRIFT_WINDOW, MIN_READINGS, idleDriftVerdict, isProbeBranch, median, runAttempts, scaleDiagReadings } from "./scale-budget.mjs";
 
 const exec = promisify(execFile);
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
@@ -25,25 +26,29 @@ const limit = Number(arg("limit", DRIFT ? String(DRIFT_WINDOW + 10) : "200"));
 const gh = async (...args) => (await exec("gh", args, { maxBuffer: 256 * 1024 * 1024 })).stdout;
 const repo = process.env.GITHUB_REPOSITORY || JSON.parse(await gh("repo", "view", "--json", "nameWithOwner")).nameWithOwner;
 
-/** The CI workflow's runs on the branch, newest first (push runs for main: what main itself read). */
+/** The CI workflow's runs on the branch (or every branch but probes, --branch all), newest first (push runs for main: what main itself read). */
 async function runs() {
   const out = []; let page = 1;
   while (out.length < limit) {
-    const query = `repos/${repo}/actions/workflows/ci.yml/runs?branch=${encodeURIComponent(branch)}&per_page=100&page=${page}${branch === "main" ? "&event=push" : ""}${since ? `&created=${encodeURIComponent(`>=${since}`)}` : ""}`;
+    const query = `repos/${repo}/actions/workflows/ci.yml/runs?${branch === "all" ? "" : `branch=${encodeURIComponent(branch)}&`}per_page=100&page=${page}${branch === "main" ? "&event=push" : ""}${since ? `&created=${encodeURIComponent(`>=${since}`)}` : ""}`;
     const got = JSON.parse(await gh("api", query)).workflow_runs ?? [];
-    out.push(...got.filter(r => r.status === "completed"));
+    out.push(...got.filter(r => r.status === "completed" && !isProbeBranch(r.head_branch)));
     if (got.length < 100) break; page++;
   }
   return out.slice(0, limit);
 }
 
-/** One run's readings: its verify job's scale-diag lines (empty when verify never got that far). */
+/** One run's readings: each attempt's verify job's scale-diag lines (none for an attempt whose verify never got that far). */
 async function readings(run) {
-  const jobs = JSON.parse(await gh("api", `repos/${repo}/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs`)).jobs ?? [];
-  const verify = jobs.find(j => j.name === "verify");
-  if (!verify) return [];
-  const log = await gh("api", "--allow-escape-sequences", `repos/${repo}/actions/jobs/${verify.id}/logs`).catch(() => "");
-  return scaleDiagReadings(log).map(r => ({ ...r, at: run.created_at, sha: run.head_sha.slice(0, 8), run: run.id }));
+  const out = [];
+  for (const attempt of runAttempts(run)) {
+    const jobs = JSON.parse(await gh("api", `repos/${repo}/actions/runs/${run.id}/attempts/${attempt}/jobs`)).jobs ?? [];
+    const verify = jobs.find(j => j.name === "verify");
+    if (!verify) continue;
+    const log = await gh("api", "--allow-escape-sequences", `repos/${repo}/actions/jobs/${verify.id}/logs`).catch(() => "");
+    out.push(...scaleDiagReadings(log).map(r => ({ ...r, at: verify.started_at ?? run.created_at, sha: run.head_sha.slice(0, 8), run: run.id, attempt })));
+  }
+  return out;
 }
 
 const all = [];
