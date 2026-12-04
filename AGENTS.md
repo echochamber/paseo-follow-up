@@ -2842,6 +2842,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    - **Same buttons.** A brief card draws its moves on every surface (an Action's Done included); `embedded` only means
      the pane has its own reply box. Home's pane passed it since its Overview days and dropped them.
    - **"From" once.** A message from another agent reads its sender label as given (`messageHead`, `shared/turn.ts`).
+   - **A helper's quiet finish is no row.** A flag that is only "finished" with no ask (`quietFinish`, `shared/inbox.ts`)
+     from a child started in another workspace (`delegatedFrom`: its parent reports for it) or a contributor (a root
+     agent beside the main agent: the workspace's row reports for it) is no Needs-you row on Home, the sidebar view or
+     `inbox_list`, and counts nowhere, even when the workspace has no other row; the Agents section shows it idle. An
+     ask, an error, a pause or a permission keeps its own row. An agent the developer started alone keeps its row.
+   - **The agent's ask leads.** The agent's own asking brief (a Review included) is the row's headline over Send, as it
+     leads the workspace's list in the new view and the panel; only Follow-up's PR news yields to its repair.
+   - **"N running" means an agent runs.** Another root agent's row counts only itself, and a Finished row whose agent is
+     idle carries no mark; the row that speaks for the workspace keeps the workspace's count (invariant 240).
    2026-12-03, the developer's six (plus a seventh) on #482 and #490. Guarded by `tests/needs-you-rows.test.ts`,
    `tests/action-done-everywhere.test.ts` and `INVARIANTS`.
 251. **A done card is never answered** (`a-done-card-is-never-answered`). An agent's turn-end needs_you kind=done asked

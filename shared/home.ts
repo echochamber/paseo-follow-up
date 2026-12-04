@@ -7,7 +7,7 @@ import { activeNeeds, liveLine, needsYou, prTone, stackOrder, workspaceSnoozed, 
 import { activity, type Activity } from "./activity";
 import { followUpObligations, recoveryBatch } from "./follow-up";
 import { rowLine, rowWord, flagHeadline, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
-import { agentRunning, flagFate, rowTitle, sectionOf, type InboxRow } from "./inbox";
+import { agentRunning, flagFate, quietFinish, rowTitle, sectionOf, type InboxRow } from "./inbox";
 import { settled, summary } from "./model";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { isOpen as questionOpen } from "./questions";
@@ -429,6 +429,8 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     const live = row.workspaceId && row.workspaceTitle ? paseo.get(row.workspaceId)?.name : undefined;
     const t = rowTitle(live ? { ...row, workspaceTitle: live } : row);
     const base = { key: `agent:${row.agentId}`, agentId: row.agentId, workspaceId: row.workspaceId, title: t.primary, agent: t.agent, project: project(row.workspaceId), readyToArchive: false };
+    // A helper's or delegated child's quiet finish: no row; the workspace's row (or the parent) reports for it.
+    if (section === "needs" && quietFinish(row, w?.mainAgentId)) continue;
     if (section === "needs") {
       // The workspace's items go with its main agent's flag; another root agent's flag stands on its own.
       const items = w && w.mainAgentId === row.agentId ? withoutBriefQuestions(needsYou(w, now), row) : [];
@@ -518,6 +520,16 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
   const needing = new Set(out.filter(s => s.group === "needs" && s.workspaceId).map(s => s.workspaceId!));
   const listed = needing.size ? out.filter(s => !(s.group === "running" && s.workspaceId && needing.has(s.workspaceId))) : out;
   const running = runningIn(rows, tracked.values());
+  // The mark says an agent really runs (invariant 240, one-ask-reads-the-same-everywhere): another root agent's own row
+  // counts only that agent, and a Finished row whose agent is idle carries none ("Finished · No ask stated · 1 running"
+  // read as the finished agent running). The row that speaks for the workspace keeps the workspace's count.
+  const runs = new Map(rows.map(r => [r.agentId, agentRunning(r)]));
+  const runningMarkOf = (s: Workstream, w: Workspace | undefined): number => {
+    if (!s.agentId) return runningOf(running, s);
+    const own = runs.get(s.agentId) ? 1 : 0;
+    if (s.word?.startsWith(HEADLINE_WORD.finished) && !own) return 0;
+    return w && s.agentId !== w.mainAgentId ? own : runningOf(running, s);
+  };
 
   // Facts the sorts read: latest activity, importance, deadlines and fresh external priorities.
   const lastActivity = new Map<string, string>();
@@ -542,7 +554,7 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     // Last in line, so it never pushes out a badge that asks for something.
     const badges = w && recentMainChange(w, now) ? [...s.badges, { text: "Main agent changed", tone: "muted" as const }].slice(0, 2) : s.badges;
     const compass = s.workspaceId && noteOwner.get(s.workspaceId) === s.key ? input.compass![s.workspaceId] : null;
-    const n = runningOf(running, s);
+    const n = runningMarkOf(s, w);
     return make({ ...stripSig(s), badges, activityAt, urgent, due, priority, compass, ...(n ? { running: n } : {}) });
   });
   const byGroup = new Map<HomeGroupId, Workstream[]>(HOME_GROUPS.map(g => [g, []]));

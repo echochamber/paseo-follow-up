@@ -121,6 +121,9 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
     if (there) return { key, label: word, line: answeredThereText(run!.plugin, there.id), source: "flag" };
     if (run?.finished) return { key, label: word, line: runWork(run, false), source: "flag" };
   }
+  // Only Follow-up's own PR news yields to the repair that fixes it; the agent's own Review ask stays the row's ask, as
+  // it leads the workspace's Needs you list everywhere else (one-ask-reads-the-same-everywhere).
+  if ((key === "flagged" || key === "review") && brief?.source === "agent" && briefAsks(brief, row)) items = items.filter(i => i.kind !== "send" && i.kind !== "person");
   // A failed check or review thread headlines as the developer's action: tasks ready to send.
   const send = items.find((i): i is Extract<NeedItem, { kind: "send" }> => i.kind === "send" && !i.finish);
   // A person item ahead of it (the part only a person can move) headlines like any other Needs-you item.

@@ -198,3 +198,68 @@ test("1: an Action beside Ready to finish: the view's header, its Needs you sect
   // An agent's own Review about that PR is the agent's ask, never folded.
   assert.equal(needsYouBlock(cItems, { ...conflictBrief, source: "agent" } as never, []).count, 2);
 });
+
+// Round 2 (fictional acme-invoice-pdf): the main agent asks a Review, a repair waits for Send, and a contributor
+// ("Letterhead assets") finished without an ask.
+const invoicePdf = async (mainStatus: string, helper: { status?: string; brief?: unknown; reason?: string; delegatedFrom?: string | null } = {}) => {
+  const { pr: mkPr, snapshot } = await import("./fixtures");
+  const { batchSchema } = await import("../shared/model");
+  const rep = batchSchema.parse({ id: "rep", tasks: [{ key: "conflict:example/app#477", kind: "conflict", target: "example/app#477", title: "Resolve merge conflicts", fingerprint: "c" }],
+    state: "pending", createdAt: new Date(clock - 30_000).toISOString(), sentAt: null, settledAt: null, messageId: "rep-m", attempts: 0, result: "", recipientAgentId: null });
+  const w = workspace({ prs: [mkPr({ key: "example/app#477", number: 477, snapshot: snapshot({ conflict: true }) })], batches: [rep], contributorAgentIds: ["letterhead"] } as never);
+  const at = new Date(clock - 60_000).toISOString();
+  const flag = (reason: string) => ({ reasons: [{ reason, at, detail: "", dedupeKey: reason }], since: at });
+  const row = (agentId: string, status: string, reason: string, brief: unknown, title: string, delegatedFrom: string | null = null) => ({ agentId, workspaceId: w.id, title, workspaceTitle: w.title, multiRoot: true, status,
+    delegatedFrom, resumesAt: null, lastActivityAt: at, needs: flag(reason), snooze: null, signedOffAt: null, undoable: false, seq: 1, muteTurn: false, enable_finish_flags: true, brief, turnStartedAt: status === "running" ? at : null }) as never;
+  const review = { kind: "review", source: "agent", state: "open", ask: "Check the letterhead on a sample invoice PDF", questionIds: [], at };
+  const quiet = { kind: "unknown", source: "none", state: "open", ask: "No ask stated", questionIds: [] };
+  const rows = [row(w.mainAgentId, mainStatus, "finished", review, "acme-invoice-pdf"),
+    row("letterhead", helper.status ?? "idle", helper.reason ?? "finished", helper.brief ?? quiet, "Letterhead assets", helper.delegatedFrom ?? null)];
+  return { w, rows, review };
+};
+
+test("c+e: Home, the new view and the panel give acme-invoice-pdf one list: the Review ask leads, Send follows, no helper row", async () => {
+  const { buildHome } = await import("../shared/home");
+  const { needsEntries, needLook } = await import("../shared/view-r");
+  const { needsYouBlock } = await import("../shared/needs-block");
+  for (const status of ["running", "idle"]) {
+    const { w, rows, review } = await invoicePdf(status);
+    const items = needsYou(w, clock);
+    const entries = needsEntries(items, { permissions: 0, brief: review as never, questions: [] });
+    const block = needsYouBlock(items, review as never, []);
+    assert.deepEqual(entries.map(e => e.kind === "item" ? e.item.kind : e.kind), ["brief", "send"], "the view: Review, then Send");
+    assert.deepEqual([...block.cards.map(c => c.kind), ...block.rows.map(r => r.kind)], ["brief", "send"], "the panel's block: the same");
+    const home = [...buildHome({ rows, tracked: [w], paseo: [{ id: w.id, name: w.title, project: "acme", activityAt: null } as never], now: clock }).byKey.values()].filter(s => s.workspaceId === w.id);
+    assert.equal(home.length, 1, `Home (main ${status}): one row, no "Letterhead assets · Finished · No ask stated"`);
+    assert.equal(home[0]!.word, needLook(entries[0]!).word, "Home's row leads with the list's first ask, never Send over the agent's Review");
+    assert.match(home[0]!.line, /letterhead on a sample invoice PDF/);
+  }
+});
+
+test("c: a helper keeps its own row only for an ask, an error, a pause or a permission; a delegated child's quiet finish has none", async () => {
+  const { buildHome } = await import("../shared/home");
+  const { quietFinish } = await import("../shared/inbox");
+  const keys = async (helper: Parameters<typeof invoicePdf>[1]) => { const { w, rows } = await invoicePdf("idle", helper);
+    return [...buildHome({ rows, tracked: [w], paseo: [{ id: w.id, name: w.title, project: "acme", activityAt: null } as never], now: clock }).byKey.keys()]; };
+  assert.ok(!(await keys({})).includes("agent:letterhead"));
+  assert.ok((await keys({ reason: "error" })).includes("agent:letterhead"), "an error keeps its row");
+  assert.ok((await keys({ brief: { kind: "action", source: "agent", state: "open", ask: "Approve the logo colours", questionIds: [] } })).includes("agent:letterhead"), "an ask keeps its row");
+  const at = new Date(clock).toISOString();
+  const child = { agentId: "child", needs: { reasons: [{ reason: "finished", at, detail: "", dedupeKey: "f" }], since: at }, brief: null, delegatedFrom: "parent" } as never;
+  assert.equal(quietFinish(child, null), true, "a delegated child: its parent reports for it");
+  assert.equal(quietFinish({ ...(child as object), delegatedFrom: null } as never, null), false, "an agent the developer started keeps its row");
+});
+
+test("d: \"· N running\" only when an agent really runs: never on a Finished row whose agent is idle, a helper's row counts only itself", async () => {
+  const { buildHome } = await import("../shared/home");
+  const { w, rows } = await invoicePdf("idle", { status: "running", reason: "error" });
+  const model = buildHome({ rows, tracked: [w], paseo: [{ id: w.id, name: w.title, project: "acme", activityAt: null } as never], now: clock });
+  const helper = model.byKey.get("agent:letterhead")!;
+  assert.equal(helper.running, 1, "the running helper's own row");
+  const { w: w2, rows: rows2 } = await invoicePdf("idle", { status: "running", reason: "finished" });
+  const quietMain = { ...(rows2[0] as object), brief: { kind: "unknown", source: "none", state: "open", ask: "No ask stated", questionIds: [] } } as never;
+  const m2 = buildHome({ rows: [quietMain, rows2[1]!], tracked: [{ ...w2, batches: [] } as never], paseo: [{ id: w2.id, name: w2.title, project: "acme", activityAt: null } as never], now: clock });
+  const finished = [...m2.byKey.values()].find(s => s.word?.startsWith("Finished"));
+  assert.ok(finished, "the main agent's Finished row");
+  assert.equal(finished!.running ?? 0, 0, "idle main agent: no \"1 running\" beside Finished, though a helper runs");
+});

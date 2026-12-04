@@ -624,6 +624,19 @@ export const inboxRowSchema = z.object({
 });
 export type InboxRow = z.infer<typeof inboxRowSchema>;
 
+/**
+ * A quiet finish (one-ask-reads-the-same-everywhere): a flag that is only "finished" with no ask stated, from an agent
+ * that doesn't speak for its workspace: a child started from another workspace (`delegatedFrom`; its parent reports
+ * for it) or a contributor (a root agent beside the workspace's main agent; the workspace's row reports for it). No
+ * surface draws it as a Needs-you row or counts it; the Agents section shows the agent idle. An ask, an error, a pause
+ * or a permission keeps the agent's own row.
+ */
+export function quietFinish(row: Pick<InboxRow, "agentId" | "needs" | "brief" | "delegatedFrom">, mainAgentId: string | null | undefined): boolean {
+  if (!row.needs?.reasons.length || row.needs.reasons.some(r => r.reason !== "finished")) return false;
+  if (row.brief && row.brief.state === "open" && briefAsks(row.brief, row)) return false;
+  return !!row.delegatedFrom || (!!mainAgentId && row.agentId !== mainAgentId);
+}
+
 /** An inbox row's agent is at work (invariant 240): the one rule Home's running count and the view's "N working" read. */
 export const agentRunning = (row: Pick<InboxRow, "status">): boolean => row.status === "running" || row.status === "initializing";
 
