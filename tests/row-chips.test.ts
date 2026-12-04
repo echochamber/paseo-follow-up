@@ -38,6 +38,10 @@ test("nothing runs onto the time: the rail keeps \"+N\" whole and the title give
   // 2026-12-04, lists of 400 px and less: a fixed 160 px line floor beside the word, the mark and "+N" left the title to
   // absorb everything ("S…", blank titles) and still ran onto the time. The floor gives way once the row lacks room.
   assert.match(row, /minWidth: Platform.OS === "web" \? lineFloorCss\(lineText\(s, hit\), rowReserve\(\{ title: titleText, word: [^}]+, mark: [^}]+, rail: [^}]+, sendNow: [^}]+\}\)\)/);
+  // 320 px list (2026-12-04): "Permission · 1 running +1" beside a whole title still ran "+1" over "1h"; the wide mark's
+  // word truncates last of all, never its count.
+  const mark = block(all, "function RunningMark(");
+  assert.match(mark, /flexShrink: tight \? 1 : 0, minWidth: tight \? 18 \+ size/, "a wide row's running mark gives way, down to its count");
   assert.equal(lineFloorCss("x".repeat(200), 290), "min(160px, max(0px, 100% - 290px))");
   assert.equal(titleFloor("Search filters for the saved views"), TITLE_KEEPS, "a long title keeps 80 px");
   assert.equal(titleFloor("SSO"), 21, "a short one its own width");

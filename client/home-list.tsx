@@ -587,10 +587,12 @@ function Marked({ s, c, size, lineHeight, align, children }: { s: Workstream; c:
 function RunningMark({ s, c, size, lineHeight, tight = false }: { s: Workstream; c: Colors; size: number; lineHeight: number; /** Wide rows: take back the row gap. */ tight?: boolean }) {
   const text = runningMark(s);
   if (!text) return null;
-  return <View style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 4, height: lineHeight, marginLeft: tight ? -6 : 0 }}>
-    <Text style={{ color: c.foregroundMuted, fontSize: size, lineHeight }}>{"\u00a0·"}</Text>
+  // Wide rows: in a list too narrow for the word, the mark and "+N" (320 px), the mark's word truncates last of all
+  // ("· ◌ 1 r…"), never the count, so nothing runs onto the time (invariant 34).
+  return <View style={{ flexShrink: tight ? 1 : 0, minWidth: tight ? 18 + size + Math.ceil(size * 0.7) * (text.indexOf(" ") + 2) : undefined, flexDirection: "row", alignItems: "center", gap: 4, height: lineHeight, marginLeft: tight ? -6 : 0 }}>
+    <Text style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: size, lineHeight }}>{"\u00a0·"}</Text>
     <Spinner color={runningColor(c)} size={size - 1} label="Working" />
-    <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: size, lineHeight, fontVariant: ["tabular-nums"] }}>{text}</Text>
+    <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: size, lineHeight, fontVariant: ["tabular-nums"] }}>{text}</Text>
   </View>;
 }
 
