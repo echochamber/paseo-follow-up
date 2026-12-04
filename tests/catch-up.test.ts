@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { CATCH_UP_KEYS, CONTEXT_ASKS, MODE, askHeadline, plainAnswer, agentContextPrompt, contextRequestSchema, deckCards, groupOf, nextPos, openInWorkspace, applySwipe, park, prevPos, pruneContext, settle, skipWorkspace, swipeLock, swipeOutcome, startSession, statsOf, sync, type ContextRequest, type DeckCard, type Session } from "../shared/catch-up";
+import { CATCH_UP_KEYS, CONTEXT_ASKS, MODE, askHeadline, plainAnswer, agentContextPrompt, contextRequestSchema, deckCards, rowCards, groupOf, nextPos, openInWorkspace, applySwipe, park, prevPos, pruneContext, settle, skipWorkspace, swipeLock, swipeOutcome, startSession, statsOf, sync, type ContextRequest, type DeckCard, type Session } from "../shared/catch-up";
 import type { NeedItem } from "../shared/attention";
 import type { Workstream } from "../shared/home";
 
@@ -11,7 +11,7 @@ const merge = { kind: "merge", key: "merge:example/app#1" } as unknown as NeedIt
 const cards = (...keys: string[]) => keys.map(key => ({ key }));
 const none = () => false;
 
-test("the deck deals Home's Needs-you order, one card per ask, a workstream's cards together", () => {
+test("the deck deals Home's Needs-you order, one card per row (its lead ask), as Needs you counts (invariant 249)", () => {
   const model = { groups: [
     { id: "needs", items: [s("agent:a"), s("agent:b"), s("agent:c"), s("agent:d")] },
     { id: "running", items: [s("agent:e")] },
@@ -24,8 +24,10 @@ test("the deck deals Home's Needs-you order, one card per ask, a workstream's ca
   ] as never;
   const items = (id: string): NeedItem[] => id === "w-a" ? [q("Q1")] : id === "w-b" ? [q("Q2"), merge] : [];
   const deck = deckCards({ model, rows, items });
-  assert.deepEqual(deck.map(c => c.key), ["agent:a|permission", "agent:a|Q1", "agent:b|Q2", "agent:b|merge:example/app#1", "agent:c|brief", "agent:d|finished"]);
-  assert.deepEqual(deck.map(c => c.kind), ["permission", "question", "question", "item", "brief", "finished"]);
+  assert.deepEqual(deck.map(c => c.key), ["agent:a|permission", "agent:b|Q2", "agent:c|brief", "agent:d|finished"]);
+  assert.deepEqual(deck.map(c => c.kind), ["permission", "question", "brief", "finished"]);
+  // The row's other asks follow once its lead is handled (rowCards, in the block's order).
+  assert.deepEqual(rowCards((model as { groups: { items: unknown[] }[] }).groups[0]!.items[1] as never, { model, rows, items }).map(c => c.key), ["agent:b|Q2", "agent:b|merge:example/app#1"]);
   assert.ok(!deck.some(c => c.s.key === "agent:e"), "only Needs you is dealt");
 });
 

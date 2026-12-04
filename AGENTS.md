@@ -2849,6 +2849,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      ask, an error, a pause or a permission keeps its own row. An agent the developer started alone keeps its row.
    - **The agent's ask leads.** The agent's own asking brief (a Review included) is the row's headline over Send, as it
      leads the workspace's list in the new view and the panel; only Follow-up's PR news yields to its repair.
+   - **Catch up counts what Needs you counts.** Its deck is one card per Needs-you row of the arranged model (Display's
+     filters applied, what `useHomeCounts` counts), the row's lead ask in the block's order (`deckCards`, `rowCards`,
+     `shared/catch-up.ts`); the row's next ask follows once that one is handled, and the backlog is one card.
    - **"N running" means an agent runs.** Another root agent's row counts only itself, and a Finished row whose agent is
      idle carries no mark; the row that speaks for the workspace keeps the workspace's count (invariant 240).
    2026-12-03, the developer's six (plus a seventh) on #482 and #490. Guarded by `tests/needs-you-rows.test.ts`,

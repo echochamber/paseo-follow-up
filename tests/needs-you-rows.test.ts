@@ -263,3 +263,26 @@ test("d: \"· N running\" only when an agent really runs: never on a Finished ro
   assert.ok(finished, "the main agent's Finished row");
   assert.equal(finished!.running ?? 0, 0, "idle main agent: no \"1 running\" beside Finished, though a helper runs");
 });
+
+test("b: Catch up counts what Needs you counts: one card per row (its lead ask), the backlog as one card", async () => {
+  const { buildHome, homeCounts } = await import("../shared/home");
+  const { deckCards } = await import("../shared/catch-up");
+  const { batchSchema } = await import("../shared/model");
+  const repair = (id: string, n: number) => batchSchema.parse({ id, tasks: Array.from({ length: n }, (_, i) => ({ key: `checks:example/app#${i + 1}`, kind: "checks", target: `example/app#${i + 1}`, title: `Fix the failing checks on #${i + 1}`, fingerprint: `f${i}` })),
+    state: "pending", createdAt: new Date(clock - 3_600_000).toISOString(), sentAt: null, settledAt: null, messageId: `${id}-message`, attempts: 0, result: "", recipientAgentId: null });
+  const backlog = (i: number) => workspace({ id: `ws-${i}`, mainAgentId: `main-${i}`, title: `Backlog ${i}`, prs: [], enable_auto_sends: true, autoSendsBaseline: { keys: null } as never, batches: [repair(`b${i}`, 2)] });
+  const { w: invoice, rows } = await invoicePdf("idle");
+  const asks = workspace({ id: "asks", mainAgentId: "main-asks", prs: [], questions: [ask("Q1", { mode: "keep-building" }), ask("Q2", { mode: "keep-building" })] });
+  const ws = [backlog(1), backlog(2), backlog(3), asks, invoice];
+  const model = buildHome({ rows, tracked: ws, paseo: ws.map(w => ({ id: w.id, name: w.title, project: "acme", activityAt: null }) as never), now: clock });
+  const deck = deckCards({ model, rows: rows as never, items: id => { const w = ws.find(x => x.id === id); return w ? needsYou(w, clock) : []; } });
+  assert.equal(homeCounts(model).needs, 3, "Needs you: the questions' row, acme-invoice-pdf and one backlog line");
+  assert.equal(deck.length, homeCounts(model).needs, "Catch up: the same number");
+  const invoiceCard = deck.find(c => c.s.workspaceId === invoice.id)!;
+  assert.equal(invoiceCard.kind, "brief", "a row's card is its lead ask (the agent's Review), as its row headlines");
+  assert.equal(deck.filter(c => c.item?.kind === "send" && (c.item as { backlog?: true }).backlog).length, 1, "the backlog is one card");
+  // Display's filters: Catch up deals the rows Home shows (client/catch-up.tsx and Home's button read the arranged model).
+  const { readFile } = await import("node:fs/promises");
+  assert.match(await readFile(new URL("../client/catch-up.tsx", import.meta.url), "utf8"), /useArranged\(deps\.sources, homeModel\)/);
+  assert.match(await readFile(new URL("../client/home.tsx", import.meta.url), "utf8"), /deckCards\(\{ model: \{ groups: arranged\.byGroup \}/);
+});
