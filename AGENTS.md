@@ -602,17 +602,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    for it; a chip never truncates or shows as a sliver (`a-row-never-clips-a-chip`, `hiddenChips` over the chips'
    measured boxes; 2026-12-04: a lone "Conflict" read "C"). `railChips` (`shared/home.ts`) orders them red, amber, green, grey, so a failing check or a conflict
    outlasts "Approved"; the PR chip goes before a badge of its tone. A Needs-you row's word, the PR number and the time column never shrink, and the row's
-   accessibility label names every chip, shown or not. Once it says "+N" the rail keeps the count's width (`morePx`), and
-   when the line is at its floor and a running mark sits beside it, the title gives way after the line and the rail, and the running mark last (shrink factors 100000, 10000, 100, 1; a token 0.001 absorbed only 0.1 % of the overflow, since
-   CSS scales the free space by unfrozen factors that sum below 1), so neither
-   the count nor the mark runs onto the time (2026-12-04: "2 running", "+3" and "now" drawn over each other at 1440).
-   The title keeps `TITLE_KEEPS` (80 px, `titleFloor`), and the line keeps `LINE_FLOOR` only while the row has its
-   `rowReserve` beside it (title floor, word, mark, "+N", Send now; `lineFloorCss`, web): in a 400 px list the line
-   shortens rather than the title vanishing ("S…") or anything drawing over the time The running mark stays whole while the row has room for
-   the rest (`markFloorCss`); only in a list like 320 px do its words give way, down to its spinner ("· ◌"; the row's
-   label still says "N running"). The title likewise stays whole (to its 55 % cap) while the row has
-   room (`titleFloorCss`). Shrink factors alone can't order this: overflow is shared by factor times width, so any
-   nonzero factor loses a pixel and an ellipsis.
+   accessibility label names every chip, shown or not. Nothing runs onto the time (2026-12-04: "2 running", "+3" and
+   "now" were drawn over each other at 1440), and each part of the line gives way in turn: the line first (shrink
+   100000), down to `LINE_FLOOR` while the row has its `rowReserve` beside it (`lineFloorCss`, web) and below that to
+   nothing; then the rail (10000), which keeps the "+N" count's width (`morePx`); the title never flex-shrinks, its
+   max-width is the room the rest of the row leaves (`titleMaxCss`, 55 % cap, never under `TITLE_KEEPS`, 80 px); the
+   running mark stays whole while the row has room (`markFloorCss`) and only in a list like 320 px gives way, down to
+   its spinner ("· ◌"; the row's label still says "N running"). Floors are CSS min() values rather than shrink
+   factors, since flexbox shares overflow by factor times width (any nonzero factor loses a pixel and an ellipsis)
+   and factors summing below 1 absorb only that share of it.
    2026-11-16: in a 1024 px window the
    list is about 400 px and a row's chips were drawn over its age. Guarded by `tests/row-chips.test.ts` and
    `scripts/screenshots.mjs --only rowchips` (CDP box models at list widths 320, 360 and 400; writes

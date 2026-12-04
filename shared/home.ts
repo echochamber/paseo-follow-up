@@ -281,12 +281,12 @@ export function rowReserve(r: { title: string; word: string | null; mark: string
  * "2 runni…" at 1440 (2026-12-04).
  */
 /**
- * A wide row's title keeps its whole width (up to its 55 % cap) while the rest of the row has `others` beside it (the
- * word, the line's floor, the running mark, "+N", the gaps), and only below gives way, down to `titleFloor`. With a
- * shrink factor alone it lost a pixel to its line and read "acme-split-shipme…" at 1440 (2026-12-04).
+ * A wide row's title never flex-shrinks; its max-width is the room the rest of the row leaves (`others`: the word, the
+ * line's floor, the running mark, "+N", the gaps), capped at 55 % and never under `titleFloor`. A shrink factor lost it
+ * a pixel to its line ("acme-split-shipme…" at 1440), and a min-width from an estimate padded short titles with blank
+ * room (2026-12-04); a max-width does neither: a title that fits is drawn at its own width.
  */
-export const titleFloorCss = (title: string, others: number): string =>
-  `min(${Math.ceil(title.length * 6.8)}px, max(${titleFloor(title)}px, 100% - ${others}px), 55%)`;
+export const titleMaxCss = (title: string, others: number): string => `max(${titleFloor(title)}px, min(55%, 100% - ${others}px))`;
 export const markFloorCss = (text: string, size: number, reserve: number): string => {
   const whole = 8 + 4 + size + 4 + Math.ceil(size * 0.62) * text.length + 4, spinner = 8 + 4 + size;
   return `min(${whole}px, max(${spinner}px, 100% - ${reserve}px))`;
