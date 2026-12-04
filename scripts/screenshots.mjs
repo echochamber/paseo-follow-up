@@ -1392,6 +1392,14 @@ const DONE_BRIEF = [
     steps: [rpc("follow.enroll", { goal: "APP-195 Stream large invoice exports" }), rpc("follow.register-pr", { repo: "example/app", number: 240, stack: "Export streaming" }),
       msg("#240 is merged: large exports stream now."),
       rpc("follow.needs-you", { kind: "done", ask: "Nothing needed: #240 is merged and exports stream." })] },
+  // a-done-card-is-never-answered: a turn ends "nothing needed", then the developer sends the next task. The first card
+  // stays the muted Nothing needed line; it never reads "You replied · Answered".
+  { key: "db-next", title: "Receipt footer link", minute: 176, flag: false,
+    earlier: [{ prompt: "Find out why the receipt footer link is broken.", steps: [
+      msg("The footer points at /help/receipts, which was removed last week."),
+      rpc("follow.needs-you", { kind: "done", ask: "Nothing needed: the help page it pointed at was removed last week." })] }],
+    prompt: "Point the receipt footer at the help center.",
+    steps: [msg("The footer now opens the help center."), rpc("follow.needs-you", { kind: "done", ask: "Nothing needed: the footer opens the help center." })] },
 ];
 
 /** A fixture agent in workspace `w`. The client's socket can be between reconnects (the crawling clock): that one error is retried for up to 20 s. */
@@ -3595,6 +3603,14 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       });
       await shoot(`db-home${size}-${theme}`, frame, theme, async page => { await openHome(page); if (frame === PHONE) await page.setViewportSize(PHONE); await (await homeRow(page, w.title)).click(); await settle(page); });
     }
+    // The chat after a done turn and the developer's next message: both cards are the muted Nothing needed line.
+    const n = DONE_BRIEF[1];
+    for (const theme of ["light", "dark"]) await shoot(`db-next-chat-${theme}`, DESKTOP, theme, async page => {
+      await openChat(page, n.title, n.prompt);
+      await page.getByText("the footer opens the help center", { exact: false }).filter({ visible: true }).first().waitFor();
+      await page.waitForTimeout(1500);
+      if (await page.getByText("You replied").filter({ visible: true }).count()) console.log("db-next-chat: a done card reads You replied");
+    });
   }
 }
 /**
