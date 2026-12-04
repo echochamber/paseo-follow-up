@@ -51,7 +51,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "daily-brief", "copy-workspace", "running-needs", "config-options", "needs-you-rows"];
+const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "daily-brief", "copy-workspace", "running-needs", "config-options", "needs-you-rows", "person-part"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -216,6 +216,11 @@ function pulls() {
     // gets a conflict (#271). `replies`: a thread's last comment time, by index (default 08:30).
     270: { title: "Sign outgoing webhook payloads", state: "OPEN", author: "dana", changes: ["sam"], threads: 2, checks: [ok("test"), ok("lint")] },
     271: { title: "Document webhook signature checks", state: "OPEN", author: "dana", reviewers: ["sam"], checks: [ok("test"), ok("lint")] },
+    // person-part only (a-person-part-leaves-with-its-task): two conflicted PRs personPartShots resolves and conflicts again.
+    ...(only.includes("person-part") ? {
+      280: { title: "Add the ledger migration", state: "OPEN", author: "dana", conflict: true, checks: [ok("test"), ok("lint")] },
+      281: { title: "Backfill ledger rows", state: "OPEN", author: "dana", conflict: true, checks: [ok("test"), ok("lint")] },
+    } : {}),
     // closed-settled only (closed-prs-are-settled): an all-closed workspace and one with merged, closed and open PRs.
     ...(only.includes("closed-settled") ? {
       301: { title: "Parse the legacy CSV importer format", state: "CLOSED", author: "dana", checks: [ok("test"), ok("lint")] },
@@ -314,7 +319,7 @@ for (const m of query.matchAll(/(p\\d+):pullRequest\\(number:(\\d+)\\)/g)) {
   const n = Number(m[2]); const p = d[n];
   if (!p) { repository[m[1]] = null; continue; }
   const base = p.base ?? "main";
-  repository[m[1]] = { number: n, title: p.title, url: "https://github.com/" + (p.repo ?? "example/app") + "/pull/" + n, state: p.state, headRefName: "branch-" + n, headRefOid: "0f3c9a" + n, baseRefName: base,
+  repository[m[1]] = { number: n, title: p.title, url: "https://github.com/" + (p.repo ?? "example/app") + "/pull/" + n, state: p.state, headRefName: "branch-" + n, headRefOid: p.head ?? "0f3c9a" + n, baseRefName: base,
     isDraft: !!p.draft, mergeable: p.conflict ? "CONFLICTING" : "MERGEABLE", mergeStateStatus: p.conflict ? "DIRTY" : p.draft ? "DRAFT" : "CLEAN", reviewDecision: p.changes ? "CHANGES_REQUESTED" : p.approved ? "APPROVED" : "REVIEW_REQUIRED",
     mergedAt: p.state === "MERGED" ? p.mergedAt ?? "2026-03-04T08:00:00Z" : null, mergeCommit: p.state === "MERGED" ? { oid: "9a1b2c" + n } : null, isInMergeQueue: false, autoMergeRequest: null,
     author: { login: p.author },
@@ -637,6 +642,13 @@ const BATCH_CHURN_STATES = [
   { key: "bc-review", title: "Webhook signatures", minute: 160, prompt: "APP-205: sign outgoing webhook payloads and document how receivers check them.", flag: false,
     steps: [rpc("follow.enroll", { goal: "APP-205 Signed webhooks" }), rpc("follow.register-pr", { repo: "example/app", number: 270, stack: "Webhook signatures" }),
       rpc("follow.register-pr", { repo: "example/app", number: 271, stack: "Webhook docs" }), msg("Opened example/app#270 and #271. Sam is reviewing #270.")] },
+];
+
+/** person-part only (a-person-part-leaves-with-its-task): one workspace with two conflict repairs. */
+const PERSON_PART_STATES = [
+  { key: "pp-ledger", title: "Ledger migrations", minute: 164, prompt: "APP-211: move the ledger to its own tables and backfill them.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "APP-211 Ledger tables" }), rpc("follow.register-pr", { repo: "example/app", number: 280, stack: "Ledger migrations" }),
+      rpc("follow.register-pr", { repo: "example/app", number: 281, stack: "Ledger backfill" }), msg("Opened example/app#280 and #281.")] },
 ];
 
 /**
@@ -1557,7 +1569,7 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("running-needs") ? RUNNING_NEEDS_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("running-needs") ? RUNNING_NEEDS_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : [])];
   // running-needs draws its five rows alone.
   if (only.includes("running-needs")) specs.splice(0, specs.length, ...specs.filter(w => RUNNING_NEEDS_STATES.includes(w)));
   // needs-you-rows too: its own workspaces only.
@@ -3498,6 +3510,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("sending")) await sendingShots({ shoot, seeded, call, home });
   if (only.includes("advanced")) await advancedShots({ shoot });
   if (only.includes("batch-churn")) await batchChurnShots({ shoot, seeded, call, home, cli });
+  if (only.includes("person-part")) await personPartShots({ shoot, seeded, call, home });
   if (only.includes("needs-you-states")) {
     // One Needs you block per surface: each state on the panel (desktop) and Home's detail pane (desktop and phone),
     // light and dark. Tall panel frames so the block, Tasks and their neighbours all fit.
@@ -6231,6 +6244,73 @@ async function batchChurnShots({ shoot, seeded, call, home, cli }) {
   const healed = (await ws()).batches;
   if (healed.find(x => x.id === "shots-old-answer").state !== "blocked") throw new Error("the answered batch wasn't restored as blocked");
   await state("healed", { panel: "Messages to the agent", activity: /sent again/, home: spec.title });
+}
+/**
+ * person-part (a-person-part-leaves-with-its-task): Ledger migrations' Needs you on Home, desktop light and 390 dark, in
+ * three states. Run on main and on a fix to compare: the shots wait only for the row, so each shows what its build draws.
+ * a. stale: the agent answered both conflict repairs in_progress with a part for a person; then both conflicts were
+ *    resolved on GitHub. Nothing should wait on a person any more.
+ * b. mistake: #280 conflicts again (new work); the agent's answer names a part that isn't a person's at all.
+ * c. taken-back: the agent restates its in_progress answer with waitingOn "" (refused before the fix: logged).
+ */
+async function personPartShots({ shoot, seeded, call, home }) {
+  const w = seeded.workspaces.find(x => x.key === "pp-ledger");
+  const spec = PERSON_PART_STATES[0];
+  const ws = async () => (await call("follow.list", {})).workspaces.find(x => x.id === w.workspaceId);
+  const pendingBatch = async (test = () => true) => {
+    let batch = null;
+    await until("Ledger migrations queued batch", async () => { await call("follow.refresh", {}); batch = (await ws())?.batches.find(b => b.state === "pending" && test(b)); return !!batch; }, { tries: 240, every: 500 });
+    return batch;
+  };
+  const scriptsFile = join(home, "fixture-scripts.json");
+  const agentSays = async steps => { const scripts = JSON.parse(await fs.readFile(scriptsFile, "utf8")); scripts[`agent:${w.agentId}`] = steps; await fs.writeFile(scriptsFile, JSON.stringify(scripts)); };
+  const sendAndWait = async batch => {
+    await call("follow.send", { workspaceId: w.workspaceId, batchId: batch.id });
+    await until("Ledger migrations sent", async () => ["sent", "sending"].includes((await ws())?.batches.find(b => b.id === batch.id)?.state), { tries: 120, every: 500 });
+  };
+  const fixture = join(home, "gh-fixture.json");
+  const editPr = async (n, change) => { const d = JSON.parse(await fs.readFile(fixture, "utf8")); d[n] = { ...d[n], ...change }; await fs.writeFile(fixture, JSON.stringify(d)); };
+  const conflicts = async want => until(`#280 conflict ${want}`, async () => { await call("follow.refresh", {}); const prs = (await ws())?.prs ?? []; return want.every(([n, c]) => prs.find(p => p.number === n)?.snapshot?.conflict === c); }, { tries: 240, every: 500 });
+  const homeShot = phone => async page => {
+    await openHome(page);
+    if (phone) await page.setViewportSize(PHONE);
+    await (await homeRow(page, spec.title)).click();
+    await page.getByText("Pull requests", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 90000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    if (phone && await page.evaluate(() => document.documentElement.scrollWidth) > PHONE.width) throw new Error("person-part Home scrolls sideways at 390");
+  };
+  const state = async name => {
+    await shoot(`pp-${name}-home-light`, DESKTOP, "light", homeShot(false));
+    await shoot(`pp-${name}-home-phone-dark`, PHONE, "dark", homeShot(true));
+    const parts = (await ws())?.batches.filter(b => b.waitingOn).map(b => ({ id: b.id, waitingOn: b.waitingOn, partGone: b.partGone ?? [] }));
+    log(`person-part ${name}: ${JSON.stringify(parts)}`);
+  };
+
+  // a. Both conflicts go out; the agent answers in_progress with a part for a person, then GitHub shows both resolved.
+  const first = await pendingBatch(b => b.tasks.filter(t => t.kind === "conflict").length === 2);
+  await agentSays([msg("Rebasing #280 and #281.")]);
+  await sendAndWait(first);
+  await call("follow.acknowledge", { agentId: w.agentId, batchId: first.id, outcome: "in_progress", result: "Rebasing #280 and #281 onto main.",
+    waitingOn: "Kai picks which migration number wins on #280 and #281." });
+  await editPr(280, { conflict: false }); await editPr(281, { conflict: false });
+  await conflicts([[280, false], [281, false]]);
+  await state("stale");
+
+  // b. #280 conflicts again: new work. The agent names a part that isn't a person's (its own subagent's run).
+  await call("follow.control", { workspaceId: w.workspaceId, enable_auto_sends: false });
+  await editPr(280, { conflict: true, head: "5e1d7b280" });
+  await conflicts([[280, true]]);
+  const second = await pendingBatch(b => b.id !== first.id && b.tasks.some(t => t.kind === "conflict"));
+  await agentSays([msg("Rebasing #280 again.")]);
+  await sendAndWait(second);
+  await call("follow.acknowledge", { agentId: w.agentId, batchId: second.id, outcome: "in_progress", result: "Rebasing #280 again.",
+    waitingOn: "Waiting on my subagent's test run." });
+  await state("mistake");
+
+  // c. The agent takes it back while staying in progress.
+  await call("follow.acknowledge", { agentId: w.agentId, batchId: second.id, outcome: "in_progress", result: "Rebasing #280 again; nothing waits on a person.", waitingOn: "" })
+    .catch(error => log(`person-part: taking the part back was refused: ${String(error?.message ?? error).split("\n")[0]}`));
+  await state("taken-back");
 }
 /** The PR fallback on both surfaces: project identity and observed status, with no horizontal overflow. */
 async function prNowShots({ shoot, call, seeded }) {
