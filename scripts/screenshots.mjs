@@ -4508,7 +4508,9 @@ async function prScaleShots({ shoot }) {
  * rowsWithTime: one entry per Home row ([id^="follow-up-row-"]) with chips and a time column; otherwise one per chip
  * rail ([data-testid="follow-up-row-chips"]) on the page, wherever it is drawn (Home, the sidebar view). Each entry's
  * `cut` lists chips the rail's clip leaves partly drawn ([x1, x2, visible x1, visible x2]); a chip the rail can't show
- * whole is not drawn (opacity 0, a-row-never-clips-a-chip) and counts in "+N" (`more`).
+ * whole is not drawn (opacity 0, a-row-never-clips-a-chip) and counts in "+N" (`more`, its box `moreBox`).
+ * rowsWithTime also keeps rows with no chips, and each row's running mark ("· 2 running": the box around its
+ * Spinner, `running`), so a check can see the "+N" or the mark drawn over the time (`overTime`).
  */
 async function cdpRowChips(page, { rowsWithTime = false } = {}) {
   const cdp = await page.context().newCDPSession(page);
@@ -4525,6 +4527,7 @@ async function cdpRowChips(page, { rowsWithTime = false } = {}) {
       const chips = await all(scope, '[data-testid="follow-up-row-chip"]');
       const hidden = new Set(await all(scope, '[data-testid="follow-up-row-chip-hidden"] [data-testid="follow-up-row-chip"]'));
       const [more] = await all(scope, '[data-testid="follow-up-row-chips-more"]');
+      const moreBox = more ? await box(more) : null;
       const clipNodes = rail ? await all(rail, "div") : [];
       // The rail's clipping box: its inner wrapping line (the first child that holds the chips).
       let clip = rail ? await box(rail) : null;
@@ -4537,16 +4540,23 @@ async function cdpRowChips(page, { rowsWithTime = false } = {}) {
         const v = clip ? { x1: Math.max(b.x1, clip.x1), y1: Math.max(b.y1, clip.y1), x2: Math.min(b.x2, clip.x2), y2: Math.min(b.y2, clip.y2) } : b;
         if (v.x2 - v.x1 > 0.5 && v.y2 - v.y1 > 0.5) { visible.push(v); if ((b.x2 - b.x1) - (v.x2 - v.x1) > 1 || (b.y2 - b.y1) - (v.y2 - v.y1) > 1) cut.push([Math.round(b.x1), Math.round(b.x2), Math.round(v.x1), Math.round(v.x2)]); }
       }
-      return { chips: visible, cut, more: !!more, total: chips.length };
+      return { chips: visible, cut, more: !!more, moreBox, total: chips.length };
     };
     const rows = [];
     if (rowsWithTime) {
       for (const row of await all(root.nodeId, '[id^="follow-up-row-"]')) {
         const [time] = await all(row, '[data-testid="follow-up-row-time"]');
-        const chips = await all(row, '[data-testid="follow-up-row-chip"]');
-        if (!time || !chips.length) continue;
+        if (!time) continue;
         const [rail] = await all(row, '[data-testid="follow-up-row-chips"]');
-        rows.push({ row: await box(row), time: await box(time), ...await railChips(row, rail) });
+        // The running mark: the row of "·", the Spinner (aria-label "Working") and "N running".
+        const [mark] = await all(row, 'div:has(> [aria-label="Working"])');
+        const r = { row: await box(row), time: await box(time), running: mark ? await box(mark) : null, ...await railChips(row, rail) };
+        const label = (await cdp.send("DOM.getAttributes", { nodeId: row }).catch(() => ({ attributes: [] }))).attributes;
+        r.label = (label[label.indexOf("aria-label") + 1] ?? "").split(". ")[0].slice(0, 48);
+        const hits = (a, b) => !!a && !!b && Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1) > 0.5 && Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1) > 0.5;
+        r.overTime = [...r.chips.some(ch => hits(ch, r.time)) ? ["chip"] : [], ...hits(r.moreBox, r.time) ? ["+N"] : [], ...hits(r.running, r.time) ? ["running"] : [],
+          ...hits(r.moreBox, r.running) ? ["+N over running"] : []];
+        rows.push(r);
       }
     } else {
       for (const rail of await all(root.nodeId, '[data-testid="follow-up-row-chips"]')) {
@@ -4577,12 +4587,13 @@ async function rowChipShots({ shoot, out }) {
     await openHome(page); await page.setViewportSize(NARROW); check("the window is 1024 px wide", (await page.evaluate(() => window.innerWidth)) === 1024, {}); await page.waitForTimeout(600);
     for (const list of [400, 360, 320]) {
       const got = await narrowTo(page, list);
-      const rows = await measure(page);
+      const all = await measure(page); const rows = all.filter(r => r.total > 0);
       const bad = rows.filter(r => r.chips.some(ch => overlaps(ch, r.time)) || r.time.x2 > r.row.x2 + 0.5)
         .map(r => ({ time: [Math.round(r.time.x1), Math.round(r.time.x2)], chips: r.chips.map(ch => [Math.round(ch.x1), Math.round(ch.x2)]) }));
       check(`list ${list} px: no row's chips cover its time`, rows.length > 0 && Math.abs(got - list) <= 2 && bad.length === 0, { list: got, rows: rows.length, bad });
       check(`list ${list} px: every chipped row shows a whole chip or "+N"`, rows.length > 0 && rows.every(r => r.chips.length > 0 || r.more), { shown: rows.map(r => `${r.chips.length}/${r.total}${r.more ? "+" : ""}`) });
       check(`list ${list} px: no chip is clipped to a sliver`, rows.length > 0 && rows.every(r => !r.cut.length), { cut: rows.filter(r => r.cut.length).map(r => r.cut) });
+      check(`list ${list} px: no row's "+N" or running mark covers its time`, all.length > 0 && all.every(r => !r.overTime.length), { rows: all.length, running: all.filter(r => r.running).length, more: all.filter(r => r.moreBox).length, bad: all.filter(r => r.overTime.length).map(r => ({ row: r.label, over: r.overTime })) });
       if (list === 320) await shoot.now("rowchips-list320-dark", page, "dark");
     }
   });
@@ -7003,14 +7014,21 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
     log(`${name}: ${[...new Set(seen)].join(" | ") || "nothing labelled"}`);
     if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`);
   };
-  // a-row-never-clips-a-chip: no drawn chip is cut by its rail (rowchips' CDP measure), on Home, the sidebar view and a phone.
+  // a-row-never-clips-a-chip: no drawn chip is cut by its rail, and no row's chips, "+N" or running mark is drawn over
+  // its time (rowchips' CDP measure), on Home, the sidebar view and a phone. Phones draw no rail (chips sit on their
+  // own line under the row's words), so there a rail cuts nothing; the time is still checked.
   const clipCheck = async (page, name) => {
-    const rails = await cdpRowChips(page);
-    const cut = rails.filter(r => r.cut.length);
-    // Phones draw no rail (chips sit on their own line under the row's words), so there is nothing a rail can cut.
-    const okay = (rails.length > 0 || page.viewportSize().width < 600) && !cut.length;
-    if (!okay) failures.push(`needs-you-rows: ${name}: a chip is cut by its rail`);
-    log(`${name} check ${okay ? "ok" : "FAILED"}: no visible chip is cut by its rail ${JSON.stringify({ rails: rails.length, shown: rails.map(r => `${r.chips.length}/${r.total}${r.more ? "+" : ""}`), cut: cut.map(r => ({ rail: r.rail, cut: r.cut })) })}`);
+    const rows = await cdpRowChips(page, { rowsWithTime: true });
+    const sidebar = rows.filter(r => r.row.x2 <= 400).length;
+    const checks = [
+      ["no visible chip is cut by its rail", rows.filter(r => r.cut.length).map(r => ({ row: r.label, cut: r.cut }))],
+      [`no row's chips, "+N" or running mark covers its time`, rows.filter(r => r.overTime.length).map(r => ({ row: r.label, over: r.overTime }))],
+    ];
+    for (const [what, bad] of checks) {
+      const okay = rows.length > 0 && !bad.length;
+      if (!okay) failures.push(`needs-you-rows: ${name}: ${what}`);
+      log(`${name} check ${okay ? "ok" : "FAILED"}: ${what} ${JSON.stringify({ rows: rows.length, sidebarRows: sidebar, rails: rows.filter(r => r.total).length, running: rows.filter(r => r.running).length, more: rows.filter(r => r.moreBox).length, bad })}`);
+    }
   };
   // A workspace opens on whichever agent tab Paseo picks; the main agent's tab holds its prompt.
   const openWorkspace = async (page, key) => {
