@@ -22,8 +22,9 @@
   agent, and not the repository's maintainers). Invariants `outside-fact-is-live` (`factFlagViolations`),
   `agent-merges-asks-nothing` and `a-pr-you-cant-merge-never-asks-you`.
 - **PR-linked asks expire** (`pr-linked-asks-expire`, invariant 210). An agent's Review or Action whose `needs_you`
-  links PRs (`pr` links) stops asking once every one of them is known merged or closed. Its card reads "No longer
-  needed · the PR moved on" and the finish it flagged leaves Needs you. An unread or open PR keeps the ask. Decisions
+  links PRs (`pr` links) stops asking once every one of them is known merged or closed, one of them after the agent
+  asked (GitHub's close time). Its card reads "No longer needed · the PR moved on" and the finish it flagged leaves
+  Needs you. An ask about PRs that had already ended stays. An unread or open PR keeps the ask. Decisions
   and asks with questions follow their own lifecycle.
 - **In-flight work reads as waiting.** A PR registered with `agentMerges`, or any PR in a No review repository
   (`agentMerges(pr)`, [review mode](prs.md#review-mode)), is the agent's own merge, so it asks the developer for
@@ -242,6 +243,11 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
 - **Grouping** (`shared/home.ts`): every workstream in one list, grouped by what it needs (`HOME_GROUPS`: needs,
   sending, running, waiting, later, quiet). A tracked workspace's group comes from `trackedGroup`, which reads the
   status model ([workspaces.md](workspaces.md#status-model)).
+- **Running beside an ask** (invariant `running-and-needs-you-are-separate`): the group says what a row needs, never
+  whether its agents run. `runningIn` counts each workspace's running root agents and every row carries the count
+  (`running`); a Needs-you row draws it after its line ("· 2 running", Working's spinner), and the workspace's other
+  root agents' Working rows fold into it, so it shows once. The brief's "Nothing needs you. N running." counts every
+  workspace with a running agent (`HomeModel.running`); group counts stay their own rows.
 - **A row's age** (`one-age-per-ask`): a row headlined by a question is as old as the question (`askedAt`), so Home,
   the sidebar, Catch up's meta line and the card's "Asked 39m ago" agree; `age` and `ago` count the same floored
   minutes. Question titles start with a capital (`questionTitle`), and a narrow card (a phone, under `NARROW_ASK_PX`)
@@ -258,6 +264,24 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   width, with the memory % only when the reading is current; while it shows, the memory meter keeps its reading and
   drops "· paused". On phones the status strip has its row to itself (the version is a caption at the end of the list). Agents read the same rows: `sending` on
   `workspace_status`, `inbox_list` (on the main agent's row) and `workstreams`; their Send now is `send_repairs`.
+- **One-click chips on Needs-you rows** (#397, `shared/row-chips.ts`, `client/row-chips.tsx`, invariant 200
+  `needs-you-chips-read-before-you-pick`): one line under a Needs-you row answers its headline ask. A question's
+  lettered options (the recommended one with a stronger disc and border and the card's thumb glyph, never coloured), then **Read**,
+  which always ends the line; an action card's Done; Sign off on a finished, merged or closed row; Open #N on a review
+  row. Read opens the question card itself (`QuestionBody`: the whole text, context, links, task line, every option with
+  its consequence, Something else, Add note, Send), never a copy: on desktop Home in the row's peek (`PeekHost`, the same
+  one an agent row's turn uses; a question row peeks its question after a 350 ms rest or on focus, and Read pins it), on
+  a phone and in the sidebar view as a sheet. One peek at a time, Esc closes it and focus goes back to the row. The card
+  reads the list's own copy of the question (the list carries open questions whole), so opening it reads nothing. Options
+  that don't fit the row (each shown one keeps 24 readable characters; Read's width is reserved first) are counted on
+  Read ("Read all 5"). A pick, Done or Sign off is held on the client for a 6 s Undo window (`runUndoable`) and
+  sent only when it ends, through the card's own path (`follow.answer-question`, `follow.sign-off`); meanwhile the row
+  holds its place and reads "Sending A · CSV [Undo]", then "Sent" for 2 s. That row's Undo is the only one, on every
+  surface: the window runs without a toast over the list (`inPlace`; Ctrl+Z still finds it). In the new workspace view
+  (Display › New workspace view) each index Needs-you question row carries the same line (`needChips` in
+  `shared/view-r.ts`, on `needsEntries`' rows, so the count stays one), and its Read opens the row in the reader. A line
+  draws nothing until it is measured, then its chips once; a line drawn later starts at the last measured width. Cost
+  (Home, 20 question rows): `tests/home-cost.test.ts`.
 - **Search, sort and colour:**
   - `shared/search.ts`: the client-side omnibox index. `rowHit` turns a hit into what the list Row shows (in-place
     highlights, or line 2 as "<Field> · excerpt" for a field the row hides); search results are that Row
