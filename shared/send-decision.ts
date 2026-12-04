@@ -1,5 +1,6 @@
 import { completionCheck, type Task, type Batch as StoredBatch } from "./model";
-import type { ListBatch as Batch, ListWorkspace as Workspace } from "./list";
+import type { ListBatch as Batch, ListPr, ListWorkspace as Workspace } from "./list";
+import { finishedTask } from "./finished";
 import { recoveryBatch } from "./follow-up";
 
 /** How long a new batch waits before it goes out on its own, so tasks that land together go in one message. */
@@ -233,15 +234,33 @@ export const personHeld = (w: Pick<Workspace, "batches">, t: Pick<Task, "key" | 
 /**
  * a-person-part-is-a-person-item: what the agent's latest answer for this task said only a person can move
  * (Batch.waitingOn), else null. Keyed by the task, not its fingerprint, so a review that keeps changing keeps it; a
- * later answer without one drops it.
+ * later answer without one drops it. a-person-part-leaves-with-its-task: once the task itself is gone (taskGone, or
+ * seen gone since the answer: Batch.partGone) nothing of it waits on a person, so a returning condition never brings
+ * the old part back. Without `prs` (a batch list alone) only the record decides.
  */
-export function personPart(w: Pick<Workspace, "batches">, taskKey: string): { batchId: string; text: string } | null {
+export function personPart(w: Pick<Workspace, "batches"> & Partial<Pick<Workspace, "prs" | "obligations">>, taskKey: string): { batchId: string; text: string } | null {
   for (let i = w.batches.length - 1; i >= 0; i--) {
     const b = w.batches[i]!;
-    if (!b.sentAt || !b.settledAt || !["completed", "blocked"].includes(b.state) || b.unacknowledged || !b.tasks.some(t => t.key === taskKey)) continue;
-    return b.waitingOn ? { batchId: b.id, text: b.waitingOn } : null;
+    const t = b.tasks.find(t => t.key === taskKey);
+    if (!b.sentAt || !b.settledAt || !["completed", "blocked"].includes(b.state) || b.unacknowledged || !t) continue;
+    if (!b.waitingOn || b.partGone?.includes(taskKey) || w.prs && taskGone({ prs: w.prs, obligations: w.obligations ?? [] }, t)) return null;
+    return { batchId: b.id, text: b.waitingOn };
   }
   return null;
+}
+
+/**
+ * Records, on each answer whose person part still stands, the tasks whose condition is gone now (taskGone), so the part
+ * stays gone if the condition comes back later as new work (a-person-part-leaves-with-its-task). Run with settleMoot.
+ */
+export function settleGoneParts(w: Pick<Workspace, "batches" | "prs" | "obligations">): void {
+  const keys = new Set(w.batches.flatMap(b => b.waitingOn ? b.tasks.map(t => t.key) : []));
+  for (const key of keys) {
+    const before = personPart({ batches: w.batches }, key);
+    if (!before || personPart(w, key)) continue;
+    const b = w.batches.find(b => b.id === before.batchId)!;
+    b.partGone = [...(b.partGone ?? []), key];
+  }
 }
 
 /** Blocked or unconfirmed: a repair batch whose outcome the developer is shown (Needs you's "The repairs didn't finish"). */
@@ -258,6 +277,36 @@ function conditionKnown(w: Pick<Workspace, "prs">, t: Pick<Task, "kind" | "targe
   if (t.kind === "obligation") return true;
   const pr = w.prs.find(p => p.key === t.target);
   return !pr || !!pr.snapshot?.complete && !pr.error;
+}
+
+/** A PR Follow-up repairs: GitHub answered in full and it is open and not a draft (server/tasks.ts tasksFor). */
+export const repairable = (pr: Pick<ListPr, "snapshot" | "error">) => !!pr.snapshot?.complete && !pr.error && pr.snapshot.state === "OPEN" && !pr.snapshot.draft;
+/** The review asks for something: open threads, or changes requested. */
+export const reviewAsks = (s: Pick<NonNullable<ListPr["snapshot"]>, "threads" | "reviewDecision">) => !!s.threads?.length || s.reviewDecision === "CHANGES_REQUESTED";
+/** Failing optional checks the developer added to repairs (Add to repairs, invariant 222). */
+export const addedChecks = (pr: Pick<ListPr, "snapshot" | "repairChecks">) => (pr.snapshot?.otherFailedChecks ?? []).filter(c => pr.repairChecks?.includes(c));
+/** The PR's stack parent once it merged (the restack task), else undefined. */
+export const mergedParent = <P extends Pick<ListPr, "key" | "snapshot">>(w: { prs: readonly P[] }, pr: Pick<ListPr, "parent">): P | undefined => { const p = w.prs.find(p => p.key === pr.parent); return p?.snapshot?.state === "MERGED" ? p : undefined; };
+
+/**
+ * a-person-part-leaves-with-its-task: the task's condition is known to be gone, by the same conditions tasksFor
+ * (server/tasks.ts) yields a task of that key with: the PR merged, closed, a draft or untracked, the conflict resolved,
+ * no open thread or requested change, the checks passing, the parent not merged, the task done, waived or removed.
+ * While GitHub's answer for its PR is unknown it isn't gone. A setting (Review comments Off) never makes it gone.
+ */
+export function taskGone(w: Pick<Workspace, "prs" | "obligations">, t: Pick<Task, "kind" | "target">): boolean {
+  if (t.kind === "inventory" || t.kind === "completion" || !conditionKnown(w, t)) return false;
+  if (t.kind === "obligation") { const o = w.obligations.find(o => o.id === t.target); return !o || finishedTask(o); }
+  const pr = w.prs.find(p => p.key === t.target);
+  if (!pr || !repairable(pr)) return true;
+  const s = pr.snapshot!;
+  switch (t.kind) {
+    case "conflict": return !s.conflict;
+    case "review": return !reviewAsks(s);
+    case "checks": return !s.failedChecks?.length && !addedChecks(pr).length;
+    case "restack": return !mergedParent(w, pr);
+    default: return false;
+  }
 }
 
 /**

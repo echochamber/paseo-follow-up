@@ -18,7 +18,7 @@ import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from ".
 import { needsEntries } from "./view-r";
 import { freshPriorities, type Priority } from "./priorities";
 import { agentCard, automaticHold, batchView, finishLine, holdSuperseded } from "./status";
-import { conditionId, isCapped, mainWait, NO_PROGRESS_CAP, personHeld, personPart, sendDecision, stuckRepair } from "./send-decision";
+import { conditionId, isCapped, mainWait, NO_PROGRESS_CAP, personHeld, personPart, sendDecision, stuckRepair, taskGone } from "./send-decision";
 import { messageStrip, obligationDelivery, repairRows } from "./task-rows";
 import { followUpObligations } from "./follow-up";
 import { PRESENCE, claimsWorking, taskStatus, waitedAgent } from "./task-status";
@@ -191,6 +191,18 @@ export const INVARIANTS: Invariant[] = [
         const pr = w.prs.find(p => p.key === target);
         if (pr?.snapshot?.state && pr.snapshot.state !== "OPEN") continue;
         return `${key}: the agent said part of it waits on a person, but Needs you has no person item for it`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "a-person-part-leaves-with-its-task",
+    why: "2026-12-04 (2.7.0-beta.2): a main agent acknowledged two conflict repairs with waitingOn set. Hours after the conflicts were fixed and both PRs were mergeable, Needs you still showed \"Part of #N waits on a person\" for each: the part only checked that the PR was open. Once its task's condition is gone (whatever tasksFor no longer yields) the part leaves; while GitHub's answer is unknown it stays.",
+    check(w, now) {
+      for (const i of needsYou(w, now)) {
+        if (i.kind !== "person" || !i.part) continue;
+        const t = w.batches.flatMap(b => b.tasks).find(t => t.key === i.taskKey);
+        if (t && taskGone(w, t)) return `${i.taskKey}: GitHub no longer shows the task, but Needs you still says part of it waits on a person`;
       }
       return null;
     },

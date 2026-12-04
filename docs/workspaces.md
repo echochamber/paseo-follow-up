@@ -171,7 +171,15 @@ Tests: `tests/main-claim.test.ts`, `tests/main-handover.test.ts`.
      `personLine` in `shared/headline.ts`), never the label again (`say-it-once`). Every later
      message for that task ends its item with "Leave this part for a person: "…"", and its review count leaves that part
      out ("3 open threads" where the PR row says 4). An `in_progress` answer without `waitingOn` carries the part over; a
-     completed or blocked answer without it, Hand back to agent (`retryTask`) or a merged PR ends it.
+     completed or blocked answer without it, Hand back to agent (`retryTask`) or a merged PR ends it. `waitingOn` is
+     only for a person, never an agent or a report: an explicit empty `waitingOn` takes a mistaken part back, and an
+     agent still in progress may restate or clear it on the same batch (only the part and the words change).
+   - **A person part leaves with its task** (`a-person-part-leaves-with-its-task`). Once the task's condition is gone
+     (`taskGone` in `shared/send-decision.ts`, the conditions `tasksFor` yields a task by: the conflict resolved, no open
+     thread, checks passing, the PR merged, closed or a draft, the task done or removed), `personPart` drops it for
+     every reader: Needs you, the Home line and counts, the next message and its review count. While GitHub's answer is
+     unknown it stays. Each pass records the gone task on the answer (`Batch.partGone`, `settleGoneParts`), so a
+     condition that comes back later is new work without the old part.
    - A recovery batch follows the same rule: one that ends without an acknowledgment but caught the PR list up
      (`inventory.syncedRevision`) is done.
    - A reload mid-send makes it `uncertain` (`engine.recover()`). The next refresh reads the recipient's chat for the

@@ -19,7 +19,9 @@ const prs = (...numbers: number[]) => numbers.map(n => pr({ key: `example/app#${
 test("say-it-once: a person part's headline names what waits, never its own label again", () => {
   // Live: "Part of #N waits on a person" under the "Waits on a person" label (conflict and checks tasks).
   for (const kind of ["conflict", "checks"] as const) {
-    const w = workspace({ prs: prs(12), batches: [batch("b1", [task(kind, 12, `Fix ${kind} on example/app#12`)], { waitingOn: "The reviewer has to pick which migration order wins" })] });
+    // The task still applies (a-person-part-leaves-with-its-task): #12 conflicts, or its checks fail.
+    const open = prs(12).map(p => ({ ...p, snapshot: { ...p.snapshot!, ...(kind === "conflict" ? { conflict: true } : { failedChecks: ["e2e"] }) } }));
+    const w = workspace({ prs: open, batches: [batch("b1", [task(kind, 12, `Fix ${kind} on example/app#12`)], { waitingOn: "The reviewer has to pick which migration order wins" })] });
     const item = needsYou(w, clock).find(i => i.kind === "person")!;
     assert.ok(item, kind);
     const h = workspaceHeadline([item])!;
