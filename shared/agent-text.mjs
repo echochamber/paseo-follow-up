@@ -47,14 +47,23 @@ export const syncCall = "Call sync_workspace with a short summary; pass mileston
  * batch that rode along with it. tests/message-envelope.test.ts holds this text to the envelope format.
  */
 export const ENVELOPE_GUIDANCE = "One Follow-up message can carry several parts, separated by a line holding only ---, each with its own header (\"Follow-up answer …\" or \"Follow-up batch …\"): an answer is already recorded; a batch is acknowledged with acknowledge_batch by its batch ID.";
+/**
+ * Review comments "fix" (shared/pr-workflow.ts REVIEW_COMMENTS): what the agent is told in place of a reply, in words
+ * that never name one (review-comment-wording-follows-the-setting).
+ */
+export const FIX_ONLY_LINE = "push the fix only and leave every GitHub comment and thread to people";
 export function batchParagraph(workflow) {
   const mode = workflow?.mode ?? "graphite";
   const fix = workflow === undefined || workflow === null ? "/fix-pr" : workflow.reviewFix ?? null;
+  const comments = workflow?.reviewComments ?? "reply";
   const steps = "Follow-up batches contain a batch ID and task list. Read workspace_status and refresh live conditions before acting; skip resolved tasks. Process dependent PRs bottom to top, one PR fully before the next.";
-  const review = fix ? `Use the repository's ${fix} workflow, validate feedback, verify changes,` : "For review comments, read the PR's unresolved threads with gh, validate the feedback, fix it and verify the change,";
   const submit = mode === "graphite" ? "submit through Graphite with --publish" : "push the branch (gh pr create for a new PR, gh pr ready when it leaves draft)";
-  const reply = fix ? "reply/resolve addressed threads" : "reply to each addressed thread and resolve it";
   const restack = mode === "graphite" ? "Follow the repository's safe reparent procedure for merged parents" : "Keep stacked PRs as a chain of base branches: restack with git rebase --update-refs and push with --force-with-lease, and when a parent merges retarget its child with gh pr edit --base if GitHub didn't already";
+  // Off: Follow-up sends no review-comment repairs, so the paragraph says nothing of review comments.
+  if (comments === "off") return `${steps} Validate each change, ${submit}. ${restack} and preserve uncommitted work.`;
+  const review = fix ? `Use the repository's ${fix} workflow, validate feedback, verify changes,` : comments === "fix" ? "For review comments, read the PR's open threads with gh, validate the feedback, fix it and verify the change," : "For review comments, read the PR's unresolved threads with gh, validate the feedback, fix it and verify the change,";
+  if (comments === "fix") return `${steps} ${review} then ${FIX_ONLY_LINE}: ${submit}. ${restack} and preserve uncommitted work.`;
+  const reply = fix ? "reply/resolve addressed threads" : "reply to each addressed thread and resolve it";
   return `${steps} ${review} ${submit}, and ${reply}. ${restack} and preserve uncommitted work.`;
 }
 /** A No review repository (pr-workflow.json review: "none", in scopes.json as workflow.noReview): the agent merges its own PRs. */
@@ -92,7 +101,7 @@ export function workspaceText({ contributor = false, workflow, native = false, c
  * tool is never offered and no words about it reach the agent, so it costs no tokens. Only an explicit false is off;
  * a missing or unreadable document means on (invariant 7). `values` is the Display document or brief.json.
  */
-export const FEATURE_TOOLS = { enable_cards: "show_card", enable_chat_questions: "note_question" };
+export const FEATURE_TOOLS = { enable_cards: "show_card", enable_chat_questions: "note_question", enable_summaries: "workspace_about" };
 export function featuresOff(values) {
   return Object.entries(FEATURE_TOOLS).filter(([key]) => values?.[key] === false).map(([, tool]) => tool);
 }
@@ -157,14 +166,15 @@ export function batchInstructions(workflow) {
   const mode = workflow?.mode ?? "graphite";
   const fix = workflow === undefined || workflow === null ? "/fix-pr" : workflow.reviewFix ?? null;
   const merging = workflow?.noReview ? atNoReviewMerge : null;
-  if (mode === "graphite" && fix === "/fix-pr") return merging ? atBatchMain.replace("Leave merging and archiving to the developer.", merging) : atBatchMain;
-  const fixing = fix ? `using the repository's ${fix} workflow for review comments` : "reading each PR's unresolved review threads with gh";
+  const comments = workflow?.reviewComments ?? "reply";
+  if (mode === "graphite" && fix === "/fix-pr" && comments === "reply") return merging ? atBatchMain.replace("Leave merging and archiving to the developer.", merging) : atBatchMain;
+  const fixing = comments === "off" ? null : fix ? `using the repository's ${fix} workflow for review comments` : comments === "fix" ? "reading each PR's open review threads with gh" : "reading each PR's unresolved review threads with gh";
   const restack = mode === "graphite" ? "the repository's safe reparent workflow" : "base branches kept in a chain (restack with git rebase --update-refs, push with --force-with-lease, and after a parent merges retarget its child with gh pr edit --base if GitHub didn't)";
   const submit = mode === "graphite" ? "submit with Graphite --publish" : "push the branch (gh pr create for a new PR, gh pr ready when it leaves draft)";
-  const reply = fix ? "reply/resolve addressed threads" : "reply to each addressed thread and resolve it";
+  const reply = comments === "fix" ? FIX_ONLY_LINE : fix ? "reply/resolve addressed threads" : "reply to each addressed thread and resolve it";
   return atBatchMain
-    .replace("using the repository's /fix-pr and safe reparent workflow.", `${fixing}, with ${restack}.`)
-    .replace("submit with Graphite --publish, reply/resolve addressed threads", `${submit}, ${reply}`)
+    .replace("using the repository's /fix-pr and safe reparent workflow.", fixing ? `${fixing}, with ${restack}.` : `with ${restack}.`)
+    .replace("Validate feedback, verify changes, submit with Graphite --publish, reply/resolve addressed threads", comments === "off" ? `Verify changes, ${submit}` : `Validate feedback, verify changes, ${submit}, ${reply}`)
     .replace("Leave merging and archiving to the developer.", merging ?? "Leave merging and archiving to the developer.");
 }
 

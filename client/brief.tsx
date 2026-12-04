@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useChatCardsOn } from "./display";
 import { useKept } from "./kept";
 import { LinkWorkspaceProvider, openLinkQuietly } from "./open-link";
 import { browserKey, liveBriefKey, LIVE_BRIEF_POLL_MS, workspaceKey } from "./keys";
@@ -699,6 +700,7 @@ const MOVE_HINT: Partial<Record<BriefMove["kind"], string>> = { done: "Tells the
 const MOVE_ICON: Record<BriefMove["kind"], string> = { merge: "GitMerge", open_pr: "ExternalLink", sign_off_next: "ArrowRight", retry: "RotateCcw", copy_error: "Copy", open_subagent: "SquareArrowOutUpRight", add_reviewers: "UserPlus", done: "Check" };
 
 export function contributeBrief(client: PluginClientContext, deps: BriefDeps) {
-  const Component = (props: PluginTimelineItemProps<Brief>) => <BriefCard {...props} deps={deps} />;
+  // Cards in chats off (off-means-fully-off): a card the worker appended before stays in the timeline, drawn as nothing.
+  const Component = (props: PluginTimelineItemProps<Brief>) => useChatCardsOn() ? <BriefCard {...props} deps={deps} /> : null;
   return client.addTimelineRenderer({ kind: BRIEF_KIND, version: BRIEF_VERSION, schema: briefSchema, Component });
 }

@@ -168,13 +168,15 @@ export type RowMenuInput = {
    * lists Follow-up settings.
    */
   settings?: boolean;
+  /** Display `enable_summaries`: false leaves Rewrite summary out (off-means-fully-off). Absent is on. */
+  summaries?: boolean;
 };
 
 const MAX_ANSWERS = 2;
 
 /** The row's menu, in sections: triage, answer, fix, go, copy and tidy. Only what applies to this row is listed. */
 export function rowMenu(input: RowMenuInput): RowMenuSection[] {
-  const { s, flagged, snoozedUntil, w, needs = [], branch, canAsk, workspaceLater, archive, pinnedAt, settings, now = new Date(), t = english } = input;
+  const { s, flagged, snoozedUntil, w, needs = [], branch, canAsk, workspaceLater, archive, pinnedAt, settings, summaries, now = new Date(), t = english } = input;
   const sections: RowMenuSection[] = [];
   const add = (key: string, items: (RowMenuItem | null | false | undefined)[]) => {
     const kept = items.filter((x): x is RowMenuItem => !!x);
@@ -235,7 +237,7 @@ export function rowMenu(input: RowMenuInput): RowMenuSection[] {
     !!s.workspaceId && { key: "copy_id", action: "copy_id", label: "Copy workspace ID", icon: "Hash", arg: s.workspaceId },
     !!branch && { key: "copy_branch", action: "copy_branch", label: "Copy branch name", icon: "GitBranch", arg: branch },
     !!s.workspaceId && { key: "rename_ai", action: "rename_ai", label: "Rename title with AI…", icon: "Sparkles" },
-    !!w && { key: "rewrite_summary", action: "rewrite_summary", label: "Rewrite summary", icon: "RefreshCw" },
+    !!w && summaries !== false && { key: "rewrite_summary", action: "rewrite_summary", label: "Rewrite summary", icon: "RefreshCw" },
     multiRootOther && { key: "make_main", action: "make_main", label: `Make ${s.agent} the main agent…`, icon: "Crown", arg: s.agentId!,
       confirm: `Make ${s.agent} the main agent of ${s.title}? It takes over the goal, tasks, questions and Done.` },
     !!w?.enable_tracking && { key: "stop_following", action: "stop_following", label: "Stop following…", icon: "EyeOff",

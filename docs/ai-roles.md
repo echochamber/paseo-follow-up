@@ -6,7 +6,7 @@
   `ranker`, `dispatch`), their defaults (`ROLE_DEFAULTS`) and lenient parsing. A missing or invalid entry means the
   default. `dispatch` is Settings → Agents → Dispatch, the agent Dispatch starts for an action without its own
   ([dispatch.md](dispatch.md#settings)); like recovery it has `same` (`hasSame`), here "Same as the Overseer", its
-  default. It's in Settings only, not setup's Helper agents step.
+  default. It's in Settings only, not setup's step.
   The file also holds `enable_wait` ([wait.md](wait.md)).
 - **Store.** `server/agent-settings.ts` has the store (`AgentSettingsStore`, with serialized atomic writes) and
   `ProviderCatalog`.
@@ -27,9 +27,9 @@
   - `catalogFrom` keeps each model's description (cut to 200 characters), which the recommendations read.
 - **RPCs and tools.** `follow.agent-settings`, `follow.set-agent-setting` and `follow.set-wait`; tools
   `agent_settings`, `set_agent_setting` and `set_wait_for_jobs`.
-- **UI:** `client/agents.tsx` (Settings → Agents) and setup's Helper agents step both render the shared job rows
+- **UI:** `client/agents.tsx` (Settings → Agents) and setup's step both render the shared job rows
   in `client/job-rows.tsx`; see [settings.md](settings.md).
-- **Names.** `ROLE_INFO` holds each role's title and what it does, the one copy both surfaces use. The ranker is
+- **Names.** `ROLE_INFO` holds each role's title and what it does, the one copy both surfaces use. `ROLE_COST` says what a job costs in plain words, under its switch on both surfaces. Summaries has its own switch, Display `enable_summaries` (off means fully off, invariant 242: no job, nothing drawn, no `workspace_about`); AI priority's is `enable_ranker` (unset is off on a fresh install and on for an upgrade, `rankerEnabled`; every reader goes through it), the Overseer's `enable_overseer`. The ranker is
   **AI priority** in all user-facing copy; code and files keep `ranker`.
 - **Recommendations** (`shared/recommend.ts`). `ROLE_TIER` says what size of model each job needs (Summary small,
   AI priority mid, the Overseer strong, recovery the same as the main agent, Dispatch the same as the Overseer) and `ROLE_NEED` says it in one line.

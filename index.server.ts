@@ -9,7 +9,7 @@ import { TICK_MS } from "./shared/poll";
 import { PluginMove } from "./server/plugin-move";
 import { moveData, dataDirs, writeLegacyHeartbeat, type DataMove } from "./server/data-move";
 import { isRecovery, withRuntimePrelude, invokeSelf, PLUGIN_ID } from "./shared/legacy";
-import { displayPreferences } from "./shared/display";
+import { displayPreferences, rankerEnabled } from "./shared/display";
 import { DEFAULT_QUESTION_MODE, QUESTION_DEDUPE_MIGRATION, awaitingSend, collapseDuplicateQuestions, questionPreferences, signedOffAnswers, type QuestionMode } from "./shared/questions";
 import { answerRecipients, askQuestion, coverNote, needsYouQuestions, recordAnswer, syncTaskQuestions, withdrawQuestion } from "./server/questions";
 import { dismissItem, dismissedNeeds, undoDismissItem } from "./server/dismiss";
@@ -319,7 +319,7 @@ export default function contribute(server: PluginServerContext) {
     },
   });
   engine.scheduledTasks = scheduledTasks;
-  engine.wording = { reviewFix: repo => commandName(prWorkflow.reviewFix(repo)) };
+  engine.wording = { reviewFix: repo => commandName(prWorkflow.reviewFix(repo)), reviewComments: repo => prWorkflow.reviewComments(repo) };
   actions.settleTasks = w => engine.settleTasks(w);
   const governor = new Governor();
   const linkedStore = new LinkedStore(directory);
@@ -348,6 +348,8 @@ export default function contribute(server: PluginServerContext) {
   const usage = new UsageReader(paseoHome);
   // Unknown is not off: an unreadable document keeps the inbox on with its defaults.
   const inboxSettings = async () => { try { const state = await displaySettings.read(); if (state.status === "ready") return state.values; } catch {} return displayPreferences.schema.parse({}); };
+  /** Display `enable_summaries` (off-means-fully-off): false only on an explicit off. */
+  const summariesOn = async () => (await inboxSettings()).enable_summaries !== false;
   // The brief's timeline rows need a plugin session; the handler contexts carry one. Rows wait until one is seen.
   type PaseoApi = PluginHandlerContext["paseo"];
   let api: PaseoApi | null = null;
@@ -360,6 +362,7 @@ export default function contribute(server: PluginServerContext) {
       if (!api) throw new Error("The plugin session isn't ready");
       await api.agents.ref(agentId).timeline.append({ type: "plugin", id: brief.id, kind: BRIEF_KIND, version: BRIEF_VERSION, data: brief });
     },
+    enabled: async () => (await inboxSettings()).enable_chat_cards !== false,
   });
   // Discovery already reads agent metadata. Its updates are the retry signal, including idle agents reloaded
   // without a turn. No per-agent observer, poll or timeline read is added.
@@ -545,13 +548,13 @@ export default function contribute(server: PluginServerContext) {
   };
   /**
    * What the bridge and the Stop hook read: is the inbox on, may agents be nudged, who has a prompt showing, and the
-   * switches that take a feature from agents (shared/agent-text.mjs featuresOff: enable_cards, enable_chat_questions).
+   * switches that take a feature from agents (shared/agent-text.mjs featuresOff: enable_cards, enable_chat_questions, enable_summaries).
    */
   const writeBriefState = async () => {
     const values = await inboxSettings();
     const path = join(directory, "brief.json");
     const temporary = `${path}.${randomUUID()}`;
-    await writeFile(temporary, JSON.stringify({ enable_inbox: values.enable_inbox, enable_brief_nudge: values.enable_brief_nudge, enable_cards: values.enable_cards, enable_chat_questions: values.enable_chat_questions, pending: inbox.pendingPermissions(), at: Date.now() }), { mode: 0o600 });
+    await writeFile(temporary, JSON.stringify({ enable_inbox: values.enable_inbox, enable_brief_nudge: values.enable_brief_nudge, enable_cards: values.enable_cards, enable_chat_questions: values.enable_chat_questions, enable_summaries: values.enable_summaries, pending: inbox.pendingPermissions(), at: Date.now() }), { mode: 0o600 });
     await rename(temporary, path);
   };
   let inboxError: string | null = null;
@@ -1303,16 +1306,17 @@ export default function contribute(server: PluginServerContext) {
     if (refresh) prWorkflow.onChanged();
     return view;
   });
-  handle(rpc.setPrWorkflowRpc, async ({ repo, setting, default: fallback, mergeMethod, reviewFix, review, deploy }) => {
+  handle(rpc.setPrWorkflowRpc, async ({ repo, setting, default: fallback, mergeMethod, reviewFix, reviewComments, review, deploy }) => {
     await requireReady();
     if ((setting !== undefined || mergeMethod !== undefined || review !== undefined || deploy !== undefined || (reviewFix !== undefined && repo)) && !repo) throw new Error("Name the repository (owner/name) to change.");
     await prWorkflow.mutate(config => {
       if (fallback !== undefined) config.default = fallback;
-      if (!repo) { if (reviewFix) config.reviewFix = reviewFix; return; }
+      if (!repo) { if (reviewFix) config.reviewFix = reviewFix; if (reviewComments) config.reviewComments = reviewComments; return; }
       const own = config.repos[repoKey(repo)] ??= {};
       if (setting !== undefined) { if (setting === null) delete own.workflow; else own.workflow = setting; }
       if (mergeMethod !== undefined) { if (mergeMethod === null) delete own.mergeMethod; else own.mergeMethod = mergeMethod; }
       if (reviewFix !== undefined) { if (reviewFix === null) delete own.reviewFix; else own.reviewFix = reviewFix; }
+      if (reviewComments !== undefined) { if (reviewComments === null) delete own.reviewComments; else own.reviewComments = reviewComments; }
       if (review !== undefined) { if (review === null || review === "team") delete own.review; else own.review = review; }
       if (deploy !== undefined) { if (deploy === null) delete own.deploy; else own.deploy = deploy; }
     });
@@ -1896,7 +1900,8 @@ export default function contribute(server: PluginServerContext) {
     usageAllows: async () => usageAllows((await usage.read()).accounts) });
   // The ranker behind Home's Priority sort (1.4.0-beta.0). Its provider, model and limits come from the ranker role
   // in Settings → Agents. Inputs are read-only: Follow-up's state, mcpproxy, gh, the plan.
-  const rankerOn = async () => (await inboxSettings()).enable_ranker !== false;
+  const installKind = () => onboarding.init().then(f => f.install, () => null);
+  const rankerOn = async () => rankerEnabled(await inboxSettings(), await installKind());
   const rankerRole = async () => {
     const r = await agentSettings.role("ranker");
     return { provider: r.provider, model: r.model, thinking: r.thinking, dailyCap: r.dailyCap ?? RANKER_ROLE_DEFAULT.dailyCap, maxPromptChars: r.maxPromptChars ?? RANKER_ROLE_DEFAULT.maxPromptChars, cadenceMinutes: r.cadenceMinutes ?? RANKER_ROLE_DEFAULT.cadenceMinutes };
@@ -1936,7 +1941,8 @@ export default function contribute(server: PluginServerContext) {
     role: async () => { const r = await agentSettings.role("about"); return { provider: r.provider, model: r.model, thinking: r.thinking, label: providerName(r.provider) }; },
     clock: briefClock, sweepAt: async () => (await morningBrief!.settings()).sweepAt,
     index: async () => {
-      const [rows, holders, aboutFile, linked] = await Promise.all([overseer!.workstreams(), issueHolders(), aboutStore.read(), linkedOf()]);
+      // Summaries off (off-means-fully-off): a saved sentence stays on disk but reaches no job.
+      const [rows, holders, aboutFile, linked] = await Promise.all([overseer!.workstreams(), issueHolders(), summariesOn().then(on => on ? aboutStore.read() : { entries: {} as Record<string, { gist?: string }> }), linkedOf()]);
       const titles = new Map(linked.map(([id, l]) => [id, l.items.flatMap(i => i.title ? [i.title] : [])]));
       return {
         workspaces: rows.map(w => ({ id: w.workspaceId, title: w.title, summary: aboutFile.entries[w.workspaceId]?.gist ?? null, branch: w.branch, linked: titles.get(w.workspaceId) ?? [], prs: [] })),
@@ -2054,6 +2060,7 @@ export default function contribute(server: PluginServerContext) {
     workspace: async id => (await store.snapshot()).workspaces.find(w => w.id === id && w.enable_tracking && !w.archived) ?? null,
     context: aboutContext, usage: () => usage.read(),
     firstMessage: async agentId => { await historyCache.load(); return historyCache.get(agentId)?.history.goal ?? null; }, roomForBackground: async () => governor.allowsBackground(), roomOnDemand: async () => governor.allowsExtras(),
+    enabled: summariesOn,
   });
   handle(rpc.workspaceAboutRpc, async ({ workspaceId, open, refresh }, { paseo }) => { await requireReady(); seen(paseo); return about.view(workspaceId, { open, refresh }); });
   // Rename title with AI (server/rename.ts): stored data only, Summaries' model, Paseo's own workspace title.
@@ -2066,7 +2073,7 @@ export default function contribute(server: PluginServerContext) {
       const rows = await gateway.directory.read().catch(() => null);
       const row = rows?.workspaces.find(x => x.id === workspaceId) as { gitRuntime?: { currentBranch?: string | null } | null } | undefined;
       if (!w && !row) return null;
-      const summary = currentSummary((await aboutStore.read()).entries[workspaceId])?.gist ?? null;
+      const summary = await summariesOn() ? currentSummary((await aboutStore.read()).entries[workspaceId])?.gist ?? null : null;
       const links = (await linkedStore.read()).workspaces[workspaceId]?.items ?? [];
       // Agent titles from the cached list (no fetch_agent, no timeline): never wakes an agent.
       const agents = (rows?.agents ?? []).map(r => r.agent).filter(a => a.workspaceId === workspaceId && !a.archivedAt && a.title).map(a => a.title!);
@@ -2088,6 +2095,8 @@ export default function contribute(server: PluginServerContext) {
     await ready;
     if (stopped || loadError) return;
     try {
+      // Summaries off: no pass at all, not even the list it would start from.
+      if (!await summariesOn()) throw new Error("off");
       const rows = (await inbox.list()).rows.filter(r => r.needs && !r.snooze);
       const state = await store.snapshot();
       // Needs you only, and never dormant workspaces.
@@ -2151,7 +2160,7 @@ export default function contribute(server: PluginServerContext) {
     agents: async workspaceId => ((await gateway.directory.read().catch(() => null))?.agents ?? []).map(r => r.agent).filter(a => a.workspaceId === workspaceId && !a.background)
       .map(a => ({ id: a.id, title: a.title ?? null, provider: a.provider, status: a.status, archived: !!a.archivedAt, lastActivityAt: a.lastUserMessageAt ?? a.createdAt })),
   });
-  const agentActions = new AgentActions({ timeZone: () => clientTimeZone, autoSendsHeld: () => !governor.allowsBackground(), store, prActions: actions, engine, inbox, priorities: priorityStore, about, agentSettings, wait: { status: currentWait }, outsideRuns, prWorkflows: () => prWorkflowView(), rpc: rpcBridge, display: displayBridge, report: { run: (caller, args) => reportKit.reporter.run(caller, args) }, agentTitle: async id => (await api?.agents.ref(id).refresh().catch(() => null))?.agent?.title ?? null,
+  const agentActions = new AgentActions({ timeZone: () => clientTimeZone, autoSendsHeld: () => !governor.allowsBackground(), store, prActions: actions, engine, inbox, priorities: priorityStore, about, agentSettings, wait: { status: currentWait }, outsideRuns, prWorkflows: () => prWorkflowView(), rpc: rpcBridge, display: displayBridge, installKind: () => onboarding.init().then(f => f.install, () => null), report: { run: (caller, args) => reportKit.reporter.run(caller, args) }, agentTitle: async id => (await api?.agents.ref(id).refresh().catch(() => null))?.agent?.title ?? null,
     pins: {
       async read(workspaceId) {
         const w = await api?.workspaces.ref(workspaceId).refresh().catch(() => null) as { name?: string; title?: string | null; pinnedAt?: string | null } | null | undefined;
@@ -2417,8 +2426,8 @@ export default function contribute(server: PluginServerContext) {
     await requireReady();
     const before = await onboarding.init();
     const view = await onboarding.act(action, step ?? null);
-    // A fresh install passing the Updates step, or skipping setup, takes Install automatically (see updatesConsent).
-    if (updatesConsent({ install: before.install, settled: !!before.settledAt, action, from: before.step, to: step ?? null }) && !(await updatesStore.read()).mode)
+    // A fresh install finishing or skipping setup takes Install automatically (see updatesConsent).
+    if (updatesConsent({ install: before.install, settled: !!before.settledAt, action }) && !(await updatesStore.read()).mode)
       await updater.setSettings({ mode: "auto" }).catch(() => undefined);
     return view;
   });
@@ -2450,7 +2459,7 @@ export default function contribute(server: PluginServerContext) {
       const add = (provider: string, name: string) => { (use[provider] ??= []).push(name); };
       if (on.enable_overseer !== false) add(roles.overseer.provider, "the Overseer");
       add(roles.about.provider, "Summaries");
-      if (on.enable_ranker !== false) add(roles.ranker.provider, "AI priority");
+      if (rankerEnabled(on, await onboarding.init().then(f => f.install, () => null))) add(roles.ranker.provider, "AI priority");
       return use;
     },
     // Setup asks Codex too when Paseo has it on, so the "Codex hooks" row shows before any Codex agent runs; a provider

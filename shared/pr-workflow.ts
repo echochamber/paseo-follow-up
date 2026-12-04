@@ -40,6 +40,26 @@ export const BUILTIN_REVIEW_FIX: ReviewFix = { kind: "builtin" };
 export const commandName = (fix: ReviewFix): string | null => fix.kind === "command" ? (fix.command.startsWith("/") ? fix.command : `/${fix.command}`) : null;
 
 /**
+ * What agents do with review comments (review-comment-wording-follows-the-setting): "reply" (the default, today's
+ * behaviour) fixes, pushes, then replies to and resolves the threads it addressed; "fix" pushes the fix and leaves every
+ * GitHub comment and thread to people, so no repair, hook or batch text asks for one; "off" sends no review-comment
+ * repairs at all (the threads still show on the PR). With a custom command and "fix", a team's command can open a PR
+ * against the feature branch instead.
+ */
+export const REVIEW_COMMENTS = ["reply", "fix", "off"] as const;
+export type ReviewComments = typeof REVIEW_COMMENTS[number];
+export const reviewCommentsSchema = z.enum(REVIEW_COMMENTS);
+export const REVIEW_COMMENTS_LABELS: Record<ReviewComments, { label: string; hint: string }> = {
+  reply: { label: "Fix and reply", hint: "Agents fix, push, then answer and close the threads they addressed on GitHub." },
+  fix: { label: "Fix only", hint: "Agents push the fix. People write every GitHub comment and close threads." },
+  off: { label: "Off", hint: "Follow-up sends no review-comment repairs. Threads still show on the PR." },
+};
+/** The words that would have an agent post or close a thread on GitHub; none may reach an agent under "fix". */
+export const THREAD_REPLY_WORDS = /reply\/resolve|reply to each|reply and resolve|resolve (it|the|addressed)|unresolved|replies? to (the |each )?thread/i;
+/** What a "fix" agent is told instead, in words that don't name a reply (one home: shared/agent-text.mjs). */
+export { FIX_ONLY_LINE } from "./agent-text.mjs";
+
+/**
  * Who reviews and merges a repository's PRs. "team" (the default): the developer adds reviewers and merges, so
  * Follow-up asks for both. "none": the agent reviews and merges its own PRs once checks pass, so Follow-up never asks.
  */
@@ -79,6 +99,7 @@ export const repoWorkflowSchema = z.object({
   workflow: prWorkflowSettingSchema.optional(),
   mergeMethod: mergeMethodSchema.optional(),
   reviewFix: reviewFixSchema.optional(),
+  reviewComments: reviewCommentsSchema.optional(),
   review: reviewModeSchema.optional(),
   deploy: deployConfigSchema.optional(),
 });
@@ -88,6 +109,8 @@ export const prWorkflowConfigSchema = z.object({
   version: z.literal(1).default(1),
   default: prWorkflowSettingSchema.default("auto"),
   reviewFix: reviewFixSchema.default(BUILTIN_REVIEW_FIX),
+  /** Missing (every config saved before it existed): "reply", today's behaviour. */
+  reviewComments: reviewCommentsSchema.default("reply"),
   repos: z.record(z.string(), repoWorkflowSchema).default({}),
   /** The one-time review-fix seed ran (see server/pr-workflow.ts). */
   migratedAt: z.string().optional(),
@@ -194,11 +217,22 @@ export function agentMergesKey(prKey: string): boolean {
 export const reviewersMissing = (pr: Pr): boolean => developerMerges(pr) && noReviewers(pr);
 
 export const reviewFixFor = (config: PrWorkflowConfig, repo: string | null): ReviewFix => (repo && config.repos[repoKey(repo)]?.reviewFix) || config.reviewFix;
+export const reviewCommentsFor = (config: Pick<PrWorkflowConfig, "reviewComments" | "repos">, repo: string | null): ReviewComments => (repo && config.repos[repoKey(repo)]?.reviewComments) || config.reviewComments || "reply";
+/**
+ * One workspace's hook text covers every repository it touches: all off says nothing of review comments, any "fix"
+ * repository keeps every reply out (a reply in the wrong repository is the harm), otherwise "reply".
+ */
+export function workspaceReviewComments(each: readonly ReviewComments[]): ReviewComments {
+  if (each.length && each.every(r => r === "off")) return "off";
+  return each.includes("fix") ? "fix" : "reply";
+}
 
 export const repoWorkflowViewSchema = z.object({
   repo: z.string(), setting: prWorkflowSettingSchema, detected: prWorkflowSchema, effective: prWorkflowSchema, reason: z.string(),
   path: z.string().nullable(), inherits: z.boolean(),
   mergeMethod: mergeMethodSchema.nullable(), reviewFix: reviewFixSchema.nullable(),
+  /** Set here; null uses the default. */
+  reviewComments: reviewCommentsSchema.nullable().default(null),
   review: reviewModeSchema.default("team"),
   /** The deploy check, when this machine has one for the repository (Settings shows the project, agents the whole config). */
   deploy: deployConfigSchema.nullable().default(null),
@@ -213,6 +247,7 @@ export const prWorkflowViewSchema = z.object({
   gt: z.object({ installed: z.boolean(), signedIn: z.boolean() }),
   default: prWorkflowSettingSchema,
   reviewFix: reviewFixSchema,
+  reviewComments: reviewCommentsSchema.default("reply"),
   repos: z.array(repoWorkflowViewSchema),
 });
 export type PrWorkflowView = z.infer<typeof prWorkflowViewSchema>;
@@ -222,6 +257,8 @@ export const setPrWorkflowInputSchema = z.strictObject({
   default: prWorkflowSettingSchema.optional(),
   mergeMethod: mergeMethodSchema.nullable().optional(),
   reviewFix: reviewFixSchema.nullable().optional(),
+  /** Without repo: the default. With repo: that repository; null uses the default. */
+  reviewComments: reviewCommentsSchema.nullable().optional(),
   /** null: back to the default, Team review. */
   review: reviewModeSchema.nullable().optional(),
   /** The repository's deploy check; null removes it. */
@@ -241,17 +278,18 @@ export function repoShippingSummary(row: RepoWorkflowView): string {
   // What was set here comes before "Auto", so a phone's truncation cuts the least useful part.
   const method = row.mergeMethod && row.effective === "github" ? MERGE_METHOD_SHORT[row.mergeMethod] : "";
   const review = row.review === "none" ? REVIEW_MODE_LABELS.none.label : "";
-  return [workflowName(row.effective), method, review, row.inherits ? (row.setting === "auto" ? "Auto" : "default") : "set here"].filter(Boolean).join(" · ");
+  const comments = row.reviewComments && row.reviewComments !== "reply" ? (row.reviewComments === "off" ? "Review comments off" : "Fix only") : "";
+  return [workflowName(row.effective), method, review, comments, row.inherits ? (row.setting === "auto" ? "Auto" : "default") : "set here"].filter(Boolean).join(" · ");
 }
 /** "3 GitHub · 2 Graphite · 1 set here". */
 export function reposShippingSummary(rows: readonly RepoWorkflowView[]): string {
-  const gh = rows.filter(r => r.effective === "github").length, gt = rows.length - gh, own = rows.filter(r => !r.inherits || r.mergeMethod || r.reviewFix || r.review === "none").length;
+  const gh = rows.filter(r => r.effective === "github").length, gt = rows.length - gh, own = rows.filter(r => !r.inherits || r.mergeMethod || r.reviewFix || r.reviewComments || r.review === "none").length;
   return [gh ? `${gh} GitHub` : "", gt ? `${gt} Graphite` : "", own ? `${own} set here` : ""].filter(Boolean).join(" · ") || "None yet";
 }
 export const reviewFixLabel = (fix: ReviewFix) => fix.kind === "builtin" ? "Built-in steps" : commandName(fix)!;
 
 /** What an agent's instructions depend on: the workspace's workflow and its review-fix command (null: built-in). */
-export type AgentWorkflow = { mode: PrWorkflow; reviewFix: string | null; noReview?: boolean };
+export type AgentWorkflow = { mode: PrWorkflow; reviewFix: string | null; noReview?: boolean; /** Absent: "reply". */ reviewComments?: ReviewComments };
 
 /**
  * What setup's per-repository select writes. "Auto" while the default is Auto means inherit (null), as Settings'
