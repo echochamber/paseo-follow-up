@@ -8,7 +8,7 @@ import type { State } from "../shared/model";
 import type { Priority } from "../shared/priorities";
 import type { Brief } from "../shared/brief";
 import { flagHeadline } from "../shared/headline";
-import { tailSteps, HOME_GROUPS, type PaseoWorkspaceLite, type TailStep } from "../shared/home";
+import { rowFlagHeadline, tailSteps, HOME_GROUPS, type PaseoWorkspaceLite, type TailStep } from "../shared/home";
 import { isOpen as questionOpen } from "../shared/questions";
 import { classify, latestPrompt, ledgerSender, type Sources } from "./inbox-classifier";
 import {
@@ -313,8 +313,9 @@ export class Overseer {
     if (!agent) throw new Error(`No agent ${agentId}. Use an agentId from workstreams.`);
     const [read, inbox, state, brief, lites] = await Promise.all([this.steps(paseo, agentId, n, agent).catch(() => null), this.d.inbox.list(), this.d.store.snapshot(), this.d.inbox.brief(agentId).catch(() => null), this.d.workspaces().catch(() => [])]);
     const row = inbox.rows.find(r => r.agentId === agentId);
-    const head = row ? flagHeadline(row, this.now()) : null;
     const w = state.workspaces.find(w => w.id === agent.workspaceId && w.enable_tracking);
+    // The same headline as Home's row (rowFlagHeadline, invariant 249).
+    const head = row ? rowFlagHeadline(row, w, this.now()) : null;
     const loaded = isLoaded(agent);
     const asks = [
       ...(head ? [`${head.label}${head.line && head.line !== head.label ? `: ${head.line}` : ""}`] : []),

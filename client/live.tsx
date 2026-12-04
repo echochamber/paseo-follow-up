@@ -10,8 +10,7 @@ import { isArchivedEntry, listEntry, listEntrySchema, splitReadStamps, withReadS
 import type { Workspace } from "../shared/model";
 import { activeNeeds, needsYou } from "../shared/attention";
 import { useSidebarViewActive } from "./inbox";
-import { homeCounts } from "../shared/home";
-import { useHomeModel, type HomeSources } from "./home-data";
+import { useHomeCounts, type HomeSources } from "./home-data";
 import { onVisible, whileVisible } from "./visibility";
 import { FOLLOW_UP_ICON, NEED_DOT, needDotBox } from "./follow-up-icon";
 import { WhatsNewGate } from "./release-notes";
@@ -167,8 +166,8 @@ export function headerIcon(store: LiveStore) {
  */
 export function sidebarItem(sources: HomeSources, screenId: string, links: { openSettings?: (category?: string) => void } = {}) {
   return function FollowSidebarItem({ currentScreen, openScreen, theme, layout }: PluginSidebarItemProps) {
-    // The same counts as Home's status strip and the brief headline.
-    const count = homeCounts(useHomeModel(sources)).needs;
+    // The same count as Home's status strip, group header and brief line (useHomeCounts, invariant 249).
+    const count = useHomeCounts(sources).needs;
     const inSidebarView = useSidebarViewActive();
     const c = theme.colors;
     const shown = count > 0 && !inSidebarView;

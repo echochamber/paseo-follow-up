@@ -256,7 +256,7 @@ function QuestionState({ workspace: w, questionId, theme }: { workspace: Workspa
  */
 export function NeedsYouBlock({ workspace: w, theme, compact, actions, now, brief = null, briefCard = null, style, fold = false, permissions = null }: {
   workspace: Workspace; theme: Theme; compact: boolean; actions: NeedActions; now: number;
-  /** The agent's open brief this surface shows, or null. */ brief?: Pick<Brief, "questionIds" | "context" | "kind" | "moves"> | null;
+  /** The agent's open brief this surface shows, or null. */ brief?: Pick<Brief, "questionIds" | "context" | "kind" | "moves" | "source" | "factsPr" | "ask"> | null;
   /** That brief's own card, drawn when it points at no open question. */ briefCard?: ReactNode; style?: StyleProp<ViewStyle>;
   /** The workspace panel's section: it folds (client/fold.tsx), and folded its header names the first ask. */ fold?: boolean;
   /** The agents' pending permissions with Allow and Deny (client/agent-card.tsx), first in the block and in its count. */

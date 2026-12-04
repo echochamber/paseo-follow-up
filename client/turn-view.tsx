@@ -15,7 +15,7 @@ import { isLoaded, type LoadSignals } from "../shared/agent-load";
 import { errorText } from "../shared/errors";
 import { answerLine } from "../shared/overseer";
 import { since } from "../shared/now";
-import { fitTurn, foldTurn, runLabel, runSteps, turnSource, type Turn, type TurnItem, type TurnRow, type TurnSource, type TurnStep } from "../shared/turn";
+import { fitTurn, foldTurn, messageHead, runLabel, runSteps, turnSource, type Turn, type TurnItem, type TurnRow, type TurnSource, type TurnStep } from "../shared/turn";
 import { CLAMP, overflows } from "../shared/turn-clamp";
 import { PEEK_CLOSED, peekStep, peekWait, pointerWhere, questionOfPeek, questionPeekAllowed, timelineOnScreen, type PeekEvent } from "../shared/peek";
 import { QuestionBody } from "./questions";
@@ -181,7 +181,7 @@ function RowView({ r, c, compact, full = false }: { r: TurnRow; c: Colors; compa
       {full ? <Clamped text={answerLine(r.text) ?? r.text} lines={CLAMP.message} c={c} style={bubble} /> : <RichText markdown={c} numberOfLines={2} style={bubble}>{answerLine(r.text) ?? r.text}</RichText>}
     </View>;
     case "message": return <View style={{ alignSelf: "flex-end", maxWidth: "88%", gap: 2, alignItems: "flex-end" }}>
-      <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{`From ${r.from}`}</Text>
+      <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{messageHead(r)}</Text>
       <View style={{ backgroundColor: c.surface2, borderRadius: 14, borderTopRightRadius: 4, paddingHorizontal: 10, paddingVertical: 6 }}>
         {full ? <Clamped text={r.text} lines={CLAMP.message} c={c} style={bubble} /> : <RichText markdown={c} numberOfLines={2} style={bubble}>{r.text}</RichText>}
       </View>

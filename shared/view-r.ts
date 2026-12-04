@@ -2,6 +2,10 @@ import { prTone, stackOrder, type NeedItem, type PrTone } from "./attention";
 import type { Pr, Workspace } from "./model";
 import { agentRunning, type InboxRow } from "./inbox";
 import { rowChips, type RowChips } from "./row-chips";
+import { needsYouBlock, type BlockBrief } from "./needs-block";
+import { briefKey, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspaceHeadline, type HeadlineKey, type HeadlineTone } from "./headline";
+import type { BriefKind } from "./brief";
+import type { Question } from "./questions";
 
 /**
  * The new workspace view's pure parts (client/view-r.tsx, invariants 220-223): the index's section order, what a
@@ -25,15 +29,48 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const STATE_RANK: PrTone[] = ["danger", "warning", "pending", "draft", "approved", "unknown", "merged", "closed"];
 
 /**
- * Needs you, one entry per index row (invariant 224, one-needs-you-count): the tool asks as one row, the brief, then
- * needsYou's items. Every Needs-you number in the view (the section header open and folded, the header's "N need you",
- * the overview's "N things need you") is needsCount of this list, so they always agree.
+ * Needs you, one entry per index row (invariant 224, one-needs-you-count): the tool asks as one row, then the asks and
+ * rows of the workspace's one Needs you block (shared/needs-block.ts needsYouBlock). A brief that points at an open
+ * question folds into that question's row (invariant 79, one ask, one item), so a decision brief and its own question
+ * are one row, as in the panel's block. Every Needs-you number in the view (the section header open and folded, the
+ * header's "N need you", the overview's "N things need you") is needsCount of this list, so they always agree, and
+ * they equal the block's own count.
+ * `brief`: the main agent's open brief this surface shows (true: one with no question and no kind), or null.
  */
-export type NeedEntry = { kind: "permissions"; count: number } | { kind: "brief" } | { kind: "item"; item: NeedItem };
-export function needsEntries(items: readonly NeedItem[], extra: { permissions: number; brief: boolean }): NeedEntry[] {
-  return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...(extra.brief ? [{ kind: "brief" as const }] : []), ...items.map(item => ({ kind: "item" as const, item }))];
+export type NeedEntry = { kind: "permissions"; count: number } | { kind: "brief"; briefKind: BriefKind | null }
+  | { kind: "item"; item: NeedItem; /** This row carries the brief's context: the question it points at, or the Send or reviewers row it folded into. */ withBrief?: boolean };
+export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | null; questions?: readonly Pick<Question, "id" | "answer" | "closed">[] };
+export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): NeedEntry[] {
+  const brief: BlockBrief | null = extra.brief === true ? { questionIds: [] } : extra.brief || null;
+  const block = needsYouBlock(items, brief, extra.questions ?? []);
+  const asks: NeedEntry[] = block.cards.flatMap((c): NeedEntry[] => {
+    if (c.kind === "brief") return [{ kind: "brief", briefKind: (brief?.kind as BriefKind | undefined) ?? null }];
+    const item = items.find(i => i.kind === "question" && i.questionId === c.questionId);
+    return item ? [{ kind: "item", item, ...(c.brief ? { withBrief: true } : {}) }] : [];
+  });
+  return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...asks, ...block.rows.map(item => ({ kind: "item" as const, item, ...(item.key === block.foldedInto ? { withBrief: true } : {}) }))];
 }
-export const needsCount = (items: readonly NeedItem[], extra: { permissions: number; brief: boolean }): number => needsEntries(items, extra).length;
+export const needsCount = (items: readonly NeedItem[], extra: EntriesExtra): number => needsEntries(items, extra).length;
+
+/**
+ * What an index Needs-you row is, as Home's rows say it (one icon and word per kind, shared/headline.ts): a question
+ * reads Question with its glyph, a Review its PR glyph, a repair Send, a merge Merge. Never a question's glyph or "a
+ * question waits" for something that isn't one. `state`: the folded section's words when this entry is first.
+ */
+export type NeedLook = { key: HeadlineKey; icon: string; tone: HeadlineTone; word: string; state: string };
+const STATE: Record<HeadlineKey, string> = {
+  permission: "a tool waits for your OK", error: "an agent stopped on an error", paused: "an agent is paused", blocked: "something is blocked on you",
+  decision: "a decision waits", question: "a question waits", action: "an action waits for you", repairs: "repairs to send", finish: "ready to finish",
+  merge: "a merge waits", reviewers: "reviewers to add", review: "a review waits", finished: "an agent finished", flagged: "a check failed",
+  pr_closed: "a PR closed", pr_merged: "a PR merged",
+};
+export function needLook(e: NeedEntry): NeedLook {
+  const key: HeadlineKey = e.kind === "permissions" ? "permission" : e.kind === "brief" ? (e.briefKind ? briefKey(e.briefKind) : "decision") : workspaceHeadline([e.item])!.key;
+  const h = e.kind === "item" ? workspaceHeadline([e.item])! : null;
+  const stopped = e.kind === "item" && e.item.kind === "question" && e.item.state === "stopped";
+  return { key, icon: HEADLINE_ICON[key], tone: HEADLINE_TONE[key], word: h ? rowWord(h) : HEADLINE_WORD[key], state: stopped ? "an agent stopped for your answer" : STATE[key] };
+}
+
 /**
  * An index row's one-click chips (invariant 200): a question entry offers the chips Home's row offers for that
  * question, Read last (it opens the row in the reader). They sit on needsEntries' rows, so they add no row and no count.
@@ -46,18 +83,16 @@ export function needChips(e: NeedEntry, w: Pick<Workspace, "id" | "questions">):
 }
 
 export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "mainAgentId" | "contributorAgentIds"> & { obligations?: Workspace["obligations"] }, now: number, ctx: {
-  rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; links: number; permissions: number; brief: boolean;
+  rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; links: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"];
   tasks?: readonly { status: string }[];
 }): SectionSummary {
   void now;
   switch (s) {
     case "needs": {
-      const count = needsCount(ctx.needs, { permissions: ctx.permissions, brief: ctx.brief });
-      if (!count) return { count: 0, state: null, tone: "plain" };
-      const first = ctx.permissions ? "permission" : ctx.brief ? "brief" : ctx.needs[0]!.kind;
+      const entries = needsEntries(ctx.needs, { permissions: ctx.permissions, brief: ctx.brief, questions: ctx.questions });
+      if (!entries.length) return { count: 0, state: null, tone: "plain" };
       const stopped = ctx.needs.some(n => n.kind === "question" && n.state === "stopped");
-      const state = stopped ? "an agent stopped for your answer" : first === "permission" ? "a tool waits for your OK" : first === "question" || first === "brief" ? "a question waits" : first === "merge" ? "a merge waits" : first === "send" ? "repairs to send" : first === "reviewers" ? "reviewers to add" : "waits on you";
-      return { count, state, tone: "warning" };
+      return { count: entries.length, state: stopped ? "an agent stopped for your answer" : needLook(entries[0]!).state, tone: "warning" };
     }
     case "prs": {
       const open = w.prs.filter(p => p.snapshot?.state === "OPEN");

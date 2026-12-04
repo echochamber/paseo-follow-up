@@ -12,6 +12,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { browserStatusRpc } from "../shared/contracts";
 import { activeNeeds, needsYou, type NeedItem } from "../shared/attention";
 import { briefQuestionIds, echoedItems, HEADLINE_ICON, todoLine, HEADLINE_TONE, pillState, todoLabel, withoutBriefQuestions, type PillState } from "../shared/headline";
+import { finishLine } from "../shared/status";
 import { snoozeUntil, type InboxRow } from "../shared/inbox";
 import { laterChoices } from "../shared/row-menu";
 import { isOpen as questionOpen } from "../shared/questions";
@@ -53,7 +54,8 @@ export function targets(rows: InboxRow[], workspaces: ListWorkspace[], now: numb
 }
 
 const stateFor = (t: Target | undefined, recent: { agentIds: string[]; at: number; kind?: "sign_off" | "later" | "later_ws" } | null, now: number, done = false): PillState =>
-  t ? pillState({ row: t.row, items: t.items, recent, done, now, run: t.workspace?.mainAgentId === t.agentId ? t.workspace.outsideRun : null }) : null;
+  t ? pillState({ row: t.row, items: t.items, recent, done, now, run: t.workspace?.mainAgentId === t.agentId ? t.workspace.outsideRun : null,
+    doneLine: t.workspace?.mainAgentId === t.agentId ? finishLine(t.workspace, now) : null }) : null;
 
 function useTarget(deps: Deps, agentId: string, workspaceId: string) {
   useReviewerSettings();

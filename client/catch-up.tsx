@@ -28,7 +28,7 @@ import type { Workspace } from "../shared/model";
 import type { ListWorkspace } from "../shared/list";
 import { bottomInset, Button, errorText, focusSoon, IconButton, SubmitScope, text, type Theme } from "./kit";
 import { glyphColor } from "./home-list";
-import { useHomeModel, type HomeSources } from "./home-data";
+import { useArranged, useHomeModel, type HomeSources } from "./home-data";
 import { useInbox } from "./inbox";
 import { QuestionBody, QuestionDismissX, type SendReady } from "./questions";
 import { DismissReveal, useDismiss } from "./dismiss";
@@ -106,7 +106,10 @@ const askFor = (context: readonly ContextRequest[], card: DeckCard) => contextFo
 export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: Theme; compact: boolean; deps: CatchUpDeps; navigation: Nav; onExit: () => void }) {
   const c = theme.colors; const t = text(c, compact);
   const { inbox, live, extras } = deps.sources;
-  const model = useHomeModel(deps.sources);
+  const homeModel = useHomeModel(deps.sources);
+  // The deck deals the rows Home's strip counts: Display's filters applied (useArranged, invariant 249).
+  const { arranged } = useArranged(deps.sources, homeModel);
+  const model = useMemo(() => ({ ...homeModel, groups: arranged.byGroup }), [homeModel, arranged]);
   const rows = useInbox(inbox, () => inbox.rows());
   const version = useSyncExternalStore(live.subscribe, live.version, live.version);
   const context = useSyncExternalStore(extras.subscribe, extras.context, extras.context);

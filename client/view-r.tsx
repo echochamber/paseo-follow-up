@@ -6,7 +6,7 @@ import { Pressable, Text } from "./text";
 import { ScrollView } from "./keyboard";
 import { RichText } from "./rich-text";
 import { Button, IconButton, focusRing, text, type Theme } from "./kit";
-import { readable, runningColor, toneColor } from "./theme";
+import { headlineColor, readable, runningColor, toneColor } from "./theme";
 import { CardOpenContext, ShownCard } from "./shown-cards";
 import { useCards, type ViewCard } from "./card-data";
 import { useCardsOn } from "./display";
@@ -26,11 +26,13 @@ import { followUpObligations } from "../shared/follow-up";
 import { workspaceNow, lowerLead } from "../shared/now";
 import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
 import type { RowChip, RowChips } from "../shared/row-chips";
-import { indexSections, needChips, needsCount, needsEntries, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, viewAtRow, type IndexSection } from "../shared/view-r";
+import { indexSections, needChips, needLook, needsCount, needsEntries, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, viewAtRow, type IndexSection } from "../shared/view-r";
 import { takeViewAt, useViewAt } from "./view-at";
 import type { AgentTreeNode, InboxRow } from "../shared/inbox";
 import type { Pr, Workspace } from "../shared/model";
 import type { ViewPlace } from "./agent-card";
+import type { BlockBrief } from "../shared/needs-block";
+import { allQuestions } from "../shared/outside-run";
 
 /**
  * The new workspace view (Display `enable_new_workspace_view`, beta; invariant 220): an index and a reader. A narrow
@@ -65,6 +67,9 @@ type Row = { key: string; section: IndexSection; icon: string; color: string; ti
   chips?: RowChips | null };
 type OnChip = (s: ChipRow, chip: RowChip) => void;
 
+/** What the view's Needs-you list is built from: the permissions, the brief (folding into its question) and the questions. */
+export const needsExtra = (w: Workspace, parts: Pick<ReaderParts, "permissionCount" | "brief">) => ({ permissions: parts.permissionCount, brief: parts.brief?.ask ?? null, questions: allQuestions(w) });
+
 export const INDEX_W = (width: number) => width >= 1400 ? 320 : width >= 1100 ? 300 : 272;
 const LINKS_SHOWN = 3;
 const SECTION_LABEL: Record<IndexSection, string> = { goal: "", needs: "Needs you", prs: "Pull requests", cards: "Cards", tasks: "Tasks", links: "Spec and linked", agents: "Agents" };
@@ -75,8 +80,8 @@ export type ReaderParts = {
   /** Pending permissions, Allow and Deny. */
   permissions: ReactNode;
   permissionCount: number;
-  /** The main agent's open brief and its card. */
-  brief: { title: string; card: ReactNode } | null;
+  /** The main agent's open brief and its card; `ask` is what folds it into its question (shared/needs-block.ts). */
+  brief: { title: string; card: ReactNode; ask: BlockBrief } | null;
   /** Spec and linked's sheet (edit the spec link and the linked items). */
   editLinks: () => void;
 };
@@ -250,14 +255,14 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   if (w.goal?.trim()) out.push({ key: "goal", section: "goal", icon: "Target", color: c.foregroundMuted, title: w.goal.trim(), muted: true, open: { kind: "overview" }, a11y: `Goal: ${w.goal.trim()}. Opens the overview` });
   // Needs you: pending permissions, the main agent's open brief, then one row per item in Needs you's own order.
   // One row per needsEntries entry (invariant 224, one-needs-you-count): every Needs-you number counts these rows.
-  const entries = needsEntries(needsYou(w, now), { permissions: parts.permissionCount, brief: !!parts.brief });
-  const glyph = (n: NeedItem): [string, string] => n.kind === "question" ? ["MessageCircleQuestion", c.statusWarning] : n.kind === "merge" ? ["GitMerge", readable(c.statusSuccess, c)]
-    : n.kind === "send" ? ["Wrench", c.statusDanger] : n.kind === "reviewers" ? ["Users", c.statusWarning] : ["CircleAlert", c.statusWarning];
+  const entries = needsEntries(needsYou(w, now), needsExtra(w, parts));
+  // One icon and colour per kind, Home's (needLook): a Review never wears a question's glyph.
+  const glyph = (e: Parameters<typeof needLook>[0]): [string, string] => { const l = needLook(e); return [l.icon, l.key === "merge" ? readable(c.statusSuccess, c) : headlineColor(l.tone, c)]; };
   for (const e of entries) {
     if (e.kind === "permissions") { out.push({ key: "permissions", section: "needs", icon: "ShieldQuestion", color: c.statusWarning, title: e.count === 1 ? "An agent asks to run a tool" : `${e.count} agents ask to run a tool`, meta: "allow or deny", open: { kind: "permissions" } }); continue; }
-    if (e.kind === "brief") { out.push({ key: "brief", section: "needs", icon: "MessageCircleQuestion", color: c.statusWarning, title: parts.brief!.title, open: { kind: "brief" } }); continue; }
+    if (e.kind === "brief") { const [icon, color] = glyph(e); out.push({ key: "brief", section: "needs", icon, color, title: parts.brief!.title, meta: needLook(e).word.toLowerCase(), open: { kind: "brief" } }); continue; }
     const n = e.item;
-    const [icon, color] = glyph(n);
+    const [icon, color] = glyph(e);
     // A send names the PRs its repairs are about, so "1 to fix" and "2 repairs" can be told apart.
     const batch = n.kind === "send" ? w.batches.find(b => b.id === n.batchId) : null;
     const about = batch ? [...new Set(batch.tasks.map(t => t.target.includes("#") ? `#${t.target.split("#").pop()}` : null).filter(Boolean))].join(", ") : "";
@@ -327,7 +332,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   const sections = indexSections(wide);
   const rank = (r: Row) => sections.indexOf(r.section);
   const sorted = out.map((r, i) => [r, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
-  return { all: sorted, rows: sorted, cards, linked: items, sections, summary: (s: IndexSection) => sectionSummary(s, w, now, { rows: inboxRows, cards: cards.current, links: items.length + (w.spec?.url ? 1 : 0), needs: needsYou(w, now), permissions: parts.permissionCount, brief: !!parts.brief, tasks }) };
+  return { all: sorted, rows: sorted, cards, linked: items, sections, summary: (s: IndexSection) => sectionSummary(s, w, now, { rows: inboxRows, cards: cards.current, links: items.length + (w.spec?.url ? 1 : 0), needs: needsYou(w, now), ...needsExtra(w, parts), tasks }) };
 }
 
 type Index = ReturnType<typeof useIndexRows>;
@@ -429,9 +434,17 @@ function Reader({ open, workspace: w, theme, compact, now, place, wide, rows, ca
   switch (open.kind) {
     case "need": {
       const n = open.item;
+      // A brief folded into this row (the question it points at, the Send or reviewers row it rides on) keeps its words
+      // here: its ask and context under the row's head (one-ask-reads-the-same-everywhere).
+      const carried = parts.brief && needsEntries(needsYou(w, now), needsExtra(w, parts)).some(e => e.kind === "item" && e.item.key === n.key && e.withBrief);
+      const said = carried ? parts.brief!.ask as { ask?: string; context?: string | null } : null;
+      const briefWords = said && (said.ask || said.context) ? <View testID="follow-up-r-folded-brief" style={{ gap: 4, marginBottom: 14, paddingLeft: 26 }}>
+        {!!said.ask && n.kind !== "question" && <RichText selectable style={[t.body, { color: c.foreground }]}>{said.ask}</RichText>}
+        {!!said.context && <RichText selectable style={[t.body, { color: c.foregroundMuted }]}>{said.context}</RichText>}
+      </View> : null;
       if (n.kind === "question") {
         const q = (w.questions ?? []).find(x => x.id === n.questionId);
-        body = q ? <>{head("MessageCircleQuestion", c.statusWarning, `${q.id} · ${q.title}`)}
+        body = q ? <>{head("MessageCircleQuestion", c.statusWarning, `${q.id} · ${q.title}`)}{briefWords}
           <CardOpenContext.Provider value={id => onPick({ kind: "card", id, from: open })}>
             <QuestionBody key={q.id} workspace={w} question={q} theme={theme} compact={compact} now={now} openAgent={openAgent} onAnswered={onAnswered} dismissAt="foot"
               split={wide} footSticky={!wide} footExtra={wide ? null : <View style={{ gap: 8 }}>
@@ -445,11 +458,13 @@ function Reader({ open, workspace: w, theme, compact, now, place, wide, rows, ca
           </CardOpenContext.Provider>
         </> : null;
       } else if (n.kind === "merge" || n.kind === "reviewers") {
-        body = <>{head(n.kind === "merge" ? "GitMerge" : "Users", n.kind === "merge" ? readable(c.statusSuccess, c) : c.statusWarning, n.title, n.detail)}
+        body = <>{head(n.kind === "merge" ? "GitMerge" : "Users", n.kind === "merge" ? readable(c.statusSuccess, c) : c.statusWarning, n.title, n.detail)}{briefWords}
           <PrDetail workspace={w} prKey={n.prKey} intent={n.kind === "merge" ? "merge" : "reviewers"} theme={theme} compact={compact} browserReady={browserReady} />
           {reply(w.mainAgentId, `#${n.number}`)}</>;
       } else if (n.kind === "send") {
-        body = <>{head("Wrench", c.statusDanger, `Send ${n.what}`, n.blocker ?? (w.enable_auto_sends ? "Auto-send is on: it goes when the main agent is idle." : "Auto-send is off: it waits for your Send."))}
+        // The index row's glyph and colour (needLook): one ask wears one icon in the row and the reader.
+        const l = needLook({ kind: "item", item: n });
+        body = <>{head(l.icon, headlineColor(l.tone, c), `Send ${n.what}`, n.blocker ?? (w.enable_auto_sends ? "Auto-send is on: it goes when the main agent is idle." : "Auto-send is off: it waits for your Send."))}{briefWords}
           <View style={{ marginHorizontal: compact ? -16 : -12 }}>{parts.messages}</View>
           {failingPrs(w).map(p => <View key={p.key} style={{ marginTop: 18, paddingTop: 16, borderTopWidth: 1, borderTopColor: c.border }}>
             <PrDetail workspace={w} prKey={p.key} intent={null} theme={theme} compact={compact} browserReady={browserReady} />
@@ -460,7 +475,7 @@ function Reader({ open, workspace: w, theme, compact, now, place, wide, rows, ca
       }
       break;
     }
-    case "brief": body = parts.brief ? <>{head("MessageCircleQuestion", c.statusWarning, parts.brief.title)}<View style={{ marginHorizontal: compact ? -16 : -12 }}>{parts.brief.card}</View></> : null; break;
+    case "brief": body = parts.brief ? <>{(() => { const l = needLook({ kind: "brief", briefKind: (parts.brief.ask.kind as never) ?? null }); return head(l.icon, headlineColor(l.tone, c), parts.brief.title); })()}<View style={{ marginHorizontal: compact ? -16 : -12 }}>{parts.brief.card}</View></> : null; break;
     case "permissions": body = <>{head("ShieldQuestion", c.statusWarning, "Allow or deny", "An agent waits for your answer before it runs the tool.")}<View style={{ marginHorizontal: compact ? -16 : -12 }}>{parts.permissions}</View></>; break;
     case "pr": {
       const p = w.prs.find(x => x.key === open.key);
@@ -538,7 +553,7 @@ function Reader({ open, workspace: w, theme, compact, now, place, wide, rows, ca
     case "overview": {
       // The goal, what the work waits on, and the main agent's last words; reachable at any time from the goal row.
       const main = workspaceNow(w, rows, now).find(n => n.role === "main");
-      const waiting = needsCount(needsYou(w, now), { permissions: parts.permissionCount, brief: !!parts.brief });
+      const waiting = needsCount(needsYou(w, now), needsExtra(w, parts));
       const live = w.batches.filter(b => b.state === "pending" || b.state === "sending" || b.state === "sent" || b.state === "uncertain");
       const waits = w.prs.filter(p => p.snapshot?.state === "OPEN" && prTone(p) !== "approved").map(p => {
         const tone = prTone(p); const word = prWord(compactPrStatus(p).label);

@@ -389,6 +389,8 @@ same sheets and actions.
   fix.
 - **One Needs-you count** (invariant 224): the section header (open and folded), the header's "N need you" and the
   overview count the same rows, `needsCount(needsEntries(...))` in `shared/view-r.ts`; `headline` takes that count.
+  The rows are the panel block's (`needsYouBlock`): a brief that points at an open question is that question's row,
+  and each row has its kind's icon and words, Home's (`needLook`; invariant 249).
 - **Cost**: `tests/support/view-r-cost.ts` measures opening the view and a new question, off and on; on never costs
   more (`tests/view-r.test.ts`).
 

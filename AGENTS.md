@@ -597,11 +597,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `scripts/screenshots.mjs --only shortcut` (the key from a chat's composer, on Home, with the sidebar collapsed,
    None, another preset, after a reload; writes `shortcut.json`).
 34. **Row chips never cover the time** (`row-chips-never-cover-the-time`). A desktop Home row's badges and PR chip
-   sit in one rail (`ChipRail`, `client/home-list.tsx`) that yields before the time column moves: the rail shrinks
-   first, a chip that no longer fits wraps onto a second line the rail clips (so the last chip drops first), and a lone
-   chip truncates. `railChips` (`shared/home.ts`) orders them red, amber, green, grey, so a failing check or a conflict
+   sit in one rail (`ChipRail`, `client/home-list.tsx`) that yields before the time column moves: a chip that no longer
+   fits wraps onto a second line the rail clips (so the last chip drops first) and is not drawn, and the rail says "+N"
+   for it; a chip never truncates or shows as a sliver (`a-row-never-clips-a-chip`, `hiddenChips` over the chips'
+   measured boxes; 2026-12-04: a lone "Conflict" read "C"). `railChips` (`shared/home.ts`) orders them red, amber, green, grey, so a failing check or a conflict
    outlasts "Approved"; the PR chip goes before a badge of its tone. A Needs-you row's word, the PR number and the time column never shrink, and the row's
-   accessibility label names every chip, shown or not. 2026-11-16: in a 1024 px window the
+   accessibility label names every chip, shown or not. Nothing runs onto the time (2026-12-04: "2 running", "+3" and
+   "now" were drawn over each other at 1440), and each part of the line gives way in turn: the line first (shrink
+   100000), down to `LINE_FLOOR` while the row has its `rowReserve` beside it (`lineFloorCss`, web) and below that to
+   nothing; then the rail (10000), which keeps the "+N" count's width (`morePx`); the title never flex-shrinks, its
+   max-width is the room the rest of the row leaves (`titleMaxCss`, 55 % cap, never under `TITLE_KEEPS`, 80 px); the
+   running mark stays whole while the row has room (`markFloorCss`) and only in a list like 320 px gives way, down to
+   its spinner ("· ◌"; the row's label still says "N running"). Floors are CSS min() values rather than shrink
+   factors, since flexbox shares overflow by factor times width (any nonzero factor loses a pixel and an ellipsis)
+   and factors summing below 1 absorb only that share of it.
+   2026-11-16: in a 1024 px window the
    list is about 400 px and a row's chips were drawn over its age. Guarded by `tests/row-chips.test.ts` and
    `scripts/screenshots.mjs --only rowchips` (CDP box models at list widths 320, 360 and 400; writes
    `rowchips.json`).
@@ -2316,8 +2326,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    starts at its own width (5.6 px a character, measured) up to `LINE_KEEPS` (`lineBasis`), never `flex: 1`'s zero basis, so in a narrow column the
    chip rail yields before the line is cut to a word; with room the line grows only to its own text (`lineWidth`) and the
    rail takes the rest, so no chip drops beside blank line. Invariant 34 still holds. The line's reserve leaves room for the rail's first, most telling
-   chip (`railKeeps`, up to `RAIL_KEEPS`; `the-rail-keeps-its-first-chip`), so a long line never cuts a failing
-   check: a question row whose line is the whole question read "#142+1" with its "✗ 1" cut at 1280. Spare room goes to the line
+   chip (`railKeeps`, whole; `the-rail-keeps-its-first-chip`): the line keeps up to `LINE_KEEPS` first, then the first
+   chip takes width from the line down to `LINE_FLOOR` (160 px, `lineFloor`; the ask is what people read, never a stub),
+   and below that the first chip drops into "+N" too; chips past the first drop whole into "+N" (invariant 34), so a
+   long line never cuts a failing check: a question row whose line is the whole question read "#142+1" with its "✗ 1"
+   cut at 1280. Spare room goes to the line
    first (it grows a thousand times faster than the rail, up to `lineWidth`), so a line is never cut beside an empty rail: the rail's own basis is its first chip (`railKeeps`), never every
    chip side by side, since a chip that wraps out of a narrow rail would still hold its width (r6: "auto-send is off h…" beside
    80 px of blank). 2026-11-29 polish audit (P2-2): rows
@@ -2766,8 +2779,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    map decides it (`keyIntent`, `shared/view-r.ts`). Guarded by `tests/view-r.test.ts`.
 224. **One Needs-you count** (`one-needs-you-count`). In the new view, every Needs-you number (the section header,
    open or folded, the header's "N need you", the overview's "N things need you") is `needsCount` of one list,
-   `needsEntries` (`shared/view-r.ts`): one entry per index row, the tool asks as one row, then the brief, then
-   `needsYou`'s items. Guarded by `tests/view-r.test.ts`.
+   `needsEntries` (`shared/view-r.ts`): one entry per index row, the tool asks as one row, then the asks and rows of
+   the workspace's one Needs you block (`needsYouBlock`), so the count is the panel block's too. Guarded by
+   `tests/view-r.test.ts`.
 240. **Running and needs you are separate** (`running-and-needs-you-are-separate`). Whether a workspace's agents run
    and what it needs from the developer are two facts, worked out once in `buildHome` (`shared/home.ts`): the group
    places a row by what it needs, and `runningIn` counts its running root agents (at least one while it reads busy),
@@ -2860,6 +2874,50 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    newer turn is seen. 2026-12-03 harness: the check went into the developer's next turn, Paseo force-canceled it, the
    newer turn wasn't visible yet, and the workspace was held with "You stopped the main agent". Guarded by
    `tests/turn-end-never-interrupts.test.ts` ([docs/workspaces.md](docs/workspaces.md), [docs/hooks.md](docs/hooks.md)).
+249. **One ask reads the same everywhere** (`one-ask-reads-the-same-everywhere`). An ask is one row, counted once, in
+   the same words, icon and buttons on every surface (Home, the sidebar view, the new view's index and reader, the side
+   panel, the pill, Catch up, `inbox_list`):
+   - **One Home-level count.** Home's strip and group header, its brief line and headline, the sidebar view's badges,
+     the sidebar item's badge and "Done while you were away" read `useHomeCounts` (`client/home-data.ts`:
+     `arrangedCounts`, Display's filters applied); no client calls `homeCounts` on the unfiltered model or counts
+     flagged inbox rows. A group counts its lines (`groupLines`, `shared/home.ts`).
+   - **One Needs-you list per workspace.** The new view's rows are the block's (`needsEntries` over `needsYouBlock`): a
+     brief that points at an open question is that question's row (invariant 79), and each row wears its kind's icon
+     and words, Home's (`needLook`, `shared/view-r.ts`): a Review or a repair never reads as "a question waits".
+     Follow-up's own PR-event brief ("Merge conflict to fix on #N") folds into the Send repairs row that holds that
+     PR's repair (`repairBriefPrs`, `shared/brief.ts`; the send item's `prKeys`), before it is sent too; with no Send
+     row (Auto-send has it) it keeps its own. The row a brief folds into carries its words: the reader shows the brief's
+     ask and context under that row's head (`withBrief`, `NeedsBlock.foldedInto`).
+   - **The agent's words stay whole.** A row drops a PR ref its chip shows only from Follow-up's own lines
+     (`rowLine`, `Headline.agentWords`): a question, a decision or a brief's ask keeps its "#N".
+   - **One Done-check line.** A finish that stated no ask reads the settled check's line, or, while Ask again's check is
+     out, that the agent is checking (`finishLine`, `shared/status.ts`), on Home, the pill, `inbox_list` and the
+     Overseer (`rowFlagHeadline`), never "No ask stated".
+   - **A running agent never hides an ask.** A running root agent's Working row leaves its workspace uncovered while
+     the workspace asks something (`activeNeeds`): the workspace's own Needs-you row shows (an approved PR reads Merge)
+     with "· N running", and the Working row folds into it (invariant 240). Merging under a running agent is the
+     developer's call; nothing in `mergeReady` or `needsYou` held it, only Home's bookkeeping did.
+   - **A fresh install's backlog is one line.** A workspace whose only ask is the backlog Auto-send found when it
+     turned on (invariant 203; the send item's `backlog`) is drawn behind one Needs-you line, "N repairs waiting for
+     your OK" (`backlog` entry, `shared/list-entries.ts`), that counts once and opens to those workspaces, each with its
+     own Send. There is still no send-all.
+   - **Same buttons.** A brief card draws its moves on every surface (an Action's Done included); `embedded` only means
+     the pane has its own reply box. Home's pane passed it since its Overview days and dropped them.
+   - **"From" once.** A message from another agent reads its sender label as given (`messageHead`, `shared/turn.ts`).
+   - **A helper's quiet finish is no row.** A flag that is only "finished" with no ask (`quietFinish`, `shared/inbox.ts`)
+     from a child started in another workspace (`delegatedFrom`: its parent reports for it) or a contributor (a root
+     agent beside the main agent: the workspace's row reports for it) is no Needs-you row on Home, the sidebar view or
+     `inbox_list`, and counts nowhere, even when the workspace has no other row; the Agents section shows it idle. An
+     ask, an error, a pause or a permission keeps its own row. An agent the developer started alone keeps its row.
+   - **The agent's ask leads.** The agent's own asking brief (a Review included) is the row's headline over Send, as it
+     leads the workspace's list in the new view and the panel; only Follow-up's PR news yields to its repair.
+   - **Catch up counts what Needs you counts.** Its deck is one card per Needs-you row of the arranged model (Display's
+     filters applied, what `useHomeCounts` counts), the row's lead ask in the block's order (`deckCards`, `rowCards`,
+     `shared/catch-up.ts`); the row's next ask follows once that one is handled, and the backlog is one card.
+   - **"N running" means an agent runs.** Another root agent's row counts only itself, and a Finished row whose agent is
+     idle carries no mark; the row that speaks for the workspace keeps the workspace's count (invariant 240).
+   2026-12-03, the developer's six (plus a seventh) on #482 and #490. Guarded by `tests/needs-you-rows.test.ts`,
+   `tests/action-done-everywhere.test.ts` and `INVARIANTS`.
 251. **A done card is never answered** (`a-done-card-is-never-answered`). An agent's turn-end needs_you kind=done asked
    nothing, so nothing answers it: a developer message leaves the done brief as it was (`briefStep`, `shared/brief.ts`),
    and the chat draws an agent's unflagged done brief as the one muted "Nothing needed" line in every state (`quietDone`,

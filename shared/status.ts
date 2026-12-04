@@ -111,6 +111,19 @@ export function doneCheckLine(w: Pick<Workspace, "enable_tracking"> & Partial<Pi
   const reason = w.doneCheckResult.reason.replace(/\s+/g, " ").trim();
   return reason ? `${DONE_NOT_DECLARED} · ${reason}` : DONE_NOT_DECLARED;
 }
+/**
+ * What a finish that stated no ask says about the Done check (invariant 249, a row says what is true now): the
+ * settled check's line (doneCheckLine), else, while Ask again's check is out with the agent, that it is checking
+ * ("Main agent is checking the work is finished"), never "No ask stated". Home's row, the sidebar row, the pill and
+ * the agent tools all pass it to flagHeadline. 2026-12-03: after Ask again the row read "No ask stated".
+ */
+export function finishLine(w: Workspace | null | undefined, now: number): string | null {
+  if (!w) return null;
+  const settled = doneCheckLine(w);
+  if (settled) return settled;
+  const v = batchView(w, now);
+  return v?.kind === "finish" && v.phase === "sent" ? v.line : null;
+}
 export const FINISH_ASK = "ask the main agent to check and declare Done";
 export const FINISH_LINE = `${FINISH_WORD} · ${FINISH_ASK}`;
 /** A blocked or unconfirmed batch, in its own words: the Done check is never called a repair. */

@@ -243,6 +243,11 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
 - **Grouping** (`shared/home.ts`): every workstream in one list, grouped by what it needs (`HOME_GROUPS`: needs,
   sending, running, waiting, later, quiet). A tracked workspace's group comes from `trackedGroup`, which reads the
   status model ([workspaces.md](workspaces.md#status-model)).
+- **One ask reads the same everywhere** (invariant 249, `one-ask-reads-the-same-everywhere`): every Home-level
+  Needs-you number reads `useHomeCounts` (Display's filters applied); a running agent never hides its workspace's ask
+  (an approved PR reads Merge with "· 1 running"); a finish after Ask again reads that the Done check is out
+  (`finishLine`); a row keeps the "#N" in the agent's own words (`rowLine`); a fresh install's backlog (invariant 203)
+  is one line, "N repairs waiting for your OK", that counts once and opens to its workspaces, each with its own Send.
 - **Running beside an ask** (invariant `running-and-needs-you-are-separate`): the group says what a row needs, never
   whether its agents run. `runningIn` counts each workspace's running root agents and every row carries the count
   (`running`); a Needs-you row draws it after its line ("· 2 running", Working's spinner), and the workspace's other

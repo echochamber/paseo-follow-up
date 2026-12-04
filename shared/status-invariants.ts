@@ -15,8 +15,9 @@ import { endedPrs, finishOutlived, flagFate, newEntry, prEndEvent, REASONS, redu
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
 import { liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from "./home";
+import { needsEntries } from "./view-r";
 import { freshPriorities, type Priority } from "./priorities";
-import { agentCard, automaticHold, batchView, holdSuperseded } from "./status";
+import { agentCard, automaticHold, batchView, finishLine, holdSuperseded } from "./status";
 import { conditionId, isCapped, mainWait, NO_PROGRESS_CAP, personHeld, personPart, sendDecision, stuckRepair } from "./send-decision";
 import { messageStrip, obligationDelivery, repairRows } from "./task-rows";
 import { followUpObligations } from "./follow-up";
@@ -838,6 +839,28 @@ export const INVARIANTS: Invariant[] = [
       const owed = rows.find(r => r.kind === "stale" || r.kind === "due");
       const live = liveLine(w, now);
       if (owed && followUpObligations(w).some(o => o.status === "waiting" && live.text === o.title)) return `the live line names a waiting task while ${owed.o.id} is ${owed.kind}`;
+      return null;
+    },
+  },
+  {
+    id: "one-ask-reads-the-same-everywhere",
+    why: "2026-12-03 (AGENTS.md invariant 249): one ask read differently by surface. The new view listed a decision brief and its own question as two rows and counted them twice; a running agent's Working row hid its workspace's approved PR; after Ask again the row read \"No ask stated\" while the Done check was out. Every surface reads one list (needsYouBlock), one row per workspace that asks, and one Done-check line (finishLine).",
+    check(w, now) {
+      const items = needsYou(w, now);
+      // The view's Needs-you rows are the block's: a brief that points at an open question is that question's row.
+      for (const q of items) {
+        if (q.kind !== "question") continue;
+        const brief = { questionIds: [q.questionId], kind: "decision" };
+        const n = needsEntries(items, { permissions: 0, brief, questions: w.questions });
+        if (n.length !== needsYouBlock(items, brief, w.questions).count) return `the view counts ${n.length} Needs-you rows where the block counts ${needsYouBlock(items, brief, w.questions).count}`;
+        if (n.some(e => e.kind === "brief")) return `a brief pointing at ${q.questionId} is its own row beside it`;
+        break;
+      }
+      // A running agent never hiding its workspace's ask is buildHome's (tests/needs-you-rows.test.ts): a Home build per
+      // check would break a-check-costs-linear-in-its-workspace.
+      // A Done check out with the agent has its line, so a finish never reads "No ask stated" meanwhile.
+      const v = batchView(w, now);
+      if (v?.kind === "finish" && v.phase === "sent" && !finishLine(w, now)) return "the Done check is out but has no line";
       return null;
     },
   },
