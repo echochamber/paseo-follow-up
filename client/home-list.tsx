@@ -388,18 +388,17 @@ const RowTime = memo(function RowTime({ s, c, size, top = 0 }: { s: Workstream; 
 const ChipRail = memo(function ChipRail({ s, c, dim = false }: { s: Workstream; c: Colors; /** An Older row: chips at 60 %, like its glyph. */ dim?: boolean }) {
   chipRails++;
   const chips = railChips(s);
-  const [width, setWidth] = useState<number | null>(null);
-  const [boxes, setBoxes] = useState<readonly ({ x: number; y: number; width: number } | null)[]>([]);
-  const box = useCallback((i: number, b: { x: number; y: number; width: number }) => setBoxes(prev => {
-    const p = prev[i];
-    if (p && Math.abs(p.x - b.x) < 0.5 && Math.abs(p.y - b.y) < 0.5 && Math.abs(p.width - b.width) < 0.5) return prev;
-    const next = [...prev]; next[i] = b; return next;
-  }), []);
+  // Laid-out sizes live in refs: a rail re-renders only when the set of chips it hides changes (invariant 200's cost).
+  const width = useRef<number | null>(null);
+  const boxes = useRef<({ x: number; y: number; width: number } | null)[]>([]);
+  const [hiddenKey, setHiddenKey] = useState("");
+  const refit = useCallback(() => setHiddenKey([...hiddenChips(chips.map((_, i) => boxes.current[i] ?? null), width.current)].join(",")), [chips.length]);
+  const box = useCallback((i: number, b: { x: number; y: number; width: number }) => { boxes.current[i] = { x: b.x, y: b.y, width: b.width }; refit(); }, [refit]);
   if (chips.length === 0) return null;
-  const hidden = hiddenChips(chips.map((_, i) => boxes[i] ?? null), width);
+  const hidden = new Set(hiddenKey ? hiddenKey.split(",").map(Number) : []);
   // the-rail-starts-at-its-first-chip: its basis is its first chip, whole; spare room goes to the line first.
   return <View testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 1, flexBasis: railKeeps(s), minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", columnGap: 6 }}>
-    <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ flexShrink: 1, minWidth: 0, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
+    <View onLayout={e => { width.current = e.nativeEvent.layout.width; refit(); }} style={{ flexShrink: 1, minWidth: 0, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
       {chips.map((ch, i) => <View key={ch.kind === "badge" ? ch.badge.text : "pr"} testID={hidden.has(i) ? "follow-up-row-chip-hidden" : undefined} onLayout={e => box(i, e.nativeEvent.layout)}
         style={{ opacity: hidden.has(i) ? 0 : 1 }} aria-hidden={hidden.has(i) || undefined}>
         {ch.kind === "badge" ? <BadgeView b={ch.badge} c={c} /> : <PrChipView s={s} c={c} />}
