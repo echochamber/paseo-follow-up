@@ -399,7 +399,7 @@ const ChipRail = memo(function ChipRail({ s, c, dim = false }: { s: Workstream; 
   if (chips.length === 0) return null;
   const hidden = new Set(hiddenKey ? hiddenKey.split(",").map(Number) : []);
   // the-rail-starts-at-its-first-chip: its basis is its first chip, whole; spare room goes to the line first.
-  return <View testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 1, flexBasis: railKeeps(s), minWidth: hidden.size > 0 ? morePx(hidden.size) : 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", columnGap: 6 }}>
+  return <View testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 100, flexBasis: railKeeps(s), minWidth: hidden.size > 0 ? morePx(hidden.size) : 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", columnGap: 6 }}>
     <View onLayout={e => { width.current = e.nativeEvent.layout.width; refit(); }} style={{ flexShrink: 1, minWidth: 0, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
       {chips.map((ch, i) => <View key={ch.kind === "badge" ? ch.badge.text : "pr"} testID={hidden.has(i) ? "follow-up-row-chip-hidden" : undefined} onLayout={e => box(i, e.nativeEvent.layout)}
         style={{ opacity: hidden.has(i) ? 0 : 1 }} aria-hidden={hidden.has(i) || undefined}>
@@ -548,8 +548,10 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       {chips && <ChipLine s={s} theme={theme} layout="dense" onChip={onChip!} anchor={anchor} top={4} />}
     </View> : <View style={{ flex: 1, minWidth: 0, gap: 1, paddingVertical: why ? 4 : 0, ...(chips ? { paddingTop: 6, paddingBottom: 5 } : {}) }}><View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       {/* The title keeps its width (up to 55 %) and the chips yield; beside Send now, which can't, it shrinks. It also
-          gives way last, once the line is at its floor and the rail is down to "+N", so nothing runs onto the time. */}
-      <Text numberOfLines={1} style={{ flexShrink: sendNow ? 1 : 0.001, minWidth: 0, maxWidth: "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
+          gives way last, once the line is at its floor and the rail is down to "+N", so nothing runs onto the time. Its
+          shrink is 1, not a token 0.001: flex items left to shrink whose factors sum below 1 absorb only that share of
+          the overflow (CSS flexbox), and the rest drew over the time. The rail shrinks a hundred times faster instead. */}
+      <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, maxWidth: "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
       {/* A Needs-you row's word (Permission, Question…) is why it's there: it keeps its place, the chips yield first. */}
       {!via && s.word && s.group === "needs" ? <Text numberOfLines={1} style={{ flexShrink: 0, color, fontSize: 12 }}>{s.word}</Text> : null}
       {/* -10 takes back the row gap and the separator opens with a no-break space (a leading plain space is trimmed), so

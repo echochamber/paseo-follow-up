@@ -47,7 +47,7 @@ test("the-line-wins-the-width: the line holds its own width (up to about 46 char
   assert.ok(lineWidth(t) <= (t.length + 1) * 5.6 + 1, "not wider than its text: room past it is the rail's second chip (r7, 1440)");
   assert.doesNotMatch(line, /\{\{ flex: 1\b/, "flex: 1 is a 0 basis: the chips keep their width and the line gets the rest");
   // The line shrinks first (down to its floor) so the rail's first chip stays whole; the time never shrinks.
-  assert.match(block(await src("client/home-list.tsx"), "function ChipRail("), /flexShrink: 1, flexBasis: railKeeps\(s\),/,
+  assert.match(block(await src("client/home-list.tsx"), "function ChipRail("), /flexShrink: 100, flexBasis: railKeeps\(s\),/,
     "the rail starts at its first chip: an auto basis kept a wrapped-out chip's width blank beside a cut line (r6, 1280)");
 });
 

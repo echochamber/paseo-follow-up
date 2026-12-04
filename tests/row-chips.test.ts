@@ -22,8 +22,19 @@ test("the desktop row draws its chips through one rail, never loose beside the l
 
 test("the line shrinks first (to its floor), the rail's hidden second line drops chips whole, in priority order", async () => {
   const rail = block(await src(), "function ChipRail(");
-  for (const rule of [/flexGrow: 1, flexShrink: 1, flexBasis: railKeeps\(s\)/, /minWidth: 0/, /height: 20/, /overflow: "hidden"/, /flexWrap: "wrap"/, /hiddenChips\(/]) assert.match(rail, rule);
+  for (const rule of [/flexGrow: 1, flexShrink: 100, flexBasis: railKeeps\(s\)/, /minWidth: 0/, /height: 20/, /overflow: "hidden"/, /flexWrap: "wrap"/, /hiddenChips\(/]) assert.match(rail, rule);
   assert.match(rail, /railChips\(s\)/, "the rail draws railChips' order: the last to fit drops first");
+});
+
+test("nothing runs onto the time: the rail keeps \"+N\" whole and the title gives way last with a whole shrink factor", async () => {
+  const all = await src();
+  const rail = block(all, "function ChipRail(");
+  assert.match(rail, /minWidth: hidden\.size > 0 \? morePx\(hidden\.size\) : 0/, "a rail that says +N keeps the count's width");
+  const row = block(all, "const Row = memo(");
+  const title = row.match(/<Text numberOfLines=\{1\} style=\{\{ flexShrink: ([^,]+), minWidth: 0, maxWidth: "55%"/);
+  assert.ok(title, "the wide row's title is found");
+  // 2026-12-04, 1440: a token 0.001 let CSS absorb only 0.1 % of the overflow ("2 running", "+3" and "now" drawn over each other).
+  assert.equal(title![1], "1", "the title's shrink factor is whole: flex factors that sum below 1 absorb only that share of the overflow");
 });
 
 test("chips rank red, amber, green, grey: a failing check outlasts Approved, and the PR chip leads its tone", () => {
