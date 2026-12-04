@@ -61,7 +61,7 @@ export function parsePr(pr: Node, trunk: string, observedAt: string, required: s
   if ([...requiredSet].some(name => !seen.has(name))) checksPending = true;
   if (foreign) { checksPending = true; checksRunning = true; }
   return {
-    title: pr.title, url: pr.url, state: pr.state, head: pr.headRefOid, mergeCommit: pr.mergeCommit?.oid ?? null, mergedAt: pr.mergedAt ?? null, headBranch: pr.headRefName ?? "", base: pr.baseRefName, graphiteMergeStatus: null,
+    title: pr.title, url: pr.url, state: pr.state, head: pr.headRefOid, mergeCommit: pr.mergeCommit?.oid ?? null, mergedAt: pr.mergedAt ?? null, closedAt: pr.closedAt ?? null, headBranch: pr.headRefName ?? "", base: pr.baseRefName, graphiteMergeStatus: null,
     trunk, draft: pr.isDraft, conflict: pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY",
     reviewDecision: pr.reviewDecision ?? "",
     reviewers: {
@@ -119,7 +119,7 @@ export function fingerprint(pr: Node): Fingerprint | null {
 
 /** Ruleset rules for a ref (GraphQL `Ref.rules`), the same set REST `rules/branches/<branch>` returns. */
 const RULES = "rules(first:100){pageInfo{hasNextPage} nodes{type repositoryRuleset{enforcement} parameters{...on RequiredStatusChecksParameters{requiredStatusChecks{context}}}}}";
-const fields = `number title url state updatedAt headRefOid headRefName baseRefName isDraft mergeable mergeStateStatus reviewDecision mergedAt mergeCommit{oid} isInMergeQueue autoMergeRequest{enabledAt}
+const fields = `number title url state updatedAt headRefOid headRefName baseRefName isDraft mergeable mergeStateStatus reviewDecision mergedAt closedAt mergeCommit{oid} isInMergeQueue autoMergeRequest{enabledAt}
 author{login}
 reviewRequests(first:100){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Team{slug}}}}
 latestReviews(first:100){pageInfo{hasNextPage} nodes{state author{__typename login}}}

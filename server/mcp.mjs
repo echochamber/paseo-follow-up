@@ -129,7 +129,7 @@ const actionTools = [
   ["set_wait_for_jobs", "Turn Settings → Agents → Wait for background jobs on or off (enable_wait), like its switch. Applies to sessions opened afterwards. agent_settings shows it." + ask, "follow.agent-act", { enable_wait: boolean, ...planned }, []],
   ["onboarding_status", "Read the setup guide's state: whether it was finished or skipped, and the current step." + read, "follow.agent-act", {}, []],
   ["onboarding_checks", "Run the setup checks (GitHub login, providers, ...) and return each result with its fix. fresh=true re-runs them." + read, "follow.agent-act", { fresh: boolean }, []],
-  ["set_onboarding", "Move the setup guide: action start|step|finish|skip|restart|dismiss-offer, step for action=step. restart is the developer's \"Set up Follow-up again\" (Settings → General, and ⌘K): the guide from the top, on Home, even after it was finished or skipped." + ask, "follow.agent-act", { action: string, step: string, ...planned }, []],
+  ["set_onboarding", "Move the setup guide: action start|step|finish|skip|restart|dismiss-offer|close, step for action=step. restart is the developer's \"Set up Follow-up again\" (Settings → General, and ⌘K): the guide from the top, on Home, even after it was finished or skipped; only on the developer's ask. close puts the popup away on every device (a reopened finished setup goes back to finished)." + ask, "follow.agent-act", { action: string, step: string, ...planned }, []],
   ["priorities", "Read the stored priorities behind Home's Priority sort." + read, "follow.agent-act", {}, []],
   ["rank_status", "Read the priority ranker's state: last run, whether it's running, and errors." + read, "follow.agent-act", {}, []],
   ["rerank_priorities", "Re-rank Home's Priority sort now, like Re-rank. force=true re-runs even when nothing changed." + ask, "follow.agent-act", { force: boolean, ...planned }, []],
@@ -433,7 +433,7 @@ function currentWork(w) {
 function compact(tool, input, result) {
   if (actionNames.has(tool)) return result;
   if (tool === "workspace_status") return currentWork(result);
-  if (tool === "needs_you") return { ok: result.ok, briefId: result.briefId };
+  if (tool === "needs_you") return { ok: result.ok, briefId: result.briefId, ...(result.due ? { due: result.due } : {}) };
   if (tool === "declare_done") return { workspaceId: result.workspace.id, done: !result.blockers.length, alreadyDone: !!result.alreadyDone, completion: result.workspace.completion, blockers: result.blockers, ...(result.unconfirmed?.length ? { deployNotConfirmed: result.unconfirmed } : {}), next: result.next };
   if (tool === "ask_question") return { workspaceId: result.workspaceId, question: { id: result.question.id, title: result.question.title, recommend: result.question.recommend, big: result.question.big }, mode: result.mode, instruction: result.instruction, ...(result.outcome && result.outcome !== "asked" ? { outcome: result.outcome, of: result.of } : {}) };
   if (tool === "record_answer" || tool === "withdraw_question") return { workspaceId: result.workspaceId, question: { id: result.question.id, answer: result.question.answer, closed: result.question.closed } };

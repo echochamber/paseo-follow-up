@@ -79,7 +79,8 @@ import { Wait, waitStatus, type WaitPaseoConfig } from "./server/wait";
 import { removeGlobalRegistrations } from "./server/mcp-registrations";
 import { TrustBypass } from "./server/trust-bypass";
 import { scopes } from "./server/scopes";
-import { TurnEnd } from "./server/turn-end";
+import { TurnEnd, isTurnEndItem, turnEndDelivery, turnEndItemId } from "./server/turn-end";
+import { ourSendCanceled } from "./shared/status";
 import { updateObligation } from "./server/obligations";
 import { Inbox, INBOX_WRITE_MS, type GuardPause } from "./server/inbox";
 import { BriefTimeline } from "./server/brief-timeline";
@@ -451,6 +452,12 @@ export default function contribute(server: PluginServerContext) {
       if (!rows) return { defer: "Paseo unreachable" };
       const agent = rows.agents.find(r => r.agent.id === item.ref.agentId)?.agent;
       if (!agent || agent.archivedAt) return { cancel: "The agent was archived, so the message wasn't sent." };
+      // Invariant 247: a turn-end check never interrupts a running turn, and one a newer turn followed is dropped.
+      if (isTurnEndItem(item.id)) {
+        const startedAt = turnStartedAt.get(item.ref.agentId!);
+        const held = turnEndDelivery({ turnId: item.ref.turnId ?? null, latestTurn: startedTurns.get(item.ref.agentId!) ?? null, running: runningTurns.has(item.ref.agentId!) || agent.status === "running", startedSince: startedAt !== undefined && startedAt > Date.parse(item.createdAt) });
+        if (held) return held;
+      }
       return { target: { workspaceId: null, recipients: [item.ref.agentId!] } };
     },
     // No card of its own: one that didn't go out (Failed, or Queued past MESSAGE_STUCK_MS) shows in its workspace's
@@ -515,7 +522,7 @@ export default function contribute(server: PluginServerContext) {
     saveReceipt: async (workspaceId, receipt) => { if (/^[\w-]+$/.test(workspaceId)) await writeFile(join(directory, "hook-state", `task-nudges-${workspaceId}.json`), JSON.stringify(receipt), { mode: 0o600 }); },
     send: async (agentId, workspaceId, text, turnId) => {
       const messageId = randomUUID();
-      queue.enqueue({ id: `turn-end:${agentId}:${turnId ?? messageId}`, kind: "message", key: workspaceId, ref: { agentId }, messageId, text, priority: "now", state: "queued" });
+      queue.enqueue({ id: turnEndItemId(agentId, turnId, messageId), kind: "message", key: workspaceId, ref: { agentId, ...(turnId ? { turnId } : {}) }, messageId, text, priority: "now", state: "queued" });
     },
     print: async agentId => {
       const w = agentTrackedWorkspace(await store.snapshot(), agentId);
@@ -579,6 +586,10 @@ export default function contribute(server: PluginServerContext) {
   let stopped = false;
   /** Each agent's latest started turn, so a turn end can tell it was already replaced (holdOnTurnEnd). */
   const startedTurns = new Map<string, string>();
+  /** Each agent's turn running now, from the turn events (invariant 247: a turn-end check waits for it). */
+  const runningTurns = new Map<string, string>();
+  /** When each agent's latest turn started (invariant 247: a turn end Paseo reports without a turn id). */
+  const turnStartedAt = new Map<string, number>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let hookTimer: ReturnType<typeof setInterval> | null = null;
   let dueTimer: ReturnType<typeof setInterval> | null = null;
@@ -922,7 +933,8 @@ export default function contribute(server: PluginServerContext) {
       current.milestones = { ...current.milestones, [agentId]: { ...next, at: new Date().toISOString() } };
     });
     await agentHooks.confirm(w.id, agentId, summary);
-    return { workspaceId: w.id, synced: true as const };
+    const due = await agentHooks.dueFor(w, agentId);
+    return { workspaceId: w.id, synced: true as const, ...(due ? { due } : {}) };
   });
   handle(rpc.workspaceNowRpc, async ({ agentId }, { paseo }) => {
     await requireReady();
@@ -2360,7 +2372,8 @@ export default function contribute(server: PluginServerContext) {
     await rename(temporary, needsYouPath(agentId));
     // The caller is running, so its Needs-you row is live: an archived (gone) row would hide the brief this turn makes.
     if (!restated && call.kind !== "done") { await inbox.reopen(agentId).catch(() => false); feeds.inbox(); }
-    return { ok: true as const, briefId: `brief:${turn?.turnId ?? record.at}`,
+    const due = tracked ? await agentHooks.dueFor(tracked, agentId) : undefined;
+    return { ok: true as const, briefId: `brief:${turn?.turnId ?? record.at}`, ...(due ? { due } : {}),
       ...(restated ? { note: DISMISSED_ASK_NOTE }
         : stillArchived && call.kind !== "done" ? { note: ARCHIVED_NEEDS_YOU_NOTE }
         : dismissed.length ? { note: `The developer dismissed ${dismissed.join(", ")}: ${dismissed.length === 1 ? "it no longer matters, so it was" : "they no longer matter, so they were"} left off the card. Don't raise ${dismissed.length === 1 ? "it" : "them"} again.` } : {}) };
@@ -2537,7 +2550,8 @@ export default function contribute(server: PluginServerContext) {
     // superseded hold lifts, the owned workspace's Done ends, the main agent's archived workspace reopens (invariant
     // 111), and a dormant workspace becomes active again.
     server.on("agent.turn_started", async event => {
-      if (event.turnId) startedTurns.set(event.agent.id, event.turnId);
+      turnStartedAt.set(event.agent.id, Date.now());
+      if (event.turnId) { startedTurns.set(event.agent.id, event.turnId); runningTurns.set(event.agent.id, event.turnId); }
       engine.outsideTurnStarted(event.agent.id);
       await ready;
       if (stopped || loadError) return;
@@ -2600,6 +2614,7 @@ export default function contribute(server: PluginServerContext) {
       return withTools({ ...request, env: { ...request.env, FOLLOW_UP_CLI: bridge, FOLLOW_UP_CLIENT_ENTRY: clientEntry(), ...(recovery ? { FOLLOW_UP_RECOVERY: "1" } : {}), ...(main ? { FOLLOW_UP_BRIEF: main } : {}) } }, recovery, main, root && !recovery);
     })),
     server.on("agent.turn_ended", async (event, { paseo, signal }) => {
+      if (!event.turnId || runningTurns.get(event.agent.id) === event.turnId) runningTurns.delete(event.agent.id);
       await ready;
       if (stopped || loadError) return;
       const interruption = event.outcome.kind === "canceled" || event.outcome.kind === "failed" ? { turnId: event.turnId, at: new Date().toISOString(), kind: event.outcome.kind } : null;
@@ -2623,7 +2638,9 @@ export default function contribute(server: PluginServerContext) {
       const newerTurn = !!started && started !== event.turnId;
       // Smart Session's own record of a /compact it just delivered: the canceled turn was that compaction.
       const compaction = event.outcome.kind === "canceled" && await compactionJustDelivered(event.agent.id, Date.parse(interruption!.at)).catch(() => false);
-      const nudged = await turnEnded(store, event.agent.id, event.outcome, event.turnId ?? null, items, { interruption, guarded, newerTurn, compaction });
+      // Invariant 247: a cancel right after Follow-up's own send to this agent is that send's, never the developer's Stop.
+      const ourSend = event.outcome.kind === "canceled" && ourSendCanceled(queue.lastSendTo(event.agent.id), Date.parse(interruption!.at));
+      const nudged = await turnEnded(store, event.agent.id, event.outcome, event.turnId ?? null, items, { interruption, guarded, newerTurn, compaction, ourSend });
       if (nudged) void engine.nudge(nudged);
       // An outside run's ask the agent was answered on: re-read its run, and an answer it still shows open comes back once.
       await engine.outsideTurnEnded(event.agent.id).catch(() => undefined);

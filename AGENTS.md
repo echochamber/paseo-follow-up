@@ -1254,7 +1254,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    reaching `dependencyStage` (or one closing unmerged), else a re-check date (the agent's `recheck`, else 3 days after
    its last update). A task blocked on a question the developer answered or closed is the agent's again
    (`waitsOnDeveloper`, `coveredBy`): it comes due at the answer ("Due · Q7 answered"), whatever its PRs say, and gets
-   no default re-check while it waits; one still waiting on an open question stays exempt. A due task is a nudge to its owner at the Stop hook: at most 3 a turn end, each at most twice for
+   no default re-check while it waits; one still waiting on an open question stays exempt. A due task is a nudge to its owner at the turn end (the reply to its `sync_workspace` or `needs_you`, else the Stop hook; invariant 246): at most 3 a turn end, each at most twice for
    the same fact and once a day, zero words when nothing is due (`taskDue`, `pickNudges`, `shared/task-due.ts`). It is
    never an auto-send and never a done: two unanswered nudges make it stale, still listed, and only a supersede by id
    waives a task for the agent. Finished tasks leave storage 30 days after `finishedAt` unless something still reads
@@ -1733,10 +1733,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    link away), then the steps, then a done page. It opens on whichever Follow-up surface mounts first (Home, the
    workspace panel, the sidebar item), once per app session, like What's new (`SetupGate`, `client/setup-gate.tsx`;
    the rules are `setupPopup`, `finishSetupLine` and `setupOwner` in `shared/setup-popup.ts`). Close (X) puts it away on
-   this device only (`follow-up.setup.closed` in the device's view state): the server hears nothing, setup stays on its
-   step, and Home shows one "Finish setup" line that opens the popup again on that step. Setup ending (finished,
-   skipped, by the developer or an agent) and Set up again clear the Close. The steps keep their ids and moves, so
-   agents' `onboarding_status`, `onboarding_checks` and `set_onboarding` are unchanged; existing installs and upgrades
+   every device (the host's `close`, invariant 244; `follow-up.setup.closed` in the device's view state is the older
+   per-device Close, still honoured and told to the host once): setup stays on its step, and Home shows one "Finish
+   setup" line that opens the popup again on that step. Setup ending (finished, skipped, by the developer or an agent)
+   and Set up again clear the Close. The steps keep their ids and moves, so agents' `onboarding_status`,
+   `onboarding_checks` and `set_onboarding` (which gained `close`) work as before; existing installs and upgrades
    see no popup and keep What's new. The desktop dialog has one height for every page, so moving between steps never
    resizes it; its copy names no agent provider. 2026-11-26, the developer: a first install should get "a proper,
    professional welcome popup with the logo" instead of the plain release notes, and setup should live in that popup,
@@ -2497,7 +2498,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    in the workspace's Follow-up view (the card; the question in Needs you, docked beside the chat as Show Follow-up beside
    the chat says; Your questions). With the new workspace view on (invariant 220) the tap opens its reader at the
    question's or card's row (`openViewAt`, `viewAtRow`), and a chat question, with no Your questions there, is words
-   only; a removed card, a settled question or one
+   only and never names it ("answered in this chat"); a removed card, a settled question or one
    not read yet is words only. Never noisy, one item per moment: each card, question or request draws once, at its
    first call, and its finished follow-on calls fold into it (`foldsIntoMoment`; the transform returns no items, so
    Paseo's group neither shows nor counts them): a re-show or remove of a drawn card, a repeated ask, `record_answer`,
@@ -2629,6 +2630,25 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    by the brief. Guarded by `tests/answer-draft-kept.test.ts` (the real `QuestionBody` and `BriefCard` under the native
    stand-in, remounted in turn), `tests/pick-note-ui.test.ts` and `INVARIANTS`.
 
+206. **One question block** (`one-question-block`). A question looks and behaves the same in the chat and in the
+   workspace view: the chat's card for one open question draws `QuestionBody` (`client/questions.tsx`), the component
+   Needs you, Home's pane, the pill, the dialog, Catch up and phones draw, so they share one draft (invariant 205). The
+   block is compact: options are letter badges (A-E also picks while focus is in the block), the note opens inside the
+   picked option (one quiet line until it has words or the caret, so a pick adds no height) and Something else's answer
+   inside its own card (one field, Add image an icon in it), the line about what the agent does shows only when it
+   stopped, builds ahead or the question is big (`blockState`; the view's header already says stopped, so the view's
+   block doesn't), the context has
+   no task line (the task's row already says it waits on the question), a link the question's text names shows its
+   title and isn't repeated below (`questionText`, `shared/questions.ts`), More context and ⋯ (Put in chat, Copy) are
+   icons at the end of the Send row, and no hint line sits under the buttons: a disabled Send says why when hovered or
+   pressed. A card with several decisions keeps the brief's own form. 2026-12-02, the developer: "the question block in
+   the follow-up panel looks a bit different than the one on chat, I kinda prefer it in chat where it shows the option
+   letter", "the whole 'Your answer' block can be part of the 'Something else' option section", "The 'More context'
+   could be an icon button", "'Write your answer, then send it' - why is this written?", "The artifact link is also in
+   the question and in the 'attachment'". Guarded by `tests/one-question-block.test.ts`, `INVARIANTS` and
+   `scripts/screenshots.mjs --only question-block` (the side panel, the 1440 tab, the chat and a 390 phone, light and
+   dark; logs each block's height and element counts as `qb-cost`).
+
 207. **Spinners turn in step** (`spinners-turn-in-step`). Every spinner on a page shows the same angle at the same
    moment, wherever it is (Home's rows, the sidebar view, Agent's tasks, any other `Spinner`), and one that mounts
    later joins the shared phase instead of starting its own turn. On the web each `Spinner` (`client/motion.tsx`)
@@ -2668,7 +2688,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    developer: Needs you showed "#N is ready to merge" with a Merge button for PRs on a registry repository only its bot
    and maintainers can merge. Guarded by `tests/who-merges.test.ts`, `tests/pr-workflow.test.ts` and `INVARIANTS`
    ([docs/prs.md](docs/prs.md#who-merges)).
-
 209. **A settled Done check is not queued again** (`a-settled-done-check-is-not-queued-again`). A sent Done check
    that settles without a declaration stays delivered for the same completion condition. Its row reads “Done not
    declared” and includes any recorded acknowledgment. Ask to finish again in the row menu sends a new check in that one
@@ -2677,9 +2696,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/done-check.test.ts` and
    `INVARIANTS` ([docs/workspaces.md](docs/workspaces.md)).
 210. **PR-linked asks expire** (`pr-linked-asks-expire`). An agent's open Review or Action that links PRs stops
-   asking once every linked PR is known merged or closed: the brief closes as "No longer needed · the PR moved on" and
-   the finish it flagged leaves Needs you. An unread or open PR keeps the ask; a link that is no PR neither blocks nor
-   expires it. Decisions and asks with questions settle through their own lifecycle. Guarded by
+   asking once every linked PR is known merged or closed and one of them did so after the `needs_you` call, by GitHub's
+   `closedAt` (never Follow-up's own `mergedAt`): the brief closes as "No longer needed · the PR moved on" and the
+   finish it flagged leaves Needs you. An ask about PRs that had already ended ("Check production after #12") stays, as
+   does one whose close time GitHub hasn't given yet. An unread or open PR keeps the ask; a link that is no PR neither
+   blocks nor expires it. Decisions and asks with questions settle through their own lifecycle. Guarded by
    `tests/ask-expires-with-pr.test.ts` and `INVARIANTS` ([docs/needs-you.md](docs/needs-you.md)).
 212. **A waiting task names its blocker** (`a-waiting-task-names-its-blocker`). A waiting task's line is derived from
    what it already stores, never from a field the agent fills in: the agent recorded on it (`workingAgentId`, not the
@@ -2755,6 +2776,43 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`HomeModel.running`), whichever group it's in. Whether one agent runs is one rule, `agentRunning`
    (`shared/inbox.ts`), which the new workspace view's Agents row ("2 working", beside its Needs-you count) reads too. 2026-12-03, the developer: "workspaces can also be running and also
    need me. Right now, it's either that or either this". Guarded by `tests/running-and-needs-you.test.ts`.
+244. **Setup never shows twice** (`setup-never-shows-twice`). Setup's popup opens only when the host says setup is under
+   way and nobody put it away, never while either is unknown: no host answer yet, or this device's saved Close still
+   loading (`setupPopup` with `closed` undefined, `setupClosed` in `client/setup-ui.ts`; the phone's device document
+   arrives after the first paint). Close is the host's (`close` in `applyOnboarding`, `onboarding.json` `closed`), so a
+   Close on one device holds on every device. A finished or skipped setup goes back to under way only on an explicit
+   restart (Set up Follow-up again, or an agent's confirmed `set_onboarding restart`), which records `reopenedAt`;
+   `start`, `step` and `close` never reopen it, and closing a reopened setup without finishing it puts the host back as
+   it was (`reopenedFrom`: done or skipped, no Finish setup line), so a Set up again closed half way never keeps
+   popping on another device. Every status change is logged with the action that made it. A record a
+   settled setup was put back to its welcome page in before `reopenedAt` existed is repaired once at worker start
+   (`repairReopened`: settled, on intro, no recorded restart → done). The ⌘K "Follow-up: Set up again" row matches only
+   words about setting up again, never "checks", "gh" or "welcome". 2026-12-03, the developer: on the phone "every time
+   the plugin loads ... the follow-up setup, like, welcome to follow-up. It's really annoying"; the host record of a
+   setup finished weeks before read active on its welcome page (exactly what Set up again writes, with nothing saying
+   who asked; no agent called it, and Settings → General's first row is Set up again, right above the release notes,
+   whose welcome page links What's new), the desktop had put the popup away on its own device only, and the phone's gate decided before its
+   device document loaded. Guarded by `tests/setup-never-shows-twice.test.ts` and `tests/setup-popup.test.ts`.
+246. **A turn-end reminder is never an error** (`a-turn-end-reminder-is-never-an-error`). Follow-up's turn-end words
+   never show to the developer as an error. Claude Code draws every Stop hook `decision: "block"` as "Stop hook error
+   occurred" (its `stop-hook-error` notification, which Paseo shows under the agent's last message), so: a tracked
+   agent's due tasks ride on its turn-end calls' replies (`sync_workspace`, `needs_you`: `due`, `AgentHooks.dueFor`,
+   the receipt the hook and the turn-end event share), and a turn that made those calls ends with no Stop output; the
+   last-resort reminder (a skipped sync or `needs_you`) continues a Claude turn through Stop's `additionalContext`
+   (`stopOutput`, `server/agent-hook.mjs`), which shows nothing; Codex, whose Stop hook can only block and whose
+   continuation Paseo doesn't draw, keeps the block; never twice in one turn. 2026-12-03, the developer saw the yellow
+   bar under agents' last messages and asked whether it was Follow-up. Guarded by
+   `tests/turn-end-not-an-error.test.ts` ([docs/hooks.md](docs/hooks.md)).
+247. **A turn-end check never interrupts** (`a-turn-end-check-never-interrupts`, `our-send-is-never-the-developer-s-stop`).
+   A queued turn-end check (`turn-end:<agent>`, a provider without the hook, `server/turn-end.ts`) is about one turn: it
+   never goes into a running turn (Paseo steers a message in and force-cancels a turn that doesn't settle within 2 s),
+   and once the agent started a newer turn it is dropped, since that turn's own end is checked (`turnEndDelivery`, in
+   the queue's `message` channel; by turn id, or, for a turn end Paseo reports without one, by a turn started after
+   the check was queued). A cancel that follows Follow-up's own send to that agent within `OUR_SEND_CANCEL_MS`
+   reads as `replaced`, never the developer's Stop (`ourSendCanceled`, `MessageQueue.lastSendTo`), even before the
+   newer turn is seen. 2026-12-03 harness: the check went into the developer's next turn, Paseo force-canceled it, the
+   newer turn wasn't visible yet, and the workspace was held with "You stopped the main agent". Guarded by
+   `tests/turn-end-never-interrupts.test.ts` ([docs/workspaces.md](docs/workspaces.md), [docs/hooks.md](docs/hooks.md)).
 249. **One ask reads the same everywhere** (`one-ask-reads-the-same-everywhere`). An ask is one row, counted once, in
    the same words, icon and buttons on every surface (Home, the sidebar view, the new view's index and reader, the side
    panel, the pill, Catch up, `inbox_list`):
