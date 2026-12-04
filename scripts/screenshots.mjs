@@ -7136,6 +7136,38 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
       await sections(page, `nr-r-default-phone-390-${theme}`); await report(page, `nr-r-default-phone-390-${theme}`);
     });
   }
+  // f. A Send row that carries a brief folded into it (Follow-up's own "Merge conflict to fix on #N" review brief rides on
+  // the conflict repair's Send row): the reader shows the brief's words under the Send head (follow-up-r-folded-brief).
+  // Tried on view-r's packed workspace and on acme-cart-cleanup (a backlog conflict, no brief of the agent's own); the
+  // run fails if neither reader shows them.
+  const foldCandidates = [{ title: R_STATES[0].title, agentId: packed.agentId }, { title: ws("nr-bl-1").title, agentId: ws("nr-bl-1").agentId, key: "nr-bl-1" }];
+  const inbox = (await call("follow.inbox-list", {})).rows;
+  for (const f of foldCandidates) {
+    const r = inbox.find(x => x.agentId === f.agentId);
+    log(`nr-r-send-reader: ${f.title}: row ${JSON.stringify(r ? { status: r.status, needs: r.needs?.reasons.map(x => `${x.reason}:${x.detail ?? ""}`) ?? null, brief: r.brief ? { kind: r.brief.kind, source: r.brief.source, ask: r.brief.ask?.ask ?? r.brief.ask } : null } : null)}`);
+  }
+  for (const theme of ["light", "dark"]) {
+    let found = false;
+    for (const [i, f] of foldCandidates.entries()) {
+      if (found) break;
+      const name = `nr-r-send-reader-${i ? "backlog-" : ""}1440-${theme}`;
+      await shoot(name, size, theme, async page => {
+        await page.setViewportSize(size);
+        if (f.key) await openWorkspace(page, f.key); else { await page.getByText(f.title, { exact: true }).first().click({ timeout: 30_000 }); await page.waitForTimeout(1500); }
+        await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+        await index(page).waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500);
+        await index(page).getByText(/^Send \d+ repairs?/).first().click({ timeout: 20_000 });
+        await reader(page).getByText(/^Send \d+ repairs?/).first().waitFor({ timeout: 20_000 });
+        const words = reader(page).locator('[data-testid="follow-up-r-folded-brief"]').filter({ visible: true }).first();
+        found = await words.waitFor({ timeout: 10_000 }).then(() => true, () => false);
+        const text = found ? (await words.textContent())?.trim() : null;
+        log(`${name}: ${found ? "the folded brief's words under the Send row" : "no folded brief under the Send row"} ${JSON.stringify({ text })}`);
+        await page.waitForTimeout(800); await park(page, size); await sections(page, name);
+      });
+    }
+    if (!found) failures.push(`needs-you-rows: nr-r-send-reader-1440-${theme}: no reader shows a folded brief's words under its Send row`);
+    log(`nr-r-send-reader-1440-${theme} check ${found ? "ok" : "FAILED"}: a reader shows the folded brief's words under its Send row`);
+  }
   for (const theme of ["light", "dark"]) {
     await asTab("nr-decision", `nr-newview-decision-tab-1440-${theme}`, theme);
     await asTab("nr-review", `nr-newview-review-tab-1440-${theme}`, theme);
