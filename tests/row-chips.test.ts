@@ -86,7 +86,7 @@ test("a squeezed line shows words or nothing, and the running mark's words show 
   const row = block(s, "const Row = memo(");
   const line = row.slice(row.indexOf('testID="follow-up-row-line"'), row.indexOf("<RunningMark"));
   assert.match(line, /flexWrap: "wrap"[^}]*height: 16, overflow: "hidden"/, "the line is one line high and wraps what doesn't fit out of sight");
-  assert.match(line, /<View style=\{\{ width: 0, height: 16 \}\} \/>\s*<Text numberOfLines=\{1\} style=\{\{ flexGrow: 1, flexShrink: 1, flexBasis: LINE_SHOWS/, "its words need LINE_SHOWS beside a zero-width spacer, or wrap away");
+  assert.match(line, /<View style=\{\{ width: 0, height: 16 \}\} \/>\s*<Text numberOfLines=\{1\} style=\{\{ flexGrow: 1, flexShrink: 1, flexBasis: LINE_SHOWS, minWidth: LINE_SHOWS/, "its words need LINE_SHOWS beside a zero-width spacer, or wrap away");
   const mark = block(s, "function RunningMark(");
   assert.match(mark, /web \? \{ flexWrap: "wrap"[^}]*overflow: "hidden"/);
   assert.match(mark, /testID="follow-up-row-running-text" numberOfLines=\{1\} style=\{\{ flexShrink: web \? 0 : 1/, "the count never ellipsizes on the web");
