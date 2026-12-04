@@ -2765,6 +2765,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    - **One Needs-you list per workspace.** The new view's rows are the block's (`needsEntries` over `needsYouBlock`): a
      brief that points at an open question is that question's row (invariant 79), and each row wears its kind's icon
      and words, Home's (`needLook`, `shared/view-r.ts`): a Review or a repair never reads as "a question waits".
+     Follow-up's own PR-event brief ("Merge conflict to fix on #N") folds into the Send repairs row that holds that
+     PR's repair (`repairBriefPrs`, `shared/brief.ts`; the send item's `prKeys`), before it is sent too; with no Send
+     row (Auto-send has it) it keeps its own.
    - **The agent's words stay whole.** A row drops a PR ref its chip shows only from Follow-up's own lines
      (`rowLine`, `Headline.agentWords`): a question, a decision or a brief's ask keeps its "#N".
    - **One Done-check line.** A finish that stated no ask reads the settled check's line, or, while Ask again's check is

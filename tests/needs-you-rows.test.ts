@@ -176,4 +176,22 @@ test("1: an Action beside Ready to finish: the view's header, its Needs you sect
   const panel = await readFile(new URL("../client/panel.tsx", import.meta.url), "utf8");
   assert.match(panel, /needsCount\(needsYou\(w, now\), \{ permissions: permissions\?\.count \?\? 0, brief: ask\?\.card \? ask\.brief : null/);
   assert.match(panel, /brief: ask\?\.card \? \{[^}]*ask: ask\.brief \}/);
+
+  // One repair, one row: Follow-up's "Merge conflict to fix on #2152" brief folds into "Send 2 repairs · #2142, #2152",
+  // before the send goes out, not only while it is sending (#480's renders: 6 rows for 5 asks).
+  const repairs = batchSchema.parse({ id: "rep", tasks: [2142, 2152].map(n => ({ key: `conflict:acme/storefront#${n}`, kind: "conflict", target: `acme/storefront#${n}`, title: `Resolve the merge conflict on #${n}`, fingerprint: `c${n}` })),
+    state: "pending", createdAt: new Date(clock - 30_000).toISOString(), sentAt: null, settledAt: null, messageId: "rep-message", attempts: 0, result: "", recipientAgentId: null });
+  const conflictBrief = { kind: "review", source: "followup", questionIds: [], ask: "Merge conflict to fix on #2152", factsPr: null,
+    moves: [{ kind: "open_pr", label: "Open PR", prKey: "acme/storefront#2152", url: "https://example.test/2152", agentId: null }] };
+  const wc = workspace({ prs: [], batches: [repairs] });
+  const cItems = needsYou(wc, clock);
+  assert.ok(cItems.some(i => i.kind === "send" && !i.finish), "the repairs wait for Send");
+  const cExtra = { permissions: 0, brief: conflictBrief as never, questions: [] };
+  assert.equal(needsCount(cItems, cExtra), 1, "the conflict counts once, in its Send row");
+  assert.equal(sectionSummary("needs", wc, clock, { rows: [], cards: [], links: 0, needs: cItems, ...cExtra }).count, 1);
+  assert.equal(needsYouBlock(cItems, conflictBrief as never, []).count, 1, "the panel's and Home pane's block");
+  // No Send row to fold into (Auto-send has the repair): the brief keeps its row.
+  assert.equal(needsYouBlock([], conflictBrief as never, []).count, 1);
+  // An agent's own Review about that PR is the agent's ask, never folded.
+  assert.equal(needsYouBlock(cItems, { ...conflictBrief, source: "agent" } as never, []).count, 2);
 });
