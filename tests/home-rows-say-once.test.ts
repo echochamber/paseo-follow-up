@@ -41,7 +41,7 @@ test("the-line-wins-the-width: the line holds its own width (up to about 46 char
   const row = block(await src("client/home-list.tsx"), "const Row = memo(");
   const desktop = row.slice(row.indexOf("</View> : <View style={{ flex: 1"));
   const line = desktop.slice(desktop.indexOf("the-line-wins-the-width"), desktop.indexOf("<ChipRail"));
-  assert.match(line, /flexGrow: 1000, flexShrink: 1000, flexBasis: lineBasis\(lineText\(s, hit\)\), maxWidth: lineWidth\(lineText\(s, hit\)\), minWidth: lineFloor\(lineText\(s, hit\)\)/);
+  assert.match(line, /flexGrow: 1000, flexShrink: 1000, flexBasis: lineBasis\(lineText\(s, hit\)\), maxWidth: lineWidth\(lineText\(s, hit\)\), minWidth: Platform.OS === "web" \? lineFloorCss\(lineText\(s, hit\), rowReserve\(/);
   assert.ok(lineWidth("x".repeat(200)) > LINE_KEEPS, "with room a long line grows past what it keeps; only its own text caps it");
   const t = "2 repairs ready · auto-send is off here · ";
   assert.ok(lineWidth(t) <= (t.length + 1) * 5.6 + 1, "not wider than its text: room past it is the rail's second chip (r7, 1440)");

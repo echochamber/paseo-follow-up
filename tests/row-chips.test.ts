@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { railChips, type Workstream } from "../shared/home";
+import { lineFloorCss, railChips, rowReserve, titleFloor, TITLE_KEEPS, type Workstream } from "../shared/home";
 
 /**
  * row-chips-never-cover-the-time (2026-11-16): a desktop Home row's badges and PR chip yield (shrink, drop the
@@ -31,10 +31,18 @@ test("nothing runs onto the time: the rail keeps \"+N\" whole and the title give
   const rail = block(all, "function ChipRail(");
   assert.match(rail, /minWidth: hidden\.size > 0 \? morePx\(hidden\.size\) : 0/, "a rail that says +N keeps the count's width");
   const row = block(all, "const Row = memo(");
-  const title = row.match(/<Text numberOfLines=\{1\} style=\{\{ flexShrink: ([^,]+), minWidth: 0, maxWidth: "55%"/);
+  const title = row.match(/<Text numberOfLines=\{1\} style=\{\{ flexShrink: ([^,]+), minWidth: titleFloor\(titleText\), maxWidth: "55%"/);
   assert.ok(title, "the wide row's title is found");
   // 2026-12-04, 1440: a token 0.001 let CSS absorb only 0.1 % of the overflow ("2 running", "+3" and "now" drawn over each other).
   assert.equal(title![1], "1", "the title's shrink factor is whole: flex factors that sum below 1 absorb only that share of the overflow");
+  // 2026-12-04, lists of 400 px and less: a fixed 160 px line floor beside the word, the mark and "+N" left the title to
+  // absorb everything ("S…", blank titles) and still ran onto the time. The floor gives way once the row lacks room.
+  assert.match(row, /minWidth: Platform.OS === "web" \? lineFloorCss\(lineText\(s, hit\), rowReserve\(\{ title: titleText, word: [^}]+, mark: [^}]+, rail: [^}]+, sendNow: [^}]+\}\)\)/);
+  assert.equal(lineFloorCss("x".repeat(200), 290), "min(160px, max(0px, 100% - 290px))");
+  assert.equal(titleFloor("Search filters for the saved views"), TITLE_KEEPS, "a long title keeps 80 px");
+  assert.equal(titleFloor("SSO"), 21, "a short one its own width");
+  const wide = rowReserve({ title: "Search filters", word: "Question", mark: "1 running", rail: true, sendNow: false });
+  assert.ok(wide >= 80 + 8 * 7 + 9 * 7 + 30 + 40 && wide <= 320, `the reserve covers title floor, word, mark and "+N" (${wide})`);
 });
 
 test("chips rank red, amber, green, grey: a failing check outlasts Approved, and the PR chip leads its tone", () => {

@@ -1,9 +1,9 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NEW_NAME } from "../shared/new-name";
-import { View, type FlatList as NativeFlatList } from "react-native";
+import { Platform, View, type FlatList as NativeFlatList } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, FlatList } from "@getpaseo/plugin/client/ui";
-import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, hiddenChips, lineBasis, lineFloor, lineWidth, prChipSpoken, railChips, railKeeps, runningMark } from "../shared/home";
+import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, hiddenChips, lineBasis, lineFloor, lineFloorCss, lineWidth, rowReserve, titleFloor, prChipSpoken, railChips, railKeeps, runningMark } from "../shared/home";
 import { ASK_KEY, excerpt, FIELD_LABEL, type OmniboxItem, type Range, type RowHit, type SearchHit, sameHit } from "../shared/search";
 import { AskRow, PriorityLine } from "./home-chrome";
 import { age, wakeLabel, wakeShort } from "../shared/inbox";
@@ -494,6 +494,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
   const lead = s.lead ? <><Text style={{ color: muted ? c.foregroundMuted : c.foreground }}>{s.lead.text}</Text>{s.lead.position ? `\u00a0${s.lead.position}` : ""}{s.line ? " · " : ""}</> : null;
   const line: ReactNode = s.word && s.group !== "needs" ? (s.line ? <>{s.word} · {lead}{shownLine}</> : s.word) : <>{lead}{shownLine}</>;
   const via = hit?.via ? (() => { const e = excerpt(hit.via.text, hit.via.ranges, touch ? 90 : dense ? 90 : 44); return <>{FIELD_LABEL[hit.via.field]} · {marks(e.text, e.ranges, c)}</>; })() : null;
+  const titleText = s.title + (s.agent ? ` › ${s.agent}` : "");
   const title = <>{marks(s.title, hit?.titleRanges, c)}{s.agent ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{" › "}{marks(s.agent, hit?.agentRanges, c)}</Text> : null}</>;
   // Phones: "Working" under every row of a "Working 9" group says nothing the header didn't; one line per row instead.
   const generic = touch && !s.word && !s.lead && s.line === "Working";
@@ -551,7 +552,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
           gives way last, once the line is at its floor and the rail is down to "+N", so nothing runs onto the time. Its
           shrink is 1, not a token 0.001: flex items left to shrink whose factors sum below 1 absorb only that share of
           the overflow (CSS flexbox), and the rest drew over the time. The rail shrinks a hundred times faster instead. */}
-      <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, maxWidth: "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
+      <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: titleFloor(titleText), maxWidth: "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
       {/* A Needs-you row's word (Permission, Question…) is why it's there: it keeps its place, the chips yield first. */}
       {!via && s.word && s.group === "needs" ? <Text numberOfLines={1} style={{ flexShrink: 0, color, fontSize: 12 }}>{s.word}</Text> : null}
       {/* -10 takes back the row gap and the separator opens with a no-break space (a leading plain space is trimmed), so
@@ -561,7 +562,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
           from the line, which shrinks first, down to LINE_FLOOR; below that the first chip drops into "+N" too. With
           room the line grows, never past its own text: the rest goes to the rail (flexGrow 1), so a chip never drops
           beside blank line; spare room goes to the line first (flexGrow 1000). */}
-      <Text numberOfLines={1} style={{ flexGrow: 1000, flexShrink: 1000, flexBasis: lineBasis(lineText(s, hit)), maxWidth: lineWidth(lineText(s, hit)), minWidth: lineFloor(lineText(s, hit)), color: c.foregroundMuted, fontSize: 12, marginLeft: !via && s.word && s.group === "needs" ? -10 : 0 }}>
+      <Text numberOfLines={1} style={{ flexGrow: 1000, flexShrink: 1000, flexBasis: lineBasis(lineText(s, hit)), maxWidth: lineWidth(lineText(s, hit)), minWidth: Platform.OS === "web" ? lineFloorCss(lineText(s, hit), rowReserve({ title: titleText, word: !via && s.group === "needs" ? s.word : null, mark: via ? null : runningMark(s), rail: railChips(rail).length > 0, sendNow: !!sendNow })) as unknown as number : lineFloor(lineText(s, hit)), color: c.foregroundMuted, fontSize: 12, marginLeft: !via && s.word && s.group === "needs" ? -10 : 0 }}>
         {via ?? <>{s.word && s.group === "needs" && s.line ? "\u00a0· " : ""}{line}</>}
       </Text>
       {!via && <RunningMark s={s} c={c} size={12} lineHeight={16} tight />}

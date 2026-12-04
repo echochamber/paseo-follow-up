@@ -600,6 +600,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    when the line is at its floor and a running mark sits beside it, the title gives way last (shrink 1 against the rail's 100; a token 0.001 absorbed only 0.1 % of the overflow, since
    CSS scales the free space by unfrozen factors that sum below 1), so neither
    the count nor the mark runs onto the time (2026-12-04: "2 running", "+3" and "now" drawn over each other at 1440).
+   The title keeps `TITLE_KEEPS` (80 px, `titleFloor`), and the line keeps `LINE_FLOOR` only while the row has its
+   `rowReserve` beside it (title floor, word, mark, "+N", Send now; `lineFloorCss`, web): in a 400 px list the line
+   shortens rather than the title vanishing ("S…") or anything drawing over the time.
    2026-11-16: in a 1024 px window the
    list is about 400 px and a row's chips were drawn over its age. Guarded by `tests/row-chips.test.ts` and
    `scripts/screenshots.mjs --only rowchips` (CDP box models at list widths 320, 360 and 400; writes

@@ -262,6 +262,20 @@ export function railKeeps(s: Pick<Workstream, "badges" | "pr">): number {
  */
 export const LINE_FLOOR = 160;
 export const lineFloor = (text: string): number => Math.min(LINE_FLOOR, Math.ceil(text.length * CHAR_PX));
+/** A wide row's title keeps this much (or its own width) when the list is too narrow for everything else. */
+export const TITLE_KEEPS = 80;
+export const titleFloor = (title: string): number => Math.min(TITLE_KEEPS, Math.ceil(title.length * 7));
+/**
+ * nothing-runs-onto-the-time (invariant 34): what a wide row's line must leave for the rest of its line when the list is
+ * narrow, generously estimated (7 px a character at 12-13 px): the title's floor, the word, the running mark, the rail
+ * at "+N", Send now, the gaps. The line's floor is LINE_FLOOR only while the row has that much beside it; below, it
+ * gives way before the title's floor does, so in a 400 px list the line shortens instead of drawing over the time.
+ */
+export function rowReserve(r: { title: string; word: string | null; mark: string | null; rail: boolean; sendNow: boolean }): number {
+  return 10 + titleFloor(r.title) + (r.word ? r.word.length * 7 : 0) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + 10;
+}
+/** The line's min-width as CSS: LINE_FLOOR (or its own width) while the row has `reserve` beside it, less below. */
+export const lineFloorCss = (text: string, reserve: number): string => `min(${lineFloor(text)}px, max(0px, 100% - ${reserve}px))`;
 /**
  * Which chips the rail can't show whole, from their laid-out boxes in a rail `width` wide that wraps onto hidden lines:
  * a chip on a later line, or one sticking out of the first (a lone chip wider than the rail). They are not drawn, and
