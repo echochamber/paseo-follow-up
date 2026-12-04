@@ -2772,51 +2772,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`HomeModel.running`), whichever group it's in. Whether one agent runs is one rule, `agentRunning`
    (`shared/inbox.ts`), which the new workspace view's Agents row ("2 working", beside its Needs-you count) reads too. 2026-12-03, the developer: "workspaces can also be running and also
    need me. Right now, it's either that or either this". Guarded by `tests/running-and-needs-you.test.ts`.
-244. **Setup never shows twice** (`setup-never-shows-twice`). Setup's popup opens only when the host says setup is under
-   way and nobody put it away, never while either is unknown: no host answer yet, or this device's saved Close still
-   loading (`setupPopup` with `closed` undefined, `setupClosed` in `client/setup-ui.ts`; the phone's device document
-   arrives after the first paint). Close is the host's (`close` in `applyOnboarding`, `onboarding.json` `closed`), so a
-   Close on one device holds on every device. A finished or skipped setup goes back to under way only on an explicit
-   restart (Set up Follow-up again, or an agent's confirmed `set_onboarding restart`), which records `reopenedAt`;
-   `start`, `step` and `close` never reopen it, and closing a reopened setup without finishing it puts the host back as
-   it was (`reopenedFrom`: done or skipped, no Finish setup line), so a Set up again closed half way never keeps
-   popping on another device. Every status change is logged with the action that made it. A record a
-   settled setup was put back to its welcome page in before `reopenedAt` existed is repaired once at worker start
-   (`repairReopened`: settled, on intro, no recorded restart → done). The ⌘K "Follow-up: Set up again" row matches only
-   words about setting up again, never "checks", "gh" or "welcome". 2026-12-03, the developer: on the phone "every time
-   the plugin loads ... the follow-up setup, like, welcome to follow-up. It's really annoying"; the host record of a
-   setup finished weeks before read active on its welcome page (exactly what Set up again writes, with nothing saying
-   who asked; no agent called it, and Settings → General's first row is Set up again, right above the release notes,
-   whose welcome page links What's new), the desktop had put the popup away on its own device only, and the phone's gate decided before its
-   device document loaded. Guarded by `tests/setup-never-shows-twice.test.ts` and `tests/setup-popup.test.ts`.
-246. **A turn-end reminder is never an error** (`a-turn-end-reminder-is-never-an-error`). Follow-up's turn-end words
-   never show to the developer as an error. Claude Code draws every Stop hook `decision: "block"` as "Stop hook error
-   occurred" (its `stop-hook-error` notification, which Paseo shows under the agent's last message), so: a tracked
-   agent's due tasks ride on its turn-end calls' replies (`sync_workspace`, `needs_you`: `due`, `AgentHooks.dueFor`,
-   the receipt the hook and the turn-end event share), and a turn that made those calls ends with no Stop output; the
-   last-resort reminder (a skipped sync or `needs_you`) continues a Claude turn through Stop's `additionalContext`
-   (`stopOutput`, `server/agent-hook.mjs`), which shows nothing; Codex, whose Stop hook can only block and whose
-   continuation Paseo doesn't draw, keeps the block; never twice in one turn. 2026-12-03, the developer saw the yellow
-   bar under agents' last messages and asked whether it was Follow-up. Guarded by
-   `tests/turn-end-not-an-error.test.ts` ([docs/hooks.md](docs/hooks.md)).
-247. **A turn-end check never interrupts** (`a-turn-end-check-never-interrupts`, `our-send-is-never-the-developer-s-stop`).
-   A queued turn-end check (`turn-end:<agent>`, a provider without the hook, `server/turn-end.ts`) is about one turn: it
-   never goes into a running turn (Paseo steers a message in and force-cancels a turn that doesn't settle within 2 s),
-   and once the agent started a newer turn it is dropped, since that turn's own end is checked (`turnEndDelivery`, in
-   the queue's `message` channel; by turn id, or, for a turn end Paseo reports without one, by a turn started after
-   the check was queued). A cancel that follows Follow-up's own send to that agent within `OUR_SEND_CANCEL_MS`
-   reads as `replaced`, never the developer's Stop (`ourSendCanceled`, `MessageQueue.lastSendTo`), even before the
-   newer turn is seen. 2026-12-03 harness: the check went into the developer's next turn, Paseo force-canceled it, the
-   newer turn wasn't visible yet, and the workspace was held with "You stopped the main agent". Guarded by
-   `tests/turn-end-never-interrupts.test.ts` ([docs/workspaces.md](docs/workspaces.md), [docs/hooks.md](docs/hooks.md)).
-251. **A done card is never answered** (`a-done-card-is-never-answered`). An agent's turn-end needs_you kind=done asked
-   nothing, so nothing answers it: a developer message leaves the done brief as it was (`briefStep`, `shared/brief.ts`),
-   and the chat draws an agent's unflagged done brief as the one muted "Nothing needed" line in every state (`quietDone`,
-   checked before `BriefCardBody` turns a closed brief into a Past card), so a version stored before this fix never reads
-   "You replied · Answered" either. 2026-12-04, the side-panel prototype's small workspace: the first turn's "Nothing
-   needed" card turned into "You replied · Answered 12:25 PM" when the next task was sent. Guarded by
-   `tests/done-brief.test.ts` and the status invariant of the same id.
-
 242. **Off means fully off** (`off-means-fully-off`). Every switch that takes a Follow-up feature away takes all of it:
    nothing drawn, no background work, no model calls and no words to agents for that feature, and a switch that can't
    be read means on (invariant 7). Summaries (`enable_summaries`): `AboutService` answers `off` to every read and
@@ -2850,6 +2805,23 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    for things a new user doesn't need to choose before using it, and none for what Follow-up adds to their chats.
    Guarded by `tests/onboarding.test.ts`, `tests/setup-popup.test.ts`, `tests/job-rows.test.ts` and
    `tests/fresh-install-defaults.test.ts`.
+244. **Setup never shows twice** (`setup-never-shows-twice`). Setup's popup opens only when the host says setup is under
+   way and nobody put it away, never while either is unknown: no host answer yet, or this device's saved Close still
+   loading (`setupPopup` with `closed` undefined, `setupClosed` in `client/setup-ui.ts`; the phone's device document
+   arrives after the first paint). Close is the host's (`close` in `applyOnboarding`, `onboarding.json` `closed`), so a
+   Close on one device holds on every device. A finished or skipped setup goes back to under way only on an explicit
+   restart (Set up Follow-up again, or an agent's confirmed `set_onboarding restart`), which records `reopenedAt`;
+   `start`, `step` and `close` never reopen it, and closing a reopened setup without finishing it puts the host back as
+   it was (`reopenedFrom`: done or skipped, no Finish setup line), so a Set up again closed half way never keeps
+   popping on another device. Every status change is logged with the action that made it. A record a
+   settled setup was put back to its welcome page in before `reopenedAt` existed is repaired once at worker start
+   (`repairReopened`: settled, on intro, no recorded restart → done). The ⌘K "Follow-up: Set up again" row matches only
+   words about setting up again, never "checks", "gh" or "welcome". 2026-12-03, the developer: on the phone "every time
+   the plugin loads ... the follow-up setup, like, welcome to follow-up. It's really annoying"; the host record of a
+   setup finished weeks before read active on its welcome page (exactly what Set up again writes, with nothing saying
+   who asked; no agent called it, and Settings → General's first row is Set up again, right above the release notes,
+   whose welcome page links What's new), the desktop had put the popup away on its own device only, and the phone's gate decided before its
+   device document loaded. Guarded by `tests/setup-never-shows-twice.test.ts` and `tests/setup-popup.test.ts`.
 245. **Review-comment wording follows the setting** (`review-comment-wording-follows-the-setting`). Shipping PRs' Review
    comments row (first; Fix with, the command, follows it and hides under Off) holds what agents do with review
    comments, default and per repository (`reviewComments`,
@@ -2861,6 +2833,34 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    repositories differ gets the strictest text (`workspaceReviewComments`). 2026-12-03: some teams want every GitHub
    review comment human-written, and the only knob was which command fixes them. Guarded by
    `tests/review-comments.test.ts`.
+
+246. **A turn-end reminder is never an error** (`a-turn-end-reminder-is-never-an-error`). Follow-up's turn-end words
+   never show to the developer as an error. Claude Code draws every Stop hook `decision: "block"` as "Stop hook error
+   occurred" (its `stop-hook-error` notification, which Paseo shows under the agent's last message), so: a tracked
+   agent's due tasks ride on its turn-end calls' replies (`sync_workspace`, `needs_you`: `due`, `AgentHooks.dueFor`,
+   the receipt the hook and the turn-end event share), and a turn that made those calls ends with no Stop output; the
+   last-resort reminder (a skipped sync or `needs_you`) continues a Claude turn through Stop's `additionalContext`
+   (`stopOutput`, `server/agent-hook.mjs`), which shows nothing; Codex, whose Stop hook can only block and whose
+   continuation Paseo doesn't draw, keeps the block; never twice in one turn. 2026-12-03, the developer saw the yellow
+   bar under agents' last messages and asked whether it was Follow-up. Guarded by
+   `tests/turn-end-not-an-error.test.ts` ([docs/hooks.md](docs/hooks.md)).
+247. **A turn-end check never interrupts** (`a-turn-end-check-never-interrupts`, `our-send-is-never-the-developer-s-stop`).
+   A queued turn-end check (`turn-end:<agent>`, a provider without the hook, `server/turn-end.ts`) is about one turn: it
+   never goes into a running turn (Paseo steers a message in and force-cancels a turn that doesn't settle within 2 s),
+   and once the agent started a newer turn it is dropped, since that turn's own end is checked (`turnEndDelivery`, in
+   the queue's `message` channel; by turn id, or, for a turn end Paseo reports without one, by a turn started after
+   the check was queued). A cancel that follows Follow-up's own send to that agent within `OUR_SEND_CANCEL_MS`
+   reads as `replaced`, never the developer's Stop (`ourSendCanceled`, `MessageQueue.lastSendTo`), even before the
+   newer turn is seen. 2026-12-03 harness: the check went into the developer's next turn, Paseo force-canceled it, the
+   newer turn wasn't visible yet, and the workspace was held with "You stopped the main agent". Guarded by
+   `tests/turn-end-never-interrupts.test.ts` ([docs/workspaces.md](docs/workspaces.md), [docs/hooks.md](docs/hooks.md)).
+251. **A done card is never answered** (`a-done-card-is-never-answered`). An agent's turn-end needs_you kind=done asked
+   nothing, so nothing answers it: a developer message leaves the done brief as it was (`briefStep`, `shared/brief.ts`),
+   and the chat draws an agent's unflagged done brief as the one muted "Nothing needed" line in every state (`quietDone`,
+   checked before `BriefCardBody` turns a closed brief into a Past card), so a version stored before this fix never reads
+   "You replied · Answered" either. 2026-12-04, the side-panel prototype's small workspace: the first turn's "Nothing
+   needed" card turned into "You replied · Answered 12:25 PM" when the next task was sent. Guarded by
+   `tests/done-brief.test.ts` and the status invariant of the same id.
 
 ## Bugs
 
