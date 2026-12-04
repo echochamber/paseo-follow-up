@@ -33,7 +33,25 @@ agents and anything without `PASEO_AGENT_ID`.
 | SessionStart | Adds Follow-up's instructions for tracked agents (worded for the agent's PR workflow, contributor or main; in a workspace whose repositories are all No review, `workflow.noReview` in `scopes.json`, the agent merges its own PR once CI is green, see `mergeLine`; one team repository keeps the team wording), the native tools' guidance (`nativeExtras`, since native tools carry no MCP instructions), and Wait's guidance (`waitExtras`: `waitInstruction` when `FOLLOW_UP_WAIT=1`, or on Paseo 0.16 `backgroundWorkInstruction` when `FOLLOW_UP_BACKGROUND_WORK=1`). Root agents, tracked or not, also get one line on waiting for CI without polling (`checksLine`). Untracked Claude sessions with Wait get only Wait's guidance. On Paseo 0.17 all of it goes in the system prompt instead and the hook leaves it out (see [Session text in the system prompt](#session-text-in-the-system-prompt-paseo-017)). |
 | UserPromptSubmit | Starts a turn marker. Repeats the context when it changed (Codex always repeats). Tells a demoted agent once that it lost the main role. For the Overseer, injects the digest. |
 | PostToolUse | Marks the turn dirty after shell or edit tools. Says once per session that native tools are detached after a reload. When a shell command polls GitHub for CI (`pollsGithub`), adds once per turn, never blocking, that the agent should call `wait_for_checks` and end its turn ([wait-for-checks.md](wait-for-checks.md)); tracked and untracked root agents. |
-| Stop | Blocks the stop once if the turn didn't `sync_workspace` (every turn counts as changed here, [why](#a-turn-end-check-reads-only-its-turn)) (read from `hook-state/sync-<agent>.json`, written by the RPC handler, so any tool spelling counts), or if a root agent (Claude Code or Codex) didn't call `needs_you` (`shouldNudge`, from the one decision below), unless the turn already asked the developer through another tool (PostToolUse records `askedAt` when a call's input is an ask, `isAskInput`; [one decision, one card](#another-plugins-ask)). Also blocks to name the agent's due tasks (`pickNudges` over `scopes.json`'s `due`: at most 3, each at most twice and once a day; nothing when none is due; [due by fact](workspaces.md)). Never blocks twice in one turn, or while background tasks run. |
+| Stop | Blocks the stop once if the turn didn't `sync_workspace` (every turn counts as changed here, [why](#a-turn-end-check-reads-only-its-turn)) (read from `hook-state/sync-<agent>.json`, written by the RPC handler, so any tool spelling counts), or if a root agent (Claude Code or Codex) didn't call `needs_you` (`shouldNudge`, from the one decision below), unless the turn already asked the developer through another tool (PostToolUse records `askedAt` when a call's input is an ask, `isAskInput`; [one decision, one card](#another-plugins-ask)). Also names the agent's due tasks (`pickNudges` over `scopes.json`'s `due`: at most 3, each at most twice and once a day; nothing when none is due; [due by fact](workspaces.md)), though `sync_workspace` and `needs_you` name them first ([below](#a-turn-end-reminder-is-never-an-error)). On Claude Code it continues the turn with `additionalContext`, never a block; Codex gets the block. Never twice in one turn, or while background tasks run. |
+
+## A turn-end reminder is never an error
+
+Invariant 246. Claude Code shows every Stop hook `decision: "block"` to the user as "Stop hook error occurred" (a
+`stop-hook-error` notification; Paseo draws it as a warning row under the agent's last message), though the agent only
+gets "Stop hook feedback" and the hook worked as designed. So:
+
+- **Most turns need no Stop output.** `sync_workspace` and `needs_you` reply with the caller's due tasks (`due`, the
+  `dueBlock` text; `AgentHooks.dueFor`), counted in the same receipt (`hook-state/task-nudges-<workspace>.json`) the
+  hook and the turn-end event read, so a turn that made its turn-end calls leaves the hook nothing to say.
+- **The last resort continues without a block.** A turn that skipped `sync_workspace` or `needs_you` still gets its
+  reminder, as Stop's `hookSpecificOutput.additionalContext` on Claude Code ("non-error feedback… the conversation
+  continues"; proven on 2.1.323: the model acts on it, no notification, the next Stop has `stop_hook_active`).
+  `stopOutput` decides: Codex (its provider, or the `turn_id` only Codex's Stop input carries) keeps `decision:
+  "block"`, the only way its Stop hook continues a turn; Codex turns it into a hidden hook prompt Paseo doesn't draw.
+- **Never twice in one turn**: the turn marker's `stopped`, as before.
+
+Measured on the harness's agent runs (`scripts/check-agent-guidance.mjs` hook logs): see the PR.
 
 ## Session text in the system prompt (Paseo 0.17)
 
@@ -83,7 +101,8 @@ provider id of its own.
 - **Turn-end checks** (`turnEnd: "event"`, also a Codex that won't run the Stop hook, [above](#when-codex-doesnt-run-the-hooks)): the Stop hook's checks (sync after a turn that changed something, the
   `needs_you` nudge, due tasks) run from Paseo's turn-end event instead (`server/turn-end.ts`), with the hook's own
   words and the same decision (`turnEndDecision`, [one turn-end decision](#one-place-for-the-words-one-turn-end-decision)). An event can't block a
-  stop, so they go as one queued message after the turn, only when something is due, never for the turn that message
+  stop, so they go as one queued message after the turn, only when something is due, never into a running turn and
+  never after the agent started a newer turn (that turn's own end is checked; `turnEndDelivery`, invariant 247), never for the turn that message
   started (told from that turn's own prompt, so a worker restart in between can't start a loop), and only to the agent
   whose turn just ended (it is loaded). The `needs_you` nudge, free in-turn on a hook but a whole turn here, follows
   only a turn the developer started (their message or a card answer), never a repair, a recovery or another agent's

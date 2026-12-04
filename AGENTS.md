@@ -1254,7 +1254,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    reaching `dependencyStage` (or one closing unmerged), else a re-check date (the agent's `recheck`, else 3 days after
    its last update). A task blocked on a question the developer answered or closed is the agent's again
    (`waitsOnDeveloper`, `coveredBy`): it comes due at the answer ("Due · Q7 answered"), whatever its PRs say, and gets
-   no default re-check while it waits; one still waiting on an open question stays exempt. A due task is a nudge to its owner at the Stop hook: at most 3 a turn end, each at most twice for
+   no default re-check while it waits; one still waiting on an open question stays exempt. A due task is a nudge to its owner at the turn end (the reply to its `sync_workspace` or `needs_you`, else the Stop hook; invariant 246): at most 3 a turn end, each at most twice for
    the same fact and once a day, zero words when nothing is due (`taskDue`, `pickNudges`, `shared/task-due.ts`). It is
    never an auto-send and never a done: two unanswered nudges make it stale, still listed, and only a supersede by id
    waives a task for the agent. Finished tasks leave storage 30 days after `finishedAt` unless something still reads
@@ -2792,6 +2792,26 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    who asked; no agent called it, and Settings → General's first row is Set up again, right above the release notes,
    whose welcome page links What's new), the desktop had put the popup away on its own device only, and the phone's gate decided before its
    device document loaded. Guarded by `tests/setup-never-shows-twice.test.ts` and `tests/setup-popup.test.ts`.
+246. **A turn-end reminder is never an error** (`a-turn-end-reminder-is-never-an-error`). Follow-up's turn-end words
+   never show to the developer as an error. Claude Code draws every Stop hook `decision: "block"` as "Stop hook error
+   occurred" (its `stop-hook-error` notification, which Paseo shows under the agent's last message), so: a tracked
+   agent's due tasks ride on its turn-end calls' replies (`sync_workspace`, `needs_you`: `due`, `AgentHooks.dueFor`,
+   the receipt the hook and the turn-end event share), and a turn that made those calls ends with no Stop output; the
+   last-resort reminder (a skipped sync or `needs_you`) continues a Claude turn through Stop's `additionalContext`
+   (`stopOutput`, `server/agent-hook.mjs`), which shows nothing; Codex, whose Stop hook can only block and whose
+   continuation Paseo doesn't draw, keeps the block; never twice in one turn. 2026-12-03, the developer saw the yellow
+   bar under agents' last messages and asked whether it was Follow-up. Guarded by
+   `tests/turn-end-not-an-error.test.ts` ([docs/hooks.md](docs/hooks.md)).
+247. **A turn-end check never interrupts** (`a-turn-end-check-never-interrupts`, `our-send-is-never-the-developer-s-stop`).
+   A queued turn-end check (`turn-end:<agent>`, a provider without the hook, `server/turn-end.ts`) is about one turn: it
+   never goes into a running turn (Paseo steers a message in and force-cancels a turn that doesn't settle within 2 s),
+   and once the agent started a newer turn it is dropped, since that turn's own end is checked (`turnEndDelivery`, in
+   the queue's `message` channel; by turn id, or, for a turn end Paseo reports without one, by a turn started after
+   the check was queued). A cancel that follows Follow-up's own send to that agent within `OUR_SEND_CANCEL_MS`
+   reads as `replaced`, never the developer's Stop (`ourSendCanceled`, `MessageQueue.lastSendTo`), even before the
+   newer turn is seen. 2026-12-03 harness: the check went into the developer's next turn, Paseo force-canceled it, the
+   newer turn wasn't visible yet, and the workspace was held with "You stopped the main agent". Guarded by
+   `tests/turn-end-never-interrupts.test.ts` ([docs/workspaces.md](docs/workspaces.md), [docs/hooks.md](docs/hooks.md)).
 
 ## Bugs
 
