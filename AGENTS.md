@@ -596,7 +596,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    for it; a chip never truncates or shows as a sliver (`a-row-never-clips-a-chip`, `hiddenChips` over the chips'
    measured boxes; 2026-12-04: a lone "Conflict" read "C"). `railChips` (`shared/home.ts`) orders them red, amber, green, grey, so a failing check or a conflict
    outlasts "Approved"; the PR chip goes before a badge of its tone. A Needs-you row's word, the PR number and the time column never shrink, and the row's
-   accessibility label names every chip, shown or not. 2026-11-16: in a 1024 px window the
+   accessibility label names every chip, shown or not. Once it says "+N" the rail keeps the count's width (`morePx`), and
+   when the line is at its floor and a running mark sits beside it, the title gives way last (shrink 0.001), so neither
+   the count nor the mark runs onto the time (2026-12-04: "2 running", "+3" and "now" drawn over each other at 1440).
+   2026-11-16: in a 1024 px window the
    list is about 400 px and a row's chips were drawn over its age. Guarded by `tests/row-chips.test.ts` and
    `scripts/screenshots.mjs --only rowchips` (CDP box models at list widths 320, 360 and 400; writes
    `rowchips.json`).
