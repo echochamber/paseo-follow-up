@@ -462,7 +462,8 @@ export function briefStep(prev: Brief | null, event: BriefEvent, now: string): {
       }
       return keep;
     case "message": {
-      if (prev?.state !== "open") return keep;
+      // A done brief asked nothing, so a message doesn't answer it (a-done-card-is-never-answered).
+      if (prev?.state !== "open" || prev.kind === "done") return keep;
       const picked = matchOption(prev, event.text);
       const b = picked
         ? { ...collapse(prev, "answered", `You picked ${picked.letter} · ${picked.decision.options.find(o => o.letter === picked.letter)!.label}`), decisions: prev.decisions.map(d => d.id === picked.decision.id ? { ...d, chosen: picked.letter } : d) }
@@ -567,6 +568,13 @@ export function answeredOutcome(decisions: BriefDecision[]): string {
 }
 
 /** F7: the one muted timeline line for a "Nothing needed" turn: "Nothing needed · <what was finished>". */
+/**
+ * a-done-card-is-never-answered: an agent's own done brief (not flagged) is the one muted "Nothing needed" line in every
+ * state. It asked nothing, so it never reads "You replied", "Answered" or "The agent kept going", even a version stored
+ * before a message stopped answering it.
+ */
+export const quietDone = (b: Pick<Brief, "kind" | "source" | "flagged">): boolean => b.kind === "done" && b.source === "agent" && !b.flagged;
+
 export function nothingNeededLine(ask: string): string {
   const rest = ask.replace(/^\s*nothing(?: is)? needed(?: from you)?\s*[.:·—–-]?\s*/i, "").trim();
   return rest ? `Nothing needed · ${rest}` : "Nothing needed";
