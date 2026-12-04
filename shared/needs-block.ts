@@ -26,7 +26,7 @@ export type AskCard =
   | { kind: "brief" }
   | { kind: "question"; questionId: string; /** This card carries the open brief's context. */ brief: boolean; expanded: boolean };
 
-export type NeedsBlock = { cards: AskCard[]; rows: NeedItem[]; count: number };
+export type NeedsBlock = { cards: AskCard[]; rows: NeedItem[]; count: number; /** The row a folded brief rides on (its Send or reviewers row): it carries the brief's context. */ foldedInto?: string };
 
 /** `items`: needsYou(w) (or the snooze-aware activeNeeds). `brief`: the agent's open brief this surface would show, or null. */
 export type BlockBrief = { questionIds: readonly string[]; kind?: string; prKey?: string; moves?: readonly { kind: string; prKey?: string | null }[]; source?: string; factsPr?: string | null; ask?: string };
@@ -38,13 +38,14 @@ export function needsYouBlock(items: readonly NeedItem[], brief: BlockBrief | nu
   const resolving = !!brief?.questionIds.length && brief.questionIds.every(id => questions.some(q => q.id === id && (q.answer || q.closed)));
   const reviewersPr = brief?.kind ? reviewersBriefPr(brief as { kind: string }) : null;
   const repairPrs = brief ? repairBriefPrs(brief) : null;
-  const folded = !!reviewersPr && items.some(i => i.kind === "reviewers" && i.prKey === reviewersPr)
-    || !!repairPrs && items.some(i => i.kind === "send" && !i.finish && (i.prKeys ?? []).some(repairPrs));
+  const into = (reviewersPr ? items.find(i => i.kind === "reviewers" && i.prKey === reviewersPr) : undefined)
+    ?? (repairPrs ? items.find(i => i.kind === "send" && !i.finish && (i.prKeys ?? []).some(repairPrs)) : undefined);
+  const folded = !!into;
   const cards: AskCard[] = brief && !linked.length && !resolving && !folded ? [{ kind: "brief" }] : [];
   const order = [...linked, ...open.filter(id => !linked.includes(id))];
   order.forEach((questionId, i) => cards.push({ kind: "question", questionId, brief: questionId === linked[0], expanded: i === 0 }));
   const rows = items.filter(i => i.kind !== "question");
-  return { cards, rows, count: cards.length + rows.length };
+  return { cards, rows, count: cards.length + rows.length, ...(into && !linked.length && !resolving ? { foldedInto: into.key } : {}) };
 }
 
 /**

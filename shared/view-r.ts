@@ -38,7 +38,7 @@ const STATE_RANK: PrTone[] = ["danger", "warning", "pending", "draft", "approved
  * `brief`: the main agent's open brief this surface shows (true: one with no question and no kind), or null.
  */
 export type NeedEntry = { kind: "permissions"; count: number } | { kind: "brief"; briefKind: BriefKind | null }
-  | { kind: "item"; item: NeedItem; /** This question carries the brief's context. */ withBrief?: boolean };
+  | { kind: "item"; item: NeedItem; /** This row carries the brief's context: the question it points at, or the Send or reviewers row it folded into. */ withBrief?: boolean };
 export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | null; questions?: readonly Pick<Question, "id" | "answer" | "closed">[] };
 export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): NeedEntry[] {
   const brief: BlockBrief | null = extra.brief === true ? { questionIds: [] } : extra.brief || null;
@@ -48,7 +48,7 @@ export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): N
     const item = items.find(i => i.kind === "question" && i.questionId === c.questionId);
     return item ? [{ kind: "item", item, ...(c.brief ? { withBrief: true } : {}) }] : [];
   });
-  return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...asks, ...block.rows.map(item => ({ kind: "item" as const, item }))];
+  return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...asks, ...block.rows.map(item => ({ kind: "item" as const, item, ...(item.key === block.foldedInto ? { withBrief: true } : {}) }))];
 }
 export const needsCount = (items: readonly NeedItem[], extra: EntriesExtra): number => needsEntries(items, extra).length;
 

@@ -286,3 +286,21 @@ test("b: Catch up counts what Needs you counts: one card per row (its lead ask),
   assert.match(await readFile(new URL("../client/catch-up.tsx", import.meta.url), "utf8"), /useArranged\(deps\.sources, homeModel\)/);
   assert.match(await readFile(new URL("../client/home.tsx", import.meta.url), "utf8"), /deckCards\(\{ model: \{ groups: arranged\.byGroup \}/);
 });
+
+test("f: the row a brief folds into carries its words: the Send row its conflict brief rode on, the question it points at", async () => {
+  const { needsEntries } = await import("../shared/view-r");
+  const { batchSchema } = await import("../shared/model");
+  const repairs = batchSchema.parse({ id: "rep", tasks: [2142, 2152].map(n => ({ key: `conflict:acme/storefront#${n}`, kind: "conflict", target: `acme/storefront#${n}`, title: `Resolve the merge conflict on #${n}`, fingerprint: `c${n}` })),
+    state: "pending", createdAt: new Date(clock - 30_000).toISOString(), sentAt: null, settledAt: null, messageId: "rep-message", attempts: 0, result: "", recipientAgentId: null });
+  const brief = { kind: "review", source: "followup", questionIds: [], ask: "Merge conflict to fix on #2152", context: "The receipt template changed on main this morning.", factsPr: null, moves: [] };
+  const w = workspace({ prs: [], batches: [repairs] });
+  const entries = needsEntries(needsYou(w, clock), { permissions: 0, brief: brief as never, questions: [] });
+  const send = entries.find(e => e.kind === "item" && e.item.kind === "send");
+  assert.ok(send && send.kind === "item" && send.withBrief, "the Send row carries the folded brief");
+  const wq = workspace({ prs: [], questions: [ask("Q1", { mode: "keep-building" })] });
+  const q = needsEntries(needsYou(wq, clock), { permissions: 0, brief: { questionIds: ["Q1"], kind: "decision" } as never, questions: wq.questions })[0]!;
+  assert.ok(q.kind === "item" && q.withBrief, "the question carries it");
+  const { readFile } = await import("node:fs/promises");
+  const src = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
+  assert.equal((src.match(/\{briefWords\}/g) ?? []).length, 3, "the reader draws it under the question, Merge/reviewers and Send heads");
+});
