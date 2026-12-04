@@ -608,8 +608,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the count nor the mark runs onto the time (2026-12-04: "2 running", "+3" and "now" drawn over each other at 1440).
    The title keeps `TITLE_KEEPS` (80 px, `titleFloor`), and the line keeps `LINE_FLOOR` only while the row has its
    `rowReserve` beside it (title floor, word, mark, "+N", Send now; `lineFloorCss`, web): in a 400 px list the line
-   shortens rather than the title vanishing ("S…") or anything drawing over the time Last of all, in a 320 px list, the running mark's
-   words give way down to its spinner ("· ◌"; the row's label still says "N running").
+   shortens rather than the title vanishing ("S…") or anything drawing over the time The running mark stays whole while the row has room for
+   the rest (`markFloorCss`); only in a list like 320 px do its words give way, down to its spinner ("· ◌"; the row's
+   label still says "N running"). Shrink factors alone can't order this: overflow is shared by factor times width.
    2026-11-16: in a 1024 px window the
    list is about 400 px and a row's chips were drawn over its age. Guarded by `tests/row-chips.test.ts` and
    `scripts/screenshots.mjs --only rowchips` (CDP box models at list widths 320, 360 and 400; writes

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { lineFloorCss, railChips, rowReserve, titleFloor, TITLE_KEEPS, type Workstream } from "../shared/home";
+import { lineFloorCss, markFloorCss, railChips, rowReserve, titleFloor, TITLE_KEEPS, type Workstream } from "../shared/home";
 
 /**
  * row-chips-never-cover-the-time (2026-11-16): a desktop Home row's badges and PR chip yield (shrink, drop the
@@ -37,14 +37,15 @@ test("nothing runs onto the time: the rail keeps \"+N\" whole and the title give
   assert.equal(title![1], "100", "the title's shrink factor is whole: flex factors that sum below 1 absorb only that share of the overflow");
   // Ranked a hundredfold apart, so each gives way only once the one before is at its floor: line, rail, title, then the
   // running mark (2026-12-04: at factor 1 beside a title at 1, the mark read "2 r…" at 1440 with room to spare).
-  assert.match(block(all, "function RunningMark("), /flexShrink: tight \? 1 : 0/);
+  assert.match(all, /<RunningMark s=\{s\} c=\{c\} size=\{12\} lineHeight=\{16\} tight reserve=\{rowReserve\(\{ title: titleText, word: [^}]+, mark: null,/, "the wide mark knows what the rest of its row needs");
   // 2026-12-04, lists of 400 px and less: a fixed 160 px line floor beside the word, the mark and "+N" left the title to
   // absorb everything ("S…", blank titles) and still ran onto the time. The floor gives way once the row lacks room.
   assert.match(row, /minWidth: Platform.OS === "web" \? lineFloorCss\(lineText\(s, hit\), rowReserve\(\{ title: titleText, word: [^}]+, mark: [^}]+, rail: [^}]+, sendNow: [^}]+\}\)\)/);
   // 320 px list (2026-12-04): "Permission · 1 running +1" ran "+1" over "1h": the row's minimums (title 80, word, mark
   // 57, "+N", gaps) were 247 px in 226. The wide mark's words give way last of all, down to its spinner.
   const mark = block(all, "function RunningMark(");
-  assert.match(mark, /flexShrink: tight \? 1 : 0, minWidth: tight \? 8 \+ 4 \+ size/, "a wide row's running mark gives way, down to its spinner");
+  assert.match(mark, /flexShrink: web \? 1 : 0, minWidth: web \? markFloorCss\(text, size, reserve\)/, "a wide row's running mark gives way, down to its spinner, only once the row lacks room");
+  assert.equal(markFloorCss("2 running", 12, 200), "min(104px, max(24px, 100% - 200px))", "whole while the row has room, else down to the spinner");
   assert.equal(lineFloorCss("x".repeat(200), 290), "min(160px, max(0px, 100% - 290px))");
   assert.equal(titleFloor("Search filters for the saved views"), TITLE_KEEPS, "a long title keeps 80 px");
   assert.equal(titleFloor("SSO"), 21, "a short one its own width");

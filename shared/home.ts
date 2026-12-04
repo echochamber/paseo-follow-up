@@ -274,6 +274,16 @@ export const titleFloor = (title: string): number => Math.min(TITLE_KEEPS, Math.
 export function rowReserve(r: { title: string; word: string | null; mark: string | null; rail: boolean; sendNow: boolean }): number {
   return 10 + titleFloor(r.title) + (r.word ? r.word.length * 7 : 0) + (r.mark ? r.mark.length * 7 + 31 : 0) + (r.rail ? 40 : 0) + (r.sendNow ? 100 : 0) + 10;
 }
+/**
+ * A wide row's running mark ("· ◌ 2 running") keeps its whole width while the row has `reserve` (the title's floor,
+ * the word, "+N", the gaps) beside it, and only below that gives way, down to its spinner. Flex shrink factors can't
+ * order this: the overflow is shared by factor times width, so a mark beside a long title still lost a pixel and read
+ * "2 runni…" at 1440 (2026-12-04).
+ */
+export const markFloorCss = (text: string, size: number, reserve: number): string => {
+  const whole = 8 + 4 + size + 4 + Math.ceil(size * 0.62) * text.length + 4, spinner = 8 + 4 + size;
+  return `min(${whole}px, max(${spinner}px, 100% - ${reserve}px))`;
+};
 /** The line's min-width as CSS: LINE_FLOOR (or its own width) while the row has `reserve` beside it, less below. */
 export const lineFloorCss = (text: string, reserve: number): string => `min(${lineFloor(text)}px, max(0px, 100% - ${reserve}px))`;
 /**
