@@ -243,19 +243,17 @@ function GroupTitle({ c, title, line }: { c: Colors; title: string; line?: strin
   </View>;
 }
 
-/** A line of text with one Settings link in it: "… in Settings → Following." */
-function SettingsLink({ theme, compact, before, label, after = ".", category, deps }: { theme: Theme; compact: boolean; before: string; label: string; after?: string; category: string; deps: SetupDeps }) {
+/**
+ * A line of text with one Settings link in it: "… in Settings → Following." One text run with the link nested inline,
+ * so a narrow screen wraps it like any sentence: no link dropped onto its own line, no gap under the words before it.
+ */
+function SettingsLink({ theme, before, label, after = ".", category, deps }: { theme: Theme; compact: boolean; before: string; label: string; after?: string; category: string; deps: SetupDeps }) {
   const c = theme.colors; const t = text(c);
-  return <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center" }}>
-    <Text style={t.meta}>{before}</Text>
-    {/* The closing mark rides with the link so a narrow line never strands it alone. */}
-    <View style={{ flexDirection: "row", alignItems: "center" }}>
-      <Pressable accessibilityRole="link" accessibilityLabel={`Open Follow-up settings, ${label.replace("Settings → ", "")}`} onPress={() => deps.openSettings(category)} hitSlop={8} style={{ minHeight: compact ? 44 : 20, justifyContent: "center" }}>
-        <Text style={[t.meta, { color: c.foreground, textDecorationLine: "underline" }]}>{label}</Text>
-      </Pressable>
-      <Text style={t.meta}>{after}</Text>
-    </View>
-  </View>;
+  return <Text style={t.meta}>
+    {before}
+    <Text accessibilityRole="link" accessibilityLabel={`Open Follow-up settings, ${label.replace("Settings → ", "")}`} onPress={() => deps.openSettings(category)} style={{ color: c.foreground, textDecorationLine: "underline" }}>{label}</Text>
+    {after}
+  </Text>;
 }
 
 /**
