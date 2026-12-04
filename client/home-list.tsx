@@ -3,7 +3,7 @@ import { NEW_NAME } from "../shared/new-name";
 import { View, type FlatList as NativeFlatList } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, FlatList } from "@getpaseo/plugin/client/ui";
-import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, lineBasis, lineWidth, prChipSpoken, railChips, railKeeps, runningMark } from "../shared/home";
+import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, hiddenChips, lineBasis, lineFloor, lineWidth, prChipSpoken, railChips, railKeeps, runningMark } from "../shared/home";
 import { ASK_KEY, excerpt, FIELD_LABEL, type OmniboxItem, type Range, type RowHit, type SearchHit, sameHit } from "../shared/search";
 import { AskRow, PriorityLine } from "./home-chrome";
 import { age, wakeLabel, wakeShort } from "../shared/inbox";
@@ -337,7 +337,7 @@ const badgeColor = (b: Badge, c: Colors) => b.tone === "danger" ? c.statusDanger
 
 export function BadgeView({ b, c }: { b: Badge; c: Colors }) {
   const col = badgeColor(b, c);
-  return <View testID="follow-up-row-chip" style={{ flexShrink: 1, minWidth: 0, paddingHorizontal: 6, height: 20, justifyContent: "center", borderRadius: 4, backgroundColor: b.tone === "muted" ? c.surface2 : tint(col, c) }}>
+  return <View testID="follow-up-row-chip" style={{ flexShrink: 0, paddingHorizontal: 6, height: 20, justifyContent: "center", borderRadius: 4, backgroundColor: b.tone === "muted" ? c.surface2 : tint(col, c) }}>
     <Text numberOfLines={1} style={{ color: col, fontSize: 11, lineHeight: 14, fontWeight: "500" }}>{b.text}</Text>
   </View>;
 }
@@ -345,7 +345,7 @@ export function BadgeView({ b, c }: { b: Badge; c: Colors }) {
 export function PrChipView({ s, c }: { s: Workstream; c: Colors }) {
   if (!s.pr) return null;
   const checks = s.pr.checks;
-  return <View testID="follow-up-row-chip" role="img" aria-label={prChipSpoken(s.pr)} style={{ flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 20, borderRadius: 4, borderWidth: 1, borderColor: c.border }}>
+  return <View testID="follow-up-row-chip" role="img" aria-label={prChipSpoken(s.pr)} style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 20, borderRadius: 4, borderWidth: 1, borderColor: c.border }}>
     <Icon name="GitPullRequest" size={11} color={toneColor(c, s.pr.tone)} />
     <Text numberOfLines={1} style={{ flexShrink: 0, color: c.foreground, fontSize: 11, lineHeight: 14, fontVariant: ["tabular-nums"] }}>{s.pr.label}</Text>
     {checks && <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: checks.tone === "muted" ? c.foregroundMuted : badgeColor({ text: "", tone: checks.tone }, c), fontSize: 11, lineHeight: 14 }}>{checks.text}</Text>}
@@ -378,19 +378,34 @@ const RowTime = memo(function RowTime({ s, c, size, top = 0 }: { s: Workstream; 
 }, (a, b) => a.s.sig === b.s.sig && a.c === b.c && a.size === b.size && a.top === b.top);
 
 /**
- * row-chips-never-cover-the-time: a desktop row's badges and PR chip, in priority order (most telling first). They yield
- * before the time column ever moves: the rail shrinks first, a chip that doesn't fit wraps onto a second line the rail
- * clips (so the lowest-priority chips drop, last first), and a lone chip truncates. Guarded by
- * `scripts/screenshots.mjs --only rowchips` (CDP boxes at list widths 320, 360 and 400) and tests/row-chips.test.ts.
+ * row-chips-never-cover-the-time, a-row-never-clips-a-chip (invariants 34, 176): a desktop row's badges and PR chip, in
+ * priority order (most telling first). The time column never moves. The line keeps its reserve first; the first chip
+ * takes its width from the line down to LINE_FLOOR (the line shrinks a thousand times faster than the rail); a chip
+ * that doesn't fit whole wraps onto a hidden line, or sticks out of a rail narrower than it, and is then not drawn:
+ * the rail says "+N" for it (measured from the chips' laid-out boxes, `hiddenChips`). Never a sliver. Guarded by
+ * `scripts/screenshots.mjs --only rowchips` and tests/row-chips.test.ts.
  */
 const ChipRail = memo(function ChipRail({ s, c, dim = false }: { s: Workstream; c: Colors; /** An Older row: chips at 60 %, like its glyph. */ dim?: boolean }) {
   chipRails++;
   const chips = railChips(s);
+  const [width, setWidth] = useState<number | null>(null);
+  const [boxes, setBoxes] = useState<readonly ({ x: number; y: number; width: number } | null)[]>([]);
+  const box = useCallback((i: number, b: { x: number; y: number; width: number }) => setBoxes(prev => {
+    const p = prev[i];
+    if (p && Math.abs(p.x - b.x) < 0.5 && Math.abs(p.y - b.y) < 0.5 && Math.abs(p.width - b.width) < 0.5) return prev;
+    const next = [...prev]; next[i] = b; return next;
+  }), []);
   if (chips.length === 0) return null;
-  // the-rail-starts-at-its-first-chip: its basis is its first chip, not every chip side by side; spare room goes to the
-  // line first. With an auto basis a chip that wrapped out of a narrow rail still held its width, blank beside a cut line.
-  return <View testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 1000, flexBasis: railKeeps(s), minWidth: 0, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
-    {chips.map(ch => ch.kind === "badge" ? <BadgeView key={ch.badge.text} b={ch.badge} c={c} /> : <PrChipView key="pr" s={s} c={c} />)}
+  const hidden = hiddenChips(chips.map((_, i) => boxes[i] ?? null), width);
+  // the-rail-starts-at-its-first-chip: its basis is its first chip, whole; spare room goes to the line first.
+  return <View testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 1, flexBasis: railKeeps(s), minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", columnGap: 6 }}>
+    <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ flexShrink: 1, minWidth: 0, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
+      {chips.map((ch, i) => <View key={ch.kind === "badge" ? ch.badge.text : "pr"} testID={hidden.has(i) ? "follow-up-row-chip-hidden" : undefined} onLayout={e => box(i, e.nativeEvent.layout)}
+        style={{ opacity: hidden.has(i) ? 0 : 1 }} aria-hidden={hidden.has(i) || undefined}>
+        {ch.kind === "badge" ? <BadgeView b={ch.badge} c={c} /> : <PrChipView s={s} c={c} />}
+      </View>)}
+    </View>
+    {hidden.size > 0 && <Text testID="follow-up-row-chips-more" style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: 11 }}>+{hidden.size}</Text>}
   </View>;
   // Show › Pull request off hands the rail a copy without the PR and the same sig, so the PR's presence counts too.
 }, (a, b) => a.s.sig === b.s.sig && !!a.s.pr === !!b.s.pr && a.c === b.c && a.dim === b.dim);
@@ -537,12 +552,12 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       {!via && s.word && s.group === "needs" ? <Text numberOfLines={1} style={{ flexShrink: 0, color, fontSize: 12 }}>{s.word}</Text> : null}
       {/* -10 takes back the row gap and the separator opens with a no-break space (a leading plain space is trimmed), so
           "Permission · Accept…" reads as one line, and the dot goes with the line when there's no room for it. */}
-      {/* the-line-wins-the-width: the line starts at its own width up to LINE_KEEPS (never flex: 1's 0), so in a narrow
-          column the rail (flexShrink 1000) gives up its chips before the line is cut to a word. With room it grows, but
-          never past its own text: the rest goes to the rail (flexGrow 1), so a chip never drops beside blank line. Its
-          reserve leaves room for the rail's first chip (the-rail-keeps-its-first-chip), so a failing check stays read;
-          spare room goes to the line first (flexGrow 1000), so a line is never cut beside an empty rail. */}
-      <Text numberOfLines={1} style={{ flexGrow: 1000, flexShrink: 1, flexBasis: lineBasis(lineText(s, hit), railKeeps(rail)), maxWidth: lineWidth(lineText(s, hit)), minWidth: 0, color: c.foregroundMuted, fontSize: 12, marginLeft: !via && s.word && s.group === "needs" ? -10 : 0 }}>
+      {/* the-line-wins-the-width: the line starts at its own width up to LINE_KEEPS (never flex: 1's 0); chips past the
+          first drop whole into "+N" before it is cut. The rail's first chip (the-rail-keeps-its-first-chip) takes width
+          from the line, which shrinks first, down to LINE_FLOOR; below that the first chip drops into "+N" too. With
+          room the line grows, never past its own text: the rest goes to the rail (flexGrow 1), so a chip never drops
+          beside blank line; spare room goes to the line first (flexGrow 1000). */}
+      <Text numberOfLines={1} style={{ flexGrow: 1000, flexShrink: 1000, flexBasis: lineBasis(lineText(s, hit)), maxWidth: lineWidth(lineText(s, hit)), minWidth: lineFloor(lineText(s, hit)), color: c.foregroundMuted, fontSize: 12, marginLeft: !via && s.word && s.group === "needs" ? -10 : 0 }}>
         {via ?? <>{s.word && s.group === "needs" && s.line ? "\u00a0· " : ""}{line}</>}
       </Text>
       {!via && <RunningMark s={s} c={c} size={12} lineHeight={16} tight />}

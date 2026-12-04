@@ -20,9 +20,9 @@ test("the desktop row draws its chips through one rail, never loose beside the l
   assert.doesNotMatch(desktop, /<BadgeView|<PrChipView/, "a chip outside the rail can't yield");
 });
 
-test("the rail shrinks first, clips its second line, and keeps chips in priority order", async () => {
+test("the line shrinks first (to its floor), the rail's hidden second line drops chips whole, in priority order", async () => {
   const rail = block(await src(), "function ChipRail(");
-  for (const rule of [/flexGrow: 1, flexShrink: 1000/, /minWidth: 0/, /height: 20/, /overflow: "hidden"/, /flexWrap: "wrap"/]) assert.match(rail, rule);
+  for (const rule of [/flexGrow: 1, flexShrink: 1, flexBasis: railKeeps\(s\)/, /minWidth: 0/, /height: 20/, /overflow: "hidden"/, /flexWrap: "wrap"/, /hiddenChips\(/]) assert.match(rail, rule);
   assert.match(rail, /railChips\(s\)/, "the rail draws railChips' order: the last to fit drops first");
 });
 
@@ -42,9 +42,10 @@ test("a Needs-you row's word keeps its place, and the row's label names every ch
   assert.match(row, /\.\.\.s\.badges\.map\(b => b\.text\), s\.pr && prChipSpoken\(s\.pr\)/);
 });
 
-test("a lone chip truncates instead of overflowing; the time never shrinks", async () => {
+test("a chip never truncates (a-row-never-clips-a-chip): it shows whole or drops into \"+N\"; the time never shrinks", async () => {
   const s = await src();
-  for (const name of ["export function BadgeView(", "export function PrChipView("]) assert.match(block(s, name), /flexShrink: 1, minWidth: 0/, name);
-  assert.match(block(s, "export function PrChipView("), /flexShrink: 0, color: c\.foreground[^]*\{s\.pr\.label\}/, "the PR number never truncates; its checks text does");
+  // 2026-12-04 renders: a lone "Conflict" badge shrank to a sliver ("C") at the end of a Send row.
+  for (const name of ["export function BadgeView(", "export function PrChipView("]) assert.match(block(s, name), /testID="follow-up-row-chip"[^>]*style=\{\{ flexShrink: 0,/, name);
+  assert.match(block(s, "export function PrChipView("), /flexShrink: 0, color: c\.foreground[^]*\{s\.pr\.label\}/, "the PR number never truncates");
   assert.match(block(s, "function RowTime("), /testID="follow-up-row-time" style=\{\{ flexShrink: 0[,}]/);
 });

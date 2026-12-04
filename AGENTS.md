@@ -591,9 +591,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `scripts/screenshots.mjs --only shortcut` (the key from a chat's composer, on Home, with the sidebar collapsed,
    None, another preset, after a reload; writes `shortcut.json`).
 34. **Row chips never cover the time** (`row-chips-never-cover-the-time`). A desktop Home row's badges and PR chip
-   sit in one rail (`ChipRail`, `client/home-list.tsx`) that yields before the time column moves: the rail shrinks
-   first, a chip that no longer fits wraps onto a second line the rail clips (so the last chip drops first), and a lone
-   chip truncates. `railChips` (`shared/home.ts`) orders them red, amber, green, grey, so a failing check or a conflict
+   sit in one rail (`ChipRail`, `client/home-list.tsx`) that yields before the time column moves: a chip that no longer
+   fits wraps onto a second line the rail clips (so the last chip drops first) and is not drawn, and the rail says "+N"
+   for it; a chip never truncates or shows as a sliver (`a-row-never-clips-a-chip`, `hiddenChips` over the chips'
+   measured boxes; 2026-12-04: a lone "Conflict" read "C"). `railChips` (`shared/home.ts`) orders them red, amber, green, grey, so a failing check or a conflict
    outlasts "Approved"; the PR chip goes before a badge of its tone. A Needs-you row's word, the PR number and the time column never shrink, and the row's
    accessibility label names every chip, shown or not. 2026-11-16: in a 1024 px window the
    list is about 400 px and a row's chips were drawn over its age. Guarded by `tests/row-chips.test.ts` and
@@ -2313,8 +2314,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    starts at its own width (5.6 px a character, measured) up to `LINE_KEEPS` (`lineBasis`), never `flex: 1`'s zero basis, so in a narrow column the
    chip rail yields before the line is cut to a word; with room the line grows only to its own text (`lineWidth`) and the
    rail takes the rest, so no chip drops beside blank line. Invariant 34 still holds. The line's reserve leaves room for the rail's first, most telling
-   chip (`railKeeps`, up to `RAIL_KEEPS`; `the-rail-keeps-its-first-chip`), so a long line never cuts a failing
-   check: a question row whose line is the whole question read "#142+1" with its "✗ 1" cut at 1280. Spare room goes to the line
+   chip (`railKeeps`, whole; `the-rail-keeps-its-first-chip`): the line keeps up to `LINE_KEEPS` first, then the first
+   chip takes width from the line down to `LINE_FLOOR` (160 px, `lineFloor`; the ask is what people read, never a stub),
+   and below that the first chip drops into "+N" too; chips past the first drop whole into "+N" (invariant 34), so a
+   long line never cuts a failing check: a question row whose line is the whole question read "#142+1" with its "✗ 1"
+   cut at 1280. Spare room goes to the line
    first (it grows a thousand times faster than the rail, up to `lineWidth`), so a line is never cut beside an empty rail: the rail's own basis is its first chip (`railKeeps`), never every
    chip side by side, since a chip that wraps out of a narrow rail would still hold its width (r6: "auto-send is off h…" beside
    80 px of blank). 2026-11-29 polish audit (P2-2): rows

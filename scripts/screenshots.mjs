@@ -4525,15 +4525,22 @@ async function rowChipShots({ shoot, out }) {
         const chips = await all(row, '[data-testid="follow-up-row-chip"]');
         if (!time || !chips.length) continue;
         const [rail] = await all(row, '[data-testid="follow-up-row-chips"]');
-        const clip = rail ? await box(rail) : null;
-        const visible = [];
+        // a-row-never-clips-a-chip: a chip the rail can't show whole is not drawn (opacity 0) and counts in "+N".
+        const hidden = new Set(await all(row, '[data-testid="follow-up-row-chip-hidden"] [data-testid="follow-up-row-chip"]'));
+        const [more] = await all(row, '[data-testid="follow-up-row-chips-more"]');
+        const clipNodes = rail ? await all(rail, "div") : [];
+        // The rail's clipping box: its inner wrapping line (the first child that holds the chips).
+        let clip = rail ? await box(rail) : null;
+        for (const n of clipNodes) { const inner = await all(n, '[data-testid="follow-up-row-chip"]'); if (inner.length === chips.length) { const b = await box(n); if (b && clip && b.x2 - b.x1 <= clip.x2 - clip.x1) clip = b; } }
+        const visible = [], cut = [];
         for (const chip of chips) {
+          if (hidden.has(chip)) continue;
           const b = await box(chip); if (!b) continue;
           // What the rail's overflow clip leaves of the chip (no rail: the whole chip).
           const v = clip ? { x1: Math.max(b.x1, clip.x1), y1: Math.max(b.y1, clip.y1), x2: Math.min(b.x2, clip.x2), y2: Math.min(b.y2, clip.y2) } : b;
-          if (v.x2 - v.x1 > 0.5 && v.y2 - v.y1 > 0.5) visible.push(v);
+          if (v.x2 - v.x1 > 0.5 && v.y2 - v.y1 > 0.5) { visible.push(v); if ((b.x2 - b.x1) - (v.x2 - v.x1) > 1 || (b.y2 - b.y1) - (v.y2 - v.y1) > 1) cut.push([Math.round(b.x1), Math.round(b.x2), Math.round(v.x1), Math.round(v.x2)]); }
         }
-        rows.push({ row: await box(row), time: await box(time), chips: visible, total: chips.length });
+        rows.push({ row: await box(row), time: await box(time), chips: visible, cut, more: !!more, total: chips.length });
       }
       return rows;
     } finally { await cdp.detach().catch(() => {}); }
@@ -4554,7 +4561,8 @@ async function rowChipShots({ shoot, out }) {
       const bad = rows.filter(r => r.chips.some(ch => overlaps(ch, r.time)) || r.time.x2 > r.row.x2 + 0.5)
         .map(r => ({ time: [Math.round(r.time.x1), Math.round(r.time.x2)], chips: r.chips.map(ch => [Math.round(ch.x1), Math.round(ch.x2)]) }));
       check(`list ${list} px: no row's chips cover its time`, rows.length > 0 && Math.abs(got - list) <= 2 && bad.length === 0, { list: got, rows: rows.length, bad });
-      check(`list ${list} px: every chipped row still shows a chip`, rows.length > 0 && rows.every(r => r.chips.length > 0), { shown: rows.map(r => `${r.chips.length}/${r.total}`) });
+      check(`list ${list} px: every chipped row shows a whole chip or "+N"`, rows.length > 0 && rows.every(r => r.chips.length > 0 || r.more), { shown: rows.map(r => `${r.chips.length}/${r.total}${r.more ? "+" : ""}`) });
+      check(`list ${list} px: no chip is clipped to a sliver`, rows.length > 0 && rows.every(r => !r.cut.length), { cut: rows.filter(r => r.cut.length).map(r => r.cut) });
       if (list === 320) await shoot.now("rowchips-list320-dark", page, "dark");
     }
   });

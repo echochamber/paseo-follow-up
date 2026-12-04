@@ -61,7 +61,7 @@ export const blocksOn = (s: Pick<Workstream, "group" | "tier">): boolean => s.gr
  */
 export const LINE_KEEPS = 260;
 const CHAR_PX = 5.6;
-export const lineBasis = (text: string, railKeeps = 0): number => Math.min(LINE_KEEPS - railKeeps, Math.ceil(text.length * CHAR_PX));
+export const lineBasis = (text: string): number => Math.min(LINE_KEEPS, Math.ceil(text.length * CHAR_PX));
 /**
  * The most a line grows to: its whole text (plus a character of slack), so leftover room goes to the chip rail. Not
  * wider: at 6.5 px a character the line kept blank room the rail's second chip needed (r7, 1440).
@@ -239,19 +239,39 @@ export function prChip(w: Workspace | undefined): PrChip | null {
 /**
  * the-rail-keeps-its-first-chip: what the line's reserve (`lineBasis`) leaves for the rail's first chip, the most telling
  * one (`railChips`): its width at 11 px (about 5.1 px a character, with padding, icon and border, plus 8 px of
- * slack), up to RAIL_KEEPS. The rail also starts at this width (`ChipRail`'s flexBasis).
+ * slack), whole. The rail also starts at this width (`ChipRail`'s flexBasis).
  * 2026-11-29: once a question row's line was the whole question, the line held 260 px at 1280 and Billing retries' chip
  * shrank to "#142+1", cutting its red "✗ 1".
  */
-export const RAIL_KEEPS = 100;
 const CHIP_CHAR_PX = 5.1;
 export function railKeeps(s: Pick<Workstream, "badges" | "pr">): number {
   const first = railChips(s)[0];
   if (!first) return 0;
   const px = first.kind === "badge" ? 12 + first.badge.text.length * CHIP_CHAR_PX
     : 2 + 12 + 11 + 4 + first.pr.label.length * CHIP_CHAR_PX + (first.pr.checks ? 4 + first.pr.checks.text.length * CHIP_CHAR_PX : 0);
-  // +8: the rail starts at this width, and a few pixels short clipped the chip's last mark ("#142+1 ✗…", r7 1280).
-  return Math.min(RAIL_KEEPS, Math.ceil(px) + 8);
+  // +8: the rail starts at this width, and a few pixels short clipped the chip's last mark ("#142+1 ✗…", r7 1280). Whole:
+  // the first chip takes its width from the line (down to LINE_FLOOR), or drops into "+N", never cut.
+  return Math.ceil(px) + 8;
+}
+
+/**
+ * a-row-never-clips-a-chip (invariants 34 and 176): the line keeps its reserve (`lineBasis`, up to `LINE_KEEPS`) first;
+ * the rail's first chip takes width from the line down to `LINE_FLOOR` (the line shrinks before the rail does); every
+ * chip that doesn't fit whole, the first included below that floor, drops into "+N". The ask text is what people read,
+ * so the line is never a stub.
+ */
+export const LINE_FLOOR = 160;
+export const lineFloor = (text: string): number => Math.min(LINE_FLOOR, Math.ceil(text.length * CHAR_PX));
+/**
+ * Which chips the rail can't show whole, from their laid-out boxes in a rail `width` wide that wraps onto hidden lines:
+ * a chip on a later line, or one sticking out of the first (a lone chip wider than the rail). They are not drawn, and
+ * the rail says "+N" for them; a chip is never clipped to a sliver. Unmeasured chips count as shown.
+ */
+export function hiddenChips(boxes: readonly ({ x: number; y: number; width: number } | null)[], width: number | null): Set<number> {
+  const out = new Set<number>();
+  if (width === null) return out;
+  boxes.forEach((b, i) => { if (b && (b.y > 0.5 || b.x < -0.5 || b.x + b.width > width + 0.5)) out.add(i); });
+  return out;
 }
 
 /** One trailing chip on a desktop row: a semantic badge or the PR chip. */
