@@ -386,7 +386,7 @@ const RowTime = memo(function RowTime({ s, c, size, top = 0 }: { s: Workstream; 
  * `scripts/screenshots.mjs --only rowchips` and tests/row-chips.test.ts.
  */
 /** The rail's least width once it says "+N": the gap and the count whole, so it never runs onto the time. */
-const morePx = (n: number): number => 6 + 7 * (1 + String(n).length);
+const morePx = (n: number): number => 6 + 8 * (1 + String(n).length) + 2;
 const ChipRail = memo(function ChipRail({ s, c, dim = false }: { s: Workstream; c: Colors; /** An Older row: chips at 60 %, like its glyph. */ dim?: boolean }) {
   chipRails++;
   const chips = railChips(s);
@@ -399,7 +399,7 @@ const ChipRail = memo(function ChipRail({ s, c, dim = false }: { s: Workstream; 
   if (chips.length === 0) return null;
   const hidden = new Set(hiddenKey ? hiddenKey.split(",").map(Number) : []);
   // the-rail-starts-at-its-first-chip: its basis is its first chip, whole; spare room goes to the line first.
-  return <View testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 100, flexBasis: railKeeps(s), minWidth: hidden.size > 0 ? morePx(hidden.size) : 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", columnGap: 6 }}>
+  return <View testID="follow-up-row-chips" style={{ ...(dim ? { opacity: 0.6 } : {}), flexGrow: 1, flexShrink: 10000, flexBasis: railKeeps(s), minWidth: hidden.size > 0 ? morePx(hidden.size) : 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", columnGap: 6 }}>
     <View onLayout={e => { width.current = e.nativeEvent.layout.width; refit(); }} style={{ flexShrink: 1, minWidth: 0, height: 20, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", columnGap: 10, rowGap: 4 }}>
       {chips.map((ch, i) => <View key={ch.kind === "badge" ? ch.badge.text : "pr"} testID={hidden.has(i) ? "follow-up-row-chip-hidden" : undefined} onLayout={e => box(i, e.nativeEvent.layout)}
         style={{ opacity: hidden.has(i) ? 0 : 1 }} aria-hidden={hidden.has(i) || undefined}>
@@ -550,9 +550,10 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
     </View> : <View style={{ flex: 1, minWidth: 0, gap: 1, paddingVertical: why ? 4 : 0, ...(chips ? { paddingTop: 6, paddingBottom: 5 } : {}) }}><View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       {/* The title keeps its width (up to 55 %) and the chips yield; beside Send now, which can't, it shrinks. It also
           gives way last, once the line is at its floor and the rail is down to "+N", so nothing runs onto the time. Its
-          shrink is 1, not a token 0.001: flex items left to shrink whose factors sum below 1 absorb only that share of
-          the overflow (CSS flexbox), and the rest drew over the time. The rail shrinks a hundred times faster instead. */}
-      <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: titleFloor(titleText), maxWidth: "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
+          shrink factors are ranked a hundredfold apart, line 100000, rail 10000, title 100, running mark 1: never a
+          token 0.001, since flex items left to shrink whose factors sum below 1 absorb only that share of the overflow
+          (CSS flexbox), and the rest drew over the time. */}
+      <Text numberOfLines={1} style={{ flexShrink: 100, minWidth: titleFloor(titleText), maxWidth: "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
       {/* A Needs-you row's word (Permission, Question…) is why it's there: it keeps its place, the chips yield first. */}
       {!via && s.word && s.group === "needs" ? <Text numberOfLines={1} style={{ flexShrink: 0, color, fontSize: 12 }}>{s.word}</Text> : null}
       {/* -10 takes back the row gap and the separator opens with a no-break space (a leading plain space is trimmed), so
@@ -562,7 +563,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
           from the line, which shrinks first, down to LINE_FLOOR; below that the first chip drops into "+N" too. With
           room the line grows, never past its own text: the rest goes to the rail (flexGrow 1), so a chip never drops
           beside blank line; spare room goes to the line first (flexGrow 1000). */}
-      <Text numberOfLines={1} style={{ flexGrow: 1000, flexShrink: 1000, flexBasis: lineBasis(lineText(s, hit)), maxWidth: lineWidth(lineText(s, hit)), minWidth: Platform.OS === "web" ? lineFloorCss(lineText(s, hit), rowReserve({ title: titleText, word: !via && s.group === "needs" ? s.word : null, mark: via ? null : runningMark(s), rail: railChips(rail).length > 0, sendNow: !!sendNow })) as unknown as number : lineFloor(lineText(s, hit)), color: c.foregroundMuted, fontSize: 12, marginLeft: !via && s.word && s.group === "needs" ? -10 : 0 }}>
+      <Text numberOfLines={1} style={{ flexGrow: 1000, flexShrink: 100000, flexBasis: lineBasis(lineText(s, hit)), maxWidth: lineWidth(lineText(s, hit)), minWidth: Platform.OS === "web" ? lineFloorCss(lineText(s, hit), rowReserve({ title: titleText, word: !via && s.group === "needs" ? s.word : null, mark: via ? null : runningMark(s), rail: railChips(rail).length > 0, sendNow: !!sendNow })) as unknown as number : lineFloor(lineText(s, hit)), color: c.foregroundMuted, fontSize: 12, marginLeft: !via && s.word && s.group === "needs" ? -10 : 0 }}>
         {via ?? <>{s.word && s.group === "needs" && s.line ? "\u00a0· " : ""}{line}</>}
       </Text>
       {!via && <RunningMark s={s} c={c} size={12} lineHeight={16} tight />}
@@ -587,9 +588,9 @@ function Marked({ s, c, size, lineHeight, align, children }: { s: Workstream; c:
 function RunningMark({ s, c, size, lineHeight, tight = false }: { s: Workstream; c: Colors; size: number; lineHeight: number; /** Wide rows: take back the row gap. */ tight?: boolean }) {
   const text = runningMark(s);
   if (!text) return null;
-  // Wide rows: in a list too narrow for the word, the mark and "+N" (320 px), the mark's word truncates last of all
-  // ("· ◌ 1 r…"), never the count, so nothing runs onto the time (invariant 34).
-  return <View style={{ flexShrink: tight ? 1 : 0, minWidth: tight ? 18 + size + Math.ceil(size * 0.7) * (text.indexOf(" ") + 2) : undefined, flexDirection: "row", alignItems: "center", gap: 4, height: lineHeight, marginLeft: tight ? -6 : 0 }}>
+  // Wide rows: in a list too narrow for the word, the mark and "+N" (320 px), the mark's words give way last of all,
+  // down to its spinner ("· ◌"; the row's label still says "N running"), so nothing runs onto the time (invariant 34).
+  return <View style={{ flexShrink: tight ? 1 : 0, minWidth: tight ? 8 + 4 + size : undefined, flexDirection: "row", alignItems: "center", gap: 4, height: lineHeight, marginLeft: tight ? -6 : 0 }}>
     <Text style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: size, lineHeight }}>{"\u00a0·"}</Text>
     <Spinner color={runningColor(c)} size={size - 1} label="Working" />
     <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: size, lineHeight, fontVariant: ["tabular-nums"] }}>{text}</Text>

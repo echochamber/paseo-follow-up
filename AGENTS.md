@@ -603,13 +603,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    measured boxes; 2026-12-04: a lone "Conflict" read "C"). `railChips` (`shared/home.ts`) orders them red, amber, green, grey, so a failing check or a conflict
    outlasts "Approved"; the PR chip goes before a badge of its tone. A Needs-you row's word, the PR number and the time column never shrink, and the row's
    accessibility label names every chip, shown or not. Once it says "+N" the rail keeps the count's width (`morePx`), and
-   when the line is at its floor and a running mark sits beside it, the title gives way last (shrink 1 against the rail's 100; a token 0.001 absorbed only 0.1 % of the overflow, since
+   when the line is at its floor and a running mark sits beside it, the title gives way after the line and the rail, and the running mark last (shrink factors 100000, 10000, 100, 1; a token 0.001 absorbed only 0.1 % of the overflow, since
    CSS scales the free space by unfrozen factors that sum below 1), so neither
    the count nor the mark runs onto the time (2026-12-04: "2 running", "+3" and "now" drawn over each other at 1440).
    The title keeps `TITLE_KEEPS` (80 px, `titleFloor`), and the line keeps `LINE_FLOOR` only while the row has its
    `rowReserve` beside it (title floor, word, mark, "+N", Send now; `lineFloorCss`, web): in a 400 px list the line
    shortens rather than the title vanishing ("S…") or anything drawing over the time Last of all, in a 320 px list, the running mark's
-   word truncates ("· ◌ 1 r…"), never its count.
+   words give way down to its spinner ("· ◌"; the row's label still says "N running").
    2026-11-16: in a 1024 px window the
    list is about 400 px and a row's chips were drawn over its age. Guarded by `tests/row-chips.test.ts` and
    `scripts/screenshots.mjs --only rowchips` (CDP box models at list widths 320, 360 and 400; writes

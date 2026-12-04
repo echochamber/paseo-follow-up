@@ -41,13 +41,13 @@ test("the-line-wins-the-width: the line holds its own width (up to about 46 char
   const row = block(await src("client/home-list.tsx"), "const Row = memo(");
   const desktop = row.slice(row.indexOf("</View> : <View style={{ flex: 1"));
   const line = desktop.slice(desktop.indexOf("the-line-wins-the-width"), desktop.indexOf("<ChipRail"));
-  assert.match(line, /flexGrow: 1000, flexShrink: 1000, flexBasis: lineBasis\(lineText\(s, hit\)\), maxWidth: lineWidth\(lineText\(s, hit\)\), minWidth: Platform.OS === "web" \? lineFloorCss\(lineText\(s, hit\), rowReserve\(/);
+  assert.match(line, /flexGrow: 1000, flexShrink: 100000, flexBasis: lineBasis\(lineText\(s, hit\)\), maxWidth: lineWidth\(lineText\(s, hit\)\), minWidth: Platform.OS === "web" \? lineFloorCss\(lineText\(s, hit\), rowReserve\(/);
   assert.ok(lineWidth("x".repeat(200)) > LINE_KEEPS, "with room a long line grows past what it keeps; only its own text caps it");
   const t = "2 repairs ready · auto-send is off here · ";
   assert.ok(lineWidth(t) <= (t.length + 1) * 5.6 + 1, "not wider than its text: room past it is the rail's second chip (r7, 1440)");
   assert.doesNotMatch(line, /\{\{ flex: 1\b/, "flex: 1 is a 0 basis: the chips keep their width and the line gets the rest");
   // The line shrinks first (down to its floor) so the rail's first chip stays whole; the time never shrinks.
-  assert.match(block(await src("client/home-list.tsx"), "function ChipRail("), /flexShrink: 100, flexBasis: railKeeps\(s\),/,
+  assert.match(block(await src("client/home-list.tsx"), "function ChipRail("), /flexShrink: 10000, flexBasis: railKeeps\(s\),/,
     "the rail starts at its first chip: an auto basis kept a wrapped-out chip's width blank beside a cut line (r6, 1280)");
 });
 

@@ -22,7 +22,7 @@ test("the desktop row draws its chips through one rail, never loose beside the l
 
 test("the line shrinks first (to its floor), the rail's hidden second line drops chips whole, in priority order", async () => {
   const rail = block(await src(), "function ChipRail(");
-  for (const rule of [/flexGrow: 1, flexShrink: 100, flexBasis: railKeeps\(s\)/, /minWidth: 0/, /height: 20/, /overflow: "hidden"/, /flexWrap: "wrap"/, /hiddenChips\(/]) assert.match(rail, rule);
+  for (const rule of [/flexGrow: 1, flexShrink: 10000, flexBasis: railKeeps\(s\)/, /minWidth: 0/, /height: 20/, /overflow: "hidden"/, /flexWrap: "wrap"/, /hiddenChips\(/]) assert.match(rail, rule);
   assert.match(rail, /railChips\(s\)/, "the rail draws railChips' order: the last to fit drops first");
 });
 
@@ -34,14 +34,17 @@ test("nothing runs onto the time: the rail keeps \"+N\" whole and the title give
   const title = row.match(/<Text numberOfLines=\{1\} style=\{\{ flexShrink: ([^,]+), minWidth: titleFloor\(titleText\), maxWidth: "55%"/);
   assert.ok(title, "the wide row's title is found");
   // 2026-12-04, 1440: a token 0.001 let CSS absorb only 0.1 % of the overflow ("2 running", "+3" and "now" drawn over each other).
-  assert.equal(title![1], "1", "the title's shrink factor is whole: flex factors that sum below 1 absorb only that share of the overflow");
+  assert.equal(title![1], "100", "the title's shrink factor is whole: flex factors that sum below 1 absorb only that share of the overflow");
+  // Ranked a hundredfold apart, so each gives way only once the one before is at its floor: line, rail, title, then the
+  // running mark (2026-12-04: at factor 1 beside a title at 1, the mark read "2 r…" at 1440 with room to spare).
+  assert.match(block(all, "function RunningMark("), /flexShrink: tight \? 1 : 0/);
   // 2026-12-04, lists of 400 px and less: a fixed 160 px line floor beside the word, the mark and "+N" left the title to
   // absorb everything ("S…", blank titles) and still ran onto the time. The floor gives way once the row lacks room.
   assert.match(row, /minWidth: Platform.OS === "web" \? lineFloorCss\(lineText\(s, hit\), rowReserve\(\{ title: titleText, word: [^}]+, mark: [^}]+, rail: [^}]+, sendNow: [^}]+\}\)\)/);
-  // 320 px list (2026-12-04): "Permission · 1 running +1" beside a whole title still ran "+1" over "1h"; the wide mark's
-  // word truncates last of all, never its count.
+  // 320 px list (2026-12-04): "Permission · 1 running +1" ran "+1" over "1h": the row's minimums (title 80, word, mark
+  // 57, "+N", gaps) were 247 px in 226. The wide mark's words give way last of all, down to its spinner.
   const mark = block(all, "function RunningMark(");
-  assert.match(mark, /flexShrink: tight \? 1 : 0, minWidth: tight \? 18 \+ size/, "a wide row's running mark gives way, down to its count");
+  assert.match(mark, /flexShrink: tight \? 1 : 0, minWidth: tight \? 8 \+ 4 \+ size/, "a wide row's running mark gives way, down to its spinner");
   assert.equal(lineFloorCss("x".repeat(200), 290), "min(160px, max(0px, 100% - 290px))");
   assert.equal(titleFloor("Search filters for the saved views"), TITLE_KEEPS, "a long title keeps 80 px");
   assert.equal(titleFloor("SSO"), 21, "a short one its own width");
