@@ -30,3 +30,17 @@ test("every reader goes through rankerEnabled with the install kind: the ranker,
   assert.match(await src("server/agent-actions.ts"), /enable_ranker: rankerEnabled\(current\.values/);
   assert.ok(SETUP_JOBS.includes("ranker"), "setup shows it with its switch and cost");
 });
+
+test("Ask agents to state what they need stays on by default, and both surfaces say what it costs since #495", async () => {
+  const { BRIEF_NUDGE_HINT } = await import("../shared/display");
+  assert.equal(displayPreferences.schema.parse({}).enable_brief_nudge !== false, true, "on unless turned off");
+  for (const f of ["client/display.tsx", "client/onboarding.tsx"]) {
+    const ui = await src(f);
+    assert.match(ui, /label="Ask agents to state what they need"[^\n]*\n?[^\n]*hint=\{BRIEF_NUDGE_HINT\}/, `${f}: the one copy`);
+    assert.doesNotMatch(ui, /only get the instruction/);
+  }
+  // Every provider is asked now (Claude Code and Codex at the turn's end, the rest by one message), and only when skipped.
+  assert.match(BRIEF_NUDGE_HINT, /only when it skipped that/);
+  assert.match(BRIEF_NUDGE_HINT, /Claude Code and Codex/);
+  assert.match(BRIEF_NUDGE_HINT, /other providers get one message/);
+});

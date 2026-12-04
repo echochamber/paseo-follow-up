@@ -10,6 +10,7 @@ import * as agentText from "../shared/agent-text.mjs";
 import { workspace } from "./fixtures";
 import { usageRowSchema } from "../shared/usage-record";
 import { rm } from "./support/store-temp-dir";
+import { stopSaid } from "./support/stop-said";
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), "follow-hook-"));
@@ -76,8 +77,8 @@ test("a settled batch acknowledgment counts as the turn's sync, and the continua
     await f.run({ hook_event_name: "UserPromptSubmit" });
     await f.hooks.acknowledged(f.w.id, f.w.mainAgentId, "in_progress", "Still on it");
     const stop = await f.run({ hook_event_name: "Stop" });
-    assert.equal(stop.decision, "block", "a batch still in progress isn't a sync");
-    assert.ok(stop.reason.length < 600, `the continuation asks for the sync only, not the whole workspace context (${stop.reason.length} chars)`);
+    assert.ok(stopSaid(stop), "a batch still in progress isn't a sync");
+    assert.ok(stopSaid(stop)!.length < 600, `the continuation asks for the sync only, not the whole workspace context (${stopSaid(stop)!.length} chars)`);
   } finally { await f.close(); }
 });
 test("a missing sidebar sync continues once; confirmation avoids it and later shell work makes it stale", async () => {
@@ -85,8 +86,8 @@ test("a missing sidebar sync continues once; confirmation avoids it and later sh
   try {
     const original = await readFile(join(f.directory, "state.json"), "utf8");
     await f.run({ hook_event_name: "UserPromptSubmit" });
-    const stop = await f.run({ hook_event_name: "Stop", stop_hook_active: false }); assert.equal(stop.decision, "block"); assert.match(stop.reason, /metadata bookkeeping only/);
-    await f.run({ hook_event_name: "UserPromptSubmit", prompt: stop.reason }); assert.equal(await f.run({ hook_event_name: "Stop" }), null);
+    const stop = await f.run({ hook_event_name: "Stop", stop_hook_active: false }); assert.equal(stop.decision, undefined, "never a block on Claude (invariant 246)"); assert.match(stopSaid(stop)!, /metadata bookkeeping only/);
+    await f.run({ hook_event_name: "UserPromptSubmit", prompt: stopSaid(stop) }); assert.equal(await f.run({ hook_event_name: "Stop" }), null);
     // Invariant 203: the continuation is one row of the usage record, once per block.
     const usage = (await readFile(join(f.directory, "usage.jsonl"), "utf8")).trim().split("\n").map(l => usageRowSchema.parse(JSON.parse(l)));
     assert.deepEqual(usage.map(r => [r.kind, r.name, r.workspaceId]), [["agent-turn", "stop-hook", f.w.id]]); assert.ok((usage[0].promptChars ?? 0) > 0);
@@ -95,7 +96,7 @@ test("a missing sidebar sync continues once; confirmation avoids it and later sh
     assert.equal(await f.run({ hook_event_name: "Stop" }), null);
     await tick();
     await f.run({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "gt submit --publish" } });
-    assert.equal((await f.run({ hook_event_name: "Stop" })).decision, "block");
+    assert.ok(stopSaid(await f.run({ hook_event_name: "Stop" })));
     assert.equal(await readFile(join(f.directory, "state.json"), "utf8"), original);
   } finally { await f.close(); }
 });

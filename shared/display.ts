@@ -235,3 +235,11 @@ export function legacyProjectSort(values: { home_sort?: unknown; sidebar_sort?: 
   if (values.home_sort !== "project") return null;
   return { home_sort: DEFAULT_SORT, ...(values.sidebar_sort === "project" ? { sidebar_sort: DEFAULT_SORT } : {}), home_view: { ...parseHomeView(values.home_view), grouping: "project" } };
 }
+
+/**
+ * "Ask agents to state what they need" (enable_brief_nudge), the one copy Settings and setup show. What it costs, as
+ * a turn end works since #495: a turn that made its turn-end calls gets nothing; one that skipped needs_you is asked
+ * once. Claude Code continues that turn (a reminder, never an error row), Codex's Stop hook asks before it stops, and
+ * other providers get one queued message after a turn the developer started (server/turn-end.ts).
+ */
+export const BRIEF_NUDGE_HINT = "An agent that ends a turn without saying what you need is asked once to state it: one short extra turn, only when it skipped that. Claude Code and Codex are asked as the turn ends; other providers get one message after a turn you started.";

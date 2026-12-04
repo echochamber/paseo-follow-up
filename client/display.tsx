@@ -9,7 +9,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { Text } from "./text";
 import { sharedRead } from "./shared-read";
-import { DEFAULT_OPEN_WORKSPACE_ON, displayPreferences, displayRpc, trustCountText, type OpenWorkspaceOn } from "../shared/display";
+import { BRIEF_NUDGE_HINT, DEFAULT_OPEN_WORKSPACE_ON, displayPreferences, displayRpc, trustCountText, type OpenWorkspaceOn } from "../shared/display";
 import { sidebarVisibility } from "./sidebar-visibility";
 import { appVisible, onVisible } from "./visibility";
 import { NEW_NAME } from "../shared/new-name";
@@ -153,7 +153,7 @@ export function DisplaySections({ theme }: Pick<PluginSurfaceProps, "theme">) {
       <SettingsCard>
         <SettingsSwitch label="Composer pill" hint="One pill above the message box, only while that agent or its workspace needs you." value={settings.values.enable_composer_pill} disabled={settings.saving} onValueChange={(enable_composer_pill) => save({ enable_composer_pill })} />
         <SettingsSwitch label="Cards in chats" hint="The card at the end of a turn saying what the agent needs, and cards for repairs, answers and Done. Off: chats show Paseo's own rows." value={settings.values.enable_chat_cards} disabled={settings.saving} onValueChange={(enable_chat_cards) => save({ enable_chat_cards })} />
-        <SettingsSwitch label="Ask agents to state what they need" hint="A Claude Code agent that ends a turn without saying what you need is asked once to state it: one short extra turn. Other providers only get the instruction." value={settings.values.enable_brief_nudge} disabled={settings.saving || !settings.values.enable_inbox} onValueChange={(enable_brief_nudge) => save({ enable_brief_nudge })} />
+        <SettingsSwitch label="Ask agents to state what they need" hint={BRIEF_NUDGE_HINT} value={settings.values.enable_brief_nudge} disabled={settings.saving || !settings.values.enable_inbox} onValueChange={(enable_brief_nudge) => save({ enable_brief_nudge })} />
         <SettingsSwitch label="Agent cards" hint="Screenshots, benchmarks and reports agents show in the workspace view. Off: none are shown and agents can't add them." value={settings.values.enable_cards} disabled={settings.saving} onValueChange={(enable_cards) => save({ enable_cards })} />
         <SettingsSwitch label="Questions you ask in chat" hint="They land in Your questions with the answer. Off: they stay in the chat. /ask still adds one." value={settings.values.enable_chat_questions} disabled={settings.saving} onValueChange={(enable_chat_questions) => save({ enable_chat_questions })} />
       </SettingsCard>

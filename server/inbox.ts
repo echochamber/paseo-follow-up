@@ -407,12 +407,12 @@ export class Inbox {
   currentTurn(agentId: string): { turnId: string | null; at: number } | null { return this.turns.get(agentId) ?? null; }
 
   /** The sources every brief has: the agent's needs_you for this turn and its PR state. */
-  private async sources(agentId: string, since: number | null, turnId: string | null): Promise<Pick<BriefSources, "agent" | "pr" | "prs">> {
+  private async sources(agentId: string, since: number | null, turnId: string | null): Promise<Pick<BriefSources, "agent" | "askedAt" | "pr" | "prs">> {
     const b = this.o.briefs;
     if (!b) return {};
     const [record, pr, prs] = await Promise.all([b.call(agentId).catch(() => null), b.pr(agentId).catch(() => null), b.prs?.(agentId).catch(() => []) ?? []]);
-    const current = record && (turnId && record.turnId === turnId || since !== null && record.at >= since) ? record.call : null;
-    return { agent: current, pr, prs };
+    const current = record && (turnId && record.turnId === turnId || since !== null && record.at >= since) ? record : null;
+    return { agent: current?.call ?? null, ...(current ? { askedAt: new Date(current.at).toISOString() } : {}), pr, prs };
   }
 
   /** A decider that creates a brief, flagged when the event's reason is newly on the entry. */

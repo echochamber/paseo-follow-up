@@ -7,7 +7,7 @@ import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { followSettingsRpc, onboardingChecksRpc, setFollowSettingsRpc, setOnboardingRpc } from "../shared/contracts";
-import { displayPreferences } from "../shared/display";
+import { BRIEF_NUDGE_HINT, displayPreferences } from "../shared/display";
 import { ONBOARDING_STEPS, autoSendWrites, checksSummary, type Check, type Checks, type OnboardingStep, type OnboardingView } from "../shared/onboarding";
 import { Button, IconButton, errorText, text, type Theme } from "./kit";
 import { JobRows } from "./job-rows";
@@ -296,7 +296,7 @@ function SetupStep({ theme, compact, checks, deps, held }: { theme: Theme; compa
           hint="One pill above the message box, only while that agent or its workspace needs you."
           onChange={v => saveDisplay({ enable_composer_pill: v })} />
         <SwitchRow theme={theme} compact={compact} label="Ask agents to state what they need" value={flag("enable_brief_nudge")}
-          hint="A Claude Code agent that ends a turn without saying what you need is asked once: one short extra turn."
+          hint={BRIEF_NUDGE_HINT}
           onChange={v => saveDisplay({ enable_brief_nudge: v })} />
         <SwitchRow theme={theme} compact={compact} label="Trust bypass agents" value={flag("enable_trust_bypass")}
           hint="An agent you started in bypass or full access sometimes still stops on a tool prompt. Follow-up approves those and logs each one."

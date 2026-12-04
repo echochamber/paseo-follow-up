@@ -95,7 +95,7 @@ export const agentCommandsRpc = defineRpc({ name: "follow.agent-commands", input
     pending: z.boolean().optional() }) });
 export const syncWorkspaceRpc = defineRpc({ name: "follow.sync", input: z.strictObject({ agentId: idSchema, summary: z.string().trim().min(1).max(1000),
   /** What the caller is working on toward the goal (shared/now.ts). Omitted keeps the last one; null clears it. */
-  milestone: milestoneInputSchema.optional() }), output: z.object({ workspaceId: idSchema, synced: z.literal(true) }) });
+  milestone: milestoneInputSchema.optional() }), output: z.object({ workspaceId: idSchema, synced: z.literal(true), /** The caller's due tasks, said here so its turn ends with no Stop block (invariant 246). */ due: z.string().optional() }) });
 const nowLineSchema = z.object({
   agentId: idSchema, role: z.enum(["main", "contributor"]),
   work: z.object({ text: z.string(), source: z.enum(NOW_SOURCES), done: z.array(z.string()), next: z.array(z.string()), position: z.object({ at: z.number().int(), of: z.number().int() }).nullable() }).nullable(),
@@ -285,7 +285,7 @@ export const needsYouRpc = defineRpc({ name: "follow.needs-you", input: z.strict
   questions: z.array(z.string()).optional(),
   context: z.string().optional(),
   links: z.array(z.strictObject({ label: z.string(), url: z.string().optional(), path: z.string().optional(), pr: z.string().optional() })).optional(),
-}), output: z.object({ ok: z.literal(true), briefId: z.string(), /** Decisions the developer had dismissed: left off the card, and why. */ note: z.string().optional() }) });
+}), output: z.object({ ok: z.literal(true), briefId: z.string(), /** The caller's due tasks (invariant 246). */ due: z.string().optional(), /** Decisions the developer had dismissed: left off the card, and why. */ note: z.string().optional() }) });
 /** Home's detail pane: the full stored brief for one agent (the list carries only its one-liner). */
 // The message queue (server/message-queue.ts): what waits to go to agents, and Retry or Cancel on one item.
 export const queueListRpc = defineRpc({ name: "follow.queue-list", input: z.strictObject({ workspaceId: idSchema.optional(), agentId: idSchema.optional() }), output: z.object({ items: z.array(queueViewSchema), recent: z.array(queueViewSchema) }) });

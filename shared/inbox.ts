@@ -704,14 +704,18 @@ export function prEndEvent(pr: { key: string; repo: string; number: number; agen
   return { type: "pr_closed", dedupeKey: `${pr.key}:${s.state}`, detail: `#${pr.number} ${merged ? "merged" : "closed"}`, prKey: pr.key, merged, ...(s.title ? { title: s.title } : {}), ...(merged && !developerMerges(pr) ? { quiet: true } : {}) };
 }
 
-/** Keys of the PRs known merged or closed: every tracked copy of the PR read it ended (an unread copy keeps it open). */
-export function endedPrs(workspaces: readonly { enable_tracking: boolean; archived: boolean; prs: readonly (Parameters<typeof prEndEvent>[0] & { error: string | null })[] }[]): Set<string> {
-  const ended = new Set<string>();
+/**
+ * The PRs known merged or closed: every tracked copy of the PR read it ended (an unread copy keeps it open). Each maps
+ * to GitHub's newest close time any copy read (`closedAt`), -Infinity when none has one.
+ */
+export function endedPrs(workspaces: readonly { enable_tracking: boolean; archived: boolean; prs: readonly (Parameters<typeof prEndEvent>[0] & { error: string | null; snapshot: { closedAt?: string | null } | null })[] }[]): Map<string, number> {
+  const ended = new Map<string, number>();
   const unknownOrOpen = new Set<string>();
   for (const w of workspaces) {
     if (!w.enable_tracking || w.archived) continue;
     for (const pr of w.prs) {
-      (!pr.error && prEndEvent(pr) ? ended : unknownOrOpen).add(pr.key);
+      if (pr.error || !prEndEvent(pr)) { unknownOrOpen.add(pr.key); continue; }
+      ended.set(pr.key, Math.max(ended.get(pr.key) ?? -Infinity, Date.parse(pr.snapshot?.closedAt ?? "") || -Infinity));
     }
   }
   for (const key of unknownOrOpen) ended.delete(key);

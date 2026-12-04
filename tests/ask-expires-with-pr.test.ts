@@ -12,8 +12,10 @@ import { clock, pr, snapshot, workspace } from "./fixtures";
 const iso = (minutes = 0) => new Date(clock + minutes * 60_000).toISOString();
 const agent: AgentInfo = { id: "main-agent", workspaceId: "workspace", parentAgentId: null, title: "Main", status: "idle",
   archivedAt: null, updatedAt: iso(), lastUserMessageAt: null, requiresAttention: false, attentionReason: null };
-const pull = (number = 12, state: "OPEN" | "MERGED" | "CLOSED" = "OPEN", error: string | null = null) =>
-  pr({ key: `example/app#${number}`, number, error, snapshot: snapshot({ title: "Add backoff", state, url: `https://github.com/example/app/pull/${number}` }) });
+/** An ended PR carries GitHub's close time (`closedAt`, merges included): by default just after the fixture's needs_you call. */
+const pull = (number = 12, state: "OPEN" | "MERGED" | "CLOSED" = "OPEN", error: string | null = null, closedAt: string | null = iso(1.5)) =>
+  pr({ key: `example/app#${number}`, number, error, snapshot: snapshot({ title: "Add backoff", state, url: `https://github.com/example/app/pull/${number}`,
+    ...(state === "OPEN" ? {} : { closedAt }) }) });
 const ws = (...prs: Workspace["prs"]) => workspace({ title: "Billing retries", prs });
 const action: NeedsYouCall = { ask: "Merge the backoff change", kind: "action", links: [{ label: "PR", pr: "example/app#12" }] };
 
@@ -56,6 +58,7 @@ async function fixture(t: TestContext, call: NeedsYouCall, atCall: Workspace, op
     if (!match) throw new Error("Unregistered PR");
     return match.key;
   }) };
+  now += 30_000;
   current = options.atEnd ?? current;
   await box.turnEnded(agent, { kind: "completed" }, "t1");
   const entry = async () => (await box.store.snapshot()).entries[agent.id]!;
@@ -145,4 +148,19 @@ test("unlinked asks, decisions and tracked questions stay open", async t => {
     assert.ok(e.needs?.reasons.some(r => r.reason === "finished"), call.ask);
   }
   assert.deepEqual(violations(ws(pull(12, "MERGED")), clock).filter(v => v.id === "pr-linked-asks-expire"), []);
+});
+
+test("an ask about PRs that had already ended stays; one ending after the call closes it", async t => {
+  const before = iso(0.5);
+  const merged = await fixture(t, { ask: "Check production after #12", kind: "action", links: action.links }, ws(pull(12, "MERGED", null, before)));
+  assert.equal((await merged.observe(ws(pull(12, "MERGED", null, before)))).brief?.state, "open", "merged before the call");
+  const closed = await fixture(t, { ask: "Review why #12 was closed", kind: "review", links: action.links }, ws(pull(12, "CLOSED", null, before)));
+  assert.equal((await closed.observe(ws(pull(12, "CLOSED", null, before)))).brief?.state, "open", "closed before the call");
+  const unknown = await fixture(t, action, ws(pull()));
+  assert.equal((await unknown.observe(ws(pull(12, "MERGED", null, null)))).brief?.state, "open", "no time from GitHub yet");
+  const both: NeedsYouCall = { ...action, links: [...action.links!, { label: "Follow-up", pr: "example/app#13" }] };
+  const after = await fixture(t, both, ws(pull(12, "MERGED", null, before), pull(13)));
+  assert.equal((await after.observe(ws(pull(12, "MERGED", null, before), pull(13, "MERGED")))).brief?.state, "superseded",
+    "one ended before the call, the other after");
+  assert.deepEqual(violations(ws(pull(12, "MERGED", null, before)), clock).filter(v => v.id === "pr-linked-asks-expire"), []);
 });
