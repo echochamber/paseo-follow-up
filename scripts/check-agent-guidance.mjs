@@ -52,6 +52,9 @@ const codexOnly = process.argv.includes("--codex-only");
 const rendersDir = arg("--renders", null) ? resolve(arg("--renders")) : null;
 const packArg = arg("--pack", null) ? resolve(arg("--pack")) : null;
 // The in-process daemon labels its host with os.hostname(): a render shows the harness's name, never the machine's.
+// The real names are read first: the page check must look for the machine's, not the stand-in.
+const { machineNames, deniedNames } = await import("./real-names.mjs");
+const realMachine = machineNames();
 if (rendersDir) createRequire(import.meta.url)("./harness-hostname.cjs");
 const codexModel = arg("--codex-model", "gpt-6-luna");
 const liveClaude = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
@@ -200,7 +203,6 @@ async function transcript(provider, cwd) {
 async function shootChat(workspaceId, agentId) {
   const { chromium } = createRequire(join(process.env.PLAYWRIGHT_CORE ?? "", "package.json"))("playwright-core");
   const { launchBrowser } = await import("./harness-browser.mjs");
-  const { assertNoRealNames } = await import("./real-names.mjs");
   const browser = await launchBrowser(chromium, { executablePath: process.env.CHROMIUM, headless: true });
   const serverId = (await readFile(join(home, "server-id"), "utf8")).trim();
   const shots = [];
@@ -227,15 +229,25 @@ async function shootChat(workspaceId, agentId) {
           await page.setViewportSize(size); await page.waitForTimeout(1000);
           await words.waitFor({ timeout: 20_000 });
         }
+        // The edit turn's tool group, opened: Claude Code's Stop hook fires between the file write and the bookkeeping
+        // calls, so a stop-hook-error notification (Paseo's warning row) sits inside it.
+        const group = page.getByText(/^Edited 1 file/).filter({ visible: true }).last();
+        await group.click({ timeout: 10_000 }).catch(() => {});
+        await page.waitForTimeout(1000);
+        const row = page.getByText(/Stop hook error/i).filter({ visible: true }).last();
+        const rowShown = await row.count().then(n => n > 0, () => false);
+        if (rowShown) await row.scrollIntoViewIfNeeded().catch(() => {});
+        else await group.scrollIntoViewIfNeeded().catch(() => {});
         await page.waitForTimeout(2500);
         // No hover card (the host's label) and no focus ring over the chat.
         await page.mouse.move(size.width - 2, size.height - 2); await page.evaluate(() => document.activeElement?.blur?.());
         await page.waitForTimeout(600);
         const text = await page.evaluate(() => document.body.innerText);
-        assertNoRealNames(text, `${viewport}-${theme}`);
+        const hits = deniedNames(text, { machine: realMachine });
+        if (hits.length) throw new Error(`${viewport}-${theme} shows a real name (${hits.length} hit${hits.length > 1 ? "s" : ""}); renders use fictional names only`);
         const file = join(rendersDir, `${viewport}-${theme}.png`);
         await page.screenshot({ path: file, animations: "disabled", caret: "hide" });
-        shots.push({ file, viewport, theme, stopHookErrorRow: /Stop hook error/i.test(text) });
+        shots.push({ file, viewport, theme, stopHookErrorRow: rowShown, stopHookErrorInPage: /Stop hook error/i.test(text) });
       } catch (error) {
         await page.screenshot({ path: join(rendersDir, `failed-${viewport}-${theme}.png`) }).catch(() => {});
         shots.push({ viewport, theme, error: error.message.split("\n")[0] });
