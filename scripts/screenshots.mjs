@@ -9456,8 +9456,10 @@ async function questionAnswersShots({ shoot: shootAny, call, seeded, home, cli }
     // The chat card tapped: the whole long answer in place, under the tap target.
     for (const [name, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) await shoot(`qa-chat-open-${name}-${theme}`, vp, theme, async page => {
       const card = await chat(page, vp, QS[0]);
-      // The answer's own message in the chat has the same words, so the card is tapped once (main's card ignores it).
-      await card.click(); await page.waitForTimeout(600);
+      // The card's own button (the developer's bubble has the same words); main's card has none, so nothing opens there.
+      const esc = QS[0].ask.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const button = page.getByRole("button", { name: new RegExp(`^${esc}`) }).filter({ visible: true });
+      if (await button.count()) { await button.first().click(); await page.waitForTimeout(600); }
       await card.evaluate(el => el.scrollIntoView({ block: "start" })); await page.mouse.move(5, 5);
       await page.waitForTimeout(300); await sideways(page, `qa-chat-open-${name}`);
     });
