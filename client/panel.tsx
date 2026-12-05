@@ -499,7 +499,7 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
   const control = useRpc(controlRpc); const refresh = useRpc(refreshRpc); const browserRead = useRpc(browserStatusRpc);
   // Display enable_new_workspace_view (invariant 220): off unless the document says on.
   const newView = useNewView();
-  // Your questions in the new view (invariant 256): unread answers are Needs-you rows, the rest fold behind one row.
+  // Your questions in the new view (invariant 259): unread answers are Needs-you rows, the rest fold behind one row.
   const asked = useWorkspaceQuestions(w.id).all;
   const [jump, setJump] = useState<{ to: "needs" | "fix"; at: number } | null>(null);
   const linkSheets = useLinkedSheets(w, theme, layout.compact);

@@ -9365,7 +9365,7 @@ async function chatQuestionsShots({ shoot, call, seeded, home, cli }) {
 }
 
 /**
- * question-answers (invariant 256, an-answer-is-never-hidden): the developer asks the billing agent two questions in
+ * question-answers (invariant 259, an-answer-is-never-hidden): the developer asks the billing agent two questions in
  * its chat (note_question, as chat-questions does), both answered while no chat is on screen, so both are unread. With
  * the new workspace view on (set_display, as an agent would): the chat card (the answer's first line; tapped, the whole
  * long answer in place), the view's tab, side panel and phone with the unread answers in Needs you, the reader on an

@@ -56,7 +56,7 @@ function MomentCardView({ item, theme, layout, deps }: PluginTimelineItemProps<M
   const target: MomentTarget | null = view.opens === "card" && card.kind === "card" ? { kind: "card", id: card.id }
     : view.opens === "question" && card.kind === "question" ? { kind: "question", id: card.id }
     : view.opens === "questions" ? { kind: "questions" } : null;
-  // Opening the answer reads it (`seen`, invariant 256): it settles in the workspace view and Home's Needs you.
+  // Opening the answer reads it (`seen`, invariant 259): it settles in the workspace view and Home's Needs you.
   const toggle = () => {
     setExpanded(v => !v);
     if (request && unreadAnswer(request) && source?.questionAction) void source.questionAction({ id: request.id, action: "seen" }).catch(() => undefined);

@@ -18,7 +18,7 @@ export const QUESTION_PREFIX = "Your question";
 export const unreadAnswer = (r: Pick<ContextRequest, "state" | "readAt">) => (r.state === "answered" || r.state === "chat" || r.state === "failed") && !r.readAt;
 export const askingNow = (r: Pick<ContextRequest, "state">) => r.state === "asking";
 /**
- * Settled: nothing about it waits for the developer (invariant 256). Unsettled while asking, or answered (or failed) and
+ * Settled: nothing about it waits for the developer (invariant 259). Unsettled while asking, or answered (or failed) and
  * not yet opened; opening the answer anywhere (the chat card, the view's reader, Done) settles it. Every list that shows
  * "unsettled only + Show all" folds a question by this rule, so the chat, Home and the workspace view agree.
  */

@@ -2950,7 +2950,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/feed-bandwidth.test.ts` (byte budgets for one task change and for connect's agent listing, patch round
    trips, a stale base, first-seen activity) and the status invariant of the same id.
 
-256. **An answer is never hidden** (`an-answer-is-never-hidden`). The answer to the developer's own question (Your
+259. **An answer is never hidden** (`an-answer-is-never-hidden`). The answer to the developer's own question (Your
    questions) is shown where the question is, and one rule says when it is settled (`questionSettled`,
    `shared/your-questions.ts`): asking, or answered and not yet opened, waits for the developer; opened (`seen`, Done)
    or withdrawn is settled. The chat card shows the answer's first line under the question (`answerLine`, `momentView`)

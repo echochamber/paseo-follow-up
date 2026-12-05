@@ -457,7 +457,7 @@ about a card (`cardKey`), a free question has `cardKey: null`. Design: `DESIGN.m
   owned by the agent that answered, the Q&A as its `note`), Withdraw. Each records `by`; an agent's act never marks
   the answer read for the developer (`readAt` is the developer's only), and the agent a question was asked of can't
   act on it (it answers with `context_reply`).
-- **Where the answer is** (invariant 256, `an-answer-is-never-hidden`): one settled rule (`questionSettled`): asking,
+- **Where the answer is** (invariant 259, `an-answer-is-never-hidden`): one settled rule (`questionSettled`): asking,
   or answered and not opened, waits; opened (`seen`) or Done or withdrawn is settled. The chat card shows the answer's
   first line (`answerLine`) and opens the whole answer in place, which reads it. The new workspace view has no Your
   questions card: each unread answer is a Needs-you row there (`needsEntries` `answers`, last, Home's look, counted in

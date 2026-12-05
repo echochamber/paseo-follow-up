@@ -70,7 +70,7 @@ type Open =
 type Row = { key: string; section: IndexSection; icon: string; color: string; title: string; meta?: string | null; metaColor?: string; open: Open; a11y?: string; muted?: boolean; depth?: number; expanded?: boolean;
   /** A Needs-you question's one-click chips (invariant 200, needChips): answer from the index; Read opens it in the reader. */
   chips?: RowChips | null;
-  /** A second line under the title: an answer's first line under its question (invariant 256). */
+  /** A second line under the title: an answer's first line under its question (invariant 259). */
   sub?: string | null };
 type OnChip = (s: ChipRow, chip: RowChip) => void;
 
@@ -710,7 +710,7 @@ function checksLine(p: Pr): string | null {
 
 /**
  * An answer to the developer's own question, opened: the question, the whole answer, Done · Reply · Make a task · Open
- * chat (Your questions' own item). Opening it reads it (`seen`, invariant 256), so it settles: the index row folds into
+ * chat (Your questions' own item). Opening it reads it (`seen`, invariant 259), so it settles: the index row folds into
  * Your questions while the reader keeps it.
  */
 function AnswerReader({ r, w, theme, compact, now, openAgent, head }: { r: ContextRequest; w: Workspace; theme: Theme; compact: boolean; now: number; openAgent?: (id: string) => void;

@@ -7,7 +7,7 @@ import { needLook, needsCount, needsEntries, sectionSummary } from "../shared/vi
 import type { ContextRequest } from "../shared/catch-up";
 
 /**
- * Where the answer to the developer's own question is (invariant 256, an-answer-is-never-hidden): the chat card says
+ * Where the answer to the developer's own question is (invariant 259, an-answer-is-never-hidden): the chat card says
  * the answer's first line and opens it whole in place; the workspace view lists an unread answer in Needs you with
  * its first line, and opening it settles it behind one Your questions row. One settled rule for every list.
  */
