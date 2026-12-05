@@ -89,10 +89,11 @@ export const showInputSchema = z.strictObject({
 export type ShowInput = z.infer<typeof showInputSchema>;
 
 /** A copied media file: its content hash names it in Follow-up's data folder. */
-export const mediaRefSchema = z.object({ hash: z.string().regex(/^[a-f0-9]{64}$/), mime: z.enum(MEDIA_TYPES), bytes: z.number().int().nonnegative(), name: z.string().max(200) });
+/** `path`: the workspace-relative path it was shown from, so the card reads back as show_card takes it (cardAsInput). */
+export const mediaRefSchema = z.object({ hash: z.string().regex(/^[a-f0-9]{64}$/), mime: z.enum(MEDIA_TYPES), bytes: z.number().int().nonnegative(), name: z.string().max(200), path: z.string().max(1000).optional() });
 export type MediaRef = z.infer<typeof mediaRefSchema>;
 /** A media source that couldn't be copied: the card still shows, with the reason in place of the image. */
-export const mediaGapSchema = z.object({ missing: z.string().max(300), name: z.string().max(200) });
+export const mediaGapSchema = z.object({ missing: z.string().max(300), name: z.string().max(200), path: z.string().max(1000).optional() });
 export const mediaSourceSchema = z.union([mediaRefSchema, mediaGapSchema]);
 export type MediaSource = z.infer<typeof mediaSourceSchema>;
 const mediaItemStored = z.object({ src: mediaSourceSchema, before: mediaSourceSchema.optional(), label: z.string().optional(), caption: z.string().optional() });
@@ -124,6 +125,22 @@ export type WorkspaceCards = { cards: Card[]; removed: (Card & { removedAt: stri
 export const cardsFileSchema = z.object({ version: z.literal(1).default(1), workspaces: z.record(z.string(), workspaceCardsSchema).default({}), migrations: z.array(z.string()).default([]) });
 export type CardsFile = { version: 1; workspaces: Record<string, WorkspaceCards>; migrations: string[] };
 export const emptyCardsFile = (): CardsFile => ({ version: 1, workspaces: {}, migrations: [] });
+
+/**
+ * A shown card as show_card takes it (card-reads-back-as-input): show it again unchanged and nothing changes, or change
+ * one block and send that back. Media and file rows give back the workspace path they were shown from (a card shown
+ * before 2.7 kept only the file name); a table's recommend comes back as its column number; what Follow-up added on
+ * the way in (copies, sizes, gone) stays out.
+ */
+export function cardAsInput(card: Pick<Card, "id" | "title" | "blocks">): { id: string; title: string; blocks: BlockInput[] } {
+  const src = (s: MediaSource) => s.path ?? s.name;
+  const blocks = card.blocks.map((b): BlockInput => {
+    if (b.type === "media") return { type: "media", id: b.id, items: b.items.map(i => ({ src: src(i.src), ...(i.before ? { before: src(i.before) } : {}), ...(i.label ? { label: i.label } : {}), ...(i.caption ? { caption: i.caption } : {}) })), ...(b.layout ? { layout: b.layout } : {}) };
+    if (b.type === "files") return { type: "files", id: b.id, items: b.items.map(i => ({ ...(i.url ? { url: i.url } : { path: i.path }), ...(i.label ? { label: i.label } : {}), ...(i.note ? { note: i.note } : {}) })) };
+    return { ...b } as BlockInput;
+  });
+  return { id: card.id, title: card.title, blocks };
+}
 
 /** Refusals name the limit and what to do, so the agent can fix the call. */
 export const capRefusal = () => `${CARD_LIMITS.cards} cards. Remove one to add another (show_card {id, remove: true}).`;

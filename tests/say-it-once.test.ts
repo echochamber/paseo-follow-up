@@ -117,7 +117,7 @@ test("a-brief-without-an-ask-never-sits-beside-needs-you: the headline never say
   const none = { state: "open", kind: "unknown", source: "none", ask: "No ask stated. Its last paragraph is right above; nothing is guessed." };
   const drawn: Item[] = [
     { kind: "send", key: "send:b1", batchId: "b1", title: "1 repair ready", tasks: ["Fix the lint"], what: "1 repair", blocker: null } as Item,
-    { kind: "decision", key: "decision:pr143", title: "#143 is approved", detail: "" } as unknown as Item,
+    { kind: "question", key: "question:Q1", questionId: "Q1", title: "Q1 · Pick the rollout cohort", detail: "Which cohort goes first?", state: "open", big: null } as unknown as Item,
   ];
   const failures: string[] = [];
   for (const reason of REASONS) {
@@ -126,8 +126,8 @@ test("a-brief-without-an-ask-never-sits-beside-needs-you: the headline never say
     const beside = flagHeadline(row, NOW, drawn)!;
     if (beside.line === "No ask stated") failures.push(`${reason}: No ask stated beside ${drawn.length} drawn items`);
     // The reviewers flag is its own ask (its line: whom to ask, else the PR title); a failed check headlines as the tasks to send.
-    // an-ask-outranks-a-pr-flag: beside a news flag (a merged or closed PR, a finish) the drawn ask (here the decision) headlines.
-    else if (beside.key === "reviewers" ? beside.line !== "No reviewers yet" : beside.key !== "repairs" && beside.line !== (["finished", "pr_merged", "pr_closed"].includes(reason) ? drawn[1].title : drawn[0].title)) failures.push(`${reason}: "${beside.line}" is not the top drawn item`);
+    // an-ask-outranks-a-pr-flag: beside a news flag (a merged or closed PR, a finish) the drawn ask (here the question) headlines.
+    else if (beside.key === "reviewers" ? beside.line !== "No reviewers yet" : beside.key !== "repairs" && beside.line !== (["finished", "pr_merged", "pr_closed"].includes(reason) ? (drawn[1] as { detail: string }).detail : drawn[0].title)) failures.push(`${reason}: "${beside.line}" is not the top drawn item`);
     const alone = flagHeadline(row, NOW, [])!;
     if (reason !== "finished" && alone.line === "No ask stated") failures.push(`${reason}: No ask stated speaks for a ${reason} flag`);
     if ((reason === "pr_merged" || reason === "pr_closed") && alone.line !== TITLE) failures.push(`${reason}: alone reads "${alone.line}", not the PR title`);
