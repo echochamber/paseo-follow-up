@@ -1,0 +1,1 @@
+- Other plugins can put what they need you for in Needs you: one row each, ranked with the rest, with a button that fixes it. Items with no workspace show at the top of Needs you on Home and in the sidebar.

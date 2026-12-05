@@ -1,0 +1,203 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { z } from "zod";
+import { ALERT_SOURCES_MAX, actionFailure, alertId, alertLive, alertOrder, alertSchema, applySet, type Alert, type AttentionSetInput } from "../shared/alerts";
+import type { State, Workspace } from "../shared/model";
+import type { PluginCallResult } from "./call-plugin/index";
+import { WriteBehind, type WriteHealth } from "./write-behind";
+
+/**
+ * What other plugins need the developer for (docs/needs-you.md#other-plugins, invariant 254
+ * `another-plugin-s-ask-is-one-needs-you-row`). The worker's one holder of `follow.attention-set`'s sets:
+ *
+ * - An item about a workspace Follow-up tracks lives on that workspace (`Workspace.alerts`), so it is one of its
+ *   Needs-you items on every surface (`needsYou`), counted, ranked and dismissed like the rest.
+ * - Every other item (no workspace, or one Follow-up doesn't track) is a Home-level row, kept here and in
+ *   `attention.json`, and pushed on `follow.home-feed` (`alerts`).
+ * - A set writes only the workspaces whose items changed (a-mutation-copies-only-what-it-changes). Expiry needs no timer
+ *   of its own: every reader drops an expired item (`alertLive`), and the inbox's 15 s tick prunes them (`prune`).
+ * - The button calls the owning plugin's RPC through the kit's `callPlugin`. "Couldn't ask" is never "done": a failure
+ *   is kept on the item and shown until the plugin sends the item again with something new, or clears it.
+ */
+
+const FILE = "attention.json";
+const fileSchema = z.object({ version: z.literal(1), alerts: z.array(alertSchema).default([]), dismissed: z.array(z.string().max(600)).max(200).default([]) });
+type FileShape = z.infer<typeof fileSchema>;
+
+export type AlertsStore = {
+  snapshot(): Promise<Pick<State, "workspaces">>;
+  mutateWorkspace<T>(id: string, work: (w: Workspace) => T | Promise<T>): Promise<T>;
+};
+export type CallPluginFn = (pluginId: string, method: string, input: unknown, call?: { timeoutMs?: number }) => Promise<PluginCallResult>;
+
+/** How long the button waits for the plugin. Longer than a cross-plugin read: a fix can take a moment. */
+export const ALERT_ACTION_TIMEOUT_MS = 10_000;
+
+/** What a Home-level dismissal is pinned to: the item, what it says and how urgent; something new brings it back. */
+export const homePrint = (a: Pick<Alert, "source" | "key" | "title" | "severity">) => `${alertId(a)}|${a.title}|${a.severity}`;
+
+export class Alerts {
+  private home: Alert[] = [];
+  private dismissed = new Set<string>();
+  private loaded: Promise<void> | null = null;
+  private writer: WriteBehind<FileShape>;
+  /** When each source last sent: past ALERT_SOURCES_MAX, the one heard from longest ago goes. */
+  private heard = new Map<string, number>();
+  /** Called when the Home-level list changes (the worker pushes the home feed). */
+  onHomeChanged: () => void = () => {};
+
+  constructor(private directory: string, private workspaces: AlertsStore, private callPlugin: CallPluginFn, private now: () => number = Date.now, health?: WriteHealth) {
+    this.writer = new WriteBehind<FileShape>({ path: join(directory, FILE), encode: v => JSON.stringify(v), health });
+  }
+
+  private load(): Promise<void> {
+    this.loaded ??= readFile(join(this.directory, FILE), "utf8").then(text => {
+      const parsed = fileSchema.safeParse(JSON.parse(text));
+      if (!parsed.success) return;
+      this.home = parsed.data.alerts.filter(a => alertLive(a, this.now()));
+      this.dismissed = new Set(parsed.data.dismissed);
+      for (const a of this.home) this.heard.set(a.source, Math.max(this.heard.get(a.source) ?? 0, Date.parse(a.since) || 0));
+    }).catch(() => undefined);
+    return this.loaded;
+  }
+  private save(): void { this.writer.set({ version: 1, alerts: this.home, dismissed: [...this.dismissed].slice(-200) }); }
+
+  /** Whether the workspace takes alerts on its own rows: tracked and not archived. */
+  private static holds(w: Workspace | undefined): w is Workspace { return !!w && w.enable_tracking && !w.archived; }
+
+  /** `follow.attention-set`: replaces `input.source`'s set. */
+  async set(input: AttentionSetInput): Promise<{ accepted: number; expiresAt: string }> {
+    await this.load();
+    const now = this.now();
+    this.heard.set(input.source, now);
+    if (this.heard.size > ALERT_SOURCES_MAX) {
+      const oldest = [...this.heard].sort((a, b) => a[1] - b[1])[0]![0];
+      if (oldest !== input.source) await this.set({ source: oldest, items: [] });
+      this.heard.delete(oldest);
+    }
+    const { workspaces } = await this.workspaces.snapshot();
+    const byId = new Map(workspaces.map(w => [w.id, w]));
+    // Everything this source holds now, wherever it is, so a resend keeps each item's `since` and `failed`.
+    const held = [...this.home.filter(a => a.source === input.source), ...workspaces.flatMap(w => (w.alerts ?? []).filter(a => a.source === input.source))];
+    const next = applySet(held, input, now).filter(a => a.source === input.source);
+    const onWorkspace = (a: Alert) => !!a.workspaceId && Alerts.holds(byId.get(a.workspaceId));
+    // The workspaces that held or now hold one of this source's items: only those are written.
+    const touched = new Set([...workspaces.filter(w => w.alerts?.some(a => a.source === input.source)).map(w => w.id), ...next.filter(onWorkspace).map(a => a.workspaceId!)]);
+    for (const id of touched) {
+      const mine = next.filter(a => a.workspaceId === id && onWorkspace(a));
+      await this.workspaces.mutateWorkspace(id, w => {
+        const rest = (w.alerts ?? []).filter(a => a.source !== input.source && alertLive(a, now));
+        const all = [...rest, ...mine];
+        if (all.length) w.alerts = all; else delete w.alerts;
+      }).catch(() => undefined);
+    }
+    const homeNext = [...this.home.filter(a => a.source !== input.source && alertLive(a, now)), ...next.filter(a => !onWorkspace(a))];
+    if (JSON.stringify(homeNext) !== JSON.stringify(this.home)) { this.home = homeNext; this.save(); this.onHomeChanged(); }
+    return { accepted: next.length, expiresAt: new Date(now + (input.ttlMs ?? 900_000)).toISOString() };
+  }
+
+  /** The Home-level rows: live, not dismissed, critical first. */
+  async homeRows(): Promise<Alert[]> {
+    await this.load();
+    const now = this.now();
+    return this.home.filter(a => alertLive(a, now) && !this.dismissed.has(homePrint(a))).sort(alertOrder);
+  }
+
+  /** Every live item, for agents (`alert_action`'s plan): Home-level ones and each tracked workspace's. */
+  async list(): Promise<{ home: Alert[]; workspaces: { workspaceId: string; title: string | null; alerts: Alert[] }[] }> {
+    const now = this.now();
+    const { workspaces } = await this.workspaces.snapshot();
+    return {
+      home: await this.homeRows(),
+      workspaces: workspaces.filter(w => Alerts.holds(w) && w.alerts?.some(a => alertLive(a, now)))
+        .map(w => ({ workspaceId: w.id, title: w.title ?? null, alerts: w.alerts!.filter(a => alertLive(a, now)).sort(alertOrder) })),
+    };
+  }
+
+  /** Finds a live item by source and key, wherever it is. */
+  private async find(source: string, key: string): Promise<{ alert: Alert; workspaceId: string | null } | null> {
+    await this.load();
+    const now = this.now();
+    const home = this.home.find(a => a.source === source && a.key === key && alertLive(a, now));
+    if (home) return { alert: home, workspaceId: null };
+    for (const w of (await this.workspaces.snapshot()).workspaces) {
+      const a = w.alerts?.find(a => a.source === source && a.key === key && alertLive(a, now));
+      if (a && Alerts.holds(w)) return { alert: a, workspaceId: w.id };
+    }
+    return null;
+  }
+
+  /** What the button would do, for an agent's dry run. */
+  async plan(source: string, key: string): Promise<{ alert: Alert; workspaceId: string | null }> {
+    const hit = await this.find(source, key);
+    if (!hit) throw new Error(`${source}/${key} is no longer in Needs you.`);
+    if (!hit.alert.action) throw new Error(`${hit.alert.title} has no button; ${source} said what to do in its own words.`);
+    return hit;
+  }
+
+  /**
+   * The row's button: calls `action.rpc` on `action.plugin` (the source itself) with `action.input`. Kept on the item:
+   * a failure (shown on the row), or nothing on success; the row stays until the plugin clears it.
+   */
+  async act(source: string, key: string): Promise<{ ok: boolean; text: string }> {
+    const { alert, workspaceId } = await this.plan(source, key);
+    const action = alert.action!;
+    if (action.plugin !== alert.source) throw new Error("A button may only call the plugin that sent it.");
+    const result = await this.callPlugin(action.plugin, action.rpc, action.input ?? {}, { timeoutMs: ALERT_ACTION_TIMEOUT_MS });
+    const failed = result.status === "ok" ? null : { at: new Date(this.now()).toISOString(), text: actionFailure(result, action.plugin) };
+    await this.mark(alert, workspaceId, failed);
+    return failed ? { ok: false, text: failed.text } : { ok: true, text: `${action.label}: done. The row goes once ${action.plugin} sees it fixed.` };
+  }
+  private async mark(target: Alert, workspaceId: string | null, failed: Alert["failed"]): Promise<void> {
+    const same = (a: Alert) => a.source === target.source && a.key === target.key;
+    if (!workspaceId) {
+      const before = JSON.stringify(this.home);
+      this.home = this.home.map(a => same(a) ? { ...a, failed } : a);
+      if (JSON.stringify(this.home) !== before) { this.save(); this.onHomeChanged(); }
+      return;
+    }
+    await this.workspaces.mutateWorkspace(workspaceId, w => {
+      if (!w.alerts?.some(same)) return;
+      w.alerts = w.alerts.map(a => same(a) ? { ...a, failed } : a);
+    }).catch(() => undefined);
+  }
+
+  /** Remove on a Home-level row (follow.dismiss `alert`); `undo` brings it back. A workspace's item uses the workspace's dismiss. */
+  async dismissHome(source: string, key: string, undo = false): Promise<{ name: string }> {
+    await this.load();
+    const a = this.home.find(x => x.source === source && x.key === key);
+    if (!a) throw new Error(`${source}/${key} is already gone from Needs you.`);
+    const print = homePrint(a);
+    if (undo) { if (!this.dismissed.delete(print)) throw new Error(`"${a.title}" isn't removed, so there is nothing to undo.`); }
+    else { if (this.dismissed.has(print)) throw new Error(`"${a.title}" is already removed.`); this.dismissed.add(print); }
+    this.save(); this.onHomeChanged();
+    return { name: `"${a.title}"` };
+  }
+
+  /**
+   * Drops expired items (the inbox's tick): from the Home-level list, and from the workspaces holding any. Cheap when
+   * nothing expired: no write. Dismissals whose item is gone go too.
+   */
+  async prune(): Promise<void> {
+    await this.load();
+    const now = this.now();
+    const home = this.home.filter(a => alertLive(a, now));
+    const prints = new Set(home.map(homePrint));
+    const dismissed = new Set([...this.dismissed].filter(p => prints.has(p)));
+    if (home.length !== this.home.length || dismissed.size !== this.dismissed.size) {
+      const changed = home.length !== this.home.length;
+      this.home = home; this.dismissed = dismissed; this.save();
+      if (changed) this.onHomeChanged();
+    }
+    for (const w of (await this.workspaces.snapshot()).workspaces) {
+      if (!w.alerts?.some(a => !alertLive(a, now))) continue;
+      await this.workspaces.mutateWorkspace(w.id, d => {
+        const live = (d.alerts ?? []).filter(a => alertLive(a, now));
+        if (live.length) d.alerts = live; else delete d.alerts;
+      }).catch(() => undefined);
+    }
+  }
+
+  /** Writes what is pending (the worker's stop). */
+  flush(): Promise<void> { return this.writer.flush().catch(() => undefined); }
+}

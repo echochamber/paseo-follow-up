@@ -136,6 +136,7 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `queue_list` | `follow.queue-list` | read: the message queue per workspace or agent (state, why it waits, next try), plus the newest sent |
 | `queue_action` | `follow.queue-action` | planned: retry a queued or failed message now, or cancel it (a card's Retry, Needs you's message row) |
 | `dismiss_item` | `follow.dismiss` | planned; the small x on any Needs-you item for the developer: `{ workspaceId, key }` (an item's key, `question:Qn` included) or `{ agentId }` for another agent's turn-end brief, or `{ issue }` for a Nobody's-on-it row (an issue with no workspace: raised to Urgent or High in the queue, or an urgent Compass ask; it takes both), or `{ compass }` for one Compass suggestion by note id. Sends no agent anything (`dismissing-anything-in-needs-you-sends-the-agent-nothing`); `undo: true` brings it back. Refused for your own brief or question, and for your own workspace's items. |
+| `alert_action` | `follow.alert-act` | planned; the one button on another plugin's Needs-you row (`{ id }` as `<plugin>/<key>`): runs the item's action on the plugin that sent it, as the row does. The dry run lists every live item (`follow.alerts`: Home-level and per workspace). `dismiss_item { alert }` removes a Home-level one, `{ workspaceId, key: "alert:<id>" }` a workspace's ([needs-you.md](needs-you.md#other-plugins)). |
 | `dismiss_question` | `follow.dismiss-question` | planned; the question-only alias of `dismiss_item` (`key: "question:Qn"`). Dismisses another agent's question for the developer and sends that agent nothing (`dismissing-a-question-sends-the-agent-nothing`); `undo: true` reopens it. Refused for a question you asked or own: that is `withdraw_question`. |
 | `answer_question` | `follow.answer-question` | planned; never your own question. The tool sends; the UI's Copy and Put in chat (`action: "copy" \| "chat"`) only move the developer's own words into their clipboard or composer, so they have no tool (`server/agent-parity.ts`). |
 | `set_workspace_spec` | `follow.workspace-spec` | planned |
@@ -262,6 +263,8 @@ These have no tool because only another component calls them:
 | `follow.activate` | The `track` tool runs the same `engine.activate`; integration scripts call the RPC to track one workspace explicitly. |
 | `follow.refine-tasks` | Integration scripts: replace a workspace's task list. |
 | `follow.browser-exchange` | The Send to Paseo extension's job exchange ([prs.md](prs.md)). |
+| `follow.attention-set` | Other plugins' servers (the kit's `callPlugin`): replaces the caller's set of what it needs the developer for ([needs-you.md](needs-you.md#other-plugins)). Follow-up never names a caller. |
+| `follow.alerts` | `alert_action`'s dry run: every live item another plugin sent, Home-level and per workspace. |
 | `follow.pr-owner`, `follow.pr-workspaces` | Send to Paseo: who owns a PR, and the read-only browser view of it (each row's `group`, one-line `state` and its `tone`; a closed main agent reads "Needs you · Agent closed"; [prs.md](prs.md#send-to-paseo-browser-companion)). |
 
 ## Subscriptions (Paseo 0.16)
@@ -286,7 +289,7 @@ nothing. On 0.15 there is no `client.subscribe`, and the client polls the RPCs a
 
 | Surface | RPCs |
 | --- | --- |
-| Home, the workspace view (side panel, tab), pill | `follow.agent-titles` (every agent's `[id, title, workspaceId]` for search, from the worker's directory; exempt in `PARITY`: agents list agents with Paseo's `list_agents`), `follow.list`, `follow.get`, `follow.activity` (the Activity card's pages, `shared/history.ts`), `follow.control`, `follow.send`, `follow.recover`, `follow.refresh`, `follow.answer-question`, `follow.dismiss`, `follow.workspace-spec`, `follow.set-task-trigger`, `follow.workspace-about`, `follow.rename-status`, `follow.rename-workspace`, `follow.priorities`, `follow.usage`, `follow.rank-status`, `follow.rank-now` |
+| Home, the workspace view (side panel, tab), pill | `follow.agent-titles` (every agent's `[id, title, workspaceId]` for search, from the worker's directory; exempt in `PARITY`: agents list agents with Paseo's `list_agents`), `follow.list`, `follow.get`, `follow.activity` (the Activity card's pages, `shared/history.ts`), `follow.control`, `follow.send`, `follow.recover`, `follow.refresh`, `follow.answer-question`, `follow.dismiss`, `follow.alert-act`, `follow.workspace-spec`, `follow.set-task-trigger`, `follow.workspace-about`, `follow.rename-status`, `follow.rename-workspace`, `follow.priorities`, `follow.usage`, `follow.rank-status`, `follow.rank-now` |
 | Needs-you inbox and brief card | `follow.inbox-list`, `follow.inbox-act`, `follow.inbox-brief`, `follow.brief-action` |
 | PR sheet | `follow.pr-control-status`, `follow.prepare-pr-action`, `follow.confirm-pr-action`, `follow.check-pr-action`, `follow.request-reviewers`, `follow.browser-status` |
 | Overseer card | `follow.overseer-status`, `follow.overseer-start`, `follow.overseer-restart`, `follow.overseer-ask` |

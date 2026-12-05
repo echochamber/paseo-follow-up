@@ -143,3 +143,25 @@ export function withPendingIssues<Q extends { needs: readonly { key: string }[] 
 export function settledIssues(queue: { needs: readonly { key: string }[] }, pending: Pending): string[] {
   return entriesFor(ISSUES, pending).filter(([key, p]) => p.restore ? !!p.confirmed && queue.needs.some(n => n.key === key) : !queue.needs.some(n => n.key === key)).map(([key]) => `${ISSUES}/${key}`);
 }
+
+// ---------- Other plugins' Home-level rows (shared/alerts.ts) ----------
+
+/** The store's id for other plugins' Home-level rows (follow.dismiss `alert`, by `<source>/<key>`). */
+export const ALERTS = "~alerts";
+type Keyed = { source: string; key: string };
+const alertRef = (a: Keyed) => `${a.source}/${a.key}`;
+/** The Home-level rows as the developer's removals make them; the same array when nothing applies. */
+export function withPendingAlerts<A extends Keyed>(alerts: readonly A[], pending: Pending): readonly A[] {
+  const all = entriesFor(ALERTS, pending);
+  if (!all.length) return alerts;
+  let out = alerts as A[];
+  for (const [id, p] of all) if (p.restore?.need) out = putBack(out, p.restore.need as unknown as A, p.restore.index, x => alertRef(x) === id);
+  const gone = new Set(all.filter(([, p]) => !p.restore).map(([id]) => id));
+  if (gone.size && out.some(a => gone.has(alertRef(a)))) out = out.filter(a => !gone.has(alertRef(a)));
+  return out;
+}
+/** The worker's list settled these: a removed row is gone from it, a confirmed Undo's row is back. */
+export function settledAlerts(alerts: readonly Keyed[], pending: Pending): string[] {
+  const has = (id: string) => alerts.some(a => alertRef(a) === id);
+  return entriesFor(ALERTS, pending).filter(([id, p]) => p.restore ? !!p.confirmed && has(id) : !has(id)).map(([id]) => `${ALERTS}/${id}`);
+}

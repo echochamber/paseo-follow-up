@@ -245,6 +245,11 @@ export function workspaceHeadline(items: NeedItem[]): Headline | null {
     case "person": return { key: "blocked", label: top.review ? "Waits on reviewer" : "Waits on a person", word: top.review ? "Reviewer" : "Person", line: personLine(top), source: "workspace" };
     case "check": return { key: "blocked", label: "Check PR", line: top.title, source: "workspace" };
     case "message": return { key: "blocked", label: "Message not sent", line: top.title, source: "workspace" };
+    // Another plugin's item reads as the plugin wrote it: its title is the word, its detail (or why the button failed) the line.
+    // Critical reads as urgent (danger), a warning as something to do.
+    case "alert": return top.severity === "critical"
+      ? { key: "blocked", word: "Urgent", label: top.title, line: top.failed ?? (top.detail || top.title), source: "workspace" }
+      : { key: "action", label: top.title, line: top.failed ?? (top.detail || top.title), source: "workspace" };
     case "stuck": return { key: "blocked", label: "Stuck", line: top.title.replace(/^Stuck · /, "") || top.detail, source: "workspace" };
     case "answer": return top.waiting ? { key: "decision", label: "Send answer", line: top.title, source: "workspace" } : { key: "blocked", label: "Check answer", line: top.title, source: "workspace" };
     case "decision": return { key: "decision", label: "Decision", line: top.title, source: "workspace", agentWords: true };
