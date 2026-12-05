@@ -14,7 +14,7 @@ import type { Theme } from "./kit";
 import { withAlpha } from "./theme";
 
 /**
- * Other plugins' Home-level rows (shared/alerts.ts, invariant 254): what a plugin needs the developer for with no
+ * Other plugins' Home-level rows (shared/alerts.ts, invariant 262): what a plugin needs the developer for with no
  * workspace Follow-up tracks. They head Needs you, critical first, shaped like Home's rows: the glyph (red for
  * critical, amber for a warning), the plugin's own title, its detail, at most one button that runs the plugin's own
  * action, the age, and the two-click Remove of every Needs-you item (follow.dismiss `alert`). A failed button says why

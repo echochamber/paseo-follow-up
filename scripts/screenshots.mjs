@@ -812,7 +812,7 @@ const NEEDS_YOU_ROWS_STATES = [
 ];
 
 /**
- * attention only (invariant 254, another-plugin-s-ask-is-one-needs-you-row): two tracked workspaces; three invented
+ * attention only (invariant 262, another-plugin-s-ask-is-one-needs-you-row): two tracked workspaces; three invented
  * plugins (disk-watch, ram-watch, resume-guard) send what they need the developer for through follow.attention-set in
  * attentionShots. Every name and number is invented.
  */

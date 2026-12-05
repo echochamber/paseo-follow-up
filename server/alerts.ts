@@ -7,7 +7,7 @@ import type { PluginCallResult } from "./call-plugin/index";
 import { WriteBehind, type WriteHealth } from "./write-behind";
 
 /**
- * What other plugins need the developer for (docs/needs-you.md#other-plugins, invariant 254
+ * What other plugins need the developer for (docs/needs-you.md#other-plugins, invariant 262
  * `another-plugin-s-ask-is-one-needs-you-row`). The worker's one holder of `follow.attention-set`'s sets:
  *
  * - An item about a workspace Follow-up tracks lives on that workspace (`Workspace.alerts`), so it is one of its

@@ -2950,7 +2950,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/feed-bandwidth.test.ts` (byte budgets for one task change and for connect's agent listing, patch round
    trips, a stale base, first-seen activity) and the status invariant of the same id.
 
-254. **Another plugin's ask is one Needs-you row** (`another-plugin-s-ask-is-one-needs-you-row`). What another plugin
+262. **Another plugin's ask is one Needs-you row** (`another-plugin-s-ask-is-one-needs-you-row`). What another plugin
    needs the developer for comes in through one RPC, `follow.attention-set { source, ttlMs?, items }` (shared/alerts.ts,
    server/alerts.ts), and Follow-up never names a caller: a plugin is its id, and a row says only what the plugin wrote.
    - **Each call replaces the source's set**, `[]` clears it, and source plus key dedupes. Every item expires `ttlMs`

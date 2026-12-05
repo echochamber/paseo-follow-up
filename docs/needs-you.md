@@ -665,7 +665,7 @@ sits beside one. Send, the pre-send "Answered in Progress" check, the once-per-d
 
 ## Other plugins
 
-Invariant `another-plugin-s-ask-is-one-needs-you-row` (254). Another plugin hands Follow-up the few things only a person
+Invariant `another-plugin-s-ask-is-one-needs-you-row` (262). Another plugin hands Follow-up the few things only a person
 can fix (a guard that couldn't resume, memory or disk nearly full, a send or a transfer that stopped) and Needs you
 shows each as one row with at most one button. Follow-up stays generic: it never names a caller, and every word on the
 row is the plugin's.

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * What another plugin needs the developer for (`follow.attention-set`, invariant 254
+ * What another plugin needs the developer for (`follow.attention-set`, invariant 262
  * `another-plugin-s-ask-is-one-needs-you-row`): a plugin hands Follow-up the few things only a person can fix (a guard
  * that couldn't resume, a disk nearly full), and each shows as one Needs-you row with one button that runs the owning
  * plugin's own RPC. Follow-up never names a caller: a plugin is its id, and the row says what the plugin wrote.

@@ -515,7 +515,7 @@ export const agentTitlesRpc = defineRpc({ name: "follow.agent-titles", input: z.
     ready: z.boolean() }) });
 
 /**
- * Other plugins' asks (shared/alerts.ts, invariant 254). `follow.attention-set` is called by other plugins' servers
+ * Other plugins' asks (shared/alerts.ts, invariant 262). `follow.attention-set` is called by other plugins' servers
  * (the kit's callPlugin): it replaces the caller's set. The contract is fixed; adopters code against it.
  */
 export const attentionSetRpc = defineRpc({ name: "follow.attention-set", input: attentionSetInput, output: attentionSetOutput });

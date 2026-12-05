@@ -10,7 +10,7 @@ import { violations } from "../shared/status-invariants";
 import type { Workspace } from "../shared/model";
 import { clock, workspace } from "./fixtures";
 
-// another-plugin-s-ask-is-one-needs-you-row (invariant 254, 2026-12-05): another plugin hands Follow-up what only a
+// another-plugin-s-ask-is-one-needs-you-row (invariant 262, 2026-12-05): another plugin hands Follow-up what only a
 // person can fix through follow.attention-set; each item is one Needs-you row with at most one button that runs the
 // plugin's own RPC. Every string and number here is invented.
 
