@@ -178,6 +178,13 @@ refuse to render when 600 draws no heavier than 400. `scripts/daemon-counter.mjs
   `scripts/harness.mjs`, never a fixed attempt count. Its budget is `baseMs` (sized for an idle VM) times
   `loadFactor()`: the 1-minute load per core, between 1 and 6, re-read on every poll. A shared VM at load 30 on
   8 cores runs every wait about 4× slower, and a fixed count failed `test:install` three times in four runs there.
+- **Pick ports with `freePort`.** A port a script hands to a daemon or server it starts later comes from `freePort()`
+  in `scripts/free-port.mjs` (types for tests in `scripts/free-port.d.mts`), never from binding port 0, reading the port
+  and closing it (`a-harness-port-cannot-be-taken`). Port 0 comes from the kernel's ephemeral range, which it also
+  hands to every outgoing connection, so a connect() in the gap took the port and the daemon failed with
+  `listen EADDRINUSE` (2026-12-05, `test:install` on CI). `freePort` picks a free port below that range, which the kernel
+  never hands out by itself, and never the same one twice in a process. `tests/free-port.test.ts` fails on a script or
+  test that brings the bind-close pattern back.
 - **Launch browsers through `harness-browser`.** Every script that opens a browser launches it with `launchBrowser` or
   `launchPersistentContext` from `scripts/harness-browser.mjs` (types for tests in `scripts/harness-browser.d.mts`), never playwright's `chromium.launch` itself. Every
   context it makes turns on Paseo's own General → "Run plugins without asking" (`@paseo:plugin-execution-approval-bypass`

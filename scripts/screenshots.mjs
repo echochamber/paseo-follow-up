@@ -31,7 +31,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { assertNoRealNames } from "./real-names.mjs";
-import { createServer } from "node:net";
+import { freePort } from "./free-port.mjs";
 import { createRequire } from "node:module";
 import { tsImport } from "tsx/esm/api";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
@@ -11384,7 +11384,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { void stop
 const results = [];
 try {
   await Promise.all([home, plugin, fixture, bin, out].map(p => fs.mkdir(p, { recursive: true })));
-  const net = createServer(); await new Promise(r => net.listen(0, "127.0.0.1", r)); const port = net.address().port; await new Promise(r => net.close(r));
+  const port = await freePort();
   const url = `ws://127.0.0.1:${port}/ws`;
   // A stranger's Paseo has its defaults: the agent MCP on, and Claude and Codex on, found on PATH or not. Each points at
   // this run's own path (the stand-in, or nothing), so the host's real CLI is never found.

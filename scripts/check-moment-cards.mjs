@@ -12,7 +12,7 @@ import { openSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { createServer } from "node:net";
+import { freePort } from "./free-port.mjs";
 import { createRequire } from "node:module";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { createPaseoApi } from "@getpaseo/client";
@@ -26,7 +26,7 @@ const out = resolve(arg("--out", "docs/evidence/moment-cards"));
 const root = await fs.mkdtemp(join(tmpdir(), "follow-moment-cards-"));
 const home = join(root, "home"); const plugin = join(root, "plugin"); const fixture = join(root, "fixture"); const repo = join(root, "acme-billing");
 await Promise.all([home, plugin, fixture, out, repo].map(p => fs.mkdir(p, { recursive: true })));
-const net = createServer(); await new Promise(r => net.listen(0, "127.0.0.1", r)); const port = net.address().port; await new Promise(r => net.close(r));
+const port = await freePort();
 const url = `ws://127.0.0.1:${port}/ws`;
 // Paseo's own first-run screen is done too.
 const INIT = () => { try { localStorage.setItem("@paseo:onboarding", JSON.stringify({ completedAt: "2026-03-04T09:00:00.000Z" })); } catch {} };
