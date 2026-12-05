@@ -69,3 +69,17 @@ test("a-task-id-resolves-or-names-the-open-tasks: ask_question's task takes a pr
   assert.equal(question.taskId, task.id);
   assert.throws(() => askQuestion(w, MAIN, { title: "Other", question: "Another?", task: "0000dead" }, "work-around", clock), /Its open tasks/);
 });
+
+test("title-kept-by-id: an update by id needs no title and keeps the stored one; a new task still needs one", () => {
+  const w = empty();
+  const task = add(w, "Verify the backfill in staging");
+  const short = task.id.slice(0, TASK_ID_PREFIX_MIN);
+  const done = updateObligation(w, { id: short, status: "done", evidence: "Backfill matched the source counts.", caller: MAIN, now: clock });
+  assert.equal(done.id, task.id);
+  assert.deepEqual({ title: done.title, status: done.status }, { title: "Verify the backfill in staging", status: "done" });
+  updateObligation(w, { id: task.id, title: "Verify the backfill in production", status: "done", caller: MAIN, now: clock });
+  assert.equal(task.title, "Verify the backfill in production", "a title given still renames");
+  assert.equal(w.obligations.length, 1);
+  assert.throws(() => updateObligation(w, { status: "pending", caller: MAIN, now: clock }), /^Error: title is required for a new task; an update by id keeps the stored title\.$/);
+  assert.throws(() => updateObligation(w, { title: "  ", status: "pending", caller: MAIN, now: clock }), /title is required/);
+});

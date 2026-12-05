@@ -38,19 +38,22 @@ test("the stack bar follows merge order and drops settled stacks while work is a
   assert.deepEqual(stackBar(workspace({ prs: [shipped] })).segments.map(s => s.number), [9], "an all-settled workspace still shows its history");
 });
 
-test("needs-you lists one action per decision and respects Auto and send guards", () => {
+test("needs-you lists one action per decision and respects Auto and send guards", async () => {
+  const { syncTaskQuestions } = await import("../server/questions");
   const w = workspace({ prs: stack(), batches: [batch()], obligations: [{ id: "d", title: "Pick a migration strategy", status: "blocked", afterPrs: [], evidence: "Two options", ask: "Expand-contract or a maintenance window?", enable_follow_up: false, revision: 0 }] });
+  // The store makes the blocked task's card on every commit (a-task-ask-is-always-answerable).
+  syncTaskQuestions(w, clock);
   const items = needsYou(w, clock);
   // #3 is approved but sits on #2, which conflicts: its one-click Merge would merge #2 too and be refused, so it isn't
   // offered (a-click-on-merge-merges). The conflict on #2 is the work.
-  assert.deepEqual(items.map(i => i.kind), ["decision", "send"]);
+  assert.deepEqual(items.map(i => i.kind), ["question", "send"]);
   // It never goes quiet: the panel's Pull requests card and Home's detail pane say what holds it, both numbers linked.
   const waits = heldMerges(w, clock);
   assert.deepEqual(waits.map(h => h.line), ["#3 approved · waits on #2 (conflicts)"]);
   assert.deepEqual(linkify(waits[0].line, prLinksByNumber(w.prs)).filter(r => r.url).map(r => [r.text, r.label]), [["#3", "Open pull request #3"], ["#2", "Open pull request #2"]]);
   const send = items.find(i => i.kind === "send");
   assert.equal(send?.kind === "send" && send.blocker, null);
-  assert.deepEqual(needsYou({ ...w, enable_auto_sends: true }, clock).map(i => i.kind), ["decision"], "Auto sends without asking");
+  assert.deepEqual(needsYou({ ...w, enable_auto_sends: true }, clock).map(i => i.kind), ["question"], "Auto sends without asking");
   // Once #2 can merge too, #3 offers Merge (its click merges #2 and #3).
   const fixed = w.prs.map(p => p.number === 2 ? { ...p, snapshot: { ...p.snapshot!, conflict: false, reviewDecision: "APPROVED" as const, graphiteMergeStatus: "READY_TO_MERGE" } } : p);
   assert.deepEqual(needsYou({ ...w, prs: fixed, enable_auto_sends: true }, clock).filter(i => i.kind === "merge").map(i => i.kind === "merge" && i.number), [3], "one Merge per stack: #3's names #2 too");
@@ -133,7 +136,7 @@ test("RPC errors show only the reason", async () => {
 test("questions join Needs you: stop-mode first, blocked tasks fold into their question, a failed answer asks for a check", async () => {
   const { askQuestion, syncTaskQuestions, developerAnswer } = await import("../server/questions");
   const w = workspace({ prs: [], obligations: [{ id: "cohort", title: "Choose the rollout cohort", status: "blocked", afterPrs: [], enable_follow_up: true, evidence: "Needs a product call", ask: "Which cohort goes first?", revision: 1 }] });
-  assert.deepEqual(needsYou(w, clock).map(i => i.kind), ["decision"], "before the server mirrors it, a blocked task is a decision");
+  assert.deepEqual(needsYou(w, clock).map(i => i.kind), [], "no row kind without an answer: the store makes the card on commit (a-task-ask-is-always-answerable)");
   syncTaskQuestions(w, clock);
   askQuestion(w, "main-agent", { title: "Retry window", question: "How long?", options: [{ letter: "A", label: "An hour" }, { letter: "B", label: "A day" }], recommend: "A" }, "work-around", clock);
   askQuestion(w, "main-agent", { title: "Public API name", question: "Which name?", options: [{ letter: "A", label: "retries" }], recommend: "A" }, "stop", clock);

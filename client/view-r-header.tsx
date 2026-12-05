@@ -97,24 +97,29 @@ export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, on
     </View>
     {after}
   </View>;
-  return <View testID="follow-up-head-narrow" style={{ paddingHorizontal: compact ? 12 : 8, paddingTop: compact ? 0 : 4, paddingBottom: 6, gap: compact ? 0 : 2, borderBottomWidth: 1, borderBottomColor: c.border }}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: compact ? 44 : 32 }}>
+  // Narrow (the side panel, a phone; invariant 225): two short lines, the stack bar as the bottom edge. The status puts
+  // what waits first and drops words, never a count ("3 of 20 PRs merged" reads "3/20 merged"); when ↻ and the switch
+  // don't fit beside it they wrap to their own line instead of cutting it. The panel labels the switch "Auto" (its
+  // spoken label stays "Auto-send repairs"); a phone has room for the word. On a phone the bar has no per-PR presses.
+  const short = (x: string) => x.replace(/^(\d+) of (\d+) PRs? merged/, "$1/$2 merged").replace(/^No PRs registered yet$/, "No PRs yet");
+  const urgent = [...parts].sort((a, b) => Number(!(a.tone === "warning" || a.tone === "danger")) - Number(!(b.tone === "warning" || b.tone === "danger"))).map(x => ({ ...x, text: short(x.text) }));
+  return <View testID="follow-up-head-narrow" style={{ paddingTop: compact ? 0 : 2 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: compact ? 44 : 32, paddingHorizontal: compact ? 12 : 8 }}>
       {home}
       {titleLead}
-      <View style={{ flex: 1, minWidth: 0, flexDirection: "row", paddingLeft: home ? 0 : 4 }}>{titleText(2)}</View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 0, flexShrink: 0, marginRight: compact ? -8 : -2 }}>{tools}</View>
+      <View style={{ flex: 1, minWidth: 0, flexDirection: "row", paddingLeft: home ? 0 : 4 }}>{titleText(1)}</View>
+      <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0, marginRight: compact ? -8 : -2 }}>{tools}</View>
     </View>
-    {/* Narrow (the side panel, a phone): no room for the status, the bar, ↻ and Auto-send on one line, so the status
-        keeps every part (the count that waits is never cut) beside ↻ and Auto-send, and the bar is a thin line under
-        them. On a phone the bar has no per-PR presses (its marks are under 44 pt). */}
-    <View style={{ flexDirection: "row", alignItems: "center", gap: compact ? 6 : 4, minHeight: compact ? 44 : 28, paddingLeft: 4 }}>
-      <View style={{ flex: 1, minWidth: 0 }}>{statusParts}</View>
-      {words ? checkedWords : null}
-      {refresh}
-      {auto}
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, minHeight: compact ? 40 : 28, paddingLeft: compact ? 16 : 12, paddingRight: compact ? 12 : 8 }}>
+      <Text accessibilityLiveRegion="polite" style={[t.meta, { flexShrink: 0, maxWidth: "100%", color: c.foregroundMuted }]}>
+        {urgent.map((part, i) => <Text key={part.text} {...press(part.tone, part.text)} style={toneOf(part.tone) ? { color: toneOf(part.tone), fontWeight: "600" } : { color: c.foreground }}>{i ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{" · "}</Text> : null}{part.text}</Text>)}
+      </Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginLeft: "auto" }}>{refresh}{compact ? auto : <Switch theme={theme} compact={compact} label="Auto" accessibilityLabel="Auto-send repairs" hint="Send repairs to the main agent on its own when the agent is idle. Off means each message waits for your click."
+        value={w.enable_auto_sends} disabled={autoPending} onChange={onAuto} />}</View>
     </View>
-    <View style={{ paddingLeft: 4, paddingTop: 2 }}><StackBar workspace={w} theme={theme} height={4} onOpen={compact ? undefined : onOpenPr} /></View>
     {after}
+    <View style={{ paddingTop: 4 }}><StackBar workspace={w} theme={theme} height={3} onOpen={compact ? undefined : onOpenPr} /></View>
+    <View style={{ height: 1, backgroundColor: c.border }} />
   </View>;
 }
 
