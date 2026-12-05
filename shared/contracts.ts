@@ -1,3 +1,4 @@
+import { workspaceBundleSchema } from "./workspace-transfer";
 import { queueViewSchema } from "./queue";
 import { QUESTION_REF } from "./outside-run";
 import type { Turn } from "./turn";
@@ -33,13 +34,15 @@ import { QUESTION_MODES, questionSchema } from "./questions";
 import { cardSchema } from "./cards";
 import { milestoneInputSchema, NOW_SOURCES } from "./now";
 import { HOME_GROUPS } from "./home";
-import { prWorkflowViewSchema, setPrWorkflowInputSchema } from "./pr-workflow";
+import { reviewModeSchema } from "./pr-workflow";
+import { prWorkflowViewSchema, setPrWorkflowInputSchema } from "./workflows";
 import { setUpdatesInputSchema, updatesViewSchema } from "./updates";
 import { releaseNotesViewSchema } from "./changelog";
 import { SCALE } from "./scale";
 import { IMAGE_TYPES, imageSupportSchema, imageTargetSchema, imageUploadsSchema } from "./images";
 import { actionPlanSchema, actionResultSchema, browserCommandSchema, browserExchangeSchema, browserPrSchema, browserStatusSchema, prActionKind } from "./pr-actions";
 import { agentCommandSchema, COMMAND_SOURCES } from "./agent-commands";
+import { alertSchema, attentionSetInput, attentionSetOutput } from "./alerts";
 /** Each workspace's first live Compass note as one line (shared/compass.ts noteLines). */
 const compassLinesSchema = z.record(z.string(), z.string().max(200));
 
@@ -128,8 +131,15 @@ export const confirmPrActionRpc = defineRpc({ name: "follow.confirm-pr-action", 
 export const checkPrActionRpc = defineRpc({ name: "follow.check-pr-action", input: z.object({ workspaceId: idSchema, actionId: idSchema }), output: actionResultSchema });
 /** `reviewers` picks who to ask for this PR only (the picker); `remember` also saves them as the repository's list. */
 export const requestReviewersRpc = defineRpc({ name: "follow.request-reviewers", input: z.object({ workspaceId: idSchema, prKey: idSchema, reviewers: z.array(reviewerEntrySchema).min(1).max(MAX_REVIEWERS).optional(), remember: z.boolean().optional() }), output: actionResultSchema });
-/** `noReview`: the repositories set to No review (pr-workflow.json), so the client's Needs you agrees with the server's. */
-const reviewerSettingsSchema = z.object({ config: reviewerConfigSchema, repos: z.array(z.string()), noReview: z.array(z.string()).default([]) });
+/**
+ * `noReview`: the repositories set to No review on the repository (pr-workflow.json). `review`: everything that decides
+ * a repository's review mode (the default's Review, the developer's GitHub logins, each repository's pick), so the
+ * client's Needs you agrees with the server's (`reviewOf`, shared/pr-workflow.ts).
+ */
+const reviewerSettingsSchema = z.object({ config: reviewerConfigSchema, repos: z.array(z.string()), noReview: z.array(z.string()).default([]),
+  review: z.object({ own: reviewModeSchema, other: reviewModeSchema, logins: z.array(z.string()), repos: z.record(z.string(), reviewModeSchema),
+    /** Each repository's picked workflow id (Undo puts this back). */
+    assigned: z.record(z.string(), z.string()).default({}) }).optional() });
 /** Settings → Reviewers: the saved lists and the repositories Follow-up has seen PRs in. */
 export const reviewerSettingsRpc = defineRpc({ name: "follow.reviewer-settings", input: z.object({}), output: reviewerSettingsSchema });
 /** `repo: null` is the default for all repos. An empty list clears it. */
@@ -171,7 +181,9 @@ export const queueNeedsSchema = z.object({
   /** "1 from Dana": what Compass heard since the brief's point, for Home's brief row; null: nothing new. */
   heard: z.string().nullable().optional(),
 });
-export const prioritiesRpc = defineRpc({ name: "follow.priorities", input: z.object({}), output: z.object({ items: z.array(prioritySchema), queue: queueNeedsSchema.optional(), compass: compassLinesSchema.optional() }) });
+export const prioritiesRpc = defineRpc({ name: "follow.priorities", input: z.object({}), output: z.object({ items: z.array(prioritySchema), queue: queueNeedsSchema.optional(),
+  /** Other plugins' Home-level rows, for a 0.15 client (no home feed); absent from an older worker. */
+  alerts: z.array(alertSchema).optional(), compass: compassLinesSchema.optional() }) });
 /** Provider session limits from the Smart Session plugin, for Home's meters. Hidden when it isn't installed. */
 /** Summary: collapsed reads the cache; open may start an overview; refresh always does. */
 export const workspaceAboutRpc = defineRpc({ name: "follow.workspace-about", input: z.object({ workspaceId: idSchema, open: z.boolean().optional(), refresh: z.boolean().optional() }), output: aboutViewSchema });
@@ -213,8 +225,10 @@ export const dismissRpc = defineRpc({ name: "follow.dismiss", input: z.strictObj
   /** A "Nobody's on it" row (it has no workspace), by its issue key: the queue's raise and Compass's asks on it alike. */
   issue: z.string().regex(/^[A-Za-z][A-Za-z0-9]*-\d+$/).max(30).optional(),
   /** One Compass suggestion, by its note id (New's Remove, or a row Compass alone put in Needs you). */
-  compass: z.string().min(1).max(80).optional(), undo: z.boolean().optional() })
-  .refine(i => [!!i.agentId, !!(i.workspaceId && i.key), !!i.issue, !!i.compass].filter(Boolean).length === 1, "Give workspaceId and key for a Needs-you item, agentId for an agent's brief, issue for a Nobody's-on-it row, or compass for a Compass suggestion."),
+  compass: z.string().min(1).max(80).optional(),
+  /** A Home-level row another plugin sent (no workspace Follow-up tracks), as `<source>/<key>` (shared/alerts.ts). */
+  alert: z.string().min(3).max(200).optional(), undo: z.boolean().optional() })
+  .refine(i => [!!i.agentId, !!(i.workspaceId && i.key), !!i.issue, !!i.compass, !!i.alert].filter(Boolean).length === 1, "Give workspaceId and key for a Needs-you item, agentId for an agent's brief, issue for a Nobody's-on-it row, compass for a Compass suggestion, or alert for another plugin's Home-level row."),
   /** `owner`: an outside run's item was hidden in Follow-up only and its owner still shows it open ("Progress"). */
   output: z.object({ name: z.string(), owner: z.string().optional() }) });
 /** `questionId`: Follow-up's "Q1", or an outside run's ask, "Progress Q1" (server/outside-answers.ts). */
@@ -429,6 +443,19 @@ export const setUpdatesRpc = defineRpc({ name: "follow.set-updates", input: setU
 export const installUpdateRpc = defineRpc({ name: "follow.install-update", input: z.strictObject({ version: z.string().max(64), anyway: z.boolean().optional() }), output: updatesViewSchema });
 /** Hides a Home update notice on every device (until the next version, for "available"). */
 /** The developer's IANA timezone, from their Follow-up client: an agent tool's "tonight"/"tomorrow" resolve in it. */
+/**
+ * A part of the workspace view a boundary left out (one-row-never-blanks-the-view, invariant 266), reported from the
+ * client so a phone's failure is readable on the host (server/client-drops.ts). Code-side facts only: never a title,
+ * an id or any other text the developer or an agent wrote.
+ */
+export const clientDropSchema = z.strictObject({
+  part: z.enum(["row", "section", "reader", "card", "value"]),
+  section: z.string().regex(/^[a-z-]{1,40}$/).nullable(),
+  message: z.string().max(300),
+  stack: z.array(z.string().max(200)).max(5),
+  platform: z.string().regex(/^[a-z]{1,20}$/),
+});
+export const clientDropRpc = defineRpc({ name: "follow.client-drop", input: clientDropSchema, output: z.object({ ok: z.boolean() }) });
 export const clientTimeZoneRpc = defineRpc({ name: "follow.client-time-zone", input: z.strictObject({ timeZone: z.string().min(1).max(64) }), output: z.object({ ok: z.boolean() }) });
 /** 2.0's move to the new plugin id: ask again after it rolled back or failed (same quiet rule as an update). */
 export const retryMoveRpc = defineRpc({ name: "follow.retry-move", input: z.strictObject({}), output: updatesViewSchema });
@@ -520,6 +547,17 @@ export const agentTitlesRpc = defineRpc({ name: "follow.agent-titles", input: z.
     ready: z.boolean() }) });
 
 /**
+ * Other plugins' asks (shared/alerts.ts, invariant 262). `follow.attention-set` is called by other plugins' servers
+ * (the kit's callPlugin): it replaces the caller's set. The contract is fixed; adopters code against it.
+ */
+export const attentionSetRpc = defineRpc({ name: "follow.attention-set", input: attentionSetInput, output: attentionSetOutput });
+/** Every live item, Home-level and per workspace: what an agent reads before `alert_action`. */
+export const alertsRpc = defineRpc({ name: "follow.alerts", input: z.object({}), output: z.object({
+  home: z.array(alertSchema), workspaces: z.array(z.object({ workspaceId: idSchema, title: z.string().nullable(), alerts: z.array(alertSchema) })) }) });
+/** The row's one button: runs the item's action on the plugin that sent it. `id` is `<source>/<key>`. */
+export const alertActRpc = defineRpc({ name: "follow.alert-act", input: z.strictObject({ id: z.string().min(3).max(200) }), output: z.object({ ok: z.boolean(), text: z.string() }) });
+
+/**
  * Subscriptions (Paseo 0.16, `client.subscribe`): the polled reads above as pushes from the worker's own state
  * (server/feeds.ts). Plain objects rather than `defineSubscription`, which a 0.15 host's SDK doesn't have; on 0.15 the
  * client keeps polling the RPCs (`client/feeds.ts`). Each pushes its current value first, then only real changes.
@@ -542,6 +580,8 @@ export const homeFeed = subscription("follow.home-feed", z.object({}), z.object(
   prStats: z.boolean().optional(),
   /** The raised Linear issues in Needs you (Q8) and the queue's revision; pushed when a sweep or a dismissal changes them. */
   queue: queueNeedsSchema.optional(),
+  /** Other plugins' Home-level rows (no workspace Follow-up tracks; shared/alerts.ts); absent from an older worker. */
+  alerts: z.array(alertSchema).optional(),
   /** Each workspace's first live Compass note as one line (Home rows, Catch up); absent from an older worker. */
   compass: compassLinesSchema.optional(),
   /** The installed version, so a reconnected or reloaded app refetches what it read for the old one (invariant 198). */
@@ -558,3 +598,14 @@ export const prStatsFeed = subscription("follow.pr-stats-feed", z.object({ repo:
   waiting: statsStatusSchema.shape.waiting, error: statsStatusSchema.shape.error,
 }));
 export const FEEDS = [workspacesFeed, inboxFeed, homeFeed, displayFeed, prStatsFeed] as const;
+/**
+ * Moving a workspace's Follow-up state to another host (shared/workspace-transfer.ts). Another plugin that moves or
+ * copies workspaces (Transfer) calls these on each host's worker: export on the source, import on the destination after
+ * the workspace and its agents arrived, then, for a move, moved on the source. Not for agents or the client.
+ */
+export const workspaceExportRpc = defineRpc({ name: "follow.workspace-export", input: z.strictObject({ workspaceId: idSchema, mode: z.enum(["move", "copy"]) }),
+  output: z.object({ bundle: workspaceBundleSchema, counts: z.object({ tasks: z.number(), timed: z.number(), prs: z.number(), links: z.number() }) }) });
+export const workspaceImportRpc = defineRpc({ name: "follow.workspace-import", input: z.strictObject({ workspaceId: idSchema, bundle: z.unknown(), agentMap: z.record(idSchema, idSchema) }),
+  output: z.object({ tasks: z.number(), prs: z.number(), links: z.number(), tracked: z.boolean() }) });
+export const workspaceMovedRpc = defineRpc({ name: "follow.workspace-moved", input: z.strictObject({ workspaceId: idSchema, host: z.string().trim().min(1).max(120) }),
+  output: z.object({ tasks: z.number() }) });

@@ -1,0 +1,83 @@
+import { useMemo } from "react";
+import { View } from "react-native";
+import { useRpc } from "@getpaseo/plugin/client";
+import { Icon, useToast } from "@getpaseo/plugin/client/ui";
+import { alertActRpc } from "../shared/contracts";
+import { alertId, alertRowWords, type Alert } from "../shared/alerts";
+import { age } from "../shared/inbox";
+import { PagedRows } from "./paged-list";
+import { Text } from "./text";
+import { BarBtn } from "./action-row";
+import { DismissX, RevealScope, useDismiss } from "./dismiss";
+import { runAction } from "./toast-store";
+import type { Theme } from "./kit";
+import { withAlpha } from "./theme";
+
+/**
+ * Other plugins' Home-level rows (shared/alerts.ts, invariant 262): what a plugin needs the developer for with no
+ * workspace Follow-up tracks. They head Needs you, critical first, shaped like Home's rows: the glyph (red for
+ * critical, amber for a warning), the plugin's own title, its detail, at most one button that runs the plugin's own
+ * action, the age, and the two-click Remove of every Needs-you item (follow.dismiss `alert`). A failed button says why
+ * on the row until the plugin sends the item again or clears it. Words are the plugin's; Follow-up adds none.
+ */
+export function AlertRows({ theme, compact, stacked = compact, alerts, titleOf, onDismissed, openAgent }: {
+  theme: Theme; compact: boolean;
+  /** Title, line and button on their own lines (phones, and the narrow sidebar view). */
+  stacked?: boolean;
+  alerts: readonly Alert[];
+  /** A workspace's title, for an item about a workspace Follow-up doesn't track ("In acme-web"). */
+  titleOf?: (workspaceId: string) => string | null;
+  onDismissed: () => void;
+  /** Opens the item's agent when it names one and has no button of its own. */
+  openAgent?: (agentId: string) => void;
+}) {
+  const c = theme.colors;
+  const dismiss = useDismiss(onDismissed);
+  const act = useRpc(alertActRpc);
+  const toast = useToast();
+  const now = Date.now();
+  const items = useMemo(() => [...alerts], [alerts]);
+  if (!items.length) return null;
+  return <PagedRows items={items} theme={theme} compact={compact} noun="items" row={a => {
+    const id = alertId(a);
+    const words = alertRowWords(a, a.workspaceId ? titleOf?.(a.workspaceId) ?? null : null);
+    const critical = a.severity === "critical";
+    const tone = critical ? c.statusDanger : c.statusWarning;
+    const when = age(a.since, now);
+    const run = () => void runAction({ label: a.action!.label, toast, run: () => act({ id }), success: r => r.ok ? r.text : null,
+      onSuccess: r => { if (!r.ok) toast.show(r.text, { variant: "warning" }); onDismissed(); }, failure: `Couldn't run ${a.action!.label}` }, `alert:${id}`);
+    const button = a.action
+      ? <BarBtn c={c} compact={compact} small primary={critical} disabled={false} b={{ name: a.action.label, icon: critical ? "Zap" : "Wrench", key: null }} onPress={run} />
+      : a.agentId && openAgent ? <BarBtn c={c} compact={compact} small primary={false} disabled={false} b={{ name: "Open chat", icon: "MessageSquare", key: null }} onPress={() => openAgent(a.agentId!)} /> : null;
+    const x = <DismissX theme={theme} compact={compact} label={`Remove ${a.title}`} onPress={() => dismiss({ alert: id }, { restore: { need: a as unknown as { key: string }, index: items.indexOf(a) } })} />;
+    const glyph = <View style={{ width: compact ? 18 : 16, alignItems: "center", paddingTop: compact ? 2 : 0 }}><Icon name={critical ? "OctagonAlert" : "TriangleAlert"} size={compact ? 17 : 15} color={tone} /></View>;
+    const failed = words.failed ? <Text numberOfLines={2} style={{ color: c.statusDanger, fontSize: compact ? 13 : 12, lineHeight: compact ? 18 : 16 }}>{words.failed}</Text> : null;
+    return <RevealScope key={id} accessibilityLabel={`Needs you: ${words.label}`}
+      style={{ flexDirection: "row", alignItems: stacked ? "flex-start" : "center", gap: 10, minHeight: compact ? 56 : 46, paddingLeft: compact ? 14 : stacked ? 12 : 16, paddingRight: stacked && !compact ? 12 : 16, paddingVertical: compact ? 12 : stacked ? 8 : 5,
+        borderLeftWidth: 2, borderLeftColor: withAlpha(tone, 0.9), ...(compact ? { borderBottomWidth: 1, borderBottomColor: withAlpha(c.border, 0.6) } : {}) }}>
+      {glyph}
+      {stacked ? <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+          <Text numberOfLines={2} style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: "500" }}>{words.title}</Text>
+          <Text style={{ color: c.foregroundMuted, fontSize: 12, paddingTop: 2, fontVariant: ["tabular-nums"] }}>{when}</Text>
+        </View>
+        {words.line && <Text numberOfLines={2} style={{ color: c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: compact ? 18 : 16 }}>{words.line}</Text>}
+        {failed}
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: button ? "space-between" : "flex-end", marginTop: compact ? 6 : 4 }}>{button}{x}</View>
+      </View> : <>
+        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }}>
+            <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "60%", color: c.foreground, fontSize: 13, fontWeight: "500" }}>{words.title}</Text>
+            {words.line && <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12 }}>{words.line}</Text>}
+          </View>
+          {failed}
+        </View>
+        {button}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Text style={{ color: c.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums"] }}>{when}</Text>
+          {x}
+        </View>
+      </>}
+    </RevealScope>;
+  }} />;
+}
