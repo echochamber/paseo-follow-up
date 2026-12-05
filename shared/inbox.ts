@@ -303,6 +303,16 @@ function withoutReasons(needs: Needs | null, drop: readonly Reason[]): Needs | n
   return reasons.length ? { reasons, since: reasons.map(r => r.at).sort()[0] } : null;
 }
 /** Drop the run-state flags a newer turn has outlived (all of them without `before`); null when nothing is left. */
+/**
+ * Follow-up's own inference that steps aside for another plugin's word (invariant 262): `paused`, read from a guard's
+ * state. While a live alert names the agent (`follow.attention-set` with its agentId), the plugin that owns the hold
+ * already says what it needs, so the row and the card say it once, in the alert's words: the paused reason and an open
+ * paused brief are left out. Read-time only: the stored flag stays, and applies again once the alert is gone.
+ */
+export const ALERT_OWNED_REASONS: readonly Reason[] = ["paused"];
+export function besideAlert<B extends { kind: string; state: string }>(live: { needs: Needs | null; brief: B | null }): { needs: Needs | null; brief: B | null } {
+  return { needs: withoutReasons(live.needs, ALERT_OWNED_REASONS), brief: live.brief && live.brief.state === "open" && ALERT_OWNED_REASONS.includes(live.brief.kind as Reason) ? null : live.brief };
+}
 export function withoutRunState(needs: Needs | null, before?: string): Needs | null {
   if (!needs) return null;
   const reasons = needs.reasons.filter(r => !RUN_STATE_REASONS.includes(r.reason) || (before !== undefined && r.at >= before));

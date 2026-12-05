@@ -13,7 +13,8 @@ import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief,
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, newEntry, prEndEvent, REASONS, reduce, type InboxRow } from "./inbox";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
-import { liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
+import { isDismissedNeed, liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
+import { alertLive, alertNeedKey } from "./alerts";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from "./home";
 import { dockTiles, INDEX_ORDER, INDEX_SPLIT, indexSections, MACHINERY, navBack, navGo, needsEntries, resourceRows, sectionSummary, startsOpen } from "./view-r";
 import { sideWidth } from "./split";
@@ -41,7 +42,7 @@ import { emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "
 import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
 import { questionText } from "./questions";
-import { questionLayout } from "./question-layout";
+import { estFormHeight, footPin, pinnedHeight, PIN_SHARE, questionLayout } from "./question-layout";
 export { reopenViolations } from "./reopen";
 
 /**
@@ -280,6 +281,23 @@ export const INVARIANTS: Invariant[] = [
         if (i.kind !== "person" || !i.part) continue;
         const t = w.batches.flatMap(b => b.tasks).find(t => t.key === i.taskKey);
         if (t && taskGone(w, t)) return `${i.taskKey}: GitHub no longer shows the task, but Needs you still says part of it waits on a person`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "another-plugin-s-ask-is-one-needs-you-row",
+    why: "2026-12-05, the attention-inbox proposal: five plugins flagged what needs a person five ways (a pill on every composer, a chat card, a list row, a red dot, a toast). Each live item another plugin sends about a tracked workspace is exactly one Needs-you item there, an expired one none, and its button only ever calls the plugin that sent it.",
+    check(w, now) {
+      const items = needsYou(w, now).filter(i => i.kind === "alert");
+      for (const a of w.alerts ?? []) {
+        const key = alertNeedKey(a);
+        const shown = items.filter(i => i.key === key).length;
+        const dismissed = isDismissedNeed(w, key, `${key}|${a.title}|${a.severity}`);
+        if (a.action && a.action.plugin !== a.source) return `${key}: its button calls ${a.action.plugin}, not the plugin that sent it`;
+        if (!w.enable_tracking || w.archived) continue;
+        if (!alertLive(a, now) && shown) return `${key}: expired at ${a.expiresAt} but still in Needs you`;
+        if (alertLive(a, now) && !dismissed && shown !== 1) return `${key}: live, shown ${shown} times in Needs you`;
       }
       return null;
     },
@@ -1001,7 +1019,7 @@ export const INVARIANTS: Invariant[] = [
   },
   {
     id: "a-question-reads-whole-in-either-layout",
-    why: "2026-12-05 (AGENTS.md invariant 254): the new view's reader always split a question beside its answers, which looked wrong when the text was short. Short questions now stack and long ones get the newspaper (a full-width lead, the rest beside the answers); the cut must never drop, reorder or break the question's words, and a phone must always stack.",
+    why: "2026-12-05 (AGENTS.md invariant 254): the new view's reader always split a question beside its answers, which looked wrong when the text was short. Short questions now stack and long ones get the newspaper (a full-width lead, the rest beside the answers); the cut must never drop, reorder or break the question's words, and a phone must always stack. 2026-12-05: on a phone the pinned answers covered a long question, so the answers pin only while they fit a small share of the screen (else only the Send row).",
     check(w) {
       // At most a few questions and widths, so the check costs the same for any workspace.
       for (const q of w.questions.slice(-5)) {
@@ -1009,6 +1027,11 @@ export const INVARIANTS: Invariant[] = [
         if (!text) continue;
         const options = q.options.map(o => ({ label: o.label, consequence: o.consequence ?? null }));
         if (questionLayout({ width: 1200, phone: true, text, contextLines: 0, options }).kind !== "stacked") return `${q.id}: a phone got two columns`;
+        // The narrow reader: whatever pins to the bottom leaves the question most of the screen.
+        for (const [width, height] of [[360, 640], [390, 844]] as const) {
+          const form = estFormHeight(width, options);
+          if (height - pinnedHeight(footPin(form, height), form) < height * (1 - PIN_SHARE)) return `${q.id}: the pinned answers cover the question on a ${width}x${height} phone`;
+        }
         for (const width of [720, 960, 1280]) {
           const l = questionLayout({ width, phone: false, text, contextLines: 2, options });
           if (l.kind !== "newspaper") continue;

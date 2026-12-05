@@ -13,7 +13,7 @@ import { liveBriefKey, overviewKey, workspaceKey } from "./keys";
 import { hasToastHost, pushToast, runAction } from "./toast-store";
 import type { InboxStore } from "./inbox-store";
 import { confirmRemoval, dropRemoval, hideNow, restoreNow } from "./pending-removals";
-import { ISSUES, type Restore } from "../shared/optimistic-removals";
+import { ALERTS, ISSUES, type Restore } from "../shared/optimistic-removals";
 
 /**
  * Dismiss, the same on every Needs-you item (dismissing-anything-in-needs-you-sends-the-agent-nothing): a small muted x
@@ -55,8 +55,8 @@ const watchArmed = (f: () => void) => { armWatchers.add(f); return () => { armWa
 export function disarmDismiss(): void { setArmed(null); }
 
 /** A workspace's item, an agent's brief, or a raised Linear issue with no workspace (the Morning brief's Q8 item). */
-export type DismissTarget = { workspaceId: string; key: string } | { agentId: string } | { issue: string };
-const targetKey = (t: DismissTarget) => "agentId" in t ? `agent:${t.agentId}` : "issue" in t ? `issue:${t.issue}` : `${t.workspaceId}:${t.key}`;
+export type DismissTarget = { workspaceId: string; key: string } | { agentId: string } | { issue: string } | { alert: string };
+const targetKey = (t: DismissTarget) => "agentId" in t ? `agent:${t.agentId}` : "issue" in t ? `issue:${t.issue}` : "alert" in t ? `alert:${t.alert}` : `${t.workspaceId}:${t.key}`;
 
 /** The inbox store, bound once by the client entry, so dismissing a brief updates the rows at once. */
 let inbox: InboxStore | null = null;
@@ -80,7 +80,7 @@ export function useDismiss(after?: () => void): (target: DismissTarget, options?
   // every-remove-is-instant: a workspace's item and a "Nobody's on it" row read dismissed on the click, everywhere
   // (client/pending-removals.ts), before the request; a refusal brings it back with the reason. Undo is the same in
   // reverse: back on the click, gone again with a note if refused. An agent's ask is the inbox store's own patch.
-  const at = (t: DismissTarget): [string, string] | null => "workspaceId" in t ? [t.workspaceId, t.key] : "issue" in t ? [ISSUES, t.issue] : null;
+  const at = (t: DismissTarget): [string, string] | null => "workspaceId" in t ? [t.workspaceId, t.key] : "issue" in t ? [ISSUES, t.issue] : "alert" in t ? [ALERTS, t.alert] : null;
   const hide = (t: DismissTarget) => { const a = at(t); if (a) hideNow(...a); };
   const settled = (t: DismissTarget) => { const a = at(t); if (a) confirmRemoval(...a); };
   const back = (t: DismissTarget) => { const a = at(t); if (a) dropRemoval(...a); };
