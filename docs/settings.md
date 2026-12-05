@@ -121,7 +121,8 @@
 
 ## Feature switches
 
-One switch per big feature (invariant 255, `one-switch-per-big-feature`). The registry is `shared/features.mjs`: each
+One switch per big feature (invariant 255, `one-switch-per-big-feature`). First-run setup asks three of them in its Features group (Dispatch, Compass, the Overseer: the ones that start
+agents or model calls), through the same `follow.set-feature`. The registry is `shared/features.mjs`: each
 feature's id, label, where its switch is stored (the field it always had, so nothing is migrated), its default, the
 agent tools it takes away while off, and its **gates**: every kind of background work and every surface that asks the
 switch before it runs or draws. `server/features.ts` (`FeatureSwitches`) reads and writes the stores; the worker asks

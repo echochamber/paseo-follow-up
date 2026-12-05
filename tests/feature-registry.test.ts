@@ -161,3 +161,12 @@ test("the features' states carry what each does and what off stops, for Settings
   assert.equal(states.find(s => s.id === "dispatch")?.on, true);
   for (const s of states) { assert.ok(s.does.length > 20 && s.off.startsWith("Off"), s.id); assert.ok(s.off.length <= 240, `${s.id}'s off line fits a settings hint`); }
 });
+
+test("setup asks the big features that spend model usage, through the same switch (invariants 243, 255)", async () => {
+  const setup = await src("client/onboarding.tsx");
+  const group = setup.slice(setup.indexOf('title="Features"'), setup.indexOf('title="On its own, with your model usage"'));
+  assert.ok(group.includes("SETUP_FEATURES.map"), "the Features group sits above the model-usage group");
+  for (const id of ["dispatch", "compass", "overseer"]) assert.match(setup, new RegExp(`\\{ id: "${id}", hint: "`), `${id} is asked in setup`);
+  assert.match(setup, /const f = useFeature\(id\);[\s\S]{0,200}onChange=\{v => f\.set\(v\)\}/, "each row writes through follow.set-feature");
+});
+

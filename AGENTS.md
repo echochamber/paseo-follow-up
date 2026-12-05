@@ -2816,7 +2816,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    and one step (`ONBOARDING_STEPS`): what Follow-up needs to work (the checks: GitHub signed in, optional; a provider;
    tools), then the choices that change the developer's chats (Cards in chats, the composer pill, Ask agents to state
    what they need, Trust bypass agents), then the ones that spend their model usage without a click (Follow every
-   workspace, Auto-send repairs, and the Summaries and AI priority job rows, `SETUP_JOBS`, each saying its cost). Every
+   workspace, Auto-send repairs, and the Summaries and AI priority job rows, `SETUP_JOBS`, each saying its cost), with the
+   Features group above them: Dispatch, Compass and the Overseer's one switch each (`SETUP_FEATURES`, invariant 255). Every
    choice writes what Settings writes (`CHOICE_WRITES`), and the step ends with where everything else is: shipping and
    reviewers in Following, models and the Overseer in Agents, updates (installed on their own after a fresh install's
    setup, `updatesConsent`) in General, where it shows in Chats & display. Nothing else is asked up front. Auto-send
