@@ -1,11 +1,12 @@
 // Perf check (local, through harness-slot): an isolated daemon on scale-check's live-sized seed, with the web UI on, held
 // open for a Playwright measurer. Same setup as scripts/scale-check.mjs (fixture provider, fake GitHub, scale-seed.ts).
-//   node scripts/perf-ui-setup.mjs <info.json> [--workspaces 140] [--awake 5]
+//   node scripts/perf-ui-setup.mjs <info.json> [--workspaces 140] [--awake 5] [--pack <tgz> | --plugin <dir>]
+// --pack installs that tarball, --plugin packs that checkout (default: this one), so one run can measure main and a branch.
 // Writes { origin, serverId, home, root, created } to <info.json> once the worker has loaded the seed; holds until SIGTERM.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdtemp, mkdir, readFile, writeFile, readdir, chmod, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { openSync } from "node:fs";
@@ -44,8 +45,9 @@ await writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, 
 await writeFile(join(fixture, "paseo-plugin.json"), JSON.stringify({ id: "followup-fixture", requirements: { paseo: ">=0.11.0" } }));
 await writeFile(join(fixture, "index.server.ts"), await readFile("scripts/fixture-provider.ts", "utf8"));
 const plugin = join(root, "plugin"); await mkdir(plugin);
-const packed = JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { timeout: 60_000 })).stdout)[0];
-await exec("tar", ["-xzf", join(root, packed.filename), "--strip-components=1", "-C", plugin]);
+const PACK = arg("pack", null); const PLUGIN_DIR = arg("plugin", null);
+const tgz = PACK ? resolve(PACK) : join(root, JSON.parse((await exec("npm", ["pack", "--json", "--pack-destination", root], { cwd: PLUGIN_DIR ? resolve(PLUGIN_DIR) : undefined, timeout: 300_000, maxBuffer: 8 << 20 })).stdout).at(-1).filename);
+await exec("tar", ["-xzf", tgz, "--strip-components=1", "-C", plugin]);
 await start();
 await cli("plugin", "install", fixture);
 const api = createPaseoApi(client);

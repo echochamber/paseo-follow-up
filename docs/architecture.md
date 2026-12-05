@@ -92,6 +92,16 @@ Answers that the client polls are kept small:
   unchanged workspace's frozen object, so the same object is skipped. A changed workspace becomes the store's own
   parsed, frozen copy at the commit (`committed-workspaces-are-owned`), so it is built once, not on every call until
   the next save.
+- **A change sends only what changed** (invariant 253, `a-change-sends-only-what-changed`): a client that passes
+  `patch: true` to `follow.list` or `follow.workspaces-feed` gets a change inside a workspace it holds as a patch
+  (`shared/list.ts` `diffEntry`): changed top-level fields, and for each list whose items have an id (`key` for PRs,
+  `id` for the rest) the changed or new items, the ids that left and the order when it isn't the old order plus new
+  items. `ListCache` keeps each workspace's previous entry and the revision it became current at, makes a patch once
+  per change, and sends the whole entry instead when the client's copy isn't that version or the patch is over
+  `PATCH_MAX_SHARE` of it. The patch names its base (`from`..`to`); `client/live.tsx` applies it (`applyEntryPatch`,
+  then the contract's schema) only to the copy it got from the worker at a revision in that range, and otherwise reads
+  the list whole once. A patched entry's read stamps go only when they moved. An older client (no `patch`) gets whole
+  entries as before.
 - `follow.list` and `follow.workspaces-feed` carry each workspace's **list form** (`shared/list.ts`, invariant
   `a-list-carries-only-what-lists-draw`): what Home, the pill, the sidebar, header dots and search draw. It is the
   stored schema minus named detail fields: deployment evidence and commits; a snapshot's base, trunk and head branch;
