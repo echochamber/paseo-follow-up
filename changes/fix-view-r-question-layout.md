@@ -1,1 +1,1 @@
-- New workspace view (beta): a short question reads with its answers right under it instead of split beside them. A long one keeps its first lines across the full width, then the rest of it flows beside the answers. Phones and the side panel always stack.
+- New workspace view (beta): a short question shows its answers right under it. A long one runs its first lines full width, then the rest beside the answers. Phones and the side panel always stack.
