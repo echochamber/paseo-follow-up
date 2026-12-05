@@ -48,3 +48,12 @@ test("225: nothing needs you is never a blank box: what is moving, at most 5 row
   assert.equal(lastActivityWords("2026-12-05T11:58:00Z", now), "Nothing needs you · last activity 2m ago");
   assert.equal(lastActivityWords(null, now), "Nothing needs you");
 });
+
+test("225, 272: a dock tile is as wide as its words first, so three tiles in a 380 px panel keep their counts", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../client/view-r.tsx", import.meta.url), "utf8");
+  const dock = src.slice(src.indexOf("function DockBody("), src.indexOf("\n}\n", src.indexOf("function DockBody(")));
+  // flex: N sizes every tile from zero, so PRs' share cut "Agents 3" to "Agent…" (2026-12-05 render, side panel 1440).
+  assert.doesNotMatch(dock, /\bflex: grow\(d\)/, "a tile never starts from zero width");
+  assert.match(dock, /flexBasis: "auto"/, "a tile starts at its content's width; only the spare room is shared");
+});
