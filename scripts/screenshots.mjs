@@ -650,7 +650,8 @@ const BATCH_CHURN_STATES = [
  * workspace no tick observes. Run on main and on a fix to compare: main draws it with only "Answer in chat".
  */
 const TASK_ASK_STATES = [
-  { key: "ta-staging", title: "Staging sign-in", minute: 166, prompt: "APP-219: move the staging dashboard behind the new sign-in.", flag: false,
+  // Seeded two days before the rest, with a one-day active window, so the workspace rests (dormant) on every build.
+  { key: "ta-staging", title: "Staging sign-in", minute: -3000, prompt: "APP-219: move the staging dashboard behind the new sign-in.", flag: false,
     steps: [rpc("follow.enroll", { goal: "APP-219 Staging sign-in" }), msg("The staging dashboard is behind the new sign-in now.")] },
 ];
 const PERSON_PART_STATES = [
@@ -6278,6 +6279,7 @@ async function taskAskShots({ shoot, seeded, call, home, cli }) {
   const saved = JSON.parse(await fs.readFile(stateFile, "utf8"));
   const stored = saved.workspaces.find(x => x.id === w.workspaceId);
   stored.dormant = true;
+  saved.activeWindowDays = 1;
   stored.obligations.push({ id: "shots-staging-login", title: "Check the staging sign-in", status: "blocked", afterPrs: [], evidence: "Deployed the new sign-in to staging.",
     ask: ASK_WORDS, enable_follow_up: false, revision: 2 });
   await fs.writeFile(stateFile, JSON.stringify(saved));
