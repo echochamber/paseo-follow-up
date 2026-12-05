@@ -6707,8 +6707,19 @@ async function cardsShots({ shoot, call, seeded }) {
   await call("follow.show", { agentId: live.agentId, id: "matrix", title: matrix.title, blocks: matrix.blocks });
   await call("follow.show", { agentId: live.agentId, id: "matrix", blocks: [{ ...matrix.blocks[0], id: matrix.blocks[0].id ?? "b1" }] }).catch(() => undefined);
   const results = [];
+  // The guard judges settled layout only (`cards-guard-measures-settled-layout`): every visible card has run its own
+  // layout pass (data-laid-out) and two reads 300 ms apart agree. 2026-12-05 (Paseo 0.19.1): a fixed 600 ms caught
+  // tab-1440-dark mid-layout, the queue card "laid out for 0px", while its light twin passed with settled sizes.
+  const settledCards = page => page.evaluate(() => [...document.querySelectorAll("[data-shown-card]")].filter(c => c.getClientRects().length && c.checkVisibility())
+    .map(c => `${c.dataset.shownCard}:${c.dataset.folded === "1" ? "f" : Number(c.dataset.laidOut) || 0}:${Math.round(c.getBoundingClientRect().width)}x${Math.round(c.getBoundingClientRect().height)}`).join("|"));
   const guard = name => async page => {
     await page.waitForTimeout(600);
+    let last = null;
+    for (let i = 0; i < 40; i++) {
+      const now = await settledCards(page);
+      if (now === last && !now.split("|").some(c => c.split(":")[1] === "0")) break;
+      last = now; await page.waitForTimeout(300);
+    }
     const g = await page.evaluate(() => {
       const vw = document.documentElement.clientWidth;
       const cards = [];
