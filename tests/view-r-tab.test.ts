@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { createElement } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { until } from "./support/until";
 import { INDEX_SPLIT, navBack, navGo, sectionSummary, showAllWords, unsettledRows } from "../shared/view-r";
 import { INDEX_FRACTION_KEY, isViewKey, readIndexFraction, writeIndexFraction, type KeyValue } from "../shared/settings-nav";
 import { DISPLAY_KEYS } from "../shared/display";
@@ -90,12 +91,17 @@ async function renderView(width: number, place: "tab" | "panel", tag: string, pa
   // Outside act throughout: a reader drawing an agent's steps (the overview) keeps act from ever settling; React's own
   // scheduler flushes each update, and every step waits for it.
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
-  const pause = (ms: number) => new Promise(res => setTimeout(res, ms));
-  r = create(createElement(QueryClientProvider, { client }, createElement(WorkspaceView as never, props as never))); await pause(80);
+  // Waits on the view's own renders (tests/support/until.ts, never a fixed time): it has drawn since `mark` (its
+  // pressables are listed again) and the draw count held still across one poll, so every follow-up render landed.
+  let last = -1;
+  const quiet = () => { const n = probe.texts + probe.views; const same = n === last; last = n; return same; };
+  const settle = async (label: string) => { last = -1; await until(() => probe.presses.length > 0 && quiet(), label); };
+  r = create(createElement(QueryClientProvider, { client }, createElement(WorkspaceView as never, props as never)));
+  await until(() => probe.layouts.some(l => l.testID === `follow-up-view-${place}`), "the view's layout target");
   const view = probe.layouts.filter(l => l.testID === `follow-up-view-${place}`).at(-1)!;
-  view.onLayout({ nativeEvent: { layout: { width, height: 900, x: 0, y: 0 } } }); await pause(160);
+  probe.presses = [];
+  view.onLayout({ nativeEvent: { layout: { width, height: 900, x: 0, y: 0 } } }); await settle(`the view drawn at ${width}`);
   const words = () => JSON.stringify(r.toJSON());
-  const settle = () => new Promise(res => setTimeout(res, 60));
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
   /** Presses the latest pressable whose label matches, then lets the view settle; returns how many Backs it drew. */
   const press = async (label: RegExp | string) => {
@@ -103,15 +109,15 @@ async function renderView(width: number, place: "tab" | "panel", tag: string, pa
     assert.ok(hit?.onPress, `nothing to press: ${label}`);
     probe.presses = [];
     // Outside act: the overview's agent reader keeps act from ever settling; React's own scheduler flushes it.
-    hit.onPress!(); await settle();
+    hit.onPress!(); await settle(`the view after pressing ${label}`);
   };
   const key = async (k: string) => {
     probe.presses = [];
     const target = { tagName: "DIV", closest: (q: string) => q.includes("follow-up-reader") ? {} : null, getAttribute: () => null };
-    listeners.get("keydown:false")?.({ key: k, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, target, preventDefault() {} }); await settle();
+    listeners.get("keydown:false")?.({ key: k, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, target, preventDefault() {} }); await settle(`the view after ${k}`);
   };
   const backs = () => probe.presses.filter(p => p.label === "Back").length;
-  const done = async () => { r.unmount(); await settle(); client.clear(); delete (globalThis as { document?: unknown }).document; };
+  const done = async () => { r.unmount(); client.clear(); delete (globalThis as { document?: unknown }).document; };
   return { press, key, backs, words, done, probe };
 }
 
