@@ -2,7 +2,7 @@ import { finishedTask } from "./finished";
 import type { Obligation, Workspace } from "./model";
 import type { ListObligation, ListWorkspace } from "./list";
 import { deployState } from "./follow-up";
-import { blockedOnDeveloper, waitsOnDeveloper } from "./questions";
+import { blockedOnDeveloper, taskQuestion, waitsOnDeveloper } from "./questions";
 import { pendingAt } from "./task-trigger";
 
 // ---------- due by fact (invariant due-by-fact) ----------
@@ -81,7 +81,8 @@ export function taskDue(o: ListObligation, w: Pick<ListWorkspace, "prs" | "quest
   // Blocked on a question the developer answered or closed: that is the fact, whatever the PRs say. The agent acts on
   // the answer and moves the task (a task waiting on the developer gets no default re-check: server/obligations.ts).
   if (blockedOnDeveloper(o)) {
-    const q = questions.find(q => q.id === o.coveredBy)!;
+    // Not waiting on the developer, so taskQuestion found an answered or closed question (the one waitsOnDeveloper read).
+    const q = taskQuestion(o, questions)!;
     return at(time(q.answer?.at ?? q.closed?.at), `question:${q.id}`, `${q.id} ${q.answer ? "answered" : "closed"}`);
   }
   if (!o.afterPrs.length) {
