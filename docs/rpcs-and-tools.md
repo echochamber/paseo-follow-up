@@ -94,7 +94,7 @@ that role lists, or an action it can run through `run_action`.
 
 All of these go through `follow.agent-act`. The handlers are in `AgentActions` (`server/agent-actions.ts`,
 `AGENT_TOOLS`), or in `RPC_TOOLS` (`server/agent-parity.ts`) for tools that mirror one developer RPC. Planned tools
-return a dry run and run only with `confirm: true` and the plan id. Both stay small (invariant 257,
+return a dry run and run only with `confirm: true` and the plan id. Both stay small (invariant 264,
 `shared/plan-change.ts`): the dry run shows only the rows its change touches as they are now, and the confirm each
 changed value before → after, never the whole config. `PARITY` maps every client RPC to its tools.
 

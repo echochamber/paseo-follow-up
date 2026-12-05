@@ -1,5 +1,5 @@
 /**
- * What a planned agent action returns (invariant 257, `a-planned-action-returns-only-what-changes`): the dry run shows
+ * What a planned agent action returns (invariant 264, `a-planned-action-returns-only-what-changes`): the dry run shows
  * the rows the change touches as they are now, and the confirm shows each changed value before → after. Neither
  * echoes a whole settings config: set_pr_workflow once echoed every repository's Shipping PRs row twice per change.
  * A before or a result this small is shown whole, as it always was.
