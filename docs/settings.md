@@ -122,7 +122,7 @@
 ## Search
 
 One field on top of every settings category ("Search all settings", `client/settings-search.tsx`) searches every
-category, not only the open tab (invariant 254, `every-setting-is-findable`).
+category, not only the open tab (invariant 261, `every-setting-is-findable`).
 
 - **The index is built from the screens.** `scripts/settings-index.mjs` reads the client's JSX with TypeScript 5's
   parser, starting at each category's branch in `FollowSettings` (`client/settings.tsx`) and following every component
@@ -204,7 +204,8 @@ First, pick where it lives:
   four parts: What Follow-up needs (the checks), In your chats (Cards in chats, Composer pill, Ask agents to state what
   they need, Trust bypass agents), On its own, with your model usage (Follow every workspace, Auto-send repairs, then
   the Summaries and AI priority job rows, `SETUP_JOBS`, each with its cost, `ROLE_COST`; AI priority starts off on a
-  fresh install, `rankerEnabled`), and one line per Settings
+  fresh install, `rankerEnabled`), On the pull request (optional: Send to Paseo's card, the same one Settings →
+  Chats & display shows, [prs.md](prs.md#setting-it-up)), and one line per Settings
   category saying what's there (Following, Agents, General with "updates install on their own", Chats & display).
   Shipping, reviewers, the update mode, the other agents' models and the sidebar's Dispatch row are Settings only.
 - **Choices** write through the same RPCs and settings document the Settings screen uses (`CHOICE_WRITES`).

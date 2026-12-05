@@ -8,7 +8,7 @@ import { join, delimiter } from "node:path";
 import { homedir } from "node:os";
 // Follow-up's words live in one place; scripts/build.mjs inlines them into mcp-source.ts (the bridge runs as one file).
 import { daemonFailure, daemonSocketFactory, daemonUrl, socketBesideClient } from "./daemon-url.mjs";
-import { bridgeInstructions, featureOffError, featuresOff } from "../shared/agent-text.mjs";
+import { TOOL_EXAMPLES, bridgeInstructions, featureOffError, featuresOff } from "../shared/agent-text.mjs";
 import { settingsForAgent } from "../shared/settings-search.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
@@ -33,14 +33,14 @@ const tools = [
   ["enroll_workspace", "Set this workspace's goal, in a line or two. New scope reopens completion.", "follow.enroll", { goal: string }, ["goal"]],
   ["register_pr", "Register a PR this workspace produced, after submitting it, parents before children; again after restacking to update stack or parent. Mentions and external dependencies aren't yours. A closed PR is settled; disposition says why. agentMerges=true when you merge it yourself with no human review; false hands it back.", "follow.register-pr", { repo: string, number: integer, stack: string, parentNumber: { type: ["integer", "null"], minimum: 1 }, disposition: string, agentMerges: boolean }, ["repo", "number", "stack"]],
   ["exclude_stack", "Move a stack registered by mistake out of this workspace: its PRs and the tasks in obligationIds go to an audit and can't be registered again. reason: the scope or ownership evidence.", "follow.exclude-stack", { stack: string, reason: string, obligationIds: array }, ["stack", "reason"]],
-  ["update_obligation", "Record a concrete follow-up task: a production check, migration, decision or stakeholder reply. Not approve/merge/deploy checklists. afterPrs: owner/repo#number. A task comes due by itself when its afterPrs reach dependencyStage, or on recheck (no PRs: 3 days after your last update); Follow-up names due tasks at your turn's end. status: waiting on a PR or another agent; blocked only on the developer; working records you (workingAgentId: your subagent). trigger sends the task to you as a message: now, merge or deploy (with delayDays) only for timing the developer asked for; at (at or inMinutes) for a time they named, or to check back on something Follow-up can't see. Never a sleep loop or your own timer (CI: wait_for_checks). communication: a Slack reply the developer authorized.", "follow.obligation", { id: string, workingAgentId: string, title: string, status: { type: "string", enum: ["pending", "waiting", "working", "blocked", "done", "waived"] }, afterPrs: array, dependencyStage: { type: "string", enum: ["merged", "deployed"] }, evidence: string, ask: { ...string, description: "With blocked: a decision you haven't asked yet (asked with ask_question: pass question)." }, question: { type: "string", pattern: "^Q\\d+$", description: "With blocked: the Q<n> you asked with ask_question (task set to this task)." }, need: { type: "string", enum: ["decision", "action"], description: "With ask: decision (they choose) or action (they do something and report back; the card has Done). Left out: read from the ask." }, enable_follow_up: boolean, communication, trigger, recheck: { type: "string", description: "\"YYYY-MM-DD\": when to look again. Set it when you keep a due task open, with why in evidence." }, new: { type: "boolean", description: "Add it even though a similar open task exists." } }, ["title", "status"]],
+  ["update_obligation", "Record a concrete follow-up task: a production check, migration, decision or stakeholder reply. Not approve/merge/deploy checklists. title: for a new task; by id it's kept. afterPrs: owner/repo#number. A task comes due by itself when its afterPrs reach dependencyStage, or on recheck (no PRs: 3 days after your last update); Follow-up names due tasks at your turn's end. status: waiting on a PR or another agent; blocked only on the developer; working records you (workingAgentId: your subagent). trigger sends the task to you as a message: now, merge or deploy (with delayDays) only for timing the developer asked for; at (at or inMinutes) for a time they named, or to check back on something Follow-up can't see. Never a sleep loop or your own timer (CI: wait_for_checks). communication: a Slack reply the developer authorized.", "follow.obligation", { id: string, workingAgentId: string, title: string, status: { type: "string", enum: ["pending", "waiting", "working", "blocked", "done", "waived"] }, afterPrs: array, dependencyStage: { type: "string", enum: ["merged", "deployed"] }, evidence: string, ask: { ...string, description: "With blocked: a decision you haven't asked yet (asked with ask_question: pass question)." }, question: { type: "string", pattern: "^Q\\d+$", description: "With blocked: the Q<n> you asked with ask_question (task set to this task)." }, need: { type: "string", enum: ["decision", "action"], description: "With ask: decision (they choose) or action (they do something and report back; the card has Done). Left out: read from the ask." }, enable_follow_up: boolean, communication, trigger, recheck: { type: "string", description: "\"YYYY-MM-DD\": when to look again. Set it when you keep a due task open, with why in evidence." }, new: { type: "boolean", description: "Add it even though a similar open task exists." } }, ["status"]],
   ["acknowledge_batch", "Report a Follow-up batch's result by its batch ID before ending the turn. completed: every task verified. in_progress: you or your subagent are already on it; it isn't resent until that ends or GitHub changes. blocked: the reason; humanOnly=true when only a person can move it (a reviewer must re-review). waitingOn: the part only a person (never an agent or a report) can move, while you do the rest; \"\" clears it.", "follow.acknowledge", { batchId: string, outcome: { type: "string", enum: ["completed", "blocked", "in_progress"] }, result: { ...string, maxLength: 2000 }, humanOnly: { type: "boolean" }, waitingOn: { ...string, maxLength: 500 } }, ["batchId", "outcome", "result"]],
   ["ask_question", "Ask the developer a decision you can't make yourself: a short title, the question, lettered options with what each means for them, and the one you recommend. big: only when building ahead would send something off this machine, change something others rely on, or most remaining work builds on it. Link a PR (owner/repo#number) or task; a task waiting on it then goes blocked with update_obligation question=\"Q<n>\". Asking again returns the open one; supersedes=\"Q<n>\" replaces it. Every card ends with Something else; don't add an \"Other\" option. URLs and owner/repo#123 are clickable. The reply says what to do until the answer arrives.", "follow.ask-question", { title: { ...string, maxLength: 120 }, question: { ...string, maxLength: 2000 }, options: { type: "array", maxItems: 26, items: { type: "object", properties: { letter: { type: "string", pattern: "^[A-Z]$" }, label: { ...string, maxLength: 200 }, consequence: { ...string, maxLength: 600 } }, required: ["letter", "label"], additionalProperties: false } }, recommend: string, big: string, background: string, links: { type: "array", maxItems: 10, items: { type: "object", properties: { url: string, path: string, card: string, label: string }, additionalProperties: false } }, pr: string, task: string, supersedes: { type: "string", pattern: "^Q\\d+$" } }, ["title", "question"]],
   ["record_answer", "Record the developer's answer to an open question when they answered in chat. choice: the option letter, their short answer when there were no options, or \"other\" with their words in words.", "follow.record-answer", { id: string, choice: string, words: string }, ["id", "choice"]],
   ["note_question", "When the developer asks something to answer rather than do (an opinion, a how or why), call this first with their words: it goes on their Your questions. Once per message. Not for commands, status pings or a message with a ctx- id. The reply says how to hand in the answer.", "follow.note-question", { question: { ...string, minLength: 1, maxLength: 2000 } }, ["question"]],
   ["context_reply", "Answer a question the developer asked through Follow-up, with the requestId it gave: plain, short words. Change nothing unless it asks; then end your turn.", "follow.context-reply", { requestId: { ...string, maxLength: 80 }, text: { ...string, minLength: 1, maxLength: 4000 } }, ["requestId", "text"]],
   ["withdraw_question", "Withdraw a question that no longer matters, with a short reason.", "follow.withdraw-question", { id: string, reason: string }, ["id", "reason"]],
-  ["show_card", "Show the developer something in the workspace view instead of chat or a page: renders, options side by side, a benchmark, a test matrix, steps, findings, a report. Not for a one-line answer. Same id replaces it; a block's id replaces that block; remove:true once it's no longer true. Link a question to it: ask_question links:[{card:id}]. Blocks (data, no HTML): text{md} media{items[{src,before?,label?,caption?}],layout?:pairs|grid|single} table{columns,rows,recommend?:header} facts{items[[label,value]]} list{items[{text,detail?,state?,refs?}],ranked?} chart{kind:bars|line,labels,series[{name,values}],unit?} files{items[{path|url,label?}]} code{text,ref?,diff?,mark?}. Paths are workspace-relative; a cell is text, a number or {value?,state?}; state: done running failed warning todo skipped.", "follow.show", { id: { ...string, maxLength: 40 }, title: { ...string, maxLength: 80 }, blocks: { type: "array", maxItems: 12, items: { type: "object", properties: { type: string, id: string }, required: ["type"] } }, remove: boolean }, ["id"]],
+  ["show_card", "Show the developer something in the workspace view instead of chat or a page: renders, options side by side, a benchmark, a test matrix, steps, findings, a report. Not for a one-line answer. Same id replaces it; a block's id replaces that block; the id alone reads it back; remove:true once it's no longer true. Link a question to it: ask_question links:[{card:id}]. Blocks (data, no HTML): text{md} media{items[{src,before?,label?,caption?}],layout?:pairs|grid|single} table{columns,rows,recommend?:header} facts{items[[label,value]]} list{items[{text,detail?,state?,refs?}],ranked?} chart{kind:bars|line,labels,series[{name,values}],unit?} files{items[{path|url,label?}]} code{text,ref?,diff?,mark?}. Paths are workspace-relative; a cell is text, a number or {value?,state?}; state: done running failed warning todo skipped.", "follow.show", { id: { ...string, maxLength: 40 }, title: { ...string, maxLength: 80 }, blocks: { type: "array", maxItems: 12, items: { type: "object", properties: { type: string, id: string }, required: ["type"] } }, remove: boolean }, ["id"]],
   ["link_item", "Link the issue, thread or doc this work starts from or opens (ref: its URL or Linear key; why: one line). Not things you only mention, and not PRs (register_pr).", "follow.link-item", { ref: { ...string, maxLength: 2000 }, why: { ...string, maxLength: 140 }, title: { ...string, maxLength: 200 } }, ["ref"]],
   ["unlink_item", "Remove a linked item that isn't this workspace's (ref: its URL or key; reason: why); it stays out.", "follow.unlink-item", { ref: { ...string, maxLength: 2000 }, reason: { ...string, maxLength: 200 } }, ["ref", "reason"]],
   ["needs_you", "What the developer has to do next. ask: one line. kind: decision (decisions with 2–5 options, a consequence each, recommend=<option index>; their answers come back in one message), action (only they can do it: merge, approve, log in, run or send), review (a PR; link it with pr), or done (\"Nothing needed. <what you finished>.\"; won't flag them). A decision that is already an open question goes in questions=[\"Q18\"], never restated. context: only what they need to decide.", "follow.needs-you", { ask: { ...string, minLength: 1, maxLength: 120 }, kind: { type: "string", enum: ["decision", "action", "review", "done"] }, decisions: { type: "array", maxItems: 3, items: { type: "object", properties: { question: { ...string, minLength: 1, maxLength: 200 }, options: { type: "array", minItems: 2, maxItems: 5, items: { type: "object", properties: { label: { ...string, minLength: 1, maxLength: 60 }, consequence: { ...string, maxLength: 160 } }, required: ["label"], additionalProperties: false } }, recommend: { type: "integer", minimum: 0, maximum: 4 } }, required: ["question"], additionalProperties: false } }, questions: { type: "array", maxItems: 3, items: { type: "string", pattern: "^Q\\d+$" } }, context: { ...string, maxLength: 400 }, links: { type: "array", maxItems: 4, items: { type: "object", properties: { label: string, url: string, path: string, pr: string }, required: ["label"], additionalProperties: false } } }, ["ask", "kind"]],
@@ -158,6 +158,8 @@ const actionTools = [
   ["set_task_trigger", "Schedule a task to run now, on merge, on deploy or at a time (trigger { event, delayDays } or { event: \"at\", at | inMinutes } or null). A time trigger arrives even after idle unload (closed); Paseo reopens the agent; an archived workspace, archived agent or gone agent cancels. With afterPrs: { workspaceId, obligationId, expectedRevision, trigger, afterPrs }." + ask, "follow.agent-act", { workspaceId: string, obligationId: string, expectedRevision: { type: "integer", minimum: 0 }, trigger, afterPrs: array, ...planned }, []],
   ["pr_controls", "Read a PR's merge controls as the PR sheet shows them (Send to Paseo pairing, Graphite in Chrome): { workspaceId, prKey }." + read, "follow.agent-act", { workspaceId: string, prKey }, ["workspaceId", "prKey"]],
   ["browser_status", "Read whether Send to Paseo is paired and which repositories it may control." + read, "follow.agent-act", {}, []],
+  ["send_to_paseo_status", "Read Send to Paseo's setup, like Settings → Chats & display → On pull requests: state absent|installing|off|unpaired|working|unknown|checking, detail, disabled (off in Paseo), canInstall. Send to Paseo is an optional Paseo plugin plus a Chrome extension that shows a PR's Follow-up state on GitHub and Graphite. fresh: true skips the 10 s cache." + read, "follow.agent-act", { fresh: boolean }, []],
+  ["set_up_send_to_paseo", "Set up Send to Paseo, like its Install or Turn on button: action install (Paseo installs send-to-paseo from npm and starts it; only when absent) or turn-on (only when installed and turned off). Pairing with Chrome stays the developer's: it needs the extension and its token." + ask, "follow.agent-act", { action: { type: "string", enum: ["install", "turn-on"] }, ...planned }, []],
   ["release_notes", "Read Follow-up's release notes: the installed version, the version it updated from (previous) and when (updatedAt, ms), and every shipped version's notes since previous, newest first (older ones: the newest few and a count; offset/limit pages them). What's new shows the notes after previous, once per device, unless enable_whats_new is off (set_updates)." + read, "follow.agent-act", { ...paging }, []],
   ["updates_status", "Read Settings → General: installed version and install kind, mode (auto|notify|off), channel (stable|beta), enable_whats_new, newest version per channel, last and next check, phase (current, available, waiting, installing, settling, updated, rolled-back, install-failed, untrusted), notes for the pending version, install history, and move (2.0's one-time move to its new plugin id: phase none|waiting|moving|moved|rolled-back|failed|manual, with the reason)." + read, "follow.agent-act", {}, []],
   ["check_updates", "Ask the registry for a newer Follow-up now, like Check now. Works when updates are Off. Calls a few seconds apart share one request; call it only when asked. Returns updates_status.", "follow.agent-act", {}, []],
@@ -183,7 +185,7 @@ const overseerTools = [
 ];
 const overseerNames = new Set(overseerTools.map(t => t[0]));
 const actionNames = new Set(actionTools.map(t => t[0]));
-const readOnlyTools = new Set(["workspace_cards", "find_action", "linear_queue", "compass", "compass_find", "why_suggested", "brief_settings", "brief_plan", "brief_chat_search", "brief_sources", "dispatch_sources", "dispatch_records", "dispatch_actions", "dispatch_settings", "catch_up_deck", "daily_brief", "context_requests", "queue_list", "workspace_status", "workspace_now", "list_prs", "inbox_list", "workstreams", "agent_digest", "route_candidates", "workspace_about", "link_items", "agent_settings", "display_settings", "follow_settings", "project_settings", "pr_workflow", "pr_stats", "pr_stats_settings", "reviewer_settings", "reviewer_suggestions", "onboarding_status", "onboarding_checks", "priorities", "rank_status", "usage", "overseer_status", "inbox_brief", "pr_controls", "browser_status", "trust_bypass_status", "release_notes", "updates_status"]);
+const readOnlyTools = new Set(["workspace_cards", "find_action", "linear_queue", "compass", "compass_find", "why_suggested", "brief_settings", "brief_plan", "brief_chat_search", "brief_sources", "dispatch_sources", "dispatch_records", "dispatch_actions", "dispatch_settings", "catch_up_deck", "daily_brief", "context_requests", "queue_list", "workspace_status", "workspace_now", "list_prs", "inbox_list", "workstreams", "agent_digest", "route_candidates", "workspace_about", "link_items", "agent_settings", "display_settings", "follow_settings", "project_settings", "pr_workflow", "pr_stats", "pr_stats_settings", "reviewer_settings", "reviewer_suggestions", "onboarding_status", "onboarding_checks", "priorities", "rank_status", "usage", "overseer_status", "inbox_brief", "pr_controls", "browser_status", "send_to_paseo_status", "trust_bypass_status", "release_notes", "updates_status"]);
 const destructiveTools = new Set(["merge"]);
 
 // The action lookup (agent-tools-by-role): the long tail of actions stays reachable without listing ~100 schemas in
@@ -250,7 +252,7 @@ function findActions(input, callable, workflows = null) {
   if (!words.length) return { actions: allowed.map(t => ({ name: t[0], does: summary(describeAction(t[0], t[1], workflows)), ...(readOnlyTools.has(t[0]) ? { readOnly: true } : {}) })), next: "find_action {names: [...]} for an action's input, then run_action {action, args}." };
   const score = t => { const name = t[0].replace(/_/g, " "), text = t[1].toLowerCase(); return words.reduce((n, w) => n + (name.includes(w) ? 3 : 0) + (text.includes(w) ? 1 : 0), 0); };
   const ranked = allowed.map(t => [t, score(t)]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([t]) => t);
-  // The settings the words name, from Settings search's own index (invariant 254): where each lives, so the agent can
+  // The settings the words name, from Settings search's own index (invariant 261): where each lives, so the agent can
   // point the developer there or pick the tool for that Settings screen.
   const settings = settingsForAgent(String(input.query ?? ""));
   const found = settings.length ? { settings } : {};
@@ -274,8 +276,8 @@ function resolveAction(input, callable) {
   if (!mayRun(callable, name)) throw new Error(actionNames.has(name) ? `${name} isn't an action this session can run. find_action lists the ones it can.` : lookupNames.has(name) || tools.some(t => t[0] === name) || overseerNames.has(name) ? `${name} is a tool of its own, not an action: call ${name} directly.` : `No action named "${name}". find_action {query: "a few words"} finds one; find_action with no arguments lists them all.`);
   const tool = actionTools.find(t => t[0] === name);
   const args = input.args ?? {};
-  try { validate(args, schemas([tool])[0].inputSchema); }
-  catch (error) { throw new Error(`${name}: ${error.message.replace(/ Check this tool's input schema with list\./, "")} find_action {names: ["${name}"]} gives its input.`); }
+  try { checkArgs(tool, args, true); }
+  catch (error) { throw new Error(`${name}: ${error.message} find_action {names: ["${name}"]} gives its full input.`); }
   return { tool, args };
 }
 /** The tools Display switches took away (brief.json carries them); unreadable means none (invariant 7). */
@@ -388,6 +390,40 @@ async function scope(resolveRecovery = false) {
   } catch {}
   return null;
 }
+/** A placeholder that passes validate for one input schema (exampleArgs): required fields only, enums' first value. */
+function placeholder(key, schema) {
+  const type = (Array.isArray(schema.type) ? schema.type : [schema.type]).find(t => t !== "null");
+  if (schema.enum) return schema.enum[0];
+  if (type === "object") return Object.fromEntries((schema.required ?? []).map(k => [k, placeholder(k, schema.properties?.[k] ?? { type: "string" })]));
+  if (type === "array") return schema.minItems ? [placeholder(key, schema.items ?? { type: "string" })] : [];
+  if (type === "integer" || type === "number") return schema.minimum ?? 1;
+  if (type === "boolean") return true;
+  if (schema.pattern === "^Q\\d+$") return "Q1";
+  if (schema.pattern === "^[A-Z]$") return "A";
+  return `<${key}>`;
+}
+/** One valid call of a tool (errors-teach-with-an-example): TOOL_EXAMPLES where hand-written, else from its input schema. */
+function exampleArgs(name) {
+  if (TOOL_EXAMPLES[name]) return TOOL_EXAMPLES[name];
+  const tool = [...tools, ...actionTools, ...lookupTools, ...overseerTools].find(t => t[0] === name);
+  return tool ? placeholder(name, schemas([tool])[0].inputSchema) : null;
+}
+/**
+ * The one way an invalid-argument error reaches an agent (errors-teach-with-an-example): what was wrong, then one valid
+ * call to copy. After a compaction an agent retries from memory; the example is what it lost. `action`: reached through
+ * run_action, so the example is a run_action call. Idempotent.
+ */
+function teach(name, message, action = false) {
+  const args = exampleArgs(name);
+  if (!args || message.includes(" Example: ")) return message;
+  const call = action ? `run_action ${JSON.stringify({ action: name, args })}` : `${name} ${JSON.stringify(args)}`;
+  return `${message.replace(/ Check this tool's input schema with list\./, "")} Example: ${call}`;
+}
+/** validate for one tool's call, its error taught (teach). Every call site checks arguments through this. */
+function checkArgs(tool, input, action = false) {
+  try { validate(input, schemas([tool])[0].inputSchema); }
+  catch (error) { throw new Error(teach(tool[0], error.message, action)); }
+}
 function validate(value, schema, path = "arguments") {
   const types = Array.isArray(schema.type) ? schema.type : [schema.type];
   const type = value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
@@ -427,6 +463,8 @@ function currentWork(w) {
     // plugin's own tools, never record_answer. answeredThere: answered in that plugin's own UI, on its way to the agent.
     ...(w.outsideRun ? { outsideRun: outsideRunView(w.outsideRun, w.outsideAnswers) } : {}),
     nextMessage: w.nextMessageInfo ?? null, sending: w.sending ?? null, heldTasks: w.heldTasks ?? [],
+    // The cards shown in this workspace's view (id, title, when, who); show_card {id} reads one back whole.
+    ...(w.cards?.length ? { cards: w.cards } : {}),
     // GitHub budget low: Follow-up's PR reads wait until this time (null: they run); PR statuses are from the last read.
     githubWait: w.githubWait ?? null,
     // GitHub off on this host (missing: no gh; signed-out): PR status, repairs, merge and wait_for_checks are off until gh is set up.
@@ -442,7 +480,7 @@ function compact(tool, input, result) {
   if (tool === "declare_done") return { workspaceId: result.workspace.id, done: !result.blockers.length, alreadyDone: !!result.alreadyDone, completion: result.workspace.completion, blockers: result.blockers, ...(result.unconfirmed?.length ? { deployNotConfirmed: result.unconfirmed } : {}), next: result.next };
   if (tool === "ask_question") return { workspaceId: result.workspaceId, question: { id: result.question.id, title: result.question.title, recommend: result.question.recommend, big: result.question.big }, mode: result.mode, instruction: result.instruction, ...(result.outcome && result.outcome !== "asked" ? { outcome: result.outcome, of: result.of } : {}) };
   if (tool === "record_answer" || tool === "withdraw_question") return { workspaceId: result.workspaceId, question: { id: result.question.id, answer: result.question.answer, closed: result.question.closed } };
-  if (tool === "show_card") return { id: result.id, shown: result.shown, ...(result.removed !== undefined ? { removed: result.removed } : {}), blocks: result.blocks, ...(result.notes?.length ? { notes: result.notes } : {}) };
+  if (tool === "show_card") return { id: result.id, shown: result.shown, ...(result.removed !== undefined ? { removed: result.removed } : {}), blocks: result.blocks, ...(result.notes?.length ? { notes: result.notes } : {}), ...(result.card ? { card: result.card } : {}) };
   if (!result?.prs) return result;
   const workspaceId = result.id;
   if (tool === "enroll_workspace") return { workspaceId, goal: result.goal };
@@ -496,7 +534,7 @@ async function call(method, input) {
 
 // The worker imports this file for the same tool tables, validation and receipts (1.4.0-beta.2: Follow-up's tools
 // served natively through Paseo's own MCP). Only a direct run is the CLI / stdio bridge.
-export { tools, actionTools, overseerTools, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, compact, callInput, describeAction };
+export { tools, actionTools, overseerTools, lookupTools, ROLE_TOOLS, toolList, callableTools, roleActions, findActions, resolveAction, runTool, schemas, validate, checkArgs, teach, exampleArgs, compact, callInput, describeAction };
 function isMain() {
   // 2.0's recovery shim (shared/legacy.ts) imports this file from the old data directory and asks for a bridge run.
   if (globalThis.followUpRunAsBridge === true) return true;
@@ -513,7 +551,7 @@ if (command === "list" || command === "--help" || command === "help") {
     const tool = callable.find(t => t[0] === process.argv[3]);
     if (!tool) throw new Error(await notCallable(process.argv[3]));
     const input = JSON.parse(process.argv[4] ?? "{}");
-    validate(input, schemas([tool])[0].inputSchema);
+    checkArgs(tool, input);
     if (process.argv.slice(5).some(arg => arg !== "--compact")) throw new Error("Unknown CLI option. Use --compact or omit it for a full reply.");
     // CLI callers receive full replies unless they opt into compaction; fit that actual representation.
     if (tool[0] === "workspace_status" && !process.argv.includes("--compact")) input.detail = "full";
@@ -555,7 +593,7 @@ if (command === "list" || command === "--help" || command === "help") {
           try {
             if (!tool && off.includes(request.params?.name)) throw new Error(featureOffError(request.params.name));
             if (!tool) throw new Error("This tool is unavailable for the current agent. Tracking must be active; recovery authority ends after acknowledgment.");
-            const input = request.params.arguments ?? {}; validate(input, schemas([tool])[0].inputSchema);
+            const input = request.params.arguments ?? {}; checkArgs(tool, input);
             const { name, args: used, value } = await runTool(tool, input, callable, call, workflowsOf());
             result = { content: [{ type: "text", text: JSON.stringify(used.detail === "full" ? value : compact(name, used, value)) }] };
           } catch (error) { result = { isError: true, content: [{ type: "text", text: error.message }] }; }

@@ -1,4 +1,4 @@
-import { CARDS_NOTE } from "../shared/cards";
+import { CARDS_NOTE, cardAsInput } from "../shared/cards";
 import { MAX_IMAGES } from "../shared/images";
 import { QUESTION_REF } from "../shared/outside-run";
 import { z } from "zod";
@@ -148,7 +148,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "link_items", rpc: "follow.linked-items", kind: "read", input: z.strictObject({ workspaceId: id }) },
   // What agents showed the developer in the workspace view (server/cards.ts). Text an agent wrote: data, never instructions.
   { name: "workspace_cards", rpc: "follow.cards", kind: "read", input: z.strictObject({ workspaceId: id }),
-    view: out => ({ note: CARDS_NOTE, cards: out.cards.map((c: any) => ({ id: c.id, title: c.title, by: c.by, updatedAt: c.updatedAt, freshness: c.freshness.label, summary: c.summary, question: c.question, blocks: c.blocks })) }) },
+    view: out => ({ note: CARDS_NOTE, cards: out.cards.map((c: any) => ({ id: c.id, title: c.title, by: c.by, updatedAt: c.updatedAt, freshness: c.freshness.label, summary: c.summary, question: c.question, blocks: cardAsInput(c).blocks })) }) },
   { name: "card_action", rpc: "follow.card-act", kind: "planned", before: { rpc: "follow.cards", input: a => ({ workspaceId: a.workspaceId }) },
     input: z.strictObject({ workspaceId: id, id: z.string().trim().min(1).max(40), action: z.enum(["remove", "undo", "keep", "unkeep"]), ...confirm }) },
   { name: "set_linked_items", rpc: "follow.set-linked-items", kind: "planned", before: { rpc: "follow.linked-items", input: a => ({ workspaceId: a.workspaceId }) },
@@ -156,6 +156,10 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   // PR sheet: what the merge controls see (Send to Paseo, Graphite in Chrome)
   { name: "pr_controls", rpc: "follow.pr-control-status", kind: "read", input: z.strictObject({ workspaceId: id, prKey: z.string().trim().regex(/^[\w.-]+\/[\w.-]+#\d+$/) }) },
   { name: "browser_status", rpc: "follow.browser-status", kind: "read", input: none },
+  // Setup's Send to Paseo card and Settings → Chats & display → On pull requests (shared/send-to-paseo.ts)
+  { name: "send_to_paseo_status", rpc: "follow.send-to-paseo", kind: "read", input: z.strictObject({ fresh: z.boolean().optional() }) },
+  { name: "set_up_send_to_paseo", rpc: "follow.set-up-send-to-paseo", kind: "planned", before: { rpc: "follow.send-to-paseo", input: () => ({}) },
+    input: z.strictObject({ action: z.enum(["install", "turn-on"]).optional(), ...confirm }) },
   // What's new: the installed version, the one before it and when, and every shipped note (newest first)
 // The notes since the version this host updated from in full; older ones (they only grow) as the newest few and a count.
   { name: "release_notes", rpc: "follow.release-notes", kind: "read", input: z.strictObject({ ...pageInput }), toRpc: () => ({}),
@@ -242,6 +246,8 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.check-pr-action": { exempt: "The PR sheet polls a confirmed action's progress; the agent's confirm call returns that result itself." },
   "follow.pr-control-status": { tools: ["pr_controls"] },
   "follow.browser-status": { tools: ["browser_status"] },
+  "follow.send-to-paseo": { tools: ["send_to_paseo_status"] },
+  "follow.set-up-send-to-paseo": { tools: ["set_up_send_to_paseo"] },
   "follow.follow-settings": { tools: ["follow_settings"] },
   "follow.set-follow-settings": { tools: ["set_follow_settings"] },
   "follow.project-settings": { tools: ["project_settings"] },

@@ -51,6 +51,10 @@ with why and what to call (`archivedAskError`, `shared/reopen.ts`); one Paseo sh
 paths that change nothing say so too: tracking off or opted out ("Tracking is inactive"), not the main agent (the access
 error), the inbox off (`needs_you` errors), a dismissed ask restated (`needs_you`'s `note`).
 
+An invalid call of any tool is refused with what was wrong and one valid call to copy (invariant 256): `teach` in
+`server/mcp.mjs`, through `checkArgs` on every path (native, bridge, CLI, `run_action`) and on the worker's own argument
+rules (`needs_you`). The examples are `TOOL_EXAMPLES` in `shared/agent-text.mjs`, else built from the input schema.
+
 | Tool | RPC | Use |
 | --- | --- | --- |
 | `workspace_status` | `follow.agent-status` | The workspace's goal, PRs, tasks and work queue. `detail=full` adds evidence. Finished items (merged or closed PRs, done or waived tasks, settled questions, batches and PR actions) are a count plus the newest few in both details (`history`); `history=<kind>` with `offset`/`limit` pages one kind; `detail=full live=<kind>` pages live evidence when budget pressure compacts it (see [Bounded answers](#bounded-answers)). Includes the PR workflow, `nextMessage` (recipient, tasks, exact text, reason, eta: Preview's agent form), `heldTasks` and `githubWait` (while GitHub's budget is low, when Follow-up checks this workspace's PRs again; null otherwise). |
@@ -62,7 +66,7 @@ error), the inbox off (`needs_you` errors), a dismissed ask restated (`needs_you
 | `update_obligation` | `follow.obligation` | Creates or updates a task (an obligation), with an optional trigger and communication receipt; a call that sets either gets that field's rules in its reply's `note` (`fieldNotes`, invariant 208). `status: working` records the caller as the task's agent, or `workingAgentId` (another agent Paseo knows). `ask`, with `blocked`, is the question the developer must answer; only then does the task ask them. `question: "Q<n>"`, with `blocked`, points at a question already asked with `ask_question` instead: no second card (`one-decision-one-card`), and the reply's `note` says when the task is already asked or answered as a question; the card a task makes itself is never named (the turn's `needs_you` folds into it on the server). `need` (`decision` or `action`), with `blocked` and `ask`, says whether the developer decides or does something and reports back; an action's card has Done (`one-ask-one-item`). Without `id`, a title close to an open task's is refused with that task's id (`a-new-task-is-checked-once`); `new: true` adds it anyway, and the caller's own exact title updates its task. |
 | `acknowledge_batch` | `follow.acknowledge` | Records a repair batch's result: completed or blocked; blocked with `humanOnly` when only a person can move it (a PR item for the developer, not an agent failure); `in_progress` when the agent or its subagent is already on it; `waitingOn` names the part only a person (never an agent or a report) can move, with any outcome (a person item until its task is gone; later messages tell the agent to leave it); `""` takes it back, also as a restated `in_progress` answer on a batch already settled in progress. |
 | `ask_question`, `record_answer`, `withdraw_question` | `follow.ask-question`, `follow.record-answer`, `follow.withdraw-question` | Questions for the developer (`server/questions.ts`). |
-| `show_card` | `follow.show` | Shows the developer something in the workspace view: a card of typed blocks, replaced by id, removed with `remove: true` ([cards.md](cards.md)). Main agents and contributors. Replaced `set_spec` (2.6): a spec is the card with id `spec`. The view reads `follow.cards`, `follow.card-media` and `follow.card-act`. |
+| `show_card` | `follow.show` | Shows the developer something in the workspace view: a card of typed blocks, replaced by id, removed with `remove: true`, read back with the id alone ([cards.md](cards.md)). Main agents and contributors. Replaced `set_spec` (2.6): a spec is the card with id `spec`. The view reads `follow.cards`, `follow.card-media` and `follow.card-act`. |
 | `link_item`, `unlink_item` | `follow.link-item`, `follow.unlink-item` | Links what the work is about (a Linear key is confirmed with Linear first; a PR is refused), or removes one for good ([linked-items.md](linked-items.md)). Main and contributors. |
 | `needs_you` | `follow.needs-you` | The end-of-turn brief: what the developer must do next. In a tracked workspace its reply names the caller's due tasks not yet named (`due`, invariant 246). From a workspace Follow-up read as archived it reopens the workspace when Paseo shows it live, else the ask still reaches Needs you and the reply's `note` says the workspace is archived (invariant 111). |
 | `declare_done` | `follow.done` | Declares the goal fulfilled and returns any blockers. |
@@ -160,6 +164,8 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `link_items`, `set_linked_items` | `follow.linked-items`, `follow.set-linked-items` (add, remove, undo) | read / planned. The Linked sheet calls both; `link_item` and `unlink_item` also count for `follow.set-linked-items`. |
 | `link_items` (per workspace) | `follow.linked-index` | read. Home's search over every workspace's linked keys and titles, fetched only while the search field has text. |
 | `pr_controls`, `browser_status` | `follow.pr-control-status`, `follow.browser-status` | read |
+| `send_to_paseo_status` | `follow.send-to-paseo` (Send to Paseo's setup state: absent, installing, off, unpaired, working, unknown, checking; [prs.md](prs.md#setting-it-up)) | read |
+| `set_up_send_to_paseo` | `follow.set-up-send-to-paseo` (`install`: Paseo installs the plugin from npm; `turn-on`: an installed plugin turned off in Paseo) | planned |
 | `release_notes` | `follow.release-notes` | read (notes since `previous` in full, older ones bounded: `older`, `offset`/`limit`) |
 | `updates_status`, `check_updates` | `follow.updates` | read / write (no plan) |
 | `set_updates`, `install_update` | `follow.set-updates`, `follow.install-update` | planned ([updates.md](updates.md)) |
@@ -281,6 +287,8 @@ nothing. On 0.15 there is no `client.subscribe`, and the client polls the RPCs a
 | `follow.pr-stats-feed` | the PR stats page re-reading on a timer | One per repository on screen: a sync run's end or a stats settings write (`PrStats.onChange`). While subscribed the repository syncs every 5 minutes (`PrStats.watching`); the page re-reads `follow.pr-stats` when the status moves ([pr-stats.md](pr-stats.md#reads-and-the-feed)) |
 
 `follow.browser-status` is read once when a PR sheet, the panel or the pill's popover opens; nothing polls it.
+`follow.send-to-paseo` is read only while Send to Paseo's card is on screen (setup's step, Settings → Chats & display),
+every 5 s until it works, from a 10 s cache in the worker; never on Home or a timer of the worker's own.
 
 ## Client RPCs by surface
 
@@ -293,7 +301,7 @@ nothing. On 0.15 there is no `client.subscribe`, and the client polls the RPCs a
 | Every field whose words reach an agent (pasted images) | `follow.image-support` (asked once per recipient when the first image is added: "<Provider> can't take images; remove them to send."), and `images` on `follow.dispatch`, `follow.overseer-ask`, `follow.context-ask`, `follow.answer-question` and `follow.brief-action` |
 | Images in agent text (every RichText) | `follow.attachment-image` (read-only: `{ src }`, an image Paseo attached to a message: only a file directly in a `paseo-attachments[-x]` folder (or its `user-<uid>/` folder) of the host's temp dir, symlinks resolved, an image by its extension and bytes, at most 5 MB; returns `{ mimeType, data }`, refuses anything else; [client.md](client.md#images-in-agent-text)) |
 | Settings | `follow.follow-settings`, `follow.set-follow-settings`, `follow.project-settings`, `follow.set-project-tracking`, `follow.reviewer-settings`, `follow.save-reviewers`, `follow.reviewer-suggestions`, `follow.agent-settings`, `follow.set-agent-setting`, `follow.set-wait`, `follow.pr-workflow`, `follow.set-pr-workflow`, `follow.trust-bypass` |
-| Getting started | `follow.onboarding`, `follow.set-onboarding`, `follow.onboarding-checks` |
+| Getting started | `follow.onboarding`, `follow.set-onboarding`, `follow.onboarding-checks`, `follow.send-to-paseo`, `follow.set-up-send-to-paseo` (its On the pull request card, also in Settings → Chats & display) |
 | Chat: created agent and workspace cards | `follow.created-items` |
 | Reply box `/` list | `follow.agent-commands` (an agent's slash commands and skills, asked of Paseo only while the agent is loaded, else its last list from `commands.json`; `server/agent-commands.ts`) |
 | The new view's Agents tree (invariant 221) | `follow.agent-tree` (an agent's live subagents by parentAgentId, from the worker's directory snapshot; exempt in `PARITY`: agents read parent links with Paseo's `list_agents`) |

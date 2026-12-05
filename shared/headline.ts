@@ -76,7 +76,7 @@ export const rowWord = (h: Pick<Headline, "key" | "word">) => h.word ?? HEADLINE
 /** Flags that report news rather than ask anything: any ask the agent or its workspace has outranks them. */
 export const FYI_KEYS: ReadonlySet<HeadlineKey> = new Set(["finished", "pr_merged", "pr_closed"]);
 /** Workspace items that are an ask of the developer: a question, a decision, an answer not sent yet. */
-export const isAsk = (i: NeedItem) => i.kind === "question" || i.kind === "decision" || (i.kind === "answer" && !!i.waiting);
+export const isAsk = (i: NeedItem) => i.kind === "question" || (i.kind === "answer" && !!i.waiting);
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -156,7 +156,7 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
     : speaks ? (brief!.source === "none" ? "No ask stated" : brief!.ask)
     : brief && items.length ? items[0].title
     : flagFact(key, fact) || HEADLINE_WORD[key];
-  const own = line !== doneLine && (speaks ? brief!.source !== "none" : !!brief && items.length > 0 && (items[0].kind === "question" || items[0].kind === "decision"));
+  const own = line !== doneLine && (speaks ? brief!.source !== "none" : !!brief && items.length > 0 && items[0].kind === "question");
   return { key, label: since ? `${HEADLINE_WORD[key]} ${since}` : HEADLINE_WORD[key], line, source: "flag", ...(own ? { agentWords: true } : {}) };
 }
 
@@ -247,7 +247,6 @@ export function workspaceHeadline(items: NeedItem[]): Headline | null {
     case "message": return { key: "blocked", label: "Message not sent", line: top.title, source: "workspace" };
     case "stuck": return { key: "blocked", label: "Stuck", line: top.title.replace(/^Stuck · /, "") || top.detail, source: "workspace" };
     case "answer": return top.waiting ? { key: "decision", label: "Send answer", line: top.title, source: "workspace" } : { key: "blocked", label: "Check answer", line: top.title, source: "workspace" };
-    case "decision": return { key: "decision", label: "Decision", line: top.title, source: "workspace", agentWords: true };
     case "send": return top.finish ? { key: "finish", label: FINISH_WORD, line: FINISH_ASK[0].toUpperCase() + FINISH_ASK.slice(1), source: "workspace" } : { key: "repairs", label: sendButton(top.what), line: top.title, source: "workspace" };
     // a-headline-says-only-what-is-new: the label names the PR, so the line is the PR's title or whom to ask.
     case "merge": return { key: "merge", label: `Merge #${top.number}`, line: top.detail || top.title, source: "workspace" };

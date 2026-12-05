@@ -8,7 +8,7 @@ import { SETTINGS_CATEGORIES, readOpen, writeOpen } from "../shared/settings-nav
 import { findSettingRow, pickSetting } from "../client/settings-reveal";
 import { callableTools, findActions } from "../server/mcp.mjs";
 
-// Invariant 254, every-setting-is-findable: Settings search's index is read from the settings screens themselves
+// Invariant 261, every-setting-is-findable: Settings search's index is read from the settings screens themselves
 // (scripts/settings-index.mjs), never a hand-kept list, and every setting it holds is found by the words people use.
 
 const built = buildSettingsIndex();

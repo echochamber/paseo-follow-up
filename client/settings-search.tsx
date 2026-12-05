@@ -14,7 +14,7 @@ import { closestCategory, groupSettingHits, searchSettings, type SettingEntry, t
 import { excerpt } from "../shared/search";
 
 /**
- * Settings search (invariant 254, docs/settings.md#search): one field on top of every settings category that searches
+ * Settings search (invariant 261, docs/settings.md#search): one field on top of every settings category that searches
  * every category, from the index the build reads from the screens themselves (shared/settings-index.mjs).
  *
  * While the field has words, the open category stays mounted but hidden (so clearing returns to it exactly as it was,
