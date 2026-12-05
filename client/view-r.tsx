@@ -26,7 +26,7 @@ import { followUpObligations } from "../shared/follow-up";
 import { workspaceNow, lowerLead } from "../shared/now";
 import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
 import type { RowChip, RowChips } from "../shared/row-chips";
-import { indexSections, needChips, needLook, needsCount, needsEntries, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, viewAtRow, type IndexSection } from "../shared/view-r";
+import { capRows, dockTiles, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, viewAtRow, type DockTile, type IndexSection } from "../shared/view-r";
 import { takeViewAt, useViewAt } from "./view-at";
 import type { AgentTreeNode, InboxRow } from "../shared/inbox";
 import type { Pr, Workspace } from "../shared/model";
@@ -52,6 +52,10 @@ import { allQuestions } from "../shared/outside-run";
  * - Keys (web): j/k and ↑/↓ walk the rows; Enter or → moves into the reader; a–e pick a question's option, ⌘↵ sends;
  *   Esc or ← goes back to the index.
  * - Selecting is view state, never an action: every action in the reader is the same RPC and tool as before.
+ * - The tab's index shows at most 5 rows a section (the 4 first and "N more", which opens the whole list in the
+ *   reader). The side panel and phone (invariant 225) are Needs you and a dock: six one-line tiles under the header
+ *   that never move (`Dock`), the goal on one line, then Needs you filling what is left (`NeedsFill`); a tile opens its
+ *   list in Needs you's place with Back. A stack row opens its PRs in place; an agent row has its own Open chat.
  */
 
 type Open =
@@ -61,7 +65,7 @@ type Open =
   | { kind: "task"; id: string } | { kind: "tasks-done" }
   | { kind: "spec" } | { kind: "link"; key: string } | { kind: "links-all" }
   | { kind: "agent"; id: string; node?: AgentTreeNode } | { kind: "subagents"; id: string }
-  | { kind: "overview" };
+  | { kind: "overview" } | { kind: "list"; section: IndexSection };
 type Row = { key: string; section: IndexSection; icon: string; color: string; title: string; meta?: string | null; metaColor?: string; open: Open; a11y?: string; muted?: boolean; depth?: number; expanded?: boolean;
   /** A Needs-you question's one-click chips (invariant 200, needChips): answer from the index; Read opens it in the reader. */
   chips?: RowChips | null };
@@ -102,6 +106,8 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const [selKey, setSelKey] = useState<string | null>(null);
   const [opened, setOpened] = useState<Open | null>(null);
   const [narrowOpen, setNarrowOpen] = useState(false);
+  // The side panel's open tile (invariant 225): its list sits in Needs you's place until Back.
+  const [pane, setPane] = useState<PaneKey | null>(null);
   const lastNeed = useRef(0);
   const readerRef = useRef<View>(null);
   const byKey = new Map(index.rows.map(r => [r.key, r]));
@@ -202,12 +208,12 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const advance = () => { const i = needs.findIndex(r => r.key === sel?.key); const next = needs[i + 1] ?? needs[i - 1] ?? null; lastNeed.current = Math.max(0, i); if (next) pick(next); else { setSelKey(null); setOpened({ kind: "overview" }); } };
   const sectionRows = sel ? index.rows.filter(r => r.section === sel!.section) : [];
   const reader = <View ref={readerRef} testID="follow-up-reader" style={{ flex: 1, minWidth: 0, minHeight: 0, backgroundColor: c.surface0 }}>
-    <Reader key={sel?.key ?? openKey(open)} open={open} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wide} rows={rows} cards={index.cards} linked={index.linked}
+    <Reader key={sel?.key ?? openKey(open)} open={open} listRows={sec => listRows(index, w, theme, sec)} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wide} rows={rows} cards={index.cards} linked={index.linked}
       openAgent={openAgent} browserReady={browserReady} parts={parts} onAnswered={advance} onPick={(o) => { const r = index.rows.find(x => openKey(x.open) === openKey(o)) ?? null; pick(r, o); }}
-      nav={!wide ? { back: () => setNarrowOpen(false), prev: at > 0 ? () => step(-1) : null, next: at < index.rows.length - 1 ? () => step(1) : null, where: sel && SECTION_LABEL[sel.section] ? `${SECTION_LABEL[sel.section]} · ${sectionRows.indexOf(sel) + 1} of ${sectionRows.length}` : "Overview" } : null}
+      nav={!wide ? { back: () => setNarrowOpen(false), prev: at > 0 ? () => step(-1) : null, next: at < index.rows.length - 1 ? () => step(1) : null, where: sel && SECTION_LABEL[sel.section] ? `${SECTION_LABEL[sel.section]} · ${sectionRows.indexOf(sel) + 1} of ${sectionRows.length}` : open.kind === "list" ? `${SECTION_LABEL[open.section]} · all` : open.kind === "prs-all" ? "Pull requests · all" : "Overview" } : null}
       position={sel?.section === "needs" && needs.length > 1 && needs.includes(sel) ? { at: needs.indexOf(sel) + 1, of: needs.length, prev: needs.indexOf(sel) > 0 ? () => pick(needs[needs.indexOf(sel!) - 1]!) : null, next: needs.indexOf(sel) < needs.length - 1 ? () => pick(needs[needs.indexOf(sel!) + 1]!) : null } : null} />
   </View>;
-  const list = <IndexList index={index} selected={sel?.key ?? null} theme={theme} compact={compact} onPick={r => pick(r)} wide={wide} openAll={() => pick(null, { kind: "prs-all" })} onChip={onChip} />;
+  const list = <IndexList index={index} selected={sel?.key ?? null} theme={theme} compact={compact} onPick={r => pick(r)} wide={wide} openAll={() => pick(null, { kind: "prs-all" })} onChip={onChip} openList={s => pick(null, { kind: "list", section: s })} />;
   if (wide) return <View testID="follow-up-view-r" style={{ flex: 1, minHeight: 0 }}>
     {place !== "panel" && top}
     {header}
@@ -221,7 +227,10 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   return <View testID="follow-up-view-r" style={{ flex: 1, minHeight: 0 }}>
     {(!compact || place !== "panel") && top}
     {narrowOpen ? <View style={{ flex: 1, minHeight: 0 }}>{header}{reader}</View>
-      : <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }}><View testID="follow-up-index">{header}{list}</View></ScrollView>}
+      : <View style={{ flex: 1, minHeight: 0 }}>{header}<View testID="follow-up-index" style={{ flex: 1, minHeight: 0 }}>
+        <PanelBody index={index} w={w} theme={theme} compact={compact} selected={sel?.key ?? null} pane={pane} setPane={setPane} onChip={onChip}
+          onPick={r => pick(r)} openOpen={o => pick(null, o)} openAgent={openAgent} />
+      </View></View>}
   </View>;
 }
 
@@ -332,19 +341,21 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   const sections = indexSections(wide);
   const rank = (r: Row) => sections.indexOf(r.section);
   const sorted = out.map((r, i) => [r, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
-  return { all: sorted, rows: sorted, cards, linked: items, sections, summary: (s: IndexSection) => sectionSummary(s, w, now, { rows: inboxRows, cards: cards.current, links: items.length + (w.spec?.url ? 1 : 0), needs: needsYou(w, now), ...needsExtra(w, parts), tasks }) };
+  // The workspace's latest activity, for "Nothing needs you · last activity 2h ago" (invariant 225).
+  const lastAt = inboxRows.filter(r => r.workspaceId === w.id).map(r => r.lastActivityAt ?? "").sort().pop() || null;
+  return { now, lastAt, all: sorted, rows: sorted, cards, linked: items, sections, summary: (s: IndexSection) => sectionSummary(s, w, now, { rows: inboxRows, cards: cards.current, links: items.length + (w.spec?.url ? 1 : 0), needs: needsYou(w, now), ...needsExtra(w, parts), tasks }) };
 }
 
 type Index = ReturnType<typeof useIndexRows>;
 
 /** The index: the sections in order, each folding from its header; a folded one is left out of j/k too. */
-function IndexList({ index, selected, theme, compact, onPick, wide, openAll, onChip }: { index: Index; selected: string | null; theme: Theme; compact: boolean; onPick: (r: Row) => void; wide: boolean; openAll: () => void; onChip: OnChip }) {
+function IndexList({ index, selected, theme, compact, onPick, wide, openAll, onChip, openList }: { index: Index; selected: string | null; theme: Theme; compact: boolean; onPick: (r: Row) => void; wide: boolean; openAll: () => void; onChip: OnChip; openList: (s: IndexSection) => void }) {
   return <View accessibilityRole="list" style={{ paddingTop: wide ? 4 : 0 }}>
-    {index.sections.map(s => <IndexSectionBlock key={s} section={s} index={index} selected={selected} theme={theme} compact={compact} onPick={onPick} wide={wide} openAll={openAll} onChip={onChip} />)}
+    {index.sections.map(s => <IndexSectionBlock key={s} section={s} index={index} selected={selected} theme={theme} compact={compact} onPick={onPick} wide={wide} openAll={openAll} onChip={onChip} openList={openList} />)}
   </View>;
 }
 
-function IndexSectionBlock({ section: s, index, selected, theme, compact, onPick, wide, openAll, onChip }: { section: IndexSection; index: Index; selected: string | null; theme: Theme; compact: boolean; onPick: (r: Row) => void; wide: boolean; openAll: () => void; onChip: OnChip }) {
+function IndexSectionBlock({ section: s, index, selected, theme, compact, onPick, wide, openAll, onChip, openList }: { section: IndexSection; index: Index; selected: string | null; theme: Theme; compact: boolean; onPick: (r: Row) => void; wide: boolean; openAll: () => void; onChip: OnChip; openList: (s: IndexSection) => void }) {
   const c = theme.colors; const t = text(c, compact);
   // Remembered per device (invariant 132's one fold); Needs you starts open, as every section does.
   const fold = useFold(`view-r.${s}`, true);
@@ -370,7 +381,8 @@ function IndexSectionBlock({ section: s, index, selected, theme, compact, onPick
       </Pressable>}
     </View>}
     {fold.open && !rows.length && <Text style={[t.meta, { paddingHorizontal: pad, paddingVertical: 6 }]}>Nothing needs you right now</Text>}
-    {fold.open && rows.map(r => <IndexRow key={r.key} row={r} selected={selected === r.key} theme={theme} compact={compact} lines={r.muted || (!wide && r.section === "needs") ? 2 : 1} onPress={() => onPick(r)} onChip={onChip} />)}
+    {fold.open && capped(rows, s, selected).map(r => r.key === `more:${s}` ? <IndexRow key={r.key} row={r} selected={false} theme={theme} compact={compact} onPress={() => openList(s)} />
+      : <IndexRow key={r.key} row={r} selected={selected === r.key} theme={theme} compact={compact} lines={r.muted || (!wide && r.section === "needs") ? 2 : 1} onPress={() => onPick(r)} onChip={onChip} />)}
   </View>;
 }
 
@@ -400,7 +412,8 @@ function IndexRow({ row: r, selected, theme, compact, lines = 1, onPress, onChip
   </Pressable>;
 }
 
-function Reader({ open, workspace: w, theme, compact, now, place, wide, rows, cards, linked, openAgent, browserReady, parts, onAnswered, onPick, nav, position }: {
+function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide, rows, cards, linked, openAgent, browserReady, parts, onAnswered, onPick, nav, position }: {
+  /** A section's whole list, for "N more" (the tab's capped sections and the panel's Needs you). */ listRows: (s: IndexSection) => Row[];
   open: Open; workspace: Workspace; theme: Theme; compact: boolean; now: number; place: ViewPlace; wide: boolean; rows: readonly InboxRow[];
   cards: Index["cards"]; linked: Index["linked"]; openAgent?: (id: string) => void; browserReady: boolean; parts: ReaderParts;
   onAnswered: () => void; onPick: (o: Open) => void;
@@ -548,6 +561,13 @@ function Reader({ open, workspace: w, theme, compact, now, place, wide, rows, ca
         <View style={{ marginHorizontal: compact ? -16 : -12 }}>
           <RecentSteps agentId={id} name={main ? "the main agent" : who} theme={theme} compact={compact} steps={wide ? 18 : 10} place={place} reply={!beside} prs={w.prs} openAgent={openAgent} />
         </View></>;
+      break;
+    }
+    case "list": {
+      // "N more": a section's whole list, each row opening its item.
+      const all = listRows(open.section);
+      body = <>{head("List", c.foreground, SECTION_LABEL[open.section] || "All", `${all.length} in all`)}
+        <View style={{ marginHorizontal: compact ? -8 : -6 }}>{all.map(r => <IndexRow key={r.key} row={r} selected={false} theme={theme} compact={compact} lines={r.section === "needs" ? 2 : 1} onPress={() => onPick(r.open)} />)}</View></>;
       break;
     }
     case "overview": {
@@ -728,3 +748,191 @@ function PrRepairs({ w, prKey, now, theme, compact, onPick }: { w: Workspace; pr
 }
 
 export type { Row as ViewRRow };
+
+// ─── The tab's 5-row cap and the side panel (invariant 225, the-panel-is-needs-you-and-a-dock) ───────────────────────
+
+/** A section's rows under the cap: top-level rows count, a shown row keeps its nested rows; past it, "N more". */
+function capped(rows: Row[], s: IndexSection, selected: string | null): Row[] {
+  const top = rows.filter(r => !r.depth);
+  const { shown, more } = capRows(top);
+  if (!more) return rows;
+  // The selected row stays in view: it takes the last shown slot.
+  const sel = top.find(r => r.key === selected);
+  const keep = sel && !shown.includes(sel) ? [...shown.slice(0, -1), sel] : shown;
+  const out: Row[] = []; let on = false;
+  for (const r of rows) { if (!r.depth) on = keep.includes(r); if (on) out.push(r); }
+  const left = top.length - keep.length;
+  return [...out, { key: `more:${s}`, section: s, icon: "Ellipsis", color: "", title: `${left} more`, open: { kind: "list", section: s }, a11y: `${left} more in ${SECTION_LABEL[s] || "this section"}, the whole list in the reader` }];
+}
+
+/** A section's whole list: the panel's tile lists and the reader's "N more". Links lists the spec and every linked item. */
+function listRows(index: Index, w: Workspace, theme: Theme, s: IndexSection): Row[] {
+  const c = theme.colors;
+  const rows = index.rows.filter(r => r.section === s && r.open.kind !== "overview");
+  if (s === "links") return [
+    ...rows.filter(r => r.key === "spec"),
+    ...index.linked.map((i): Row => ({ key: `link:${i.key}`, section: "links", icon: `kind:${i.kind}`, color: c.foregroundMuted, title: i.title ?? i.key, open: { kind: "link", key: i.key } })),
+  ];
+  return rows;
+}
+
+type PaneKey = "prs" | "links" | "agents" | "tasks" | "cards";
+type PanelProps = {
+  index: Index; w: Workspace; theme: Theme; compact: boolean; selected: string | null; pane: PaneKey | null; setPane: (p: PaneKey | null) => void;
+  onPick: (r: Row) => void; openOpen: (o: Open) => void; openAgent?: (id: string) => void; onChip: OnChip;
+  /** Stacks opened in place. */ stacks?: readonly string[]; toggleStack?: (stack: string) => void;
+};
+
+/** The side panel and phone: the dock on top, the goal on one line, then Needs you or the open tile's list. */
+function PanelBody(p: PanelProps) {
+  const [stacks, setStacks] = useState<readonly string[]>([]);
+  const q: PanelProps = { ...p, stacks, toggleStack: st => setStacks(prev => prev.includes(st) ? prev.filter(x => x !== st) : [...prev, st]) };
+  const goal = p.index.rows.find(r => r.section === "goal");
+  return <View style={{ flex: 1, minHeight: 0 }}>
+    <Dock {...q} />
+    {goal && <View style={{ paddingTop: 4 }}><IndexRow row={goal} selected={p.selected === goal.key} theme={p.theme} compact={p.compact} lines={1} onPress={() => p.onPick(goal)} /></View>}
+    {p.pane ? <PaneList {...q} section={p.pane} /> : <NeedsFill {...q} />}
+  </View>;
+}
+
+/** A stack row's PRs in place under it, base to top, each opening in the reader. */
+function expandRows(rows: Row[], w: Workspace, theme: Theme, open: readonly string[] | undefined): Row[] {
+  if (!open) return rows;
+  const c = theme.colors;
+  return rows.flatMap(r => {
+    if (r.open.kind !== "stack") return [r];
+    const st = r.open.stack; const on = open.includes(st);
+    const head: Row = { ...r, expanded: on, a11y: `${r.a11y ?? r.title}, ${on ? "open" : "opens its PRs here"}` };
+    if (!on) return [head];
+    return [head, ...stackOrder(w.prs.filter(x => x.stack === st)).map((x): Row => {
+      const tone = prTone(x); const word = prWord(compactPrStatus(x).label);
+      return { key: `pr:${x.key}`, section: "prs", icon: tone === "merged" ? "GitMerge" : tone === "draft" ? "GitPullRequestDraft" : "GitPullRequest", color: toneColor(c, tone), depth: 1,
+        title: x.snapshot?.title ?? `#${x.number}`, meta: `#${x.number} · ${word}`, metaColor: tone === "danger" || tone === "warning" || tone === "approved" ? toneColor(c, tone) : undefined,
+        a11y: `#${x.number} ${x.snapshot?.title ?? ""}, ${word}`, open: { kind: "pr", key: x.key } };
+    })];
+  });
+}
+
+/** A panel row: a stack row opens its PRs in place; an agent row carries its own Open chat (an agent's chat in two clicks). */
+function PanelRow({ row: r, p, lines = 1 }: { row: Row; p: PanelProps; lines?: number }) {
+  const { theme, compact, selected, onPick, openAgent, toggleStack, onChip } = p;
+  const press = () => r.open.kind === "stack" && toggleStack ? toggleStack(r.open.stack) : onPick(r);
+  const row = <IndexRow row={r} selected={selected === r.key} theme={theme} compact={compact} lines={lines} onPress={press} onChip={onChip} />;
+  if (r.open.kind !== "agent" || r.depth || !openAgent) return row;
+  const id = r.open.id;
+  return <View style={{ flexDirection: "row", alignItems: "center" }}>
+    <View style={{ flex: 1, minWidth: 0 }}>{row}</View>
+    <View style={{ marginRight: compact ? 4 : 2 }}><IconButton icon="MessageSquare" label={`Open chat: ${r.title}`} tooltip onPress={() => openAgent(id)} theme={theme} compact={compact} /></View>
+  </View>;
+}
+
+/**
+ * Needs you, filling the height it is given: every entry that fits, "N more" past it (each row is measured; rows that
+ * don't fit stay laid out, hidden, so their heights are known). Nothing waiting is never a blank box: `NothingNeedsYou`.
+ */
+function NeedsFill(p: PanelProps) {
+  const { index, theme, compact } = p;
+  const c = theme.colors; const t = text(c, compact);
+  const all = index.rows.filter(r => r.section === "needs");
+  const sum = index.summary("needs");
+  const [box, setBox] = useState(0);
+  const [hs, setHs] = useState<Record<string, number>>({});
+  const moreH = compact ? 44 : 30;
+  const measured = all.every(r => hs[r.key]);
+  const fit = fitCount(measured ? all.map(r => hs[r.key]!) : [], box, moreH) || (measured ? 0 : all.length);
+  const y = all.slice(0, fit).reduce((n, r) => n + (hs[r.key] ?? 0), 0);
+  const more = all.length - fit;
+  const moreRow: Row = { key: "more:needs", section: "needs", icon: "Ellipsis", color: c.foregroundMuted, title: `${more} more`, open: { kind: "list", section: "needs" }, a11y: `${more} more that need you, the whole list in the reader` };
+  return <View style={{ flex: 1, minHeight: 0 }}>
+    {all.length > 0 && <Text accessibilityRole="header" style={[t.section, { paddingHorizontal: compact ? 16 : 14, paddingTop: compact ? 10 : 8, paddingBottom: 4 }]}>
+      Needs you <Text style={{ color: readable(c.statusWarning, c) }}>{sum.count}</Text></Text>}
+    <View testID="follow-up-needs-fill" onLayout={e => setBox(Math.floor(e.nativeEvent.layout.height))} style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
+      {!all.length && <NothingNeedsYou {...p} />}
+      {all.map((r, i) => <View key={r.key} onLayout={e => { const h = Math.ceil(e.nativeEvent.layout.height); setHs(prev => prev[r.key] === h ? prev : { ...prev, [r.key]: h }); }}
+        aria-hidden={i >= fit} pointerEvents={i >= fit ? "none" : "auto"} style={{ opacity: i >= fit ? 0 : 1 }}>
+        <PanelRow row={r} p={p} lines={2} />
+      </View>)}
+      {more > 0 && <View style={{ position: "absolute", left: 0, right: 0, top: y, height: moreH, justifyContent: "center", backgroundColor: c.surface0 }}>
+        <PanelRow row={moreRow} p={p} />
+      </View>}
+    </View>
+  </View>;
+}
+
+/** Nothing needs you: one line, then what is moving in the Agents and Pull requests lists' own rows; else the last activity. */
+function NothingNeedsYou(p: PanelProps) {
+  const { index, w, theme, compact } = p;
+  const c = theme.colors; const t = text(c, compact);
+  const running = index.rows.filter(r => r.section === "agents" && r.open.kind === "agent" && !r.depth && r.icon === "LoaderCircle");
+  const waiting = w.prs.filter(x => prTone(x) === "pending").map((x): Row => {
+    const word = prWord(compactPrStatus(x).label);
+    return { key: `pr:${x.key}`, section: "prs", icon: "GitPullRequest", color: toneColor(c, "pending"), title: x.snapshot?.title ?? `#${x.number}`, meta: word, a11y: `#${x.number} ${x.snapshot?.title ?? ""}, ${word}`, open: { kind: "pr", key: x.key } };
+  });
+  const moving = quietRows(running, waiting);
+  const line = moving.length ? "Nothing needs you" : lastActivityWords(index.lastAt, index.now);
+  return <View testID="follow-up-nothing-needs-you">
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: compact ? 16 : 14, paddingTop: compact ? 10 : 8, paddingBottom: 6 }}>
+      <Icon name="Check" size={14} color={c.foregroundMuted} />
+      <Text accessibilityRole="header" numberOfLines={1} style={[t.label, { flexShrink: 1, color: c.foregroundMuted, fontWeight: "600" }]}>{line}</Text>
+    </View>
+    {moving.map(r => <PanelRow key={r.key} row={r} p={p} />)}
+  </View>;
+}
+
+/** The dock: six one-line tiles in two rows under the header, the same at any count; a tile opens its list here, Spec the doc. */
+function Dock(p: PanelProps) {
+  const { index, w, theme, compact, pane, setPane, openOpen } = p;
+  const c = theme.colors;
+  const tiles = dockTiles({ prs: index.summary("prs"), tasks: index.summary("tasks"), links: index.linked.length, agents: index.summary("agents").count, cards: index.summary("cards").count, spec: !!w.spec?.url });
+  const press = (d: DockTile) => {
+    if (d.key === "spec") { if (w.spec?.url) openLinkQuietly(w.spec.url, { workspaceId: w.id }); else openOpen({ kind: "spec" }); return; }
+    setPane(pane === d.key ? null : d.key);
+  };
+  const ink = (d: DockTile) => d.tone === "danger" ? c.statusDanger : d.tone === "warning" ? readable(c.statusWarning, c) : c.foregroundMuted;
+  const grow = (d: DockTile) => d.key === "prs" ? 1.7 : 1;
+  return <View testID="follow-up-dock" style={{ flexShrink: 0, gap: 6, paddingHorizontal: compact ? 10 : 8, paddingTop: 8, paddingBottom: compact ? 10 : 8, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.surface0 }}>
+    {[tiles.slice(0, 3), tiles.slice(3)].map((line, i) => <View key={i} style={{ flexDirection: "row", gap: 6 }}>
+      {line.map(d => {
+        const on = pane === d.key;
+        const words = [d.label, d.count != null ? String(d.count) : null, d.words].filter(Boolean).join(" · ");
+        return <Pressable key={d.key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => press(d)}
+          accessibilityLabel={d.key === "spec" ? (w.spec?.url ? `Spec: ${w.spec.title || "the spec"}, opens the doc` : "Spec: no spec yet, add one") : `${words}, the list here`}
+          style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), flex: grow(d), minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, height: compact ? 44 : 32, paddingHorizontal: 8, borderRadius: 7, borderWidth: 1,
+            borderColor: on ? c.foregroundMuted : c.border, backgroundColor: on ? c.surface2 : (s as { hovered?: boolean }).hovered ? c.surface2 : d.muted ? c.surface0 : c.surface1 })}>
+          <Icon name={d.icon} size={13} color={d.tone === "plain" ? c.foregroundMuted : ink(d)} />
+          <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: compact ? 13 : 12, lineHeight: 16, color: d.muted ? c.foregroundMuted : c.foreground, fontWeight: on ? "600" : "500" }}>
+            {d.label}{d.count != null && <Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{` ${d.count}`}</Text>}
+            {!!d.words && <Text style={{ color: ink(d), fontWeight: "500" }}>{` · ${d.words}`}</Text>}
+          </Text>
+          {d.key === "spec" && !d.muted && <Icon name="ArrowUpRight" size={12} color={c.foregroundMuted} />}
+        </Pressable>;
+      })}
+    </View>)}
+  </View>;
+}
+
+/** A tile's whole list in Needs you's place; its Back bar names Needs you and its count, so what waits stays in sight. */
+function PaneList(p: PanelProps & { section: PaneKey }) {
+  const { index, w, theme, compact, openOpen, section, setPane } = p;
+  const c = theme.colors; const t = text(c, compact);
+  const rows = expandRows(listRows(index, w, theme, section), w, theme, p.stacks);
+  const sum = index.summary(section); const needsN = index.summary("needs").count;
+  const label = section === "links" ? "Spec and linked" : SECTION_LABEL[section];
+  return <View style={{ flex: 1, minHeight: 0 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, minHeight: compact ? 48 : 36, borderBottomWidth: 1, borderBottomColor: c.border }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Back to Needs you${needsN ? `, ${needsN}` : ""}`} onPress={() => setPane(null)}
+        style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: "center", gap: 2, minHeight: compact ? 44 : 28, paddingHorizontal: 6, borderRadius: 6, backgroundColor: (s as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
+        <Icon name="ChevronLeft" size={16} color={c.foreground} />
+        <Text style={[t.label, { fontWeight: "500" }]}>Needs you{needsN ? <Text style={{ color: readable(c.statusWarning, c), fontWeight: "600" }}>{` ${needsN}`}</Text> : null}</Text>
+      </Pressable>
+      <Text numberOfLines={1} style={[t.label, { flex: 1, textAlign: "right", marginRight: 6, fontWeight: "600" }]}>{label} <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{section === "links" ? rows.length : sum.count}</Text>
+        {!!sum.state && sum.tone !== "plain" && <Text style={{ color: sum.tone === "danger" ? c.statusDanger : readable(c.statusWarning, c), fontWeight: "400" }}>{` · ${sum.state}`}</Text>}</Text>
+    </View>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 6, paddingBottom: 16 }}>
+      {!rows.length && <Text style={[t.meta, { paddingHorizontal: compact ? 16 : 14, paddingVertical: 8 }]}>Nothing here yet</Text>}
+      {rows.map(r => <PanelRow key={r.key} row={r} p={p} />)}
+      {section === "prs" && rows.length > 0 && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><BackTo label="All pull requests, base to top" theme={theme} compact={compact} onPress={() => openOpen({ kind: "prs-all" })} /></View>}
+      {section === "links" && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><BackTo label="Edit spec and linked" theme={theme} compact={compact} onPress={() => openOpen({ kind: "links-all" })} /></View>}
+    </ScrollView>
+  </View>;
+}
