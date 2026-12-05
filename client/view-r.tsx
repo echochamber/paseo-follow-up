@@ -50,11 +50,11 @@ import { answerLine, askingNow, questionLine, unreadAnswer } from "../shared/you
  * index lists everything in the workspace as one-line rows under today's section names; the reader shows the selected
  * row whole. Off, the view draws as it always did (client/panel.tsx); nothing here runs.
  *
- * - Index order (shared/view-r.ts `indexSections`, invariant 264): Needs you, the goal, Resources, Cards, then the
+ * - Index order (shared/view-r.ts `indexSections`, invariant 272): Needs you, the goal, Resources, Cards, then the
  *   machinery: Agents, Pull requests, Tasks, which start folded. One order on every surface. Every section folds from
  *   its header (click or Enter); folded, the header keeps its count and its most urgent state in words. Folds are
  *   remembered per device (`useFold`).
- * - Resources (invariant 265): what was pinned, a row each with its kind's icon; what was only found behind one
+ * - Resources (invariant 273): what was pinned, a row each with its kind's icon; what was only found behind one
  *   "N more found" row. A resource's page in the reader opens it and has Pin or Unpin.
  * - Agents are a tree: an agent with subagents (Paseo's parentAgentId, the inbox row's `subagents`) has a folded
  *   "N subagents" row; opening it reads follow.agent-tree (the worker's directory snapshot, never a wake) and shows
@@ -384,7 +384,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
         a11y: `Stack ${s.stack}, ${s.words}`, open: { kind: "stack", stack: s.stack }, ...(s.prs.every(finishedPr) ? { settled: true } : {}) });
     }
   }
-  // Resources (invariant 265): what was pinned, a row each, icon by kind (the spec its own); one whose own status ended
+  // Resources (invariant 273): what was pinned, a row each, icon by kind (the spec its own); one whose own status ended
   // (finishedLink) is settled. What was only found sits behind one "N more found" row.
   const items = linked.data?.items ?? specOnly(w);
   const res = resourceRows(items, w.spec?.source);
@@ -664,7 +664,7 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
       break;
     }
     case "link": case "found": {
-      // A resource's page: what it is, who pinned it and why, Open, and Pin or Unpin (invariant 265). Found: every link
+      // A resource's page: what it is, who pinned it and why, Open, and Pin or Unpin (invariant 273). Found: every link
       // seen in the work and not pinned, each with Pin.
       const i = open.kind === "link" ? linked.find(x => x.key === open.key) : null;
       const pinned = !!i && res.pinned.includes(i) && i !== res.detectedSpec;

@@ -316,7 +316,7 @@ function LinkedRow({ item: i, mainAgentId, theme, compact, gutter, menuOpen, onM
 }
 
 /**
- * Pin and Unpin on a resource row (invariant 265): the same paths an agent takes. Pin is the developer's Add (an agent's
+ * Pin and Unpin on a resource row (invariant 273): the same paths an agent takes. Pin is the developer's Add (an agent's
  * link_item; both run `LinkedItems.link`), so a found item becomes pinned. Unpin is Remove (unlink_item; remembered, so
  * detection never brings it back; Undo stays in Edit); a spec set by an agent or the developer, which isn't stored as a
  * linked item, is unpinned by removing the spec link (set_workspace_spec remove).

@@ -100,7 +100,7 @@ test("223 keys-reach-the-reader: the index walks, Enter and → enter the reader
   assert.equal(k("k", { ctrl: true }), null, "a modified key stays Paseo's");
 });
 
-test("264 what-you-reach-for-first: one order everywhere, Needs you on top and the machinery last, folded", () => {
+test("272 what-you-reach-for-first: one order everywhere, Needs you on top and the machinery last, folded", () => {
   assert.deepEqual(indexSections(), ["needs", "goal", "resources", "cards", "agents", "prs", "tasks"]);
   assert.deepEqual(MACHINERY, ["agents", "prs", "tasks"], "Agents, PRs and Tasks are the deep dive");
   for (const s of indexSections()) assert.equal(startsOpen(s), !MACHINERY.includes(s), `${s} folds by default only when it is machinery`);
@@ -170,7 +170,7 @@ test("221 agents-as-a-tree: a click on the \"N subagents\" row leaves the highli
   for (const how of ["press", "step"] as const) assert.deepEqual(rowSelect("agent", how), { fold: false, select: true, read: true }, "every other row selects and reads");
 });
 
-test("265 one-resources-section: pinned rows first, found ones behind one row, a detected spec only when nothing is pinned", () => {
+test("273 one-resources-section: pinned rows first, found ones behind one row, a detected spec only when nothing is pinned", () => {
   const at = (n: number) => `2026-01-0${n}T00:00:00.000Z`;
   const item = (key: string, origin: "registered" | "manual" | "spec" | "published" | "extracted", n: number, spec = false) => ({ key, origin, spec, firstSeen: at(n), lastSeen: at(n) });
   const doc = item("https://docs.example.com/plan", "registered", 2);

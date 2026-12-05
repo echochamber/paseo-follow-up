@@ -126,7 +126,7 @@ test("261: the tab has one plain Back that follows history; Esc follows it; step
   try {
     // The first ask opens on its own: one Back, to the overview.
     assert.match(v.words(), /Where should retry state live/);
-    // Pull requests is machinery: it starts folded (invariant 264), so open it first.
+    // Pull requests is machinery: it starts folded (invariant 272), so open it first.
     assert.doesNotMatch(v.words(), /Checkout retries/, "Pull requests starts folded");
     await v.press(/^Pull requests, /);
     await v.press(/^Stack Checkout retries/);
@@ -231,7 +231,7 @@ test("262: a list shows its unsettled rows, then one 'Show all N' whenever anyth
 test("207: a working agent's row in the view draws the shared Spinner, never a still LoaderCircle", { timeout: 240_000 }, async () => {
   const v = await renderView(1440, "tab", "view-r-tab-spinner", w => ({ ...w, questions: [], taskAgents: { ...w.taskAgents, [w.mainAgentId]: { title: null, state: "working" } } }));
   try {
-    assert.doesNotMatch(v.words(), /"Main agent","Chat"[^]*"Agents"," 1","Main agent"/, "Agents starts folded (invariant 264)");
+    assert.doesNotMatch(v.words(), /"Main agent","Chat"[^]*"Agents"," 1","Main agent"/, "Agents starts folded (invariant 272)");
     await v.press(/^Agents, /);
     assert.match(v.words(), /"Agents"," 1","Main agent"/, "the main agent is listed, working");
     assert.ok(v.probe.spinners > 0, "its row turns: the Spinner (the system spinner, in step)");

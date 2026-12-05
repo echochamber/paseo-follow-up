@@ -17,7 +17,7 @@ test("225: every tab section shows at most 5 rows; past that the 4 first and \"N
   assert.equal(CAP, 5);
 });
 
-test("225, 264: the dock's tiles are the same five at any count, in the index's order; Resources is muted with none pinned", () => {
+test("225, 272: the dock's tiles are the same five at any count, in the index's order; Resources is muted with none pinned", () => {
   const base = { prs: { count: 20, state: "1 to fix", tone: "danger" as const }, resources: 3, agents: 6, tasks: { count: 29, state: null, tone: "plain" as const }, cards: 3 };
   const full = dockTiles(base);
   const empty = dockTiles({ prs: { count: 0, state: null, tone: "plain" }, resources: 0, agents: 1, tasks: { count: 0, state: null, tone: "plain" }, cards: 0 });

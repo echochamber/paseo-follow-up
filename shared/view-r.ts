@@ -20,7 +20,7 @@ import { unreadAnswer } from "./your-questions";
 export type IndexSection = "goal" | "needs" | "resources" | "cards" | "agents" | "prs" | "tasks";
 
 /**
- * The index's sections in one order on every surface (invariant 264, what-you-reach-for-first): what the developer
+ * The index's sections in one order on every surface (invariant 272, what-you-reach-for-first): what the developer
  * reaches for first, the machinery last. Needs you on top, the goal under it, then the resources (specs, docs, sites,
  * artifacts), then the cards; Agents, Pull requests and Tasks are the deep dive and start folded (`MACHINERY`). The
  * order isn't sortable: one good default, the same in the tab, the side panel's dock and on a phone.
@@ -32,7 +32,7 @@ export const MACHINERY: readonly IndexSection[] = ["agents", "prs", "tasks"];
 export const startsOpen = (s: IndexSection) => !MACHINERY.includes(s);
 
 /**
- * One resources section (invariant 265, one-resources-section): what was pinned (an agent's link_item, the
+ * One resources section (invariant 273, one-resources-section): what was pinned (an agent's link_item, the
  * developer's Add or Pin, a spec an agent or the developer set) as rows, as many as there are; what Follow-up only
  * found (links seen in the work, artifacts published, a spec it detected) behind one "N more found" row. A detected
  * spec is a row only while nothing is pinned. Pinned rows: the spec first, then in the order they were pinned.
@@ -274,7 +274,7 @@ export const showAllWords = (n: number) => `Show all ${n}`;
 
 export type DockTile = { key: "resources" | "cards" | "agents" | "prs" | "tasks"; label: string; icon: string; count: number | null; words: string | null; tone: SectionSummary["tone"]; muted: boolean };
 /**
- * The dock: five tiles in two fixed rows, the same at any count, in the index's order (invariant 264): what you reach
+ * The dock: five tiles in two fixed rows, the same at any count, in the index's order (invariant 272): what you reach
  * for (Resources, Cards), then the machinery (Agents, PRs, Tasks). A tile's words are its most urgent state; plain
  * says none. Resources counts the pinned ones and is muted with none.
  */

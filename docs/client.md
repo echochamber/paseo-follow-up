@@ -366,7 +366,7 @@ same sheets and actions.
 
 - **The index** (on the right of the reader, from 760; invariant 260): a divider the developer drags (← → on it, Enter
   or a double-click resets), its share kept per device (default about 300 px at 1440, never under 240 px). One line
-  per thing in the workspace, in one fixed order on every surface (`indexSections`, `shared/view-r.ts`, invariant 264):
+  per thing in the workspace, in one fixed order on every surface (`indexSections`, `shared/view-r.ts`, invariant 272):
   Needs you, the goal, Resources, Cards, then the machinery, Agents, Pull requests and Tasks, which start folded
   (`MACHINERY`, `startsOpen`). Nothing sorts them; there is one good default.
   Every section header folds it (click or Enter), remembered per device (`useFold("view-r.<section>")`); folded, it
@@ -374,7 +374,7 @@ same sheets and actions.
   subagents"). Only what isn't settled shows (invariant 262): open PRs, open tasks, unsettled agents and subagents,
   live links; counts are those. A section shows at most 5 rows, then "Show all N" (N: everything, settled included),
   which opens the whole list in the reader (`capRows`, `unsettledRows`; the selected row stays in view).
-- **Resources** (invariant 265, `resourceRows`): one section for what the work turns on. Pinned rows, as many as there
+- **Resources** (invariant 273, `resourceRows`): one section for what the work turns on. Pinned rows, as many as there
   are, each with its kind's icon: a spec an agent or the developer set (first), then what an agent pinned with
   `link_item` or the developer pinned or added, in the order they came. What Follow-up only found (links seen in the
   work, artifacts published, a detected spec) sits behind one "N more found" row (`foundWords`), outside the cap and

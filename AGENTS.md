@@ -2789,7 +2789,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 225. **The panel is Needs you and a dock** (`the-panel-is-needs-you-and-a-dock`). In the new view on a narrow surface
    (the side panel, a phone), the header is two short lines whose status keeps every number ("3/20 merged") and puts
    what waits first, then the dock: five one-line tiles in two rows in the index's order (Resources, Cards; Agents,
-   PRs, Tasks; `dockTiles`, `shared/view-r.ts`, invariant 264) that never move, appear or drop with a count; the count
+   PRs, Tasks; `dockTiles`, `shared/view-r.ts`, invariant 272) that never move, appear or drop with a count; the count
    and the most urgent state change in place, and Resources is muted with nothing pinned. Under them the goal on one line, then Needs you filling what is left:
    every entry that fits its height and "N more" (`fitCount`), so at rest the panel never scrolls. A tile opens its list
    in Needs you's place under the view's one plain Back (invariant 261); a stack row opens its PRs in place and an
@@ -2834,7 +2834,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    531" (every PR the workspace ever tracked) and "531 subagents"; live, that main agent had 555 live descendants, 528
    of them closed, because Paseo closes a finished subagent (idle unload) and never archives it, so the old count only
    grew. Guarded by `tests/view-r-tab.test.ts` and `INVARIANTS`.
-264. **What you reach for first** (`what-you-reach-for-first`). The new view's index has one order on every surface (the
+272. **What you reach for first** (`what-you-reach-for-first`). The new view's index has one order on every surface (the
    tab, Home's pane, the side panel, a phone): Needs you on top, the goal, Resources, Cards, then the machinery
    (Agents, Pull requests, Tasks) last, which starts folded with its header's count and most urgent state
    (`INDEX_ORDER`, `MACHINERY`, `startsOpen`, `shared/view-r.ts`). The side panel's dock reads in the same order, two
@@ -2842,7 +2842,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    its own order: one good default. 2026-12-05, the developer, on the side panel and the tab: "Needs you on top, then
    key resources (specs etc.), then cards, then Agents, PRs, Tasks". Guarded by `tests/view-r.test.ts`,
    `tests/view-r-panel.test.ts` and `INVARIANTS`.
-265. **One resources section** (`one-resources-section`). Spec and Links are one section, Resources: what was pinned
+273. **One resources section** (`one-resources-section`). Spec and Links are one section, Resources: what was pinned
    (a spec an agent or the developer set, first; then what an agent pinned with `link_item` or the developer pinned or
    added, in the order they came), a compact row each with its kind's icon, as many as there are (the tab folds past 5,
    capRows). What Follow-up only found (links seen in the work, published artifacts, a detected spec) is one
