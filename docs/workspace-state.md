@@ -41,7 +41,7 @@ marker is there, so a key left on a workspace after Follow-up was disabled or un
 ## How it is written (`server/workspace-state.ts`)
 
 Every metadata write is a `workspace_update` to every connected client, and Paseo bumps the workspace's `updatedAt`,
-so Follow-up writes only a real change (invariant 254, `workspace-state-writes-only-a-change`):
+so Follow-up writes only a real change (invariant 258, `workspace-state-writes-only-a-change`):
 
 - **Built from what the sidebar is built from.** `workspaceStates` (`shared/workspace-state.ts`) reads the Home model
   (`buildHome` over the worker's inbox rows, tracked workspaces and Your questions). The build runs when the worker's

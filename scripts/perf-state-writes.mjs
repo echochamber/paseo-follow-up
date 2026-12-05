@@ -1,6 +1,6 @@
 // follow-up.state bandwidth check (local, through harness-slot, Paseo 0.19+: HARNESS_PASEO=system): how many
 // workspace_update messages Follow-up's workspace-state metadata causes, and how big each is, on perf-ui-setup's seed
-// (default 20 followed workspaces) with scripted churn. docs/workspace-state.md, invariant 254.
+// (default 20 followed workspaces) with scripted churn. docs/workspace-state.md, invariant 258.
 //   1. start:   Follow-up's first reconcile and writes (the seed carries no key, so each workspace with a word gets one);
 //   2. churn:   --minutes of task changes through follow.obligation: every --flip seconds one workspace's task goes
 //               blocked-on-an-action (Needs you) or done (its word goes back), every --noise seconds a task's evidence

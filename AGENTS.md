@@ -3006,7 +3006,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    plugin?". Guarded by `tests/task-ask-answerable.test.ts` and the status invariant of the same id
    ([docs/workspaces.md](docs/workspaces.md)).
 
-254. **A workspace's published word changes only with the sidebar's** (`workspace-state-writes-only-a-change`). On a host
+258. **A workspace's published word changes only with the sidebar's** (`workspace-state-writes-only-a-change`). On a host
    with workspace metadata (Paseo 0.19 `entityMetadata`) each workspace carries `follow-up.state`
    (`{ v: 1, label, tone }`, the word and tone Follow-up's sidebar shows for its row; none when it has nothing to say),
    and every write is a `workspace_update` to every client. So a word is written only when it changed and stayed
