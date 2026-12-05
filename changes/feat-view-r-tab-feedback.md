@@ -1,4 +1,1 @@
-- New workspace view (beta), in a tab: the list column sits on the right of the reader, so it no longer reads as a second sidebar. Drag its divider to resize it; the width is kept on this device.
-- New workspace view (beta): one plain Back that follows history, from a card to the question that opened it, then the overview. Esc and ← do the same. "Back to Q1" and the "Needs you N" bar are gone.
-- New workspace view (beta): lists show only what isn't settled (open PRs and tasks, working agents, live links), each with "Show all N". Subagents Paseo closed no longer count, so a main agent no longer reads as hundreds.
-- New workspace view (beta): a working agent's icon spins, as elsewhere in Follow-up. With reduced motion on, every Follow-up spinner holds still.
+- New workspace view (beta): the list sits on the right and resizes, one plain Back follows history, lists show only unsettled items with "Show all N", and working agents spin.
