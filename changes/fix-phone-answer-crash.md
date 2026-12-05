@@ -1,0 +1,1 @@
+- One item Follow-up can't draw no longer blanks the new workspace view: just that row is left out and the rest shows, on a phone too.

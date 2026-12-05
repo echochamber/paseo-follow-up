@@ -8,7 +8,7 @@ import type { SettingsCategory } from "../shared/settings-nav";
 import { recoveryActions } from "./recovery-actions";
 import { Platform, View, type ScrollView as NativeScrollView } from "react-native";
 import { Text } from "./text";
-import { CardBoundary } from "./card-boundary";
+import { CardBoundary, orLogged } from "./card-boundary";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { ScrollView } from "./keyboard";
 import { useAgent, useRpc, useTabState, type PluginHostProps, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
@@ -602,7 +602,8 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
   if (newView) {
     const wideR = width >= 760 && !compact;
     // one-needs-you-count (invariant 224): the header's "N need you" is the index's Needs-you count.
-    const needsN = needsCount(needsYou(w, now), { permissions: permissions?.count ?? 0, brief: ask?.card ? ask.brief : null, questions: allQuestions(w), answers: asked });
+    // one-row-never-blanks-the-view (invariant 266): a count that can't be made reads as none, never a blank tab.
+    const needsN = orLogged("the Needs-you count", 0, () => needsCount(needsYou(w, now), { permissions: permissions?.count ?? 0, brief: ask?.card ? ask.brief : null, questions: allQuestions(w), answers: asked }));
     const rHead = <ViewRHeader workspace={w} theme={theme} compact={compact} now={now} needs={needsN} wide={wideR} width={width} onHome={place === "home" ? undefined : openOverview}
       titleLead={head?.lead} titleTail={head?.tail} actions={head?.actions} resize={resize} onRefresh={() => update.mutate()} refreshing={update.isPending}
       onAuto={next => auto.mutate(next)} autoPending={auto.isPending} notice={loadError ?? null} moves={moves?.(lay)} onOpenPr={openPr} onPart={to => setJump({ to, at: Date.now() })}
@@ -611,10 +612,10 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
     const mainBrief = rows.find(r => r.agentId === w.mainAgentId)?.brief;
     return <View testID={`follow-up-view-${place}`} onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
       <PeekHost where={place === "panel" ? "panel" : "main"} theme={theme} compact={compact} openAgent={openAgent} names={agentName} enabled={place === "panel"}>
-        <ViewR workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wideR} width={width} header={rHead} top={place === "home" ? top : undefined} jump={jump} rows={rows} openAgent={openAgent}
+        {guard("view", <ViewR workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wideR} width={width} header={guard("header", rHead)} top={place === "home" ? top : undefined} jump={jump} rows={rows} openAgent={openAgent}
           browserReady={browser.data?.ready ?? false}
           parts={{ messages: guard("messages", <MessagesCard workspace={w} theme={theme} compact={compact} openAgent={openAgent} now={now} />), permissions: permissions?.node ?? null, permissionCount: permissions?.count ?? 0,
-            brief: ask?.card ? { title: mainBrief?.ask || "The main agent asks", card: guard("brief", ask.card), ask: ask.brief } : null, editLinks: linkSheets.open, asked }} />
+            brief: ask?.card ? { title: mainBrief?.ask || "The main agent asks", card: guard("brief", ask.card), ask: ask.brief } : null, editLinks: linkSheets.open, asked }} />)}
       </PeekHost>
       {guard("pr-sheet", <PrSheet workspace={w} prKey={detailPending ? null : sheet?.key ?? null} intent={sheet?.intent ?? null} theme={theme} compact={compact} browserReady={browser.data?.ready ?? false} onClose={() => setSheet(null)} />)}
       {guard("question-sheet", <QuestionSheet workspace={w} questionId={detailPending ? null : question} fallback={oldQuestion} theme={theme} compact={compact} openAgent={openAgent} onClose={() => setQuestion(null)} />)}

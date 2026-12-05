@@ -3069,6 +3069,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    assign's dry run is now about 1,000 characters and its confirm about 500, against 11,800 each. Guarded by
    `tests/plan-change.test.ts`.
 
+266. **One row never blanks the view** (`one-row-never-blanks-the-view`). The new workspace view
+   (`client/view-r.tsx`) draws each index row, section, the dock and the side panel's lists inside `CardBoundary` with
+   `drop` (`client/card-boundary.tsx`): one that throws while drawing is left out, logged, and the rest draws. Building
+   the index rows goes one part at a time (Needs you, agents, pull requests, tasks) through `orLogged`, so one bad
+   item drops its part's rows only; the reader shows "This card couldn't be shown" with Back on a narrow screen; the
+   header and the whole view sit inside `guard` in `client/panel.tsx`, and the header's Needs-you count is made through
+   `orLogged`. 2026-12-05, the developer on 2.7.0-beta.8 in the phone app: after answering a question the Follow-up tab
+   showed only Paseo's "Plugin failed: Cannot read property 'length' of undefined", since the new view had no boundary
+   of its own. Guarded by `tests/one-row-never-blanks.test.ts`; renders: `scripts/screenshots.mjs --only phone-answer`.
 ## Bugs
 
 Every bug is fixed for its whole class:
