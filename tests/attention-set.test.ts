@@ -113,6 +113,27 @@ test("no workspace, or one Follow-up doesn't track, is a Home-level row; never a
   assert.match(alertRowWords(rows[1]!).label, /From the disk-watch plugin$/);
 });
 
+test("an item that names only its agent goes to the workspace Follow-up knows holds that agent, from its own data", async t => {
+  const { alerts, store, ws } = await setup(t);
+  store.workspaces = store.workspaces.map(w => w.id === "ws-tracked" ? { ...w, mainAgentId: "agent-lead" } : w.id === "ws-quiet" ? { ...w, mainAgentId: "agent-docs", contributorAgentIds: ["agent-helper"] } : { ...w, mainAgentId: "agent-off" });
+  await alerts.set(set({ items: [
+    { key: "m1", agentId: "agent-lead", title: "Message not sent", severity: "warning" },
+    { key: "m2", agentId: "agent-helper", title: "Message not sent", severity: "warning" },
+    { key: "m3", agentId: "agent-off", title: "Message not sent", severity: "warning" },
+    { key: "m4", agentId: "agent-unknown", title: "Message not sent", severity: "warning" },
+  ] }));
+  assert.deepEqual(ws("ws-tracked").alerts?.map(a => a.key), ["m1"], "the main agent's workspace");
+  assert.deepEqual(ws("ws-quiet").alerts?.map(a => a.key), ["m2"], "a contributor's workspace");
+  assert.deepEqual(needsYou(ws("ws-quiet"), clock).map(i => i.kind), ["alert"]);
+  assert.deepEqual((await alerts.homeRows()).map(a => a.key).sort(), ["m3", "m4"], "an untracked or unknown agent stays Home-level");
+  assert.deepEqual([...store.writes].sort(), ["ws-quiet", "ws-tracked"]);
+  // The agent moves on: the resend follows Follow-up's data, and the old workspace is cleared.
+  store.workspaces = store.workspaces.map(w => w.id === "ws-tracked" ? { ...w, mainAgentId: "agent-next" } : w);
+  await alerts.set(set({ items: [{ key: "m1", agentId: "agent-lead", title: "Message not sent", severity: "warning" }] }));
+  assert.equal(ws("ws-tracked").alerts, undefined);
+  assert.deepEqual((await alerts.homeRows()).map(a => a.key), ["m1"]);
+});
+
 test("[] clears the set everywhere, and only the workspaces that held it are written", async t => {
   const { alerts, store, ws } = await setup(t);
   await alerts.set(set({ items: [...set().items, { key: "ram", title: "RAM at 96%", severity: "warning" }] }));

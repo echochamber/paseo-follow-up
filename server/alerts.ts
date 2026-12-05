@@ -87,7 +87,10 @@ export class Alerts {
     const byId = new Map(workspaces.map(w => [w.id, w]));
     // Everything this source holds now, wherever it is, so a resend keeps each item's `since` and `failed`.
     const held = [...this.home.filter(a => a.source === input.source), ...workspaces.flatMap(w => (w.alerts ?? []).filter(a => a.source === input.source))];
-    const next = applySet(held, input, now).filter(a => a.source === input.source);
+    // An item that names only its agent goes to the tracked workspace Follow-up already knows holds that agent, from
+    // its own data: reading the agent from Paseo could wake a dormant one. An agent Follow-up doesn't know stays Home-level.
+    const next = applySet(held, input, now).filter(a => a.source === input.source)
+      .map(a => a.workspaceId || !a.agentId ? a : { ...a, workspaceId: workspaces.find(w => Alerts.holds(w) && (w.mainAgentId === a.agentId || !!w.contributorAgentIds?.includes(a.agentId!)))?.id ?? null });
     const onWorkspace = (a: Alert) => !!a.workspaceId && Alerts.holds(byId.get(a.workspaceId));
     // The workspaces that held or now hold one of this source's items: only those are written.
     const touched = new Set([...workspaces.filter(w => w.alerts?.some(a => a.source === input.source)).map(w => w.id), ...next.filter(onWorkspace).map(a => a.workspaceId!)]);

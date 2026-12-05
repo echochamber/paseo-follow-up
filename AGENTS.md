@@ -2959,7 +2959,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    - **One row, ranked with the rest.** An item about a workspace Follow-up tracks is that workspace's Needs-you item
      (`Workspace.alerts`, kind `alert`): counted, ranked (critical right after a question that stopped the agent, a
      warning after an outside run's stuck items), headlined and removed like every other, on Home, the sidebar view,
-     the workspace view, the pill and Catch up. Any other item (no workspace, or one Follow-up doesn't track) is a
+     the workspace view, the pill and Catch up. An item with only an `agentId` goes to the tracked workspace that
+     agent works in by Follow-up's own data, never a read from Paseo (it could wake a dormant agent). Any other item
+     (no workspace, one Follow-up doesn't track, or an agent it doesn't know) is a
      Home-level row at the head of Needs you on Home and in the sidebar view (`AlertRows`, the home feed's `alerts`),
      counted in Needs you, never under a made-up workspace.
    - **One button, the plugin's own.** The row's button calls `action.rpc` on `action.plugin` with `action.input` from

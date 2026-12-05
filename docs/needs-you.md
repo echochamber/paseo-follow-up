@@ -682,9 +682,12 @@ row is the plugin's.
   (`alertLive`), and the inbox's 15 s tick prunes them from the store (`Alerts.prune`). At most 32 sources at once.
 - **Where a row goes.** An item whose `workspaceId` is a workspace Follow-up tracks is stored on it (`Workspace.alerts`)
   and is that workspace's Needs-you item of kind `alert` (`needsYou`): critical right after a question that stopped
-  the agent, a warning after an outside run's stuck items. It reads as the plugin wrote it (the title as the row's word,
-  the detail as its line; a critical one is "Urgent", red), and has the same Remove, count, Catch up card and headline
-  as every item. Every other item (no workspace, or a workspace Follow-up doesn't track) is a Home-level row, kept in
+  the agent, a warning after an outside run's stuck items. An item with an `agentId` and no `workspaceId` goes to the
+  tracked workspace whose main agent or contributor that agent is, from Follow-up's own data (never a read from Paseo,
+  which could wake a dormant agent); the resolved `workspaceId` is stored on the item. It reads as the plugin wrote it
+  ("Urgent", red, for a critical one and "Action" for a warning, with the title as its line), and has the same Remove,
+  count, Catch up card and headline as every item. Every other item (no workspace, a workspace Follow-up doesn't track,
+  or an agent it doesn't know) is a Home-level row, kept in
   `attention.json` and pushed on `follow.home-feed` (`alerts`; on 0.15 with `follow.priorities`), drawn first in Needs
   you on Home and in the sidebar view (`AlertRows`, `client/alert-rows.tsx`) and counted in Needs you with
   "Nobody's on it" (`HomeModel.raised`). An item placed on a workspace that later stops being tracked comes back as a
