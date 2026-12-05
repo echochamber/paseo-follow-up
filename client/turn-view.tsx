@@ -15,7 +15,7 @@ import { isLoaded, type LoadSignals } from "../shared/agent-load";
 import { errorText } from "../shared/errors";
 import { answerLine } from "../shared/overseer";
 import { since } from "../shared/now";
-import { fitTurn, foldTurn, messageHead, runLabel, runSteps, turnSource, type Turn, type TurnItem, type TurnRow, type TurnSource, type TurnStep } from "../shared/turn";
+import { fitTurn, foldTurn, messageHead, NO_SAVED_TURN, runLabel, runSteps, turnPhase, turnSource, type Turn, type TurnItem, type TurnRow, type TurnSource, type TurnStep } from "../shared/turn";
 import { CLAMP, overflows } from "../shared/turn-clamp";
 import { PEEK_CLOSED, peekStep, peekWait, pointerWhere, questionOfPeek, questionPeekAllowed, timelineOnScreen, type PeekEvent } from "../shared/peek";
 import { QuestionBody } from "./questions";
@@ -274,7 +274,7 @@ function PeekBody({ agentId, theme, compact, onAsking, footer }: { agentId: stri
   return <View style={{ gap: 10 }}>
     {s.turn ? <TurnView turn={s.turn} theme={theme} maxRows={PEEK_ROWS} compact={compact} />
       : s.error ? <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{"Couldn't load this turn. Open chat to see it."}</Text>
-      : s.source === "saved" ? <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>No saved turn for this agent.</Text>
+      : turnPhase(s) === "none" ? <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{NO_SAVED_TURN}</Text>
       : <Spinner color={c.foregroundMuted} size={12} label="Reading the agent's turn" />}
     {permissions.map(p => <PermissionBlock key={p.id} p={p} theme={theme} compact={compact} busy={busy === p.id} primary={false} note={null} flat onRespond={r => void respond(p, r)} />)}
     {footer(s, startedAt, permissions.length > 0)}

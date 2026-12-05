@@ -2288,7 +2288,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    stays pinned there unless the developer scrolled up (then Latest takes them down). What it read is kept per agent
    for the app session (`useTurn`, `TURN_CACHE`), so a fold, an unfold, a remount (the agent card moving column when
    Needs you appears) or a switch back paints at once and refreshes in place, never passing through a spinner; a first
-   read shows one only after 300 ms, and a failed refresh keeps the rows. Show earlier messages reads one more turn back
+   read shows one only after 300 ms, and a failed refresh keeps the rows. **A read with nothing saved says so**
+   (`a-read-with-nothing-saved-says-so`): an unloaded agent with no saved transcript (`follow.agent-turn` answers
+   `turn: null`) is a finished read, never a spinner; one function decides where a read stands (`turnPhase`,
+   `shared/turn.ts`) for every surface that draws one (the Chat section, the peek, the Overseer's pane), each saying
+   `NO_SAVED_TURN`. 2026-12-05 (the sending renders): the Chat section spun for good on a closed agent with no
+   transcript while its peek said there was none; guarded by `tests/no-saved-turn.test.ts`. Show earlier messages reads one more turn back
    (`follow.agent-turn` `turns`, at most `MAX_TURNS`, never waking the agent, invariant 1) and keeps the view where it
    was. Every message reads in full: Show more opens a long one in place, never a dead "…". Its header (in the agent card, the selected agent's row: one header line, never a second) has one button that opens the agent's own
    chat tab through the surface's `openAgent` (never a second way to navigate). **Beside that same agent's chat it isn't
