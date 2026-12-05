@@ -219,7 +219,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const advance = () => { const i = needs.findIndex(r => r.key === sel?.key); const next = needs[i + 1] ?? needs[i - 1] ?? null; lastNeed.current = Math.max(0, i); if (next) pick(next); else { setSelKey(null); setOpened({ kind: "overview" }); } };
   const sectionRows = sel ? index.rows.filter(r => r.section === sel!.section) : [];
   const reader = <View ref={readerRef} testID="follow-up-reader" style={{ flex: 1, minWidth: 0, minHeight: 0, backgroundColor: c.surface0 }}>
-    <CardBoundary key={sel?.key ?? openKey(open)} theme={theme} compact={compact} name={`reader:${sel?.key ?? openKey(open)}`}
+    <CardBoundary key={sel?.key ?? openKey(open)} theme={theme} compact={compact} name={`reader:${sel?.key ?? openKey(open)}`} report={{ part: "reader", section: sel?.section ?? open.kind }}
       after={!wide ? <BackTo label="Back" theme={theme} compact={compact} onPress={() => setNarrowOpen(false)} /> : null}>
     <Reader open={open} listRows={sec => listRows(index, w, theme, sec)} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wide} rows={rows} cards={index.cards} linked={index.linked}
       openAgent={openAgent} browserReady={browserReady} parts={parts} onAnswered={advance} onPick={(o) => { const r = index.rows.find(x => openKey(x.open) === openKey(o)) ?? null; pick(r, o); }}
@@ -254,11 +254,11 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
  * line instead (client/card-boundary.tsx). Paseo's boundary wraps the whole surface, so before this one row's throw
  * blanked the tab ("Plugin failed: …").
  */
-const IndexRow = (p: Parameters<typeof IndexRowBody>[0]) => <CardBoundary drop theme={p.theme} compact={p.compact} name={`row:${p.row.key}`}><IndexRowBody {...p} /></CardBoundary>;
-const IndexSectionBlock = (p: Parameters<typeof IndexSectionBlockBody>[0]) => <CardBoundary drop theme={p.theme} compact={p.compact} name={`section:${p.section}`}><IndexSectionBlockBody {...p} /></CardBoundary>;
-const Dock = (p: PanelProps) => <CardBoundary drop theme={p.theme} compact={p.compact} name="dock"><DockBody {...p} /></CardBoundary>;
-const NeedsFill = (p: PanelProps) => <CardBoundary drop theme={p.theme} compact={p.compact} name="section:needs"><NeedsFillBody {...p} /></CardBoundary>;
-const PaneList = (p: PanelProps & { section: PaneKey }) => <CardBoundary drop theme={p.theme} compact={p.compact} name={`section:${p.section}`}><PaneListBody {...p} /></CardBoundary>;
+const IndexRow = (p: Parameters<typeof IndexRowBody>[0]) => <CardBoundary drop theme={p.theme} compact={p.compact} name={`row:${p.row.key}`} report={{ part: "row", section: p.row.section }}><IndexRowBody {...p} /></CardBoundary>;
+const IndexSectionBlock = (p: Parameters<typeof IndexSectionBlockBody>[0]) => <CardBoundary drop theme={p.theme} compact={p.compact} name={`section:${p.section}`} report={{ part: "section", section: p.section }}><IndexSectionBlockBody {...p} /></CardBoundary>;
+const Dock = (p: PanelProps) => <CardBoundary drop theme={p.theme} compact={p.compact} name="dock" report={{ part: "section", section: "dock" }}><DockBody {...p} /></CardBoundary>;
+const NeedsFill = (p: PanelProps) => <CardBoundary drop theme={p.theme} compact={p.compact} name="section:needs" report={{ part: "section", section: "needs" }}><NeedsFillBody {...p} /></CardBoundary>;
+const PaneList = (p: PanelProps & { section: PaneKey }) => <CardBoundary drop theme={p.theme} compact={p.compact} name={`section:${p.section}`} report={{ part: "section", section: p.section }}><PaneListBody {...p} /></CardBoundary>;
 
 /** An agent's subagents, read when its "N subagents" row is open (follow.agent-tree; never a wake). */
 function useAgentTrees(ids: readonly string[]) {
@@ -320,7 +320,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
       out.push({ key: "questions", section: "needs", icon: "MessageSquareReply", color: c.foregroundMuted, title: "Your questions", muted: true, meta: asking ? `${asking} asking` : String(quiet.length),
         open: { kind: "questions" }, a11y: `Your questions, ${quiet.length}${asking ? `, ${asking} asking` : ""}` });
     }
-  });
+  }, "needs");
   // Agents: one row each, main first, with what it is doing now; its subagents fold under it as a tree.
   orLogged("the agents rows", undefined, () => {
     const byAgent = new Map(inboxRows.map(r => [r.agentId, r]));
@@ -344,7 +344,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
         if (tree.more) out.push({ key: `subagents-more:${n.agentId}`, section: "agents", icon: "Ellipsis", color: c.foregroundMuted, title: `${tree.more} more`, depth: 2, open: { kind: "agent", id: n.agentId } });
       }
     }
-  });
+  }, "agents");
   // Pull requests: one row per stack, one per PR outside a stack (shared/view-r.ts stackRows).
   orLogged("the pull request rows", undefined, () => {
     for (const s of stackRows(w.prs)) {
@@ -358,7 +358,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
           a11y: `Stack ${s.stack}, ${s.words}`, open: { kind: "stack", stack: s.stack } });
       }
     }
-  });
+  }, "prs");
   // Spec and linked: the spec, then three linked items, then "N more".
   if (w.spec?.url) out.push({ key: "spec", section: "links", icon: "FileText", color: c.foreground, title: w.spec.title || "Spec", meta: "spec", open: { kind: "spec" } });
   const items = (linked.data?.items ?? []).filter(i => !(w.spec?.url && i.url === w.spec.url) && i.origin !== "spec");
@@ -373,7 +373,7 @@ const tasks = followUpObligations(w);
       out.push({ key: `task:${o.id}`, section: "tasks", icon: o.status === "blocked" ? "CircleAlert" : "Circle", color: o.status === "blocked" ? c.statusWarning : c.foregroundMuted, title: o.title, meta: after ? `after ${after}` : statusWord(o.status).toLowerCase(), open: { kind: "task", id: o.id } });
     }
     if (doneTasks.length) out.push({ key: "tasks-done", section: "tasks", icon: "CircleCheck", color: readable(c.statusSuccess, c), title: `${doneTasks.length} done`, open: { kind: "tasks-done" } });
-  });
+  }, "tasks");
   // Cards: the current ones a line each (the existing card rules: an old card starts folded), older ones in one Earlier row.
   let cards: { current: ViewCard[]; earlier: ViewCard[]; byId: Map<string, ViewCard> } = { current: [], earlier: [], byId: new Map() };
   if (on && data.cards.length) {

@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Text } from "./text";
 import { errorText } from "../shared/errors";
+import { reportDrop } from "./drop-report";
 import type { Theme } from "./kit";
 
 /**
@@ -17,13 +18,18 @@ import type { Theme } from "./kit";
  * (client/view-r.tsx) drop just the one that throws, logged, and draw the rest. 2026-12-05, 2.7.0-beta.8 on a phone:
  * the view had no boundary of its own, so one row's throw blanked the whole Follow-up tab.
  */
-export class CardBoundary extends Component<{ theme: Theme; compact: boolean; name: string; resetKey?: string | number | null; /** Draw nothing in its place: a row or a section that fails is dropped (invariant 266). */ drop?: boolean; /** Drawn under the failed line (a narrow reader's Back). */ after?: ReactNode; children?: ReactNode }, { error: unknown; key: string | number | null | undefined }> {
+export class CardBoundary extends Component<{ theme: Theme; compact: boolean; name: string; resetKey?: string | number | null; /** Draw nothing in its place: a row or a section that fails is dropped (invariant 266). */ drop?: boolean; /** Drawn under the failed line (a narrow reader's Back). */ after?: ReactNode;
+  /** What the daemon's drop report says this was (server/client-drops.ts); else a card named by `name`'s lead word. */ report?: { part: "row" | "section" | "reader" | "card"; section: string | null }; children?: ReactNode }, { error: unknown; key: string | number | null | undefined }> {
   state: { error: unknown; key: string | number | null | undefined } = { error: null, key: this.props.resetKey };
   static getDerivedStateFromError(error: unknown) { return { error: error ?? new Error("Unknown error") }; }
   static getDerivedStateFromProps(props: { resetKey?: string | number | null }, state: { error: unknown; key: string | number | null | undefined }) {
     return props.resetKey !== state.key ? { error: null, key: props.resetKey } : null;
   }
-  componentDidCatch(error: unknown) { console.warn(`[follow-up] the ${this.props.name} ${this.props.drop ? "row" : "card"} couldn't be drawn: ${errorText(error)}`); }
+  componentDidCatch(error: unknown) {
+    console.warn(`[follow-up] the ${this.props.name} ${this.props.drop ? "row" : "card"} couldn't be drawn: ${errorText(error)}`);
+    const r = this.props.report ?? { part: "card" as const, section: this.props.name.split(":")[0] ?? null };
+    reportDrop(r.part, r.section, error);
+  }
   render() {
     if (!this.state.error) return this.props.children ?? null;
     if (this.props.drop) return null;
@@ -40,6 +46,6 @@ export class CardBoundary extends Component<{ theme: Theme; compact: boolean; na
 }
 
 /** A value a surface draws from, made where no boundary can catch it (outside a component's render): on a throw, `fallback`, logged. */
-export function orLogged<T>(what: string, fallback: T, make: () => T): T {
-  try { return make(); } catch (error) { console.warn(`[follow-up] ${what} couldn't be made: ${errorText(error)}`); return fallback; }
+export function orLogged<T>(what: string, fallback: T, make: () => T, section: string | null = null): T {
+  try { return make(); } catch (error) { console.warn(`[follow-up] ${what} couldn't be made: ${errorText(error)}`); reportDrop("value", section, error); return fallback; }
 }

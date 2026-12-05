@@ -603,7 +603,7 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
     const wideR = width >= 760 && !compact;
     // one-needs-you-count (invariant 224): the header's "N need you" is the index's Needs-you count.
     // one-row-never-blanks-the-view (invariant 266): a count that can't be made reads as none, never a blank tab.
-    const needsN = orLogged("the Needs-you count", 0, () => needsCount(needsYou(w, now), { permissions: permissions?.count ?? 0, brief: ask?.card ? ask.brief : null, questions: allQuestions(w), answers: asked }));
+    const needsN = orLogged("the Needs-you count", 0, () => needsCount(needsYou(w, now), { permissions: permissions?.count ?? 0, brief: ask?.card ? ask.brief : null, questions: allQuestions(w), answers: asked }), "needs");
     const rHead = <ViewRHeader workspace={w} theme={theme} compact={compact} now={now} needs={needsN} wide={wideR} width={width} onHome={place === "home" ? undefined : openOverview}
       titleLead={head?.lead} titleTail={head?.tail} actions={head?.actions} resize={resize} onRefresh={() => update.mutate()} refreshing={update.isPending}
       onAuto={next => auto.mutate(next)} autoPending={auto.isPending} notice={loadError ?? null} moves={moves?.(lay)} onOpenPr={openPr} onPart={to => setJump({ to, at: Date.now() })}

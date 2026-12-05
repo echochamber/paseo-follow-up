@@ -3077,7 +3077,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    header and the whole view sit inside `guard` in `client/panel.tsx`, and the header's Needs-you count is made through
    `orLogged`. 2026-12-05, the developer on 2.7.0-beta.8 in the phone app: after answering a question the Follow-up tab
    showed only Paseo's "Plugin failed: Cannot read property 'length' of undefined", since the new view had no boundary
-   of its own. Guarded by `tests/one-row-never-blanks.test.ts`; renders: `scripts/screenshots.mjs --only phone-answer`.
+   of its own. Every part a boundary leaves out is reported to the daemon, fire and forget (`client/drop-report.ts`,
+   `follow.client-drop`), into `client-drops.jsonl` (`server/client-drops.ts`, the last 200): part, section, error,
+   first stack lines, version, platform; never a title or other text the developer or an agent wrote. The card and
+   `shownBrief` read a brief through `wholeBrief` (`shared/brief.ts`), so one that arrives without `facts`, `links`,
+   `decisions` or `moves` (the answered decision brief that threw on the phone) draws them as empty. Guarded by
+   `tests/one-row-never-blanks.test.ts` and `tests/brief-missing-lists.test.ts`; renders: `scripts/screenshots.mjs --only phone-answer`.
 ## Bugs
 
 Every bug is fixed for its whole class:

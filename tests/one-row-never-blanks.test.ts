@@ -21,6 +21,14 @@ const { QueryClientProvider } = await import("@tanstack/react-query");
 const { PanelWorkspace } = await import("../client/panel");
 const { publishDisplay } = await import("../client/display");
 const { workspace, pr, snapshot } = await import("./fixtures");
+const { setDropSender, resetDropReports } = await import("../client/drop-report");
+const { recordDrop, DROPS_KEPT } = await import("../server/client-drops");
+const { clientDropSchema } = await import("../shared/contracts");
+const { mkdtemp, readFile } = await import("node:fs/promises");
+const { tmpdir } = await import("node:os");
+const { join } = await import("node:path");
+const reports: unknown[] = [];
+setDropSender(async d => { reports.push(d); return { ok: true }; });
 
 const colors = new Proxy({}, { get: () => "#888888" });
 const theme = new Proxy({ colors }, { get: (t, k) => (k in t ? t[k as keyof typeof t] : colors) }) as never;
@@ -31,6 +39,7 @@ const question = (id: string, title: string) => ({ id, title, question: `${title
 const task = (id: string, title: string, patch: Record<string, unknown> = {}) => ({ id, title, status: "waiting", afterPrs: ["example/app#731"], evidence: "", createdAt: at, updatedAt: at, ...patch });
 
 async function renderTab(w: unknown) {
+  resetDropReports(); reports.length = 0;
   publishDisplay({ enable_new_workspace_view: true } as never);
   native.rpc.reply = () => null;
   const props = { workspaceId: "acme-ws", workspace: w, theme, layout: { compact: true, platform: "android" }, host: { id: "h", label: "h" }, place: "tab", tab: "t",
@@ -57,6 +66,10 @@ test("one-row-never-blanks-the-view: a task the view can't draw drops only its o
   assert.match(shown, /Resume from the cursor\?/, "the question's Needs-you row still draws");
   assert.match(shown, /acme-ledger-export/, "the header still draws");
   assert.ok(warned.some(w => /couldn't be (drawn|made)/.test(w)), `the dropped part is logged: ${warned.join(" | ")}`);
+  // And reported to the daemon, code-side facts only: the part, its section, the error. Never a title.
+  const tasks = reports.filter(x => (x as { section?: string }).section === "tasks");
+  assert.ok(tasks.length >= 1, `the task part's drop is reported: ${JSON.stringify(reports)}`);
+  for (const x of reports) { assert.ok(clientDropSchema.safeParse(x).success, `a report fits the contract: ${JSON.stringify(x)}`); assert.doesNotMatch(JSON.stringify(x), /Backfill|cursor table|acme-ledger/, "no developer or agent text"); }
   await act(async () => { r!.unmount(); });
 });
 
@@ -66,4 +79,14 @@ test("one-row-never-blanks-the-view: a Needs-you item the view can't draw drops 
   assert.equal(error, null, `the whole tab failed on a phone: ${(error as Error)?.stack}`);
   assert.match(texts(r!), /acme-ledger-export/, "the header still draws");
   await act(async () => { r!.unmount(); });
+});
+
+test("one-row-never-blanks-the-view: the daemon keeps the last DROPS_KEPT drop reports, each with the version", async () => {
+  const file = join(await mkdtemp(join(tmpdir(), "fu-drops-")), "client-drops.jsonl");
+  for (let i = 0; i < DROPS_KEPT + 5; i++) await recordDrop(file, { part: "row", section: "tasks", message: `boom ${i}`, stack: ["at TaskRow"], platform: "android" }, "9.9.9-beta.1", 1_000 + i);
+  const lines = (await readFile(file, "utf8")).trim().split("\n").map(l => JSON.parse(l));
+  assert.equal(lines.length, DROPS_KEPT);
+  assert.equal(lines.at(-1).message, `boom ${DROPS_KEPT + 4}`);
+  assert.equal(lines[0].version, "9.9.9-beta.1");
+  assert.equal(lines[0].platform, "android");
 });

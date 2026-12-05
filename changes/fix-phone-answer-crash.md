@@ -1,1 +1,1 @@
-- One item Follow-up can't draw no longer blanks the new workspace view: just that row is left out and the rest shows, on a phone too.
+- Answering a question on a phone no longer blanks the Follow-up tab, and an item Follow-up can't draw now leaves out just its row, not the whole view.
