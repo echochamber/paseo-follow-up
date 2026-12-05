@@ -37,7 +37,8 @@ import type { BriefDeps } from "./client/brief";
 import { inboxSidebarView, sidebarViewHost } from "./client/sidebar-view";
 import { OVERSEER_KEY } from "./client/home-list";
 import { contributeBrief } from "./client/brief";
-import { clientTimeZoneRpc, setOnboardingRpc } from "./shared/contracts";
+import { clientDropRpc, clientTimeZoneRpc, setOnboardingRpc } from "./shared/contracts";
+import { setDropSender } from "./client/drop-report";
 import { createSettings } from "./client/settings-screens";
 import type { SettingsCategory } from "./shared/settings-nav";
 import { openReportSheet, ReportSheetHost, setReportFallback } from "./client/report-issue";
@@ -95,6 +96,8 @@ export default function contribute(host: PluginClientContext) {
       .catch(() => { if (attempt < 4) setTimeout(() => reportTimeZone(attempt + 1), [5_000, 30_000, 120_000, 600_000][attempt]); });
   };
   reportTimeZone();
+  // A part of the workspace view a boundary left out is reported to the daemon (invariant 266, server/client-drops.ts).
+  setDropSender(drop => client.rpc(clientDropRpc, drop));
   const openOverview = () => client.openScreen({ screenId: OVERVIEW });
   const openGroup = (group: string) => client.openScreen({ screenId: OVERVIEW, params: { group, at: String(Date.now()) } });
   const openLog = () => client.openScreen({ screenId: OVERVIEW, params: { view: "log" } });
