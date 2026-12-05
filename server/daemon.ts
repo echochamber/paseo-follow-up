@@ -165,6 +165,8 @@ export const REOPEN_GAP_MS = PROBE_MS - 1_000;
 let reopenGapMs = REOPEN_GAP_MS;
 /** The worker scales the gap with the queue's harness time scale (FOLLOW_UP_QUEUE_TIME_SCALE), as it does the probe. */
 export function daemonReopenGap(ms: number): void { reopenGapMs = ms; }
+/** Calls the gap failed without a socket (tests/rpc-ack.test.ts counts each as a slow wait that gave up). */
+export const daemonGate = { refused: 0 };
 export type SharedConnect = <T>(work: (client: Daemon) => Promise<T>) => Promise<T>;
 type Shared = { client: Promise<Daemon>; opened: number; users: number; retired: boolean };
 export function sharedDaemon(open: () => Promise<Daemon> = openDaemon, o: { maxMs?: number; now?: () => number; log?: (line: string) => void; gapMs?: () => number } = {}): SharedConnect {
@@ -188,7 +190,7 @@ export function sharedDaemon(open: () => Promise<Daemon> = openDaemon, o: { maxM
     if (current && now() - current.opened >= maxMs) { current.retired = true; const old = current; current = null; settle(old); }
     if (!current) {
       // Paseo was down a moment ago: this call fails as the last try did, without a socket of its own.
-      if (failed && now() - failed.at < gapMs()) throw failed.error;
+      if (failed && now() - failed.at < gapMs()) { daemonGate.refused++; throw failed.error; }
       const client = open().then(c => { if (stopped) { void c.close().catch(() => undefined); throw new Error("Follow-up is stopping"); } clients.add(c); logged = null; failed = null; if (lost) { lost = false; reopened(); } return c; });
       const entry: Shared = { client, opened: now(), users: 0, retired: false };
       current = entry;

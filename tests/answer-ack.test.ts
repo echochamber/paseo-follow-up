@@ -101,7 +101,7 @@ test("a send that never left retries on its own and the card says when; it never
   assert.equal((await brief()).delivery, null);
 });
 
-test("Try now on a queued card replies while the chat card's update waits on Paseo", async t => {
+test("Try now on a queued card replies while the chat card's update waits on Paseo", { timeout: 10_000 }, async t => {
   // Bug (2026-12-05, check-message-queue reply-timing): Try now awaited the queue's projection, whose chat-card update
   // (BriefTimeline: a fresh agent read, then the append) waits on Paseo, so the RPC replied after the daemon client's
   // 10 s timeout. A projection writes the record; whatever reaches Paseo runs after the reply.
@@ -112,10 +112,9 @@ test("Try now on a queued card replies while the chat card's update waits on Pas
   await box.idle();
   assert.equal((await brief()).delivery?.state, "queued");
   hang = true; ok = true;
-  let replied = false;
-  void box.briefAction("main", { briefId: "brief:t1", decisionId: "D1", choice: "A", answerId: "answer-0009" }).then(() => { replied = true; });
-  for (let turn = 0; turn < 200 && !replied; turn++) await new Promise(r => setImmediate(r));
-  assert.equal(replied, true, "Try now replies without waiting on the chat card's Paseo calls");
+  // The card's update never finishes: a Try now that waited on it would hang here until the test's timeout.
+  const b = await box.briefAction("main", { briefId: "brief:t1", decisionId: "D1", choice: "A", answerId: "answer-0009" });
+  assert.equal(b.answerId, "answer-0009", "Try now replies without waiting on the chat card's Paseo calls");
   assert.equal(ids.length, 1, "the send itself runs in the sender, after the reply");
 });
 
