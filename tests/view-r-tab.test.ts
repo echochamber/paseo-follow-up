@@ -17,14 +17,14 @@ import { pr, snapshot, workspace } from "./fixtures";
 
 /**
  * The developer's feedback on the new view in a tab (2026-12-05), invented data only:
- * 257 the-index-is-on-the-right-and-resizable, 258 one-back-follows-history, 259 only-unsettled-by-default.
+ * 260 the-index-is-on-the-right-and-resizable, 261 one-back-follows-history, 262 only-unsettled-by-default.
  */
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const memory = (): KeyValue => { const m = new Map<string, string>(); return { get: k => m.get(k) ?? null, set: (k, v) => { m.set(k, v); } }; };
 
-// ─── 257 ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ─── 260 ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test("257: the tab's index is the right side of a ResizableSplit, the reader the main side", async () => {
+test("260: the tab's index is the right side of a ResizableSplit, the reader the main side", async () => {
   const src = await readFile(join(root, "client/view-r.tsx"), "utf8");
   assert.match(src, /<ResizableSplit\b/, "the index's divider is the one resizable split (invariant 32)");
   assert.match(src, /<IndexSplit theme=\{theme\} main=\{readerBody\} side=/, "the reader is the main side and the index the side pane, which ResizableSplit draws on the right");
@@ -32,7 +32,7 @@ test("257: the tab's index is the right side of a ResizableSplit, the reader the
   assert.doesNotMatch(src, /INDEX_W\(/, "no fixed index width is left");
 });
 
-test("257: sensible bounds: the default is the old 300 px at 1440, never under 240 px, the reader keeps 420 px", () => {
+test("260: sensible bounds: the default is the old 300 px at 1440, never under 240 px, the reader keeps 420 px", () => {
   assert.equal(Math.round(INDEX_SPLIT.defaultFraction * 1440), 302);
   assert.deepEqual(paneBounds(1440, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain), [240, 1020]);
   assert.equal(sideWidth(INDEX_SPLIT.range[1], 1440, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain), 720, "at most half the tab");
@@ -40,7 +40,7 @@ test("257: sensible bounds: the default is the old 300 px at 1440, never under 2
   assert.equal(sideWidth(INDEX_SPLIT.defaultFraction, 900, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain), 240);
 });
 
-test("257: the width is remembered per device (view state), never a host setting; garbage reads the default", () => {
+test("260: the width is remembered per device (view state), never a host setting; garbage reads the default", () => {
   assert.ok(isViewKey(INDEX_FRACTION_KEY), "it lives in the device document with the folds");
   assert.ok(!DISPLAY_KEYS.some(k => /index/.test(k)), "not a Display field: another device keeps its own");
   const store = memory();
@@ -50,9 +50,9 @@ test("257: the width is remembered per device (view state), never a host setting
   for (const bad of ["x", "0.9", "-1", ""]) { store.set(INDEX_FRACTION_KEY, bad); assert.equal(readIndexFraction(INDEX_SPLIT.range, store), undefined, bad); }
 });
 
-// ─── 258 ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ─── 261 ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test("258: history order is card -> the question that opened it -> overview; stepping adds nothing", () => {
+test("261: history order is card -> the question that opened it -> overview; stepping adds nothing", () => {
   const same = (a: string, b: string) => a === b;
   let h: string[] = [];
   h = navGo(h, "overview", "Q1", "press", same);
@@ -113,7 +113,7 @@ async function renderView(width: number, place: "tab" | "panel", tag: string) {
   return { press, key, backs, words, done, probe };
 }
 
-test("258: the tab has one plain Back that follows history; Esc follows it; stepping adds nothing", { timeout: 240_000 }, async () => {
+test("261: the tab has one plain Back that follows history; Esc follows it; stepping adds nothing", { timeout: 240_000 }, async () => {
   const v = await renderView(1440, "tab", "view-r-tab-back-wide");
   try {
     // The first ask opens on its own: one Back, to the overview.
@@ -134,7 +134,7 @@ test("258: the tab has one plain Back that follows history; Esc follows it; step
   } finally { await v.done(); }
 });
 
-test("258: stepping between asks adds no history step", { timeout: 240_000 }, async () => {
+test("261: stepping between asks adds no history step", { timeout: 240_000 }, async () => {
   const v = await renderView(1440, "tab", "view-r-tab-back-step");
   try {
     await v.press("Next");
@@ -144,7 +144,7 @@ test("258: stepping between asks adds no history step", { timeout: 240_000 }, as
   } finally { await v.done(); }
 });
 
-test("258: the side panel's tile list and reader share the one plain Back", { timeout: 240_000 }, async () => {
+test("261: the side panel's tile list and reader share the one plain Back", { timeout: 240_000 }, async () => {
   const v = await renderView(440, "panel", "view-r-tab-back-panel");
   try {
     await v.press(/^PRs · /);
@@ -161,18 +161,18 @@ test("258: the side panel's tile list and reader share the one plain Back", { ti
   } finally { await v.done(); }
 });
 
-test("258: no back in the view names where it goes", async () => {
+test("261: no back in the view names where it goes", async () => {
   const src = await readFile(join(root, "client/view-r.tsx"), "utf8");
   assert.doesNotMatch(src, /accessibilityLabel=\{?[`"]Back to/);
   assert.doesNotMatch(src, /<BackTo\b/);
 });
 
-// ─── 259 ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ─── 262 ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const agent = (id: string, parent: string | null, patch: Partial<AgentInfo> = {}): AgentInfo => ({ id, workspaceId: "ws", parentAgentId: parent, title: id, status: "idle", archivedAt: null, updatedAt: "2026-12-01T10:00:00Z",
   lastUserMessageAt: null, requiresAttention: false, attentionReason: null, attentionTimestamp: null, createdAt: null, pendingPermissionIds: null, ...patch } as AgentInfo);
 
-test("259 the 'N subagents' bug: Paseo closes a finished subagent and never archives it, so only unsettled ones count", () => {
+test("262 the 'N subagents' bug: Paseo closes a finished subagent and never archives it, so only unsettled ones count", () => {
   // The live shape, scaled down: a main agent that started many subagents over weeks, most closed (Paseo's idle unload).
   const closed = Array.from({ length: 40 }, (_, i) => agent(`c${i}`, "main", { status: "closed" }));
   const agents = [agent("main", null), ...closed, agent("run", "main", { status: "running" }), agent("idle", "main"), agent("deep", "c3", { status: "running" })];
@@ -185,7 +185,7 @@ test("259 the 'N subagents' bug: Paseo closes a finished subagent and never arch
   assert.ok(agentTreeRpc.input.safeParse({ agentId: "main", all: true }).success, "the tree reads every one on Show all");
 });
 
-test("259: section counts are what isn't settled; 'Show all N' counts everything", () => {
+test("262: section counts are what isn't settled; 'Show all N' counts everything", () => {
   const w = workspace({ prs: [pr({ key: "example/app#1", number: 1, snapshot: snapshot({ state: "MERGED" }) }), pr({ key: "example/app#2", number: 2, snapshot: snapshot({ state: "OPEN" }) }),
     pr({ key: "example/app#3", number: 3, snapshot: snapshot({ state: "CLOSED" }) })] });
   const ctx = { rows: [{ agentId: w.mainAgentId, status: "running", subagents: 4 }, { agentId: "helper", status: "closed" }], needs: [], cards: [], links: 2, linksAll: 5, permissions: 0, brief: null,
@@ -202,7 +202,7 @@ test("259: section counts are what isn't settled; 'Show all N' counts everything
   assert.equal(sectionSummary("prs", workspace({ prs: [pr({ snapshot: snapshot({ state: "OPEN" }) })] }), 0, ctx).all, undefined, "nothing settled: no Show all");
 });
 
-test("259: a list shows its unsettled rows, then one 'Show all N' whenever anything is left out", () => {
+test("262: a list shows its unsettled rows, then one 'Show all N' whenever anything is left out", () => {
   type R = { k: string; settled?: boolean };
   const rows: R[] = [{ k: "a" }, { k: "b", settled: true }, { k: "c" }];
   assert.deepEqual(unsettledRows(rows), { shown: [{ k: "a" }, { k: "c" }], all: 3 });

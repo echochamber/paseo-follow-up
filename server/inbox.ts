@@ -1326,7 +1326,7 @@ export function childrenOf(agents: readonly AgentInfo[]): Map<string, AgentInfo[
 }
 /**
  * How many descendants an agent has, any depth (a cycle counts each agent once): unsettled ones (not closed) unless
- * `all`, which counts every live (not archived) one. Invariant 259 (only-unsettled-by-default): Paseo closes a finished
+ * `all`, which counts every live (not archived) one. Invariant 262 (only-unsettled-by-default): Paseo closes a finished
  * subagent (idle unload) and never archives it, so a count of every live one only grows; 2026-12-05 live, one main
  * agent's "531 subagents" were 4 running, 23 idle and 504 closed. A closed subagent's live children still count.
  */
@@ -1338,7 +1338,7 @@ export function descendants(kids: ReadonlyMap<string, readonly AgentInfo[]>, id:
 /** An agent's live descendants, depth first (each parent before its children), with their depth under it (1 = a child). */
 export function agentTree(agents: readonly AgentInfo[], rootId: string, cap = AGENT_TREE_MAX, all = true): AgentTreeNode[] {
   const kids = childrenOf(agents); const out: AgentTreeNode[] = []; const seen = new Set<string>([rootId]);
-  // Unsettled only (invariant 259): a closed subagent is listed only when an unsettled one sits under it.
+  // Unsettled only (invariant 262): a closed subagent is listed only when an unsettled one sits under it.
   const shown = (a: AgentInfo) => all || !finishedAgent(a) || descendants(kids, a.id) > 0;
   const walk = (id: string, depth: number) => {
     for (const a of kids.get(id) ?? []) {

@@ -619,7 +619,7 @@ export const inboxRowSchema = z.object({
   turnStartedAt: z.string().nullable().optional(),
   /**
    * Its unsettled subagents by Paseo's parentAgentId, any depth (invariant 221): not closed (Paseo's idle unload ends a
-   * finished subagent, never archives it; invariant 259); absent means none. follow.agent-tree lists them.
+   * finished subagent, never archives it; invariant 262); absent means none. follow.agent-tree lists them.
    */
   subagents: z.number().int().positive().optional(),
   /** Every live (not archived) subagent, closed ones included: the "Show all N" count; absent means none. */

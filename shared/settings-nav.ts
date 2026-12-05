@@ -86,7 +86,7 @@ export function readOpen(id: string, fallback: boolean, store: KeyValue = device
 }
 export const writeOpen = (id: string, open: boolean, store: KeyValue = deviceStorage) => store.set(collapseKey(id), open ? "1" : "0");
 /**
- * The new workspace view's index column share of the width (the tab and Home's pane; invariant 257,
+ * The new workspace view's index column share of the width (the tab and Home's pane; invariant 260,
  * the-index-is-on-the-right-and-resizable): view state, so per device, never a host setting. Unset or unreadable reads
  * undefined (the default share).
  */

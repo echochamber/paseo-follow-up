@@ -2789,15 +2789,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `dockTiles`, `shared/view-r.ts`) that never move, appear or drop with a count; the count and the most urgent state
    change in place, and Spec is muted with no spec. Under them the goal on one line, then Needs you filling what is left:
    every entry that fits its height and "N more" (`fitCount`), so at rest the panel never scrolls. A tile opens its list
-   in Needs you's place under the view's one plain Back (invariant 258); a stack row opens its PRs in place and an
+   in Needs you's place under the view's one plain Back (invariant 261); a stack row opens its PRs in place and an
    agent row has its own Open chat. Nothing needs you is never a blank box: one line, then what is moving in the Agents
    and Pull requests lists' own rows (`quietRows`: running agents, then PRs in checks or review, at most 5), else the
    last activity's age in one unit (`lastActivityWords`). The tab's index shows at most 5 rows a section (`capRows`:
-   the 4 first and "Show all N", which opens the whole list in the reader; invariant 259). It costs less than the index it replaces
+   the 4 first and "Show all N", which opens the whole list in the reader; invariant 262). It costs less than the index it replaces
    (`tests/support/view-r-cost.ts`, 2026-12-05: side panel 440 open 58 texts · 86 views · 5 reads against 92 · 115 · 5;
    tab 207 · 263 · 5 against 219 · 272 · 5). 2026-12-04, the developer picked the dock on top (Q226). Guarded by
    `tests/view-r-panel.test.ts` and `tests/view-r.test.ts`.
-257. **The index is on the right and resizable** (`the-index-is-on-the-right-and-resizable`). In the new view's wide
+260. **The index is on the right and resizable** (`the-index-is-on-the-right-and-resizable`). In the new view's wide
    layout (the tab, Home's pane) the index (Needs you, Agents, Pull requests, Spec and linked, Tasks, Cards) is the
    right side of a `ResizableSplit` (invariant 32) and the reader the main side, so the view never reads as Paseo's
    sidebar and then a second sidebar, Paseo's explorer open or not. The divider drags, ← → move it (Shift for big
@@ -2809,7 +2809,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    themselves (`mainTestID`, `sideTestID`); 2026-12-05 tab 1440 open 199 texts · 255 views · 5 reads against
    207 · 263 · 5, a new question 92 · 119 against 96 · 123 (`tests/support/view-r-cost.ts`). Guarded by `tests/view-r-tab.test.ts`,
    `tests/side-panes.test.ts` and `INVARIANTS`.
-258. **One Back follows history** (`one-back-follows-history`). The new view has one Back, plain "Back", that never
+261. **One Back follows history** (`one-back-follows-history`). The new view has one Back, plain "Back", that never
    names where it goes and goes one step back in the view's history, like any back button: a card opened from a
    question goes back to that question, then to the overview (the tab) or the index and Needs you (the side panel, a
    phone). Every press that opens a page (a row, a card link in a question, a tile, a chat card's tap) is a step
@@ -2819,7 +2819,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    there is somewhere to go back to; the old "Back to Q1" line and "Needs you N" bar are gone. 2026-12-05, the
    developer: one Back that follows history. Guarded by `tests/view-r-tab.test.ts` (the real view: history order, Esc,
    stepping, one Back on screen) and `INVARIANTS`.
-259. **Only what isn't settled, by default** (`only-unsettled-by-default`). The new view's lists show what isn't
+262. **Only what isn't settled, by default** (`only-unsettled-by-default`). The new view's lists show what isn't
    settled, each with "Show all N" for the rest (`unsettledRows`, `showAllWords`): open PRs (a merged or closed PR or
    a stack of them is settled, `finishedPr`), open tasks (`finishedTask`), unsettled agents (a closed contributor or
    subagent, `finishedAgent`), relevant links (a linked item whose status ended, `finishedLink`); questions follow
