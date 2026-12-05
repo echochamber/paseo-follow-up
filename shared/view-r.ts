@@ -26,7 +26,7 @@ export function indexSections(wide: boolean): IndexSection[] {
 }
 
 /** A section header's count and the most urgent thing in it, in words, for when it is folded. */
-/** `count` is what isn't settled (invariant 262); `all` everything, settled included, when that is more. */
+/** `count` is what isn't settled (invariant 271); `all` everything, settled included, when that is more. */
 export type SectionSummary = { count: number; state: string | null; tone: "danger" | "warning" | "plain"; all?: number };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -111,7 +111,7 @@ export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "main
       const look = open.filter(p => prTone(p) === "warning").length;
       const approved = open.filter(p => prTone(p) === "approved").length;
       const state = fix ? `${fix} to fix` : look ? `${plural(look, "needs", "need")} a look` : approved ? `${approved} approved` : open.length ? "in review" : w.prs.length ? "all merged" : null;
-      // Open PRs only (invariant 262): a merged or closed PR is settled (finishedPr), behind "Show all N".
+      // Open PRs only (invariant 271): a merged or closed PR is settled (finishedPr), behind "Show all N".
       const live = w.prs.filter(p => !finishedPr(p)).length;
       return { count: live, state, tone: fix ? "danger" : look ? "warning" : "plain", ...(w.prs.length > live ? { all: w.prs.length } : {}) };
     }
@@ -119,7 +119,7 @@ export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "main
       const ids = [w.mainAgentId, ...(w.contributorAgentIds ?? []).filter(id => id !== w.mainAgentId)];
       const rows = ctx.rows.filter(r => ids.includes(r.agentId));
       const working = rows.filter(agentRunning).length;
-      // Unsettled subagents only: the inbox row's count leaves closed ones out (invariant 262, descendants).
+      // Unsettled subagents only: the inbox row's count leaves closed ones out (invariant 271, descendants).
       const subs = rows.reduce((n, r) => n + (r.subagents ?? 0), 0);
       const state = [working ? `${working} working` : "idle", subs ? plural(subs, "subagent") : null].filter(Boolean).join(" · ");
       // The main agent always counts; a contributor Paseo closed is settled.
@@ -235,7 +235,7 @@ export function capRows<T>(rows: readonly T[]): { shown: T[]; more: number } {
 }
 
 /**
- * Only what isn't settled, by default (invariant 262, only-unsettled-by-default): a list (a tab section, a side panel
+ * Only what isn't settled, by default (invariant 271, only-unsettled-by-default): a list (a tab section, a side panel
  * tile's list, an agent's subagents) shows its unsettled rows, at most CAP in a tab section, then one "Show all N" row
  * (N: every row, settled included) whenever anything is left out. One settled rule per kind, shared/finished.ts: a
  * merged or closed PR, a done or waived task, a closed agent, a done or cancelled linked item.
@@ -282,7 +282,7 @@ export function lastActivityWords(at: string | null, now: number): string {
 }
 
 /**
- * The tab's index column (invariant 260, the-index-is-on-the-right-and-resizable): on the right, so the view isn't
+ * The tab's index column (invariant 269, the-index-is-on-the-right-and-resizable): on the right, so the view isn't
  * Paseo's sidebar and then a second sidebar; its share of the width is dragged (ResizableSplit), per device. The
  * default is the old fixed 300 px at 1440 wide; it never goes under 240 px (a row keeps its title and state) and the
  * reader keeps at least 420 px.
@@ -290,7 +290,7 @@ export function lastActivityWords(at: string | null, now: number): string {
 export const INDEX_SPLIT = { defaultFraction: 0.21, range: [0.15, 0.5] as [number, number], minSide: 240, minMain: 420 };
 
 /**
- * One Back (invariant 261, one-back-follows-history): every way into a page in the view (a row's press, a card link in
+ * One Back (invariant 270, one-back-follows-history): every way into a page in the view (a row's press, a card link in
  * a question, a tile, a chat card's tap) is a step in one history; Back, Esc and ← go one step back, like any back
  * button. Walking the index with ↑/↓ or j/k (or the reader's Previous and Next) moves the selection without adding a
  * step. Opening the page already shown adds nothing. With no step left, Back goes to the start: the overview (the tab),
