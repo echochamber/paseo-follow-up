@@ -40,7 +40,7 @@ import { emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "
 import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
 import { questionText } from "./questions";
-import { questionLayout } from "./question-layout";
+import { estFormHeight, footPin, pinnedHeight, PIN_SHARE, questionLayout } from "./question-layout";
 export { reopenViolations } from "./reopen";
 
 /**
@@ -901,7 +901,7 @@ export const INVARIANTS: Invariant[] = [
   },
   {
     id: "a-question-reads-whole-in-either-layout",
-    why: "2026-12-05 (AGENTS.md invariant 254): the new view's reader always split a question beside its answers, which looked wrong when the text was short. Short questions now stack and long ones get the newspaper (a full-width lead, the rest beside the answers); the cut must never drop, reorder or break the question's words, and a phone must always stack.",
+    why: "2026-12-05 (AGENTS.md invariant 254): the new view's reader always split a question beside its answers, which looked wrong when the text was short. Short questions now stack and long ones get the newspaper (a full-width lead, the rest beside the answers); the cut must never drop, reorder or break the question's words, and a phone must always stack. 2026-12-05: on a phone the pinned answers covered a long question, so the answers pin only while they fit a small share of the screen (else only the Send row).",
     check(w) {
       // At most a few questions and widths, so the check costs the same for any workspace.
       for (const q of w.questions.slice(-5)) {
@@ -909,6 +909,11 @@ export const INVARIANTS: Invariant[] = [
         if (!text) continue;
         const options = q.options.map(o => ({ label: o.label, consequence: o.consequence ?? null }));
         if (questionLayout({ width: 1200, phone: true, text, contextLines: 0, options }).kind !== "stacked") return `${q.id}: a phone got two columns`;
+        // The narrow reader: whatever pins to the bottom leaves the question most of the screen.
+        for (const [width, height] of [[360, 640], [390, 844]] as const) {
+          const form = estFormHeight(width, options);
+          if (height - pinnedHeight(footPin(form, height), form) < height * (1 - PIN_SHARE)) return `${q.id}: the pinned answers cover the question on a ${width}x${height} phone`;
+        }
         for (const width of [720, 960, 1280]) {
           const l = questionLayout({ width, phone: false, text, contextLines: 2, options });
           if (l.kind !== "newspaper") continue;
