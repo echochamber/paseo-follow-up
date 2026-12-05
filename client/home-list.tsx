@@ -552,7 +552,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       {/* Three lines at most, like Paseo's rows plus Follow-up's line: the reason line stays on Home and in the workspace view. */}
       {!detail && !!why && <PriorityLine reason={why.reason} source={why.source} c={c} size={11} lines={2} />}
       {detail?.meta && <MetaLine s={s} d={detail} c={c} touch={false} dim={older} />}
-      {chips && <ChipLine s={s} theme={theme} layout="dense" onChip={onChip!} anchor={anchor} top={4} hover={hovers} />}
+      {chips && <ChipLine s={s} theme={theme} layout="dense" onChip={onChip!} anchor={anchor} top={4} hover={!touch} />}
     </View> : <View style={{ flex: 1, minWidth: 0, gap: 1, paddingVertical: why ? 4 : 0, ...(chips ? { paddingTop: 6, paddingBottom: 5 } : {}) }}><View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       {/* The title keeps its width (up to 55 %) and the chips yield; beside Send now, which can't, it shrinks. It also
           gives way last, once the line is at its floor and the rail is down to "+N", so nothing runs onto the time. Its
@@ -582,7 +582,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       <ChipRail s={rail} c={c} dim={older} />
       {sendNow}
     </View>{!!why && <View style={{ paddingRight: 40 }}><PriorityLine reason={why.reason} source={why.source} c={c} /></View>}
-      {chips && <ChipLine s={s} theme={theme} layout="wide" onChip={onChip!} anchor={anchor} top={4} hover={hovers} />}</View>}
+      {chips && <ChipLine s={s} theme={theme} layout="wide" onChip={onChip!} anchor={anchor} top={4} hover={!touch} />}</View>}
     {!touch && !dense && showTime && <RowTime s={s} c={c} size={12} top={chips ? 7 : 0} />}
   </Pressable>;
 }, (a, b) => a.sig === b.sig && a.selected === b.selected && a.theme === b.theme && a.dense === b.dense && a.touch === b.touch && a.onSelect === b.onSelect && a.onOpen === b.onOpen && a.onMenu === b.onMenu && a.menuOpen === b.menuOpen && sameHit(a.hit, b.hit) && a.onSendNow === b.onSendNow && a.selectedBg === b.selectedBg && a.detailSig === b.detailSig && a.onChip === b.onChip);

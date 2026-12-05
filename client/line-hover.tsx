@@ -35,7 +35,7 @@ export function lineIsCut(node: unknown): boolean {
   return cut(n) || cut(n?.firstElementChild);
 }
 
-export function useLineHover({ on, row, text, beside, skip, word, line, note, recommended = false, color, theme }: {
+export function useLineHover({ on, row, text, beside, skip, word, line, note, recommended = false, color, theme, onOpen }: {
   /** Off on touch, and where the row already peeks something on hover (Home's question card or agent turn). */
   on: boolean;
   /** The hovered element (where the pointer and focus are read) and the cut text's element (what is measured). */
@@ -48,10 +48,13 @@ export function useLineHover({ on, row, text, beside, skip, word, line, note, re
   word?: string | null; line: string;
   /** Under the line, muted: an option's consequence. */
   note?: string | null; recommended?: boolean; color: string; theme: Theme;
+  /** Called as the card opens (a chip's card closes its row's peek, which would sit in the same place). */
+  onOpen?: () => void;
 }): void {
   const web = Platform.OS === "web";
   const [state, dispatch] = useReducer(peekStep, PEEK_CLOSED);
   const card = useRef<El | null>(null);
+  const onOpenRef = useRef(onOpen); onOpenRef.current = onOpen;
   const enabled = web && on && !!line;
   // The row's pointer and focus. Only a cut line arms the card; one measured fine never opens anything. Over a `skip`
   // element (a chip, which has its own card) the row doesn't count: it disarms, and arms again once the pointer is back.
@@ -88,7 +91,7 @@ export function useLineHover({ on, row, text, beside, skip, word, line, note, re
   useEffect(() => {
     if (!open) return;
     const close = () => dispatch({ type: "close" });
-    closeOpen?.(); closeOpen = close;
+    closeOpen?.(); closeOpen = close; onOpenRef.current?.();
     const g = globalThis as unknown as { document?: Dom; innerWidth?: number; innerHeight?: number; getComputedStyle?(n: unknown): { fontFamily: string } };
     const doc = g.document;
     const own = (row.current as Node | null)?.getBoundingClientRect?.();

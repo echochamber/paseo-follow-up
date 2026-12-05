@@ -2959,8 +2959,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    faded past its cap. Only when the text is actually cut (`isCut`); it stays while the pointer crosses onto it (its
    text selects) and leaves on mouse-out, Esc, a click elsewhere or a scroll that moves the row; one card at a time,
    and a chip's card wins over its row's. An option's card adds Recommended and its consequence under the label.
-   Where a row already peeks on hover (Home's question card, invariant 200, which reads every option in full, or an
-   agent's turn) it draws no card; so it serves the sidebar view, Home's selected row and the workspace view's index.
+   A line card is drawn only where the row peeks nothing on hover of its own (Home's question card, invariant 200, or
+   an agent's turn): the sidebar view, Home's selected row and the workspace view's index. An option's card shows on
+   every desktop row, Home's included, and closes the row's peek as it opens (`usePeekClose`), since both sit beside the row.
    The card is plain DOM on `document.body` (`buildCard`): React Native Web has no non-modal portal, its Modal traps
    focus, and `position: fixed` in the sidebar is caught by Paseo's transformed container (offset and clipped). Phones change nothing (a tap opens the question); screen readers hear the whole line in the row's
    label and the card is hidden from them. A wrapped chip line's two lines sit `CHIP_ROW_GAP` apart

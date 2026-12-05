@@ -11145,7 +11145,8 @@ async function menuBoundsShots({ shoot }) {
  * A cut ask line and a cut option show themselves whole (invariant 254), and a wrapped chip line reads as one block.
  * Sidebar view and Home at 1440, light and dark: the long question's line hovered (the card beside the row, past the
  * sidebar's edge: hit-tested), the short one hovered (no card), the long one near the window's bottom, keyboard focus,
- * a cut option hovered (label, Recommended, consequence); Home's rows peek their question card instead (invariant 200).
+ * a cut option hovered (label, Recommended, consequence), on Home too (its row's question peek closes for it); Home's
+ * line hovered peeks the question card as before (invariant 200).
  * Crops of the two-line chip row in the sidebar, Home and a 390 phone. `--qh-before` names every shot `before-` and only
  * records (run it on main's client). Writes `question-hover.json`; a failed check fails the run.
  */
@@ -11236,11 +11237,14 @@ async function questionHoverShots({ shoot: shootAny }) {
       check(`sidebar-chip-card-${theme}`, !!f && f.onTop && f.x >= edge && /Stream exports to object storage in 50 k-row chunks/.test(f.text) && /Recommended/.test(f.text) && /interleave/.test(f.text), { ...f, edge });
       page.keepPointer = true;
     });
-    // Home: the row peeks its question card (every option in full); no second card on top of it.
+    // Home: a cut option gets the same card, and the row's question peek (which sits in the same place) closes for it.
     await shoot(`qh-home-chip-hover-${theme}`, DESKTOP, theme, async page => {
       await open.home(page);
+      // From the row's line onto the chip: the row's peek opens first, then the chip's card takes its place.
+      const r = row(page.locator("body"), LONG_READ); const b = await r.boundingBox(); await page.mouse.move(b.x + 200, b.y + 12); await page.waitForTimeout(700);
       await visible(page.getByRole("button", { name: LONG_CHIP })).hover(); await page.waitForTimeout(900);
-      check(`home-peek-not-two-cards-${theme}`, !(await cardFacts(page)), {});
+      const f = await cardFacts(page); const peeks = await page.locator("[data-follow-peek]").filter({ visible: true }).count();
+      check(`home-chip-card-${theme}`, !!f && f.onTop && /Stream exports to object storage in 50 k-row chunks/.test(f.text) && peeks === 0, { ...f, peeks });
       page.keepPointer = true;
     });
     await shoot(`qh-home-line-hover-${theme}`, DESKTOP, theme, async page => {

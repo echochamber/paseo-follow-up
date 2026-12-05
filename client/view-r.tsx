@@ -399,7 +399,7 @@ function IndexRow({ row: r, selected, theme, compact, lines = 1, onPress, onChip
     <View style={{ width: 16, alignItems: "center", paddingTop: shownLines > 1 ? (compact ? 3 : 2) : 0 }}><RowGlyph icon={r.icon} color={r.color} size={14} theme={theme} /></View>
     {chipRow ? <View ref={textRef as never} style={{ flex: 1, minWidth: 0 }}>
       <RichText plain numberOfLines={lines} style={{ color: c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText>
-      <ChipLine s={chipRow} theme={theme} layout={compact ? "touch" : "dense"} onChip={onChip!} anchor={anchor} hover={hovers} top={compact ? 8 : 5} />
+      <ChipLine s={chipRow} theme={theme} layout={compact ? "touch" : "dense"} onChip={onChip!} anchor={anchor} hover={!compact} top={compact ? 8 : 5} />
     </View>
     : <View ref={textRef as never} style={{ flex: 1, minWidth: 0 }}><RichText plain numberOfLines={lines} style={{ minWidth: 0, color: r.muted || r.open.kind === "subagents" ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText></View>}
     {!!r.meta && <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "46%", color: r.metaColor ?? c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{r.meta}</Text>}

@@ -15,7 +15,7 @@ import { Pressable, Text } from "./text";
 import { answerQuestionRpc } from "../shared/contracts";
 import { CHIP_LABEL_MAX, CHIP_ROW_GAP, chipSpoken, chipsSig, fitChips, type RowChip, type RowChips } from "../shared/row-chips";
 import { questionPeekId } from "../shared/peek";
-import { usePeekOpen, type PeekQuestion } from "./turn-view";
+import { usePeekClose, usePeekOpen, type PeekQuestion } from "./turn-view";
 import type { LiveStore } from "./live";
 import type { ListWorkspace } from "../shared/list";
 import { TASK_DONE } from "../shared/questions";
@@ -123,7 +123,8 @@ const lineWidth: Record<Layout, number> = { wide: 0, touch: 0, dense: 0 };
 
 /** A cut option's hover card: its whole label, Recommended, then what picking it means (the same card as a cut ask line). */
 function ChipCard({ chip, els, beside, theme }: { chip: Extract<RowChip, { kind: "pick" }>; els: { row: { current: unknown }; text: { current: unknown } }; beside?: { current: unknown }; theme: Theme }) {
-  useLineHover({ on: true, row: els.row, text: els.text, beside, word: chip.letter, line: chip.label, note: chip.consequence, recommended: chip.recommended, color: theme.colors.foreground, theme });
+  const closePeek = usePeekClose();
+  useLineHover({ on: true, onOpen: closePeek ?? undefined, row: els.row, text: els.text, beside, word: chip.letter, line: chip.label, note: chip.consequence, recommended: chip.recommended, color: theme.colors.foreground, theme });
   return null;
 }
 
@@ -131,7 +132,7 @@ function ChipCard({ chip, els, beside, theme }: { chip: Extract<RowChip, { kind:
 export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, anchor, top = 0, hover = false }: { s: ChipRow; theme: Theme; layout: Layout; onChip: (s: ChipRow, chip: RowChip) => void;
   /** The row's element: Read's peek hangs beside it on desktop Home. */
   anchor?: () => unknown;
-  /** A cut option shows its whole label (and consequence) on hover or focus (client/line-hover.tsx): desktop rows with no peek of their own. */
+  /** A cut option shows its whole label (and consequence) on hover or focus (client/line-hover.tsx): every desktop row. */
   hover?: boolean;
   /** The space above the line (it sits under the row's text). */
   top?: number }) {
