@@ -305,7 +305,7 @@ export function FollowSettings({ theme, layout, openSetup, openReport, openSetti
     : category === "brief" ? <MorningBriefCategory theme={theme} compact={compact} />
     // settings-link-lands-on-its-category: under Paseo's tabs the link opens the Agents screen; on 0.15 it picks the tab.
     : category === "new" ? <NewWorkCategory theme={theme} compact={compact} openAgents={() => openSettings ? openSettings("agents") : pick("agents")} />
-    : <DisplaySections theme={theme} />;
+    : <DisplaySections theme={theme} compact={compact} />;
   // Phones: the shared gutter and the bottom inset (the gesture bar), like every other Follow-up surface.
   const page = { padding: compact ? space(true).gutter : 24, gap: 18, maxWidth: 720, width: "100%" as const, alignSelf: "center" as const, paddingBottom: 40 };
   const line = summaries[category];
