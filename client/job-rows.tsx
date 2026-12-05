@@ -113,7 +113,7 @@ export function JobRows({ theme, compact, order, extra, preselect = false, brief
     {roles.map((r, i) => {
       const field = SWITCH[r.role];
       // The registry's state (follow.features), which reads AI priority's unset value as the install's default.
-      const on = field ? features.query.data?.features.find(f => f.id === field)?.on ?? (display.status === "ready" ? (field === "ranker" ? rankerEnabled(display.values, install) : featureOn(field, display.values)) : null) : null;
+      const on = field ? features.query.data?.features?.find(f => f.id === field)?.on ?? (display.status === "ready" ? (field === "ranker" ? rankerEnabled(display.values, install) : featureOn(field, display.values)) : null) : null;
       const Line = brief ? JobLine : JobRow;
       return <Line key={r.role} first={i === 0} row={rows[i]} r={r} catalog={catalog?.providers ?? []} loading={!catalog} theme={theme} compact={compact} busy={busy}
         open={open === r.role} onToggle={() => setOpen(open === r.role ? null : r.role)}

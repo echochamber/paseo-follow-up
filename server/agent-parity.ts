@@ -261,8 +261,6 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.save-reviewers": { tools: ["save_reviewers"] },
   "follow.agent-settings": { tools: ["agent_settings"] },
   "follow.set-agent-setting": { tools: ["set_agent_setting"] },
-  "follow.set-wait": { tools: ["set_wait_for_jobs"] },
-  "follow.set-outside-runs": { tools: ["set_outside_runs"] },
   "follow.features": { tools: ["features"] },
   "follow.set-feature": { tools: ["set_feature"] },
   "follow.onboarding": { tools: ["onboarding_status"] },

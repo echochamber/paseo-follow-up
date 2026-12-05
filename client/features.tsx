@@ -59,7 +59,7 @@ export function useFeatures() {
 export function useFeature(id: FeatureId): { state: FeatureState | null; on: boolean; busy: boolean; set: (on: boolean) => void } {
   const { query, change } = useFeatures();
   const live = useFeatureOn(id);
-  const state = query.data?.features.find(f => f.id === id) ?? null;
+  const state = query.data?.features?.find(f => f.id === id) ?? null;
   const pending = change.isPending && change.variables?.id === id ? change.variables.on : null;
   return { state, on: pending ?? state?.on ?? live, busy: change.isPending, set: on => change.mutate({ id, on }) };
 }

@@ -31,7 +31,7 @@ test("Summaries off takes workspace_about from agents: never listed, refused on 
   assert.deepEqual(featuresOff(null), [], "unknown is on");
   for (const contributor of [false, true]) assert.doesNotMatch(workspaceText({ contributor, workflow: null, clientEntry: "/x", bridge: "/y", off: ["workspace_about"] }), /workspace_about/);
   // The worker writes it into brief.json, which the hook and the stdio bridge read.
-  assert.match(await src("index.server.ts"), /enable_summaries: values\.enable_summaries, pending:/);
+  assert.match(await src("index.server.ts"), /enable_summaries: values\.enable_summaries, enable_dispatch: values\.enable_dispatch, enable_compass: values\.enable_compass, pending:/);
   // The agent action refuses with the switch's words, not a stale sentence.
   assert.match(await src("server/agent-actions.ts"), /view\.status === "off"\) throw new Error\(featureOffError\("workspace_about"\)\)/);
 });

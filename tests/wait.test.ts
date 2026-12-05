@@ -175,7 +175,8 @@ test("agent parity: set_wait_for_jobs is the switch's RPC, planned first; agent_
   const agent = new AgentActions(deps);
   assert.ok(PLANNED_TOOLS.includes("set_wait_for_jobs")); assert.ok(!READ_ONLY_TOOLS.includes("set_wait_for_jobs"));
   assert.ok(TOOL_INPUT.set_wait_for_jobs);
-  assert.deepEqual(PARITY["follow.set-wait"], { tools: ["set_wait_for_jobs"] }, "the switch's RPC has its agent tool");
+  // Settings' switch goes through follow.set-feature (invariant 255); set_wait_for_jobs stays an agent alias of it.
+  assert.deepEqual(PARITY["follow.set-feature"], { tools: ["set_feature"] }, "the switch's RPC has its agent tool");
   assert.ok(actionTools.some(t => t[0] === "set_wait_for_jobs"), "the bridge lists it too");
   assert.equal((await agent.run("orch", "agent_settings", {}) as any).waitForBackgroundJobs.enable_wait, true);
   const plan = await agent.run("orch", "set_wait_for_jobs", { enable_wait: false }) as any;

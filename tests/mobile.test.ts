@@ -111,6 +111,7 @@ test("phones: Home's search results use the list row, the offer sits after Needs
   assert.match(home, /afterNeeds=\{compact && model\.needs > 0 && setupRow \? <><SetupOffer /, "the slot only when there is an offer or Finish setup: an empty one left a gap above the next group");
   assert.match(home, /const setupRow = !!props\.onboarding\?\.offer \|\| !!finishSetupLine\(props\.onboarding, setupClosed\(\)\);/);
   // Nothing followed yet: the way to start is Dispatch, on phones and desktop alike (a first run lands here).
-  assert.match(home, /emptyAction=\{<Button [^>]*kind="primary"[^>]*title=\{NEW_NAME\}[^>]*onPress=\{\(\) => openNew\(\)\}/);
+  // Dispatch off (invariant 255) leaves no button; on, the empty state's one action starts work.
+  assert.match(home, /emptyAction=\{dispatchOn \? <Button [^>]*kind="primary"[^>]*title=\{NEW_NAME\}[^>]*onPress=\{\(\) => openNew\(\)\}/);
   assert.match(home, /\{!\(compact && nothing\) && <DisplayMenu/);
 });

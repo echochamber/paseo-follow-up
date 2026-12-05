@@ -16,7 +16,8 @@ test("categories: seven, General first, in order; every setting the old page had
   assert.ok(/<PermissionsSection theme=\{theme\} \/>[\s\S]*<ProjectsFold/.test(source), "Permissions sits in Following, after Defaults");
   assert.ok(/<WorkspacesFold[\s\S]*<AdvancedSection[\s\S]*\n  <\/>;/.test(source), "Q177: Advanced is Following's last section, no tab of its own");
   assert.ok(!/title="Permissions"[\s\S]{0,400}title="Needs-you inbox"|DisplaySections[\s\S]*<PermissionsSection/.test(source.slice(source.indexOf("export function DisplaySections"))), "and not under Inbox & display");
-  for (const field of ["enable_overseer", "enable_ranker"]) assert.ok(source.includes(`"${field}"`), `${field} switch sits in its job row`);
+  // The Overseer's and AI priority's switches sit in their job rows, as feature switches (invariant 255).
+  assert.ok(/overseer: "overseer", ranker: "ranker"/.test(source), "the Overseer and AI priority switches sit in their job rows");
   // Same RPCs as before: UI only.
   for (const rpc of ["followSettingsRpc", "setFollowSettingsRpc", "projectSettingsRpc", "setProjectTrackingRpc", "reviewerSettingsRpc", "saveReviewersRpc", "agentSettingsRpc", "setAgentSettingRpc"]) assert.ok(source.includes(rpc), rpc);
   assert.ok(!/SettingsSelect label="Workspace"/.test(source), "the 100-option workspace select is gone");
