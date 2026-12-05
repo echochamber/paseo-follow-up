@@ -159,7 +159,8 @@ export function createHomeExtras(client: PluginClientContext) {
     poll(PRIORITY_POLL_MS, async () => {
       const answer = await client.rpc(prioritiesRpc, {});
       // Set every store the answer carries: `a() || b()` skips b once a changed (a Compass line hid Nobody's on it).
-      const compassMoved = setCompass(answer.compass), queueMoved = setQueue(answer.queue);
+      // The answer is whole: no queue or Compass lines is none (Compass turned off, invariant 255), never "keep the last".
+      const compassMoved = setCompass(answer.compass ?? {}), queueMoved = setQueue(answer.queue ?? NO_QUEUE);
       const queued = compassMoved || queueMoved;
       if (JSON.stringify(answer.items) === JSON.stringify(priorities)) return queued;
       priorities = answer.items; return true;
@@ -194,7 +195,8 @@ export function createHomeExtras(client: PluginClientContext) {
       if (event.context) setContext(event.context);
       if (event.dispatches) dispatches = event.dispatches;
       if (event.prStats !== undefined) prStatsOn = event.prStats;
-      setQueue(event.queue); setCompass(event.compass);
+      // A feed value is whole: no queue or Compass lines is none (Compass turned off, invariant 255), never "keep the last".
+      setQueue(event.queue ?? NO_QUEUE); setCompass(event.compass ?? {});
       if (event.usage) usage = { ...event.usage, resources: usage.resources };
       if (!event.rank.running) { for (const done of rankWaiters) done(); rankWaiters.clear(); }
       // Smart Session's files can't be watched: read the meters once a minute instead.
@@ -352,7 +354,7 @@ export function createHomeExtras(client: PluginClientContext) {
     /** Each workspace's first live Compass note as one line. */
     compass: () => compass,
     /** A dismissal on a 0.15 host (or with the feed down): read the answer once now; the feed pushes it itself. */
-    refreshQueue: () => { if (home && !homePolls) return; void client.rpc(prioritiesRpc, {}).then(a => { if (!stopped && setQueue(a.queue)) emit(); }).catch(() => undefined); },
+    refreshQueue: () => { if (home && !homePolls) return; void client.rpc(prioritiesRpc, {}).then(a => { if (!stopped && setQueue(a.queue ?? NO_QUEUE)) emit(); }).catch(() => undefined); },
     /** Reads the asks once (Catch up opening or moving on, so a 0.15 host or a dropped feed is never stale for long). */
     async refreshContext() { if (await readContext().catch(() => false)) emit(); },
     /** Asks the Overseer or the card's agent; the ask shows at once, its answer arrives on the feed. */

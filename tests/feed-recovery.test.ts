@@ -134,6 +134,38 @@ test("Q8: a sweep's raise reaches an open Home on the home feed, with no RPC and
   } finally { await c.close(); }
 });
 
+// 2026-12-05, the feature-switch renders (invariant 255): Compass turned off sends the home feed with no queue and no
+// Compass lines, and the open Home kept the last ones (setQueue/setCompass skipped an absent value), so Nobody's on it
+// and the reason lines stayed until a reload. The feed's value is whole: an absent queue or Compass is none.
+test("a home feed value without a queue or Compass lines clears them on an open Home (a switch turned off)", { timeout: 60_000 }, async () => {
+  const c = await open();
+  try {
+    c.host.push("follow.home-feed", { priorities: [], rank: { running: false }, overseer: null, usage: null, usageLive: true, queue: RAISED, compass: { "ws-1": "Dana: client call Tue" } });
+    await c.tick(500);
+    assert.deepEqual(c.extras.queue().needs.map(r => r.key), ["ACME-142"]);
+    c.host.push("follow.home-feed", { priorities: [], rank: { running: false }, overseer: null, usage: null, usageLive: true });
+    await c.tick(500);
+    assert.deepEqual(c.extras.queue().needs, [], "no Nobody's-on-it row once the feed carries none");
+    assert.deepEqual(c.extras.compass(), {}, "no Compass line once the feed carries none");
+  } finally { await c.close(); }
+});
+
+test("on Paseo 0.15 a priorities answer without a queue or Compass lines clears them", { timeout: 60_000 }, async () => {
+  const stores = await bundleStores();
+  mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: Date.parse("2026-11-12T12:00:00Z") });
+  const answers: Record<string, unknown> = { "follow.priorities": { items: [], queue: RAISED, compass: { "ws-1": "Dana: client call Tue" } } };
+  const host = fakeHost(false, answers);
+  const extras = stores.createHomeExtras(host.client as never);
+  try {
+    for (let t = 0; t < 2_000; t += 250) { mock.timers.tick(250); await settle(); }
+    assert.deepEqual(extras.queue().needs.map(r => r.key), ["ACME-142"]);
+    answers["follow.priorities"] = { items: [] };
+    for (let t = 0; t < 120_000; t += 250) { mock.timers.tick(250); await settle(); }
+    assert.deepEqual(extras.queue().needs, [], "the queue is cleared");
+    assert.deepEqual(extras.compass(), {}, "the Compass lines are cleared");
+  } finally { await extras.stop(); mock.timers.reset(); }
+});
+
 // 2026-11-24, Compass PR 4 renders: on 0.15 a priorities answer that changed Compass's lines skipped the queue
 // (`setCompass(...) || setQueue(...)` short-circuits), so a Compass note hid every Nobody's-on-it row. Every store an
 // answer carries is set, whatever the others did.
