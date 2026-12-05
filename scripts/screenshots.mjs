@@ -1828,6 +1828,9 @@ async function seed({ call, home }) {
     const helpers = [];
     for (const [n, h] of (spec.helpers ?? []).entries()) {
       const helper = await createFixtureAgent(w, h.title);
+      // A helper joins the workspace's contributors on the engine's next discovery pass; a turn that calls Follow-up
+      // before then (r-packed's follow.sync) is refused as "expected main agent" (2026-12-05, a seed race).
+      await until(`${spec.key} helper ${n} joins as a contributor`, async () => (await call("follow.get", { workspaceId: w.id })).workspace?.contributorAgentIds?.includes(helper.id));
       await client.sendMessage(helper.id, h.prompt, { messageId: `shots-${spec.key}-helper-${n}` });
       const said = [...h.steps].reverse().find(s => s.item?.type === "assistant_message")?.item.text;
       await until(`${spec.key} helper ${n} turn`, async () => {
