@@ -7,6 +7,12 @@ export const overseerTools: ToolTuple[];
 export function toolList(recovery?: boolean, contributor?: boolean, brief?: boolean, briefOnly?: boolean, actions?: boolean, off?: string[]): ToolTuple[];
 export function schemas(list: ToolTuple[], workflows?: "graphite" | "github" | "mixed" | null): ToolSchema[];
 export function validate(value: unknown, schema: unknown, path?: string): void;
+/** validate for one tool's call, its error ending with one valid example call (errors-teach-with-an-example). */
+export function checkArgs(tool: ToolTuple, input: Record<string, unknown>, action?: boolean): void;
+/** An invalid-argument message with one valid call of the tool appended; idempotent. */
+export function teach(name: string, message: string, action?: boolean): string;
+/** One valid call's arguments: TOOL_EXAMPLES, else built from the tool's input schema. Null for an unknown tool. */
+export function exampleArgs(name: string): Record<string, unknown> | null;
 export function compact(tool: string, input: any, result: any): unknown;
 export function callInput(tool: ToolTuple, input: Record<string, unknown>): Record<string, unknown>;
 export function describeAction(name: string, description: string, workflows: "graphite" | "github" | "mixed" | null): string;

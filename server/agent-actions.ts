@@ -395,7 +395,7 @@ export class AgentActions {
     const reader = t.before ? RPC_TOOLS.find(r => r.kind === "read" && r.rpc === t.before!.rpc && r.view) : undefined;
     const readBefore = () => this.d.rpc!.call(t.before!.rpc, t.before!.input ? t.before!.input(given) : {});
     const before = t.before ? await readBefore().then(out => reader?.view ? reader.view(out, {}) : out).catch(() => null) : undefined;
-    // Invariant 254: the confirm answers with what changed against the read just before it ran, never the whole config.
+    // Invariant 257: the confirm answers with what changed against the read just before it ran, never the whole config.
     const planId = this.plan(caller, t.name as AgentTool, async () => {
       const was = t.before ? await readBefore().catch(() => null) : undefined;
       const out = await this.d.rpc!.call(t.rpc, checked, actor); await this.note(caller, caller, t.name);

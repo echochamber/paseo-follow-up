@@ -7,7 +7,7 @@ import type { State } from "../shared/model";
 
 /**
  * 2026-12-05, the developer: setting 16 repositories to No review took set_pr_workflow 16 times, and each dry run and
- * each confirm echoed the whole Shipping PRs config (every repository) back. Invariant 254,
+ * each confirm echoed the whole Shipping PRs config (every repository) back. Invariant 257,
  * a-planned-action-returns-only-what-changes: a dry run shows the rows the change touches as they are now, a confirm
  * the values that changed (before → after), for every planned action that is one developer RPC.
  */
