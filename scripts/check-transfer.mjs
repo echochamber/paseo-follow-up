@@ -27,6 +27,9 @@ if (!transferDir || !existsSync(join(transferDir, "client/connected-transfer.ts"
 const mode = arg("--mode", "move"), expect = arg("--expect", null), without = process.argv.includes("--without-follow-up");
 const { createTransferClient } = await import(join(transferDir, "client/connected-transfer.ts"));
 const root = await fs.mkdtemp(join(tmpdir(), "follow-transfer-"));
+// Claude stays a real provider only so `paseo import` accepts the written transcript; nothing ever sends to it and the
+// isolated homes have no login.
+const REAL = ["claude"];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const freePort = async () => { const s = createServer(); await new Promise(r => s.listen(0, "127.0.0.1", r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; };
 const hosts = [];
@@ -39,8 +42,8 @@ try {
     const dir = join(root, name), home = join(dir, "home"); await fs.mkdir(home, { recursive: true });
     const port = await freePort(), url = `ws://127.0.0.1:${port}/ws`;
     // Claude stays a real provider so `paseo import` accepts the written transcript; the isolated home has no login.
-    await fs.writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, real: ["claude"] })));
-    const env = harnessEnv(dir, { home, real: ["claude"], set: { PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false" } });
+    await fs.writeFile(join(home, "config.json"), JSON.stringify(harnessConfig({ port, real: REAL })));
+    const env = harnessEnv(dir, { home, real: REAL, set: { PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false" } });
     const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: 180000, maxBuffer: 8 << 20 })).stdout);
     const daemon = spawnDaemon(["daemon", "run", "--home", home], { env, stdio: ["ignore", openSync(join(dir, "daemon.log"), "a"), openSync(join(dir, "daemon.log"), "a")] });
     hosts.push({ name, dir, home, env, cli, daemon, url });
