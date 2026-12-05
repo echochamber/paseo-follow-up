@@ -159,8 +159,10 @@ The agent is in a [report session](#report-sessions): it asks the developer ever
 questions, and the issue before filing, show in Needs you on every surface. File it files; Change it takes the note
 and dry-runs again; Don't file it ends it. Filed, cancelled or failed, the outcome is kept and the workspace is
 archived when that agent's turn ends (`turnEnded`, from `agent.turn_ended`), or at the next turn end anywhere or
-worker start if it couldn't be then (`sweep`). That and the failed start's rollback are its only archives (invariant
-87). The developer sees the outcome as one toast wherever they are: "Issue filed: <title>" with Open issue, "Ready to
+worker start if it couldn't be then (`sweep`). Dismissing the report agent's question (its latest closed one, with
+none open) is Don't file it too: once Undo's window has passed, the worker records it cancelled and archives the
+workspace itself (`questionsChanged`, from every store change), since the agent never hears of a dismissal. Those and
+the failed start's rollback are its only archives (invariant 87). The developer sees the outcome as one toast wherever they are: "Issue filed: <title>" with Open issue, "Ready to
 file on GitHub" with Open on GitHub (no sign-in on this machine), "Not filed", or "Couldn't file … : <reason>"
 (`outcomeToast`). One watcher per app reads `follow.report-issue-outcomes` when the app opens, then every 30 s only
 while a report is open, and marks what it showed.

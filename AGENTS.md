@@ -1344,7 +1344,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    tool archives merged or done work. The only other archive calls undo a workspace Follow-up itself just created
    (Report an issue's and New's rollback, New's Undo), and close a report workspace Follow-up opened for one report
    once that report is filed, cancelled or failed (`ReportWorkspaces`, `server/report-send.ts`: after its agent's turn
-   ends, once; it has no other work in it, and Paseo can restore it). Guarded by `tests/archive-on-click.test.ts` (every archive call
+   ends, once, or when the developer dismissed its question; it has no other work in it, and Paseo can restore it). Guarded by `tests/archive-on-click.test.ts` (every archive call
    in the plugin is allowed by name) and `tests/row-menu.test.ts`.
 89. **Tasks are the agent's** (`tasks-are-the-agent-s`). The panel's Tasks card is the agent's to-do list as the
    developer reads it: "Agent's tasks", folded to one line by default in every state ("6 open · 2 due · 1 stale"; due
@@ -3114,7 +3114,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    only the report's subject (invariant 154). The developer isn't in that chat, so the agent asks everything through
    the question card (`report_issue`'s report session: the procedure says so, and the dry run hands over the exact
    File it / Change it / Don't file it question), files only after File it, and every way out (filed, a prefilled link
-   without sign-in, cancelled, failed) is recorded once, shown as one toast with the link, and archives the workspace
+   without sign-in, cancelled, failed, the question dismissed: Don't file it, recorded and archived by the worker past
+   Undo's window since the agent never hears of it) is recorded once, shown as one toast with the link, and archives the workspace
    when the agent's turn ends (a worker stop in between: at the next turn end or start). A start that fails archives
    what it made. The sheet keeps one height whatever it holds, with no list inside. 2026-12-05, the developer: the
    sheet grew and shrank, its dropdown popped out past its edge, and "nobody needs to pick an existing agent for a

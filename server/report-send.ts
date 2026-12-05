@@ -5,6 +5,7 @@ import { JsonFileStore } from "./json-file-store";
 import { reportPrompt } from "./report-issue-adapter";
 import type { ReportOutcome } from "./report-issue";
 import { reportWorkspaceTitle, type ReportKind } from "../shared/report-send";
+import { isDismissed, isOpen, type Question } from "../shared/questions";
 
 /**
  * Report an issue's Send (follow.report-issue-send, and an agent's report_send): every report gets a workspace of its
@@ -20,7 +21,9 @@ import { reportWorkspaceTitle, type ReportKind } from "../shared/report-send";
  * The workspace the sheet was opened from is the report's subject (structure only, invariant 154), never its
  * recipient. When the report is filed, cancelled or fails (`end`, from report_issue), the outcome is kept in
  * `reports.json` for the developer's toast and the workspace is archived once its agent's turn ends (`turnEnded`), or
- * at the next worker start (`sweep`). That and a failed start's rollback are the only archives here (invariant 87).
+ * at the next worker start (`sweep`). A question of the report agent's the developer dismissed counts as Don't file it
+ * (`questionsChanged`): cancelled once and archived from here, past Undo's window, without a turn of the agent's.
+ * Those and a failed start's rollback are the only archives here (invariant 87).
  */
 export type ReportSendInput = { kind: ReportKind; text: string; error?: string | null; fromWorkspaceId?: string | null; subjectId?: string | null };
 export type ReportSendResult = { reportId: string; agentId: string; workspaceId: string; title: string };
@@ -56,6 +59,8 @@ type ReportsFile = z.infer<typeof fileSchema>;
 /** Records kept: the newest 50, none older than 30 days. */
 const KEEP = 50;
 const KEEP_MS = 30 * 86_400_000;
+/** A dismissal counts once Undo's toast is gone (client UNDO_WINDOW_MS, 6 s), with a margin. */
+export const DISMISS_GRACE_MS = 10_000;
 /** An outcome toasts while unseen for up to a week. */
 const SHOW_MS = 7 * 86_400_000;
 
@@ -134,6 +139,28 @@ export class ReportWorkspaces {
     const r = (await this.store.read()).reports.find(x => x.agentId === agentId && x.state !== "open" && !x.archivedAt);
     if (r) await this.archive(r.id, r.workspaceId);
   }
+
+  /**
+   * The store changed (store.onChanged): an open report whose agent's question the developer dismissed, with none of
+   * its questions open again, is "Don't file it": cancelled and archived now; the agent is waiting on that question, so
+   * it needs no turn to hear it. Inside Undo's window it looks again once the window has passed.
+   */
+  async questionsChanged(workspaces: readonly { id: string; questions?: readonly Pick<Question, "askedBy" | "answer" | "closed">[] }[]): Promise<void> {
+    const open = (await this.store.read()).reports.filter(r => r.state === "open");
+    for (const r of open) {
+      const mine = workspaces.find(w => w.id === r.workspaceId)?.questions?.filter(q => q.askedBy === r.agentId) ?? [];
+      if (!mine.length || mine.some(isOpen)) continue;
+      // Only the latest closed question speaks: a dismissed one the developer answered after doesn't cancel.
+      const latest = mine.filter(q => q.closed).sort((a, b) => Date.parse(a.closed!.at) - Date.parse(b.closed!.at)).at(-1);
+      if (!latest || !isDismissed(latest)) continue;
+      const wait = Date.parse(latest.closed!.at) + DISMISS_GRACE_MS - this.now();
+      if (wait > 0) { this.later?.(wait); continue; }
+      await this.end(r.agentId, { state: "cancelled" });
+      await this.turnEnded(r.agentId);
+    }
+  }
+  /** Set by the worker: look at the questions again after `ms` (a dismissal still inside Undo's window). */
+  later: ((ms: number) => void) | null = null;
 
   /** At worker start: archives what a stop between an end and its turn end left. */
   async sweep(): Promise<void> {
