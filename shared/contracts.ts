@@ -1,3 +1,4 @@
+import { workspaceBundleSchema } from "./workspace-transfer";
 import { queueViewSchema } from "./queue";
 import { QUESTION_REF } from "./outside-run";
 import type { Turn } from "./turn";
@@ -548,3 +549,14 @@ export const prStatsFeed = subscription("follow.pr-stats-feed", z.object({ repo:
   waiting: statsStatusSchema.shape.waiting, error: statsStatusSchema.shape.error,
 }));
 export const FEEDS = [workspacesFeed, inboxFeed, homeFeed, displayFeed, prStatsFeed] as const;
+/**
+ * Moving a workspace's Follow-up state to another host (shared/workspace-transfer.ts). Another plugin that moves or
+ * copies workspaces (Transfer) calls these on each host's worker: export on the source, import on the destination after
+ * the workspace and its agents arrived, then, for a move, moved on the source. Not for agents or the client.
+ */
+export const workspaceExportRpc = defineRpc({ name: "follow.workspace-export", input: z.strictObject({ workspaceId: idSchema, mode: z.enum(["move", "copy"]) }),
+  output: z.object({ bundle: workspaceBundleSchema, counts: z.object({ tasks: z.number(), timed: z.number(), prs: z.number(), links: z.number() }) }) });
+export const workspaceImportRpc = defineRpc({ name: "follow.workspace-import", input: z.strictObject({ workspaceId: idSchema, bundle: z.unknown(), agentMap: z.record(idSchema, idSchema) }),
+  output: z.object({ tasks: z.number(), prs: z.number(), links: z.number(), tracked: z.boolean() }) });
+export const workspaceMovedRpc = defineRpc({ name: "follow.workspace-moved", input: z.strictObject({ workspaceId: idSchema, host: z.string().trim().min(1).max(120) }),
+  output: z.object({ tasks: z.number() }) });

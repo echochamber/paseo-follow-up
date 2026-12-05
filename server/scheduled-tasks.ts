@@ -64,7 +64,8 @@ export class ScheduledTasks {
   private async mark(workspaceId: string, obligationId: string, at: string, edit: (t: NonNullable<Workspace["obligations"][number]["trigger"]>) => void): Promise<void> {
     await this.deps.mutateWorkspace(workspaceId, w => {
       const o = w.obligations.find(x => x.id === obligationId);
-      if (o?.trigger?.event === "at" && o.trigger.at === at) edit(o.trigger);
+      // A task moved with its workspace says where it went, never why it didn't go out here.
+      if (o?.trigger?.event === "at" && o.trigger.at === at && !o.movedTo) edit(o.trigger);
     }).catch(error => console.warn(`[follow-up] couldn't record a scheduled task: ${error instanceof Error ? error.message : String(error)}`));
   }
 

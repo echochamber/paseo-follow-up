@@ -569,6 +569,26 @@ else to "gcloud call failed", "gh call failed", "unreadable response", "read tim
 transport detail leaks. The reason goes into the PR's evidence line and `lastError`. A failed read retries on the next
 15 s refresh, and isn't cached for a minute.
 
+## Moving to another host
+
+Another plugin that moves or copies a workspace to another Paseo host (Transfer) carries its Follow-up state with it
+through three server RPCs (invariant 254, `shared/workspace-transfer.ts`):
+
+1. `follow.workspace-export { workspaceId, mode }` on the source returns a versioned bundle and its counts (open tasks,
+   timed ones, PRs, linked items), which the mover shows in its preview. Move: goal, tracking and Auto-send, every task
+   not already moved, the PRs (without their GitHub snapshot), the spec and the linked items. Copy: the linked items
+   only. Questions, batches, cards and the inbox stay behind: they are conversations with this host's agents.
+2. `follow.workspace-import { workspaceId, bundle, agentMap }` on the destination, once the workspace and its agents
+   exist there. Agent ids are remapped through `agentMap` (source → destination); the main agent must be in it, other
+   ids it doesn't name are dropped. A task queued but never sent on the source goes out here. A workspace that already
+   has tasks or PRs is refused, so a retry never adds twice; linked items it has are skipped.
+3. `follow.workspace-moved { workspaceId, host }` on the source, after a move's import: every open task gets
+   `movedTo` and reads "Moved to <host>". It counts as finished (`finishedTask`), so the archive that follows cancels
+   nothing and no task row says Didn't go out.
+
+`scripts/check-transfer.mjs` runs a Move (or `--mode copy`) end to end on two harness daemons with Transfer
+installed from a checkout (`--transfer <dir>`) and prints what each host holds before and after.
+
 ## The message queue
 
 `a-message-is-saved-before-sent-and-arrives-once` (`server/message-queue.ts`, `shared/queue.ts`). Every message

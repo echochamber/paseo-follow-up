@@ -132,6 +132,8 @@ export const obligationSchema = z.object({
   recheckAt: z.string().optional(),
   /** When it was done or waived (ISO). Finished tasks are pruned 30 days later (shared/task-due.ts pruneFinished). */
   finishedAt: z.string().optional(),
+  /** Moved with its workspace to another host (`follow.workspace-moved`): finished here, live there (shared/workspace-transfer.ts). */
+  movedTo: z.object({ host: z.string().trim().min(1).max(120), at: z.string() }).optional(),
   /**
    * The turn-end nudges about this task's current due fact (`key`), as the agent hook recorded them: how many, the last
    * one, and the task's revision then. Two with no change since make the task stale (shared/task-due.ts).
