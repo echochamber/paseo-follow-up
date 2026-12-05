@@ -11724,6 +11724,40 @@ async function tasksWaitingShots({ shoot: shootAny, call, seeded }) {
   await call("follow.answer-question", { workspaceId: ws.workspaceId, questionId: q.id, choice: "Every admin, so alerts don't depend on one person.", action: "send" });
   await new Promise(r => setTimeout(r, 2000));
   await shots("after");
+  // One selector for an unread answer (unreadAnswers): Receipt emails has only an answer to the developer's own question
+  // waiting. Follow-up's sidebar view (its Answer row) beside the workspace view's Needs you, unread, then read in the view.
+  const rx = seeded.workspaces.find(w => w.key === "ny-answered");
+  const rxTitle = NEEDS_YOU_STATES.find(s => s.key === "ny-answered").title;
+  const asked = (await call("follow.context-ask", { workspaceId: rx.workspaceId, ask: "Which address do receipts come from in staging?", via: "field" })).request;
+  await call("follow.context-reply", { agentId: asked.askedOf, requestId: asked.id, text: "Staging sends from receipts@staging.example.com, so nothing reaches real customers." });
+  const sidebarView = async page => {
+    await page.goto(`${ORIGIN}/settings/sidebar`);
+    await page.getByText("Default view", { exact: true }).first().click();
+    await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+  };
+  const openRx = async page => {
+    await page.setViewportSize(TAB); await sidebarView(page); await openHome(page);
+    const sb = page.getByTestId("plugin-sidebar-view");
+    await sb.getByText(rxTitle, { exact: true }).first().click({ timeout: 30000 }); await page.waitForTimeout(1500);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    await view(page, "tab").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2500);
+  };
+  const tell = async (page, name) => {
+    const sb = page.getByTestId("plugin-sidebar-view");
+    const sidebar = await sb.getByText(rxTitle, { exact: true }).first().evaluate(el => (el.closest('[role="button"]') ?? el.parentElement)?.textContent ?? "").catch(() => "(no row)");
+    const needs = await index(page).getByRole("button", { name: /^Needs you(,|$)/ }).first().getAttribute("aria-label").catch(() => null);
+    const empty = await index(page).getByText("Nothing needs you right now").count();
+    log(`tasks-waiting ${name}: ${JSON.stringify({ sidebar, needs, nothingNeedsYou: empty > 0 })}`);
+  };
+  for (const theme of ["light", "dark"]) await shoot(`tw-answer-unread-${theme}`, TAB, theme, async page => { await openRx(page); await rest(page); await tell(page, `answer-unread-${theme}`); });
+  // Read it where the view lists it (main has no such row: logged, nothing to open).
+  const row = page => index(page).getByRole("button", { name: /^Answer to your question/ }).first();
+  for (const theme of ["light", "dark"]) await shoot(`tw-answer-read-${theme}`, TAB, theme, async page => {
+    await openRx(page);
+    if (await row(page).count()) { await row(page).click(); await page.waitForTimeout(2500); }
+    else log("tasks-waiting answer-read: the view lists no answer row to open");
+    await rest(page); await tell(page, `answer-read-${theme}`);
+  });
 }
 
 /**
