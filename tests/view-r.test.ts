@@ -167,3 +167,36 @@ test("221 agents-as-a-tree: a click on the \"N subagents\" row leaves the highli
   assert.deepEqual(rowSelect("subagents", "step"), { fold: false, select: true, read: false }, "j/k lands on it without changing the reader");
   for (const how of ["press", "step"] as const) assert.deepEqual(rowSelect("agent", how), { fold: false, select: true, read: true }, "every other row selects and reads");
 });
+
+test("224 one-needs-you-count: a task counts as waiting on you only while Needs you lists its ask; answered, it is the agent's turn", async () => {
+  const { askQuestion, developerAnswer, syncTaskQuestions } = await import("../server/questions");
+  const { updateObligation } = await import("../server/obligations");
+  const { summary } = await import("../shared/model");
+  const { followUpObligations } = await import("../shared/follow-up");
+  const { taskWaitsOnYou } = await import("../shared/view-r");
+  const now = Date.parse("2026-12-01T12:00:00Z");
+  const tasksSaid = (w: ReturnType<typeof workspace>) => {
+    const items = needsYou(w, now);
+    const extra = { permissions: 0, brief: null, questions: w.questions };
+    const tasks = followUpObligations(w);
+    const s = sectionSummary("tasks", w, now, { rows: [], cards: [], links: 0, needs: items, ...extra, tasks });
+    return { s, needs: needsCount(items, extra), waiting: tasks.filter(o => taskWaitsOnYou(o, needsEntries(items, extra), w.questions)).length };
+  };
+  const block = (w: ReturnType<typeof workspace>, ask: string) => updateObligation(w, { title: "Rename the export column", status: "blocked", evidence: "Migration drafted.", ask, caller: "main-agent" });
+  // The server's own card for the task (no question asked first): open, then answered.
+  const mirrored = workspace({ prs: [] });
+  block(mirrored, "Keep the old column name for one release?");
+  syncTaskQuestions(mirrored, now);
+  assert.deepEqual(tasksSaid(mirrored), { s: { count: 1, state: "1 waiting on you", tone: "warning" }, needs: 1, waiting: 1 }, "open: the header and Needs you name the same one");
+  developerAnswer(mirrored, mirrored.questions[0]!.id, "Yes, keep it one release.", undefined, "send", now);
+  assert.deepEqual(tasksSaid(mirrored), { s: { count: 1, state: null, tone: "plain" }, needs: 0, waiting: 0 }, "answered: 0 waiting on you, nothing in Needs you");
+  assert.notEqual(summary(mirrored, now).status, "needs-you", "the workspace's status agrees: the agent's move now");
+  // A task covered by a question the agent asked first, then answered.
+  const covered = workspace({ prs: [] });
+  const q = askQuestion(covered, "main-agent", { title: "Export column name", question: "Keep the old export column name for one release?", options: [{ letter: "A", label: "Keep it" }, { letter: "B", label: "Rename now" }], recommend: "A" }, "work-around", now).question;
+  block(covered, `${q.id}: keep the old column name?`);
+  syncTaskQuestions(covered, now);
+  assert.equal(tasksSaid(covered).waiting, 1);
+  developerAnswer(covered, q.id, "A", undefined, "send", now);
+  assert.deepEqual(tasksSaid(covered), { s: { count: 1, state: null, tone: "plain" }, needs: 0, waiting: 0 });
+});

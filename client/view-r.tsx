@@ -26,7 +26,8 @@ import { followUpObligations } from "../shared/follow-up";
 import { workspaceNow, lowerLead } from "../shared/now";
 import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
 import type { RowChip, RowChips } from "../shared/row-chips";
-import { capRows, dockTiles, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, viewAtRow, type DockTile, type IndexSection } from "../shared/view-r";
+import { linkedQuestion } from "../shared/task-status";
+import { capRows, dockTiles, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, type DockTile, type IndexSection, type NeedEntry } from "../shared/view-r";
 import { takeViewAt, useViewAt } from "./view-at";
 import type { AgentTreeNode, InboxRow } from "../shared/inbox";
 import type { Pr, Workspace } from "../shared/model";
@@ -323,7 +324,9 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   const doneTasks = tasks.filter(o => o.status === "done" || o.status === "waived");
   for (const o of tasks.filter(o => !doneTasks.includes(o))) {
     const after = o.afterPrs.map(k => `#${k.split("#").pop()}`).join(", ");
-    out.push({ key: `task:${o.id}`, section: "tasks", icon: o.status === "blocked" ? "CircleAlert" : "Circle", color: o.status === "blocked" ? c.statusWarning : c.foregroundMuted, title: o.title, meta: after ? `after ${after}` : statusWord(o.status).toLowerCase(), open: { kind: "task", id: o.id } });
+    // Warning and "waiting on you" only while Needs you lists its ask (one-needs-you-count, taskWaitsOnYou).
+    const waiting = taskWaitsOnYou(o, entries, w.questions);
+    out.push({ key: `task:${o.id}`, section: "tasks", icon: waiting ? "CircleAlert" : "Circle", color: waiting ? c.statusWarning : c.foregroundMuted, title: o.title, meta: after ? `after ${after}` : taskWordFor(o, w, entries).toLowerCase(), open: { kind: "task", id: o.id } });
   }
   if (doneTasks.length) out.push({ key: "tasks-done", section: "tasks", icon: "CircleCheck", color: readable(c.statusSuccess, c), title: `${doneTasks.length} done`, open: { kind: "tasks-done" } });
   // Cards: the current ones a line each (the existing card rules: an old card starts folded), older ones in one Earlier row.
@@ -537,9 +540,10 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
     }
     case "task": case "tasks-done": {
       const tasks = followUpObligations(w).filter(o => open.kind === "task" ? o.id === open.id : o.status === "done" || o.status === "waived");
+      const entries = open.kind === "task" ? needsEntries(needsYou(w, now), needsExtra(w, parts)) : [];
       body = <>{open.kind === "tasks-done" && head("CircleCheck", readable(c.statusSuccess, c), "Done tasks")}
         {tasks.map(o => <View key={o.id} style={{ marginBottom: 16 }}>
-          {open.kind === "task" ? head(o.status === "blocked" ? "CircleAlert" : "Circle", c.foregroundMuted, o.title, [statusWord(o.status), o.afterPrs.length ? `after ${o.afterPrs.map(k => `#${k.split("#").pop()}`).join(", ")} merges` : null].filter(Boolean).join(" · "))
+          {open.kind === "task" ? head(taskWaitsOnYou(o, entries, w.questions) ? "CircleAlert" : "Circle", c.foregroundMuted, o.title, [taskWordFor(o, w, entries), o.afterPrs.length ? `after ${o.afterPrs.map(k => `#${k.split("#").pop()}`).join(", ")} merges` : null].filter(Boolean).join(" · "))
             : <RichText plain style={t.label}>{o.title}</RichText>}
           {!!o.evidence && <RichText selectable style={[t.body, { color: c.foregroundMuted, paddingLeft: open.kind === "task" ? 26 : 0 }]}>{o.evidence}</RichText>}
         </View>)}</>;
@@ -623,7 +627,9 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
   </View>;
 }
 
-const statusWord = (s: string) => s === "waiting" ? "Waiting" : s === "pending" ? "Not started" : s === "working" ? "In progress" : s === "blocked" ? "Waiting on you" : s === "done" ? "Done" : s === "waived" ? "Waived" : s;
+/** A task's word (shared/view-r.ts taskWord): "Waiting on you" only while Needs you lists its ask; answered, the agent's turn. */
+const taskWordFor = (o: Workspace["obligations"][number], w: Workspace, entries: readonly NeedEntry[]) =>
+  taskWord(o.status, taskWaitsOnYou(o, entries, w.questions), !!linkedQuestion(o, w)?.answer);
 const repairing = (p: Pr) => !!p.snapshot && p.snapshot.state === "OPEN" && (p.snapshot.failedChecks.length > 0 || !!p.snapshot.otherFailedChecks?.length || !!p.snapshot.conflict || !!p.snapshot.threads.length);
 const failingPrs = (w: Workspace) => w.prs.filter(p => p.snapshot?.state === "OPEN" && (p.snapshot.failedChecks.length > 0 || !!p.snapshot.otherFailedChecks?.length || p.snapshot.conflict));
 

@@ -2781,8 +2781,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 224. **One Needs-you count** (`one-needs-you-count`). In the new view, every Needs-you number (the section header,
    open or folded, the header's "N need you", the overview's "N things need you") is `needsCount` of one list,
    `needsEntries` (`shared/view-r.ts`): one entry per index row, the tool asks as one row, then the asks and rows of
-   the workspace's one Needs you block (`needsYouBlock`), so the count is the panel block's too. Guarded by
-   `tests/view-r.test.ts`.
+   the workspace's one Needs you block (`needsYouBlock`), so the count is the panel block's too. A task waits on you
+   only while that list holds its ask (`taskWaitsOnYou`): the Tasks header and tile's "N waiting on you", a task row's
+   warning and its reader's word read it, and the workspace's status reads the same rule (`waitsOnDeveloper`,
+   `shared/questions.ts`: the covering question, else the card made from the task). A blocked task whose question is
+   answered is the agent's turn ("Answered · waits on the agent") until the agent moves it; no new number. 2026-12-05,
+   the header said "1 waiting on you" over an empty Needs you. Guarded by `tests/view-r.test.ts`.
 225. **The panel is Needs you and a dock** (`the-panel-is-needs-you-and-a-dock`). In the new view on a narrow surface
    (the side panel, a phone), the header is two short lines whose status keeps every number ("3/20 merged") and puts
    what waits first, then the dock: six one-line tiles in two rows (PRs, Spec, Links; Agents, Tasks, Cards;

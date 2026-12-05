@@ -6,6 +6,7 @@ import { needsYouBlock, type BlockBrief } from "./needs-block";
 import { briefKey, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspaceHeadline, type HeadlineKey, type HeadlineTone } from "./headline";
 import type { BriefKind } from "./brief";
 import type { Question } from "./questions";
+import { ANSWERED_TASK } from "./task-status";
 
 /**
  * The new workspace view's pure parts (client/view-r.tsx, invariants 220-223): the index's section order, what a
@@ -39,7 +40,7 @@ const STATE_RANK: PrTone[] = ["danger", "warning", "pending", "draft", "approved
  */
 export type NeedEntry = { kind: "permissions"; count: number } | { kind: "brief"; briefKind: BriefKind | null }
   | { kind: "item"; item: NeedItem; /** This row carries the brief's context: the question it points at, or the Send or reviewers row it folded into. */ withBrief?: boolean };
-export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | null; questions?: readonly Pick<Question, "id" | "answer" | "closed">[] };
+export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | null; questions?: readonly (Pick<Question, "id" | "answer" | "closed"> & { taskId?: string | null })[] };
 export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): NeedEntry[] {
   const brief: BlockBrief | null = extra.brief === true ? { questionIds: [] } : extra.brief || null;
   const block = needsYouBlock(items, brief, extra.questions ?? []);
@@ -82,9 +83,33 @@ export function needChips(e: NeedEntry, w: Pick<Workspace, "id" | "questions">):
   return q ? rowChips({ key: "question", agentId: null, workspaceId: w.id, questions: [q] }) : null;
 }
 
+/**
+ * Whether a task waits on you (one-needs-you-count): Needs you lists its ask, as its decision, its question (the one
+ * that covers it, or the card made from it) or that question's unsent answer. Every "waiting on you" about a task (the
+ * Tasks header and tile, a task row and its reader) reads this, so none names a task Needs you doesn't list. A blocked
+ * task whose question is answered is the agent's turn: it reads "Answered · waits on the agent" until the agent moves it.
+ */
+export type TaskRef = { id: string; coveredBy?: string };
+export type TaskQuestion = { id: string; taskId?: string | null };
+export function taskWaitsOnYou(o: TaskRef, entries: readonly NeedEntry[], questions: readonly TaskQuestion[]): boolean {
+  return entries.some(e => {
+    if (e.kind !== "item") return false;
+    const i = e.item;
+    if (i.kind === "decision") return i.obligationId === o.id;
+    if (!("questionId" in i)) return false;
+    return i.questionId === o.coveredBy || questions.some(q => q.id === i.questionId && q.taskId === o.id);
+  });
+}
+/** A task's status word in the new view: "Waiting on you" only through taskWaitsOnYou. */
+export function taskWord(status: string, waiting: boolean, answered: boolean): string {
+  if (waiting) return "Waiting on you";
+  if (status === "blocked") return answered ? ANSWERED_TASK : "Blocked";
+  return status === "waiting" ? "Waiting" : status === "pending" ? "Not started" : status === "working" ? "In progress" : status === "done" ? "Done" : status === "waived" ? "Waived" : status;
+}
+
 export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "mainAgentId" | "contributorAgentIds"> & { obligations?: Workspace["obligations"] }, now: number, ctx: {
   rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; links: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"];
-  tasks?: readonly { status: string }[];
+  tasks?: readonly (TaskRef & { status: string })[];
 }): SectionSummary {
   void now;
   switch (s) {
@@ -113,8 +138,9 @@ export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "main
     case "tasks": {
       const tasks = ctx.tasks ?? w.obligations ?? [];
       const open = tasks.filter(t => t.status !== "done" && t.status !== "waived");
-      const blocked = open.filter(t => t.status === "blocked").length;
-      return { count: open.length, state: blocked ? `${blocked} waiting on you` : open.length ? null : tasks.length ? "all done" : null, tone: blocked ? "warning" : "plain" };
+      const entries = needsEntries(ctx.needs, { permissions: ctx.permissions, brief: ctx.brief, questions: ctx.questions });
+      const waiting = open.filter(t => taskWaitsOnYou(t, entries, ctx.questions ?? [])).length;
+      return { count: open.length, state: waiting ? `${waiting} waiting on you` : open.length ? null : tasks.length ? "all done" : null, tone: waiting ? "warning" : "plain" };
     }
     case "cards": {
       const live = ctx.cards.filter(c => c.freshness.kind === "live").length;

@@ -1,6 +1,6 @@
 import type { ListObligation as Obligation, ListWorkspace as Workspace } from "./list";
 import { followUpObligations } from "./follow-up";
-import { blockedOnDeveloper } from "./model";
+import { waitsOnDeveloper } from "./model";
 import { ANSWERED_TASK, blockedLine, finishedTask, IN_NEEDS_YOU, linkedQuestion, taskStatus, type TaskAgents, type TaskStatus } from "./task-status";
 import { isStale, staleLabel, taskDue } from "./task-due";
 import { taskSchedule } from "./task-trigger";
@@ -42,9 +42,8 @@ export function taskViewRow(o: Obligation, w: Workspace, agents: TaskAgents = w.
   const note = (o.evidence ?? "").trim() || null;
   const row = (kind: TaskKind, meta: string, withNote = false): TaskViewRow => ({ o, kind, meta, status, note: withNote ? note : null, at });
   const q = linkedQuestion(o, w);
-  // Still the developer's move: Needs you holds it, and the row only points there.
-  if (q && !q.answer && !q.closed) return row("needs-you", IN_NEEDS_YOU);
-  if (blockedOnDeveloper(o) && !q) return row("needs-you", IN_NEEDS_YOU);
+  // Still the developer's move: Needs you holds it, and the row only points there (one rule, waitsOnDeveloper).
+  if (waitsOnDeveloper(o, w.questions ?? [])) return row("needs-you", IN_NEEDS_YOU);
   if (q?.answer && !d) return row("blocked", ANSWERED_TASK);
   if (d?.due) return isStale(o, d) ? row("stale", staleLabel(d), true) : row("due", d.label, true);
   if (o.status === "working") return row("working", status.text);
@@ -69,9 +68,7 @@ export function owedTask(w: Workspace, now = Date.now()): { o: Obligation; stale
     if (!o.afterPrs.length && !o.coveredBy && !(o.recheckAt && Date.parse(o.recheckAt) <= now)) continue;
     const d = taskDue(o, w, now);
     if (!d?.due) continue;
-    const q = linkedQuestion(o, w);
-    if (q && !q.answer && !q.closed) continue;
-    if (blockedOnDeveloper(o) && !q) continue;
+    if (waitsOnDeveloper(o, w.questions ?? [])) continue;
     const stale = isStale(o, d);
     const at = d.dueAt ? Date.parse(d.dueAt) : Number.POSITIVE_INFINITY;
     if (!best || (stale && !best.stale) || (stale === best.stale && at < best.at)) best = { o, stale, at };
