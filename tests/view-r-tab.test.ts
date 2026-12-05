@@ -66,16 +66,15 @@ test("261: history order is card -> the question that opened it -> overview; ste
   assert.deepEqual(h, []);
 });
 
-type Probe = { texts: number; views: number; rpcs: Record<string, number>; layouts: { testID?: string; onLayout: (e: unknown) => void }[]; inputs: unknown[]; presses: { label?: string; onPress?: () => void }[] };
+type Probe = { texts: number; views: number; rpcs: Record<string, number>; layouts: { testID?: string; onLayout: (e: unknown) => void }[]; inputs: unknown[]; presses: { label?: string; onPress?: () => void }[]; icons: string[]; spinners: number };
 type Listener = (e: unknown) => void;
 
-async function renderView(width: number, place: "tab" | "panel", tag: string) {
+async function renderView(width: number, place: "tab" | "panel", tag: string, patch: (w: ReturnType<typeof import("./support/view-r-cost").packed>) => unknown = w => w) {
   const { bundleView, newProbe } = await import("./support/view-probe");
   const { viewCards, linked, packed } = await import("./support/view-r-cost");
   const { testQueryClient } = await import("./support/query-client");
-  const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { toJSON(): unknown; unmount(): void }; act: (f: () => Promise<void> | void) => Promise<void> };
-  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  const probe = { ...newProbe(), presses: [] } as Probe;
+  const { create } = await import("react-test-renderer" as string) as { create: (el: unknown) => { toJSON(): unknown; unmount(): void } };
+  const probe = { ...newProbe(), presses: [], icons: [], spinners: 0 } as Probe;
   (globalThis as { __viewProbe?: unknown }).__viewProbe = probe;
   (globalThis as { __viewProbeRpc?: unknown }).__viewProbeRpc = { "follow.cards": () => ({ cards: viewCards(), removed: [] }), "follow.linked-items": () => linked(), "follow.updates": () => ({ version: "2.6.0", phase: { kind: "current" } }),
     "follow.reviewer-settings": () => ({ config: { defaults: [], repos: {} }, noReviewRepos: [] }) };
@@ -85,13 +84,16 @@ async function renderView(width: number, place: "tab" | "panel", tag: string) {
   const { WorkspaceView, display } = await bundleView(root, tag);
   display?.publishDisplay?.({ enable_new_workspace_view: true, enable_cards: true });
   const theme = { colors: new Proxy({}, { get: () => "#000" }) };
-  const props = { theme, layout: { compact: false }, workspace: packed(), folds: { isOpen: () => true, toggle: () => undefined, version: "" }, openSettings: () => undefined, openOverview: () => undefined, resize: null, place };
+  const props = { theme, layout: { compact: false }, workspace: patch(packed()), folds: { isOpen: () => true, toggle: () => undefined, version: "" }, openSettings: () => undefined, openOverview: () => undefined, resize: null, place };
   const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
   let r!: { toJSON(): unknown; unmount(): void };
-  await act(() => { r = create(createElement(QueryClientProvider, { client }, createElement(WorkspaceView as never, props as never))); });
+  // Outside act throughout: a reader drawing an agent's steps (the overview) keeps act from ever settling; React's own
+  // scheduler flushes each update, and every step waits for it.
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+  const pause = (ms: number) => new Promise(res => setTimeout(res, ms));
+  r = create(createElement(QueryClientProvider, { client }, createElement(WorkspaceView as never, props as never))); await pause(80);
   const view = probe.layouts.filter(l => l.testID === `follow-up-view-${place}`).at(-1)!;
-  await act(() => { view.onLayout({ nativeEvent: { layout: { width, height: 900, x: 0, y: 0 } } }); });
-  await act(async () => { await new Promise(res => setTimeout(res, 80)); });
+  view.onLayout({ nativeEvent: { layout: { width, height: 900, x: 0, y: 0 } } }); await pause(160);
   const words = () => JSON.stringify(r.toJSON());
   const settle = () => new Promise(res => setTimeout(res, 60));
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
@@ -213,4 +215,24 @@ test("262: a list shows its unsettled rows, then one 'Show all N' whenever anyth
   assert.equal(finishedLink({ statusTone: "cancelled" }), true);
   assert.equal(finishedLink({ statusTone: "active" }), false);
   assert.equal(finishedLink({ statusTone: null }), false, "an item with no status is relevant");
+});
+
+// ─── 207, spinners-turn-in-step ─────────────────────────────────────────────────────────────────────────────────────
+
+test("207: a working agent's row in the view draws the shared Spinner, never a still LoaderCircle", { timeout: 240_000 }, async () => {
+  const v = await renderView(1440, "tab", "view-r-tab-spinner", w => ({ ...w, questions: [], taskAgents: { ...w.taskAgents, [w.mainAgentId]: { title: null, state: "working" } } }));
+  try {
+    assert.match(v.words(), /"Agents"," 1","Main agent"/, "the main agent is listed, working");
+    assert.ok(v.probe.spinners > 0, "its row turns: the Spinner (the system spinner, in step)");
+    assert.ok(!v.probe.icons.includes("LoaderCircle"), "no still LoaderCircle outside reduced motion");
+  } finally { await v.done(); }
+});
+
+test("207: under reduced motion the Spinner holds still: the same LoaderCircle mark, for every caller", async () => {
+  const src = await readFile(join(root, "client/motion.tsx"), "utf8");
+  const spinner = src.slice(src.indexOf("export function Spinner"), src.indexOf("/** The slice of a DOM element"));
+  assert.match(spinner, /const reduced = useReducedMotion\(\)/);
+  assert.match(spinner, /reduced \? <Icon name="LoaderCircle" size=\{size\} color=\{color\} \/>/);
+  const view = await readFile(join(root, "client/view-r.tsx"), "utf8");
+  assert.doesNotMatch(view, /"LoaderCircle"/, "the view draws working agents through Spinner only");
 });

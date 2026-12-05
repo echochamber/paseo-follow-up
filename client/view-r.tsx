@@ -6,6 +6,7 @@ import { Pressable, Text } from "./text";
 import { ScrollView } from "./keyboard";
 import { RichText } from "./rich-text";
 import { Button, IconButton, focusRing, text, type Theme } from "./kit";
+import { Spinner } from "./motion";
 import { headlineColor, readable, runningColor, toneColor } from "./theme";
 import { CardOpenContext, ShownCard } from "./shown-cards";
 import { useCards, type ViewCard } from "./card-data";
@@ -320,7 +321,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
     const settled = n.role !== "main" && n.state.kind === "closed";
     const who = n.role === "main" ? "Main agent" : byAgent.get(n.agentId)?.title?.trim() || w.taskAgents?.[n.agentId]?.title?.trim() || "Another agent";
     const running = n.state.kind === "working" || n.state.kind === "compacting";
-    out.push({ key: `agent:${n.agentId}`, section: "agents", icon: running ? "LoaderCircle" : "Bot", color: running ? runningColor(c) : c.foregroundMuted, title: who,
+    out.push({ key: `agent:${n.agentId}`, section: "agents", icon: running ? SPIN : "Bot", color: running ? runningColor(c) : c.foregroundMuted, title: who,
       meta: (n.work?.text && n.work.text !== who ? n.work.text : null) ?? (n.state.text ? lowerLead(n.state.text) : null), open: { kind: "agent", id: n.agentId }, ...(settled ? { settled } : {}) });
     // Its unsettled subagents (invariant 262); closed ones join the tree on "Show all N".
     const ib = byAgent.get(n.agentId);
@@ -336,7 +337,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
     if (expanded && tree && typeof tree === "object") {
       for (const node of tree.nodes) {
         const busy = node.status === "running" || node.status === "initializing";
-        out.push({ key: `agent:${node.agentId}`, section: "agents", icon: busy ? "LoaderCircle" : "Bot", color: busy ? runningColor(c) : c.foregroundMuted, title: node.title ?? "Subagent", depth: node.depth + 1,
+        out.push({ key: `agent:${node.agentId}`, section: "agents", icon: busy ? SPIN : "Bot", color: busy ? runningColor(c) : c.foregroundMuted, title: node.title ?? "Subagent", depth: node.depth + 1,
           meta: nodeLine(node, now), open: { kind: "agent", id: node.agentId, node } });
       }
       if (tree.more) out.push({ key: `subagents-more:${n.agentId}`, section: "agents", icon: "Ellipsis", color: c.foregroundMuted, title: `${tree.more} more`, depth: 2, open: { kind: "agent", id: n.agentId } });
@@ -437,7 +438,10 @@ function IndexSectionBlock({ section: s, index, selected, theme, compact, onPick
   </View>;
 }
 
+/** A working agent's glyph: the shared Spinner (it turns in step and holds still under reduced motion; invariant 207). */
+const SPIN = "spinner";
 function RowGlyph({ icon, color, size, theme }: { icon: string; color: string; size: number; theme: Theme }) {
+  if (icon === SPIN) return <Spinner color={color} size={size} />;
   if (icon.startsWith("kind:")) return <LinkedGlyph glyph={{ type: "kind", kind: icon.slice(5) as never }} colors={theme.colors} size={size} />;
   return <Icon name={icon} size={size} color={color} />;
 }
@@ -608,7 +612,7 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
       const main = id === w.mainAgentId;
       const who = main ? "Main agent" : node?.title ?? rows.find(r => r.agentId === id)?.title?.trim() ?? w.taskAgents?.[id]?.title?.trim() ?? "Agent";
       const busy = n ? n.state.kind === "working" : node?.status === "running";
-      body = <>{head(busy ? "LoaderCircle" : "Bot", busy ? runningColor(c) : c.foregroundMuted, who, node ? nodeLine(node, now) : [n?.work?.text === who ? null : n?.work?.text, n?.state.text ? lowerLead(n.state.text) : null].filter(Boolean).join(" · "))}
+      body = <>{head(busy ? SPIN : "Bot", busy ? runningColor(c) : c.foregroundMuted, who, node ? nodeLine(node, now) : [n?.work?.text === who ? null : n?.work?.text, n?.state.text ? lowerLead(n.state.text) : null].filter(Boolean).join(" · "))}
         <View style={{ marginHorizontal: compact ? -16 : -12 }}>
           <RecentSteps agentId={id} name={main ? "the main agent" : who} theme={theme} compact={compact} steps={wide ? 18 : 10} place={place} reply={!beside} prs={w.prs} openAgent={openAgent} />
         </View></>;
@@ -640,7 +644,7 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
         {!!w.goal?.trim() && <RichText plain style={[t.body, { paddingLeft: 26, color: c.foregroundMuted, marginBottom: 18 }]}>{w.goal.trim()}</RichText>}
         {(waits.length > 0 || !!main) && <><Text accessibilityRole="header" style={[t.section, { marginBottom: 6 }]}>Waiting on</Text>
           {main && <View style={{ flexDirection: "row", gap: 10, paddingVertical: 4 }}>
-            <View style={{ paddingTop: 2 }}><Icon name={main.state.kind === "working" ? "LoaderCircle" : "Bot"} size={14} color={main.state.kind === "working" ? runningColor(c) : c.foregroundMuted} /></View>
+            <View style={{ paddingTop: 2 }}><RowGlyph icon={main.state.kind === "working" ? SPIN : "Bot"} size={14} color={main.state.kind === "working" ? runningColor(c) : c.foregroundMuted} theme={theme} /></View>
             <Text style={[t.body, { flex: 1 }]}>The main agent{main.work?.text && main.work.text !== "Main agent" ? `: ${lowerLead(main.work.text)}` : ""}{main.state.text ? ` · ${lowerLead(main.state.text)}` : ""}</Text>
           </View>}
           {waits.map(x => <Pressable key={x.key} accessibilityRole="button" onPress={() => onPick({ kind: "pr", key: x.key })} style={{ flexDirection: "row", gap: 10, paddingVertical: 4 }}>
@@ -924,7 +928,7 @@ function NeedsFill(p: PanelProps) {
 function NothingNeedsYou(p: PanelProps) {
   const { index, w, theme, compact } = p;
   const c = theme.colors; const t = text(c, compact);
-  const running = index.rows.filter(r => r.section === "agents" && r.open.kind === "agent" && !r.depth && r.icon === "LoaderCircle");
+  const running = index.rows.filter(r => r.section === "agents" && r.open.kind === "agent" && !r.depth && r.icon === SPIN);
   const waiting = w.prs.filter(x => prTone(x) === "pending").map((x): Row => {
     const word = prWord(compactPrStatus(x).label);
     return { key: `pr:${x.key}`, section: "prs", icon: "GitPullRequest", color: toneColor(c, "pending"), title: x.snapshot?.title ?? `#${x.number}`, meta: word, a11y: `#${x.number} ${x.snapshot?.title ?? ""}, ${word}`, open: { kind: "pr", key: x.key } };

@@ -18,6 +18,8 @@ export type ViewProbe = {
   inputs: { label?: string; onChangeText?: (text: string) => void }[];
   /** Every pressable's onPress, by its accessibility label (latest render last). */
   presses?: { label?: string; onPress?: (e?: unknown) => void }[];
+  /** When set: every Icon's name, and how many system spinners (ActivityIndicator) were drawn. */
+  icons?: string[]; spinners?: number;
 };
 
 export function newProbe(): ViewProbe { return { texts: 0, views: 0, rpcs: {}, layouts: [], inputs: [] }; }
@@ -51,7 +53,9 @@ const TextInput = R.forwardRef((p, _ref) => { probe().inputs.push({ label: p.acc
 const FlatList = p => R.createElement(R.Fragment, null, ...(p.data ?? []).map((item, index) => R.createElement(R.Fragment, { key: p.keyExtractor ? p.keyExtractor(item, index) : index }, p.renderItem({ item, index }))));
 const Pressable = R.forwardRef((p, _ref) => { const pr = probe(); if (pr.presses && p.onPress) pr.presses.push({ label: p.accessibilityLabel, onPress: p.onPress }); return R.createElement(R.Fragment, null, typeof p.children === "function" ? p.children({}) : p.children ?? null); });
 const useRpc = contract => async input => { const n = contract?.name ?? "?"; probe().rpcs[n] = (probe().rpcs[n] ?? 0) + 1; const f = globalThis.__viewProbeRpc?.[n]; return f ? f(input) : {}; };
-const special = { View, Text, TextInput, FlatList, Pressable, useRpc, useWindowDimensions: () => ({ width: 1440, height: 900, scale: 1, fontScale: 1 }), Platform: { OS: "web", select: o => o.web ?? o.default }, StyleSheet: { create: s => s, hairlineWidth: 1, flatten: s => s }, AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false, addEventListener: () => ({ remove() {} }) },
+const ActivityIndicator = () => { const pr = probe(); if (pr.spinners !== undefined) pr.spinners++; return null; };
+const Icon = p => { probe().icons?.push(p.name); return null; };
+const special = { View, Text, ActivityIndicator, Icon, TextInput, FlatList, Pressable, useRpc, useWindowDimensions: () => ({ width: 1440, height: 900, scale: 1, fontScale: 1 }), Platform: { OS: "web", select: o => o.web ?? o.default }, StyleSheet: { create: s => s, hairlineWidth: 1, flatten: s => s }, AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false, addEventListener: () => ({ remove() {} }) },
   // An agent handle whose snapshot read settles with nothing loaded (an agent reader drawn in a test reads its saved turn).
   usePaseo: () => new Proxy({}, { get: (_t, k) => k === "agents" ? { ref: () => new Proxy({}, { get: (_h, m) => m === "refresh" ? async () => null : m === "current" ? () => null : deep }) } : deep }),
   useToast: () => ({ show() {}, error() {} }), useTabState: (_k, _s, init) => R.useState(init), useAgent: () => null, useSubscription: () => undefined };
