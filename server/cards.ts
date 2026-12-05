@@ -3,7 +3,7 @@ import { lstat, mkdir, open, readdir, realpath, rm, stat, writeFile } from "node
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { sniffImageType } from "../shared/images";
 import {
-  CARD_LIMITS, MEDIA_EXTENSIONS, cardsFileSchema, changedRows, capRefusal, emptyCardsFile, isVideo, mediaPaths, recommendColumn, recommendRow, showInputSchema, workspaceCardsSchema,
+  CARD_LIMITS, MEDIA_EXTENSIONS, cardAsInput, cardsFileSchema, changedRows, capRefusal, emptyCardsFile, isVideo, mediaPaths, recommendColumn, recommendRow, showInputSchema, workspaceCardsSchema,
   type Block, type BlockInput, type Card, type CardsFile, type MediaRef, type MediaSource, type MediaType, type ShowInput, type WorkspaceCards,
 } from "../shared/cards";
 import { JsonFileStore } from "./json-file-store";
@@ -63,7 +63,7 @@ export async function resolveInside(root: string, path: string): Promise<Read> {
   return { ok: true, abs: real, bytes: info.size };
 }
 
-export type ShowResult = { id: string; shown: boolean; removed?: boolean; blocks: number; bytes: number; notes: string[] };
+export type ShowResult = { id: string; shown: boolean; removed?: boolean; blocks: number; bytes: number; notes: string[]; card?: ReturnType<typeof cardAsInput> };
 export type Author = { agentId: string; title: string | null; root: string };
 
 export class Cards {
@@ -85,9 +85,9 @@ export class Cards {
   private async copy(root: string, path: string): Promise<MediaSource> {
     const name = path.split(/[\\/]/).pop() || path;
     const found = await resolveInside(root, path);
-    if (!found.ok) return { missing: found.reason, name };
+    if (!found.ok) return { missing: found.reason, name, path };
     const handle = await open(found.abs, "r").catch(() => null);
-    if (!handle) return { missing: `${path} can't be read`, name };
+    if (!handle) return { missing: `${path} can't be read`, name, path };
     try {
       const head = new Uint8Array(16); await handle.read(head, 0, 16, 0);
       const mime = sniffMedia(head);
@@ -98,7 +98,7 @@ export class Cards {
       const hash = createHash("sha256").update(bytes).digest("hex");
       await mkdir(this.mediaDir, { recursive: true, mode: 0o700 });
       await writeFile(join(this.mediaDir, `${hash}.${MEDIA_EXTENSIONS[mime]}`), bytes, { mode: 0o600, flag: "wx" }).catch((e: NodeJS.ErrnoException) => { if (e.code !== "EEXIST") throw e; });
-      return { hash, mime, bytes: bytes.length, name };
+      return { hash, mime, bytes: bytes.length, name, path };
     } finally { await handle.close(); }
   }
 
@@ -159,6 +159,11 @@ export class Cards {
       if (!previous) return { id: input.id, shown: false, removed: false, blocks: 0, bytes: 0, notes: [`No card ${input.id} to remove.`] };
       await this.remove(workspaceId, input.id);
       return { id: input.id, shown: false, removed: true, blocks: 0, bytes: 0, notes: [] };
+    }
+    // The id alone reads the card back as show_card takes it (card-reads-back-as-input): nothing is written.
+    if (input.title === undefined && input.blocks === undefined) {
+      if (previous) return { id: input.id, shown: false, blocks: previous.blocks.length, bytes: mediaBytes([previous]), notes: [], card: cardAsInput(previous) };
+      return { id: input.id, shown: false, blocks: 0, bytes: 0, notes: [current.cards.length ? `No card ${input.id}. Shown here: ${current.cards.map(c => c.id).join(", ")}.` : `No card ${input.id}; none shown here yet.`] };
     }
     if (!previous && !input.title) throw new Error("show_card: a new card needs a title.");
     if (!previous && !input.blocks?.length) throw new Error("show_card: a new card needs at least one block.");

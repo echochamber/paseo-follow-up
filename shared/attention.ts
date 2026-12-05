@@ -184,7 +184,6 @@ type NeedItemBase =
   | { kind: "send"; key: string; batchId: string; title: string; tasks: string[]; /** "2 repairs": what the message holds, in the developer's words (send-words). */ what: string; blocker: string | null; finish?: true;
     /** The PRs its repairs are about: Follow-up's own PR-event brief for one of them folds into this row (shared/needs-block.ts). */ prKeys?: string[];
     /** Only the backlog Auto-send found when it turned on (invariant 203): Home folds these into one line (invariant 249). */ backlog?: true }
-  | { kind: "decision"; key: string; obligationId: string; title: string; detail: string }
   | { kind: "question"; key: string; questionId: string; title: string; detail: string; state: QuestionState; big: string | null }
   /**
    * An outside run's stuck item (shared/outside-run.ts): a ticket blocked on something that isn't another ticket, or one
@@ -286,7 +285,6 @@ export function dismissPrint(i: NeedItem, w: Workspace): string {
     case "retry": { const b = w.batches.find(b => b.id === i.batchId); return `${i.batchId}|${b?.state ?? ""}|${b?.attempts ?? 0}|${b?.result ?? ""}`; }
     case "capped": case "person": { const h = (w.heldTasks ?? []).find(h => h.task.key === i.taskKey); return `${i.taskKey}|${h?.task.fingerprint ?? ""}|${i.detail}`; }
     case "send": { const b = w.batches.find(b => b.id === i.batchId); return `${i.batchId}|${(b?.tasks ?? []).map(t => `${t.key}:${t.fingerprint}`).sort().join(",")}`; }
-    case "decision": { const o = w.obligations.find(o => o.id === i.obligationId); return `${i.obligationId}|${o?.revision ?? ""}|${i.detail}`; }
     // An outside ask is keyed by when it was asked too: Remove hides that ask, and a re-ask (new askedAt) comes back.
     case "question": { const q = isOutsideId(i.questionId) ? outsideQuestions(w).find(q => q.id === i.questionId) : undefined; return q ? `${i.questionId}|${q.askedAt}` : i.questionId; }
     case "stuck": return `${i.key}|${i.detail}`;
@@ -395,10 +393,9 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   if (runOpen(w.outsideRun)) for (const st of w.outsideRun.stuck)
     items.push({ kind: "stuck", key: `stuck:${st.id}`, plugin: w.outsideRun.plugin, title: st.ticket ? `Stuck · ${st.ticket}` : "Stuck", detail: `From ${w.outsideRun.plugin} · ${st.text}` });
   for (const a of alerts.filter(a => a.severity !== "critical")) items.push(alertItem(a));
-  // A blocked task is a question once the server mirrors it, or the question that covers it (one-decision-one-card);
-  // until then it still shows as a decision.
-  for (const o of followUpObligations(w).filter(o => blockedOnDeveloper(o) && !o.coveredBy && !questions.some(q => q.taskId === o.id && q.taskRevision !== null)))
-    items.push({ kind: "decision", key: `decision:${o.id}`, obligationId: o.id, title: o.title, detail: o.ask! });
+  // A blocked task asks through its card (the question above), or the question that covers it (one-decision-one-card).
+  // There is no second, unanswerable kind of row for it: the worker's store makes the card on every commit and load
+  // (a-task-ask-is-always-answerable, server/questions.ts settleTaskAsks).
   // Repairs Auto won't send (an agent the developer hasn't messaged within the active window) wait on you just like hand-sent ones (shared/status.ts).
   const view = batchView(w, now);
   const idleWait = (b: Batch) => view?.batch.id === b.id && view.phase === "queued" && view.waitingOn === "you" && !w.hold && !w.goneAgent && !w.dormant;

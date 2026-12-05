@@ -89,17 +89,17 @@ test("a question asked: waiting opens it to answer; answered says the choice; wi
   assert.equal(momentView(card, {}).opens, null);
 });
 
-test("a question asked in chat: asking, then its kept answer; opens Your questions", () => {
+test("a question asked in chat: asking (opens Your questions), then its kept answer's first line, opened in place", () => {
   const card = { kind: "chat-question", requestId: "ctx-1", question: "Why do we cap retries at all?\nmore" } as MomentCard;
   const r = (x: object) => ({ request: { state: "asking", answer: null, workspaceId: "wks_acme", via: "chat", ...x } as never });
   const asking = momentView(card, r({}));
   assert.equal(asking.title, "Why do we cap retries at all?"); assert.equal(asking.word, "Asking"); assert.equal(asking.opens, "questions");
   const answered = momentView(card, r({ state: "chat", answer: "Unbounded retries amplify an outage.\nSecond line." }));
-  assert.equal(answered.word, "Answered"); assert.equal(answered.answer, null, "the answer is right below in the chat: never repeated"); assert.equal(answered.opens, "questions");
-  assert.match(momentView(card, r({ state: "chat", answer: null })).meta, /answered in this chat/);
+  assert.equal(answered.word, "Answered"); assert.equal(answered.answer, "Unbounded retries amplify an outage.", "the answer's first line, so where it is never needs hunting"); assert.equal(answered.opens, "answer", "a tap opens the whole answer in place");
+  assert.match(momentView(card, r({ state: "chat", answer: null })).meta, /answered below in this chat/);
   assert.equal(momentView(card, r({ state: "withdrawn" })).opens, null);
   assert.equal(momentView(card, {}).opens, null);
-  assert.equal(momentLabel(answered), "Why do we cap retries at all?. Answered. Your question · answer kept in Your questions");
+  assert.equal(momentLabel(answered), "Why do we cap retries at all?. Answered. Your question · kept in Your questions. Unbounded retries amplify an outage.");
 });
 
 test("the new workspace view: a question card opens the reader at its ask, a card card at its card; Your questions has no place, so words only", () => {
@@ -124,10 +124,11 @@ test("the new workspace view has no Your questions: a chat question's card never
   const states = [{}, { state: "chat", answer: "Unbounded retries amplify an outage." }, { state: "chat", answer: null }, { state: "withdrawn" }, { state: "failed" }];
   for (const x of states) assert.doesNotMatch(r(x, true).meta, /Your questions/, `setting on, ${JSON.stringify(x)}`);
   assert.equal(r({}, true).meta, "Your question");
-  assert.equal(r(states[1]!, true).meta, "Your question · answered in this chat");
+  assert.equal(r(states[1]!, true).meta, "Your question");
+  assert.equal(r(states[2]!, true).meta, "Your question · answered below in this chat");
   assert.equal(r({ state: "withdrawn" }, true).meta, "Your question · withdrawn");
   assert.equal(r({}, false).meta, "Your question · its answer will be kept in Your questions", "setting off: unchanged");
-  assert.equal(r(states[1]!, false).meta, "Your question · answer kept in Your questions");
+  assert.equal(r(states[1]!, false).meta, "Your question · kept in Your questions");
 });
 
 test("the client wires it: one transform, the live stores, the off switches at render, no RPC of its own", async () => {

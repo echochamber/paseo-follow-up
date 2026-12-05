@@ -6,6 +6,8 @@ import { needsYouBlock, type BlockBrief } from "./needs-block";
 import { briefKey, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspaceHeadline, type HeadlineKey, type HeadlineTone } from "./headline";
 import type { BriefKind } from "./brief";
 import type { Question } from "./questions";
+import type { ContextRequest } from "./catch-up";
+import { unreadAnswer } from "./your-questions";
 
 /**
  * The new workspace view's pure parts (client/view-r.tsx, invariants 220-223): the index's section order, what a
@@ -38,8 +40,12 @@ const STATE_RANK: PrTone[] = ["danger", "warning", "pending", "draft", "approved
  * `brief`: the main agent's open brief this surface shows (true: one with no question and no kind), or null.
  */
 export type NeedEntry = { kind: "permissions"; count: number } | { kind: "brief"; briefKind: BriefKind | null }
-  | { kind: "item"; item: NeedItem; /** This row carries the brief's context: the question it points at, or the Send or reviewers row it folded into. */ withBrief?: boolean };
-export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | null; questions?: readonly Pick<Question, "id" | "answer" | "closed">[] };
+  | { kind: "item"; item: NeedItem; /** This row carries the brief's context: the question it points at, or the Send or reviewers row it folded into. */ withBrief?: boolean }
+  /** An answer to the developer's own question they haven't opened (Your questions; Home's ANSWER_TIER row): last, never a blocker. */
+  | { kind: "answer"; id: string; ask: string };
+export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | null; questions?: readonly Pick<Question, "id" | "answer" | "closed">[];
+  /** This workspace's questions (Your questions, oldest first, as the store keeps them): the unread answers become rows. */
+  answers?: readonly Pick<ContextRequest, "id" | "ask" | "state" | "readAt">[] };
 export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): NeedEntry[] {
   const brief: BlockBrief | null = extra.brief === true ? { questionIds: [] } : extra.brief || null;
   const block = needsYouBlock(items, brief, extra.questions ?? []);
@@ -48,7 +54,8 @@ export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): N
     const item = items.find(i => i.kind === "question" && i.questionId === c.questionId);
     return item ? [{ kind: "item", item, ...(c.brief ? { withBrief: true } : {}) }] : [];
   });
-  return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...asks, ...block.rows.map(item => ({ kind: "item" as const, item, ...(item.key === block.foldedInto ? { withBrief: true } : {}) }))];
+  const answers = (extra.answers ?? []).filter(unreadAnswer).reverse().map(r => ({ kind: "answer" as const, id: r.id, ask: r.ask }));
+  return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...asks, ...block.rows.map(item => ({ kind: "item" as const, item, ...(item.key === block.foldedInto ? { withBrief: true } : {}) })), ...answers];
 }
 export const needsCount = (items: readonly NeedItem[], extra: EntriesExtra): number => needsEntries(items, extra).length;
 
@@ -57,7 +64,7 @@ export const needsCount = (items: readonly NeedItem[], extra: EntriesExtra): num
  * reads Question with its glyph, a Review its PR glyph, a repair Send, a merge Merge. Never a question's glyph or "a
  * question waits" for something that isn't one. `state`: the folded section's words when this entry is first.
  */
-export type NeedLook = { key: HeadlineKey; icon: string; tone: HeadlineTone; word: string; state: string };
+export type NeedLook = { key: HeadlineKey | "answer"; icon: string; tone: HeadlineTone; word: string; state: string };
 const STATE: Record<HeadlineKey, string> = {
   permission: "a tool waits for your OK", error: "an agent stopped on an error", paused: "an agent is paused", blocked: "something is blocked on you",
   decision: "a decision waits", question: "a question waits", action: "an action waits for you", repairs: "repairs to send", finish: "ready to finish",
@@ -65,6 +72,8 @@ const STATE: Record<HeadlineKey, string> = {
   pr_closed: "a PR closed", pr_merged: "a PR merged",
 };
 export function needLook(e: NeedEntry): NeedLook {
+  // Home's answer row (shared/home.ts, ANSWER_TIER): the reply glyph, amber, "Answer".
+  if (e.kind === "answer") return { key: "answer", icon: "MessageSquareReply", tone: "warning", word: "Answer", state: "an answer to read" };
   const key: HeadlineKey = e.kind === "permissions" ? "permission" : e.kind === "brief" ? (e.briefKind ? briefKey(e.briefKind) : "decision") : workspaceHeadline([e.item])!.key;
   const h = e.kind === "item" ? workspaceHeadline([e.item])! : null;
   const stopped = e.kind === "item" && e.item.kind === "question" && e.item.state === "stopped";
@@ -83,13 +92,13 @@ export function needChips(e: NeedEntry, w: Pick<Workspace, "id" | "questions">):
 }
 
 export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "mainAgentId" | "contributorAgentIds"> & { obligations?: Workspace["obligations"] }, now: number, ctx: {
-  rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; links: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"];
+  rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; links: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"]; answers?: EntriesExtra["answers"];
   tasks?: readonly { status: string }[];
 }): SectionSummary {
   void now;
   switch (s) {
     case "needs": {
-      const entries = needsEntries(ctx.needs, { permissions: ctx.permissions, brief: ctx.brief, questions: ctx.questions });
+      const entries = needsEntries(ctx.needs, { permissions: ctx.permissions, brief: ctx.brief, questions: ctx.questions, answers: ctx.answers });
       if (!entries.length) return { count: 0, state: null, tone: "plain" };
       const stopped = ctx.needs.some(n => n.kind === "question" && n.state === "stopped");
       return { count: entries.length, state: stopped ? "an agent stopped for your answer" : needLook(entries[0]!).state, tone: "warning" };
@@ -205,4 +214,49 @@ export type ViewAt = { kind: "question"; id: string } | { kind: "card"; id: stri
 export function viewAtRow(at: ViewAt, rowKeys: readonly string[]): string | null {
   const keys = at.kind === "question" ? [`need:question:${at.id}`, `need:answer:${at.id}`] : [`card:${at.id}`];
   return keys.find(k => rowKeys.includes(k)) ?? null;
+}
+
+/**
+ * The side panel and phone (invariant 225, the-panel-is-needs-you-and-a-dock): the dock's tiles under the header,
+ * Needs you filling what is left, and a 5-row cap on every section of the tab view's index.
+ */
+export const CAP = 5;
+/** At most CAP rows; past it the CAP-1 first and how many more ("N more" opens the whole list in the reader). */
+export function capRows<T>(rows: readonly T[]): { shown: T[]; more: number } {
+  if (rows.length <= CAP) return { shown: [...rows], more: 0 };
+  return { shown: rows.slice(0, CAP - 1), more: rows.length - (CAP - 1) };
+}
+
+export type DockTile = { key: "prs" | "spec" | "links" | "agents" | "tasks" | "cards"; label: string; icon: string; count: number | null; words: string | null; tone: SectionSummary["tone"]; muted: boolean };
+/** The dock: six tiles in two fixed rows, the same at any count; a tile's words are its most urgent state, plain says none. */
+export function dockTiles(s: { prs: SectionSummary; tasks: SectionSummary; links: number; agents: number; cards: number; spec: boolean }): DockTile[] {
+  const urgent = (x: SectionSummary) => x.tone === "plain" ? null : x.state;
+  return [
+    { key: "prs", label: "PRs", icon: "GitPullRequest", count: s.prs.count, words: urgent(s.prs), tone: s.prs.tone, muted: false },
+    { key: "spec", label: "Spec", icon: "FileText", count: null, words: null, tone: "plain", muted: !s.spec },
+    { key: "links", label: "Links", icon: "Link", count: s.links, words: null, tone: "plain", muted: false },
+    { key: "agents", label: "Agents", icon: "Bot", count: s.agents, words: null, tone: "plain", muted: false },
+    { key: "tasks", label: "Tasks", icon: "ListChecks", count: s.tasks.count, words: urgent(s.tasks), tone: s.tasks.tone, muted: false },
+    { key: "cards", label: "Cards", icon: "LayoutList", count: s.cards, words: null, tone: "plain", muted: false },
+  ];
+}
+
+/** How many measured rows fit `box` px, keeping room for an "N more" line when not all do; unmeasured (0) draws all. */
+export function fitCount(heights: readonly number[], box: number, moreH: number): number {
+  if (!box || heights.reduce((n, h) => n + h, 0) <= box) return heights.length;
+  let y = 0; let fit = 0;
+  for (const h of heights) { if (y + h + moreH > box) break; y += h; fit++; }
+  return fit;
+}
+
+/** Nothing needs you: what is moving instead, running agents first, then PRs in checks or review, at most QUIET_CAP. */
+export const QUIET_CAP = 5;
+export const quietRows = <T>(running: readonly T[], waiting: readonly T[]): T[] => [...running, ...waiting].slice(0, QUIET_CAP);
+/** The line when nothing moves either: the last activity's age in one unit ("1h ago", never "1h 29m ago"). */
+export function lastActivityWords(at: string | null, now: number): string {
+  const ms = at ? now - Date.parse(at) : NaN;
+  if (!Number.isFinite(ms)) return "Nothing needs you";
+  const m = Math.max(0, Math.floor(ms / 60_000));
+  const age = m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 60 * 24 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`;
+  return `Nothing needs you · last activity ${age}`;
 }

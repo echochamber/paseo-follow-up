@@ -1,5 +1,5 @@
 import { boundHistory } from "./history";
-import { finishedBatch, finishedPrAction } from "./finished";
+import { finishedBatch, finishedPrAction, finishedTask } from "./finished";
 import { recoveryBatch } from "./follow-up";
 import { oneReading } from "./status";
 import type { Actor } from "./actor";
@@ -41,6 +41,7 @@ import { emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "
 import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
 import { questionText } from "./questions";
+import { questionLayout } from "./question-layout";
 export { reopenViolations } from "./reopen";
 
 /**
@@ -701,7 +702,7 @@ export const INVARIANTS: Invariant[] = [
       let chip: ReturnType<typeof prChip> | undefined;
       const chipOf = () => chip === undefined ? chip = prChip(w) : chip;
       for (const i of needsYou(w, now)) {
-        if (i.kind === "question" || i.kind === "decision") continue;
+        if (i.kind === "question") continue;
         const h = workspaceHeadline([i]); if (!h || h.line === HEADLINE_WORD[h.key]) continue;
         // A merge or reviewers line that is the PR's own title is outside text too ("APP-7: Merge the two settings pages"
         // under "Merge #15"): the developer's words, not Follow-up's to reword.
@@ -739,8 +740,20 @@ export const INVARIANTS: Invariant[] = [
           if (q.question !== o.ask!.trim()) return `${q.id} asks "${q.question.slice(0, 60)}" instead of its task's question`;
         }
       }
-      const stray = needsYou(w, now).find(i => i.kind === "decision" && !blockedOnDeveloper(w.obligations.find(o => o.id === i.obligationId) ?? { status: "" }));
-      return stray ? `Needs you asks about task ${stray.title}, which isn't blocked on the developer` : null;
+      return null;
+    },
+  },
+  {
+    id: "a-task-ask-is-always-answerable",
+    why: "2.7.0-beta.4, the developer: a task blocked with an ask (\"tap Done when it works\") showed in Needs you with only \"Answer in chat\": \"why is this a thing? no way to answer in the plugin?\". Its card was made only where agent tools and the tick ran syncTaskQuestions; a dormant workspace, start-up and Refine tasks never did, and attention drew a bare decision item. Every commit and load now makes the card (server/questions.ts settleTaskAsks, Store.normalize), and that item kind is gone.",
+    check(w) {
+      const questions = w.questions ?? [];
+      for (const o of followUpObligations(w)) {
+        if (!blockedOnDeveloper(o)) continue;
+        if (o.coveredBy ? questions.some(q => q.id === o.coveredBy) : questions.some(q => q.taskId === o.id && q.taskRevision !== null)) continue;
+        return `task ${o.title} asks the developer something with no card to answer it in Follow-up`;
+      }
+      return null;
     },
   },
   {
@@ -781,8 +794,7 @@ export const INVARIANTS: Invariant[] = [
         const twin = findTaskCover(o, questions, w.mainAgentId);
         if (twin && isOpen(twin)) return `${own.id} repeats ${twin.id} for task ${o.title}`;
       }
-      const decision = needsYou(w, now).find(i => i.kind === "decision" && w.obligations.find(o => o.id === i.obligationId)?.coveredBy);
-      return decision && decision.kind === "decision" ? `Needs you asks task ${decision.title}'s decision beside the question that covers it` : null;
+      return null;
     },
   },
   {
@@ -895,6 +907,19 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
+    id: "a-moved-workspace-keeps-its-follow-up-state",
+    why: "2026-12-05 (AGENTS.md invariant 267, harness Move between two daemons): Transfer archived the source workspace, its timed task read \"Didn't go out · the workspace was archived\" and the destination started with nothing. A task moved with its workspace is finished here and says where it went: never a send, never Didn't go out, never a due task.",
+    check(w, now) {
+      for (const o of w.obligations) {
+        if (!o.movedTo) continue;
+        if (!finishedTask(o)) return `task ${o.id} moved to ${o.movedTo.host} but still reads as live here`;
+        if (o.trigger?.notSent) return `task ${o.id} moved to ${o.movedTo.host} but reads Didn't go out`;
+        if (taskStatus(o, w, w.taskAgents ?? {}, now).text !== `Moved to ${o.movedTo.host}`) return `task ${o.id}'s row doesn't say where it moved`;
+      }
+      return null;
+    },
+  },
+  {
     id: "a-change-sends-only-what-changed",
     why: "2026-12-05 (AGENTS.md invariant 253, issue #503): one task changed in a busy workspace resent its whole list entry (its settled history, every merged PR's title) to every client on every change, megabytes on a slow phone link. A client that asks for patches gets the items that moved; applying the patch to the entry it holds must give exactly the new entry, or a feed would draw something other than what the worker holds.",
     check(whole) {
@@ -914,6 +939,27 @@ export const INVARIANTS: Invariant[] = [
         if (canon(applyEntryPatch(w, body)) !== canon(next)) return "a patch applied to the entry it was made from isn't the new entry";
       }
       return diffEntry(w, JSON.parse(JSON.stringify(w)) as Workspace) ? "an unchanged entry made a patch" : null;
+    },
+  },
+  {
+    id: "a-question-reads-whole-in-either-layout",
+    why: "2026-12-05 (AGENTS.md invariant 254): the new view's reader always split a question beside its answers, which looked wrong when the text was short. Short questions now stack and long ones get the newspaper (a full-width lead, the rest beside the answers); the cut must never drop, reorder or break the question's words, and a phone must always stack.",
+    check(w) {
+      // At most a few questions and widths, so the check costs the same for any workspace.
+      for (const q of w.questions.slice(-5)) {
+        const text = questionText(q.question, q.links ?? []).text.trim();
+        if (!text) continue;
+        const options = q.options.map(o => ({ label: o.label, consequence: o.consequence ?? null }));
+        if (questionLayout({ width: 1200, phone: true, text, contextLines: 0, options }).kind !== "stacked") return `${q.id}: a phone got two columns`;
+        for (const width of [720, 960, 1280]) {
+          const l = questionLayout({ width, phone: false, text, contextLines: 2, options });
+          if (l.kind !== "newspaper") continue;
+          const whole = l.rest ? `${l.lead} ${l.rest}` : l.lead;
+          if (whole.replace(/\s+/g, " ") !== text.replace(/\s+/g, " ")) return `${q.id}: the lead and the rest don't make the question at ${width}px`;
+          if (!l.lead) return `${q.id}: an empty lead at ${width}px`;
+        }
+      }
+      return null;
     },
   },
 ];

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { AgentToolDefinition, AgentToolContext, PluginSessionOpenRequest } from "@getpaseo/plugin/server";
-import { callableTools, compact, overseerTools, runTool, schemas, toolList, validate, type ToolTuple } from "./mcp.mjs";
+import { callableTools, checkArgs, compact, overseerTools, runTool, schemas, toolList, type ToolTuple } from "./mcp.mjs";
 import type { Role } from "./scopes";
 import { featureOffError } from "../shared/agent-text.mjs";
 
@@ -77,7 +77,7 @@ export function nativeTools(flags: SessionFlags, live: (agentId: string) => Prom
         if (!current && now.off?.includes(tool[0])) throw new Error(featureOffError(tool[0]));
         if (!current) throw new Error("This tool is unavailable for the current agent. Tracking must be active; recovery authority ends after acknowledgment.");
         const args = (input ?? {}) as Record<string, unknown>;
-        validate(args, shapes[i].inputSchema);
+        checkArgs(current, args);
         const { name, args: used, value } = await runTool(current, args, callable, (method: string, body: Record<string, unknown>) => invoke(method, { ...body, agentId: context.agent.id }, context), workflows);
         const result = JSON.stringify(used.detail === "full" ? value : compact(name, used, value));
         const before = lead ? await lead(context.agent.id).catch(() => null) : null;

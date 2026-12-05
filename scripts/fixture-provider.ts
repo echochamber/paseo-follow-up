@@ -63,14 +63,17 @@ export default function contribute(server: PluginServerContext) {
               const rpcClient = steps.some(step => step.rpc) ? new DaemonClient({ url: process.env.PASEO_DAEMON_URL!, clientId: `fixture-script-${agentId}`, clientType: "cli", reconnect: { enabled: false } }) : null;
               try {
                 await rpcClient?.connect();
+                // An item may name the last RPC's result, `{{rpc.<key>}}`, so a tool call carries the id the server made.
+                let last: Record<string, unknown> = {};
                 for (const step of steps) {
                   if (step.item) {
-                    const item = { id: randomUUID(), ...step.item };
+                    const filled = JSON.parse(JSON.stringify(step.item).replace(/\{\{rpc\.(\w+)\}\}/g, (_, k: string) => String(last[k] ?? "")));
+                    const item = { id: randomUUID(), ...filled };
                     await appendFile(join(process.env.PASEO_HOME!, `fixture-history-${agentId}.jsonl`), JSON.stringify(item) + "\n");
                     emit({ type: "timeline.item", sessionId: input.sessionId, item: item as never });
                     await new Promise(resolve => setTimeout(resolve, 15));
                   }
-                  if (step.rpc) await rpcClient.invokePluginRpc("follow-up", step.rpc, { agentId, ...step.input });
+                  if (step.rpc) last = (await rpcClient.invokePluginRpc("follow-up", step.rpc, { agentId, ...step.input }) ?? {}) as Record<string, unknown>;
                   if (step.permission) {
                     const permissionId = randomUUID(); const ask = step.permission;
                     await new Promise<void>(resolve => { permissions.set(permissionId, resolve); emit({ type: "session.permission", sessionId: input.sessionId, request: { id: permissionId, kind: (ask.kind ?? "tool") as "tool", name: ask.name, title: ask.title, input: ask.input as never } }); });

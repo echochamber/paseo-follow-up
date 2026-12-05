@@ -8,9 +8,9 @@
   `<config>/graphite/auth`, then `~/.graphite_user_config`, skipping missing or invalid files. `<config>` is
   `$XDG_CONFIG_HOME` or `~/.config`; Graphite API requests use the same reader. Detection reads only files, never runs
   `gt`, and caches for 10 minutes.
-- **What the setting holds.** The default, per-repository overrides, merge methods, and the review-fix command. The
-  first start seeds `/fix-pr` when that command or skill exists.
-- **Review comments** (`reviewComments`, default and per repository, the first row of Shipping PRs; **Fix with**, the
+- **What the setting holds.** Workflows (below), the rule, each repository's pick and its deploy check. The first
+  start seeds `/fix-pr` into every workflow on the built-in steps when that command or skill exists.
+- **Review comments** (`reviewComments`, a workflow's setting; **Fix with**, the
   review-fix command, follows it and hides when it is Off): **Fix and reply** (`reply`, the default and what every install did before) fixes,
   pushes, then answers and closes the threads it addressed; **Fix only** (`fix`) pushes the fix and leaves every GitHub
   comment and thread to people, so no repair title, hook or batch text asks for a reply (`FIX_ONLY_LINE`, invariant
@@ -53,20 +53,63 @@ signing in is picked up without a restart.
 Guarded by `tests/works-without-github.test.ts`, `tests/works-without-github-worker.test.ts` (the real worker with no
 gh) and `npm run test:no-gh` (a real daemon, gh missing and signed out).
 
+## Workflows
+
+A **workflow** (`shared/workflows.ts`, `pr-workflow.json` version 2) is one named bundle of every shipping setting:
+the shipping tool (`ship`: Auto, Graphite, GitHub), the merge method (`mergeMethod`; null is each repository's own
+default on GitHub, and a method a repository doesn't allow falls back to it), Review (`review`, below), Review comments
+and Fix with. Each repository uses exactly one workflow, with no per-field overrides: a repository that should differ
+gets a workflow of its own (Duplicate, then edit). The deploy check stays per repository, since it names that
+repository's services.
+
+Which workflow a repository uses (`workflowFor`, with why: `repo`, `own`, `other`):
+
+- **Picked for it** (`repos[x].workflow`): always wins.
+- **Else the rule** (`rule.own`, `rule.other`): repositories whose owner is one of the developer's GitHub logins (every
+  gh account, read from `gh auth status` through `githubApi().accounts()`, never waited on by a reply;
+  `PrWorkflowStore.refreshLogins`) get `rule.own`, every other repository `rule.other`. A login is a user account, so
+  an org's repository is never your own; a fork under your account is, while a PR from it into an org's repository
+  belongs to that repository. A repository Follow-up hasn't seen yet follows the rule with no entry. Until the logins
+  are read, every repository counts as other.
+
+A fresh install has **Team review** and **Agent merges** (the same with No review), and the rule puts both kinds of
+repository on Team review: opt-in, so nothing starts merging itself (`own-repos-are-opt-in`).
+
+**The move from version 1** (`fromV1`, on read; the file is rewritten on the next change): the default becomes Team
+review (and both rule slots), and each repository that set anything is grouped with every repository whose settings
+come out the same into one workflow, named after what differs ("Graphite · Rebase"; 16 repositories set to No review
+become one Agent merges). Every repository, and every new one, ships exactly as before
+(`a-repository-keeps-its-settings-across-the-move`, `tests/workflows.test.ts` over a varied invented config).
+
+**Changes** (`applyChange`, the one path for a Settings control and a confirmed `set_pr_workflow`): `define` (a copy of
+`from` with changes), `edit` (rename or change a setting; every repository on it follows), `delete` (its repositories go
+to `moveTo` or back to the rule; one the rule uses needs `moveTo`; the last one stays), `repo` + `workflow` (null: back
+on the rule) and `rule`. The older per-repository fields still work (`setting`, `mergeMethod`, `review`,
+`reviewComments`, `reviewFix` with `repo`; null is the rule's value): the repository moves to a workflow equal to its
+own with that change, an existing one or a new one named after the difference, and back to the rule when that equals
+the rule's. Setup's shipping step and the Needs-you "Let the agent merge" link use them. Without `repo`, `default`,
+`reviewComments` and `reviewFix` edit the rule's workflow for other repositories.
+
+**Settings** (Settings → Following → Shipping PRs, `client/shipping.tsx`): Workflows, one fold each (Ship with, Merge
+method, Review, Review comments, Fix with; Rename, Duplicate, Delete, with Delete refused up front and the reason when
+the rule uses it), New repositories (the rule's two pickers and whose accounts count), then Repositories, each a
+workflow picker ("By the rule · Team review" first) with why and what it ships with. `pr_workflow` reads the same
+(`workflows` with counts, `rule`, `logins`, rows with `workflow` and `workflowFrom`).
+
 ## Review mode
 
-Each repository is **Team review** (the default) or **No review** (`review: "none"` in `pr-workflow.json`; Team
-review stores nothing, so there is no migration).
+A workflow's Review is **Team review** or **No review**:
 
 - **Team review:** Follow-up asks you to add reviewers and to merge.
 - **No review:** The agent merges its own PRs once checks pass. Follow-up never asks for reviewers or a merge there,
   and a merge flags nobody.
 
 `agentMerges(pr)` (`shared/pr-workflow.ts`) is the one rule: the PR's register_pr `agentMerges` answer wins
-(false hands one merge back), else the repository's mode decides. It reads a process-wide set of No review
-repositories. `reviewersMissing(pr)` builds on it: the panel's PR rows and the PR sheet show "No reviewers" only for
+(false hands one merge back), else the review of the repository's workflow decides. It reads the process-wide review
+rules (`setReviewRules`, from `configReviewRules`: the rule's two reviews, the logins, each picked repository's review
+and workflow id); `reviewOf(repo)` returns the mode and why (`repo`, `own`, `other`). `reviewersMissing(pr)` builds on it: the panel's PR rows and the PR sheet show "No reviewers" only for
 a PR someone will be asked to review. The worker fills it from `pr-workflow.json` first thing in `ready`, before the first tick, and on
-every save. The client fills it from `follow.reviewer-settings` (`noReview`), and from each `follow.inbox-list`
+every save. The client fills it from `follow.reviewer-settings` (`review`; an older worker sends only `noReview`), and from each `follow.inbox-list`
 answer the PRs that hand their merge back (`handedBack`). The daemon withdraws an add-reviewers flag on its next tick;
 the client doesn't wait: its inbox store hands every surface rows through `withoutWithdrawnAsks` and the brief cards
 read the daemon's brief through `liveBrief` (`shared/brief.ts`, which `briefAsks` builds on, so the done-brief rule and this one compose in one place; both keyed by `agentMergesKey`), so the ask leaves the pill, the
@@ -75,10 +118,10 @@ follow the mode: `scopes.json` carries `workflow.noReview`, true only when every
 No review, and the hook and the tools say "merge your own PR once CI is
 green" instead of "Merging and archiving remain the developer's actions."
 
-Set it in Settings → Following → Shipping PRs → a repository → Review, from the Needs-you reviewers or merge row ("Let the
-agent merge in <repo>", with Undo), or with `set_pr_workflow` (`review: "team" | "none"`, a dry run first, then
-`confirm`). `pr_workflow` reads it. UI: `client/review-mode.tsx`. Invariant
-`a-no-review-repo-never-asks-for-review-or-merge`, `tests/review-mode.test.ts`.
+Set it on the workflow, by picking a workflow for the repository, from the Needs-you reviewers or merge row ("Let the
+agent merge in <repo>", with Undo: `useSetReviewMode`, `client/review-mode.tsx`), or with `set_pr_workflow` (a dry run
+first, then `confirm`). Undo puts back the workflow the repository had picked, or the rule. Invariant
+`a-no-review-repo-never-asks-for-review-or-merge`, `tests/review-mode.test.ts`, `tests/workflows.test.ts`.
 
 ## Who merges
 
@@ -293,6 +336,35 @@ task waits with "Deploy check not set up for owner/repo" without firing, errorin
   PR numbers in a result say the first few and "+N more" (`prRefs`), so a result never outgrows its 2000-char text.
 - **Checks:** `scripts/check-browser-controls.mjs` with `scripts/browser-control-fixture.mjs` and
   `scripts/browser-control-preload.cjs`.
+
+### Setting it up
+
+Send to Paseo is optional: a Paseo plugin (`send-to-paseo`, the local bridge) plus a Chrome extension. A developer who
+doesn't know it exists learns it in two places that draw the same card (`client/send-to-paseo.tsx`): setup's step ends
+with an optional "On the pull request" group, and Settings → Chats & display has an "On pull requests" section. The card
+says what it gives in one line, shows Follow-up's own README picture of it (synthetic data, the theme's variant), and
+then two steps, each with its detected state (invariant 260, `send-to-paseo-setup-says-what-is-true`):
+
+1. **The plugin.** `server/send-to-paseo.ts` reads Paseo's plugin list (`listPlugins`) for the `send-to-paseo` row and,
+   when it runs, the plugin's own cheap `send-to-paseo.summary` RPC (`{ serverId }`, the daemon's id from
+   `PASEO_SERVER_ID` or `$PASEO_HOME/server-id`) for its bridge state and pairing. Not installed: a one-click
+   **Install** (`follow.set-up-send-to-paseo` `install`: Paseo's own `installPluginSource` with `npm:send-to-paseo`,
+   what `paseo plugin install send-to-paseo` runs), with the command beside it. It answers `installing` at once and the
+   card's check reads the result back; a failed install says why. Turned off in Paseo: **Turn on** (`enablePlugin`).
+   Failed to start, or its bridge isn't running: says so and where to look.
+2. **The Chrome extension, paired.** A link to the Chrome Web Store and send-to-paseo's own three pairing steps (open
+   Send to Paseo in the sidebar, Copy the pairing token, paste it into the extension's options). Paired is what the
+   plugin reports (`paired`, set by the first authenticated request from the extension).
+
+States: `absent`, `installing`, `off` (`disabled` when Turn on fixes it), `unpaired`, `working`, `unknown` (installed
+and its pairing unreadable, or the plugin list unreadable: never read as absent) and `checking` (no answer within
+`REPLY_MS`, 300 ms; the read finishes into the 10 s cache, so the RPC always answers in time). The card checks every
+5 s only while it is on screen and until it works; nothing else polls. Once it works Settings shows one quiet
+"Working: paired with Chrome" line, and setup's done page says so; while it doesn't, nothing nags: never in Needs you,
+Home or a notice. Agents: `send_to_paseo_status` and the planned `set_up_send_to_paseo` (pairing stays the developer's).
+Renders: `scripts/screenshots.mjs --only send-setup` installs `scripts/send-to-paseo-stub.ts` (same id and summary
+RPC, no bridge) through the real Install (`FOLLOW_UP_SEND_TO_PASEO_SOURCE`, harness only) and shoots each state.
+Tests: `tests/send-to-paseo-setup.test.ts`.
 
 Tests: `tests/pr-actions.test.ts`, `tests/pr-scale.test.ts`, `tests/pr-owner.test.ts`, `tests/github.test.ts`, `tests/graphite.test.ts`,
 `tests/reviewers.test.ts`, `tests/reviewer-config.test.ts`, `tests/deployments.test.ts`.
