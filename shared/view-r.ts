@@ -274,22 +274,26 @@ export const showAllWords = (n: number) => `Show all ${n}`;
 
 export type DockTile = { key: "resources" | "cards" | "agents" | "prs" | "tasks"; label: string; icon: string; count: number | null; words: string | null; tone: SectionSummary["tone"]; muted: boolean };
 /**
- * The dock: five tiles in two fixed rows, the same at any count, in the index's order (invariant 272): what you reach
- * for (Resources, Cards), then the machinery (Agents, PRs, Tasks). A tile's words are its most urgent state; plain
- * says none. Resources counts the pinned ones and is muted with none.
+ * The dock: five tiles in two rows, the same at any count, in the index's order (invariant 272): what you reach for
+ * (Resources, Cards), then the machinery (Agents, PRs, Tasks). A tile's words are its most urgent state; plain says
+ * none. Resources counts the pinned ones; none pinned, "2 found" and muted; nothing pinned or found, no tile.
  */
-export function dockTiles(s: { prs: SectionSummary; tasks: SectionSummary; resources: number; agents: number; cards: number }): DockTile[] {
+export function dockTiles(s: { prs: SectionSummary; tasks: SectionSummary; resources: number; found: number; agents: number; cards: number }): DockTile[] {
   const urgent = (x: SectionSummary) => x.tone === "plain" ? null : x.state;
+  // Resources: its pinned count; nothing pinned, "Resources · 2 found" (muted); nothing pinned or found, no tile.
+  const resources: DockTile[] = s.resources ? [{ key: "resources", label: "Resources", icon: "Pin", count: s.resources, words: null, tone: "plain", muted: false }]
+    : s.found ? [{ key: "resources", label: "Resources", icon: "Pin", count: null, words: `${s.found} found`, tone: "plain", muted: true }] : [];
   return [
-    { key: "resources", label: "Resources", icon: "Pin", count: s.resources, words: null, tone: "plain", muted: !s.resources },
+    ...resources,
     { key: "cards", label: "Cards", icon: "LayoutList", count: s.cards, words: null, tone: "plain", muted: false },
     { key: "agents", label: "Agents", icon: "Bot", count: s.agents, words: null, tone: "plain", muted: false },
     { key: "prs", label: "PRs", icon: "GitPullRequest", count: s.prs.count, words: urgent(s.prs), tone: s.prs.tone, muted: false },
     { key: "tasks", label: "Tasks", icon: "ListChecks", count: s.tasks.count, words: urgent(s.tasks), tone: s.tasks.tone, muted: false },
   ];
 }
-/** The dock's two rows: what you reach for, then the machinery. */
-export const DOCK_ROWS = [2, 3] as const;
+/** The dock's two rows: what you reach for, then the machinery (`MACHINERY`), whichever tiles there are. */
+export const dockRows = (tiles: readonly DockTile[]): [DockTile[], DockTile[]] =>
+  [tiles.filter(t => !MACHINERY.includes(t.key as IndexSection)), tiles.filter(t => MACHINERY.includes(t.key as IndexSection))];
 
 /** How many measured rows fit `box` px, keeping room for an "N more" line when not all do; unmeasured (0) draws all. */
 export function fitCount(heights: readonly number[], box: number, moreH: number): number {

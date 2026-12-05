@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLineHover } from "./line-hover";
 import { Platform, View } from "react-native";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Icon, Modal } from "@getpaseo/plugin/client/ui";
+import { MenuItemContent, menuItemRow } from "./menu-item";
+import { sheetArmed } from "../shared/row-menu";
 import { usePaseo, useRpc } from "@getpaseo/plugin/client";
 import { Pressable, Text } from "./text";
 import { ScrollView } from "./keyboard";
@@ -28,7 +30,7 @@ import { followUpObligations } from "../shared/follow-up";
 import { workspaceNow, lowerLead } from "../shared/now";
 import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
 import type { RowChip, RowChips } from "../shared/row-chips";
-import { capRows, unsettledRows, showAllWords, dockTiles, DOCK_ROWS, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, viewAtRow, navBack, navGo, INDEX_SPLIT, type DockTile, type IndexSection, type NavHow } from "../shared/view-r";
+import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, viewAtRow, navBack, navGo, INDEX_SPLIT, type DockTile, type IndexSection, type NavHow } from "../shared/view-r";
 import { ResizableSplit } from "./split";
 import { readIndexFraction, writeIndexFraction } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
@@ -87,7 +89,9 @@ type Row = { key: string; section: IndexSection; icon: string; color: string; ti
   /** A Needs-you question's one-click chips (invariant 200, needChips): answer from the index; Read opens it in the reader. */
   chips?: RowChips | null;
   /** A second line under the title: an answer's first line under its question (invariant 259). */
-  sub?: string | null };
+  sub?: string | null;
+  /** A resource row's own Pin or Unpin (invariant 273): on hover on a desktop, in the long-press sheet on a phone. */
+  pin?: { label: "Pin" | "Unpin"; act: () => void } };
 type OnChip = (s: ChipRow, chip: RowChip) => void;
 
 /** What the view's Needs-you list is built from: the permissions, the brief (folding into its question) and the questions. */
@@ -321,6 +325,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   const on = useCardsOn();
   const data = useCards(w.id, on ? w.shownCards : undefined, on);
   const linked = useLinked(w.id);
+  const pinner = usePinResource(w.id);
   const treeOf = useAgentTrees(openSubs, allSubs);
   const order = useRef<string[] | null>(null);
   const asked = useMemo(() => pointedCards(w.questions), [w.questions]);
@@ -412,7 +417,8 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   const items = linked.data?.items ?? specOnly(w);
   const res = resourceRows(items, w.spec?.source);
   for (const i of res.pinned) out.push({ key: `link:${i.key}`, section: "resources", icon: i.spec ? "FileText" : `kind:${i.kind}`, color: i.spec ? c.foreground : c.foregroundMuted, title: i.title ?? i.key,
-    meta: finishedLink(i) ? i.status?.toLowerCase() ?? null : i.spec ? "spec" : null, open: { kind: "link", key: i.key }, ...(finishedLink(i) ? { settled: true } : {}) });
+    meta: finishedLink(i) ? i.status?.toLowerCase() ?? null : i.spec ? "spec" : null, open: { kind: "link", key: i.key }, ...(finishedLink(i) ? { settled: true } : {}),
+    pin: i === res.detectedSpec ? { label: "Pin", act: () => pinner.pin(i) } : { label: "Unpin", act: () => pinner.unpin(i) } });
   if (res.found.length) out.push({ key: "found", section: "resources", icon: "ChevronRight", color: c.foregroundMuted, title: foundWords(res.found.length, res.pinned.length), muted: true, open: { kind: "found" },
     a11y: `${foundWords(res.found.length, res.pinned.length)}: links seen in the work, not pinned` });
   // Tasks: a row each; done and waived ones are settled.
@@ -530,7 +536,14 @@ function IndexRowBody({ row: r, selected, theme, compact, lines = 1, onPress, on
   const hovers = !compact && r.section === "needs";
   useLineHover({ on: hovers, row: rowRef, text: textRef, skip: "[data-follow-chip]", line: r.title, color: r.color, theme });
   const anchor = useCallback(() => rowRef.current, []);
-  return <Pressable ref={rowRef as never} accessibilityRole="button" accessibilityState={{ selected, ...(r.expanded !== undefined ? { expanded: r.expanded } : {}) }} aria-selected={selected} accessibilityLabel={r.a11y ?? [r.title, r.meta].filter(Boolean).join(", ")} onPress={onPress}
+  // A resource row's Pin or Unpin (invariant 273): drawn only while the pointer is on the row (desktop), or in a
+  // sheet a long-press opens (touch), so the index costs nothing more at rest.
+  const [hot, setHot] = useState(false); const [sheet, setSheet] = useState(false);
+  const pin = r.pin;
+  const pinHere = !!pin && !compact && hot;
+  return <><Pressable ref={rowRef as never} accessibilityRole="button"
+    onHoverIn={pin && !compact ? () => setHot(true) : undefined} onHoverOut={pin && !compact ? () => setHot(false) : undefined}
+    onLongPress={pin && compact ? () => setSheet(true) : undefined} delayLongPress={pin && compact ? 450 : undefined} accessibilityState={{ selected, ...(r.expanded !== undefined ? { expanded: r.expanded } : {}) }} aria-selected={selected} accessibilityLabel={r.a11y ?? [r.title, r.meta].filter(Boolean).join(", ")} onPress={onPress}
     style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: shownLines > 1 ? "flex-start" : "center", gap: 9, marginHorizontal: compact ? 8 : 6, paddingLeft: 8 + indent, paddingRight: 8,
       paddingVertical: shownLines > 1 ? (compact ? 10 : 6) : 0, minHeight: compact ? 44 : 30, borderRadius: 6, backgroundColor: selected ? c.surface2 : state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     {/* A subagent's tree line: a thin rule down the left, so the nesting reads without a box. */}
@@ -545,8 +558,38 @@ function IndexRowBody({ row: r, selected, theme, compact, lines = 1, onPress, on
       <RichText plain numberOfLines={compact ? 2 : 1} style={{ color: c.foregroundMuted, fontSize: compact ? 14 : 12, lineHeight: compact ? 19 : 16 }}>{r.sub}</RichText>
     </View>
     : <View ref={textRef as never} style={{ flex: 1, minWidth: 0 }}><RichText plain numberOfLines={lines} style={{ minWidth: 0, color: r.muted || r.open.kind === "subagents" ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText></View>}
-    {!!r.meta && <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "46%", color: r.metaColor ?? c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{r.meta}</Text>}
+    {pinHere ? <View style={{ marginVertical: -4, marginRight: -6 }}><IconButton icon={pin!.label === "Pin" ? "Pin" : "PinOff"} label={`${pin!.label} ${r.title}`} tooltip onPress={pin!.act} theme={theme} compact={compact} /></View>
+      : !!r.meta && <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "46%", color: r.metaColor ?? c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{r.meta}</Text>}
+  </Pressable>
+  {sheet && pin && <RowPinSheet title={r.title} pin={pin} theme={theme} onOpen={onPress} onClose={() => setSheet(false)} />}</>;
+}
+
+/** A resource row's long-press sheet on touch (invariant 273): Pin or Unpin, and Open, the row's own press. */
+function RowPinSheet({ title, pin, theme, onOpen, onClose }: { title: string; pin: NonNullable<Row["pin"]>; theme: Theme; onOpen: () => void; onClose: () => void }) {
+  const c = theme.colors;
+  // The long-press that opened the sheet must not also pick the item that slid up under the finger (sheetArmed, the
+  // row menu's guard): no pick until that touch is released, plus a short tail.
+  const released = useRef<number | null>(Platform.OS === "web" ? null : 0);
+  useEffect(() => {
+    const d = (globalThis as { document?: { addEventListener(t: string, f: () => void, c?: boolean): void; removeEventListener(t: string, f: () => void, c?: boolean): void } }).document;
+    if (Platform.OS !== "web" || !d) return;
+    const lift = () => { if (released.current === null) released.current = Date.now(); };
+    d.addEventListener("touchend", lift, true); d.addEventListener("pointerup", lift, true);
+    return () => { d.removeEventListener("touchend", lift, true); d.removeEventListener("pointerup", lift, true); };
+  }, []);
+  const pick = (f: () => void) => () => { if (!sheetArmed(released.current, Date.now())) return; onClose(); f(); };
+  const item = (key: string, glyph: string, label: string, f: () => void) => <Pressable key={key} accessibilityRole="menuitem" accessibilityLabel={`${label} ${title}`} onPress={pick(f)}
+    style={s => ({ ...menuItemRow(true), minHeight: 48, paddingHorizontal: 16, backgroundColor: s.pressed ? c.surface2 : "transparent" })}>
+    <MenuItemContent theme={theme} touch glyph={glyph} label={label} quietGlyph />
   </Pressable>;
+  return <Modal title={title} open onOpenChange={o => { if (!o) onClose(); }}>
+    <Modal.Content contentContainerStyle={{ paddingVertical: 8, paddingHorizontal: 0, gap: 0 }}>
+      <View role="menu" aria-label={`Actions for ${title}`}>
+        {item("pin", pin.label === "Pin" ? "Pin" : "PinOff", pin.label, pin.act)}
+        {item("open", "ArrowUpRight", "Open", onOpen)}
+      </View>
+    </Modal.Content>
+  </Modal>;
 }
 
 function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide, rows, cards, linked, res, openAgent, browserReady, parts, onAnswered, onPick, back, nav, position }: {
@@ -1066,16 +1109,16 @@ function NothingNeedsYou(p: PanelProps) {
   </View>;
 }
 
-/** The dock: five one-line tiles in two rows under the header (what you reach for, then the machinery), the same at any count; a tile opens its list here. */
+/** The dock: one-line tiles in two rows under the header (what you reach for, then the machinery), the same at any count but Resources (none pinned or found: no tile); a tile opens its list here. */
 function DockBody(p: PanelProps) {
   const { index, theme, compact, pane, setPane } = p;
   const c = theme.colors;
-  const tiles = dockTiles({ prs: index.summary("prs"), tasks: index.summary("tasks"), resources: index.summary("resources").count, agents: index.summary("agents").count, cards: index.summary("cards").count });
+  const tiles = dockTiles({ prs: index.summary("prs"), tasks: index.summary("tasks"), resources: index.summary("resources").count, found: index.res.found.length, agents: index.summary("agents").count, cards: index.summary("cards").count });
   const press = (d: DockTile) => setPane(pane === d.key ? null : d.key);
   const ink = (d: DockTile) => d.tone === "danger" ? c.statusDanger : d.tone === "warning" ? readable(c.statusWarning, c) : c.foregroundMuted;
   const grow = (d: DockTile) => d.key === "prs" ? 1.7 : 1;
   return <View testID="follow-up-dock" style={{ flexShrink: 0, gap: 6, paddingHorizontal: compact ? 10 : 8, paddingTop: 8, paddingBottom: compact ? 10 : 8, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.surface0 }}>
-    {[tiles.slice(0, DOCK_ROWS[0]), tiles.slice(DOCK_ROWS[0])].map((line, i) => <View key={i} style={{ flexDirection: "row", gap: 6 }}>
+    {dockRows(tiles).map((line, i) => <View key={i} style={{ flexDirection: "row", gap: 6 }}>
       {line.map(d => {
         const on = pane === d.key;
         const words = [d.label, d.count != null ? String(d.count) : null, d.words].filter(Boolean).join(" · ");

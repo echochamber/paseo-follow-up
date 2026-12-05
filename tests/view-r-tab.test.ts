@@ -67,10 +67,10 @@ test("270: history order is card -> the question that opened it -> overview; ste
   assert.deepEqual(h, []);
 });
 
-type Probe = { texts: number; views: number; rpcs: Record<string, number>; layouts: { testID?: string; onLayout: (e: unknown) => void }[]; inputs: unknown[]; presses: { label?: string; onPress?: () => void }[]; icons: string[]; spinners: number };
+type Probe = { texts: number; views: number; rpcs: Record<string, number>; layouts: { testID?: string; onLayout: (e: unknown) => void }[]; inputs: unknown[]; presses: { label?: string; onPress?: () => void; onLongPress?: () => void; onHoverIn?: () => void }[]; icons: string[]; spinners: number };
 type Listener = (e: unknown) => void;
 
-async function renderView(width: number, place: "tab" | "panel", tag: string, patch: (w: ReturnType<typeof import("./support/view-r-cost").packed>) => unknown = w => w) {
+async function renderView(width: number, place: "tab" | "panel", tag: string, patch: (w: ReturnType<typeof import("./support/view-r-cost").packed>) => unknown = w => w, compact = false) {
   const { bundleView, newProbe } = await import("./support/view-probe");
   const { viewCards, linked, packed } = await import("./support/view-r-cost");
   const { testQueryClient } = await import("./support/query-client");
@@ -85,7 +85,7 @@ async function renderView(width: number, place: "tab" | "panel", tag: string, pa
   const { WorkspaceView, display } = await bundleView(root, tag);
   display?.publishDisplay?.({ enable_new_workspace_view: true, enable_cards: true });
   const theme = { colors: new Proxy({}, { get: () => "#000" }) };
-  const props = { theme, layout: { compact: false }, workspace: patch(packed()), folds: { isOpen: () => true, toggle: () => undefined, version: "" }, openSettings: () => undefined, openOverview: () => undefined, resize: null, place };
+  const props = { theme, layout: { compact }, workspace: patch(packed()), folds: { isOpen: () => true, toggle: () => undefined, version: "" }, openSettings: () => undefined, openOverview: () => undefined, resize: null, place };
   const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
   let r!: { toJSON(): unknown; unmount(): void };
   // Outside act throughout: a reader drawing an agent's steps (the overview) keeps act from ever settling; React's own
@@ -117,8 +117,16 @@ async function renderView(width: number, place: "tab" | "panel", tag: string, pa
     listeners.get("keydown:false")?.({ key: k, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, target, preventDefault() {} }); await settle(`the view after ${k}`);
   };
   const backs = () => probe.presses.filter(p => p.label === "Back").length;
+  /** Hovers or long-presses the latest row whose label matches, then lets the view settle. */
+  const gesture = async (kind: "onHoverIn" | "onLongPress", label: RegExp) => {
+    const hit = [...probe.presses].reverse().find(p => label.test(p.label ?? "") && p[kind]);
+    assert.ok(hit, `nothing to ${kind}: ${label}`);
+    probe.presses = []; hit[kind]!(); await settle(`the view after ${kind} on ${label}`);
+  };
+  /** The finger that opened a sheet lifts, past the sheet's tail (sheetArmed), so its items take a press. */
+  const lift = () => { listeners.get("pointerup:true")?.({}); const real = Date.now; Date.now = () => real() + 1000; return () => { Date.now = real; }; };
   const done = async () => { r.unmount(); client.clear(); delete (globalThis as { document?: unknown }).document; };
-  return { press, key, backs, words, done, probe };
+  return { press, key, backs, words, done, probe, gesture, lift };
 }
 
 test("270: the tab has one plain Back that follows history; Esc follows it; stepping adds nothing", { timeout: 240_000 }, async () => {
@@ -246,4 +254,27 @@ test("207: under reduced motion the Spinner holds still: the same LoaderCircle m
   assert.match(spinner, /reduced \? <Icon name="LoaderCircle" size=\{size\} color=\{color\} \/>/);
   const view = await readFile(join(root, "client/view-r.tsx"), "utf8");
   assert.doesNotMatch(view, /"LoaderCircle"/, "the view draws working agents through Spinner only");
+});
+
+test("273: a resource row's own Unpin, on hover in the tab and in the long-press sheet on a phone, takes the same path as the page's", async () => {
+  const v = await renderView(1440, "tab", "view-r-tab-row-pin");
+  try {
+    assert.equal(v.probe.presses.filter(p => /^Unpin /.test(p.label ?? "")).length, 0, "at rest no row draws a pin");
+    await v.gesture("onHoverIn", /Payments data model/);
+    const before = v.probe.rpcs["follow.set-linked-items"] ?? 0;
+    await v.press(/^Unpin Payments data model$/);
+    assert.equal((v.probe.rpcs["follow.set-linked-items"] ?? 0) - before, 1, "hover Unpin: the one set-linked-items remove, unlink_item's path");
+  } finally { await v.done(); }
+  const p = await renderView(390, "panel", "view-r-tab-row-pin-phone", w => w, true);
+  try {
+    await p.press(/^Resources /);
+    await p.gesture("onLongPress", /Payments data model/);
+    assert.ok(p.probe.presses.some(x => x.label === "Open Payments data model"), "the sheet also opens the resource");
+    const restore = p.lift();
+    try {
+      const before = p.probe.rpcs["follow.set-linked-items"] ?? 0;
+      await p.press(/^Unpin Payments data model$/);
+      assert.equal((p.probe.rpcs["follow.set-linked-items"] ?? 0) - before, 1, "sheet Unpin: the same remove");
+    } finally { restore(); }
+  } finally { await p.done(); }
 });

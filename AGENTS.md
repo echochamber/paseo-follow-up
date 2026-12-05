@@ -2802,7 +2802,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (the side panel, a phone), the header is two short lines whose status keeps every number ("3/20 merged") and puts
    what waits first, then the dock: five one-line tiles in two rows in the index's order (Resources, Cards; Agents,
    PRs, Tasks; `dockTiles`, `shared/view-r.ts`, invariant 272) that never move, appear or drop with a count; the count
-   and the most urgent state change in place, and Resources is muted with nothing pinned. Under them the goal on one line, then Needs you filling what is left:
+   and the most urgent state change in place. Resources is the one exception: with nothing pinned it reads "Resources ·
+   2 found", muted, still first; with nothing pinned or found there is no Resources tile. Under them the goal on one line, then Needs you filling what is left:
    every entry that fits its height and "N more" (`fitCount`), so at rest the panel never scrolls. A tile opens its list
    in Needs you's place under the view's one plain Back (invariant 270); a stack row opens its PRs in place and an
    agent row has its own Open chat. Nothing needs you is never a blank box: one line, then what is moving in the Agents
@@ -3201,7 +3202,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    tab, Home's pane, the side panel, a phone): Needs you on top, the goal, Resources, Cards, then the machinery
    (Agents, Pull requests, Tasks) last, which starts folded with its header's count and most urgent state
    (`INDEX_ORDER`, `MACHINERY`, `startsOpen`, `shared/view-r.ts`). The side panel's dock reads in the same order, two
-   rows: what you reach for, then the machinery (`dockTiles`, `DOCK_ROWS`). No section is sortable and no surface has
+   rows: what you reach for, then the machinery (`dockTiles`, `dockRows`). No section is sortable and no surface has
    its own order: one good default. 2026-12-05, the developer, on the side panel and the tab: "Needs you on top, then
    key resources (specs etc.), then cards, then Agents, PRs, Tasks". Guarded by `tests/view-r.test.ts`,
    `tests/view-r-panel.test.ts` and `INVARIANTS`.
@@ -3210,14 +3211,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    added, in the order they came), a compact row each with its kind's icon, as many as there are (the tab folds past 5,
    capRows). What Follow-up only found (links seen in the work, published artifacts, a detected spec) is one
    "N more found" row under it, never counted as a resource; a detected spec is a row only while nothing is pinned
-   (`resourceRows`). Pin and Unpin are on a resource's page and the found list, through the same paths an agent takes
+   (`resourceRows`). Pin and Unpin are on the row itself (a pin on hover on a desktop; a long-press sheet with Pin or
+   Unpin and Open on a phone, drawn only then, so the index costs nothing more at rest), on a resource's page and on
+   the found list, all through the same paths an agent takes
    (`usePinResource`: Pin is Add, the server's `LinkedItems.link` that `link_item` runs; Unpin is Remove, which
    `unlink_item` runs, or the spec link's remove, `set_workspace_spec`). The agent text says what to pin: the spec, a
    doc or site the work follows, an artifact published for the developer, the issue or thread it starts from, never
    what it only mentions (`linkInstruction`, `link_item`). 2026-12-05, the developer: "a spec may be a site, a file, a
    doc or an artifact the agent decided matters ... auto-detected links mean little". With the machinery folded it costs
    less (`tests/support/view-r-cost.ts`, 2026-12-05: tab 1440 open 172 texts · 245 views · 5 reads against
-   199 · 255 · 5; side panel 440 56 · 86 · 5 against 58 · 86 · 5). Guarded by `tests/view-r.test.ts` and `INVARIANTS`.
+   199 · 255 · 5; side panel 440 56 · 86 · 5 against 58 · 86 · 5; the row pin added nothing: tab 172 · 286 · 5 and
+   panel 56 · 88 · 5 before and after). Guarded by `tests/view-r.test.ts`, `tests/view-r-tab.test.ts` (the row's
+   Unpin on hover and in the phone's sheet), `tests/view-r-panel.test.ts` and `INVARIANTS`.
 ## Bugs
 
 Every bug is fixed for its whole class:

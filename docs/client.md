@@ -385,16 +385,17 @@ same sheets and actions.
   are, each with its kind's icon: a spec an agent or the developer set (first), then what an agent pinned with
   `link_item` or the developer pinned or added, in the order they came. What Follow-up only found (links seen in the
   work, artifacts published, a detected spec) sits behind one "N more found" row (`foundWords`), outside the cap and
-  the count; a detected spec is a row only while nothing is pinned. A row opens its page in the reader: who pinned it
+  the count; a detected spec is a row only while nothing is pinned. A row has its own Pin or Unpin: on hover on a desktop, in a long-press sheet (with Open) on a phone. A row
+  opens its page in the reader: who pinned it
   and why, Open, and Pin or Unpin (`usePinResource`, `client/linked.tsx`: Pin is the Linked sheet's Add, the same
   `LinkedItems.link` an agent's `link_item` runs; Unpin is Remove, or removing the spec link for a set spec). The found
   page lists each found link with Pin. Edit resources opens the Linked sheet.
 - **One Back** (invariant 270): plain "Back", one step of the view's history (a card, the question that opened it,
   the overview); Esc and ← do the same, walking rows adds no step, and only one Back is ever drawn.
 - **The side panel and a phone** (invariant 225): Needs you and a dock. The header is two short lines (the status keeps
-  every number, what waits first). Under it the dock (`Dock`, `dockTiles`, `DOCK_ROWS`): five one-line tiles in two
+  every number, what waits first). Under it the dock (`Dock`, `dockTiles`, `dockRows`): five one-line tiles in two
   rows, in the index's order, Resources · Cards and Agents · PRs · Tasks, that never move with a count; Resources counts
-  the pinned ones and is muted with none. A tile opens its list in Needs you's place under the one plain Back,
+  the pinned ones, reads "Resources · 2 found" (muted) with none pinned, and is left out with nothing pinned or found. A tile opens its list in Needs you's place under the one plain Back,
   unsettled rows first and "Show all N" in place. Then the goal on one line and
   Needs you filling the rest (`NeedsFill`, `fitCount`): every entry that fits, then "N more". A stack row opens its PRs
   in place; an agent row has its own Open chat. With nothing waiting, "Nothing needs you" and what is moving (running
