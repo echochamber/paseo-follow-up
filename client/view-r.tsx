@@ -39,6 +39,10 @@ import type { BlockBrief } from "../shared/needs-block";
 import { allQuestions } from "../shared/outside-run";
 import { finishedAgent, finishedLink, finishedPr, finishedTask } from "../shared/finished";
 import type { LinkedViewItem } from "../shared/linked";
+import { AnswerItem, YourQuestionsCard, answerMeta } from "./your-questions";
+import { useContextStore } from "./more-context";
+import type { ContextRequest } from "../shared/catch-up";
+import { answerLine, askingNow, questionLine, unreadAnswer } from "../shared/your-questions";
 
 /**
  * The new workspace view (Display `enable_new_workspace_view`, beta; invariant 220): an index and a reader. A narrow
@@ -73,16 +77,19 @@ type Open =
   | { kind: "task"; id: string } | { kind: "tasks-done" }
   | { kind: "link"; key: string } | { kind: "found" }
   | { kind: "agent"; id: string; node?: AgentTreeNode } | { kind: "subagents"; id: string; all?: boolean }
+  | { kind: "answer"; id: string } | { kind: "questions" }
   | { kind: "overview" } | { kind: "list"; section: IndexSection };
 type Row = { key: string; section: IndexSection; icon: string; color: string; title: string; meta?: string | null; metaColor?: string; open: Open; a11y?: string; muted?: boolean; depth?: number; expanded?: boolean;
   /** Settled (invariant 262): left out by default, listed behind its section's "Show all N". */
   settled?: boolean;
   /** A Needs-you question's one-click chips (invariant 200, needChips): answer from the index; Read opens it in the reader. */
-  chips?: RowChips | null };
+  chips?: RowChips | null;
+  /** A second line under the title: an answer's first line under its question (invariant 259). */
+  sub?: string | null };
 type OnChip = (s: ChipRow, chip: RowChip) => void;
 
 /** What the view's Needs-you list is built from: the permissions, the brief (folding into its question) and the questions. */
-export const needsExtra = (w: Workspace, parts: Pick<ReaderParts, "permissionCount" | "brief">) => ({ permissions: parts.permissionCount, brief: parts.brief?.ask ?? null, questions: allQuestions(w) });
+export const needsExtra = (w: Workspace, parts: Pick<ReaderParts, "permissionCount" | "brief" | "asked">) => ({ permissions: parts.permissionCount, brief: parts.brief?.ask ?? null, questions: allQuestions(w), answers: parts.asked });
 
 const SECTION_LABEL: Record<IndexSection, string> = { goal: "", needs: "Needs you", prs: "Pull requests", cards: "Cards", tasks: "Tasks", resources: "Resources", agents: "Agents" };
 
@@ -96,6 +103,8 @@ export type ReaderParts = {
   brief: { title: string; card: ReactNode; ask: BlockBrief } | null;
   /** The Linked sheet: add a link by hand, remove one, undo a removal, edit the spec link. */
   editLinks: () => void;
+  /** This workspace's questions (Your questions, the client's one store): unread answers are Needs-you rows. */
+  asked: readonly ContextRequest[];
 };
 
 /** Where the view is: one step of its history (invariant 261, one-back-follows-history). */
@@ -103,7 +112,7 @@ type Place = { selKey: string | null; opened: Open | null; narrowOpen: boolean; 
 const samePlace = (a: Place, b: Place) => a.selKey === b.selKey && a.narrowOpen === b.narrowOpen && a.pane === b.pane && (a.opened ? openKey(a.opened) : "") === (b.opened ? openKey(b.opened) : "");
 
 const openKey = (o: Open): string => o.kind === "need" ? `need:${o.item.key}` : o.kind === "card" ? `card:${o.id}` : o.kind === "pr" ? `pr:${o.key}` : o.kind === "stack" ? `stack:${o.stack}`
-  : o.kind === "task" ? `task:${o.id}` : o.kind === "link" ? `link:${o.key}` : o.kind === "agent" ? `agent:${o.id}` : o.kind === "subagents" ? `subagents:${o.id}${o.all ? ":all" : ""}` : o.kind;
+  : o.kind === "task" ? `task:${o.id}` : o.kind === "link" ? `link:${o.key}` : o.kind === "answer" ? `answer:${o.id}` : o.kind === "agent" ? `agent:${o.id}` : o.kind === "subagents" ? `subagents:${o.id}${o.all ? ":all" : ""}` : o.kind;
 
 export function ViewR({ workspace: w, theme, compact, now, place, wide, width, header, top, rows, openAgent, browserReady, parts, jump }: {
   /** The header's "5 need you" / "1 to fix", pressed: select the first ask, or the first PR to fix. */
@@ -116,7 +125,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   // Agents whose closed subagents show too ("Show all N", invariant 262).
   const [allSubs, setAllSubs] = useState<readonly string[]>([]);
   const index = useIndexRows(w, theme, now, rows, wide, parts, openSubs, allSubs);
-  const needs = index.rows.filter(r => r.section === "needs" && r.open.kind !== "overview");
+  const needs = index.rows.filter(r => r.section === "needs" && r.open.kind !== "overview" && r.open.kind !== "questions");
   const [selKey, setSelKey] = useState<string | null>(null);
   const [opened, setOpened] = useState<Open | null>(null);
   const [narrowOpen, setNarrowOpen] = useState(false);
@@ -306,6 +315,13 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   // One icon and colour per kind, Home's (needLook): a Review never wears a question's glyph.
   const glyph = (e: Parameters<typeof needLook>[0]): [string, string] => { const l = needLook(e); return [l.icon, l.key === "merge" ? readable(c.statusSuccess, c) : headlineColor(l.tone, c)]; };
   for (const e of entries) {
+    if (e.kind === "answer") {
+      const r = parts.asked.find(x => x.id === e.id);
+      const [icon, color] = glyph(e);
+      const sub = r?.answer ? answerLine(r.answer) : r?.state === "failed" ? "Couldn't ask" : "Answered in its chat";
+      out.push({ key: `answer:${e.id}`, section: "needs", icon, color, title: questionLine(e.ask), sub, meta: "answer", open: { kind: "answer", id: e.id }, a11y: `Answer to your question: ${questionLine(e.ask)}. ${sub}` });
+      continue;
+    }
     if (e.kind === "permissions") { out.push({ key: "permissions", section: "needs", icon: "ShieldQuestion", color: c.statusWarning, title: e.count === 1 ? "An agent asks to run a tool" : `${e.count} agents ask to run a tool`, meta: "allow or deny", open: { kind: "permissions" } }); continue; }
     if (e.kind === "brief") { const [icon, color] = glyph(e); out.push({ key: "brief", section: "needs", icon, color, title: parts.brief!.title, meta: needLook(e).word.toLowerCase(), open: { kind: "brief" } }); continue; }
     const n = e.item;
@@ -316,6 +332,13 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
     const title = n.kind === "send" ? `Send ${n.what}${about ? ` · ${about}` : ""}` : n.title;
     const meta = n.kind === "question" ? (n.state === "stopped" ? "stopped" : null) : n.kind === "merge" ? (title.includes(`#${n.number}`) ? null : `#${n.number}`) : n.kind === "send" ? (w.enable_auto_sends ? "auto" : null) : null;
     out.push({ key: `need:${n.key}`, section: "needs", icon, color, title, meta, metaColor: n.kind === "question" && n.state === "stopped" ? readable(c.statusWarning, c) : undefined, open: { kind: "need", item: n }, chips: needChips(e, w) });
+  }
+  // Your questions: what isn't unread folds behind one row (settled, or still asking); it opens the whole card.
+  const quiet = parts.asked.filter(r => !unreadAnswer(r));
+  if (quiet.length) {
+    const asking = quiet.filter(askingNow).length;
+    out.push({ key: "questions", section: "needs", icon: "MessageSquareReply", color: c.foregroundMuted, title: "Your questions", muted: true, meta: asking ? `${asking} asking` : String(quiet.length),
+      open: { kind: "questions" }, a11y: `Your questions, ${quiet.length}${asking ? `, ${asking} asking` : ""}` });
   }
   // Agents: one row each, main first, with what it is doing now; its subagents fold under it as a tree.
   const byAgent = new Map(inboxRows.map(r => [r.agentId, r]));
@@ -446,7 +469,7 @@ function IndexSectionBlock({ section: s, index, selected, theme, compact, onPick
   return <View style={{ marginTop: s === "goal" ? (compact ? 8 : 6) : compact ? 14 : 10 }}>
     {/* Only Pull requests has a control beside its header (All): the others draw the header alone, no row view. */}
     {!!label && (s === "prs" ? <View style={{ flexDirection: "row", alignItems: "center" }}>{head}{all}</View> : head)}
-    {fold.open && !rows.length && <Text style={[t.meta, { paddingHorizontal: pad, paddingVertical: 6 }]}>Nothing needs you right now</Text>}
+    {fold.open && s === "needs" && !rows.some(r => r.open.kind !== "questions") && <Text style={[t.meta, { paddingHorizontal: pad, paddingVertical: 6 }]}>Nothing needs you right now</Text>}
     {fold.open && capped(rows, s, selected, allTop).map(r => r.key === `more:${s}` ? <IndexRow key={r.key} row={r} selected={false} theme={theme} compact={compact} onPress={() => openList(s)} />
       : <IndexRow key={r.key} row={r} selected={selected === r.key} theme={theme} compact={compact} lines={r.muted || (!wide && r.section === "needs") ? 2 : 1} onPress={() => onPick(r)} onChip={onChip} />)}
   </View>;
@@ -475,7 +498,7 @@ function IndexRow({ row: r, selected, theme, compact, lines = 1, onPress, onChip
   const indent = (r.depth ?? 0) * 14;
   // One per question, so the held line keys on the row (workspaceId null), never on the workspace.
   const chipRow = useMemo<ChipRow | null>(() => r.chips && onChip ? { key: r.key, workspaceId: null, chips: r.chips } : null, [r.key, r.chips, onChip]);
-  const shownLines = chipRow ? Math.max(lines, 2) : lines;
+  const shownLines = chipRow || r.sub ? Math.max(lines, 2) : lines;
   return <Pressable accessibilityRole="button" accessibilityState={{ selected, ...(r.expanded !== undefined ? { expanded: r.expanded } : {}) }} aria-selected={selected} accessibilityLabel={r.a11y ?? [r.title, r.meta].filter(Boolean).join(", ")} onPress={onPress}
     style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: shownLines > 1 ? "flex-start" : "center", gap: 9, marginHorizontal: compact ? 8 : 6, paddingLeft: 8 + indent, paddingRight: 8,
       paddingVertical: shownLines > 1 ? (compact ? 10 : 6) : 0, minHeight: compact ? 44 : 30, borderRadius: 6, backgroundColor: selected ? c.surface2 : state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
@@ -485,6 +508,10 @@ function IndexRow({ row: r, selected, theme, compact, lines = 1, onPress, onChip
     {chipRow ? <View style={{ flex: 1, minWidth: 0 }}>
       <RichText plain numberOfLines={lines} style={{ color: c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText>
       <ChipLine s={chipRow} theme={theme} layout={compact ? "touch" : "dense"} onChip={onChip!} top={compact ? 8 : 5} />
+    </View>
+    : r.sub ? <View style={{ flex: 1, minWidth: 0 }}>
+      <RichText plain numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText>
+      <RichText plain numberOfLines={compact ? 2 : 1} style={{ color: c.foregroundMuted, fontSize: compact ? 14 : 12, lineHeight: compact ? 19 : 16 }}>{r.sub}</RichText>
     </View>
     : <RichText plain numberOfLines={lines} style={{ flex: 1, minWidth: 0, color: r.muted || r.open.kind === "subagents" ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText>}
     {!!r.meta && <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "46%", color: r.metaColor ?? c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{r.meta}</Text>}
@@ -570,6 +597,14 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
       }
       break;
     }
+    case "answer": {
+      const r = parts.asked.find(x => x.id === open.id);
+      body = r ? <AnswerReader r={r} w={w} theme={theme} compact={compact} now={now} openAgent={openAgent} head={head} /> : <Text style={t.meta}>This question is no longer kept.</Text>;
+      break;
+    }
+    case "questions": body = <View style={{ marginHorizontal: compact ? -16 : -12, marginTop: compact ? -12 : -12 }}>
+      <YourQuestionsCard workspaceId={w.id} mainAgentId={w.mainAgentId} theme={theme} compact={compact} openAgent={openAgent} style={{ marginTop: 0, borderWidth: 0 }} historyOpen />
+    </View>; break;
     case "brief": body = parts.brief ? <>{(() => { const l = needLook({ kind: "brief", briefKind: (parts.brief.ask.kind as never) ?? null }); return head(l.icon, headlineColor(l.tone, c), parts.brief.title); })()}<View style={{ marginHorizontal: compact ? -16 : -12 }}>{parts.brief.card}</View></> : null; break;
     case "permissions": body = <>{head("ShieldQuestion", c.statusWarning, "Allow or deny", "An agent waits for your answer before it runs the tool.")}<View style={{ marginHorizontal: compact ? -16 : -12 }}>{parts.permissions}</View></>; break;
     case "pr": {
@@ -794,6 +829,21 @@ function BackButton({ theme, compact, onPress, top }: { theme: Theme; compact: b
     style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), ...(top ? { alignSelf: "flex-start" as const, marginLeft: -10, marginBottom: 6 } : null), flexDirection: "row", alignItems: "center", gap: 2, minHeight: compact ? 44 : 28, paddingHorizontal: 6, borderRadius: 6, backgroundColor: s.pressed ? c.surface2 : (s as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     <Icon name="ChevronLeft" size={compact ? 18 : 16} color={c.foreground} /><Text style={[t.label, { fontWeight: "500" }]}>Back</Text>
   </Pressable>;
+}
+
+/**
+ * An answer to the developer's own question, opened: the question, the whole answer, Done · Reply · Make a task · Open
+ * chat (Your questions' own item). Opening it reads it (`seen`, invariant 259), so it settles: the index row folds into
+ * Your questions while the reader keeps it.
+ */
+function AnswerReader({ r, w, theme, compact, now, openAgent, head }: { r: ContextRequest; w: Workspace; theme: Theme; compact: boolean; now: number; openAgent?: (id: string) => void;
+  head: (icon: string, color: string, title: string, meta?: ReactNode) => ReactNode }) {
+  const c = theme.colors;
+  const { source } = useContextStore();
+  useEffect(() => { if (unreadAnswer(r) && source?.questionAction) void source.questionAction({ id: r.id, action: "seen" }).catch(() => undefined); }, [r.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <>{head("MessageSquareReply", c.foregroundMuted, "Your question", answerMeta(r, now, w.mainAgentId))}
+    <View style={{ marginHorizontal: compact ? -16 : -12, marginTop: -12 }}><AnswerItem r={r} theme={theme} compact={compact} now={now} mainAgentId={w.mainAgentId} openAgent={openAgent} meta={false} /></View>
+  </>;
 }
 
 /** A quiet inline link under a tile's list (All pull requests, Edit resources). */

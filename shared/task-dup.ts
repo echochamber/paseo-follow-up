@@ -41,6 +41,12 @@ export function similarOpen(w: Workspace, title: string): { o: Obligation; score
     .filter(c => c.score >= DUP_SIMILARITY).sort((a, b) => b.score - a.score).slice(0, DUP_MAX);
 }
 
+/**
+ * A refusal that names this workspace's tasks by id (an ambiguous or unknown id, a similar open task): those lines are
+ * the fix, so no example call is added to it (errors-teach-with-an-example; index.server.ts's obligation handler).
+ */
+export function tasksListed(message: string): Error & { listsTasks: true } { return Object.assign(new Error(message), { listsTasks: true as const }); }
+export const listsTasks = (error: unknown) => !!(error as { listsTasks?: boolean } | null)?.listsTasks;
 /** The refusal: one line per candidate, each with the id to update by; the first says what to do. */
 export function similarLines(candidates: { o: Obligation }[]): string {
   return candidates.map((c, i) => `Similar open task: ${c.o.id} "${c.o.title.slice(0, DUP_TITLE_CHARS)}" (${c.o.status}).${i === 0 ? " Update it by id, or pass new=true for a separate task." : ""}`).join("\n");
@@ -64,9 +70,9 @@ export function resolveTask(w: Workspace, id: string): Obligation {
   const matches = key.length >= TASK_ID_PREFIX_MIN ? w.obligations.filter(o => o.id.toLowerCase().startsWith(key)) : [];
   if (matches.length === 1) return matches[0];
   const line = (o: Obligation) => `${o.id} "${o.title.slice(0, DUP_TITLE_CHARS)}" (${o.status})`;
-  if (matches.length > 1) throw new Error(`Task id ${id} matches ${matches.length} tasks; pass the full id:\n${matches.slice(0, UNKNOWN_ID_MAX).map(line).join("\n")}`);
+  if (matches.length > 1) throw tasksListed(`Task id ${id} matches ${matches.length} tasks; pass the full id:\n${matches.slice(0, UNKNOWN_ID_MAX).map(line).join("\n")}`);
   const openTasks = followUpObligations(w).filter(open);
   if (!openTasks.length) throw new Error(`No task ${id} in this workspace, and it has no open tasks. update_obligation without an id adds one.`);
   const more = openTasks.length > UNKNOWN_ID_MAX ? `\n…and ${openTasks.length - UNKNOWN_ID_MAX} more (workspace_status lists them all).` : "";
-  throw new Error(`No task ${id} in this workspace. Its open tasks (pass one by its full id; update_obligation without an id adds a new task):\n${openTasks.slice(0, UNKNOWN_ID_MAX).map(line).join("\n")}${more}`);
+  throw tasksListed(`No task ${id} in this workspace. Its open tasks (pass one by its full id; update_obligation without an id adds a new task):\n${openTasks.slice(0, UNKNOWN_ID_MAX).map(line).join("\n")}${more}`);
 }

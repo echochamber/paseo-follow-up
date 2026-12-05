@@ -402,8 +402,11 @@ same sheets and actions.
   its state, checks and what's queued for its agent; the header's **All** opens every stack and lone PR, merged ones
   folded. A PR opens `PrDetail` (`client/pr-sheet.tsx`, the sheet's facts and controls inline), where each failing
   optional check has **Add to repairs** (invariant 222).
-- **The reader** opens on the first ask on wide surfaces; a question there is two columns (`QuestionBody` `split`:
-  the text left, options, field and Send right). Narrow, a row pushes the reader with Back and ‹ ›, and a question's
+- **The reader** opens on the first ask on wide surfaces. A question there (`QuestionBody` `split`) is stacked, its
+  answers under it, unless it is long and the reader has room: then it is a newspaper, its first lines full width and
+  the rest of it with its context left of the options, field and Send (`questionLayout`, `shared/question-layout.ts`,
+  invariant 254; CSS floats and Pretext were weighed in PR notes: the estimate needs no measuring pass and runs on
+  phones too). `scripts/screenshots.mjs --only question-layout` renders six question shapes in every place. Narrow, a row pushes the reader with Back and ‹ ›, and a question's
   answer foot sticks to the bottom (`footSticky`) with Later and Reply. Cards open at full width with a reply box to
   their agent; a question's card link opens it in the reader with "Back to Q1" (`CardOpenContext`). The goal row opens
   the overview (the goal, what the work waits on, the main agent's last messages) at any time; it is also what the
@@ -671,7 +674,7 @@ both), parsed by `followChatItem` (`shared/moments.ts`) and drawn by `client/mom
 | --- | --- | --- |
 | `show_card`, the first show of each card | the card's live title; "Agent card · in Follow-up", or removed | the card (`goToCard`: scrolled to beside the chat, else its own screen) |
 | `ask_question` | Q-id and title; "Waiting for you", then "Answered" with the choice and words, or Withdrawn | the workspace's Follow-up view (docked beside the chat unless that's off or on a phone), scrolled to it in Needs you, while it is open |
-| `note_question` | the developer's question; "Asking", then "Answered · answer kept in Your questions" (the answer itself is right below in the chat) | the workspace's Follow-up view at Your questions, docked like the question's |
+| `note_question` | the developer's question; "Asking", then "Answered" with the answer's first line under it (`answerLine`) | while asking, the workspace's Follow-up view at Your questions; once answered, the whole answer opens in place and counts as read (invariant 259: no Paseo API scrolls the chat to the message) |
 
 - **One target:** every tap goes through `open(workspaceId, target, compact)` (`client/moments.tsx`, wired in
   `index.client.tsx`), the target a card, a question or Your questions.
