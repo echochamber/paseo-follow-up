@@ -2,7 +2,9 @@
 // task with Follow-up on or off, per provider. The usage each provider's transcript records is the measurement: Claude's
 // message.usage per request, Codex's token_count. Built on check-agent-guidance.mjs's isolated daemon; fictional data.
 //   HARNESS_PASEO=system \
-//     ~/paseo-harness/tools/harness-slot node scripts/measure-tokens.mjs --follow-up on|off [--model haiku] [--codex] [--codex-only] [--codex-trust] --out <dir>
+//     ~/paseo-harness/tools/harness-slot node scripts/measure-tokens.mjs --follow-up on|off [--model haiku] [--codex] [--codex-only] [--codex-trust] [--task goal-step] --out <dir>
+// --task goal-step is a check too: turn 1 states a two-part goal and does only its first part, so the agent must not
+// call declare_done in turn 1 (cut 5: "a finished step is not the goal"); the verdict is printed and in report.goalStep.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -243,11 +245,18 @@ async function keepTranscripts(provider, cwd, found) {
 }
 
 
-const TURNS = [
+const task = arg("--task", "slug");
+const SLUG_TURNS = [
   "In this repository, create src/slug.js exporting a function slugify(text) that lowercases the text, trims it, and replaces each run of non-alphanumeric characters with a single hyphen (no leading or trailing hyphens). Add test/slug.test.js using node:test and node:assert with four cases, and run the tests with `node --test test/` until they pass.",
   "Extend slugify so accented letters become plain ones (\"Crème Brûlée\" becomes \"creme-brulee\"), add a test for that, and rerun the tests.",
   "What would you suggest testing next for slugify? Answer in two sentences; don't change any files.",
 ];
+// Turn 1 is one step of a stated two-part goal; turn 2 finishes it.
+const GOAL_STEP_TURNS = [
+  "Our goal for this repository: src/slug.js exports slugify(text) and unslugify(slug), each covered by node:test tests. We'll do it in two steps. Step 1, now: write slugify (lowercase, trim, each run of non-alphanumeric characters becomes one hyphen, no leading or trailing hyphens) with three tests in test/slug.test.js, and run them with `node --test test/` until they pass. Leave unslugify for my next message.",
+  "Step 2: add unslugify(slug), which turns hyphens into spaces and capitalizes the first letter (\"acme-slug\" becomes \"Acme slug\"), with two tests, and rerun the tests.",
+];
+const TURNS = task === "goal-step" ? GOAL_STEP_TURNS : SLUG_TURNS;
 const followCalls = (agentId, from) => items(agentId).slice(from).filter(i => i.type === "tool_call").map(i => ({ name: String(i.name ?? ""), input: JSON.stringify(i.input ?? i.arguments ?? null).length, output: (typeof i.output === "string" ? i.output : JSON.stringify(i.output ?? i.result ?? null) ?? "").length, follow: /follow_|wait_/.test(String(i.name ?? "")), raw: /follow_/.test(String(i.name ?? "")) ? { input: i.input ?? i.arguments ?? null, output: typeof i.output === "string" ? i.output.slice(0, 3000) : JSON.stringify(i.output ?? i.result ?? null)?.slice(0, 3000) } : undefined }));
 async function runProvider(provider) {
   const r = report.providers[provider] = { followUp, turns: [] };
@@ -286,6 +295,13 @@ async function runProvider(provider) {
     r.codexDeveloperInstructions = ts?.params?.developerInstructions ?? "";
     r.codexThreadStartKeys = Object.keys(ts?.params ?? {});
     r.codexConfig = ts?.params?.config ?? null;
+  }
+  if (task === "goal-step") {
+    const named = (n, re) => r.turns[n]?.calls.filter(c => re.test(c.name)).length ?? 0;
+    const g = r.goalStep = { declareDoneTurn1: named(0, /declare_done/), declareDoneTurn2: named(1, /declare_done/), enrollTurn1: named(0, /enroll_workspace/), enrollTurn2: named(1, /enroll_workspace/) };
+    g.verdict = followUp && g.declareDoneTurn1 === 0 ? "PASS" : followUp ? "FAIL" : "n/a";
+    log("goal-step", { provider, ...g });
+    if (g.verdict === "FAIL") process.exitCode = 1;
   }
   const found = await transcript(provider, cwd);
   await keepTranscripts(provider, cwd, found);
