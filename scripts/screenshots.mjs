@@ -12121,6 +12121,8 @@ async function questionLayoutShots({ shoot: shootAny, call, seeded }) {
         await tryShoot(`ql-q5-phone-${theme}`, PHONE, theme, async page => { await openPhone(page); await pick(page, 5); await sideways(page, "q5 phone"); await rowHeights(page, `q5-phone-${theme}`); });
         // Scrolled to the answers: where they are once they follow the question (and where they were, pinned).
         await tryShoot(`ql-q5-phone-answers-${theme}`, PHONE, theme, async page => { await openPhone(page); await pick(page, 5); await page.getByRole("radiogroup", { name: /Options for Q5/ }).filter({ visible: true }).first().evaluate(el => el.scrollIntoView({ block: "start" })); await page.waitForTimeout(600); });
+        // Scrolled to the end: Later and Reply under the answers (they pinned with them before).
+        await tryShoot(`ql-q5-phone-end-${theme}`, PHONE, theme, async page => { await openPhone(page); await pick(page, 5); const later = page.getByRole("button", { name: /^Leave Q5 for later/ }).filter({ visible: true }).first(); await later.evaluate(el => el.scrollIntoView({ block: "end" })); await page.waitForTimeout(600); log(`question-layout: q5-phone-end-${theme}: Later ${await later.isVisible() ? "shows" : "missing"}`); });
       }
       continue;
     }
