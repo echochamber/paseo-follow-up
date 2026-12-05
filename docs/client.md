@@ -812,7 +812,7 @@ phone-only peek sheet, Dispatch's highlighted row). The reply box's draft has it
 
 ## Cut lines on hover
 
-Invariant 254 (`a-cut-ask-line-shows-itself-whole`). A Needs-you ask line or an option chip cut with "…" shows its whole
+Invariant 258 (`a-cut-ask-line-shows-itself-whole`). A Needs-you ask line or an option chip cut with "…" shows its whole
 text in one card on desktop web: `useLineHover` (`client/line-hover.tsx`) on the row (Home's `Row` in
 `client/home-list.tsx`, which is also the sidebar view's, and the workspace view's `IndexRow`) and on each option in
 `ChipLine` (`client/row-chips.tsx`, label, Recommended and consequence). It opens on the peek's timing (`peekStep`)

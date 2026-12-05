@@ -11142,7 +11142,7 @@ async function menuBoundsShots({ shoot }) {
  * ({file, ms}[]); any GIF encoder turns it into a GIF. Writes needs-you-chips.json (overflow checks).
  */
 /**
- * A cut ask line and a cut option show themselves whole (invariant 254), and a wrapped chip line reads as one block.
+ * A cut ask line and a cut option show themselves whole (invariant 258), and a wrapped chip line reads as one block.
  * Sidebar view and Home at 1440, light and dark: the long question's line hovered (the card beside the row, past the
  * sidebar's edge: hit-tested), the short one hovered (no card), the long one near the window's bottom, keyboard focus,
  * a cut option hovered (label, Recommended, consequence), on Home too (its row's question peek closes for it); Home's

@@ -2950,7 +2950,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/feed-bandwidth.test.ts` (byte budgets for one task change and for connect's agent listing, patch round
    trips, a stale base, first-seen activity) and the status invariant of the same id.
 
-254. **A cut ask line shows itself whole** (`a-cut-ask-line-shows-itself-whole`, `chip-lines-read-as-one-block`). A
+258. **A cut ask line shows itself whole** (`a-cut-ask-line-shows-itself-whole`, `chip-lines-read-as-one-block`). A
    Needs-you row's ask line ("Question · After you merge the green PRs #22 and #23, which…") and an option chip cut
    with "…" show their whole text on desktop web in one card (`useLineHover`, `client/line-hover.tsx`): after the
    peek's own intent (`peekStep`, 350 ms) at rest on the row or the chip, or keyboard focus on it, beside the row
