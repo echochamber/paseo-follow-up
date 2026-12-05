@@ -16,7 +16,7 @@ import type { HeadlineKey } from "./headline";
 import { isDoneOnly, isOpen, TASK_DONE } from "./questions";
 
 export type RowChip =
-  | { kind: "pick"; letter: string; label: string; recommended: boolean }
+  | { kind: "pick"; letter: string; label: string; recommended: boolean; /** What picking it means: the hover card of a cut chip reads it under the label. */ consequence?: string | null }
   /**
    * Ends every question row's line: opens the whole question card (the row's peek on desktop Home, the sheet on a phone
    * and in the sidebar view), where every option reads in full with its consequence. `hidden`: options not on the row.
@@ -36,7 +36,7 @@ export type RowChips = {
   chips: RowChip[];
 };
 
-type Q = { id: string; title: string; options: readonly { letter: string; label: string }[]; recommend: string | null; need?: string | null; answer?: unknown; closed?: unknown };
+type Q = { id: string; title: string; options: readonly { letter: string; label: string; consequence?: string | null }[]; recommend: string | null; need?: string | null; answer?: unknown; closed?: unknown };
 type Input = {
   key: HeadlineKey;
   agentId: string | null;
@@ -61,7 +61,7 @@ export function rowChips(i: Input): RowChips | null {
       const read: RowChip = { kind: "read", hidden: 0 };
       if (isDoneOnly(q)) return { target, chips: [{ kind: "done" }, read] };
       // No options: the answer is words, so Read alone (the card has its field).
-      return { target, chips: [...q.options.map(o => ({ kind: "pick" as const, letter: o.letter, label: o.label, recommended: q.recommend === o.letter })), read] };
+      return { target, chips: [...q.options.map(o => ({ kind: "pick" as const, letter: o.letter, label: o.label, recommended: q.recommend === o.letter, consequence: o.consequence ?? null })), read] };
     }
     if (i.key === "action" && i.brief && i.agentId && i.brief.state === "open" && i.brief.kind === "action")
       return { target: { kind: "brief", agentId: i.agentId, briefId: i.brief.id ?? null }, chips: [{ kind: "done" }] };
@@ -145,6 +145,14 @@ export function fitChips(chips: readonly RowChip[], width: number, o: FitOpts): 
 /** How many lettered chips a layout shows before the rest fold onto Read, until the line's width is known. */
 export const CHIP_CAP = { wide: 4, touch: 3, dense: 2 } as const;
 /** How wide one option's label may get before it ends in "…" (the full label is in the card, one step away on Read). */
+/**
+ * The space between a chip line's two lines (`chip-lines-read-as-one-block`), one value for every surface that draws
+ * ChipLine (Home, the sidebar view, the workspace view's index, phones): half the 8 px (desktop) and 12 px (touch) the
+ * lines sat apart before, so a wrapped row reads as one block. The horizontal gap and the chip sizes are unchanged. On
+ * touch a chip's vertical hit slop toward the other line is half this gap, so two lines' targets meet and never overlap
+ * (32 + 3 + 6 = 41 pt each on a two-line phone row; one line keeps 44).
+ */
+export const CHIP_ROW_GAP = { touch: 6, pointer: 4 } as const;
 export const CHIP_LABEL_MAX = { wide: 168, touch: 150, dense: 104 } as const;
 
 /** Before the line is measured: every pick up to the cap in letter order, the recommended one always among them, then Read. */
