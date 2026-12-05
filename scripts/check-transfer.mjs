@@ -92,12 +92,13 @@ try {
     await follow(source, "follow.enroll", { workspaceId: workspace.workspaceId, agentId, goal: "Ship the checkout retry banner" });
     timed = await follow(source, "follow.obligation", { agentId, title: "Check the retry banner's error rate", status: "pending", enable_follow_up: true, trigger: { event: "at", inMinutes: 1 } });
     await follow(source, "follow.obligation", { agentId, title: "Tell support the banner shipped", status: "pending" });
-    await follow(source, "follow.link-item", { agentId, ref: "ABC-123", title: "Checkout retry banner", why: "the issue this ships" });
+    await follow(source, "follow.link-item", { agentId, ref: "https://example.com/acme/checkout/issues/123", title: "Checkout retry banner", why: "the issue this ships" });
     await follow(source, "follow.register-pr", { agentId, repo: "acme/app", number: 12, stack: "checkout-retry" });
     await sleep(1500);
     before = describe(await readState(source), workspace.workspaceId);
     console.log(`source before: ${JSON.stringify(before)}`);
     assert.equal(before.tasks.length, 2, "seeded two tasks");
+    assert.equal(before.links.length, 1, "seeded one linked item");
   }
 
   // The transfer, through Transfer's connected client (what the app runs), against both daemons.
