@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { tasksFor } from "../server/tasks";
 import { batchParagraph, batchInstructions, bridgeInstructions, workspaceText, FIX_ONLY_LINE } from "../shared/agent-text.mjs";
-import { prWorkflowConfigSchema, reviewCommentsFor, setPrWorkflowInputSchema, THREAD_REPLY_WORDS, workspaceReviewComments, type ReviewComments } from "../shared/pr-workflow";
+import { THREAD_REPLY_WORDS, workspaceReviewComments, type ReviewComments } from "../shared/pr-workflow";
+import { parseConfig, reviewCommentsFor, setPrWorkflowInputSchema } from "../shared/workflows";
 import { clock, pr, snapshot, workspace } from "./fixtures";
 
 const src = (path: string) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
@@ -25,8 +26,8 @@ const agentTexts = (workflow: Parameters<typeof batchParagraph>[0]) => [
 const workflows = (comments: ReviewComments) => (["graphite", "github"] as const).flatMap(mode => [null, "/fix-pr", "/team-fix"].map(reviewFix => ({ mode, reviewFix, reviewComments: comments })));
 
 test("upgrades keep today's behaviour: a saved config without the field reads Fix and reply, and the text is unchanged", () => {
-  const old = prWorkflowConfigSchema.parse({ version: 1, default: "auto", reviewFix: { kind: "command", command: "/fix-pr" }, repos: { "acme/app": { workflow: "github" } } });
-  assert.equal(old.reviewComments, "reply");
+  const old = parseConfig({ version: 1, default: "auto", reviewFix: { kind: "command", command: "/fix-pr" }, repos: { "acme/app": { workflow: "github" } } });
+  assert.ok(old.workflows.every(w => w.reviewComments === "reply"));
   assert.equal(reviewCommentsFor(old, "acme/app"), "reply");
   // "reply" written or absent: byte-for-byte the text agents had before.
   for (const w of workflows("reply")) {
@@ -74,13 +75,14 @@ test("default and per repository, set by people and agents alike (set_pr_workflo
   assert.equal(setPrWorkflowInputSchema.parse({ reviewComments: "fix" }).reviewComments, "fix");
   assert.equal(setPrWorkflowInputSchema.parse({ repo: "acme/app", reviewComments: null }).reviewComments, null);
   assert.throws(() => setPrWorkflowInputSchema.parse({ reviewComments: "sometimes" }));
-  const config = prWorkflowConfigSchema.parse({ reviewComments: "fix", repos: { "acme/app": { reviewComments: "off" } } });
+  const config = parseConfig({ reviewComments: "fix", repos: { "acme/app": { reviewComments: "off" } } });
   assert.equal(reviewCommentsFor(config, "Acme/App"), "off", "the repository's own setting wins");
   assert.equal(reviewCommentsFor(config, "acme/web"), "fix", "others use the default");
   assert.match(await src("server/mcp.mjs"), /reviewComments: \{ type: \["string", "null"\], enum: \["reply", "fix", "off", null\] \}/);
   const server = await src("index.server.ts");
   assert.match(server, /reviewComments: repo => prWorkflow\.reviewComments\(repo\)/, "the engine words repairs by it");
-  assert.match(server, /if \(reviewComments\) config\.reviewComments = reviewComments;/);
+  // Settings and set_pr_workflow change it through the same function.
+  assert.match(server, /prWorkflow\.mutate\(config => applyChange\(config, input, reviewRules\(\)\.logins\)\)/);
   // The hook and the stdio bridge are built from the same text (scripts/build.mjs inlines shared/agent-text.mjs).
   for (const f of ["server/hook-source.ts", "server/mcp-source.ts"]) assert.ok((await src(f)).includes(FIX_ONLY_LINE), f);
 });
@@ -89,12 +91,11 @@ test("Settings: the choice is the row named Review comments, first; Fix with (th
   const ui = await src("client/shipping.tsx");
   assert.match(ui, /label="Review comments" hint=\{hint\}/, "the choice carries the name");
   assert.doesNotMatch(ui, /What agents do/);
-  // Default card and each repository: the choice comes first, and Fix with only when the choice isn't Off.
-  assert.match(ui, /<ReviewCommentsSelect value=\{data\.reviewComments\}[\s\S]{0,300}\{data\.reviewComments !== "off" && <ReviewFixSelect label="Fix with"/);
-  assert.match(ui, /<ReviewCommentsSelect value=\{row\.reviewComments\}[\s\S]{0,300}\{\(row\.reviewComments \?\? view\.reviewComments\) !== "off" && <ReviewFixSelect label="Fix with"/);
+  // Each workflow: the choice comes first, and Fix with only when the choice isn't Off.
+  assert.match(ui, /<ReviewCommentsSelect value=\{w\.reviewComments\}[\s\S]{0,300}\{w\.reviewComments !== "off" && <ReviewFixSelect label="Fix with"/);
   assert.doesNotMatch(ui, /<ReviewFixSelect label="Review comments"/);
   // The agent tool uses the same words.
   const mcp = await src("server/mcp.mjs");
-  assert.match(mcp, /Review comments as reviewComments/);
-  assert.match(mcp, /Fix with as reviewFix/);
+  assert.match(mcp, /reviewComments reply\/fix\/off/);
+  assert.match(mcp, /reviewFix/);
 });

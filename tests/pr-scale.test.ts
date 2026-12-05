@@ -206,6 +206,7 @@ test("pr-scale: prRefs and browserBatches", () => {
  * until someone decides which it is (invariant pr-scale-lists-batch-not-throw).
  */
 const FIXED_CAPS: Record<string, string> = {
+  "shared/contracts.ts:stack:5": "a client drop report's first stack lines (follow.client-drop, invariant 266): one error's, never grows with a workspace",
   "shared/model.ts:repairChecks:50": "one PR's checks the developer added to repairs by hand (follow.control repairCheck keeps the last 50), never grows with a workspace",
   "shared/usage-record.ts:refused:20": "a usage row's refused tool names: refusedCalls keeps at most 20 per job, never grows with a workspace",
   "shared/home-arrange.ts:projects:200": "Display filter the developer picks by hand (home_view); bounds a bad set_display, never grows with a workspace",

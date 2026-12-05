@@ -4,7 +4,7 @@ import { QUESTION_REF } from "../shared/outside-run";
 import { z } from "zod";
 import { AGENT_ROLES, savedRoleSchema } from "../shared/agent-settings";
 import { ONBOARDING_ACTIONS, stepSchema } from "../shared/onboarding";
-import { setPrWorkflowInputSchema } from "../shared/pr-workflow";
+import { setPrWorkflowInputSchema } from "../shared/workflows";
 import { prStatsInputSchema, setPrStatsInputSchema, statsRepoName } from "../shared/pr-stats-settings";
 import { reviewerListSchema } from "../shared/reviewers";
 import { taskTriggerInputSchema } from "../shared/task-trigger";
@@ -315,6 +315,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.updates": { tools: ["updates_status", "check_updates"] },
   "follow.set-updates": { tools: ["set_updates"] },
   "follow.install-update": { tools: ["install_update"] },
+  "follow.client-drop": { exempt: "The client reports a part of the view a boundary left out (invariant 266), for the developer to read on the host; nothing for an agent to do." },
   "follow.client-time-zone": { exempt: "The device reports its timezone so an agent's tonight/tomorrow match the developer's clock; nothing for an agent to do." },
   "follow.retry-move": { tools: ["retry_move"] },
   "follow.dismiss-update-notice": { exempt: "Hides Home's update line for the person looking at it; updates_status already tells an agent what that line said." },

@@ -314,6 +314,13 @@ Each card and sheet in the view draws inside `CardBoundary` (`client/card-bounda
 renders (data the client wasn't built for, a bug in that card), it becomes one line, "This card couldn't be shown",
 with the error, and the rest of the view keeps working; new data for the workspace tries it again (invariant 189).
 
+The new view goes further (invariant 266, `one-row-never-blanks-the-view`): each index row, section, the dock and the
+side panel's lists drop alone when they throw, the index builds its parts one at a time, and the reader shows one
+line with Back. Every part a boundary leaves out is also reported to the daemon, fire and forget
+(`client/drop-report.ts`, `follow.client-drop`, at most 20 a run), since a phone's console never reaches the host:
+`client-drops.jsonl` keeps the part, its section, the error, its first stack lines, the version and the platform.
+Briefs are read through `wholeBrief` (`shared/brief.ts`), so a brief missing a list draws it as empty.
+
 ### Opening it: drawn at once, detail fills in place
 
 The view never waits on `follow.get` to draw (invariant 180, `the-view-draws-before-its-read`). `useWorkspace`
