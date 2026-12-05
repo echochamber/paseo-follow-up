@@ -11413,7 +11413,11 @@ async function questionLayoutShots({ shoot: shootAny, call, seeded }) {
     await view(page, "panel").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000);
   };
   const openPhone = async page => { await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, spec.title)).click(); await view(page, "home").waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500); };
-  const pick = async (page, n) => { await index(page).getByRole("button", { name: new RegExp(`^Q${n} · `) }).first().click(); await page.waitForTimeout(1500); await reader(page).getByRole("radio", { name: /^A\. / }).first().waitFor({ timeout: 20_000 }); };
+  // The row's title, never its middle: a row's one-click chips answer the question (needChips).
+  const pick = async (page, n) => {
+    await index(page).getByRole("button", { name: new RegExp(`^Q${n} · `) }).first().click({ position: { x: 60, y: 12 } }); await page.waitForTimeout(1500);
+    await reader(page).getByText(new RegExp(`^Q${n} · `)).first().waitFor({ timeout: 20_000 }); await reader(page).getByRole("radio", { name: /^A\. / }).first().waitFor({ timeout: 20_000 });
+  };
   const which = async (page, name) => { const paper = await reader(page).locator('[data-testid="follow-up-question-newspaper"]').count(); log(`question-layout: ${name}: ${paper ? "newspaper" : "stacked or split"}`); };
   const cases = [1, 2, 3, 4, 5, 6];
   for (const n of cases) {
