@@ -268,3 +268,19 @@ test("fixture (2026-11-25, archived asks): a Done, archived workspace whose agen
   const archived = workspace({ id: "w1", mainAgentId: "main", archived: true });
   assert.equal(violations(archived, clock).some(v => v.id === "an-ask-from-a-live-agent-reaches-the-developer"), false);
 });
+
+test("fixture (2026-12-05, #503): a-change-sends-only-what-changed holds on a busy workspace's list entry and catches a wrong patch", async () => {
+  const { listEntry, splitReadStamps, diffEntry, applyEntryPatch } = await import("../shared/list");
+  const inv = INVARIANTS.find(i => i.id === "a-change-sends-only-what-changed")!;
+  const busy = workspace({ id: "w-busy", title: "Billing retries", prs: Array.from({ length: 12 }, (_, i) => pr({ key: `example/app#${i + 1}`, number: i + 1, snapshot: snapshot({ title: `Retry step ${i + 1}` }) })),
+    obligations: [{ id: "t1", title: "Check the rollout", status: "waiting", afterPrs: [], evidence: "", enable_follow_up: false, revision: 1 }] as never });
+  const entry = splitReadStamps(listEntry(busy)).bare as never;
+  assert.equal(inv.check(entry, clock), null);
+  // A patch that loses an item's order would break it: applied to a reordered base it isn't the new entry.
+  const e = entry as { prs: unknown[] };
+  const moved = { ...e, prs: [...e.prs.slice(1), e.prs[0]] };
+  const body = diffEntry(entry, moved as never)!;
+  assert.ok(body.items?.prs?.order, "a reorder carries the order");
+  const { order: _o, ...lost } = body.items!.prs!;
+  assert.notDeepEqual(applyEntryPatch(entry, { items: { prs: lost } }), moved, "without its order the patch would draw the old order");
+});

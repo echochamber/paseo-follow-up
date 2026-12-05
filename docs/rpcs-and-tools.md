@@ -274,7 +274,7 @@ nothing. On 0.15 there is no `client.subscribe`, and the client polls the RPCs a
 
 | Subscription | Replaces | Fed by |
 | --- | --- | --- |
-| `follow.workspaces-feed` | `follow.list` every 15 s | Store saves and the engine tick (the revision diff, plus the worker's error) |
+| `follow.workspaces-feed` | `follow.list` every 15 s | Store saves and the engine tick (the revision diff, plus the worker's error). With `patch: true` (the client since #503) a change inside a workspace the client holds goes out as `patches` by item id, not the whole entry (invariant 253) |
 | `follow.inbox-feed` | `follow.inbox-list` every 15 s, and its nudge on agent activity | Inbox hooks and actions, and the inbox tick (wake-ups, directory titles) |
 | `follow.home-feed` | `follow.priorities`, `follow.rank-status`, `follow.usage` every 60 s, `follow.overseer-status` every 15 s, Re-rank's 3 s loop, Catch up's More context asks (`context`, so an answer arriving needs no poll), whether Home shows the PR stats icon (`prStats`), and the raised Linear issues in Needs you with the queue's revision (`queue`; on 0.15 they ride `follow.priorities`) | A More context ask or answer, priority writes, ranker start and finish, a queue sweep's start and end or a raised issue's dismissal, the inbox tick (the Overseer), and Smart Session's accounts directory, watched only while someone subscribes (`USAGE_WATCH_DEBOUNCE_MS`, 5 s: a burst of writes is one read; the key is the meters as shown). The worker's live resources aren't in it: Home reads `follow.usage` once when it opens. With no directory to watch, `usageLive` is false and the client reads usage every 60 s |
 | `follow.display-feed` | the Display settings read every 60 s (sidebar, pills, `home_sort`) | The settings' own subscription |
@@ -286,7 +286,7 @@ nothing. On 0.15 there is no `client.subscribe`, and the client polls the RPCs a
 
 | Surface | RPCs |
 | --- | --- |
-| Home, the workspace view (side panel, tab), pill | `follow.list`, `follow.get`, `follow.activity` (the Activity card's pages, `shared/history.ts`), `follow.control`, `follow.send`, `follow.recover`, `follow.refresh`, `follow.answer-question`, `follow.dismiss`, `follow.workspace-spec`, `follow.set-task-trigger`, `follow.workspace-about`, `follow.rename-status`, `follow.rename-workspace`, `follow.priorities`, `follow.usage`, `follow.rank-status`, `follow.rank-now` |
+| Home, the workspace view (side panel, tab), pill | `follow.agent-titles` (every agent's `[id, title, workspaceId]` for search, from the worker's directory; exempt in `PARITY`: agents list agents with Paseo's `list_agents`), `follow.list`, `follow.get`, `follow.activity` (the Activity card's pages, `shared/history.ts`), `follow.control`, `follow.send`, `follow.recover`, `follow.refresh`, `follow.answer-question`, `follow.dismiss`, `follow.workspace-spec`, `follow.set-task-trigger`, `follow.workspace-about`, `follow.rename-status`, `follow.rename-workspace`, `follow.priorities`, `follow.usage`, `follow.rank-status`, `follow.rank-now` |
 | Needs-you inbox and brief card | `follow.inbox-list`, `follow.inbox-act`, `follow.inbox-brief`, `follow.brief-action` |
 | PR sheet | `follow.pr-control-status`, `follow.prepare-pr-action`, `follow.confirm-pr-action`, `follow.check-pr-action`, `follow.request-reviewers`, `follow.browser-status` |
 | Overseer card | `follow.overseer-status`, `follow.overseer-start`, `follow.overseer-restart`, `follow.overseer-ask` |

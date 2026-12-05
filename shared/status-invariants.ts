@@ -5,7 +5,7 @@ import { oneReading } from "./status";
 import type { Actor } from "./actor";
 import { ANY_HOOK_TEXT_PREFIXES } from "./message-sender";
 import { BATCH_PREFIXES, RECOVERY_TITLES } from "./legacy";
-import { listEntrySchema, type ListWorkspace as Workspace } from "./list";
+import { applyEntryPatch, diffEntry, listEntrySchema, type ListWorkspace as Workspace } from "./list";
 import { z } from "zod";
 import { decodeLastKnown, encodeLastKnown } from "./last-known";
 import { answerMessage, awaitingSend, duplicateOpenQuestions, findTaskCover, isOpen, isOther, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
@@ -874,6 +874,25 @@ export const INVARIANTS: Invariant[] = [
       const v = batchView(w, now);
       if (v?.kind === "finish" && v.phase === "sent" && !finishLine(w, now)) return "the Done check is out but has no line";
       return null;
+    },
+  },
+  {
+    id: "a-change-sends-only-what-changed",
+    why: "2026-12-05 (AGENTS.md invariant 253, issue #503): one task changed in a busy workspace resent its whole list entry (its settled history, every merged PR's title) to every client on every change, megabytes on a slow phone link. A client that asks for patches gets the items that moved; applying the patch to the entry it holds must give exactly the new entry, or a feed would draw something other than what the worker holds.",
+    check(w) {
+      const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, (x as Record<string, unknown>)[k]])) : x);
+      const changes: Workspace[] = [
+        { ...w, title: `${w.title} (renamed)` },
+        w.obligations.length ? { ...w, obligations: [{ ...w.obligations[0]!, title: `${w.obligations[0]!.title} again` }, ...w.obligations.slice(1)] } : w,
+        w.prs.length > 1 ? { ...w, prs: [...w.prs.slice(1), w.prs[0]!] } : w,
+        w.questions.length ? { ...w, questions: w.questions.slice(1) } : w,
+      ];
+      for (const next of changes) {
+        const body = diffEntry(w, next);
+        if (!body) { if (canon(next) !== canon(w)) return "a changed entry made no patch"; continue; }
+        if (canon(applyEntryPatch(w, body)) !== canon(next)) return "a patch applied to the entry it was made from isn't the new entry";
+      }
+      return diffEntry(w, JSON.parse(JSON.stringify(w)) as Workspace) ? "an unchanged entry made a patch" : null;
     },
   },
 ];

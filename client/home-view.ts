@@ -2,7 +2,7 @@ import type { DispatchRecord } from "../shared/dispatch";
 import { reportInstalledVersion } from "./install-scope";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import type { ImageUpload } from "../shared/images";
-import { contextAskRpc, contextListRpc, questionActionRpc, dispatchRecordsRpc, homeFeed, queueNeedsSchema, overseerAskRpc, overseerRestartRpc, overseerStartRpc, overseerStatusRpc, prioritiesRpc, prStatsSettingsRpc, rankNowRpc, rankStatusRpc, usageRpc } from "../shared/contracts";
+import { agentTitlesRpc, contextAskRpc, contextListRpc, questionActionRpc, dispatchRecordsRpc, homeFeed, queueNeedsSchema, overseerAskRpc, overseerRestartRpc, overseerStartRpc, overseerStatusRpc, prioritiesRpc, prStatsSettingsRpc, rankNowRpc, rankStatusRpc, usageRpc } from "../shared/contracts";
 import { openFeed } from "./feeds";
 import { followDisplayDoc } from "./display";
 import { sharedRead, USAGE_SHARED_MS } from "./shared-read";
@@ -41,6 +41,8 @@ const SIDEBAR_SORT_KEY = "follow-up.sidebar.sort";
 /** This device's copy of the Display setting `home_view`, so the list opens arranged before the setting arrives. */
 const VIEW_KEY = "follow-up.home.view";
 const PRIORITY_POLL_MS = 60_000;
+/** Home opens Paseo's agent subscription with this one-agent page (invariant 253); updates arrive for every agent. */
+export const AGENT_FIRST_PAGE = 1;
 
 /** Per-device storage where the host has it (web, desktop). Native or blocked storage: memory only. */
 const storage = {
@@ -222,9 +224,12 @@ export function createHomeExtras(client: PluginClientContext) {
   }).catch(() => undefined);
   if (!home) void readDispatches();
 
+  /** Agents Paseo said are archived or removed: a titles read that answers after it doesn't bring them back. */
+  const gone = new Set<string>();
   const putAgent = (a: AgentEntry["agent"]) => {
     if (!a?.id) return;
-    if (a.archivedAt) { if (agents.delete(a.id)) emitSoon(); return; }
+    if (a.archivedAt) { gone.add(a.id); if (agents.delete(a.id)) emitSoon(); return; }
+    gone.delete(a.id);
     const prior = agents.get(a.id);
     const next = { id: a.id, title: a.title ?? null, workspaceId: a.workspaceId ?? null };
     if (prior && prior.title === next.title && prior.workspaceId === next.workspaceId) return;
@@ -232,14 +237,17 @@ export function createHomeExtras(client: PluginClientContext) {
   };
   // Push for the inbox and live stores (1.4.0): an agent's status, attention or permissions changing is when Needs you
   // and the pills can change, so those stores re-read then instead of polling every few seconds.
+  // a-change-sends-only-what-changed (invariant 253): this client no longer lists every agent at connect, so the first
+  // update it sees for an agent (one outside the first page, or new) counts as activity too: a permission request on
+  // an agent it never listed must reach Needs you. Only the first page's own entries are taken as the starting state.
   const activity = new Set<() => void>();
   const signatures = new Map<string, string>();
-  const noteActivity = (a: unknown) => {
+  const noteActivity = (a: unknown, listed = false) => {
     const x = a as { id?: string; status?: string; requiresAttention?: boolean; attentionReason?: string | null; pendingPermissions?: unknown[]; archivedAt?: string | null } | undefined;
     if (!x?.id) return;
     const signature = [x.status, x.requiresAttention, x.attentionReason, x.pendingPermissions?.length ?? 0, x.archivedAt].join("|");
     const prior = signatures.get(x.id); signatures.set(x.id, signature);
-    if (prior !== undefined && prior !== signature) for (const l of activity) l();
+    if (prior === undefined ? !listed : prior !== signature) for (const l of activity) l();
   };
   // Per-agent listeners (the chat's created-agent cards): Paseo's own agent stream, so a card's state costs no RPC.
   const agentWatchers = new Map<string, Set<(agent: unknown) => void>>();
@@ -247,23 +255,25 @@ export function createHomeExtras(client: PluginClientContext) {
     const u = update as { kind: string; agent?: AgentEntry["agent"]; agentId?: string };
     const watchers = agentWatchers.get(u.agent?.id ?? u.agentId ?? "");
     if (watchers) for (const w of watchers) w(u.kind === "remove" ? null : u.agent);
-    if (u.kind === "remove") { if (u.agentId && agents.delete(u.agentId)) emitSoon(); if (u.agentId) signatures.delete(u.agentId); for (const l of activity) l(); }
+    if (u.kind === "remove") { if (u.agentId) { gone.add(u.agentId); if (agents.delete(u.agentId)) emitSoon(); signatures.delete(u.agentId); } for (const l of activity) l(); }
     else { putAgent(u.agent); noteActivity(u.agent); }
   });
   let release: (() => Promise<void>) | null = null;
+  // The subscription only needs a page to open it: Paseo sends updates for every agent its filter matches, on that
+  // page or not. Every page of full agent snapshots at connect was megabytes on a big install, for titles only.
   void (async () => {
-    const page = await client.paseo.agents.list({ subscribe: {}, page: { limit: 200 } });
+    const page = await client.paseo.agents.list({ subscribe: {}, page: { limit: AGENT_FIRST_PAGE } });
     if (stopped) { await page.subscription.release(); return; }
     release = () => page.subscription.release();
-    (page.entries as AgentEntry[]).forEach(e => { putAgent(e.agent); noteActivity(e.agent); });
-    let cursor = page.pageInfo.nextCursor;
-    for (let i = 0; cursor && !stopped && i < 20; i++) {
-      const next = await client.paseo.agents.list({ page: { limit: 200, cursor } });
-      (next.entries as AgentEntry[]).forEach(e => { putAgent(e.agent); noteActivity(e.agent); });
-      if (next.pageInfo.nextCursor === cursor) break;
-      cursor = next.pageInfo.nextCursor;
-    }
+    (page.entries as AgentEntry[]).forEach(e => { putAgent(e.agent); noteActivity(e.agent, true); });
   })().catch(() => undefined);
+  // Search's agent titles: one compact read from the worker. What Paseo's stream sent first wins.
+  void client.rpc(agentTitlesRpc, {}).then(r => {
+    if (stopped) return;
+    let added = false;
+    for (const [id, title, workspaceId] of r.agents) if (!agents.has(id) && !gone.has(id)) { agents.set(id, { id, title, workspaceId }); added = true; }
+    if (added) emitSoon();
+  }).catch(() => undefined);
 
   return {
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },

@@ -1,6 +1,6 @@
 import type { ListCache } from "./list-cache";
 import type { State } from "../shared/model";
-import { READS_PUSH_MS, type ListEntry, type ReadStamps } from "../shared/list";
+import { READS_PUSH_MS, type EntryPatch, type ListEntry, type ReadStamps } from "../shared/list";
 
 /**
  * Pushes instead of client polling (Paseo 0.16 subscriptions, plan item 6). A feed is one shared serve per topic: a
@@ -54,7 +54,7 @@ export class ValueFeed<E> {
   }
 }
 
-export type WorkspacesEvent = { revision: number; full: boolean; workspaces: ListEntry[]; removed: string[]; reads: Record<string, ReadStamps>; error: string | null };
+export type WorkspacesEvent = { revision: number; full: boolean; workspaces: ListEntry[]; patches?: EntryPatch[]; removed: string[]; reads: Record<string, ReadStamps>; error: string | null };
 
 /**
  * follow.list as a feed: each subscriber holds a revision, and a change sends it only the workspaces changed since,
@@ -69,7 +69,7 @@ export type WorkspacesEvent = { revision: number; full: boolean; workspaces: Lis
  * of the workspace (invariant 150).
  */
 export class WorkspacesFeed {
-  private subs = new Set<{ push: Push<WorkspacesEvent>; revision: number | undefined; error: string | null; readsAt: number }>();
+  private subs = new Set<{ push: Push<WorkspacesEvent>; revision: number | undefined; error: string | null; readsAt: number; patch: boolean }>();
   private reading: Promise<void> | null = null;
   private again = false;
   /** The next pass sends held read stamps at once: a read the developer asked for (follow.refresh) shows when it lands. */
@@ -77,14 +77,15 @@ export class WorkspacesFeed {
   constructor(private cache: ListCache, private state: () => Promise<State>, private error: () => string | null, private now: () => number = Date.now) {}
   get size() { return this.subs.size; }
 
-  serve(since: number | undefined, push: Push<WorkspacesEvent>, signal: AbortSignal): void {
+  /** `patch`: the client applies changes inside an entry (invariant 253); an older client gets whole entries. */
+  serve(since: number | undefined, push: Push<WorkspacesEvent>, signal: AbortSignal, opts: { patch?: boolean } = {}): void {
     if (signal.aborted) return;
-    const sub = { push, revision: since, error: null as string | null, readsAt: this.now() };
+    const sub = { push, revision: since, error: null as string | null, readsAt: this.now(), patch: !!opts.patch };
     this.subs.add(sub);
     signal.addEventListener("abort", () => { this.subs.delete(sub); }, { once: true });
     void this.state().then(state => {
       if (!this.subs.has(sub)) return;
-      const { stampsOnly: _s, ...answer } = this.cache.answer(state, sub.revision);
+      const { stampsOnly: _s, ...answer } = this.cache.answer(state, sub.revision, { patch: sub.patch });
       sub.revision = answer.revision; sub.error = this.error();
       return push({ ...answer, error: sub.error });
     }).catch(() => undefined);
@@ -100,11 +101,12 @@ export class WorkspacesFeed {
         const readsNow = this.readsNow; this.readsNow = false;
         const state = await this.state();
         const error = this.error();
-        const answers = new Map<number | undefined, ReturnType<ListCache["answer"]>>();
+        const answers = new Map<string, ReturnType<ListCache["answer"]>>();
         await Promise.all([...this.subs].map(sub => {
-          let answer = answers.get(sub.revision);
-          if (!answer) { answer = this.cache.answer(state, sub.revision); answers.set(sub.revision, answer); }
-          const empty = !answer.full && !answer.workspaces.length && !answer.removed.length && !Object.keys(answer.reads).length;
+          const key = `${sub.revision}:${sub.patch}`;
+          let answer = answers.get(key);
+          if (!answer) { answer = this.cache.answer(state, sub.revision, { patch: sub.patch }); answers.set(key, answer); }
+          const empty = !answer.full && !answer.workspaces.length && !answer.patches?.length && !answer.removed.length && !Object.keys(answer.reads).length;
           if (empty && sub.error === error) { sub.revision = answer.revision; return undefined; }
           // Only read stamps moved: hold them (keeping the revision) until the window is up.
           if (answer.stampsOnly && !readsNow && sub.error === error && this.now() - sub.readsAt < READS_PUSH_MS) return undefined;
