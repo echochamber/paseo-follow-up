@@ -41,6 +41,7 @@ import { githubApi } from "./server/github-api";
 import { githubSetup } from "./server/github-setup";
 import { GithubOffError, githubOffText } from "./shared/github-setup";
 import { browserRepositories, browserWorkspaces, prClaims, prOwner } from "./server/pr-owner";
+import { bundleCounts, exportBundle, importLinks, importWorkspace, markMoved, parseBundle } from "./shared/workspace-transfer";
 import { type Workspace } from "./shared/model";
 import { createdItems } from "./server/created-items";
 import { isWorkspaceRoot } from "./server/workspace-agent";
@@ -2202,6 +2203,38 @@ export default function contribute(server: PluginServerContext) {
   // The engine's snapshot as it stands, plus remembered archived agents; ids it lacks are looked up once, not awaited.
   // From the directory's rows as they stand (an-ack-never-waits: never a daemon read in the reply); before the first
   // read it starts one and says so, and the client asks again.
+  // Another plugin moving or copying a workspace between hosts (shared/workspace-transfer.ts): export, import, moved.
+  handle(rpc.workspaceExportRpc, async ({ workspaceId, mode }, { paseo }) => {
+    await requireReady();
+    const workspace = await paseo.workspaces.ref(workspaceId).refresh().catch(() => undefined);
+    if (!workspace) throw new Error("No workspace with that id on this host.");
+    const w = (await store.snapshot()).workspaces.find(x => x.id === workspaceId);
+    const bundle = exportBundle(w, (await linkedStore.read()).workspaces[workspaceId], mode, workspace.name || "Workspace");
+    return { bundle, counts: bundleCounts(bundle) };
+  });
+  handle(rpc.workspaceImportRpc, async ({ workspaceId, bundle: raw, agentMap }, { paseo }) => {
+    await requireReady();
+    const bundle = parseBundle(raw);
+    const workspace = await paseo.workspaces.ref(workspaceId).refresh().catch(() => undefined);
+    if (!workspace) throw new Error("No workspace with that id on this host.");
+    for (const id of Object.values(agentMap)) {
+      const agent = (await paseo.agents.ref(id).refresh().catch(() => undefined))?.agent;
+      if (agent?.workspaceId !== workspaceId) throw new Error("An agent in the agent map isn't in this workspace.");
+    }
+    const input = { workspaceId, title: workspace.name || bundle.workspace.title, bundle, agentMap, now: Date.now() };
+    // Tasks and PRs first: a refusal there (no main agent to give them to, or a workspace that already has some) writes nothing.
+    const result = await store.mutate(state => importWorkspace(state, input));
+    let links = 0;
+    await linkedStore.mutate(file => { links = importLinks(file, workspaceId, bundle); });
+    if (result.tracked) void engine.nudge(workspaceId);
+    return { ...result, links };
+  });
+  handle(rpc.workspaceMovedRpc, async ({ workspaceId, host }) => {
+    await requireReady();
+    let tasks = 0;
+    if ((await store.snapshot()).workspaces.some(w => w.id === workspaceId)) await store.mutateWorkspace(workspaceId, w => { tasks = markMoved(w, host, Date.now()); });
+    return { tasks };
+  });
   handle(rpc.agentTitlesRpc, async () => {
     const rows = gateway.directory.snapshot();
     if (!rows) { void gateway.directory.read().catch(() => undefined); return { agents: [], ready: false }; }
