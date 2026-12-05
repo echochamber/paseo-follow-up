@@ -211,7 +211,7 @@ export function syncTaskQuestions(w: Workspace, now: number): boolean {
     }
     if (ask && !cover && !open && !linked.some(q => q.taskRevision === o.revision && q.question === ask)) {
       w.questions.push({ id: nextQuestionId(w.questions), title: questionTitle(o.title.slice(0, 120)), question: ask, options: need === "action" ? [{ ...TASK_DONE }] : [], recommend: null, big: null,
-        background: null, links: [], prKey: null, taskId: o.id, taskRevision: o.revision, askedBy: w.mainAgentId, askedAt: at, mode: "work-around", answer: null, closed: null, via: "task",
+        background: null, links: [], prKey: null, taskId: o.id, taskRevision: o.revision, askedBy: w.mainAgentId, askedAt: askedTime(o.blockedAt, now) ?? at, mode: "work-around", answer: null, closed: null, via: "task",
         ...(need === "action" ? { need } : {}) });
       changed = true;
     }
@@ -225,6 +225,12 @@ export function syncTaskQuestions(w: Workspace, now: number): boolean {
  * trigger edit, a restored stack, or an older version's saved state in a workspace no tick observes (a dormant one).
  */
 export const settleTaskAsks = (w: Workspace): boolean => syncTaskQuestions(w, Date.now());
+
+/** A new task card is asked when its task blocked (`blockedAt`), never later than now; null without a usable time. */
+const askedTime = (blockedAt: string | undefined, now: number): string | null => {
+  const t = blockedAt ? Date.parse(blockedAt) : NaN;
+  return Number.isFinite(t) ? new Date(Math.min(t, now)).toISOString() : null;
+};
 
 /** The question covering a task blocked on the developer: the one it recorded while that still stands, else a fresh look. */
 function taskCover(w: Workspace, o: Workspace["obligations"][number]): Question | null {

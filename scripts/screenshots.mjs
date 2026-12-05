@@ -6287,7 +6287,7 @@ async function taskAskShots({ shoot, seeded, call, home, whileDown }) {
     stored.dormant = true;
     saved.activeWindowDays = 1;
     stored.obligations.push({ id: "shots-staging-login", title: "Check the staging sign-in", status: "blocked", afterPrs: [], evidence: "Deployed the new sign-in to staging.",
-      ask: ASK_WORDS, enable_follow_up: false, revision: 2 });
+      ask: ASK_WORDS, enable_follow_up: false, revision: 2, blockedAt: new Date(at(spec.minute + 5)).toISOString() });
     await fs.writeFile(stateFile, JSON.stringify(saved));
   });
   await until("Follow-up back with the stored task", async () => {

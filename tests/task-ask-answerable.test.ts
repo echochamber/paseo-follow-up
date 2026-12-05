@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Store } from "../server/store";
 import { developerAnswer, settleTaskAsks } from "../server/questions";
+import { updateObligation } from "../server/obligations";
 import { needsYou } from "../shared/attention";
 import { isDoneOnly, isOpen } from "../shared/questions";
 import { violations } from "../shared/status-invariants";
@@ -82,4 +83,33 @@ test("a-task-ask-is-always-answerable: Needs you has no item kind without an ans
 test("a-task-ask-is-always-answerable: the worker's store runs the rule on every commit", async () => {
   const source = await readFile(new URL("../index.server.ts", import.meta.url), "utf8");
   assert.match(source, /store\.normalize = settleTaskAsks/);
+});
+
+test("a-task-ask-is-always-answerable: a card made for an old blocked task keeps the ask's age, not the load time", async t => {
+  const blockedAt = "2026-11-18T09:30:00.000Z";
+  const store = await storeWith(t, workspace({ prs: [], dormant: true, obligations: [blockedTask({ blockedAt })] } as Partial<Workspace>));
+  const [w] = (await store.snapshot()).workspaces;
+  assert.equal(w.questions.find(q => q.taskId === "task-1")!.askedAt, blockedAt, "asked when the task blocked");
+  // A task saved before blockedAt existed has no time of its own: its card is asked when it is made.
+  const before = Date.now();
+  const bare = await storeWith(t, workspace({ prs: [], dormant: true, obligations: [blockedTask()] } as Partial<Workspace>));
+  const askedAt = Date.parse((await bare.snapshot()).workspaces[0].questions[0].askedAt);
+  assert.ok(askedAt >= before && askedAt <= Date.now(), "no task time: now");
+  // A time in the future (a clock skew) is never an ask from the future.
+  const ahead = await storeWith(t, workspace({ prs: [], obligations: [blockedTask({ blockedAt: "2099-01-01T00:00:00.000Z" })] } as Partial<Workspace>));
+  assert.ok(Date.parse((await ahead.snapshot()).workspaces[0].questions[0].askedAt) <= Date.now());
+});
+
+test("a-task-ask-is-always-answerable: blockedAt is the time of the current ask", () => {
+  const w = workspace({ prs: [], obligations: [] });
+  const caller = "main-agent";
+  const base = { title: "Check the staging login", evidence: "Deployed to staging.", caller };
+  const o = updateObligation(w, { ...base, status: "blocked", ask: ASK, now: Date.parse("2026-11-18T09:30:00.000Z") });
+  assert.equal(o.blockedAt, "2026-11-18T09:30:00.000Z");
+  updateObligation(w, { ...base, id: o.id, status: "blocked", evidence: "Still deployed.", now: Date.parse("2026-11-19T09:30:00.000Z") });
+  assert.equal(o.blockedAt, "2026-11-18T09:30:00.000Z", "the same ask keeps its time");
+  updateObligation(w, { ...base, id: o.id, status: "blocked", ask: "Pick A or B for the cache key?", now: Date.parse("2026-11-20T09:30:00.000Z") });
+  assert.equal(o.blockedAt, "2026-11-20T09:30:00.000Z", "a new ask is a new time");
+  updateObligation(w, { ...base, id: o.id, status: "working", now: Date.parse("2026-11-21T09:30:00.000Z") });
+  assert.equal(o.blockedAt, undefined, "not blocked: no time");
 });
