@@ -18,6 +18,7 @@ import { defineRpc, type PluginSubscriptionContract } from "@getpaseo/plugin";
 import { CONTEXT_ANSWER_MAX, CONTEXT_TARGETS, contextRequestSchema } from "./catch-up";
 import { HISTORY_FILTERS, QUESTION_ACTIONS } from "./your-questions";
 import { ONBOARDING_ACTIONS, stepSchema, checksSchema, onboardingViewSchema } from "./onboarding";
+import { sendToPaseoViewSchema } from "./send-to-paseo";
 import { z } from "zod";
 import { HISTORY_KINDS, pageInput } from "./paged";
 import { batchGlanceSchema, prGlanceSchema, questionGlanceSchema, taskGlanceSchema, prActionGlanceSchema } from "./history";
@@ -404,6 +405,13 @@ export const onboardingRpc = defineRpc({ name: "follow.onboarding", input: z.obj
 export const setOnboardingRpc = defineRpc({ name: "follow.set-onboarding", input: z.strictObject({ action: z.enum(ONBOARDING_ACTIONS), step: stepSchema.optional() }), output: onboardingViewSchema });
 /** Run on demand while the flow is open, cached a minute; `fresh` is Check again. Never polled. */
 export const onboardingChecksRpc = defineRpc({ name: "follow.onboarding-checks", input: z.object({ fresh: z.boolean().optional() }), output: checksSchema });
+/**
+ * Send to Paseo on the pull request (shared/send-to-paseo.ts): whether its plugin is installed, running and paired with
+ * Chrome. Read while setup's card or the Settings section is on screen, cached 10 s; `fresh` is Check again.
+ */
+export const sendToPaseoRpc = defineRpc({ name: "follow.send-to-paseo", input: z.object({ fresh: z.boolean().optional() }), output: sendToPaseoViewSchema });
+/** Install: Paseo installs the plugin from npm; turn-on: an installed plugin that is turned off in Paseo. */
+export const setUpSendToPaseoRpc = defineRpc({ name: "follow.set-up-send-to-paseo", input: z.strictObject({ action: z.enum(["install", "turn-on"]) }), output: sendToPaseoViewSchema });
 /**
  * Settings → Following → Shipping PRs, and onboarding's "How do you ship PRs?": the global default, each repository's
  * setting and what auto detected (filesystem checks only, cached; `refresh` re-checks). Never polled.

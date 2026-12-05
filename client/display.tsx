@@ -3,6 +3,7 @@ import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
 import { displayFeed, inboxListRpc, trustBypassRpc } from "../shared/contracts";
 import { openFeed } from "./feeds";
+import { SendToPaseoCard } from "./send-to-paseo";
 import { SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { isMac, searchShortcutHint, searchShortcutOf, searchShortcutOptions, type SearchShortcut , isDesktopApp, newShortcutHint, newShortcutOptions, newShortcutPreset, type NewShortcut} from "../shared/search-key";
 import { useEffect, useSyncExternalStore } from "react";
@@ -124,7 +125,7 @@ export function LanguageSection({ theme }: Pick<PluginSurfaceProps, "theme">) {
 }
 
 /** The Chats & display tab: In your chats, Where it shows, Opening and Keyboard (what each switch touches). */
-export function DisplaySections({ theme }: Pick<PluginSurfaceProps, "theme">) {
+export function DisplaySections({ theme, compact = false }: Pick<PluginSurfaceProps, "theme"> & { compact?: boolean }) {
   const settings = useSettings(displayPreferences);
   const list = useRpc(inboxListRpc);
   const share = useQuery({ queryKey: ["follow-up", "brief-share"], queryFn: () => list({}), refetchInterval: 60_000 });
@@ -177,6 +178,11 @@ export function DisplaySections({ theme }: Pick<PluginSurfaceProps, "theme">) {
         <SettingsSwitch label="New workspace view (beta)" hint="Everything in the workspace as a list on the left, the item you pick read whole on the right. Off: the view you have today." value={settings.values.enable_new_workspace_view} disabled={settings.saving} onValueChange={(enable_new_workspace_view) => save({ enable_new_workspace_view })} />
       </SettingsCard>
       {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
+    </SettingsSection>
+    <SettingsSection title="On pull requests" info="Optional: Send to Paseo is a Paseo plugin and a Chrome extension. Follow-up works the same without it.">
+      <SettingsCard>
+        <View style={{ padding: compact ? 14 : 16 }}><SendToPaseoCard theme={theme} compact={compact} quiet /></View>
+      </SettingsCard>
     </SettingsSection>
     {Platform.OS === "web" && <SettingsSection title="Keyboard" info="Follow-up's key never takes one Paseo uses, and inside a code editor the editor keeps it. Pick None to keep it free.">
       <SettingsCard>

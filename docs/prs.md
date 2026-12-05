@@ -337,5 +337,34 @@ task waits with "Deploy check not set up for owner/repo" without firing, errorin
 - **Checks:** `scripts/check-browser-controls.mjs` with `scripts/browser-control-fixture.mjs` and
   `scripts/browser-control-preload.cjs`.
 
+### Setting it up
+
+Send to Paseo is optional: a Paseo plugin (`send-to-paseo`, the local bridge) plus a Chrome extension. A developer who
+doesn't know it exists learns it in two places that draw the same card (`client/send-to-paseo.tsx`): setup's step ends
+with an optional "On the pull request" group, and Settings → Chats & display has an "On pull requests" section. The card
+says what it gives in one line, shows Follow-up's own README picture of it (synthetic data, the theme's variant), and
+then two steps, each with its detected state (invariant 260, `send-to-paseo-setup-says-what-is-true`):
+
+1. **The plugin.** `server/send-to-paseo.ts` reads Paseo's plugin list (`listPlugins`) for the `send-to-paseo` row and,
+   when it runs, the plugin's own cheap `send-to-paseo.summary` RPC (`{ serverId }`, the daemon's id from
+   `PASEO_SERVER_ID` or `$PASEO_HOME/server-id`) for its bridge state and pairing. Not installed: a one-click
+   **Install** (`follow.set-up-send-to-paseo` `install`: Paseo's own `installPluginSource` with `npm:send-to-paseo`,
+   what `paseo plugin install send-to-paseo` runs), with the command beside it. It answers `installing` at once and the
+   card's check reads the result back; a failed install says why. Turned off in Paseo: **Turn on** (`enablePlugin`).
+   Failed to start, or its bridge isn't running: says so and where to look.
+2. **The Chrome extension, paired.** A link to the Chrome Web Store and send-to-paseo's own three pairing steps (open
+   Send to Paseo in the sidebar, Copy the pairing token, paste it into the extension's options). Paired is what the
+   plugin reports (`paired`, set by the first authenticated request from the extension).
+
+States: `absent`, `installing`, `off` (`disabled` when Turn on fixes it), `unpaired`, `working`, `unknown` (installed
+and its pairing unreadable, or the plugin list unreadable: never read as absent) and `checking` (no answer within
+`REPLY_MS`, 300 ms; the read finishes into the 10 s cache, so the RPC always answers in time). The card checks every
+5 s only while it is on screen and until it works; nothing else polls. Once it works Settings shows one quiet
+"Working: paired with Chrome" line, and setup's done page says so; while it doesn't, nothing nags: never in Needs you,
+Home or a notice. Agents: `send_to_paseo_status` and the planned `set_up_send_to_paseo` (pairing stays the developer's).
+Renders: `scripts/screenshots.mjs --only send-setup` installs `scripts/send-to-paseo-stub.ts` (same id and summary
+RPC, no bridge) through the real Install (`FOLLOW_UP_SEND_TO_PASEO_SOURCE`, harness only) and shoots each state.
+Tests: `tests/send-to-paseo-setup.test.ts`.
+
 Tests: `tests/pr-actions.test.ts`, `tests/pr-scale.test.ts`, `tests/pr-owner.test.ts`, `tests/github.test.ts`, `tests/graphite.test.ts`,
 `tests/reviewers.test.ts`, `tests/reviewer-config.test.ts`, `tests/deployments.test.ts`.

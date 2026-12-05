@@ -156,6 +156,10 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   // PR sheet: what the merge controls see (Send to Paseo, Graphite in Chrome)
   { name: "pr_controls", rpc: "follow.pr-control-status", kind: "read", input: z.strictObject({ workspaceId: id, prKey: z.string().trim().regex(/^[\w.-]+\/[\w.-]+#\d+$/) }) },
   { name: "browser_status", rpc: "follow.browser-status", kind: "read", input: none },
+  // Setup's Send to Paseo card and Settings → Chats & display → On pull requests (shared/send-to-paseo.ts)
+  { name: "send_to_paseo_status", rpc: "follow.send-to-paseo", kind: "read", input: z.strictObject({ fresh: z.boolean().optional() }) },
+  { name: "set_up_send_to_paseo", rpc: "follow.set-up-send-to-paseo", kind: "planned", before: { rpc: "follow.send-to-paseo", input: () => ({}) },
+    input: z.strictObject({ action: z.enum(["install", "turn-on"]).optional(), ...confirm }) },
   // What's new: the installed version, the one before it and when, and every shipped note (newest first)
 // The notes since the version this host updated from in full; older ones (they only grow) as the newest few and a count.
   { name: "release_notes", rpc: "follow.release-notes", kind: "read", input: z.strictObject({ ...pageInput }), toRpc: () => ({}),
@@ -242,6 +246,8 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.check-pr-action": { exempt: "The PR sheet polls a confirmed action's progress; the agent's confirm call returns that result itself." },
   "follow.pr-control-status": { tools: ["pr_controls"] },
   "follow.browser-status": { tools: ["browser_status"] },
+  "follow.send-to-paseo": { tools: ["send_to_paseo_status"] },
+  "follow.set-up-send-to-paseo": { tools: ["set_up_send_to_paseo"] },
   "follow.follow-settings": { tools: ["follow_settings"] },
   "follow.set-follow-settings": { tools: ["set_follow_settings"] },
   "follow.project-settings": { tools: ["project_settings"] },
