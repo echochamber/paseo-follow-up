@@ -18,6 +18,17 @@ export const QUESTION_PREFIX = "Your question";
 export const unreadAnswer = (r: Pick<ContextRequest, "state" | "readAt">) => (r.state === "answered" || r.state === "chat" || r.state === "failed") && !r.readAt;
 export const askingNow = (r: Pick<ContextRequest, "state">) => r.state === "asking";
 /**
+ * The one selector for "an answer waits for you to read it" (one-needs-you-count, invariant 224): a workspace's unread
+ * answers, newest first. Home's Answer row (questionsByWorkspace) and the workspace view's Needs-you answer entries
+ * (shared/view-r.ts needsEntries) both read this, so the sidebar and the view can't disagree. `workspaceId` omitted: the
+ * caller already passes one workspace's questions.
+ */
+export function unreadAnswers<R extends Pick<ContextRequest, "state" | "readAt"> & { workspaceId?: string | null }>(requests: readonly R[], workspaceId?: string): R[] {
+  const out: R[] = [];
+  for (let i = requests.length - 1; i >= 0; i--) { const r = requests[i]!; if ((workspaceId === undefined || r.workspaceId === workspaceId) && unreadAnswer(r)) out.push(r); }
+  return out;
+}
+/**
  * Settled: nothing about it waits for the developer (invariant 259). Unsettled while asking, or answered (or failed) and
  * not yet opened; opening the answer anywhere (the chat card, the view's reader, Done) settles it. Every list that shows
  * "unsettled only + Show all" folds a question by this rule, so the chat, Home and the workspace view agree.
@@ -177,15 +188,13 @@ export function questionTask(r: Pick<ContextRequest, "ask" | "answer">): { title
 /** The per-workspace view Home, the panel and Catch up read: unread answers and questions still asking, newest first. */
 export type WorkspaceQuestions = { unread: ContextRequest[]; asking: ContextRequest[] };
 export function questionsByWorkspace(requests: readonly ContextRequest[]): Map<string, WorkspaceQuestions> {
+  const byWs = new Map<string, ContextRequest[]>();
+  for (const r of requests) if (r.workspaceId) byWs.set(r.workspaceId, [...(byWs.get(r.workspaceId) ?? []), r]);
   const out = new Map<string, WorkspaceQuestions>();
-  for (let i = requests.length - 1; i >= 0; i--) {
-    const r = requests[i];
-    if (!r.workspaceId) continue;
-    const unread = unreadAnswer(r), asking = askingNow(r);
-    if (!unread && !asking) continue;
-    const q = out.get(r.workspaceId) ?? { unread: [], asking: [] };
-    (unread ? q.unread : q.asking).push(r);
-    out.set(r.workspaceId, q);
+  for (const [id, mine] of byWs) {
+    // Unread: the one selector the view's Needs you reads too (unreadAnswers).
+    const q = { unread: unreadAnswers(mine), asking: [...mine].reverse().filter(askingNow) };
+    if (q.unread.length || q.asking.length) out.set(id, q);
   }
   return out;
 }

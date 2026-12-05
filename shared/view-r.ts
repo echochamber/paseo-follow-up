@@ -8,7 +8,7 @@ import type { BriefKind } from "./brief";
 import type { Question } from "./questions";
 import { ANSWERED_TASK } from "./task-status";
 import type { ContextRequest } from "./catch-up";
-import { unreadAnswer } from "./your-questions";
+import { unreadAnswers } from "./your-questions";
 
 /**
  * The new workspace view's pure parts (client/view-r.tsx, invariants 220-223): the index's section order, what a
@@ -55,7 +55,8 @@ export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): N
     const item = items.find(i => i.kind === "question" && i.questionId === c.questionId);
     return item ? [{ kind: "item", item, ...(c.brief ? { withBrief: true } : {}) }] : [];
   });
-  const answers = (extra.answers ?? []).filter(unreadAnswer).reverse().map(r => ({ kind: "answer" as const, id: r.id, ask: r.ask }));
+  // The same selector as Home's Answer row (unreadAnswers, one-needs-you-count).
+  const answers = unreadAnswers(extra.answers ?? []).map(r => ({ kind: "answer" as const, id: r.id, ask: r.ask }));
   return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...asks, ...block.rows.map(item => ({ kind: "item" as const, item, ...(item.key === block.foldedInto ? { withBrief: true } : {}) })), ...answers];
 }
 export const needsCount = (items: readonly NeedItem[], extra: EntriesExtra): number => needsEntries(items, extra).length;

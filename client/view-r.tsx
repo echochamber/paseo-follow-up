@@ -893,6 +893,8 @@ function NeedsFill(p: PanelProps) {
   const { index, theme, compact } = p;
   const c = theme.colors; const t = text(c, compact);
   const all = index.rows.filter(r => r.section === "needs");
+  // The folded Your questions row isn't an ask: it never makes Needs you look non-empty (one-needs-you-count).
+  const asks = all.filter(r => r.open.kind !== "questions");
   const sum = index.summary("needs");
   const [box, setBox] = useState(0);
   const [hs, setHs] = useState<Record<string, number>>({});
@@ -903,10 +905,10 @@ function NeedsFill(p: PanelProps) {
   const more = all.length - fit;
   const moreRow: Row = { key: "more:needs", section: "needs", icon: "Ellipsis", color: c.foregroundMuted, title: `${more} more`, open: { kind: "list", section: "needs" }, a11y: `${more} more that need you, the whole list in the reader` };
   return <View style={{ flex: 1, minHeight: 0 }}>
-    {all.length > 0 && <Text accessibilityRole="header" style={[t.section, { paddingHorizontal: compact ? 16 : 14, paddingTop: compact ? 10 : 8, paddingBottom: 4 }]}>
+    {asks.length > 0 && <Text accessibilityRole="header" style={[t.section, { paddingHorizontal: compact ? 16 : 14, paddingTop: compact ? 10 : 8, paddingBottom: 4 }]}>
       Needs you <Text style={{ color: readable(c.statusWarning, c) }}>{sum.count}</Text></Text>}
     <View testID="follow-up-needs-fill" onLayout={e => setBox(Math.floor(e.nativeEvent.layout.height))} style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
-      {!all.length && <NothingNeedsYou {...p} />}
+      {!asks.length && <NothingNeedsYou {...p} />}
       {all.map((r, i) => <View key={r.key} onLayout={e => { const h = Math.ceil(e.nativeEvent.layout.height); setHs(prev => prev[r.key] === h ? prev : { ...prev, [r.key]: h }); }}
         aria-hidden={i >= fit} pointerEvents={i >= fit ? "none" : "auto"} style={{ opacity: i >= fit ? 0 : 1 }}>
         <PanelRow row={r} p={p} lines={2} />

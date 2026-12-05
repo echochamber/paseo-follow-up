@@ -1,1 +1,2 @@
 - The Tasks header no longer says "waiting on you" when Needs you is empty: a blocked task whose question you answered reads "Answered · waits on the agent", and the workspace no longer shows as needing you for it.
+- When Home says an answer to your question is waiting, the workspace's Needs you shows it too, and reading it clears both.

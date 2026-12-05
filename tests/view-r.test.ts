@@ -10,6 +10,7 @@ import { tasksFor } from "../server/tasks";
 import { controlAndSend, controlWorkspace } from "../server/agent-actions";
 import { inboxRowSchema } from "../shared/inbox";
 import type { State } from "../shared/model";
+import type { ContextRequest } from "../shared/catch-up";
 import { pr, snapshot, workspace } from "./fixtures";
 
 /**
@@ -199,4 +200,21 @@ test("224 one-needs-you-count: a task counts as waiting on you only while Needs 
   assert.equal(tasksSaid(covered).waiting, 1);
   developerAnswer(covered, q.id, "A", undefined, "send", now);
   assert.deepEqual(tasksSaid(covered), { s: { count: 1, state: null, tone: "plain" }, needs: 0, waiting: 0 });
+});
+
+test("224 one-needs-you-count: an unread answer to your own question is in Home's Needs you and the view's, from one selector; read, in neither", async () => {
+  const { buildHome } = await import("../shared/home");
+  const { unreadAnswers } = await import("../shared/your-questions");
+  const now = Date.parse("2026-12-05T10:00:00Z");
+  const w = workspace({ id: "ws-quiet", prs: [] });
+  const request = (readAt: string | null) => ({ id: "ctx-7f3e", workspaceId: w.id, agentId: null, cardKey: null, card: "", target: "agent", ask: "Why does the export batch at 500 rows?", via: "field",
+    parentId: null, askedOf: w.mainAgentId, state: "answered", answer: "The warehouse API caps a page at 500.", error: null, askedAt: "2026-12-05T09:00:00Z", settledAt: "2026-12-05T09:03:00Z",
+    deliveredAt: "2026-12-05T09:00:00Z", by: "developer", readAt, done: null, task: null }) as ContextRequest;
+  const both = (requests: ContextRequest[]) => {
+    const home = buildHome({ rows: [], tracked: [w], paseo: [], now, questions: requests }).groups.flatMap(g => g.items.map(s => ({ ...s, group: g.id }))).find(s => s.workspaceId === w.id);
+    const entries = needsEntries(needsYou(w, now), { permissions: 0, brief: null, answers: requests });
+    return { home: home?.group === "needs" ? home.word : null, view: entries.filter(e => e.kind === "answer").map(e => (e as { id: string }).id), count: needsCount(needsYou(w, now), { permissions: 0, brief: null, answers: requests }), selector: unreadAnswers(requests, w.id).map(r => r.id) };
+  };
+  assert.deepEqual(both([request(null)]), { home: "Answer", view: ["ctx-7f3e"], count: 1, selector: ["ctx-7f3e"] }, "unread: Home's Answer row and the view's Needs you both have it");
+  assert.deepEqual(both([request("2026-12-05T09:30:00Z")]), { home: null, view: [], count: 0, selector: [] }, "read: in neither");
 });
