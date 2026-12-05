@@ -73,6 +73,24 @@ test("timeline-reads-await: no script calls getTimeline except through timelineR
   assert.deepEqual(offenders, []);
 });
 
+// plugin-tool-calls-fit-the-host: Paseo 0.19 takes executePluginTool's arguments as one object.
+test("plugin-tool-calls-fit-the-host: runPluginTool calls the old and the 0.19 signature", async () => {
+  const { runPluginTool } = agents;
+  const tool = { pluginId: "p", name: "t" };
+  const old = { executePluginTool: async (t: unknown, agentId: string, input: unknown, signal: AbortSignal) => ({ t, agentId, input, aborted: signal.aborted }) };
+  assert.deepEqual(await runPluginTool(old, tool, "a", { x: 1 }), { t: tool, agentId: "a", input: { x: 1 }, aborted: false });
+  const now = { executePluginTool: async ({ pluginId, toolName, agentId, input }: Record<string, unknown>) => ({ pluginId, toolName, agentId, input }) };
+  assert.deepEqual(await runPluginTool(now, tool, "a", { x: 1 }), { pluginId: "p", toolName: "t", agentId: "a", input: { x: 1 } });
+});
+
+test("plugin-tool-calls-fit-the-host: no script calls executePluginTool except through runPluginTool", async () => {
+  const offenders: string[] = [];
+  for (const name of (await readdir("scripts")).filter(n => /\.(mjs|ts)$/.test(n) && n !== "harness-agents.mjs")) {
+    if (/\.executePluginTool\(/.test(await readFile(join("scripts", name), "utf8"))) offenders.push(name);
+  }
+  assert.deepEqual(offenders, []);
+});
+
 // a-protocol-mismatch-fails-fast (2026-11-27, #358): the pinned claude CLI asked Paseo 0.15.4 for a newer MCP protocol,
 // the agent got no Paseo tools, and check-wait waited 180 s at "adoption wait starts" with nothing saying why.
 const refusal = "Agent MCP transport error: Unsupported protocol version 2026-07-28 (daemon supports through 2025-11-25)";
@@ -106,6 +124,11 @@ test("a-protocol-mismatch-fails-fast: every real-agent check guards its waits", 
     assert.match(text, /claudeLoginOrExit\(/, name);
     assert.match(text, /providerCatalogRefreshTimeoutMs: PROVIDER_REFRESH_MS/, `${name}: a real CLI gets time to start`);
   }
+});
+
+test("a-turn-without-wait-fails-at-once: check-wait's start wait ends when the turn ends without wait_for_job", async () => {
+  const text = await readFile(join("scripts", "check-wait.mjs"), "utf8");
+  assert.match(text, /ended its turn without wait_for_job/);
 });
 
 // fixtures-never-hand-write-a-paseo-envelope (2026-12-05): renders sent another agent's note as a hand-written

@@ -61,6 +61,18 @@ export function timelineReader(agentManager, { guard = () => {} } = {}) {
 }
 
 /**
+ * Runs a plugin tool for an agent on any Paseo (`plugin-tool-calls-fit-the-host`). Paseo 0.19 changed
+ * AgentManager.executePluginTool(tool, agentId, input, signal) to one object { pluginId, toolName, agentId, input,
+ * signal }; the old call passed the tool as that object, so check-wait-for-checks failed "Agent is not live: undefined"
+ * (2026-12-05). tests/harness-agents.test.ts fails when a script calls executePluginTool itself.
+ */
+export function runPluginTool(agentManager, tool, agentId, input, signal = new AbortController().signal) {
+  return agentManager.executePluginTool.length >= 2
+    ? agentManager.executePluginTool(tool, agentId, input, signal)
+    : agentManager.executePluginTool({ pluginId: tool.pluginId, toolName: tool.name, agentId, input, signal });
+}
+
+/**
  * The Claude config dir a check's real Claude agents run on, or exits with `FAIL <check>: no harness Claude login…`.
  * An ANTHROPIC_API_KEY (CI's secret, never a live login) needs no login dir: then this returns null and the agents use
  * the harness home's own CLAUDE_CONFIG_DIR (claudeDir).

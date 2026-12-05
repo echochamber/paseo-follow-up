@@ -23,7 +23,7 @@ import { tmpdir, homedir } from "node:os";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { createServer } from "node:net";
 import { harness, onShutdown } from "./harness.mjs";
-import { claudeLoginOrExit, claudeDirFor, harnessLogin, timelineReader, agentMcpGuard, agentVersions, claudeEnv, PROVIDER_REFRESH_MS } from "./harness-agents.mjs";
+import { claudeLoginOrExit, claudeDirFor, harnessLogin, timelineReader, agentMcpGuard, agentVersions, claudeEnv, PROVIDER_REFRESH_MS, runPluginTool } from "./harness-agents.mjs";
 import { harnessEnv, applyEnv, harnessConfig, harnessDaemonProviders, assertProviderStubsUnused } from "./harness-env.mjs";
 
 const exec = promisify(execFile);
@@ -118,7 +118,7 @@ async function memory(label) {
 async function call(agentId, name, input) {
   const tool = daemon.agentManager.getPluginTools(agentId).find(t => t.name === name);
   assert.ok(tool, `${name} attached to ${agentId}`);
-  const out = await daemon.agentManager.executePluginTool(tool, agentId, input, new AbortController().signal);
+  const out = await runPluginTool(daemon.agentManager, tool, agentId, input);
   return { ...out, value: out.structuredContent ?? (() => { try { return JSON.parse(out.text); } catch { return null; } })() };
 }
 async function runCase(workspaceId, label, command, maxWait, action) {
@@ -130,11 +130,20 @@ async function runCase(workspaceId, label, command, maxWait, action) {
     ? `Run this finite command: ${JSON.stringify(command)}. It takes about 12 seconds. Report WAIT_ADOPTION with its actual exit code once it has finished.`
     : `Prepare one job with description ${JSON.stringify(label)} and command ${JSON.stringify(command)}. Run its exact bashCommand ${codex ? "with exec_command, which returns at once; read outputPath for output" : "with native Bash run_in_background=true"}. Then wait_for_job with max_wait_seconds=${maxWait}. Each still_pending requires wait_get_job and another wait while pending, again with max_wait_seconds=${maxWait}: every wait_for_job call in this task uses max_wait_seconds=${maxWait}, never more. When finished, reply WAIT_${label.toUpperCase()} and the actual exit code. Do not use timers or plain final replies as a substitute for wait_for_job.`;
   await client.sendMessage(agent.id, prompt);
+  // `a-turn-without-wait-fails-at-once` (2026-12-05): an agent that never sees Wait's tools (claude 2.1.200 on Paseo
+  // 0.15.4: its ToolSearch found none, it ran the command with plain Bash and replied) ended its turn in seconds, and
+  // this wait still ran out its 180 s. Once the turn has run and ended without wait_for_job, say so with its calls.
+  let ran = false;
   await until(async () => {
+    const lifecycle = daemon.agentManager.getAgent(agent.id)?.lifecycle;
     await refresh(agent.id);
     const error = daemon.agentManager.getAgent(agent.id)?.lastError;
     if (error) throw new Error(`${label} agent failed: ${error}`);
-    return items(agent.id).some(i => i.type === "tool_call" && i.name.endsWith("wait_for_job") && (codex || i.status === "running"));
+    const calls = items(agent.id).filter(i => i.type === "tool_call");
+    if (calls.some(i => i.name.endsWith("wait_for_job") && (codex || i.status === "running"))) return true;
+    if (lifecycle === "running") ran = true;
+    else if (ran) throw new Error(`${label} agent ended its turn without wait_for_job; its tool calls: ${JSON.stringify(calls.map(i => i.name))}`);
+    return false;
   }, `${label} wait starts`);
   const lifecycle = daemon.agentManager.getAgent(agent.id)?.lifecycle;
   // Codex may already have its receipt by the first observation; its shell launch and terminal receipt are checked below.

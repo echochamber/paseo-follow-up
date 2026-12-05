@@ -17,7 +17,7 @@ import { tmpdir, homedir } from "node:os";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { createServer } from "node:net";
 import { harness, onShutdown } from "./harness.mjs";
-import { claudeLoginOrExit, claudeDirFor, timelineReader, agentMcpGuard, agentVersions, claudeEnv, PROVIDER_REFRESH_MS } from "./harness-agents.mjs";
+import { claudeLoginOrExit, claudeDirFor, timelineReader, agentMcpGuard, agentVersions, claudeEnv, PROVIDER_REFRESH_MS, runPluginTool } from "./harness-agents.mjs";
 import { harnessEnv, applyEnv, harnessConfig, harnessDaemonProviders, assertProviderStubsUnused } from "./harness-env.mjs";
 
 import { fakeGithub } from "./fake-github.mjs";
@@ -123,7 +123,7 @@ try {
   await client.invokePluginRpc(pluginId, "follow.activate", { workspaceId });
   await until(async () => (await client.invokePluginRpc(pluginId, "follow.get", { workspaceId })).workspace?.mainAgentId === agent.id, "Follow-up tracks the workspace with the agent as main", 60000);
   const tools = () => daemon.agentManager.getPluginTools(agent.id);
-  const call = async (name, input) => { const tool = tools().find(t => t.name === name); assert.ok(tool, name); return daemon.agentManager.executePluginTool(tool, agent.id, input, new AbortController().signal); };
+  const call = async (name, input) => { const tool = tools().find(t => t.name === name); assert.ok(tool, name); return runPluginTool(daemon.agentManager, tool, agent.id, input); };
   await client.sendMessage(agent.id, "Reply READY.");
   await until(() => daemon.agentManager.getAgent(agent.id)?.lifecycle === "idle" && tools().some(t => t.name.endsWith("wait_for_checks")), "the session opens with wait_for_checks", 120000);
   await call(tools().find(t => t.name.endsWith("register_pr")).name, { repo: "example/app", number: 7, stack: "tidy-copy" });
