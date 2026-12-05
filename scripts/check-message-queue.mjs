@@ -891,7 +891,8 @@ try {
   const file = socketMode ? "message-queue-socket.json" : renders ? (rendersOnly ? `message-queue-renders-${rendersOnly}.json` : "message-queue-renders.json") : scaled ? "message-queue-stuck.json" : baseline ? "message-queue-main.json" : "message-queue.json";
   await fs.writeFile(join(out, file), JSON.stringify(report, null, 2) + "\n");
   console.log(`${report.result.toUpperCase()}: ${report.checks.filter(c => c.ok).length}/${report.checks.length} checks; wrote ${join(out, file)}`);
-  await fs.rm(root, { recursive: true, force: true });
+  // --keep leaves the run's directory (daemon.log, the worker's data) for a failure to be read.
+  if (process.argv.includes("--keep")) console.log(`kept ${root}`); else await fs.rm(root, { recursive: true, force: true });
   if (socketDir) await fs.rm(socketDir, { recursive: true, force: true });
 }
 process.exit(failed && !baseline ? 1 : 0);
