@@ -3520,7 +3520,14 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("advanced")) await advancedShots({ shoot });
   if (only.includes("batch-churn")) await batchChurnShots({ shoot, seeded, call, home, cli });
   if (only.includes("person-part")) await personPartShots({ shoot, seeded, call, home });
-  if (only.includes("task-ask")) await taskAskShots({ shoot, seeded, call, home, cli });
+  if (only.includes("task-ask")) await taskAskShots({ shoot, seeded, call, home, whileDown: async edit => {
+    // A daemon restart closes every agent (Paseo reads them unloaded), so a workspace past its active window rests.
+    daemon.kill("SIGTERM");
+    for (let i = 0; i < 100 && daemon.exitCode === null; i++) await new Promise(r => setTimeout(r, 100));
+    if (daemon.exitCode === null) daemon.kill("SIGKILL");
+    await edit();
+    await respawnDaemon();
+  } });
   if (only.includes("needs-you-states")) {
     // One Needs you block per surface: each state on the panel (desktop) and Home's detail pane (desktop and phone),
     // light and dark. Tall panel frames so the block, Tasks and their neighbours all fit.
@@ -6269,27 +6276,29 @@ async function batchChurnShots({ shoot, seeded, call, home, cli }) {
  * a release before the card path left it, in a dormant workspace. The shots wait only for the task's words, so each
  * build shows what it draws.
  */
-async function taskAskShots({ shoot, seeded, call, home, cli }) {
+async function taskAskShots({ shoot, seeded, call, home, whileDown }) {
   const w = seeded.workspaces.find(x => x.key === "ta-staging");
   const spec = TASK_ASK_STATES[0];
   const ASK_WORDS = "Log in to the staging dashboard with the new sign-in and tap Done when it works.";
-  await cli("plugin", "disable", "follow-up");
-  await new Promise(r => setTimeout(r, 4000));
   const stateFile = join(home, "plugin-data", "follow-up", "state.json");
-  const saved = JSON.parse(await fs.readFile(stateFile, "utf8"));
-  const stored = saved.workspaces.find(x => x.id === w.workspaceId);
-  stored.dormant = true;
-  saved.activeWindowDays = 1;
-  stored.obligations.push({ id: "shots-staging-login", title: "Check the staging sign-in", status: "blocked", afterPrs: [], evidence: "Deployed the new sign-in to staging.",
-    ask: ASK_WORDS, enable_follow_up: false, revision: 2 });
-  await fs.writeFile(stateFile, JSON.stringify(saved));
-  await cli("plugin", "enable", "follow-up").catch(error => { if (!/DAEMON_REQUEST_TIMEOUT/.test(`${error?.stdout ?? ""}${error?.message ?? ""}`)) throw error; });
+  await whileDown(async () => {
+    const saved = JSON.parse(await fs.readFile(stateFile, "utf8"));
+    const stored = saved.workspaces.find(x => x.id === w.workspaceId);
+    stored.dormant = true;
+    saved.activeWindowDays = 1;
+    stored.obligations.push({ id: "shots-staging-login", title: "Check the staging sign-in", status: "blocked", afterPrs: [], evidence: "Deployed the new sign-in to staging.",
+      ask: ASK_WORDS, enable_follow_up: false, revision: 2 });
+    await fs.writeFile(stateFile, JSON.stringify(saved));
+  });
   await until("Follow-up back with the stored task", async () => {
     try { return !!(await call("follow.list", {})).workspaces.find(x => x.id === w.workspaceId)?.obligations?.some(o => o.id === "shots-staging-login"); }
     catch { return false; }
   }, { tries: 600, every: 500 });
   const after = (await call("follow.list", {})).workspaces.find(x => x.id === w.workspaceId);
   log(`task-ask: dormant=${!!after.dormant} cards=${JSON.stringify(after.questions.filter(q => q.taskId === "shots-staging-login").map(q => ({ id: q.id, options: q.options.map(o => o.label) })))}`);
+  await new Promise(r => setTimeout(r, 45_000));
+  const later = (await call("follow.list", {})).workspaces.find(x => x.id === w.workspaceId);
+  log(`task-ask after 45 s: dormant=${!!later.dormant} cards=${later.questions.filter(q => q.taskId === "shots-staging-login").length}`);
   const seen = async page => {
     await page.getByText("staging dashboard", { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 90000 });
     await page.waitForTimeout(1500);
