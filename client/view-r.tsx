@@ -508,7 +508,7 @@ function Reader({ open, workspace: w, theme, compact, now, place, wide, rows, ca
       break;
     }
     case "questions": body = <View style={{ marginHorizontal: compact ? -16 : -12, marginTop: compact ? -12 : -12 }}>
-      <YourQuestionsCard workspaceId={w.id} mainAgentId={w.mainAgentId} theme={theme} compact={compact} openAgent={openAgent} style={{ marginTop: 0, borderWidth: 0 }} />
+      <YourQuestionsCard workspaceId={w.id} mainAgentId={w.mainAgentId} theme={theme} compact={compact} openAgent={openAgent} style={{ marginTop: 0, borderWidth: 0 }} historyOpen />
     </View>; break;
     case "brief": body = parts.brief ? <>{(() => { const l = needLook({ kind: "brief", briefKind: (parts.brief.ask.kind as never) ?? null }); return head(l.icon, headlineColor(l.tone, c), parts.brief.title); })()}<View style={{ marginHorizontal: compact ? -16 : -12 }}>{parts.brief.card}</View></> : null; break;
     case "permissions": body = <>{head("ShieldQuestion", c.statusWarning, "Allow or deny", "An agent waits for your answer before it runs the tool.")}<View style={{ marginHorizontal: compact ? -16 : -12 }}>{parts.permissions}</View></>; break;

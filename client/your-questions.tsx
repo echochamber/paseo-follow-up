@@ -389,14 +389,15 @@ export function useWorkspaceRunning(paseo: PaseoWorkspaces | undefined, workspac
  * The card. `openAgent` opens an agent's chat (absent where there is no navigation). Phones open the history in a
  * sheet; desktop unfolds it in the card.
  */
-export function YourQuestionsCard({ workspaceId, mainAgentId, theme, compact, openAgent, style, running = false, foldAsk = false, fold = false }: { workspaceId: string; mainAgentId: string | null; theme: Theme; compact: boolean; openAgent?: (agentId: string) => void; style?: object;
+export function YourQuestionsCard({ workspaceId, mainAgentId, theme, compact, openAgent, style, running = false, foldAsk = false, fold = false, historyOpen = false }: { workspaceId: string; mainAgentId: string | null; theme: Theme; compact: boolean; openAgent?: (agentId: string) => void; style?: object;
   /** Paseo's directory says the workspace is running (no read of its own): asking rows add "the agent is mid-turn". */ running?: boolean;
   /** The pane has a docked reply field: the ask field stays one line until tapped. */ foldAsk?: boolean;
-  /** The workspace panel's section: the header folds it (client/fold.tsx), keeping its counts. */ fold?: boolean }) {
+  /** The workspace panel's section: the header folds it (client/fold.tsx), keeping its counts. */ fold?: boolean;
+  /** History starts open on desktop (the new view's reader, opened from its Your questions row: the kept answers are why it was opened). */ historyOpen?: boolean }) {
   const c = theme.colors; const t = text(c, compact);
   const now = useNow(30_000);
   const q = useWorkspaceQuestions(workspaceId);
-  const [history, setHistory] = useState(false);
+  const [history, setHistory] = useState(historyOpen && !compact);
   const counts = questionCounts({ unread: q.unread, asking: q.asking });
   const total = q.all.length;
   const folding = useFold(fold ? PANEL_FOLDS.questions : null, true);
