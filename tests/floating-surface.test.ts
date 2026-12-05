@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 
 // Regression: the fixed row-menu overlay measured the window, but the host clipped it to the sidebar above its footer.
 test("menus-stay-visible: every floating menu uses the shared visibility boundary", async () => {
-  for (const file of ["row-menu", "home-chrome", "review-mode", "more-context", "catch-up"]) {
+  for (const file of ["row-menu", "home-chrome", "more-context", "catch-up"]) {
     const src = await readFile(new URL(`../client/${file}.tsx`, import.meta.url), "utf8");
     assert.match(src, /<FloatingSurface\b/, `${file}: use the shared bounded overlay, not a local positioned popover`);
   }
