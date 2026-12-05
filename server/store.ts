@@ -87,6 +87,13 @@ export class Store {
    */
   private holds = 0;
   private held: { volatile: boolean } | null = null;
+  /**
+   * A rule every workspace must meet when it is committed or loaded (a-task-ask-is-always-answerable: a task blocked on
+   * the developer has its card). It runs on the store's own copy before it is frozen, only for workspaces the commit
+   * changed, plus once for each workspace at load, so a rule no write path remembered still holds. Returns whether it
+   * changed the workspace. The worker sets it; a bare store (tests, tools) has none.
+   */
+  normalize: ((w: Workspace) => boolean) | null = null;
   /** Workspaces the store owns: validated copies, frozen, never a caller's object (committed-workspaces-are-owned). */
   private owned = new WeakSet<Workspace>();
   private holdTimer: ReturnType<typeof setTimeout> | null = null;
@@ -114,6 +121,7 @@ export class Store {
     try { state = text === null ? { version: 1, workspaces: [] } : stateSchema.parse(JSON.parse(text)); }
     catch { throw new Error("Saved follow-up state could not be read. Restore state.json before continuing."); }
     // Loaded state is validated whole; it is also what the next write's per-workspace validation compares against.
+    if (this.normalize) for (const w of state.workspaces) this.normalize(w);
     if (!this.state) { this.state = deepFreeze(state); this.saved = this.state; for (const w of state.workspaces) this.owned.add(w); }
     return this.state;
   }
@@ -311,7 +319,9 @@ export class Store {
     const workspaces = next.workspaces.map(w => {
       if (this.owned.has(w)) return w;
       changed = true;
-      const copy = deepFreeze(workspaceSchema.parse(w) as Workspace);
+      const parsed = workspaceSchema.parse(w) as Workspace;
+      this.normalize?.(parsed);
+      const copy = deepFreeze(parsed);
       this.owned.add(copy); return copy;
     });
     return changed ? { ...next, workspaces } : next;
