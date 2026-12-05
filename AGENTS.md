@@ -107,7 +107,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
-| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
+| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/question-layout.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
@@ -2797,6 +2797,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `needsEntries` (`shared/view-r.ts`): one entry per index row, the tool asks as one row, then the asks and rows of
    the workspace's one Needs you block (`needsYouBlock`), so the count is the panel block's too. Guarded by
    `tests/view-r.test.ts`.
+225. **The panel is Needs you and a dock** (`the-panel-is-needs-you-and-a-dock`). In the new view on a narrow surface
+   (the side panel, a phone), the header is two short lines whose status keeps every number ("3/20 merged") and puts
+   what waits first, then the dock: six one-line tiles in two rows (PRs, Spec, Links; Agents, Tasks, Cards;
+   `dockTiles`, `shared/view-r.ts`) that never move, appear or drop with a count; the count and the most urgent state
+   change in place, and Spec is muted with no spec. Under them the goal on one line, then Needs you filling what is left:
+   every entry that fits its height and "N more" (`fitCount`), so at rest the panel never scrolls. A tile opens its list
+   in Needs you's place with a Back bar that names Needs you and its count; a stack row opens its PRs in place and an
+   agent row has its own Open chat. Nothing needs you is never a blank box: one line, then what is moving in the Agents
+   and Pull requests lists' own rows (`quietRows`: running agents, then PRs in checks or review, at most 5), else the
+   last activity's age in one unit (`lastActivityWords`). The tab's index shows at most 5 rows a section (`capRows`:
+   the 4 first and "N more", which opens the whole list in the reader). It costs less than the index it replaces
+   (`tests/support/view-r-cost.ts`, 2026-12-05: side panel 440 open 58 texts · 86 views · 5 reads against 92 · 115 · 5;
+   tab 207 · 263 · 5 against 219 · 272 · 5). 2026-12-04, the developer picked the dock on top (Q226). Guarded by
+   `tests/view-r-panel.test.ts` and `tests/view-r.test.ts`.
 240. **Running and needs you are separate** (`running-and-needs-you-are-separate`). Whether a workspace's agents run
    and what it needs from the developer are two facts, worked out once in `buildHome` (`shared/home.ts`): the group
    places a row by what it needs, and `runningIn` counts its running root agents (at least one while it reads busy),
@@ -2950,6 +2964,29 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    back, and an agent still in progress may restate or clear it on the batch it already answered. 2026-12-04, 2.7.0-beta.2:
    two conflict repairs acknowledged with `waitingOn` still read "Part of #N waits on a person" hours after the conflicts
    were fixed. Guarded by `tests/person-part-leaves.test.ts` and the status invariant of the same id.
+253. **A change sends only what changed** (`a-change-sends-only-what-changed`). What Follow-up sends a client is
+   bounded by what moved, not by how big a workspace or an install is. A change inside a workspace reaches a client
+   that asks for patches (`patch: true` on `follow.workspaces-feed` and `follow.list`) as the items that moved, by id
+   (`diffEntry`/`applyEntryPatch`, `shared/list.ts`; `ListCache` keeps each entry's previous version), and the client
+   applies a patch only to the copy it is the base of (`from`..`to`), else reads the list whole once; the result is
+   exactly the entry a whole push carries. At connect Home opens Paseo's agent subscription with a one-agent page
+   (`AGENT_FIRST_PAGE`), never a cursor loop through every page, and takes search's titles from `follow.agent-titles`;
+   the first update it sees for an agent counts as activity, so a permission request on an agent it never listed
+   still reaches Needs you. Nothing on screen goes missing or late: the same entries, titles and activity, fewer bytes.
+   2026-12-05, issue #503 (a big install on a slow phone link): one busy workspace's entry was resent whole on every
+   change inside it, and connect listed every agent page by page for titles only. Guarded by
+   `tests/feed-bandwidth.test.ts` (byte budgets for one task change and for connect's agent listing, patch round
+   trips, a stale base, first-seen activity) and the status invariant of the same id.
+254. **A question reads whole in either layout** (`a-question-reads-whole-in-either-layout`). In the new view's wide
+   reader a question is stacked (the question, then its answers under it) unless it is long: past `SHORT_LINES`
+   full-width lines with its context, and with room for two columns, it is a newspaper: its first lines (the lead, at
+   most `LEAD_LINES`) run the reader's full width, then the rest of it and its context flow in a left column beside the
+   answers, sticky on the right. Phones and the side panel always stack. One pure function decides it
+   (`questionLayout`, `shared/question-layout.ts`) from the measured width and estimated line counts; the lead is cut at a
+   paragraph, else a sentence, else a word, never inside a link, code, emphasis or a list, so the lead and the rest are
+   the question's words, whole and in order. 2026-12-05, the developer: the reader always split a question beside its
+   answers, "which looks wrong when the text is short". Guarded by `tests/question-layout.test.ts` and the status
+   invariant of the same id.
 
 ## Bugs
 

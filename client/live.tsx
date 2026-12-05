@@ -6,7 +6,7 @@ import type { PluginButtonIconProps, PluginClientContext, PluginSidebarItemProps
 import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
 import { listRpc, workspacesFeed } from "../shared/contracts";
 import { openFeed, type Feed } from "./feeds";
-import { isArchivedEntry, listEntry, listEntrySchema, splitReadStamps, withReadStamps, type ArchivedListWorkspace, type ListEntry, type ListWorkspace, type ReadStamps } from "../shared/list";
+import { applyEntryPatch, isArchivedEntry, listEntry, listEntrySchema, splitReadStamps, withReadStamps, type ArchivedListWorkspace, type EntryPatch, type ListEntry, type ListWorkspace, type ReadStamps } from "../shared/list";
 import type { Workspace } from "../shared/model";
 import { activeNeeds, needsYou } from "../shared/attention";
 import { useSidebarViewActive } from "./inbox";
@@ -82,33 +82,57 @@ export function createLiveStore(client: PluginClientContext) {
   const kept = recallLastKnown("workspaces", z.array(listEntrySchema));
   if (kept) hold(new Map(kept.map(w => [w.id, w])));
   const offKeep = registerLastKnown("workspaces", () => all.size ? [...all.values()] : null);
-  const apply = (result: { full?: boolean; workspaces: ListEntry[]; removed?: string[]; revision?: number; reads?: Record<string, ReadStamps> }) => {
+  /**
+   * a-change-sends-only-what-changed (invariant 253): each entry as the worker last sent it (bare, before stamps and
+   * before a newer whole read replaced it on screen) and the revision it arrived at. A patch applies to that copy only
+   * when its `from`..`to` range includes that revision; otherwise the store reads the list whole once.
+   */
+  let bases = new Map<string, { entry: ListEntry; at: number }>();
+  let resyncing = false;
+  const resync = () => {
+    if (resyncing || stopped) return;
+    resyncing = true;
+    void client.rpc(listRpc, { patch: true }).then(r => { if (!stopped) apply(r); }).catch(() => undefined).finally(() => { resyncing = false; });
+  };
+  const apply = (result: { full?: boolean; workspaces: ListEntry[]; patches?: EntryPatch[]; removed?: string[]; revision?: number; reads?: Record<string, ReadStamps> }) => {
       const diff = result.full === false;
       const reads = result.reads ?? {};
-      if (diff && !result.workspaces.length && !result.removed?.length && !Object.keys(reads).length) return;
+      const at = result.revision ?? 0;
+      if (diff && !result.workspaces.length && !result.patches?.length && !result.removed?.length && !Object.keys(reads).length) return;
       const next = diff ? new Map(all) : new Map<string, ListEntry>();
-      if (!diff) stamps = new Map();
+      if (!diff) { stamps = new Map(); bases = new Map(); }
       for (const [id, s] of Object.entries(reads)) stamps.set(id, s);
-      for (const id of result.removed ?? []) { next.delete(id); stamps.delete(id); }
-      for (const w of result.workspaces) { const filled = withReadStamps(w, stamps.get(w.id)); next.set(w.id, diff ? newer(all.get(w.id), filled) : filled); }
+      for (const id of result.removed ?? []) { next.delete(id); stamps.delete(id); bases.delete(id); }
+      const sent: ListEntry[] = [];
+      for (const w of result.workspaces) { bases.set(w.id, { entry: w, at }); sent.push(w); }
+      let stale = false;
+      for (const p of result.patches ?? []) {
+        const base = bases.get(p.id);
+        if (!base || base.at < p.from || base.at >= p.to) { stale = true; continue; }
+        const parsed = listEntrySchema.safeParse(applyEntryPatch(base.entry, p));
+        if (!parsed.success) { stale = true; continue; }
+        bases.set(p.id, { entry: parsed.data, at }); sent.push(parsed.data);
+      }
+      for (const w of sent) { const filled = withReadStamps(w, stamps.get(w.id)); next.set(w.id, diff ? newer(all.get(w.id), filled) : filled); }
       // Stamps alone: the held entry with its new stamps (a new object only for those workspaces).
-      const sent = new Set(result.workspaces.map(w => w.id));
-      for (const id of Object.keys(reads)) { const held = next.get(id); if (held && !sent.has(id)) next.set(id, withReadStamps(held, stamps.get(id))); }
+      const ids = new Set(sent.map(w => w.id));
+      for (const id of Object.keys(reads)) { const held = next.get(id); if (held && !ids.has(id)) next.set(id, withReadStamps(held, stamps.get(id))); }
       hold(next); revision = result.revision;
-      settle(result.workspaces);
+      settle(sent);
       emit();
+      if (stale) resync();
   };
   // Paseo 0.15: poll the revision diff. 0.16: the worker pushes the same diff (follow.workspaces-feed), and nothing polls.
   const poll = async () => {
     try {
-      const result = await client.rpc(listRpc, revision === undefined ? {} : { since: revision });
+      const result = await client.rpc(listRpc, revision === undefined ? { patch: true } : { since: revision, patch: true });
       if (stopped || pushed()) return;
       apply(result);
     } catch { /* Keep the last answer through restarts and disconnects. */ }
     finally { if (!stopped && !pushed()) { if (timer) clearTimeout(timer); timer = whileVisible(POLL_MS, () => void poll()); } }
   };
   // The feed went down (the worker restarted): read now and poll until it is back.
-  feed = openFeed(client, workspacesFeed, {}, { event: event => { if (!stopped) apply(event); }, down: () => { if (timer) clearTimeout(timer); void poll(); }, up: () => { if (timer) clearTimeout(timer); timer = null; } });
+  feed = openFeed(client, workspacesFeed, { patch: true }, { event: event => { if (!stopped) apply(event); }, down: () => { if (timer) clearTimeout(timer); void poll(); }, up: () => { if (timer) clearTimeout(timer); timer = null; } });
   // The store keeps list forms only: a read's full workspace is projected (shared/list.ts listEntry) before it's held.
   const accept = (w: Workspace) => {
     const held = all.get(w.id);

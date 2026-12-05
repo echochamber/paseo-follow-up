@@ -364,11 +364,19 @@ above, unchanged. On, `WorkspaceViewBody` returns `ViewR` with its own one-row h
 ⌂ Home, the title, the status, the stack bar, Checked and ↻, Auto-send, ⋯ with Settings and the version), and keeps the
 same sheets and actions.
 
-- **The index** (left, 272-320 px wide from 760; the whole page on the side panel and a phone): one line per thing in
-  the workspace, in fixed sections (`indexSections`, `shared/view-r.ts`): the goal, Needs you, Agents, Pull requests,
-  Spec and linked, Tasks, Cards. Narrow, the goal sits under Needs you. Every section header folds it (click or Enter),
-  remembered per device (`useFold("view-r.<section>")`); folded, it keeps its count and most urgent state in words
-  (`sectionSummary`: "1 to fix", "a question waits", "1 working · 8 subagents").
+- **The index** (left, 272-320 px wide from 760): one line per thing in the workspace, in fixed sections
+  (`indexSections`, `shared/view-r.ts`): the goal, Needs you, Agents, Pull requests, Spec and linked, Tasks, Cards.
+  Every section header folds it (click or Enter), remembered per device (`useFold("view-r.<section>")`); folded, it
+  keeps its count and most urgent state in words (`sectionSummary`: "1 to fix", "a question waits", "1 working · 8
+  subagents"). A section shows at most 5 rows: the 4 first and "N more", which opens the whole list in the reader
+  (`capRows`; the selected row stays in view).
+- **The side panel and a phone** (invariant 225): Needs you and a dock. The header is two short lines (the status keeps
+  every number, what waits first). Under it the dock (`Dock`, `dockTiles`): six one-line tiles in two rows, PRs · Spec ·
+  Links and Agents · Tasks · Cards, that never move with a count; Spec opens the doc and is muted with no spec, every
+  other tile opens its list in Needs you's place with a Back bar reading "Needs you 20". Then the goal on one line and
+  Needs you filling the rest (`NeedsFill`, `fitCount`): every entry that fits, then "N more". A stack row opens its PRs
+  in place; an agent row has its own Open chat. With nothing waiting, "Nothing needs you" and what is moving (running
+  agents, then PRs in checks or review, at most 5; `quietRows`), else "Nothing needs you · last activity 2h ago".
 - **Agents** are a tree (invariant 221): an agent with subagents has a folded "N subagents" row that reads
   `follow.agent-tree` when opened and shows them nested, each with its state; any of them opens in the reader. The
   "N subagents" row only folds and unfolds: the reader keeps what it shows and a click leaves the highlight where it
@@ -378,8 +386,11 @@ same sheets and actions.
   its state, checks and what's queued for its agent; the header's **All** opens every stack and lone PR, merged ones
   folded. A PR opens `PrDetail` (`client/pr-sheet.tsx`, the sheet's facts and controls inline), where each failing
   optional check has **Add to repairs** (invariant 222).
-- **The reader** opens on the first ask on wide surfaces; a question there is two columns (`QuestionBody` `split`:
-  the text left, options, field and Send right). Narrow, a row pushes the reader with Back and ‹ ›, and a question's
+- **The reader** opens on the first ask on wide surfaces. A question there (`QuestionBody` `split`) is stacked, its
+  answers under it, unless it is long and the reader has room: then it is a newspaper, its first lines full width and
+  the rest of it with its context left of the options, field and Send (`questionLayout`, `shared/question-layout.ts`,
+  invariant 254; CSS floats and Pretext were weighed in PR notes: the estimate needs no measuring pass and runs on
+  phones too). `scripts/screenshots.mjs --only question-layout` renders six question shapes in every place. Narrow, a row pushes the reader with Back and ‹ ›, and a question's
   answer foot sticks to the bottom (`footSticky`) with Later and Reply. Cards open at full width with a reply box to
   their agent; a question's card link opens it in the reader with "Back to Q1" (`CardOpenContext`). The goal row opens
   the overview (the goal, what the work waits on, the main agent's last messages) at any time; it is also what the
@@ -567,6 +578,17 @@ panel opens and again when its PR sheet opens, and when Home's or a brief's PR s
 an open brief card, the PR controls and Summary's pending back-off. A created-agent card follows Paseo's own agent
 stream on 0.16 (`watchAgent` in `client/home-view.ts`) and polls `follow.created-items` every 20 s on 0.15. Clock
 ticks (ages, the pill's 60 s re-render) make no RPC.
+
+**What a feed costs on a slow link** (invariant 253, `a-change-sends-only-what-changed`). The live store subscribes
+with `patch: true`, so a change inside a busy workspace arrives as the items that moved, not its whole entry
+([architecture](architecture.md)). Home's extras open Paseo's agent subscription with a one-agent first page
+(`AGENT_FIRST_PAGE`) and no cursor loop: Paseo sends updates for every agent its filter matches, on that page or not.
+Search's agent titles come from one `follow.agent-titles` read (the worker's directory, `[id, title, workspaceId]`
+rows, answered from the directory's cache and never waiting on Paseo; before the worker's first directory read it says `ready: false` and Home asks again every 3 s, at most 10 times), and Paseo's updates keep them current (an update wins over the read; an archived or removed agent stays out).
+Since the client no longer holds every agent's state at connect, the first update it sees for an agent counts as
+activity (`noteActivity`), so a permission request on an agent outside the first page still nudges Needs you and the
+pills. Paseo's own workspace listing (`client/home-data.ts`) still pages through every workspace: each one is a Home
+row (Quiet), so there is nothing to leave out. Guarded by `tests/feed-bandwidth.test.ts`.
 
 ## A client restart
 

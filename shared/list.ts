@@ -175,3 +175,82 @@ export function provisionalWorkspace(entry: ListWorkspace): Workspace {
     questions: entry.questions.map(q => ({ ...q, background: q.background ?? null, links: q.links ?? [] })),
   } satisfies Workspace;
 }
+
+/**
+ * A change inside one workspace, by item id (a-change-sends-only-what-changed, invariant 253). A busy workspace's list
+ * entry is large (its settled history, every merged PR's title), and before this a change to one of its tasks sent
+ * the whole entry again to every client: on a slow phone link the feed's pushes of one busy workspace were megabytes
+ * every few minutes. ListCache sends a client that asks for patches (`patch: true`) only what moved in an entry it
+ * already holds: changed top-level fields (`set`, `unset`) and, for each list of items with an id (`key` for PRs, `id`
+ * for tasks, batches, questions, PR actions), the items that changed or arrived (`items[field].set`), the ids that
+ * left (`drop`) and the order when it isn't the old order with new items appended (`order`).
+ *
+ * `from`..`to` is the revision range in which the client's copy is the base the patch was made from: the client
+ * applies it only when the revision it holds that entry at is in the range, and otherwise reads the list whole once
+ * (client/live.tsx). The result is exactly the entry a whole push would carry (tests/feed-patches.test.ts).
+ */
+const itemsPatchSchema = z.object({ set: z.array(z.record(z.string(), z.unknown())).optional(), drop: z.array(z.string()).optional(), order: z.array(z.string()).optional() });
+export const entryPatchSchema = z.object({
+  id: z.string(), from: z.number(), to: z.number(),
+  set: z.record(z.string(), z.unknown()).optional(), unset: z.array(z.string()).optional(),
+  items: z.record(z.string(), itemsPatchSchema).optional(),
+});
+export type EntryPatch = z.infer<typeof entryPatchSchema>;
+type Body = Omit<EntryPatch, "id" | "from" | "to">;
+
+/** An item's id in a list the patch can address by id: a PR's `key`, everything else's `id`. */
+const itemId = (x: unknown): string | null => {
+  if (!x || typeof x !== "object" || Array.isArray(x)) return null;
+  const o = x as { key?: unknown; id?: unknown };
+  return typeof o.key === "string" ? o.key : typeof o.id === "string" ? o.id : null;
+};
+/** The ids of a list whose every item has a distinct one, else null (such a list goes whole). */
+const keyedIds = (value: unknown): string[] | null => {
+  if (!Array.isArray(value)) return null;
+  const ids = value.map(itemId);
+  if (ids.some(id => id === null) || new Set(ids).size !== ids.length) return null;
+  return ids as string[];
+};
+const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** What changed from `prev` to `next` (both list entries of one workspace); null when nothing did. Pure. */
+export function diffEntry(prev: ListEntry, next: ListEntry): Body | null {
+  const a = prev as Record<string, unknown>, b = next as Record<string, unknown>;
+  const set: Record<string, unknown> = {}; const unset: string[] = []; const items: NonNullable<Body["items"]> = {};
+  for (const k of Object.keys(a)) if (b[k] === undefined && a[k] !== undefined) unset.push(k);
+  for (const [k, value] of Object.entries(b)) {
+    if (value === undefined) continue;
+    const was = a[k];
+    const before = keyedIds(was), after = keyedIds(value);
+    if (before && after) {
+      const old = new Map((was as unknown[]).map((x, i) => [before[i]!, JSON.stringify(x)]));
+      const changed = (value as unknown[]).filter((x, i) => old.get(after[i]!) !== JSON.stringify(x)) as Record<string, unknown>[];
+      const kept = new Set(after); const drop = before.filter(id => !kept.has(id));
+      const expected = [...before.filter(id => kept.has(id)), ...after.filter(id => !old.has(id))];
+      const order = same(expected, after) ? null : after;
+      if (changed.length || drop.length || order) items[k] = { ...(changed.length ? { set: changed } : {}), ...(drop.length ? { drop } : {}), ...(order ? { order } : {}) };
+      continue;
+    }
+    if (was === undefined || JSON.stringify(was) !== JSON.stringify(value)) set[k] = value;
+  }
+  if (!Object.keys(set).length && !unset.length && !Object.keys(items).length) return null;
+  return { ...(Object.keys(set).length ? { set } : {}), ...(unset.length ? { unset } : {}), ...(Object.keys(items).length ? { items } : {}) };
+}
+
+/** `base` with `patch` applied: the entry the patch was made toward, before parsing (client/live.tsx parses it). Pure. */
+export function applyEntryPatch(base: ListEntry, patch: Body): ListEntry {
+  const out = { ...base } as Record<string, unknown>;
+  for (const k of patch.unset ?? []) delete out[k];
+  for (const [k, v] of Object.entries(patch.set ?? {})) out[k] = v;
+  for (const [k, p] of Object.entries(patch.items ?? {})) {
+    const held = Array.isArray(out[k]) ? out[k] as unknown[] : [];
+    const byId = new Map(held.map(x => [itemId(x) ?? "", x]));
+    const dropped = new Set(p.drop ?? []);
+    for (const id of dropped) byId.delete(id);
+    const fresh: string[] = [];
+    for (const x of p.set ?? []) { const id = itemId(x) ?? ""; if (!byId.has(id)) fresh.push(id); byId.set(id, x); }
+    const order = p.order ?? [...held.map(x => itemId(x) ?? "").filter(id => !dropped.has(id)), ...fresh];
+    out[k] = order.filter(id => byId.has(id)).map(id => byId.get(id));
+  }
+  return out as ListEntry;
+}
