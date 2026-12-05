@@ -627,8 +627,13 @@ export const inboxRowSchema = z.object({
     /** An add-reviewers brief's PR, so the client withdraws it with the PR's reviewers flag (`withoutWithdrawnAsks`). */ prKey: z.string().optional() }).nullable().optional(),
   /** When the agent's current turn started, if the worker saw it start (status invariant running-is-not-stale). */
   turnStartedAt: z.string().nullable().optional(),
-  /** Its live subagents by Paseo's parentAgentId, any depth (invariant 221); absent means none. follow.agent-tree lists them. */
+  /**
+   * Its unsettled subagents by Paseo's parentAgentId, any depth (invariant 221): not closed (Paseo's idle unload ends a
+   * finished subagent, never archives it; invariant 271); absent means none. follow.agent-tree lists them.
+   */
   subagents: z.number().int().positive().optional(),
+  /** Every live (not archived) subagent, closed ones included: the "Show all N" count; absent means none. */
+  subagentsAll: z.number().int().positive().optional(),
   /** Paseo 0.16: the agent's live background work (shells, tasks); absent means none or a 0.15 host. */
   backgroundWork: z.number().int().positive().optional(),
 });

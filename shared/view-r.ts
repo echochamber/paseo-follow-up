@@ -6,6 +6,7 @@ import { needsYouBlock, type BlockBrief } from "./needs-block";
 import { briefKey, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspaceHeadline, type HeadlineKey, type HeadlineTone } from "./headline";
 import type { BriefKind } from "./brief";
 import type { Question } from "./questions";
+import { finishedAgent, finishedPr, finishedTask } from "./finished";
 import type { ContextRequest } from "./catch-up";
 import { unreadAnswer } from "./your-questions";
 
@@ -25,7 +26,8 @@ export function indexSections(wide: boolean): IndexSection[] {
 }
 
 /** A section header's count and the most urgent thing in it, in words, for when it is folded. */
-export type SectionSummary = { count: number; state: string | null; tone: "danger" | "warning" | "plain" };
+/** `count` is what isn't settled (invariant 271); `all` everything, settled included, when that is more. */
+export type SectionSummary = { count: number; state: string | null; tone: "danger" | "warning" | "plain"; all?: number };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const STATE_RANK: PrTone[] = ["danger", "warning", "pending", "draft", "approved", "unknown", "merged", "closed"];
@@ -92,7 +94,7 @@ export function needChips(e: NeedEntry, w: Pick<Workspace, "id" | "questions">):
 }
 
 export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "mainAgentId" | "contributorAgentIds"> & { obligations?: Workspace["obligations"] }, now: number, ctx: {
-  rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; links: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"]; answers?: EntriesExtra["answers"];
+  rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; links: number; linksAll?: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"]; answers?: EntriesExtra["answers"];
   tasks?: readonly { status: string }[];
 }): SectionSummary {
   void now;
@@ -109,27 +111,32 @@ export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "main
       const look = open.filter(p => prTone(p) === "warning").length;
       const approved = open.filter(p => prTone(p) === "approved").length;
       const state = fix ? `${fix} to fix` : look ? `${plural(look, "needs", "need")} a look` : approved ? `${approved} approved` : open.length ? "in review" : w.prs.length ? "all merged" : null;
-      return { count: w.prs.length, state, tone: fix ? "danger" : look ? "warning" : "plain" };
+      // Open PRs only (invariant 271): a merged or closed PR is settled (finishedPr), behind "Show all N".
+      const live = w.prs.filter(p => !finishedPr(p)).length;
+      return { count: live, state, tone: fix ? "danger" : look ? "warning" : "plain", ...(w.prs.length > live ? { all: w.prs.length } : {}) };
     }
     case "agents": {
       const ids = [w.mainAgentId, ...(w.contributorAgentIds ?? []).filter(id => id !== w.mainAgentId)];
       const rows = ctx.rows.filter(r => ids.includes(r.agentId));
       const working = rows.filter(agentRunning).length;
+      // Unsettled subagents only: the inbox row's count leaves closed ones out (invariant 271, descendants).
       const subs = rows.reduce((n, r) => n + (r.subagents ?? 0), 0);
       const state = [working ? `${working} working` : "idle", subs ? plural(subs, "subagent") : null].filter(Boolean).join(" · ");
-      return { count: ids.length, state, tone: "plain" };
+      // The main agent always counts; a contributor Paseo closed is settled.
+      const live = ids.filter(id => id === w.mainAgentId || !rows.some(r => r.agentId === id && finishedAgent(r))).length;
+      return { count: live, state, tone: "plain", ...(ids.length > live ? { all: ids.length } : {}) };
     }
     case "tasks": {
       const tasks = ctx.tasks ?? w.obligations ?? [];
-      const open = tasks.filter(t => t.status !== "done" && t.status !== "waived");
+      const open = tasks.filter(t => !finishedTask(t));
       const blocked = open.filter(t => t.status === "blocked").length;
-      return { count: open.length, state: blocked ? `${blocked} waiting on you` : open.length ? null : tasks.length ? "all done" : null, tone: blocked ? "warning" : "plain" };
+      return { count: open.length, state: blocked ? `${blocked} waiting on you` : open.length ? null : tasks.length ? "all done" : null, tone: blocked ? "warning" : "plain", ...(tasks.length > open.length ? { all: tasks.length } : {}) };
     }
     case "cards": {
       const live = ctx.cards.filter(c => c.freshness.kind === "live").length;
       return { count: ctx.cards.length, state: live ? `${live} live` : null, tone: "plain" };
     }
-    case "links": return { count: ctx.links, state: null, tone: "plain" };
+    case "links": return { count: ctx.links, state: null, tone: "plain", ...((ctx.linksAll ?? 0) > ctx.links ? { all: ctx.linksAll } : {}) };
     default: return { count: 0, state: null, tone: "plain" };
   }
 }
@@ -227,6 +234,19 @@ export function capRows<T>(rows: readonly T[]): { shown: T[]; more: number } {
   return { shown: rows.slice(0, CAP - 1), more: rows.length - (CAP - 1) };
 }
 
+/**
+ * Only what isn't settled, by default (invariant 271, only-unsettled-by-default): a list (a tab section, a side panel
+ * tile's list, an agent's subagents) shows its unsettled rows, at most CAP in a tab section, then one "Show all N" row
+ * (N: every row, settled included) whenever anything is left out. One settled rule per kind, shared/finished.ts: a
+ * merged or closed PR, a done or waived task, a closed agent, a done or cancelled linked item.
+ */
+export function unsettledRows<T extends { settled?: boolean }>(rows: readonly T[], cap = Infinity): { shown: T[]; all: number } {
+  const live = rows.filter(r => !r.settled);
+  const shown = live.length > cap ? live.slice(0, cap - 1) : live;
+  return { shown, all: shown.length < rows.length ? rows.length : 0 };
+}
+export const showAllWords = (n: number) => `Show all ${n}`;
+
 export type DockTile = { key: "prs" | "spec" | "links" | "agents" | "tasks" | "cards"; label: string; icon: string; count: number | null; words: string | null; tone: SectionSummary["tone"]; muted: boolean };
 /** The dock: six tiles in two fixed rows, the same at any count; a tile's words are its most urgent state, plain says none. */
 export function dockTiles(s: { prs: SectionSummary; tasks: SectionSummary; links: number; agents: number; cards: number; spec: boolean }): DockTile[] {
@@ -259,4 +279,35 @@ export function lastActivityWords(at: string | null, now: number): string {
   const m = Math.max(0, Math.floor(ms / 60_000));
   const age = m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 60 * 24 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`;
   return `Nothing needs you · last activity ${age}`;
+}
+
+/**
+ * The tab's index column (invariant 269, the-index-is-on-the-right-and-resizable): on the right, so the view isn't
+ * Paseo's sidebar and then a second sidebar; its share of the width is dragged (ResizableSplit), per device. The
+ * default is the old fixed column (272, 300 or 320 px by the view's width, `indexDefaultFraction`); it never goes under
+ * 240 px (a row keeps its title and state) and the reader keeps at least 420 px.
+ */
+export const INDEX_SPLIT = { range: [0.15, 0.5] as [number, number], minSide: 240, minMain: 420 };
+/** The index's default share of a view `width` px wide: the old fixed column's width, as a share in INDEX_SPLIT's range. */
+export function indexDefaultFraction(width: number): number {
+  const px = width >= 1400 ? 320 : width >= 1100 ? 300 : 272;
+  const [lo, hi] = INDEX_SPLIT.range;
+  return width > 0 ? Math.min(hi, Math.max(lo, px / width)) : lo;
+}
+
+/**
+ * One Back (invariant 270, one-back-follows-history): every way into a page in the view (a row's press, a card link in
+ * a question, a tile, a chat card's tap) is a step in one history; Back, Esc and ← go one step back, like any back
+ * button. Walking the index with ↑/↓ or j/k (or the reader's Previous and Next) moves the selection without adding a
+ * step. Opening the page already shown adds nothing. With no step left, Back goes to the start: the overview (the tab),
+ * or the index or Needs you (the side panel and a phone).
+ */
+export type NavHow = "press" | "step";
+export function navGo<P>(hist: readonly P[], from: P, to: P, how: NavHow, same: (a: P, b: P) => boolean): P[] {
+  if (how === "step" || same(from, to)) return [...hist];
+  return [...hist, from];
+}
+export function navBack<P>(hist: readonly P[], start: P): { to: P; hist: P[] } {
+  if (!hist.length) return { to: start, hist: [] };
+  return { to: hist[hist.length - 1]!, hist: hist.slice(0, -1) };
 }

@@ -2312,9 +2312,9 @@ export default function contribute(server: PluginServerContext) {
     return result;
   });
   // Home, the sidebar badge and the pills poll this; an unchanged list answers in a few bytes (see inboxAnswer).
-  handle(rpc.agentTreeRpc, async ({ agentId }) => {
+  handle(rpc.agentTreeRpc, async ({ agentId, all }) => {
     await requireReady();
-    return inbox.tree(agentId);
+    return inbox.tree(agentId, !!all);
   });
   handle(rpc.inboxListRpc, async ({ etag }) => { await requireReady(); const handedBack = anyNoReview() ? (await store.snapshot()).workspaces.flatMap(w => w.prs.filter(handsMergeBack).map(p => p.key)) : [];
     return inboxAnswer({ ...await inbox.list(), error: inboxError, ...(handedBack.length ? { handedBack } : {}) }, etag); });

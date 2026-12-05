@@ -2683,12 +2683,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    later joins the shared phase instead of starting its own turn. On the web each `Spinner` (`client/motion.tsx`)
    sets its CSS animation's `startTime` to one origin, `spinStart` (`shared/spin.ts`), the document timeline's zero,
    so its angle depends on the page's clock alone. Native spinners are the platform's own and keep their own phase.
-   Position and layout are unchanged. 2026-12-02, the developer: "the \"working\" icon animation is not lined up …
+   Position and layout are unchanged. Under reduced motion every `Spinner` holds still: the same LoaderCircle mark in
+   the same colour and size (`useReducedMotion`), for every caller. A working agent in the new workspace view (its
+   Agents rows, a subagent, the reader's head, the overview's main agent) draws this `Spinner`, never a still
+   LoaderCircle (2026-12-05, the developer: the Agents list's working icon didn't spin). 2026-12-02, the developer: "the \"working\" icon animation is not lined up …
    it's lined up, just the animation itself of the icon is at different times for each workspace": react-native-web's
    `ActivityIndicator` starts its spin when its element mounts, so rows that turned Working at different times spun at
    different angles. Guarded by `tests/spinner-phase.test.ts`, `INVARIANTS` and `scripts/screenshots.mjs --only
    spinner-phase` (spinners mounted half a turn apart within 4° of each other, no wobble; writes
-   `spinner-phase-after.json`).
+   `spinner-phase-after.json`), and `tests/view-r-tab.test.ts` (the view's working agent row, reduced motion).
 
 208. **Each rule Follow-up tells agents has one home** (`agent-text-has-one-home`). A rule lives in exactly one of
    three places: a tool's description, only when the agent needs it to decide whether or how to call that tool (what it
@@ -2801,11 +2804,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `dockTiles`, `shared/view-r.ts`) that never move, appear or drop with a count; the count and the most urgent state
    change in place, and Spec is muted with no spec. Under them the goal on one line, then Needs you filling what is left:
    every entry that fits its height and "N more" (`fitCount`), so at rest the panel never scrolls. A tile opens its list
-   in Needs you's place with a Back bar that names Needs you and its count; a stack row opens its PRs in place and an
+   in Needs you's place under the view's one plain Back (invariant 270); a stack row opens its PRs in place and an
    agent row has its own Open chat. Nothing needs you is never a blank box: one line, then what is moving in the Agents
    and Pull requests lists' own rows (`quietRows`: running agents, then PRs in checks or review, at most 5), else the
    last activity's age in one unit (`lastActivityWords`). The tab's index shows at most 5 rows a section (`capRows`:
-   the 4 first and "N more", which opens the whole list in the reader). It costs less than the index it replaces
+   the 4 first and "Show all N", which opens the whole list in the reader; invariant 271). It costs less than the index it replaces
    (`tests/support/view-r-cost.ts`, 2026-12-05: side panel 440 open 58 texts · 86 views · 5 reads against 92 · 115 · 5;
    tab 207 · 263 · 5 against 219 · 272 · 5). 2026-12-04, the developer picked the dock on top (Q226). Guarded by
    `tests/view-r-panel.test.ts` and `tests/view-r.test.ts`.
@@ -3160,6 +3163,40 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the developer: "We have a lot of settings now, add an option to search through all the settings easily". Guarded by
    `tests/settings-search.test.ts` (the committed index is a fresh build, every static settings row in `client/` is in
    it, every setting is found by its label, matching, picking, the row reveal and its mark on a fake page, find_action).
+269. **The index is on the right and resizable** (`the-index-is-on-the-right-and-resizable`). In the new view's wide
+   layout (the tab, Home's pane) the index (Needs you, Agents, Pull requests, Spec and linked, Tasks, Cards) is the
+   right side of a `ResizableSplit` (invariant 32) and the reader the main side, so the view never reads as Paseo's
+   sidebar and then a second sidebar, Paseo's explorer open or not. The divider drags, ← → move it (Shift for big
+   steps), Enter or a double-click resets, and it is a focusable separator. Its share is view state, per device
+   (`INDEX_FRACTION_KEY` in the device document, `readIndexFraction`), never a host setting, inside `INDEX_SPLIT`'s
+   bounds (default the old fixed column, 272/300/320 px by the view's width, `indexDefaultFraction`; never under 240 px; the reader keeps 420 px; at most half). 2026-12-05,
+   the developer on the tab: "put the column on the right ... draggable". It costs no more than the fixed column: at
+   rest the divider is the side pane's border with no grip, and the split's panes are the reader and the index
+   themselves (`mainTestID`, `sideTestID`); 2026-12-05 tab 1440 open 199 texts · 255 views · 5 reads against
+   207 · 263 · 5, a new question 92 · 119 against 96 · 123 (`tests/support/view-r-cost.ts`). Guarded by `tests/view-r-tab.test.ts`,
+   `tests/side-panes.test.ts` and `INVARIANTS`.
+270. **One Back follows history** (`one-back-follows-history`). The new view has one Back, plain "Back", that never
+   names where it goes and goes one step back in the view's history, like any back button: a card opened from a
+   question goes back to that question, then to the overview (the tab) or the index and Needs you (the side panel, a
+   phone). Every press that opens a page (a row, a card link in a question, a tile, a chat card's tap) is a step
+   (`navGo`); walking with ↑/↓ or j/k, the reader's Previous and Next, and the next ask after an answer add none, and
+   opening the page already shown adds nothing. Esc and ← in the reader are the same Back (`navBack`). Only one Back
+   is drawn at a time (`BackButton`): the narrow reader's bar, a tile list's bar, or the top of the tab's reader once
+   there is somewhere to go back to; the old "Back to Q1" line and "Needs you N" bar are gone. 2026-12-05, the
+   developer: one Back that follows history. Guarded by `tests/view-r-tab.test.ts` (the real view: history order, Esc,
+   stepping, one Back on screen) and `INVARIANTS`.
+271. **Only what isn't settled, by default** (`only-unsettled-by-default`). The new view's lists show what isn't
+   settled, each with "Show all N" for the rest (`unsettledRows`, `showAllWords`): open PRs (a merged or closed PR or
+   a stack of them is settled, `finishedPr`), open tasks (`finishedTask`), unsettled agents (a closed contributor or
+   subagent, `finishedAgent`), relevant links (a linked item whose status ended, `finishedLink`); questions follow
+   `questionSettled` (invariant 259: an unread answer is a row, the rest folds behind "Your questions"). Every count (the section headers, the side panel's tiles and their lists) is the
+   unsettled one; `all` carries the total. The tab's index ends a section with "Show all N" when it caps or leaves a
+   settled row out; a tile's list expands in place. Subagents: the inbox row's `subagents` counts unsettled
+   descendants and `subagentsAll` every live one (`descendants`, `server/inbox.ts`); `follow.agent-tree` lists
+   unsettled ones (and a closed parent above one) unless `all`. 2026-12-05, the developer: the tab read "Pull requests
+   531" (every PR the workspace ever tracked) and "531 subagents"; live, that main agent had 555 live descendants, 528
+   of them closed, because Paseo closes a finished subagent (idle unload) and never archives it, so the old count only
+   grew. Guarded by `tests/view-r-tab.test.ts` and `INVARIANTS`.
 ## Bugs
 
 Every bug is fixed for its whole class:
