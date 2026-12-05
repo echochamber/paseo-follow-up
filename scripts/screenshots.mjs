@@ -7133,7 +7133,7 @@ async function attentionShots({ shoot: shootAny, call, seeded }) {
       await park(page, size); await report(page, `at-sidebar-1440-${theme}`);
     });
     await shoot(`at-sidebar-workspace-1440-${theme}`, size, theme, async page => {
-      await page.setViewportSize(size); await sidebarView(page, true);
+      await page.setViewportSize(size); await sidebarView(page, true); await openHome(page);
       await page.getByTestId("plugin-sidebar-view").getByText(spec("at-images").title).first().click({ timeout: 60_000 });
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click().catch(() => log(`at-sidebar-workspace-1440-${theme}: no Follow-up button`));
       await page.getByRole("button", { name: /^Clear image cache/ }).filter({ visible: true }).first().waitFor({ timeout: 30_000 }).catch(() => log(`at-sidebar-workspace-1440-${theme}: no button in the workspace view`));
