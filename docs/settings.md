@@ -151,6 +151,10 @@ category, not only the open tab (invariant 254, `every-setting-is-findable`).
 - **Agents**: `find_action` with a query adds `settings` (where each matching setting lives, `settingsForAgent`), from
   the same index, so an agent points the developer at a setting or picks the tool for its screen. Home's search stays
   workspaces only.
+- **Renders**: `scripts/screenshots.mjs --only settings-search` (through `harness-slot`, `HARNESS_PASEO=0.16` or
+  0.15.4) shoots the field empty and focused with `/`, a query reaching several categories, a typo, no match, and a
+  pick from General landing in Following with the row in view, desktop and 390 px, light and dark, plus Escape
+  restoring the tab; it writes `settings-search.json` and fails on any failed check.
 
 ## Adding a setting
 

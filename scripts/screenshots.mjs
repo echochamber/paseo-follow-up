@@ -51,7 +51,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "daily-brief", "copy-workspace", "running-needs", "config-options", "needs-you-rows", "person-part"];
+const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "daily-brief", "copy-workspace", "running-needs", "config-options", "needs-you-rows", "person-part"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -122,7 +122,7 @@ if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Pase
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 /** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
 const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("needs-you-chips") ? PASEO_015_OR_LATER : only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("copy-workspace") || only.includes("running-needs") || only.includes("config-options") || only.includes("needs-you-rows") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("needs-you-chips") ? PASEO_015_OR_LATER : only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("settings-search") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("copy-workspace") || only.includes("running-needs") || only.includes("config-options") || only.includes("needs-you-rows") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -3486,6 +3486,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("icon")) await iconShots({ shoot, billing });
   if (only.includes("split")) await splitShots({ shoot, seeded, call, out });
   if (only.includes("settings-tabs")) await settingsTabsShots({ shoot, out });
+  if (only.includes("settings-search")) await settingsSearchShots({ shoot, out });
   if (only.includes("morning-brief")) await morningBriefShots({ shoot, call, home });
   if (only.includes("daily-brief")) await dailyBriefShots({ shoot, home, call, seeded });
   if (only.includes("compass")) await compassShots({ shoot, call, home, seeded });
@@ -8825,6 +8826,87 @@ async function dailyBriefShots({ shoot, home, call, seeded }) {
   }
 }
 
+/**
+ * Settings search (`--only settings-search`, invariant 254, docs/settings.md#search): the field empty and focused with /,
+ * a query reaching several categories, a typo, no match (with and without a closest category), and a picked result
+ * marked in its own tab after the switch, desktop and 390 px, light and dark. Writes settings-search.json; any failed
+ * check fails the run.
+ */
+async function settingsSearchShots({ shoot, out }) {
+  // Paseo 0.19 asks before running a plugin: the page's init says yes (harness-paseo-019-plugin-approval).
+  const trust = () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } };
+  const plain = shoot;
+  shoot = (name, vp, theme, drive) => plain(name, vp, theme, drive, { init: trust });
+  const checks = [];
+  const check = (name, okay, detail = {}) => { checks.push({ name, ok: !!okay, ...detail }); if (!okay) failures.push(`settings-search: ${name}`); log(`settings-search check ${okay ? "ok" : "FAILED"}: ${name} ${JSON.stringify(detail)}`); };
+  const field = page => page.getByLabel("Search all settings").filter({ visible: true }).first();
+  const overflow = page => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+  const clip = async (page, vp) => {
+    if (vp.width < 768) return undefined;
+    const back = nativeSettingsTabs ? await page.getByText("Back to plugins").filter({ visible: true }).first().boundingBox({ timeout: 15000 }) : null;
+    const x = back ? Math.max(0, Math.floor(back.x) - 32) : 400;
+    return { x, y: 0, width: vp.width - x, height: vp.height };
+  };
+  const search = async (page, category, vp, query) => {
+    await page.setViewportSize(vp);
+    await openSettingsAt(page, category, vp);
+    await field(page).waitFor({ timeout: 60_000 });
+    await field(page).click();
+    if (query) await field(page).pressSequentially(query, { delay: 15 });
+    await page.waitForTimeout(400);
+  };
+  for (const theme of ["light", "dark"]) for (const [size, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+    await shoot(`ss-empty-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp);
+      await openSettingsAt(page, "following", vp);
+      await field(page).waitFor({ timeout: 60_000 }); await page.waitForTimeout(600);
+      if (size === "desktop") {
+        // Keyboard first: / from the page puts the cursor in the field.
+        await page.mouse.click(vp.width - 40, vp.height - 40); await page.keyboard.press("/"); await page.waitForTimeout(200);
+        check(`${theme}: / focuses the field`, await field(page).evaluate(el => el === document.activeElement));
+      }
+      check(`${size} ${theme} empty: no horizontal page scroll`, !await overflow(page));
+      return clip(page, vp);
+    });
+    await shoot(`ss-many-${size}-${theme}`, vp, theme, async page => {
+      await search(page, "general", vp, "review");
+      const heads = await page.getByRole("heading").filter({ visible: true }).allTextContents();
+      check(`${size} ${theme} "review" reaches Following and Reviewers`, heads.some(h => /Following/i.test(h)) && heads.some(h => /Reviewers/i.test(h)), { heads });
+      check(`${size} ${theme} many: no horizontal page scroll`, !await overflow(page));
+      return clip(page, vp);
+    });
+    await shoot(`ss-typo-${size}-${theme}`, vp, theme, async page => {
+      await search(page, "agents", vp, "langauge");
+      check(`${size} ${theme} the typo finds Language`, await page.getByRole("button", { name: /^Language/ }).filter({ visible: true }).count() > 0);
+      return clip(page, vp);
+    });
+    await shoot(`ss-none-${size}-${theme}`, vp, theme, async page => {
+      await search(page, "display", vp, "composer workdays");
+      check(`${size} ${theme} no match says so, with the closest category`, await page.getByText(/No settings match/).filter({ visible: true }).count() > 0 && await page.getByText(/^Closest: /).filter({ visible: true }).count() > 0);
+      return clip(page, vp);
+    });
+    await shoot(`ss-picked-${size}-${theme}`, vp, theme, async page => {
+      // From General, pick a setting in Following's folded Advanced section: its tab opens and the row is marked.
+      await search(page, "general", vp, "repairs at once");
+      if (size === "desktop") await page.keyboard.press("Enter"); else await page.getByRole("button", { name: /^Repairs at once/ }).filter({ visible: true }).first().click();
+      const row = page.getByText("Repairs at once", { exact: true }).filter({ visible: true }).first();
+      await row.waitFor({ timeout: 30_000 });
+      await page.waitForTimeout(500);
+      const path = new URL(page.url()).pathname;
+      const inView = await row.evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+      check(`${size} ${theme} a pick opens Following with the row in view`, (nativeSettingsTabs ? path.endsWith("/plugins/follow-up/following") : true) && inView, { path, inView });
+      return clip(page, vp);
+    });
+  }
+  // Escape clears and the tab is as it was.
+  await shoot("ss-escape-check", DESKTOP, "dark", async page => {
+    await search(page, "display", DESKTOP, "pill");
+    await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+    check("Escape clears and the category shows again", await field(page).inputValue() === "" && await page.getByText("Composer pill", { exact: true }).filter({ visible: true }).count() > 0);
+    return clip(page, DESKTOP);
+  });
+  await fs.writeFile(join(out, "settings-search.json"), JSON.stringify(checks, null, 2));
+}
 async function settingsTabsShots({ shoot, out }) {
   const checks = [];
   const check = (name, okay, detail = {}) => { checks.push({ name, ok: !!okay, ...detail }); if (!okay) failures.push(`settings-tabs: ${name}`); log(`settings-tabs check ${okay ? "ok" : "FAILED"}: ${name} ${JSON.stringify(detail)}`); };

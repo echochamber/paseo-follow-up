@@ -12,6 +12,9 @@ import type { Theme } from "./theme";
  * block id (`follow-up.settings.fold.<id>`, in the device document on 0.16), never per workspace; until the
  * developer chooses, `defaultOpen` decides.
  */
+/** Opens a fold from outside its header: Settings search opening the folds a picked setting sits in. */
+export const openFold = (id: string) => writeOpen(id, true);
+
 export function useFold(id: string | null, defaultOpen: boolean): { open: boolean; toggle: () => void } {
   // Read from device storage on every render: the localStorage cache paints first, the device document once it loads.
   useViewVersion();

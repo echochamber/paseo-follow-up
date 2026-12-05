@@ -4,6 +4,8 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { Field, type FieldRef } from "./field";
 import { Marked } from "./section-search";
+import { openFold } from "./fold";
+import { useKept } from "./kept";
 import { text, type Theme } from "./kit";
 import { isLight, withAlpha } from "./theme";
 import { SETTINGS_CATEGORIES, type SettingsCategory } from "../shared/settings-nav";
@@ -68,7 +70,8 @@ export function SettingsSearch({ theme, compact, category, open, children }: {
   theme: Theme; compact: boolean; /** The category on screen; null on the phone's category list. */ category: SettingsCategory | null; open: (category: SettingsCategory) => void; children: ReactNode;
 }) {
   const c = theme.colors; const t = text(c, compact);
-  const [query, setQuery] = useState("");
+  // Kept outside the component (client/kept.ts), so a re-render of the settings page never drops the words.
+  const [query, setQuery] = useKept("settings:search", "");
   const [active, setActive] = useState(0);
   const [tick, setTick] = useState(0);
   const field = useRef<FieldRef>(null);
@@ -83,7 +86,7 @@ export function SettingsSearch({ theme, compact, category, open, children }: {
   const pick = (hit: SettingHit | undefined) => {
     if (!hit) return;
     setQuery(""); field.current?.blur?.();
-    pickSetting(hit.entry, id => { if (id === category) setTick(n => n + 1); else open(id); });
+    pickSetting(hit.entry, id => { if (id === category) setTick(n => n + 1); else open(id); }, openFold);
   };
 
   // Keys (web): / or ⌘F/Ctrl+F focus the field while this screen is up; the field walks its results.
@@ -136,7 +139,7 @@ export function SettingsSearch({ theme, compact, category, open, children }: {
           <Text accessibilityRole="header" style={t.section}>{g.title}</Text>
         </View>
         <View style={{ borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, overflow: "hidden" }}>
-          {g.hits.map((hit, i) => <ResultRow key={hit.entry.id} hit={hit} first={i === 0} active={!compact && flat[active] === hit} theme={theme} compact={compact}
+          {g.hits.map((hit, i) => <SettingHitRow key={hit.entry.id} hit={hit} first={i === 0} active={!compact && flat[active] === hit} theme={theme} compact={compact}
             onPress={() => pick(hit)} onHover={() => setActive(flat.indexOf(hit))} />)}
         </View>
       </View>)
@@ -145,7 +148,7 @@ export function SettingsSearch({ theme, compact, category, open, children }: {
           {near ? <Pressable accessibilityRole="button" accessibilityLabel={`Open ${near.title}, the closest category`} onPress={() => { setQuery(""); if (near.category !== category) open(near.category as SettingsCategory); }}
             style={{ alignSelf: "flex-start", minHeight: compact ? 44 : 28, justifyContent: "center" }}>
             <Text style={[t.meta, { color: c.accent }]}>{`Closest: ${near.title} →`}</Text>
-          </Pressable> : <Text style={t.meta}>Try another word, like “shortcut”, “model” or “auto-send”.</Text>}
+          </Pressable> : <Text style={t.meta}>Try another word, like “keyboard”, “model” or “auto-send”.</Text>}
         </View>}
       {!compact && hits.length > 0 && <Text style={[t.small, { paddingHorizontal: 4 }]}>↑↓ to move · Enter to open · Esc to clear</Text>}
     </View>}
@@ -154,7 +157,7 @@ export function SettingsSearch({ theme, compact, category, open, children }: {
   </View>;
 }
 
-function ResultRow({ hit, first, active, theme, compact, onPress, onHover }: { hit: SettingHit; first: boolean; active: boolean; theme: Theme; compact: boolean; onPress: () => void; onHover: () => void }) {
+function SettingHitRow({ hit, first, active, theme, compact, onPress, onHover }: { hit: SettingHit; first: boolean; active: boolean; theme: Theme; compact: boolean; onPress: () => void; onHover: () => void }) {
   const c = theme.colors; const t = text(c, compact);
   const e = hit.entry;
   // Line 2: where it matched when the label doesn't say it all, else where it lives and its hint.

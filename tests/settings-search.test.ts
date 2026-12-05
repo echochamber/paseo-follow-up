@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { TABLES, buildSettingsIndex, renderSettingsIndex, OUT } from "../scripts/settings-index.mjs";
 import { SETTINGS_INDEX, SETTINGS_INDEX_CATEGORIES } from "../shared/settings-index.mjs";
 import { SYNONYMS, closestCategory, groupSettingHits, searchSettings, settingPath, settingsForAgent } from "../shared/settings-search.mjs";
-import { SETTINGS_CATEGORIES, readOpen } from "../shared/settings-nav";
+import { SETTINGS_CATEGORIES, readOpen, writeOpen } from "../shared/settings-nav";
 import { findSettingRow, pickSetting } from "../client/settings-reveal";
 import { callableTools, findActions } from "../server/mcp.mjs";
 
@@ -111,7 +111,7 @@ test("a pick opens the setting's folds and switches to its category", () => {
   const entry = SETTINGS_INDEX.find(e => e.folds.length > 0)!;
   for (const f of entry.folds) assert.equal(readOpen(f, false), false);
   const opened: string[] = [];
-  pickSetting(entry, id => opened.push(id));
+  pickSetting(entry, id => opened.push(id), id => writeOpen(id, true));
   assert.deepEqual(opened, [entry.category]);
   for (const f of entry.folds) assert.equal(readOpen(f, false), true, `fold ${f} opened`);
 });

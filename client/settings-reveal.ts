@@ -1,4 +1,4 @@
-import { writeOpen, type SettingsCategory } from "../shared/settings-nav";
+import type { SettingsCategory } from "../shared/settings-nav";
 import type { SettingEntry } from "../shared/settings-search.mjs";
 import { SETTINGS_INDEX } from "../shared/settings-index.mjs";
 
@@ -19,9 +19,9 @@ export const pendingFor = (category: string | null) => pending && pending.entry.
 export const clearPending = (p: { entry: SettingEntry; at: number }) => { if (pending === p) pending = null; };
 export const isPending = (p: { entry: SettingEntry; at: number }) => pending === p;
 
-/** Open every fold the setting sits in, remember it for its screen, and switch there. */
-export function pickSetting(entry: SettingEntry, open: (category: SettingsCategory) => void) {
-  for (const fold of entry.folds) writeOpen(fold, true);
+/** Open every fold the setting sits in (`unfold`: client/fold.tsx's openFold), remember it for its screen, and switch there. */
+export function pickSetting(entry: SettingEntry, open: (category: SettingsCategory) => void, unfold: (id: string) => void) {
+  for (const fold of entry.folds) unfold(fold);
   pending = { entry, at: Date.now() };
   open(entry.category as SettingsCategory);
 }
