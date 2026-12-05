@@ -60,3 +60,6 @@ so Follow-up writes only a real change (invariant 254, `workspace-state-writes-o
 - **Never on an older host.** Without `entityMetadata` (or a client without `setWorkspaceMetadata`) nothing is read
   for it and nothing is written. A failed write (a workspace gone) isn't retried until the next list read.
 - **Never wakes an agent.** It reads only state the worker holds: no timeline, no agent load.
+
+Measured with `scripts/perf-state-writes.mjs` (docs/testing.md): writes at start, per hour under churn, after a
+reload, and the bytes of each `workspace_update`.
