@@ -27,7 +27,7 @@ export function pickSetting(entry: SettingEntry, open: (category: SettingsCatego
 }
 
 export type Node = { textContent: string | null; children: ArrayLike<Node>; parentElement: Node | null; closest?(s: string): Node | null; scrollIntoView?(o: object): void; animate?(k: object[], o: object): unknown; querySelectorAll?(s: string): ArrayLike<Node> };
-export type Doc = { querySelector(s: string): Node | null };
+export type Doc = { querySelector(s: string): Node | null; querySelectorAll?(s: string): ArrayLike<Node> };
 
 /**
  * The element that draws a setting's row inside `root`: the deepest element whose text is exactly the label (or one

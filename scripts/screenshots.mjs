@@ -8891,9 +8891,14 @@ async function settingsSearchShots({ shoot, out }) {
       if (size === "desktop") await page.keyboard.press("Enter"); else await page.getByRole("button", { name: /^Repairs at once/ }).filter({ visible: true }).first().click();
       const row = page.getByText("Repairs at once", { exact: true }).filter({ visible: true }).first();
       await row.waitFor({ timeout: 30_000 });
-      await page.waitForTimeout(500);
+      // The scroll is smooth: wait for the row to settle in view (up to 5 s), then shoot while it is still marked.
+      const inViewNow = () => row.evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+      let inView = false;
+      for (let i = 0; i < 25 && !inView; i++) { inView = await inViewNow(); if (!inView) await page.waitForTimeout(200); }
+      // The mark: a running animation on the row that holds the label (client/settings-search.tsx revealSetting).
+      const mark = await page.evaluate(() => document.getAnimations().map(a => { const el = a.effect?.target; return { text: (el?.textContent ?? "").slice(0, 60), time: Math.round(a.currentTime ?? 0), h: Math.round(el?.getBoundingClientRect().height ?? 0) }; }));
+      check(`${size} ${theme} the picked row is marked`, mark.some(m => m.text.startsWith("Repairs at once")), { mark });
       const path = new URL(page.url()).pathname;
-      const inView = await row.evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
       check(`${size} ${theme} a pick opens Following with the row in view`, (nativeSettingsTabs ? path.endsWith("/plugins/follow-up/following") : true) && inView, { path, inView });
       return clip(page, vp);
     });

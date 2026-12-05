@@ -26,18 +26,21 @@ import { excerpt } from "../shared/search";
 type KeyDown = { key: string; isComposing?: boolean; repeat?: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; target: unknown; preventDefault(): void; stopPropagation(): void };
 
 /** Web: scroll the setting's row to the middle of the screen and mark it for a moment. True once it did. */
-export function revealSetting(entry: SettingEntry, doc: Doc | undefined, colors: Theme["colors"]): boolean {
-  const root = doc?.querySelector(`[data-testid="${ROOT_ID}"]`);
-  if (!root) return false;
-  const row = findSettingRow(root, entry) ?? (entry.section ? findSettingRow(root, { label: entry.section, hint: null }) : null);
+export function revealSetting(entry: SettingEntry, doc: Doc | undefined, colors: Theme["colors"], orSection = false): boolean {
+  // Only a root on screen: Paseo can keep the previous category's screen mounted, hidden, with its own copy.
+  const roots = Array.from(doc?.querySelectorAll?.(`[data-testid="${ROOT_ID}"]`) ?? []).filter(r => (r as { offsetParent?: unknown }).offsetParent != null);
+  let row: ReturnType<typeof findSettingRow> = null;
+  for (const root of roots) { row = findSettingRow(root, entry); if (row) break; }
+  // Last try: the row never showed (a card still loading, a row inside a folded list), so its section instead.
+  if (!row && orSection && entry.section) for (const root of roots) { row = findSettingRow(root, { label: entry.section, hint: null }); if (row) break; }
   if (!row) return false;
   row.scrollIntoView?.({ block: "center", behavior: "smooth" });
   const mark = withAlpha(colors.accent, isLight(colors) ? 0.16 : 0.26);
   row.animate?.([
     { backgroundColor: mark, boxShadow: `inset 0 0 0 2px ${withAlpha(colors.accent, 0.7)}`, borderRadius: "8px" },
-    { backgroundColor: mark, boxShadow: `inset 0 0 0 2px ${withAlpha(colors.accent, 0.7)}`, borderRadius: "8px", offset: 0.6 },
+    { backgroundColor: mark, boxShadow: `inset 0 0 0 2px ${withAlpha(colors.accent, 0.7)}`, borderRadius: "8px", offset: 0.65 },
     { backgroundColor: "transparent", boxShadow: "inset 0 0 0 2px transparent", borderRadius: "8px" },
-  ], { duration: 2200, easing: "ease-out" });
+  ], { duration: 2800, easing: "ease-out" });
   return true;
 }
 
@@ -52,7 +55,7 @@ function useReveal(category: SettingsCategory | null, colors: Theme["colors"], t
     const attempt = () => {
       if (!isPending(p)) return;
       // Keep trying while the category's data loads (up to 4 s); past that, nothing to point at.
-      if (revealSetting(p.entry, doc, colors) || ++tries > 40) { clearPending(p); return; }
+      if (revealSetting(p.entry, doc, colors, tries >= 40) || ++tries > 40) { clearPending(p); return; }
       timer = setTimeout(attempt, 100);
     };
     timer = setTimeout(attempt, 60);

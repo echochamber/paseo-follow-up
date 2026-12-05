@@ -146,7 +146,7 @@ category, not only the open tab (invariant 254, `every-setting-is-findable`).
 - **A pick** (`pickSetting`, `client/settings-reveal.ts`) opens the setting's folds, switches to its category through
   `openSettings(category)` (0.16; Follow-up's own tab on 0.15 and phones) and leaves the setting for that screen, which
   finds its row in the page (`findSettingRow`: its label, widened to the row but never to a card holding another
-  setting), scrolls it to the middle and marks it for two seconds. Native has no page to search, so there the pick
+  setting), scrolls it to the middle and marks it for about three seconds. Native has no page to search, so there the pick
   opens the category and the folds only.
 - **Agents**: `find_action` with a query adds `settings` (where each matching setting lives, `settingsForAgent`), from
   the same index, so an agent points the developer at a setting or picks the tool for its screen. Home's search stays
