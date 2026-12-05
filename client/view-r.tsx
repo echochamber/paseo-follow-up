@@ -28,7 +28,7 @@ import { followUpObligations } from "../shared/follow-up";
 import { workspaceNow, lowerLead } from "../shared/now";
 import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
 import type { RowChip, RowChips } from "../shared/row-chips";
-import { capRows, unsettledRows, showAllWords, dockTiles, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, viewAtRow, navBack, navGo, INDEX_SPLIT, type DockTile, type IndexSection, type NavHow } from "../shared/view-r";
+import { capRows, unsettledRows, showAllWords, dockTiles, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow } from "../shared/view-r";
 import { ResizableSplit } from "./split";
 import { readIndexFraction, writeIndexFraction } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
@@ -261,7 +261,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   if (wide) return <View testID="follow-up-view-r" style={{ flex: 1, minHeight: 0 }}>
     {place !== "panel" && top}
     {header}
-    <IndexSplit theme={theme} main={readerBody} side={<ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }}>{list}</ScrollView>} />
+    <IndexSplit theme={theme} width={width} main={readerBody} side={<ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }}>{list}</ScrollView>} />
   </View>;
   return <View testID="follow-up-view-r" style={{ flex: 1, minHeight: 0 }}>
     {(!compact || place !== "panel") && top}
@@ -274,10 +274,10 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
 }
 
 /** The index column's divider: dragged, ← → on it, Enter or a double-click resets; its share is this device's. */
-function IndexSplit({ theme, main, side }: { theme: Theme; main: ReactNode; side: ReactNode }) {
+function IndexSplit({ theme, width, main, side }: { theme: Theme; width: number; main: ReactNode; side: ReactNode }) {
   useViewVersion();
   return <ResizableSplit theme={theme} main={main} side={side} testID="follow-up-index-split" mainTestID="follow-up-reader" sideTestID="follow-up-index" label="Resize the list"
-    fraction={readIndexFraction(INDEX_SPLIT.range)} defaultFraction={INDEX_SPLIT.defaultFraction} range={INDEX_SPLIT.range}
+    fraction={readIndexFraction(INDEX_SPLIT.range)} defaultFraction={indexDefaultFraction(width)} range={INDEX_SPLIT.range}
     minSide={INDEX_SPLIT.minSide} minMain={INDEX_SPLIT.minMain} onCommit={f => writeIndexFraction(f)} />;
 }
 

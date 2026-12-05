@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { createElement } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { until } from "./support/until";
-import { INDEX_SPLIT, navBack, navGo, sectionSummary, showAllWords, unsettledRows } from "../shared/view-r";
+import { INDEX_SPLIT, indexDefaultFraction, navBack, navGo, sectionSummary, showAllWords, unsettledRows } from "../shared/view-r";
 import { INDEX_FRACTION_KEY, isViewKey, readIndexFraction, writeIndexFraction, type KeyValue } from "../shared/settings-nav";
 import { DISPLAY_KEYS } from "../shared/display";
 import { paneBounds, sideWidth } from "../shared/split";
@@ -28,17 +28,18 @@ const memory = (): KeyValue => { const m = new Map<string, string>(); return { g
 test("269: the tab's index is the right side of a ResizableSplit, the reader the main side", async () => {
   const src = await readFile(join(root, "client/view-r.tsx"), "utf8");
   assert.match(src, /<ResizableSplit\b/, "the index's divider is the one resizable split (invariant 32)");
-  assert.match(src, /<IndexSplit theme=\{theme\} main=\{readerBody\} side=/, "the reader is the main side and the index the side pane, which ResizableSplit draws on the right");
+  assert.match(src, /<IndexSplit theme=\{theme\} width=\{width\} main=\{readerBody\} side=/, "the reader is the main side and the index the side pane, which ResizableSplit draws on the right");
   assert.match(src, /mainTestID="follow-up-reader" sideTestID="follow-up-index"/);
   assert.doesNotMatch(src, /INDEX_W\(/, "no fixed index width is left");
 });
 
-test("269: sensible bounds: the default is the old 300 px at 1440, never under 240 px, the reader keeps 420 px", () => {
-  assert.equal(Math.round(INDEX_SPLIT.defaultFraction * 1440), 302);
+test("269: sensible bounds: the default is the old fixed column (300 px in a 1120 px view), never under 240 px, the reader keeps 420 px", () => {
+  // The view's own width: Paseo's sidebar open leaves the tab about 1120 px; the old column was 272/300/320 px by it.
+  for (const [w, px] of [[1120, 300], [1440, 320], [1000, 272]] as const) assert.equal(Math.round(indexDefaultFraction(w) * w), px, `${w} px view`);
   assert.deepEqual(paneBounds(1440, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain), [240, 1020]);
   assert.equal(sideWidth(INDEX_SPLIT.range[1], 1440, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain), 720, "at most half the tab");
-  // The tab with Paseo's explorer open is about 900 px: still both minimums.
-  assert.equal(sideWidth(INDEX_SPLIT.defaultFraction, 900, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain), 240);
+  // The tab with Paseo's explorer open is about 900 px: the old 272 px column, and the reader keeps its 420 px.
+  assert.equal(sideWidth(indexDefaultFraction(900), 900, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain), 272);
 });
 
 test("269: the width is remembered per device (view state), never a host setting; garbage reads the default", () => {
