@@ -7092,7 +7092,8 @@ async function attentionShots({ shoot: shootAny, call, seeded }) {
     { source: "resume-guard", ttlMs: 3_600_000, items: [{ key: "resume", agentId: search.agentId, title: "An agent couldn't resume", detail: "Its plan limit reset, but the retry failed twice", severity: "warning" }] },
   ];
   for (const input of sets) log(`attention: ${input.source} ${JSON.stringify(await call("follow.attention-set", input))}`);
-  await until("the Home-level rows", async () => (await call("follow.alerts", {})).home.length === 2, { tries: 60, every: 500 });
+  // resume-guard names only its agent: Follow-up places it under acme-search, the workspace it knows holds that agent.
+  await until("the Home-level row and the agent-only item on its workspace", async () => { const a = await call("follow.alerts", {}); return a.home.length === 1 && a.workspaces.some(w => w.workspaceId === search.workspaceId && w.alerts.some(x => x.source === "resume-guard")); }, { tries: 60, every: 500 });
   const size = { ...DESKTOP, height: 1000 };
   const park = async (page, vp) => { page.keepPointer = true; await page.mouse.move(Math.round(vp.width / 2), 6); await page.waitForTimeout(500); };
   const report = async (page, name) => {
