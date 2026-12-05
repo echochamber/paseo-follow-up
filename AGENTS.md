@@ -2964,6 +2964,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      (no workspace, one Follow-up doesn't track, or an agent it doesn't know) is a
      Home-level row at the head of Needs you on Home and in the sidebar view (`AlertRows`, the home feed's `alerts`),
      counted in Needs you, never under a made-up workspace.
+   - **The owning plugin's word wins.** While a live item names an agent, Follow-up's own run-state inference for that
+     agent steps aside: the `paused` flag and open paused card it reads from a guard's state (`besideAlert`,
+     `shared/inbox.ts`; `Alerts.agents`, the Inbox's `alerted`), so the row, the card and the chat say it once, in the
+     item's words. Read-time only: when the item clears, the native read applies again; a pause with no item (a plain
+     plan-limit wait) is as before. 2026-12-05 (the adopters render): acme-billing read Follow-up's "Paused · Hit the
+     usage limit. Pick an account" beside the guard's own "Paused session needs a look". Guarded by
+     `tests/alert-steps-aside.test.ts`.
    - **One button, the plugin's own.** The row's button calls `action.rpc` on `action.plugin` with `action.input` from
      Follow-up's server through the kit's `callPlugin`, and only when that plugin is the source (`attentionSetInput`
      refuses anything else). "Couldn't ask" is never "done": a failure (`absent`, `unknown`) stays on the row in the

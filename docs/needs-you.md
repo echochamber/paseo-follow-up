@@ -692,6 +692,12 @@ row is the plugin's.
   you on Home and in the sidebar view (`AlertRows`, `client/alert-rows.tsx`) and counted in Needs you with
   "Nobody's on it" (`HomeModel.raised`). An item placed on a workspace that later stops being tracked comes back as a
   Home-level row with the source's next send.
+- **The plugin's word wins over Follow-up's own guess.** While a live item names an agent (`agentId`), Follow-up's
+  own `paused` inference for that agent (read from a guard's state, `server/inbox.ts` `observeGuard`) steps aside on
+  every surface: the agent's row has no paused flag and the chat's paused card isn't drawn (`besideAlert`,
+  `shared/inbox.ts`, applied in `Inbox.list` and `Inbox.brief`), so the hold reads once, in the item's words. Nothing
+  stored changes: when the item clears or expires, the paused flag and card show again. A pause no item names stays
+  as before.
 - **The button** (`follow.alert-act { id }`, `<source>/<key>`): Follow-up's server calls the item's action on that
   plugin through the kit's `callPlugin` (`server/call-plugin/`, vendored from paseo-plugin-kit; 10 s). `ok` says it
   ran; the row stays until the plugin clears the item. `absent` ("isn't running" or "too old for this button") and

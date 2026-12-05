@@ -114,6 +114,12 @@ export class Alerts {
     return this.home.filter(a => alertLive(a, now) && !this.dismissed.has(homePrint(a))).sort(alertOrder);
   }
 
+  /** The agents a live item names: Follow-up's own paused inference for them steps aside (`besideAlert`, invariant 262). */
+  async agents(): Promise<ReadonlySet<string>> {
+    const { home, workspaces } = await this.list();
+    return new Set([...home, ...workspaces.flatMap(w => w.alerts)].flatMap(a => a.agentId ? [a.agentId] : []));
+  }
+
   /** Every live item, for agents (`alert_action`'s plan): Home-level ones and each tracked workspace's. */
   async list(): Promise<{ home: Alert[]; workspaces: { workspaceId: string; title: string | null; alerts: Alert[] }[] }> {
     const now = this.now();
