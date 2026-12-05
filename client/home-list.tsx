@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLineHover } from "./line-hover";
 import { NEW_NAME } from "../shared/new-name";
 import { Platform, View, type FlatList as NativeFlatList } from "react-native";
 import { Pressable, Text } from "./text";
@@ -471,6 +472,11 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
   const asks = !touch && s.group === "needs" && s.chips?.target.kind === "question" ? questionPeekId(s.chips.target.workspaceId, s.chips.target.questionId) : null;
   const peek = usePeekLine(touch ? null : asks ? (selected ? null : asks) : s.agentId, () => trigger.ref.current);
   const anchor = useCallback(() => trigger.ref.current, [trigger.ref]);
+  // A cut ask line (and a cut option) shows itself whole on hover or focus where the row peeks nothing of its own: the
+  // sidebar view, Home's selected row (client/line-hover.tsx). Its chips have their own card, so they don't count as the line.
+  const lineRef = useRef<unknown>(null);
+  const hovers = !touch && !peek && s.group === "needs" && !hit?.via;
+  useLineHover({ on: hovers && !!s.line, row: trigger.ref, text: lineRef, skip: "[data-follow-chip]", word: s.word, line: [s.lead && [s.lead.text, s.lead.position].filter(Boolean).join(" "), s.line].filter(Boolean).join(" · "), color: glyphColor(s, theme.colors, touch), theme });
   useEffect(() => {
     if (touch || menuOpen || !onOpen) return;
     return bindRowDoubleClick(trigger.ref.current as unknown as Parameters<typeof bindRowDoubleClick>[0], () => onOpen(s.key));
@@ -540,13 +546,13 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
         {showTime && <RowTime s={s} c={c} size={11} />}
       </View>
       {via ? <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{via}</Text>
-        : (!!s.word || !!s.line || !!s.lead) && <Marked s={s} c={c} size={12} lineHeight={16} align="center"><Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>
+        : (!!s.word || !!s.line || !!s.lead) && <Marked s={s} c={c} size={12} lineHeight={16} align="center"><Text ref={lineRef as never} numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>
         {s.word && s.group === "needs" ? <Text style={{ color, fontWeight: "600" }}>{s.word}</Text> : null}{s.word && s.group === "needs" && s.line ? " · " : ""}{line}
       </Text></Marked>}
       {/* Three lines at most, like Paseo's rows plus Follow-up's line: the reason line stays on Home and in the workspace view. */}
       {!detail && !!why && <PriorityLine reason={why.reason} source={why.source} c={c} size={11} lines={2} />}
       {detail?.meta && <MetaLine s={s} d={detail} c={c} touch={false} dim={older} />}
-      {chips && <ChipLine s={s} theme={theme} layout="dense" onChip={onChip!} anchor={anchor} top={4} />}
+      {chips && <ChipLine s={s} theme={theme} layout="dense" onChip={onChip!} anchor={anchor} top={4} hover={hovers} />}
     </View> : <View style={{ flex: 1, minWidth: 0, gap: 1, paddingVertical: why ? 4 : 0, ...(chips ? { paddingTop: 6, paddingBottom: 5 } : {}) }}><View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       {/* The title keeps its width (up to 55 %) and the chips yield; beside Send now, which can't, it shrinks. It also
           gives way last, once the line is at its floor and the rail is down to "+N", so nothing runs onto the time. Its
@@ -568,7 +574,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       <View testID="follow-up-row-line" style={{ flexGrow: 1000, flexShrink: 100000, flexBasis: lineBasis(lineText(s, hit)), maxWidth: lineWidth(lineText(s, hit)), minWidth: Platform.OS === "web" ? lineFloorCss(lineText(s, hit), rowReserve({ title: titleText, word: !via && s.group === "needs" ? s.word : null, mark: via ? null : runningMark(s), rail: railChips(rail).length > 0, sendNow: !!sendNow })) as unknown as number : lineFloor(lineText(s, hit)), marginLeft: !via && s.word && s.group === "needs" ? -10 : 0,
         flexDirection: "row", flexWrap: "wrap", alignContent: "flex-start", height: 16, overflow: "hidden" }}>
         <View style={{ width: 0, height: 16 }} />
-        <Text numberOfLines={1} style={{ flexGrow: 1, flexShrink: 1, flexBasis: LINE_SHOWS, minWidth: LINE_SHOWS, lineHeight: 16, color: c.foregroundMuted, fontSize: 12 }}>
+        <Text ref={lineRef as never} numberOfLines={1} style={{ flexGrow: 1, flexShrink: 1, flexBasis: LINE_SHOWS, minWidth: LINE_SHOWS, lineHeight: 16, color: c.foregroundMuted, fontSize: 12 }}>
           {via ?? <>{s.word && s.group === "needs" && s.line ? "\u00a0· " : ""}{line}</>}
         </Text>
       </View>
@@ -576,7 +582,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       <ChipRail s={rail} c={c} dim={older} />
       {sendNow}
     </View>{!!why && <View style={{ paddingRight: 40 }}><PriorityLine reason={why.reason} source={why.source} c={c} /></View>}
-      {chips && <ChipLine s={s} theme={theme} layout="wide" onChip={onChip!} anchor={anchor} top={4} />}</View>}
+      {chips && <ChipLine s={s} theme={theme} layout="wide" onChip={onChip!} anchor={anchor} top={4} hover={hovers} />}</View>}
     {!touch && !dense && showTime && <RowTime s={s} c={c} size={12} top={chips ? 7 : 0} />}
   </Pressable>;
 }, (a, b) => a.sig === b.sig && a.selected === b.selected && a.theme === b.theme && a.dense === b.dense && a.touch === b.touch && a.onSelect === b.onSelect && a.onOpen === b.onOpen && a.onMenu === b.onMenu && a.menuOpen === b.menuOpen && sameHit(a.hit, b.hit) && a.onSendNow === b.onSendNow && a.selectedBg === b.selectedBg && a.detailSig === b.detailSig && a.onChip === b.onChip);

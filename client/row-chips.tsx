@@ -13,7 +13,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { answerQuestionRpc } from "../shared/contracts";
-import { CHIP_LABEL_MAX, chipSpoken, chipsSig, fitChips, type RowChip, type RowChips } from "../shared/row-chips";
+import { CHIP_LABEL_MAX, CHIP_ROW_GAP, chipSpoken, chipsSig, fitChips, type RowChip, type RowChips } from "../shared/row-chips";
 import { questionPeekId } from "../shared/peek";
 import { usePeekOpen, type PeekQuestion } from "./turn-view";
 import type { LiveStore } from "./live";
@@ -24,6 +24,7 @@ import { dismissToast, runUndoable } from "./toasts";
 import { openLinkQuietly } from "./open-link";
 import { errorText, focusRing, type Theme } from "./kit";
 import { withAlpha } from "./theme";
+import { useLineHover } from "./line-hover";
 import type { InboxStore } from "./inbox-store";
 
 /** A row whose pick is waiting out its Undo window (or the moment after it went). */
@@ -120,10 +121,18 @@ const chipRing = (focused: boolean | undefined, c: Theme["colors"]) => { const r
  */
 const lineWidth: Record<Layout, number> = { wide: 0, touch: 0, dense: 0 };
 
+/** A cut option's hover card: its whole label, Recommended, then what picking it means (the same card as a cut ask line). */
+function ChipCard({ chip, els, beside, theme }: { chip: Extract<RowChip, { kind: "pick" }>; els: { row: { current: unknown }; text: { current: unknown } }; beside?: { current: unknown }; theme: Theme }) {
+  useLineHover({ on: true, row: els.row, text: els.text, beside, word: chip.letter, line: chip.label, note: chip.consequence, recommended: chip.recommended, color: theme.colors.foreground, theme });
+  return null;
+}
+
 /** The chip line, under the row's text. */
-export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, anchor, top = 0 }: { s: ChipRow; theme: Theme; layout: Layout; onChip: (s: ChipRow, chip: RowChip) => void;
+export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, anchor, top = 0, hover = false }: { s: ChipRow; theme: Theme; layout: Layout; onChip: (s: ChipRow, chip: RowChip) => void;
   /** The row's element: Read's peek hangs beside it on desktop Home. */
   anchor?: () => unknown;
+  /** A cut option shows its whole label (and consequence) on hover or focus (client/line-hover.tsx): desktop rows with no peek of their own. */
+  hover?: boolean;
   /** The space above the line (it sits under the row's text). */
   top?: number }) {
   const c = theme.colors;
@@ -136,6 +145,8 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   const touch = layout === "touch"; const dense = layout === "dense";
   const { height, size, gap } = SIZES[layout];
   const slop = touch ? { top: 6, bottom: 6, left: 0, right: 0 } : { top: 4, bottom: 4, left: 0, right: 0 };
+  // The lines of a wrapped chip line sit CHIP_ROW_GAP apart; toward each other a chip reaches half that gap, never into the next line.
+  const rowGap = CHIP_ROW_GAP[touch ? "touch" : "pointer"];
   // The next ask's chips arrive where the last click was (the row holds its place): they don't take a press until
   // FRESH_CHIPS_MS has passed and the pointer has left the line, so a second click never answers an unread question.
   const sig = chipsSig(r); const showing = !h;
@@ -186,10 +197,17 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   // Chips are drawn only at a measured fit, so a quick click never lands on a chip that moves when a better fit
   // replaces it (a click aimed at C once opened Read).
   const measured = width > 0;
+  const wraps = fitted.some(f => f.brk); let secondLine = false;
+  // Each option's element and its label's (what the hover card measures), and the row it sits beside.
+  const els = useRef(new Map<number, { row: { current: unknown }; text: { current: unknown } }>());
+  const elsOf = (i: number) => { let e = els.current.get(i); if (!e) { e = { row: { current: null }, text: { current: null } }; els.current.set(i, e); } return e; };
+  const besideRef = useRef<{ current: unknown }>({ get current() { return anchor?.() ?? null; } } as { current: unknown });
   return <View {...pointer} onLayout={e => { const w = Math.round(e.nativeEvent.layout.width); lineWidth[layout] = w; if (w !== width) setWidth(w); lineH.current = Math.round(e.nativeEvent.layout.height); }}
-    style={{ marginTop: top, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: gap, rowGap: slop.top, // the break spacer adds a second gap: rows sit two slops apart, so hit areas never overlap
+    style={{ marginTop: top, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: gap, rowGap: rowGap / 2, // the break spacer adds a second gap: lines sit rowGap apart
  minHeight: height, minWidth: 0, alignSelf: "stretch", ...(fresh ? { opacity: 0.55 } : {}) }}>
     {fitted.flatMap(({ chip, max, brk }, i) => {
+      if (brk) secondLine = true;
+      const chipSlop = !wraps ? slop : secondLine ? { ...slop, top: rowGap / 2 } : { ...slop, bottom: rowGap / 2 };
       const spoken = chipSpoken(chip, r.target);
       const action = chip.kind === "done" || chip.kind === "signoff";
       const link = chip.kind === "openpr";
@@ -197,7 +215,8 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
       // can't read as three options. Its target keeps the line's height (32 px plus slop on a phone: 44 pt).
       const reads = chip.kind === "read";
       const quiet = link || reads;
-      const el = <Pressable key={i} accessibilityRole={link ? "link" : "button"} accessibilityLabel={spoken} hitSlop={slop}
+      const own = chip.kind === "pick" ? elsOf(i) : null;
+      const el = <Pressable key={i} ref={own ? ((n: unknown) => { own.row.current = n; }) as never : undefined} {...(own ? { dataSet: { followChip: "" } } as object : {})} accessibilityRole={link ? "link" : "button"} accessibilityLabel={spoken} hitSlop={chipSlop}
         onPress={e => { const d = (e?.nativeEvent as { detail?: number } | undefined)?.detail; if ((d && d > 1) || !measured) return; if (chip.kind === "read") { read(chip); return; } if (fresh) return; onChip(s, chip); }}
         style={state => ({ ...chipRing((state as { focused?: boolean }).focused, c), flexDirection: "row", alignItems: "center", gap: 5, height, flexShrink: 0, ...(max ? { maxWidth: max } : {}),
           paddingLeft: chip.kind === "pick" ? 3 : quiet ? 4 : touch ? 12 : 9, paddingRight: quiet ? 4 : touch ? 12 : 9, ...(reads ? { marginLeft: touch ? 2 : 4 } : {}), borderRadius: height / 2,
@@ -212,7 +231,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
               a cut label must never squeeze the disc (a Text shrinks where a View didn't). */}
           <Text style={{ flexShrink: 0, width: disc, height: disc, lineHeight: disc, borderRadius: disc / 2, overflow: "hidden", textAlign: "center",
             backgroundColor: chip.recommended ? withAlpha(c.foreground, 0.14) : c.surface2, color: c.foreground, fontSize: size - 1, fontWeight: "600" }}>{chip.letter}</Text>
-          <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foreground, fontSize: size }}>{chip.label}</Text>
+          <Text ref={((n: unknown) => { own!.text.current = n; }) as never} numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foreground, fontSize: size }}>{chip.label}</Text>
           {/* The card's own mark (a thumb, as in "Recommended"): one vocabulary on both, never a colour. */}
           {/* flexShrink 0: a cut label must not squeeze the thumb. */}
           {chip.recommended && <View style={{ flexShrink: 0 }}><Icon name="ThumbsUp" size={size - 1} color={c.foregroundMuted} /></View>}
@@ -228,7 +247,8 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
           </>}
       </Pressable>;
       // A wrapped line starts where the fit says (the last option keeps Read company), not where flex happens to break.
-      return brk ? [<View key={`brk${i}`} style={{ flexBasis: "100%", height: 0 }} />, el] : [el];
+      const card = own && chip.kind === "pick" && hover && !touch ? <ChipCard key={`card${i}`} chip={chip} els={own} beside={anchor ? besideRef.current : undefined} theme={theme} /> : null;
+      return [...(brk ? [<View key={`brk${i}`} style={{ flexBasis: "100%", height: 0 }} />] : []), el, ...(card ? [card] : [])];
     })}
   </View>;
 });
