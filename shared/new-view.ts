@@ -289,11 +289,11 @@ type KeyLike = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolea
 /**
  * Dispatch's keys. ⌘↵ (Ctrl+↵ off a Mac) runs the first, green action wherever focus is in the sheet; ⌥↵ the second
  * and ⌥⇧↵ the third, likewise. Plain ↵ also runs the first, except inside the note or an edit field (`editing`), where
- * it types; ⇧↵ is a new line in the task field. ↑↓ move the list from the field until the task has more than one line
+ * it types, and on a focused button, link or other control (`control`), which it activates; ⇧↵ is a new line in the task field. ↑↓ move the list from the field until the task has more than one line
  * (`lines`), then they move the caret. ⌘I shows the instructions, Esc closes. A held Enter never starts twice. Picking
  * closes the sheet, so there are no keys for a result.
  */
-export function newKey(e: KeyLike, mac: boolean, o: { editing: boolean; lines?: boolean }): NewKey | null {
+export function newKey(e: KeyLike, mac: boolean, o: { editing: boolean; lines?: boolean; control?: boolean }): NewKey | null {
   if (e.isComposing) return null;
   const mod = mac ? e.metaKey : e.ctrlKey;
   if (e.key === "Escape") return "close";
@@ -303,7 +303,8 @@ export function newKey(e: KeyLike, mac: boolean, o: { editing: boolean; lines?: 
     if (mod && !e.altKey && !e.shiftKey) return "primary";
     if (e.metaKey || e.ctrlKey) return null;
     if (e.altKey) return e.shiftKey ? "third" : "second";
-    if (o.editing || e.shiftKey) return null;
+    // A focused control (the second action, More, a row, a chip) keeps its own Enter: native activation wins.
+    if (o.editing || o.control || e.shiftKey) return null;
     return "primary";
   }
   if (o.editing) return null;
@@ -311,6 +312,25 @@ export function newKey(e: KeyLike, mac: boolean, o: { editing: boolean; lines?: 
   if (e.key === "ArrowDown" && !mod) return "down";
   if (e.key === "ArrowUp" && !mod) return "up";
   return null;
+}
+
+/** The task field's DOM id: the one text field whose plain ↵ runs the green action. */
+export const NEW_FIELD_ID = "follow-up-new-field";
+type FocusLike = { tagName?: string; id?: string; value?: string; isContentEditable?: boolean; getAttribute?(name: string): string | null } | null | undefined;
+const CONTROL_TAGS = new Set(["BUTTON", "A", "SELECT", "SUMMARY"]);
+const CONTROL_ROLES = new Set(["button", "link", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "checkbox", "radio", "switch", "tab"]);
+/**
+ * What the sheet's key listener reads off the focused element: `editing` (a text field other than the task field),
+ * `control` (a button, link or other control whose own Enter must run, never the green action) and `lines` (the task
+ * field holds more than one line, so arrows move the caret).
+ */
+export function keyTarget(t: FocusLike): { editing: boolean; control: boolean; lines: boolean } {
+  const tag = (t?.tagName ?? "").toUpperCase();
+  const field = t?.id === NEW_FIELD_ID;
+  const editing = !field && (tag === "TEXTAREA" || tag === "INPUT" || !!t?.isContentEditable);
+  const role = t?.getAttribute?.("role") ?? "";
+  const control = !field && !editing && (CONTROL_TAGS.has(tag) || CONTROL_ROLES.has(role));
+  return { editing, control, lines: field && !!t?.value?.includes("\n") };
 }
 
 /** The KIND_WORD for a source, for screen-reader labels. */

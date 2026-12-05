@@ -17,7 +17,7 @@ import type { ActionAgent, DispatchPlan, DispatchRecord, DispatchSources } from 
 import type { Catalog } from "../shared/agent-settings";
 import { isMac } from "../shared/search-key";
 import {
-  actionBar, homeRecords, kindIcon, moveSelection, newKey, newRows, recordLine, rowSource, sourceLine, targetLine,
+  NEW_FIELD_ID, actionBar, homeRecords, keyTarget, kindIcon, moveSelection, newKey, newRows, recordLine, rowSource, sourceLine, targetLine,
   UNDO_MINUTES, type NewRow,
   ambiguousNote,
 } from "../shared/new-view";
@@ -330,7 +330,7 @@ function TaskField({ query, setQuery, img, c, compact }: { query: string; setQue
   const input = grow.ref;
   return <ImageField model={img} theme={{ colors: c }} compact={compact} attach="inline">
     <View style={{ borderWidth: focused ? 2 : 1, borderColor: focused ? c.accent : c.border, borderRadius: 10, padding: focused ? 0 : 1, backgroundColor: c.surface0 }}>
-      <TextField ref={input as never} nativeID="follow-up-new-field" value={query} onChangeText={setQuery} autoFocus={!compact} multiline placeholder="Describe the task, or paste a link" placeholderTextColor={c.foregroundMuted}
+      <TextField ref={input as never} nativeID={NEW_FIELD_ID} value={query} onChangeText={setQuery} autoFocus={!compact} multiline placeholder="Describe the task, or paste a link" placeholderTextColor={c.foregroundMuted}
         accessibilityLabel="Task" accessibilityHint={FIELD_HINT.desktop} autoCorrect={false} autoCapitalize="none" blurOnSubmit={false} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         onContentSizeChange={grow.onContentSizeChange}
         style={{ height: grow.height, color: c.foreground, fontSize: compact ? 16 : 15, lineHeight: 22, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 4, textAlignVertical: "top", ...(Platform.OS === "web" ? { outlineStyle: "none", ...grow.resizeStyle } as object : {}) }} />
@@ -545,11 +545,7 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
     const doc = (globalThis as { document?: { addEventListener(t: string, f: (e: DomKey) => void, cap: boolean): void; removeEventListener(t: string, f: (e: DomKey) => void, cap: boolean): void } }).document;
     if (!doc) return;
     const onKey = (e: DomKey) => {
-      const t = e.target as { tagName?: string; id?: string } | null;
-      const tag = (t?.tagName ?? "").toUpperCase();
-      const editing = (tag === "TEXTAREA" || tag === "INPUT") && t?.id !== "follow-up-new-field";
-      const field = t?.id === "follow-up-new-field" ? t as { value?: string } : null;
-      const k = newKey(e, isMac(), { editing, lines: !!field?.value?.includes("\n") });
+      const k = newKey(e, isMac(), keyTarget(e.target as Parameters<typeof keyTarget>[0]));
       if (!k) return;
       const s = live.current;
       if (k === "close") { e.preventDefault(); e.stopPropagation(); onClose(); return; }

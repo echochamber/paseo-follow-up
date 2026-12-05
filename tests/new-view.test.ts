@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { actionBar, ambiguousNote, dispatchToast, failureRemedy, homeRecords, moveSelection, newKey, newRows, recordLine, routeText, rowSource, shortAge, targetLine } from "../shared/new-view";
+import { actionBar, ambiguousNote, dispatchToast, failureRemedy, homeRecords, keyTarget, moveSelection, newKey, newRows, recordLine, routeText, rowSource, shortAge, targetLine } from "../shared/new-view";
 import type { DispatchRecord, DispatchSources } from "../shared/dispatch";
 import type { LinearIssue } from "../shared/linear-issues";
 
@@ -117,6 +117,23 @@ test("keys: ⌘↵ runs the green action wherever focus is, ⌥↵ the second, �
   assert.equal(newKey({ key: "i", metaKey: false, ctrlKey: true, altKey: false, shiftKey: false }, false, { editing: false }), "instructions");
   // A held Enter never starts twice; there is no result screen, so ⌘Z is Paseo's again.
   assert.deepEqual([k("Enter", { metaKey: true, repeat: true }), k("Enter", { repeat: true }), k("z", { metaKey: true })], [null, null, null]);
+});
+
+test("a focused button keeps its own Enter: plain ↵ runs the green action only when no other control has focus; the chords still run", () => {
+  const el = (tagName: string, attrs: Record<string, string> = {}, extra: Record<string, unknown> = {}) => ({ tagName, getAttribute: (n: string) => attrs[n] ?? null, ...extra });
+  // What the sheet's listener reads off the focused element.
+  assert.deepEqual(keyTarget(el("DIV", { role: "button" })), { editing: false, control: true, lines: false }, "a Pressable (the second action, More, a row)");
+  assert.deepEqual(keyTarget(el("BUTTON")), { editing: false, control: true, lines: false });
+  assert.deepEqual(keyTarget(el("A", { href: "#" })), { editing: false, control: true, lines: false });
+  for (const role of ["link", "menuitem", "option", "checkbox", "switch", "tab", "radio"]) assert.equal(keyTarget(el("DIV", { role })).control, true, role);
+  assert.deepEqual(keyTarget(el("TEXTAREA", {}, { id: "follow-up-new-field", value: "one\ntwo" })), { editing: false, control: false, lines: true }, "the task field keeps ↵ for the green action");
+  assert.deepEqual(keyTarget(el("TEXTAREA", {}, { id: "note" })), { editing: true, control: false, lines: false });
+  assert.deepEqual(keyTarget(el("DIV", {}, { isContentEditable: true })), { editing: true, control: false, lines: false });
+  assert.deepEqual(keyTarget(el("BODY")), { editing: false, control: false, lines: false }, "nothing focused");
+  assert.deepEqual(keyTarget(null), { editing: false, control: false, lines: false });
+  // On a focused control, plain ↵ is the control's (native activation); the chords and Esc still belong to the sheet.
+  const on = (m: Partial<{ metaKey: boolean; altKey: boolean; shiftKey: boolean }> = {}, key = "Enter") => newKey({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...m }, true, { editing: false, control: true });
+  assert.deepEqual([on(), on({ metaKey: true }), on({ altKey: true }), on({ altKey: true, shiftKey: true }), on({}, "Escape"), on({}, "ArrowDown")], [null, "primary", "second", "third", "close", "down"]);
 });
 
 test("the dispatch toast: Starting while it runs, Started with Open workspace and Undo, didn't start with Try again", () => {

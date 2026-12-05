@@ -130,7 +130,8 @@ screen, never a hidden one; Report an issue and Rename title with AI use the sam
   source on the right (Project, From, Workspace, Branch, Title, Agent, Show instructions, a note), and the action bar
   across the bottom. ⌘↵ (Ctrl+↵ off a Mac) runs the first, green action from anywhere in the sheet, the note
   included (Open it on a source with a workspace); ⌥↵ the second and ⌥⇧↵ the third (More's first), likewise. Plain ↵
-  also runs the first outside the note and edit fields; ⇧↵ starts a new line, ↑↓ move the list (the caret once the task
+  also runs the first, but only when no other control has focus: in the note or an edit field it types, and on a focused
+  button (the second action, More, a row, a chip) it runs that button, native activation first (`keyTarget`); ⇧↵ starts a new line, ↑↓ move the list (the caret once the task
   has more than one line), ↵ on "Search all of Linear" searches, ⌘I shows the instructions, Esc closes. Each button,
   and More's list, shows its chord. A fourth action has none: Paseo binds every Cmd/Ctrl/Alt digit chord at window
   capture, before Dispatch sees it, so the map stays on Enter.
