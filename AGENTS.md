@@ -96,7 +96,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | What agents show in the workspace view (cards: `show_card`, blocks, media, freshness, the spec card) | `shared/cards.ts`, `server/cards.ts`, `shared/card-view.ts`, `shared/card-md.ts`, `client/shown-cards.tsx`, `client/card-blocks.tsx`, `client/card-data.ts`, `client/card-viewer.tsx` | [cards](docs/cards.md) |
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
-| PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo | `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts` | [prs](docs/prs.md) |
+| PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo | `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
 | Agent tools and agent parity | `server/mcp.mjs`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
@@ -109,7 +109,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/question-layout.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
-| UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
+| UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
@@ -3063,6 +3063,25 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    plugin?". Guarded by `tests/task-ask-answerable.test.ts` and the status invariant of the same id
    ([docs/workspaces.md](docs/workspaces.md)).
 
+258. **A cut ask line shows itself whole** (`a-cut-ask-line-shows-itself-whole`, `chip-lines-read-as-one-block`). A
+   Needs-you row's ask line ("Question · After you merge the green PRs #22 and #23, which…") and an option chip cut
+   with "…" show their whole text on desktop web in one card (`useLineHover`, `client/line-hover.tsx`): after the
+   peek's own intent (`peekStep`, 350 ms) at rest on the row or the chip, or keyboard focus on it, beside the row
+   (`lineCardPlace`, `shared/line-hover.ts`: into the main area from the sidebar, to the left from a side panel at the
+   window's edge, under or above it with no room beside, moved up to end inside the window), wrapped at 400 px and
+   faded past its cap. Only when the text is actually cut (`isCut`); it stays while the pointer crosses onto it (its
+   text selects) and leaves on mouse-out, Esc, a click elsewhere or a scroll that moves the row; one card at a time,
+   and a chip's card wins over its row's. An option's card adds Recommended and its consequence under the label.
+   A line card is drawn only where the row peeks nothing on hover of its own (Home's question card, invariant 200, or
+   an agent's turn): the sidebar view, Home's selected row and the workspace view's index. An option's card shows on
+   every desktop row, Home's included, and closes the row's peek as it opens (`usePeekClose`), since both sit beside the row.
+   The card is plain DOM on `document.body` (`buildCard`): React Native Web has no non-modal portal, its Modal traps
+   focus, and `position: fixed` in the sidebar is caught by Paseo's transformed container (offset and clipped). Phones change nothing (a tap opens the question); screen readers hear the whole line in the row's
+   label and the card is hidden from them. A wrapped chip line's two lines sit `CHIP_ROW_GAP` apart
+   (`shared/row-chips.ts`: 4 px, 6 on touch, half of before) on every surface, the chips and their horizontal gap
+   unchanged, and toward the other line a chip's hit slop is half that gap, so targets never overlap. 2026-12-05, the
+   developer: hovering a cut question in the sidebar's Needs you should show the whole question; the chip lines read
+   as two blocks. Guarded by `tests/line-hover.test.ts`.
 259. **An answer is never hidden** (`an-answer-is-never-hidden`). The answer to the developer's own question (Your
    questions) is shown where the question is, and one rule says when it is settled (`questionSettled`,
    `shared/your-questions.ts`): asking, or answered and not yet opened, waits for the developer; opened (`seen`, Done)
@@ -3074,6 +3093,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    behind one "Your questions" row that opens the whole card in the reader, counted nowhere. 2026-12-05, the developer:
    "it's not clear where the answer is", and the new view had no Your questions at all. Guarded by
    `tests/question-answers.test.ts` and `tests/moment-cards.test.ts`.
+
+260. **Send to Paseo's setup says what is true** (`send-to-paseo-setup-says-what-is-true`). Setup's step ends with an
+   optional "On the pull request" group and Settings → Chats & display has "On pull requests": one card
+   (`client/send-to-paseo.tsx`) saying what the PR page gives, Follow-up's own picture of it, and two steps, each
+   with its detected state (`shared/send-to-paseo.ts`, `server/send-to-paseo.ts`): the plugin from Paseo's plugin list
+   (absent, installing, off, running) and pairing from the plugin's own `send-to-paseo.summary` (unpaired, working).
+   What couldn't be read is `unknown` or `checking`, never absent, and every read answers within `REPLY_MS` from a 10 s
+   cache. Install is Paseo's own plugin install of `npm:send-to-paseo`, one click (or the command beside it), answering
+   `installing` at once; Turn on fixes a plugin turned off in Paseo. The card checks only while on screen, until it
+   works; it is never in Needs you, Home or a notice, and once it works Settings shows one Working line. Agents read
+   and install through `send_to_paseo_status` and the planned `set_up_send_to_paseo`; pairing stays the developer's.
+   2026-12-05, the developer: "I want people that use my plugin and don't know it can be shown on the PR page to know
+   it can ... detect the plugin got installed and configured". Guarded by `tests/send-to-paseo-setup.test.ts`;
+   renders: `scripts/screenshots.mjs --only send-setup`.
 ## Bugs
 
 Every bug is fixed for its whole class:

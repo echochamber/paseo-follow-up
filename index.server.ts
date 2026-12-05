@@ -63,6 +63,8 @@ import { Graphite } from "./server/graphite";
 import { BrowserBridge } from "./server/browser-bridge";
 import { PrActions } from "./server/pr-actions";
 import { AgentActions, AGENT_TOOLS, controlAndSend, type AgentTool } from "./server/agent-actions";
+import { SendToPaseoSetup, installSource, serverIdFrom } from "./server/send-to-paseo";
+import type { PluginRow } from "./shared/send-to-paseo";
 import { PaseoGateway, paseoHome, clientEntry, daemonOptions, closeConnections, sessionGuardOwnsInterruption, compactionJustDelivered } from "./server/daemon";
 import { mcpSource } from "./server/mcp-source";
 import * as agentText from "./shared/agent-text.mjs";
@@ -1255,6 +1257,24 @@ export default function contribute(server: PluginServerContext) {
     void engine.nudge(result.id); return result;
   });
   handle(rpc.browserStatusRpc, async () => { await requireReady(); return browser.status(); });
+  // Send to Paseo's setup card and Settings section (invariant 260): read on demand, never on a timer.
+  const sendToPaseo = new SendToPaseoSetup({
+    listPlugins: () => withDaemon(async c => c.listPlugins ? await c.listPlugins() as PluginRow[] : null),
+    invoke: (id, method, input) => withDaemon(c => c.invokePluginRpc(id, method, input)),
+    install: source => withDaemon(async c => {
+      const d = c as unknown as { installPluginSource?: (i: { source: string }) => Promise<unknown>; installDirectoryPlugin?: (path: string) => Promise<unknown> };
+      const from = installSource(source);
+      // A harness's stub is a directory (paseo plugin install <dir>); everyone else's is the npm package.
+      if (from.startsWith("/") && d.installDirectoryPlugin) { await d.installDirectoryPlugin(from); return; }
+      if (!d.installPluginSource) throw new Error("This Paseo can't install plugins for Follow-up.");
+      await d.installPluginSource({ source: from });
+    }),
+    enable: id => withDaemon(async c => { const d = c as unknown as { enablePlugin?: (id: string) => Promise<unknown> }; if (!d.enablePlugin) throw new Error("This Paseo can't turn plugins on for Follow-up."); await d.enablePlugin(id); }),
+    serverId: serverIdFrom(paseoHome),
+    log: line => console.warn(`[follow-up] ${line}`),
+  });
+  handle(rpc.sendToPaseoRpc, async ({ fresh }) => sendToPaseo.view(!!fresh));
+  handle(rpc.setUpSendToPaseoRpc, async ({ action }) => action === "install" ? sendToPaseo.install() : sendToPaseo.enable());
   handle(rpc.browserExchangeRpc, async ({ clientId, ready: browserReady, acceptJobs, results, repositories }) => { await requireReady(); return { ...browser.exchange(clientId, browserReady, results, acceptJobs, repositories), repositories: browserRepositories(await store.snapshot()) }; });
   handle(rpc.prControlStatusRpc, async ({ workspaceId, prKey }) => { await requireReady(); return actions.status(workspaceId, prKey); });
   // GitHub off (works-without-github): GitHub's own actions answer in one line at once, without waiting on the worker.
