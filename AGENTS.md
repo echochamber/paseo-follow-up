@@ -2852,8 +2852,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `unlink_item` runs, or the spec link's remove, `set_workspace_spec`). The agent text says what to pin: the spec, a
    doc or site the work follows, an artifact published for the developer, the issue or thread it starts from, never
    what it only mentions (`linkInstruction`, `link_item`). 2026-12-05, the developer: "a spec may be a site, a file, a
-   doc or an artifact the agent decided matters ... auto-detected links mean little". Guarded by `tests/view-r.test.ts`
-   and `INVARIANTS`.
+   doc or an artifact the agent decided matters ... auto-detected links mean little". With the machinery folded it costs
+   less (`tests/support/view-r-cost.ts`, 2026-12-05: tab 1440 open 172 texts · 245 views · 5 reads against
+   199 · 255 · 5; side panel 440 56 · 86 · 5 against 58 · 86 · 5). Guarded by `tests/view-r.test.ts` and `INVARIANTS`.
 240. **Running and needs you are separate** (`running-and-needs-you-are-separate`). Whether a workspace's agents run
    and what it needs from the developer are two facts, worked out once in `buildHome` (`shared/home.ts`): the group
    places a row by what it needs, and `runningIn` counts its running root agents (at least one while it reads busy),
