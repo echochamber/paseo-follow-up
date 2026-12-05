@@ -91,8 +91,8 @@ export class WorkspaceStatePublisher {
     this.timer = null; this.timerAt = Infinity;
   }
 
-  /** Builds the wanted states and writes what has settled (exported for tests through `flush`). */
-  async flush(): Promise<void> { await this.run(); }
+  /** Builds the wanted states and writes what has settled (exported for tests through `settle`). */
+  async settle(): Promise<void> { await this.run(); }
 
   private schedule(ms: number): void {
     if (this.stopped) return;

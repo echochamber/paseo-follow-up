@@ -73,7 +73,7 @@ function harness(opts: { enabled?: boolean; failing?: Set<string> } = {}) {
     want(entries: Record<string, WorkspaceState>) { wanted = new Map(Object.entries(entries)); },
     async advance(ms: number) {
       now += ms;
-      for (let i = 0; i < 10 && timer && timer.at <= now; i++) { const t = timer; timer = null; t.fn(); await p.flush(); }
+      for (let i = 0; i < 10 && timer && timer.at <= now; i++) { const t = timer; timer = null; t.fn(); await p.settle(); }
     },
     get now() { return now; },
   };
