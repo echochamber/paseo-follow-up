@@ -117,6 +117,17 @@ const paseoVersion = await exec("paseo", ["--version"], { timeout: 30000 }).then
 // The sidebar shot and --sidebar-review need sidebar views, which arrive in Paseo 0.16 (HARNESS_PASEO=0.16 runs the
 // global CLI, 0.16 or later); every other shot stays on 0.15.x.
 const paseo016 = /(^|\D)0\.1[6-9]\.\d+/.test(paseoVersion ?? "");
+/**
+ * Another agent's note to a fixture agent, delivered the way the host delivers one (`fixtures-never-hand-write-a-paseo-envelope`).
+ * Paseo 0.18.1+ marks the body itself from `sourceAgentId` (a trailing `<paseo-message kind="agent-message" …/>`) and
+ * draws it as that agent's message; a hand-written `<paseo-system>` envelope sent there is the person's own text, so
+ * 2026-12-05's renders showed it as a user bubble with the envelope in it. Earlier hosts take no source, so there the
+ * text envelope stands in for theirs. tests/harness-agents.test.ts fails on an envelope written outside this.
+ */
+const PASEO_MARKS = (() => { const m = /(\d+)\.(\d+)\.(\d+)/.exec(paseoVersion ?? ""); if (!m) return false; const [a, b, c] = m.slice(1).map(Number); return a > 0 || b > 18 || (b === 18 && c >= 1); })();
+const sendAgentNote = (client, agentId, helper, body, messageId) => PASEO_MARKS
+  ? client.sendMessage(agentId, body, { messageId, sourceAgentId: helper.agentId })
+  : client.sendMessage(agentId, `<paseo-system kind="agent-message" source-agent-id="${helper.agentId}" source-agent-title="${helper.title}">\n${body}\n</paseo-system>`, { messageId });
 if (only.includes("sidebar") && only.some(n => n !== "sidebar")) fail("shoot --only sidebar on its own, with HARNESS_PASEO=0.16");
 if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Paseo CLI 0.16.x (found ${paseoVersion ?? "none"}); run with HARNESS_PASEO=0.16`);
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
@@ -1544,6 +1555,23 @@ const DONE_BRIEF = [
 ];
 
 /** A fixture agent in workspace `w`. The client's socket can be between reconnects (the crawling clock): that one error is retried for up to 20 s. */
+/**
+ * A main agent's own title, as Paseo would name it from its first prompt, never the workspace's
+ * (`a-fixture-agent-has-its-own-title`). 2026-12-05: every fixture main agent took its workspace's title, so a row or
+ * header that names the agent beside its workspace read "Billing retries › Billing retries" in renders, or hid the
+ * agent line as a repeat, which a real workspace never does. A spec's `agentTitle` wins; otherwise the prompt's first
+ * clause without its issue key, at most six words, ending on a content word.
+ */
+const SOFT_END = new Set(["a", "an", "the", "to", "for", "with", "and", "or", "of", "in", "on", "new", "as", "at", "by"]);
+function agentTitleFor(spec) {
+  if (spec.agentTitle) return spec.agentTitle;
+  const clause = String(spec.prompt ?? "").replace(/^[A-Z][A-Z0-9]+-\d+:\s*/, "").split(/[.,;:!?]|\s(?:then|and then|so)\s/)[0].trim();
+  const words = clause.split(/\s+/).filter(Boolean).slice(0, 6);
+  while (words.length > 2 && SOFT_END.has(words.at(-1).toLowerCase())) words.pop();
+  const title = words.join(" ");
+  const named = title ? title[0].toUpperCase() + title.slice(1) : "";
+  return named && named.toLowerCase() !== String(spec.title).toLowerCase() ? named : `${spec.title} work`;
+}
 async function createFixtureAgent(w, title) {
   for (let tries = 0; ; tries++) {
     try { return await w.agents.create({ config: { provider: "followup-fixture/fixture", model: "fixture", modeId: "default" }, title }); }
@@ -1595,7 +1623,7 @@ async function seed({ call, home }) {
   for (const spec of specs) {
     await setDaemonClock(at(spec.minute));
     const w = await api.workspaces.create({ title: spec.title, source: { kind: "directory", path: repos[spec.project ?? "app"] } });
-    const agent = await createFixtureAgent(w, spec.title);
+    const agent = await createFixtureAgent(w, agentTitleFor(spec));
     // Discovery can miss an agent created a moment ago on a loaded machine: retry that one error for up to 20 s.
     for (let tries = 0; ; tries++) {
       try { await call("follow.activate", { workspaceId: w.id }); break; }
@@ -7099,11 +7127,11 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
     const out = w?.batches.filter(b => b.tasks.some(t => t.kind === "completion")).at(-1);
     return !w?.doneCheckResult && ["sending", "sent"].includes(out?.state);
   }, { tries: 120, every: 500 });
-  // 5. Another agent's note to acme-invoice-pdf's main agent (Paseo's envelope), which works on while its review ask stays open.
+  // 5. Another agent's note to acme-invoice-pdf's main agent (from that agent, as the host delivers it), which works on while its review ask stays open.
   const review = ws("nr-review");
   const helper = review.helpers[0];
   await setScript(review.agentId, [think("Swap the logo in the PDF template for the exported files."), bash("pnpm test invoices/pdf", "pass 14"), { hold: true }]);
-  await client.sendMessage(review.agentId, `<paseo-system kind="agent-message" source-agent-id="${helper.agentId}" source-agent-title="${helper.title}">\nThe logo is exported as logo.svg and logo@2x.png in assets/brand; the PDF can use the SVG.\n</paseo-system>`, { messageId: "shots-nr-review-helper-note" });
+  await sendAgentNote(client, review.agentId, helper, "The logo is exported as logo.svg and logo@2x.png in assets/brand; the PDF can use the SVG.", "shots-nr-review-helper-note");
   await until("acme-invoice-pdf working on the note", async () => ["running", "initializing"].includes((await client.fetchAgent(review.agentId)).agent?.status), { tries: 120, every: 500 });
   // 3. The fresh-install backlog: each workspace's conflict repair is already waiting when Auto-send comes on.
   for (const [i] of NEEDS_YOU_ROWS_BACKLOG.entries()) {
@@ -7335,12 +7363,12 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
   const busy = seeded.workspaces.find(w => w.key === "rn-busy");
   const spec = RUNNING_NEEDS_STATES.find(w => w.key === "rn-busy");
   // The second agent messages the main agent, which works again while its review ask stays open: another agent's
-  // message (Paseo's envelope) never clears a flag, as the developer's own message would.
+  // message (from that agent, as the host delivers it) never clears a flag, as the developer's own message would.
   const helper = busy.helpers[0];
   const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8"));
   scripts[`agent:${busy.agentId}`] = [think("Wire the refund ledger entry while the reason list is reviewed."), bash("pnpm test refunds/ledger", "pass 12"), { hold: true }];
   await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
-  await client.sendMessage(busy.agentId, `<paseo-system kind="agent-message" source-agent-id="${helper.agentId}" source-agent-title="${helper.title}">\nThe refund email template is in; it reads the reason from the ledger entry, so that can go next.\n</paseo-system>`, { messageId: "shots-rn-busy-helper-note" });
+  await sendAgentNote(client, busy.agentId, helper, "The refund email template is in; it reads the reason from the ledger entry, so that can go next.", "shots-rn-busy-helper-note");
   let seen = null;
   await until(() => `acme-refunds' ask on its running row (last: ${JSON.stringify(seen)})`, async () => {
     const r = (await call("follow.inbox-list", {})).rows.find(x => x.agentId === busy.agentId);

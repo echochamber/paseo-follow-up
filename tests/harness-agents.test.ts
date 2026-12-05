@@ -105,3 +105,14 @@ test("a-protocol-mismatch-fails-fast: every real-agent check guards its waits", 
     assert.match(text, /claudeLoginOrExit\(/, name);
   }
 });
+
+// fixtures-never-hand-write-a-paseo-envelope (2026-12-05): renders sent another agent's note as a hand-written
+// `<paseo-system kind="agent-message">` text; Paseo 0.19 took it as the person's own words and drew a user bubble with
+// the envelope in it. A fixture sends the body with the helper as its source (sendAgentNote) and the host marks it.
+test("fixtures-never-hand-write-a-paseo-envelope: screenshots send agent notes only through sendAgentNote", async () => {
+  const text = await readFile(join("scripts", "screenshots.mjs"), "utf8");
+  const envelopes = text.split("\n").map((line, i) => ({ line, n: i + 1 })).filter(({ line }) => /<paseo-(?:system|message)\b/.test(line) && !/^\s*(\*|\/\/)/.test(line));
+  assert.equal(envelopes.length, 1, `only sendAgentNote's pre-0.18.1 fallback writes an envelope: ${envelopes.map(e => e.n).join(", ")}`);
+  assert.match(envelopes[0].line, /: client\.sendMessage\(agentId, `<paseo-system kind="agent-message"/);
+  assert.match(text, /sourceAgentId: helper\.agentId/);
+});
