@@ -29,12 +29,22 @@ test("a turn that only did Follow-up bookkeeping gets no sync reminder", async t
 });
 
 test("any other tool call counts as a change, Codex's code-mode exec included", async t => {
-  for (const tool_name of ["Bash", "Read", "exec"]) {
+  for (const tool_name of ["Bash", "Edit", "exec", "SomeOtherTool"]) {
     const f = await fixture(t);
     await f.scopes(null, null);
     await f.fire({ hook_event_name: "UserPromptSubmit", prompt: "carry on" });
     await f.fire({ hook_event_name: "PostToolUse", tool_name, tool_input: { command: "ls" } });
     assert.ok((await f.fire({ hook_event_name: "Stop", stop_hook_active: false })).includes(stopReason), tool_name);
+  }
+});
+
+test("a read or a schema load alone changes nothing: no sync reminder", async t => {
+  for (const tool_name of ["ToolSearch", "Read", "Grep"]) {
+    const f = await fixture(t);
+    await f.scopes(null, null);
+    await f.fire({ hook_event_name: "UserPromptSubmit", prompt: "why does the parser skip blank lines?" });
+    await f.fire({ hook_event_name: "PostToolUse", tool_name, tool_input: { query: "select:mcp__paseo__follow_note_question" } });
+    assert.ok(!(await f.fire({ hook_event_name: "Stop", stop_hook_active: false })).includes(stopReason), tool_name);
   }
 });
 

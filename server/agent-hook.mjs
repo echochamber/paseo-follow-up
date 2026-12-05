@@ -7,7 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 // One place for Follow-up's words and the one turn-end decision (shared/agent-text.mjs, shared/turn-checks.mjs).
 // scripts/build.mjs inlines both into hook-source.ts, so the copy in the data directory still imports nothing else.
 import { featuresOff, named, detachedNotice, quietInstruction, stopReason, nudgeReason, syncBookkeeping, syncCall, checksLine, pollNudge, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction, runLineChange } from "../shared/agent-text.mjs";
-import { isAskInput, pickNudges, turnEndDecision, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS } from "../shared/turn-checks.mjs";
+import { isAskInput, READ_ONLY_TOOL, pickNudges, turnEndDecision, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS } from "../shared/turn-checks.mjs";
 import { ProgressLog, progressLines, reduceProgressRun } from "../shared/progress-run.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
@@ -152,7 +152,7 @@ function waitExtras() {
 }
 /**
  * The Stop hook's facts for the one turn-end decision (shared/turn-checks.mjs turnEndDecision). A turn counts as
- * changed when it called a tool that isn't Follow-up's and isn't an ask to the developer (`workAt`, set in PostToolUse),
+ * changed when it called a tool that isn't Follow-up's, read-only (READ_ONLY_TOOL) or an ask to the developer (`workAt`, set in PostToolUse),
  * the same rule as the turn-end event's (server/turn-end.ts changedSomething), or when the working tree moved since the
  * turn's start (`treeMoved`: PostToolUse never sees a call that failed part way, and an unreadable tree counts as moved).
  * A turn that only answered in words, or only did Follow-up bookkeeping, isn't asked to sync
@@ -343,7 +343,7 @@ async function main() {
     // sync record the RPC handler wrote rather than tool names.
     const now = Date.now();
     const callStart = turn?.lastToolAt || turn?.startedAt || now;
-    await save(path, { ...turn, ...asked, startedAt: turn?.startedAt ?? (dirty ? callStart : 0), stopped: turn?.stopped ?? false, ...(dirty ? { dirtyAt: callStart } : {}), ...(!trackedTool && !asked.askedAt ? { workAt: now } : {}), ...(trackedTool ? { followAt: now } : {}), quietRevision, lastToolAt: now, ...(notice ? { detachedNotice: instance.instance } : {}), ...(polling ? { pollNudged: turnId } : {}) });
+    await save(path, { ...turn, ...asked, startedAt: turn?.startedAt ?? (dirty ? callStart : 0), stopped: turn?.stopped ?? false, ...(dirty ? { dirtyAt: callStart } : {}), ...(!trackedTool && !asked.askedAt && !READ_ONLY_TOOL.test(tool) ? { workAt: now } : {}), ...(trackedTool ? { followAt: now } : {}), quietRevision, lastToolAt: now, ...(notice ? { detachedNotice: instance.instance } : {}), ...(polling ? { pollNudged: turnId } : {}) });
     const text = [upgrade ? quietInstruction : null, notice ? detachedNotice : null, polling ? say(pollNudge) : null].filter(Boolean).join("\n\n");
     if (text) emit(text);
     return;

@@ -122,8 +122,8 @@ test("a-turn-end-check-reads-only-its-turn: the decision counts each call once, 
   assert.equal(turnCalls([edit, { ...edit, callId: undefined }, { ...edit, callId: undefined }]).length, 3);
 });
 
-test("a-turn-end-check-reads-only-its-turn: the Stop hook's reasons for counting every turn as changed are written down", async () => {
+test("a-turn-end-check-reads-only-its-turn: the Stop hook's rule for a changed turn is written down", async () => {
   const hooks = await readFile(new URL("../docs/hooks.md", import.meta.url), "utf8");
   assert.match(hooks, /a-turn-end-check-reads-only-its-turn/);
-  assert.match(hooks, /`changed: true`/);
+  assert.match(hooks, /sync-only-after-a-changing-turn/);
 });

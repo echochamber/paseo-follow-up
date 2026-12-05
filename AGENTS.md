@@ -2030,7 +2030,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    a changed workspace text reaches the agent once, in its next Follow-up tool result or the hook's next prompt. Rules
    that matter only when a field is set come in the reply of the call that sets it (invariant 208).
    One rule for "changed" (`sync-only-after-a-changing-turn`): the sync check applies only after a turn that called a
-   tool that isn't Follow-up's and isn't an ask (the event's `changedSomething`, the hook's `workAt` from PostToolUse),
+   tool that isn't Follow-up's, an ask or read-only (`READ_ONLY_TOOL`, a closed list: ToolSearch, Read, Grep and the
+   like; the event's `changedSomething`, the hook's `workAt` from PostToolUse),
    or whose working tree moved since its start (the hook's tree print, which also catches a call that failed part way;
    an unreadable tree counts as moved, invariant 7). A turn that only answered in words isn't asked to sync: measured
    2026-12-05, the hook's reminder after one cost two extra model requests (the bookkeeping call and a second reply).

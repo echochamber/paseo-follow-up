@@ -37,6 +37,13 @@ test("a-hook-codex-doesnt-run-falls-back: while Codex runs the hook (or it isn't
   assert.equal(turnEndCheck(input({ provider: "opencode", hooksRun: true })).text !== null, true, "a provider without the hook always gets the event");
 });
 
+test("sync-only-after-a-changing-turn: a turn of reads and schema loads isn't asked to sync, the Stop hook's rule", () => {
+  const reads = [{ type: "user_message", text: "Why does the parser skip blank lines?" }, { type: "tool_call", name: "ToolSearch", callId: "c1" }, { type: "tool_call", name: "Read", callId: "c2" }];
+  const text = turnEndCheck(input({ hooksRun: false, items: reads })).text ?? "";
+  assert.doesNotMatch(text, /sync_workspace/);
+  assert.match(text, /follow_needs_you once/, "the needs_you nudge stays");
+});
+
 test("a-hook-codex-doesnt-run-falls-back: the worker sends the message for that Codex agent", async () => {
   const sent: string[] = [];
   const turnEnd = new TurnEnd({
