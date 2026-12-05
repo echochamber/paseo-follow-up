@@ -74,7 +74,7 @@ import { AgentHooks } from "./server/agent-hooks";
 import { CodexHooks } from "./server/codex-hooks";
 import { withSessionMcp } from "./server/session-mcp";
 import { nativeTools, nativeToolsAvailable, type Invoke, type Live } from "./server/native-tools";
-import { compact } from "./server/mcp.mjs";
+import { compact, teach } from "./server/mcp.mjs";
 import { Wait, waitStatus, type WaitPaseoConfig } from "./server/wait";
 import { removeGlobalRegistrations } from "./server/mcp-registrations";
 import { TrustBypass } from "./server/trust-bypass";
@@ -1072,8 +1072,8 @@ export default function contribute(server: PluginServerContext) {
     const agent = (await paseo.agents.ref(agentId).refresh())?.agent;
     if (!agent?.cwd) throw new Error("show_card: can't find your workspace's folder.");
     const out = await cards.show(w.id, { agentId, title: agent.title ?? null, root: agent.cwd }, input);
-    await stampCards(w.id);
-    feeds.workspaces();
+    // A read-back (the id alone) or a no-op remove writes nothing, so nothing moves.
+    if (out.shown || out.removed) { await stampCards(w.id); feeds.workspaces(); }
     return { workspaceId: w.id, ...out };
   });
   /** The agent the card's freshness follows: running since its latest prompt, or idle. Null when Paseo doesn't list it. */
@@ -2349,12 +2349,14 @@ export default function contribute(server: PluginServerContext) {
     // F2: root agents only. Contributors and recovery sessions report to the main agent; subagents to their parent.
     if (isRecovery(agent.labels) || tracked && tracked.mainAgentId !== agentId) throw new Error("needs_you is for the workspace's main agent. Report to the main agent instead.");
     if (!await isWorkspaceRoot(agent, async id => (await paseo.agents.ref(id).refresh())?.agent)) throw new Error("needs_you is for root agents. Report to your parent agent instead.");
-    let call = validateNeedsYou(input, ref => {
+    // An invalid call is refused with one valid example (errors-teach-with-an-example); an unknown PR names its fix.
+    let call: ReturnType<typeof validateNeedsYou>;
+    try { call = validateNeedsYou(input, ref => {
       const key = ref.trim().replace(/^#/, "");
       const match = tracked?.prs.find(p => p.key.toLowerCase() === key.toLowerCase()) ?? (tracked?.prs.filter(p => String(p.number) === key).length === 1 ? tracked.prs.find(p => String(p.number) === key) : undefined);
-      if (!match) throw new Error(`No registered PR matches ${ref}. Register it with register_pr first, or give the link as url.`);
+      if (!match) throw Object.assign(new Error(`No registered PR matches ${ref}. Register it with register_pr first, or give the link as url.`), { state: true });
       return match.key;
-    });
+    }); } catch (error) { throw (error as { state?: boolean }).state ? error : new Error(teach("needs_you", (error as Error).message)); }
     const turn = inbox.currentTurn(agentId);
     const previous = await readFile(needsYouPath(agentId), "utf8").then(t => JSON.parse(t) as NeedsYouRecord).catch(() => null);
     const sameTurn = !!previous && (turn?.turnId ? previous.turnId === turn.turnId : !!turn && previous.at >= turn.at);

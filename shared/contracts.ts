@@ -222,7 +222,9 @@ export const answerQuestionRpc = defineRpc({ name: "follow.answer-question", inp
   images: imageUploadsSchema.optional() }), output: z.object({ workspace: workspaceSchema, question: questionSchema }) });
 // Cards an agent shows the developer (shared/cards.ts, docs/cards.md). show is the agent's; the rest the view's, with agent parity.
 const cardOut = cardSchema.extend({ freshness: z.object({ kind: z.enum(["live", "updated", "stale", "old"]), label: z.string() }), summary: z.string(), contents: z.string(), question: z.string().nullable() });
-export const showRpc = defineRpc({ name: "follow.show", input: z.object({ agentId: idSchema }).passthrough(), output: z.object({ workspaceId: idSchema, id: z.string(), shown: z.boolean(), removed: z.boolean().optional(), blocks: z.number(), bytes: z.number(), notes: z.array(z.string()) }) });
+export const showRpc = defineRpc({ name: "follow.show", input: z.object({ agentId: idSchema }).passthrough(), output: z.object({ workspaceId: idSchema, id: z.string(), shown: z.boolean(), removed: z.boolean().optional(), blocks: z.number(), bytes: z.number(), notes: z.array(z.string()),
+  /** The id alone: the card as show_card takes it (shared/cards.ts cardAsInput). */
+  card: z.object({ id: z.string(), title: z.string(), blocks: z.array(z.record(z.string(), z.unknown())) }).optional() }) });
 export const cardsRpc = defineRpc({ name: "follow.cards", input: z.strictObject({ workspaceId: idSchema }), output: z.object({ cards: z.array(cardOut), removed: z.array(z.object({ id: z.string(), title: z.string(), removedAt: z.string() })) }) });
 export const cardMediaRpc = defineRpc({ name: "follow.card-media", input: z.strictObject({ workspaceId: idSchema, hash: z.string().regex(/^[a-f0-9]{64}$/) }), output: z.object({ mime: z.string(), data: z.string(), bytes: z.number() }) });
 export const cardActRpc = defineRpc({ name: "follow.card-act", input: z.strictObject({ workspaceId: idSchema, id: z.string().min(1).max(40), action: z.enum(["remove", "undo", "keep", "unkeep"]) }), output: z.object({ ok: z.boolean(), message: z.string() }) });
