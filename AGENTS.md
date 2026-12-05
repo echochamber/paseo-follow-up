@@ -3050,7 +3050,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    2026-12-05, the developer: "I want people that use my plugin and don't know it can be shown on the PR page to know
    it can ... detect the plugin got installed and configured". Guarded by `tests/send-to-paseo-setup.test.ts`;
    renders: `scripts/screenshots.mjs --only send-setup`.
-261. **A moved workspace keeps its Follow-up state** (`a-moved-workspace-keeps-its-follow-up-state`). When another
+267. **A moved workspace keeps its Follow-up state** (`a-moved-workspace-keeps-its-follow-up-state`). When another
    plugin moves a workspace to another host (Transfer's Move), its goal, tracking, tasks (timed ones keep their time),
    PRs, spec and linked items arrive with it, agent ids remapped from the mover's agent map; a copy carries the linked
    items only, so no task fires twice and no PR has two owners. The source's open tasks then say "Moved to <host>"

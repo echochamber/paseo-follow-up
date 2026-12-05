@@ -583,7 +583,7 @@ transport detail leaks. The reason goes into the PR's evidence line and `lastErr
 ## Moving to another host
 
 Another plugin that moves or copies a workspace to another Paseo host (Transfer) carries its Follow-up state with it
-through three server RPCs (invariant 261, `shared/workspace-transfer.ts`):
+through three server RPCs (invariant 267, `shared/workspace-transfer.ts`):
 
 1. `follow.workspace-export { workspaceId, mode }` on the source returns a versioned bundle and its counts (open tasks,
    timed ones, PRs, linked items), which the mover shows in its preview. Move: goal, tracking and Auto-send, every task
