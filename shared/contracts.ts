@@ -42,6 +42,7 @@ import { SCALE } from "./scale";
 import { IMAGE_TYPES, imageSupportSchema, imageTargetSchema, imageUploadsSchema } from "./images";
 import { actionPlanSchema, actionResultSchema, browserCommandSchema, browserExchangeSchema, browserPrSchema, browserStatusSchema, prActionKind } from "./pr-actions";
 import { agentCommandSchema, COMMAND_SOURCES } from "./agent-commands";
+import { alertSchema, attentionSetInput, attentionSetOutput } from "./alerts";
 /** Each workspace's first live Compass note as one line (shared/compass.ts noteLines). */
 const compassLinesSchema = z.record(z.string(), z.string().max(200));
 
@@ -180,7 +181,9 @@ export const queueNeedsSchema = z.object({
   /** "1 from Dana": what Compass heard since the brief's point, for Home's brief row; null: nothing new. */
   heard: z.string().nullable().optional(),
 });
-export const prioritiesRpc = defineRpc({ name: "follow.priorities", input: z.object({}), output: z.object({ items: z.array(prioritySchema), queue: queueNeedsSchema.optional(), compass: compassLinesSchema.optional() }) });
+export const prioritiesRpc = defineRpc({ name: "follow.priorities", input: z.object({}), output: z.object({ items: z.array(prioritySchema), queue: queueNeedsSchema.optional(),
+  /** Other plugins' Home-level rows, for a 0.15 client (no home feed); absent from an older worker. */
+  alerts: z.array(alertSchema).optional(), compass: compassLinesSchema.optional() }) });
 /** Provider session limits from the Smart Session plugin, for Home's meters. Hidden when it isn't installed. */
 /** Summary: collapsed reads the cache; open may start an overview; refresh always does. */
 export const workspaceAboutRpc = defineRpc({ name: "follow.workspace-about", input: z.object({ workspaceId: idSchema, open: z.boolean().optional(), refresh: z.boolean().optional() }), output: aboutViewSchema });
@@ -222,8 +225,10 @@ export const dismissRpc = defineRpc({ name: "follow.dismiss", input: z.strictObj
   /** A "Nobody's on it" row (it has no workspace), by its issue key: the queue's raise and Compass's asks on it alike. */
   issue: z.string().regex(/^[A-Za-z][A-Za-z0-9]*-\d+$/).max(30).optional(),
   /** One Compass suggestion, by its note id (New's Remove, or a row Compass alone put in Needs you). */
-  compass: z.string().min(1).max(80).optional(), undo: z.boolean().optional() })
-  .refine(i => [!!i.agentId, !!(i.workspaceId && i.key), !!i.issue, !!i.compass].filter(Boolean).length === 1, "Give workspaceId and key for a Needs-you item, agentId for an agent's brief, issue for a Nobody's-on-it row, or compass for a Compass suggestion."),
+  compass: z.string().min(1).max(80).optional(),
+  /** A Home-level row another plugin sent (no workspace Follow-up tracks), as `<source>/<key>` (shared/alerts.ts). */
+  alert: z.string().min(3).max(200).optional(), undo: z.boolean().optional() })
+  .refine(i => [!!i.agentId, !!(i.workspaceId && i.key), !!i.issue, !!i.compass, !!i.alert].filter(Boolean).length === 1, "Give workspaceId and key for a Needs-you item, agentId for an agent's brief, issue for a Nobody's-on-it row, compass for a Compass suggestion, or alert for another plugin's Home-level row."),
   /** `owner`: an outside run's item was hidden in Follow-up only and its owner still shows it open ("Progress"). */
   output: z.object({ name: z.string(), owner: z.string().optional() }) });
 /** `questionId`: Follow-up's "Q1", or an outside run's ask, "Progress Q1" (server/outside-answers.ts). */
@@ -542,6 +547,17 @@ export const agentTitlesRpc = defineRpc({ name: "follow.agent-titles", input: z.
     ready: z.boolean() }) });
 
 /**
+ * Other plugins' asks (shared/alerts.ts, invariant 262). `follow.attention-set` is called by other plugins' servers
+ * (the kit's callPlugin): it replaces the caller's set. The contract is fixed; adopters code against it.
+ */
+export const attentionSetRpc = defineRpc({ name: "follow.attention-set", input: attentionSetInput, output: attentionSetOutput });
+/** Every live item, Home-level and per workspace: what an agent reads before `alert_action`. */
+export const alertsRpc = defineRpc({ name: "follow.alerts", input: z.object({}), output: z.object({
+  home: z.array(alertSchema), workspaces: z.array(z.object({ workspaceId: idSchema, title: z.string().nullable(), alerts: z.array(alertSchema) })) }) });
+/** The row's one button: runs the item's action on the plugin that sent it. `id` is `<source>/<key>`. */
+export const alertActRpc = defineRpc({ name: "follow.alert-act", input: z.strictObject({ id: z.string().min(3).max(200) }), output: z.object({ ok: z.boolean(), text: z.string() }) });
+
+/**
  * Subscriptions (Paseo 0.16, `client.subscribe`): the polled reads above as pushes from the worker's own state
  * (server/feeds.ts). Plain objects rather than `defineSubscription`, which a 0.15 host's SDK doesn't have; on 0.15 the
  * client keeps polling the RPCs (`client/feeds.ts`). Each pushes its current value first, then only real changes.
@@ -564,6 +580,8 @@ export const homeFeed = subscription("follow.home-feed", z.object({}), z.object(
   prStats: z.boolean().optional(),
   /** The raised Linear issues in Needs you (Q8) and the queue's revision; pushed when a sweep or a dismissal changes them. */
   queue: queueNeedsSchema.optional(),
+  /** Other plugins' Home-level rows (no workspace Follow-up tracks; shared/alerts.ts); absent from an older worker. */
+  alerts: z.array(alertSchema).optional(),
   /** Each workspace's first live Compass note as one line (Home rows, Catch up); absent from an older worker. */
   compass: compassLinesSchema.optional(),
   /** The installed version, so a reconnected or reloaded app refetches what it read for the old one (invariant 198). */

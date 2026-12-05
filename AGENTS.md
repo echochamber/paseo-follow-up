@@ -85,7 +85,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `shared/spin.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
-| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx` | [needs-you](docs/needs-you.md) |
+| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit) | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
@@ -103,7 +103,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision; whether Codex runs the hooks | `server/agent-hooks.ts`, `server/codex-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
-| Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `shared/settings-nav.ts` | [settings](docs/settings.md) |
+| Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
@@ -114,6 +114,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
+| Each workspace's sidebar word as Paseo workspace metadata (`follow-up.state`) and the client's presence marker | `shared/workspace-state.ts`, `server/workspace-state.ts`, `client/workspace-state.ts` | [workspace-state](docs/workspace-state.md) |
 | Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
 | Report an issue (shared module, Follow-up's adapter, the sheet) | `server/report-issue/index.ts`, `server/report-issue/redact.ts`, `server/report-issue/render.ts`, `server/report-issue/github.ts`, `server/report-issue/diagnostics.ts`, `server/report-issue-adapter.ts`, `server/report-send.ts`, `shared/report-send.ts`, `client/report-issue.tsx`, `scripts/fake-github.d.mts` | [report-issue](docs/report-issue.md) |
 | Moving a workspace's Follow-up state to another host (the bundle, export, import, moved; the two-daemon check) | `shared/workspace-transfer.ts`, `scripts/check-transfer.mjs` | [workspaces](docs/workspaces.md#moving-to-another-host) |
@@ -540,7 +541,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    first (a whole word or word start above a match inside a word), then linked items, branch and PR, then the rest of
    the row. Ties break by score. The sidebar view's filter draws Home's search results
    (invariant 15), so it ranks nothing of its own. The Overseer row keeps its own filter rule
-   (`overseerMatches`). No surface ranks workspace matches its own way. One matcher everywhere (`tokenMatch`): the
+   (`overseerMatches`). No surface ranks workspace matches its own way. One matcher everywhere (`tokenMatch`,
+   `shared/match.mjs`, plain JS so the bridge inlines it; Settings search uses it too, invariant 268): the
    workspace panel's section search (Pull requests, Activity; `client/section-search.tsx`) filters with it
    through `filterItems`, and item lists keep their own order, since a section list is a filter, not a ranking.
    Guarded by `tests/filter-rank.test.ts`, `tests/home-beta2.test.ts` and `tests/section-search.test.ts`.
@@ -3018,7 +3020,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    with only "Answer in chat", is gone. 2.7.0-beta.4, the developer: "why is this a thing? no way to answer in the
    plugin?". Guarded by `tests/task-ask-answerable.test.ts` and the status invariant of the same id
    ([docs/workspaces.md](docs/workspaces.md)).
-
 258. **A cut ask line shows itself whole** (`a-cut-ask-line-shows-itself-whole`, `chip-lines-read-as-one-block`). A
    Needs-you row's ask line ("Question · After you merge the green PRs #22 and #23, which…") and an option chip cut
    with "…" show their whole text on desktop web in one card (`useLineHover`, `client/line-hover.tsx`): after the
@@ -3063,6 +3064,47 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    2026-12-05, the developer: "I want people that use my plugin and don't know it can be shown on the PR page to know
    it can ... detect the plugin got installed and configured". Guarded by `tests/send-to-paseo-setup.test.ts`;
    renders: `scripts/screenshots.mjs --only send-setup`.
+261. **A workspace's published word changes only with the sidebar's** (`workspace-state-writes-only-a-change`). On a host
+   with workspace metadata (Paseo 0.19 `entityMetadata`) each workspace carries `follow-up.state`
+   (`{ v: 1, label, tone }`, the word and tone Follow-up's sidebar shows for its row; none when it has nothing to say),
+   and every write is a `workspace_update` to every client. So a word is written only when it changed and stayed
+   changed for `SETTLE_MS`, never when the workspace already carries it, never before the first reconcile against
+   Paseo's list (a start rewrites nothing that matches), and never on an older host; a key that no longer applies
+   (quiet, unfollowed, archived, or carried in by a Transfer) is fixed or removed on the next list read. Built from the
+   worker's existing change paths, no timer of its own. The client's presence marker
+   (`Symbol.for("paseo.follow-up.state")`) is there exactly while its bundle is loaded, so a reader never shows a key a
+   disabled Follow-up left behind. 2026-12-05: another plugin shows Follow-up's word on its rows; issue #503 showed
+   what an update to every client costs. Guarded by `tests/workspace-state.test.ts`
+   ([docs/workspace-state.md](docs/workspace-state.md)).
+262. **Another plugin's ask is one Needs-you row** (`another-plugin-s-ask-is-one-needs-you-row`). What another plugin
+   needs the developer for comes in through one RPC, `follow.attention-set { source, ttlMs?, items }` (shared/alerts.ts,
+   server/alerts.ts), and Follow-up never names a caller: a plugin is its id, and a row says only what the plugin wrote.
+   - **Each call replaces the source's set**, `[]` clears it, and source plus key dedupes. Every item expires `ttlMs`
+     after the call (default 15 minutes) unless the source sends it again, so a plugin that stops can't leave a row
+     behind; every reader drops an expired item (`alertLive`) and the inbox's 15 s tick prunes them, no timer of its own.
+   - **One row, ranked with the rest.** An item about a workspace Follow-up tracks is that workspace's Needs-you item
+     (`Workspace.alerts`, kind `alert`): counted, ranked (critical right after a question that stopped the agent, a
+     warning after an outside run's stuck items), headlined and removed like every other, on Home, the sidebar view,
+     the workspace view, the pill and Catch up. An item with only an `agentId` goes to the tracked workspace that
+     agent works in by Follow-up's own data, never a read from Paseo (it could wake a dormant agent). Any other item
+     (no workspace, one Follow-up doesn't track, or an agent it doesn't know) is a
+     Home-level row at the head of Needs you on Home and in the sidebar view (`AlertRows`, the home feed's `alerts`),
+     counted in Needs you, never under a made-up workspace.
+   - **The owning plugin's word wins.** While a live item names an agent, Follow-up's own run-state inference for that
+     agent steps aside: the `paused` flag and open paused card it reads from a guard's state (`besideAlert`,
+     `shared/inbox.ts`; `Alerts.agents`, the Inbox's `alerted`), so the row, the card and the chat say it once, in the
+     item's words. Read-time only: when the item clears, the native read applies again; a pause with no item (a plain
+     plan-limit wait) is as before. 2026-12-05 (the adopters render): acme-billing read Follow-up's "Paused · Hit the
+     usage limit. Pick an account" beside the guard's own "Paused session needs a look". Guarded by
+     `tests/alert-steps-aside.test.ts`.
+   - **One button, the plugin's own.** The row's button calls `action.rpc` on `action.plugin` with `action.input` from
+     Follow-up's server through the kit's `callPlugin`, and only when that plugin is the source (`attentionSetInput`
+     refuses anything else). "Couldn't ask" is never "done": a failure (`absent`, `unknown`) stays on the row in the
+     plugin's name until it sends the item again with something new or clears it. Agents press it with `alert_action`
+     (planned, `follow.alerts` lists every live item) and remove one with `dismiss_item`.
+   2026-12-05, the attention-inbox proposal (idea 1): five plugins flagged must-act items five ways (a pill on every
+   composer, a chat card, a list row, a red dot, a toast); Tom: "everything the plugins need the user for, it makes
+   sense will go through follow-up". Guarded by `tests/attention-set.test.ts` and the status invariant of the same id.
 264. **A planned action returns only what changes** (`a-planned-action-returns-only-what-changes`). A planned agent
    action's dry run shows the rows its change touches as they are now (`touchedBefore`, `shared/plan-change.ts`: list
    rows the input names by repo, id or key, fields it sets by name, and a count of the rest), and its confirm answers
@@ -3101,6 +3143,23 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    no tasks, links or PRs and the source's timed task read Didn't go out. Guarded by
    `tests/workspace-transfer.test.ts`, the status invariant of the same id and `scripts/check-transfer.mjs` (the Move
    end to end on two harness daemons).
+268. **Every setting is findable** (`every-setting-is-findable`). One field on top of every settings category searches
+   every category (`client/settings-search.tsx`), from one index read from the settings screens themselves, never a
+   hand-kept list: `scripts/settings-index.mjs` walks the JSX from each category's branch in `FollowSettings` across
+   the components it renders (TypeScript 5's parser), and writes every `SettingsSection`, `Disclosure` and settings row
+   (switch, select, action, input, row; a section's header switch belongs to it) with its label, hint, choices,
+   section and folds to `shared/settings-index.mjs` (`npm run prepare` / `scripts/build.mjs`). A label the walk can't
+   read fails the build's test until it is static or listed in `UNREAD_OK` with why (a data row: a project's name);
+   rows drawn from a table (the Helper agents' roles) come from that table (`TABLES`). Matching is the one matcher
+   (`tokenMatch`, invariant 28): case, word order, partial words and a typo are forgiven, a few plain words per setting
+   (`SYNONYMS`, ids checked) and verbs like "turn off" are optional and lift switches; results are grouped by category,
+   the best hit's group first, the matched words marked. A pick opens the setting's folds, switches to its category
+   (Paseo's own tab on 0.16, `settings-link-lands-on-its-category`) and on web scrolls its row to the middle and marks
+   it; the open category stays mounted but hidden while searching, so Escape or clearing returns to it as it was.
+   Agents get the same answers: `find_action` with a query adds the settings it names (`settingsForAgent`). 2026-12-05,
+   the developer: "We have a lot of settings now, add an option to search through all the settings easily". Guarded by
+   `tests/settings-search.test.ts` (the committed index is a fresh build, every static settings row in `client/` is in
+   it, every setting is found by its label, matching, picking, the row reveal and its mark on a fake page, find_action).
 ## Bugs
 
 Every bug is fixed for its whole class:
