@@ -96,10 +96,10 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | What agents show in the workspace view (cards: `show_card`, blocks, media, freshness, the spec card) | `shared/cards.ts`, `server/cards.ts`, `shared/card-view.ts`, `shared/card-md.ts`, `client/shown-cards.tsx`, `client/card-blocks.tsx`, `client/card-data.ts`, `client/card-viewer.tsx` | [cards](docs/cards.md) |
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
-| PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo | `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
+| PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo | `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
-| Agent tools and agent parity | `server/mcp.mjs`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
+| Agent tools and agent parity | `server/mcp.mjs`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
 | Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision; whether Codex runs the hooks | `server/agent-hooks.ts`, `server/codex-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
@@ -418,12 +418,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    waits, as its own task. Guarded by `tests/send-decision.test.ts`, `tests/no-retry.test.ts`, `tests/task-rows.test.ts` and
    `tests/no-repair-copy.test.ts` ([docs/workspaces.md](docs/workspaces.md#repairs-q49-q141)).
 17. **A No review repository never asks for review or merge** (`a-no-review-repo-never-asks-for-review-or-merge`).
-   A repository is Team review (the default: the developer adds reviewers and merges) or No review (the agent merges
-   its own PRs once checks pass), set in Settings → PR workflow or with `set_pr_workflow review`. One rule decides it:
-   `agentMerges(pr)` in `shared/pr-workflow.ts` is the PR's own register_pr answer, else whether its repository is No
-   review. Every consumer (the reviewers ask, merge asks, the quiet merge, status invariants) reads that helper, never
-   `pr.agentMerges`; the set of No review repositories is filled before the first tick and on every save, so the
-   lookup costs a set read. Guarded by `tests/review-mode.test.ts` ([docs/prs.md](docs/prs.md#review-mode)).
+   A repository ships with one **workflow** (`shared/workflows.ts`: shipping tool, merge method, Review, Review comments,
+   fix command; the deploy check stays per repository): the one picked for it, else the rule's (`rule.own` for a
+   repository under one of the developer's gh logins, never an org; `rule.other` for the rest). No per-field overrides:
+   a repository that differs gets its own workflow. A workflow's Review is Team review (the developer adds reviewers
+   and merges) or No review (the agent merges its own PRs once checks pass), set in Settings → Following → Shipping
+   PRs or with `set_pr_workflow`. One rule decides it: `agentMerges(pr)` in `shared/pr-workflow.ts` is the PR's own
+   register_pr answer, else the Review of its repository's workflow. Every consumer (the reviewers ask, merge asks, the
+   quiet merge, status invariants) reads that helper, never `pr.agentMerges`; the review rules are filled before the
+   first tick and on every save, so the lookup costs a map read. **Your own repos are opt-in** (`own-repos-are-opt-in`):
+   a fresh install and an upgrade put both rule slots on Team review, with Agent merges ready to pick, so an update
+   never starts anyone's repositories merging themselves. **A repository keeps its settings across the move**
+   (`a-repository-keeps-its-settings-across-the-move`): version 1's per-repository fields become workflows (identical
+   entries grouped into one), and every repository, and every new one, ships exactly as before. 2026-12-05, the
+   developer: 16 own repositories took 16 `set_pr_workflow` calls and new ones still started on Team review. Guarded by
+   `tests/review-mode.test.ts` and `tests/workflows.test.ts` ([docs/prs.md](docs/prs.md#workflows)).
 18. **An idle open client makes at most one RPC a minute** (`idle-client-makes-at-most-one-rpc-a-minute`). On Paseo
    0.16 the client subscribes to the worker's feeds (`follow.workspaces-feed`, `follow.inbox-feed`, `follow.home-feed`,
    `follow.display-feed`, and the PR stats page's `follow.pr-stats-feed` while it is on screen) instead of polling. The worker serves each topic once, from state it already holds, and
@@ -3049,6 +3058,17 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    2026-12-05, the developer: "I want people that use my plugin and don't know it can be shown on the PR page to know
    it can ... detect the plugin got installed and configured". Guarded by `tests/send-to-paseo-setup.test.ts`;
    renders: `scripts/screenshots.mjs --only send-setup`.
+264. **A planned action returns only what changes** (`a-planned-action-returns-only-what-changes`). A planned agent
+   action's dry run shows the rows its change touches as they are now (`touchedBefore`, `shared/plan-change.ts`: list
+   rows the input names by repo, id or key, fields it sets by name, and a count of the rest), and its confirm answers
+   with each value that changed, before → after, against the read just before it ran (`confirmedResult`, keyed rows
+   matched by key, at most `PLAN_CHANGES_MAX`). A before or a result under `PLAN_WHOLE_MAX` is shown whole, as before.
+   Every planned tool that is one developer RPC goes through `runRpc`, so none echoes a whole config; the hand-written
+   plans already name only their change (from → to). 2026-12-05, the developer: setting 16 repositories to No review
+   echoed the whole Shipping PRs config (every repository) twice per change; on 24 repositories a set_pr_workflow
+   assign's dry run is now about 1,000 characters and its confirm about 500, against 11,800 each. Guarded by
+   `tests/plan-change.test.ts`.
+
 ## Bugs
 
 Every bug is fixed for its whole class:

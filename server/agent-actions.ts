@@ -28,6 +28,7 @@ import { ROLE_INFO, roleSummary, type RoleConfig } from "../shared/agent-setting
 import { DISPLAY_TOOLS, RPC_TOOLS, imagePaths, type RpcTool } from "./agent-parity";
 import { readImageFiles } from "./image-store";
 import { base64Bytes, imagesPlanLine } from "../shared/images";
+import { confirmedResult, touchedBefore } from "../shared/plan-change";
 import { waitNote, type WaitStatus } from "../shared/wait";
 import { reportInputSchema } from "./report-issue";
 import type { RenameStatus } from "../shared/rename";
@@ -392,11 +393,17 @@ export class AgentActions {
     const checked = await this.d.rpc.validate(t.rpc, input).catch((error: unknown) => { throw new Error(`${t.name}: ${error instanceof Error ? error.message : String(error)}`); });
     // `before` is what the read tool for the same RPC shows, bounded the same way (its view, first page).
     const reader = t.before ? RPC_TOOLS.find(r => r.kind === "read" && r.rpc === t.before!.rpc && r.view) : undefined;
-    const before = t.before ? await this.d.rpc.call(t.before.rpc, t.before.input ? t.before.input(given) : {}).then(out => reader?.view ? reader.view(out, {}) : out).catch(() => null) : undefined;
-    const planId = this.plan(caller, t.name as AgentTool, async () => { const out = await this.d.rpc!.call(t.rpc, checked, actor); await this.note(caller, caller, t.name); return out; });
+    const readBefore = () => this.d.rpc!.call(t.before!.rpc, t.before!.input ? t.before!.input(given) : {});
+    const before = t.before ? await readBefore().then(out => reader?.view ? reader.view(out, {}) : out).catch(() => null) : undefined;
+    // Invariant 264: the confirm answers with what changed against the read just before it ran, never the whole config.
+    const planId = this.plan(caller, t.name as AgentTool, async () => {
+      const was = t.before ? await readBefore().catch(() => null) : undefined;
+      const out = await this.d.rpc!.call(t.rpc, checked, actor); await this.note(caller, caller, t.name);
+      return confirmedResult(t.name, was, out);
+    });
     // The plan names the images by name and size, never their bytes.
     const shown = images ? { ...(checked as Record<string, unknown>), images: images.map(i => ({ name: i.name, mimeType: i.mimeType, bytes: base64Bytes(i.data) })) } : checked;
-    return { dryRun: true, planId, tool: t.name, change: shown, ...(images ? { images: imagesPlanLine(images.map(i => ({ name: i.name, bytes: base64Bytes(i.data) }))) } : {}), ...(before !== undefined ? { before } : {}),
+    return { dryRun: true, planId, tool: t.name, change: shown, ...(images ? { images: imagesPlanLine(images.map(i => ({ name: i.name, bytes: base64Bytes(i.data) }))) } : {}), ...(before !== undefined ? { before: touchedBefore(before, given) } : {}),
       next: `Only when the developer asked for this: call ${t.name} with confirm=true and planId=${planId} within 5 minutes.` };
   }
 
