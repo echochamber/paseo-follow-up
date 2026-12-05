@@ -7389,7 +7389,8 @@ async function attentionShots({ shoot: shootAny, call, seeded }) {
   };
   const sidebarView = async (page, on) => {
     await page.goto(`${ORIGIN}/settings/sidebar`);
-    await page.getByText("Default view", { exact: true }).first().click();
+    // The picker opens from "Default view"; once a plugin view is set, the row reads "View" and opens from its value.
+    if (!await page.getByText("Default view", { exact: true }).first().click({ timeout: 5000 }).then(() => true, () => false)) await page.getByText(/^(Follow-up: Needs you|Workspaces)$/).first().click();
     await page.getByText(on ? "Follow-up: Needs you" : "Workspaces", { exact: true }).last().click();
   };
   const ramRow = page => page.getByText("RAM at 96%", { exact: true }).filter({ visible: true }).first();
