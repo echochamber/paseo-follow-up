@@ -284,3 +284,13 @@ test("fixture (2026-12-05, #503): a-change-sends-only-what-changed holds on a bu
   const { order: _o, ...lost } = body.items!.prs!;
   assert.notDeepEqual(applyEntryPatch(entry, { items: { prs: lost } }), moved, "without its order the patch would draw the old order");
 });
+
+test("fixture (2026-12-05, harness Move): a-moved-workspace-keeps-its-follow-up-state holds after a move and catches a moved task read as Didn't go out", () => {
+  const inv = INVARIANTS.find(i => i.id === "a-moved-workspace-keeps-its-follow-up-state")!;
+  const timed: Obligation = { id: "t1", title: "Check the banner's error rate", status: "pending", afterPrs: [], evidence: "", enable_follow_up: true, revision: 0, trigger: { event: "at", delayDays: 0, at: new Date(clock + 60_000).toISOString() } };
+  const moved = workspace({ archived: true, obligations: [{ ...timed, movedTo: { host: "dev-box", at: new Date(clock).toISOString() } }] });
+  assert.equal(inv.check(moved, clock), null);
+  // The 2026-12-05 shape: the archive cancelled the timed task here although it had gone to the other host.
+  const old = workspace({ archived: true, obligations: [{ ...timed, movedTo: { host: "dev-box", at: new Date(clock).toISOString() }, trigger: { ...timed.trigger!, notSent: "the workspace was archived" } }] });
+  assert.match(inv.check(old, clock) ?? "", /Didn't go out/);
+});

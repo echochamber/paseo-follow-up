@@ -111,7 +111,8 @@ I built it for myself, to keep up with my own agents, and it made me a lot more 
 Everything it adds can be turned off, and off means off: Settings → Chats & display has what it adds to your chats
 (the pill, its cards in chats, agent cards, questions you ask in chat, the nudge to say what an agent needs) and where
 it shows; Settings → Agents has the jobs that use your model usage on their own (Summaries, AI priority, which starts off
-on a new install), each with what it costs; Settings → Following has auto-send.
+on a new install), each with what it costs; Settings → Following has auto-send. The search field on top of every
+settings screen finds any setting by its words.
 
 It runs on your machine with your own GitHub sign-in. [Data and access](docs/data-access.md) says exactly what it reads and
 writes.

@@ -12,7 +12,7 @@ import { BackgroundAgents } from "./background-agents";
 import { deepFreeze } from "./store";
 import { copyOnAccess, detach, peek, type Changes } from "./cow";
 import { z } from "zod";
-import { AGENT_TREE_MAX, type AgentTreeNode } from "../shared/inbox";
+import { AGENT_TREE_MAX, besideAlert, type AgentTreeNode } from "../shared/inbox";
 import { BRIEF_ORIGINS_MAX, briefOriginSchema, emptyInbox, entrySchema, expired, inboxStateSchema, newEntry, reduce, StaleSignOff, type Entry, type InboxEvent, type InboxRow, type InboxState, type Reason, liveFlag, withoutRunState, FACT_REASONS, endedPrs, prEndEvent, reviewersBriefPr, markNotified, notifiedBefore, prNotice, pruneNotified } from "../shared/inbox";
 import type { State as FollowState, Workspace as FollowWorkspace } from "../shared/model";
 import { reviewersAskStands } from "../shared/attention";
@@ -285,6 +285,8 @@ export type InboxOptions = {
   settleMs?: number; settleStepMs?: number;
   /** The Overseer's agent id: it never counts in Needs you; list() returns its row apart (1.4.0-beta.0). */
   overseer?: () => Promise<string | null>;
+  /** Agents a live alert names (server/alerts.ts): their own paused inference steps aside (`besideAlert`, invariant 262). */
+  alerted?: () => Promise<ReadonlySet<string>>;
 };
 /** Decides the brief step for one event from the entry before and after it. */
 export type BriefDecider = (prev: Entry, next: Entry, at: string) => BriefEvent | null;
@@ -1107,7 +1109,13 @@ export class Inbox {
   /** The stored brief for one agent, for Home's detail pane. */
   async brief(agentId: string): Promise<Brief | null> {
     if (!await this.on()) return null;
-    return (await this.store.snapshot()).entries[agentId]?.brief ?? null;
+    const brief = (await this.store.snapshot()).entries[agentId]?.brief ?? null;
+    return (await this.alerted()).has(agentId) ? besideAlert({ needs: null, brief }).brief : brief;
+  }
+
+  /** Agents a live alert names; empty when there is no source or it fails (the native read then stands). */
+  private async alerted(): Promise<ReadonlySet<string>> {
+    try { return await this.o.alerted?.() ?? new Set(); } catch { return new Set(); }
   }
 
   /**
@@ -1152,6 +1160,7 @@ export class Inbox {
     const kids = childrenOf(agents);
     const rootsPer = new Map<string, number>();
     for (const { agent } of roots.values()) if (agent.workspaceId) rootsPer.set(agent.workspaceId, (rootsPer.get(agent.workspaceId) ?? 0) + 1);
+    const alerted = await this.alerted();
     const row = (agent: AgentInfo, delegatedFrom: string | null, e: Entry | undefined): InboxRow => {
       const turn = this.turns.get(agent.id);
       // A worker started mid-turn (a reload, an update) never saw this turn start: the prompt that started it (Paseo's
@@ -1160,7 +1169,8 @@ export class Inbox {
       // (a-running-agent-is-not-finished, running-is-not-stale).
       const running = ["running", "initializing"].includes(agent.status);
       const turnStartedAt = !running ? null : turn ? new Date(turn.at).toISOString() : agent.lastUserMessageAt ?? null;
-      const live = liveFlag(agent.status, e?.needs ?? null, e?.brief ? { kind: e.brief.kind, source: e.brief.source, state: e.brief.state, ask: e.brief.ask, questionIds: e.brief.questionIds, at: e.brief.at, ...(reviewersBriefPr(e.brief) ? { prKey: reviewersBriefPr(e.brief)! } : {}) } : null, turnStartedAt, !!agent.backgroundWork, this.waitingMains.has(agent.id));
+      const flagged = liveFlag(agent.status, e?.needs ?? null, e?.brief ? { kind: e.brief.kind, source: e.brief.source, state: e.brief.state, ask: e.brief.ask, questionIds: e.brief.questionIds, at: e.brief.at, ...(reviewersBriefPr(e.brief) ? { prKey: reviewersBriefPr(e.brief)! } : {}) } : null, turnStartedAt, !!agent.backgroundWork, this.waitingMains.has(agent.id));
+      const live = alerted.has(agent.id) ? besideAlert(flagged) : flagged;
       return {
       agentId: agent.id, workspaceId: agent.workspaceId, title: agent.title || "Agent",
       workspaceTitle: agent.workspaceId ? names.get(agent.workspaceId) ?? null : null,

@@ -1,4 +1,5 @@
 import { LEGACY_SETTINGS_SCREEN } from "./shared/legacy";
+import { announceWorkspaceState } from "./client/workspace-state";
 import { openLinkQuietly, LinkBrowser } from "./client/open-link";
 import { contributeDisplay, displayValues } from "./client/display";
 import { createNewKey, createSearchKey, installSearchShortcut } from "./client/search-key";
@@ -36,7 +37,8 @@ import type { BriefDeps } from "./client/brief";
 import { inboxSidebarView, sidebarViewHost } from "./client/sidebar-view";
 import { OVERSEER_KEY } from "./client/home-list";
 import { contributeBrief } from "./client/brief";
-import { clientTimeZoneRpc, setOnboardingRpc } from "./shared/contracts";
+import { clientDropRpc, clientTimeZoneRpc, setOnboardingRpc } from "./shared/contracts";
+import { setDropSender } from "./client/drop-report";
 import { createSettings } from "./client/settings-screens";
 import type { SettingsCategory } from "./shared/settings-nav";
 import { openReportSheet, ReportSheetHost, setReportFallback } from "./client/report-issue";
@@ -77,6 +79,8 @@ const LEGACY_SETTINGS_SCREENS = [LEGACY_SETTINGS_SCREEN, "project-settings", "di
 export default function contribute(host: PluginClientContext) {
   // a-client-restart-never-blanks-follow-up (invariant 213): counted before any store recalls what the last client kept.
   const endLastKnown = startLastKnownClient();
+  // follow-up.state's presence marker (docs/workspace-state.md): there exactly while this bundle is loaded.
+  const endPresence = announceWorkspaceState();
   const visibility = withButtonVisibility(host);
   const client = visibility.client;
   const openPanel = (workspaceId: string) => client.openPanel(VIEW, { workspaceId, location: "workspace" });
@@ -92,6 +96,8 @@ export default function contribute(host: PluginClientContext) {
       .catch(() => { if (attempt < 4) setTimeout(() => reportTimeZone(attempt + 1), [5_000, 30_000, 120_000, 600_000][attempt]); });
   };
   reportTimeZone();
+  // A part of the workspace view a boundary left out is reported to the daemon (invariant 266, server/client-drops.ts).
+  setDropSender(drop => client.rpc(clientDropRpc, drop));
   const openOverview = () => client.openScreen({ screenId: OVERVIEW });
   const openGroup = (group: string) => client.openScreen({ screenId: OVERVIEW, params: { group, at: String(Date.now()) } });
   const openLog = () => client.openScreen({ screenId: OVERVIEW, params: { view: "log" } });
@@ -267,7 +273,7 @@ export default function contribute(host: PluginClientContext) {
 
   return async () => {
     // First, while every store still holds its values (invariant 213): the next client draws them on its first frame.
-    keepLastKnown(); offPageHide(); endLastKnown();
+    keepLastKnown(); offPageHide(); endLastKnown(); endPresence();
     setReportFallback(null); setReportError(null); setNewFallback(null);
     stopped = true;
     offActivity(); visibility.dispose(); removeDisplay(); offSettle(); store.stop(); inbox.stop();

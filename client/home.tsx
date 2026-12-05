@@ -34,6 +34,7 @@ import { DispatchRows, NewHost, openNew, useNewOpen } from "./new";
 import { DayLineView, TodayList, useDailyMeetings } from "./daily-brief";
 import { dailyBrief, type DailyBrief } from "../shared/daily-brief";
 import { NobodyRows, QueueScreen, SinceBlock } from "./brief-since";
+import { AlertRows } from "./alert-rows";
 import type { NewKey } from "./search-key";
 import { DockedPane } from "./docked-pane";
 import { SlashCommandList, useSlashCommands } from "./slash-commands";
@@ -169,6 +170,8 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const setupRow = !!props.onboarding?.offer || !!finishSetupLine(props.onboarding, setupClosed());
   const queue = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.queue, deps.sources.extras.queue);
   const raisedKeys = useMemo(() => new Set(queue.needs.map(r => r.key)), [queue.needs]);
+  const alerts = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.alerts, deps.sources.extras.alerts);
+  const titleOf = useCallback((id: string) => deps.sources.paseo.all().find(w => w.id === id)?.name ?? null, [deps.sources.paseo]);
   const omnibox = useOmnibox(model, deps.sources);
   const searchKey = deps.searchKey;
   const anywhereKey = useSyncExternalStore(searchKey?.subscribe ?? noSubscribe, searchKey?.label ?? noLabel, searchKey?.label ?? noLabel);
@@ -347,7 +350,9 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
         <View style={{ flexDirection: "row", paddingHorizontal: 6 }}><VersionMark theme={theme} touch openSettings={deps.openSettings} /></View></View>
       : undefined}
     // Phones: the setup offer goes after the Needs-you group when there is one, so the first ask stays high.
-    raised={<NobodyRows theme={theme} compact={compact} data={queue} onDismissed={deps.sources.extras.refreshQueue} />}
+    // Other plugins' Home-level rows first (a machine or a guard needs a person), then Nobody's on it.
+    raised={<><AlertRows theme={theme} compact={compact} alerts={alerts} titleOf={titleOf} onDismissed={deps.sources.extras.refreshQueue} openAgent={navigation ? agentId => navigation.openAgent({ agentId }) : undefined} />
+      <NobodyRows theme={theme} compact={compact} data={queue} onDismissed={deps.sources.extras.refreshQueue} /></>}
     afterNeeds={compact && model.needs > 0 && setupRow ? <><SetupOffer theme={theme} compact view={props.onboarding} /><FinishSetupLine theme={theme} compact /></> : undefined}
     emptyAction={<Button theme={theme} compact={compact} kind="primary" icon="Plus" title={NEW_NAME} onPress={() => openNew()} />}
     top={<ListTop theme={theme} dense={compact} title={compact ? undefined : <ListHeader theme={theme} compact={compact} onSettings={deps.openSettings} onKeys={() => setKeysOpen(v => !v)} onStats={openStats} onNew={() => openNew()} newLabel={newLabel} />}>

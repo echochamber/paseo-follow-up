@@ -35,6 +35,7 @@ const KEPT: Record<string, { count: number; why: string }> = {
   "one-question-block.test.ts": { count: 1, why: "flushes the native stand-in's renders inside act" },
   "paged-lists.test.ts": { count: 1, why: "flushes the native stand-in's renders inside act" },
   "phone-tab.test.ts": { count: 1, why: "flushes the native stand-in's renders inside act" },
+  "one-row-never-blanks.test.ts": { count: 1, why: "flushes the native stand-in's renders inside act, as phone-tab does" },
   "pr-stats-records.test.ts": { count: 1, why: "a fake disk write takes 80 ms so a read lands during it" },
   "pr-workflow.test.ts": { count: 1, why: "a window where removal must not finish while the writer is held in fsync" },
   "put-in-chat.test.ts": { count: 1, why: "a fake composer reveals itself 5 ms late (the case under test)" },

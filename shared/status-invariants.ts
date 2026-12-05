@@ -1,5 +1,5 @@
 import { boundHistory } from "./history";
-import { finishedBatch, finishedPrAction } from "./finished";
+import { finishedBatch, finishedPrAction, finishedTask } from "./finished";
 import { recoveryBatch } from "./follow-up";
 import { oneReading } from "./status";
 import type { Actor } from "./actor";
@@ -13,7 +13,8 @@ import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief,
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, newEntry, prEndEvent, REASONS, reduce, type InboxRow } from "./inbox";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
-import { liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
+import { isDismissedNeed, liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
+import { alertLive, alertNeedKey } from "./alerts";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from "./home";
 import { needsEntries } from "./view-r";
 import { freshPriorities, type Priority } from "./priorities";
@@ -204,6 +205,23 @@ export const INVARIANTS: Invariant[] = [
         if (i.kind !== "person" || !i.part) continue;
         const t = w.batches.flatMap(b => b.tasks).find(t => t.key === i.taskKey);
         if (t && taskGone(w, t)) return `${i.taskKey}: GitHub no longer shows the task, but Needs you still says part of it waits on a person`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "another-plugin-s-ask-is-one-needs-you-row",
+    why: "2026-12-05, the attention-inbox proposal: five plugins flagged what needs a person five ways (a pill on every composer, a chat card, a list row, a red dot, a toast). Each live item another plugin sends about a tracked workspace is exactly one Needs-you item there, an expired one none, and its button only ever calls the plugin that sent it.",
+    check(w, now) {
+      const items = needsYou(w, now).filter(i => i.kind === "alert");
+      for (const a of w.alerts ?? []) {
+        const key = alertNeedKey(a);
+        const shown = items.filter(i => i.key === key).length;
+        const dismissed = isDismissedNeed(w, key, `${key}|${a.title}|${a.severity}`);
+        if (a.action && a.action.plugin !== a.source) return `${key}: its button calls ${a.action.plugin}, not the plugin that sent it`;
+        if (!w.enable_tracking || w.archived) continue;
+        if (!alertLive(a, now) && shown) return `${key}: expired at ${a.expiresAt} but still in Needs you`;
+        if (alertLive(a, now) && !dismissed && shown !== 1) return `${key}: live, shown ${shown} times in Needs you`;
       }
       return null;
     },
@@ -885,6 +903,19 @@ export const INVARIANTS: Invariant[] = [
       // A Done check out with the agent has its line, so a finish never reads "No ask stated" meanwhile.
       const v = batchView(w, now);
       if (v?.kind === "finish" && v.phase === "sent" && !finishLine(w, now)) return "the Done check is out but has no line";
+      return null;
+    },
+  },
+  {
+    id: "a-moved-workspace-keeps-its-follow-up-state",
+    why: "2026-12-05 (AGENTS.md invariant 267, harness Move between two daemons): Transfer archived the source workspace, its timed task read \"Didn't go out · the workspace was archived\" and the destination started with nothing. A task moved with its workspace is finished here and says where it went: never a send, never Didn't go out, never a due task.",
+    check(w, now) {
+      for (const o of w.obligations) {
+        if (!o.movedTo) continue;
+        if (!finishedTask(o)) return `task ${o.id} moved to ${o.movedTo.host} but still reads as live here`;
+        if (o.trigger?.notSent) return `task ${o.id} moved to ${o.movedTo.host} but reads Didn't go out`;
+        if (taskStatus(o, w, w.taskAgents ?? {}, now).text !== `Moved to ${o.movedTo.host}`) return `task ${o.id}'s row doesn't say where it moved`;
+      }
       return null;
     },
   },
