@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { questionLayout, splitLead, estLines, FORM_MAX, FORM_MIN } from "../shared/question-layout";
+import { questionLayout, splitLead, estLines, FORM_MAX, FORM_MIN, footPin, estFormHeight, pinnedHeight, PIN_SHARE, consequenceLines, STACK_MAX } from "../shared/question-layout";
 import { INVARIANTS } from "../shared/status-invariants";
 import { workspace } from "./fixtures";
 
@@ -88,4 +88,48 @@ test("invariant: a-question-reads-whole-in-either-layout is registered", () => {
   const w = workspace();
   w.questions.push({ id: "Q1", title: "Eviction", question: LONG, options: five.map((o, i) => ({ letter: String.fromCharCode(65 + i), label: o.label, consequence: null })), recommend: null, big: null, background: null, links: [], prKey: null, taskId: null, taskRevision: null, askedBy: null, askedAt: "2026-12-05T08:00:00.000Z", mode: "work-around", answer: null, closed: null } as never);
   assert.equal(inv!.check(w, Date.parse("2026-12-05T09:00:00.000Z")), null);
+});
+
+// The phone (and the narrow panel): the question's text always shows. The answers pin to the bottom only when they
+// fit in a small share of the screen; otherwise they follow the text in the scroll and at most the Send row pins.
+const q5 = [
+  opt("A column on entries", "Add `expires_at`, backfill in 10 k-row batches overnight. One source of truth; costs the 18-minute backfill."),
+  opt("A separate expiries table", "Keyed by entry id, written only by the sweep. No backfill; two tables can disagree after a crash."),
+  opt("A sorted set, rebuilt on boot", "Fastest to pop; a flush delays expiry until the next restart."),
+  opt("Keep the TTL in the value", "No schema change; every read decodes the value to check it."),
+  opt("Leave it until the dashboards land", "The smallest change today; drops continue at about 40 an hour."),
+];
+
+test("phone: five answers with consequences don't pin over the question; only the Send row does", () => {
+  const h = estFormHeight(390, q5);
+  assert.equal(footPin(h, 844), "send");
+  assert.ok(844 - pinnedHeight(footPin(h, 844), h) >= 844 * (1 - PIN_SHARE), "the question keeps most of the screen");
+});
+
+test("phone: two short answers still pin under the question", () => {
+  assert.equal(footPin(estFormHeight(390, two), 844), "form");
+});
+
+test("phone: a measured foot taller than its share of the screen never pins whole", () => {
+  for (const view of [568, 640, 844, 932]) {
+    assert.equal(footPin(view * PIN_SHARE + 1, view), "send", `${view}`);
+    assert.equal(footPin(view * PIN_SHARE - 1, view), "form", `${view}`);
+  }
+});
+
+test("the reader draws every option's whole consequence, beside the text or under it", () => {
+  assert.equal(consequenceLines({ selected: false, reader: true, badge: true }), undefined);
+  assert.equal(consequenceLines({ selected: false, reader: false, badge: true }), 2, "the pill and the dialog still clamp");
+  assert.equal(consequenceLines({ selected: true, reader: false, badge: true }), undefined);
+});
+
+test("stacked answers stop at about 720 px in a wide reader", () => {
+  assert.ok(STACK_MAX >= 680 && STACK_MAX <= 760);
+});
+
+test("invariant: a phone always shows the question above whatever pins (Q5's five answers)", () => {
+  const inv = INVARIANTS.find(i => i.id === "a-question-reads-whole-in-either-layout")!;
+  const w = workspace();
+  w.questions.push({ id: "Q5", title: "Expiry", question: "How should the cache store expiry?", options: q5.map((o, i) => ({ letter: String.fromCharCode(65 + i), label: o.label, consequence: o.consequence })), recommend: "A", big: null, background: null, links: [], prKey: null, taskId: null, taskRevision: null, askedBy: null, askedAt: "2026-12-05T08:00:00.000Z", mode: "work-around", answer: null, closed: null } as never);
+  assert.equal(inv.check(w, Date.parse("2026-12-05T09:00:00.000Z")), null);
 });

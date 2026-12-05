@@ -405,7 +405,10 @@ same sheets and actions.
   the rest of it with its context left of the options, field and Send (`questionLayout`, `shared/question-layout.ts`,
   invariant 254; CSS floats and Pretext were weighed in PR notes: the estimate needs no measuring pass and runs on
   phones too). `scripts/screenshots.mjs --only question-layout` renders six question shapes in every place. Narrow, a row pushes the reader with Back and ‹ ›, and a question's
-  answer foot sticks to the bottom (`footSticky`) with Later and Reply. Cards open at full width with a reply box to
+  answer foot sticks to the bottom (`footSticky`) with Later and Reply while it fits in a share of the screen
+  (`footPin`); taller, it follows the question in the scroll and only its Send row sticks. Every surface draws a question's options
+  through one piece, `OptionList` and `OptionRow` (`client/option-list.tsx`, sizes in `shared/option-rows.ts`): one
+  grouped list with hairline dividers, a boxed letter only with a fine pointer, 44 px rows on a phone. Cards open at full width with a reply box to
   their agent; a question's card link opens it in the reader with "Back to Q1" (`CardOpenContext`). The goal row opens
   the overview (the goal, what the work waits on, the main agent's last messages) at any time; it is also what the
   reader shows when nothing waits.

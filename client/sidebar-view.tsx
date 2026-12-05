@@ -1,6 +1,7 @@
 import * as sdk from "@getpaseo/plugin/client";
 import type { PluginClientContext, PluginHostProps } from "@getpaseo/plugin/client";
 import { useCallback, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
+import { AlertRows } from "./alert-rows";
 import { Platform, View } from "react-native";
 import { displayValues } from "./display";
 import { rowOpenSteps } from "../shared/display";
@@ -72,6 +73,8 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
     const keyLabel = useSyncExternalStore(searchKey?.subscribe ?? noSubscribe, searchKey?.label ?? noLabel, searchKey?.label ?? noLabel);
     // The sidebar keeps its own order (`sidebar_sort`): the shared model re-sorted, never rebuilt (resortHome).
     const sidebarSort = useSyncExternalStore(sources.extras.subscribe, sources.extras.sidebarSort, sources.extras.sidebarSort);
+    // Other plugins' Home-level rows (no workspace Follow-up tracks) head Needs you here as on Home, and count the same.
+    const alerts = useSyncExternalStore(sources.extras.subscribe, sources.extras.alerts, sources.extras.alerts);
     const home = useHomeModel(sources);
     const full = useMemo(() => resortHome(home, sidebarSort), [home, sidebarSort]);
     // Home's pinned Overseer row, the same state (one-row-everywhere); a filter keeps it only when it's about it.
@@ -138,6 +141,8 @@ export function inboxSidebarView(sources: HomeSources, openOverseerHome: () => v
         keys={{ mode: "focus", onOpen: onSelect }}
         // The open chat's row wears Paseo's own selected-item fill, so it reads like a selected native item.
         selectedBg={sidebarSelected(c)}
+        raised={<AlertRows theme={view.theme} compact={touch} stacked alerts={alerts} titleOf={id => sources.paseo.all().find(w => w.id === id)?.name ?? null} onDismissed={sources.extras.refreshQueue}
+          openAgent={id => { const ref = agentRef.get(id); if (ref) view.navigation.openAgent(ref); }} />}
         // One control row: the filter takes the width, the sort is an icon. A layout hint may sit below. zIndex keeps the
         // sort menu above the list on web, where every View is its own stacking context.
         top={<View style={{ zIndex: 10, paddingHorizontal: touch ? 12 : 8, paddingVertical: touch ? 8 : 6, borderBottomWidth: 1, borderBottomColor: c.border }}>

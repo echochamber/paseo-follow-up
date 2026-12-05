@@ -669,3 +669,51 @@ stuck items are `stuck` items ("Stuck · Ticket 04", "From Progress · …"). An
 nowhere; it lives on the agent line. The brief card and the finish flag count open outside asks, so "No ask stated" never
 sits beside one. Send, the pre-send "Answered in Progress" check, the once-per-delivery comeback and Remove keyed by
 `askedAt`: [outside-runs.md](outside-runs.md#answers).
+
+## Other plugins
+
+Invariant `another-plugin-s-ask-is-one-needs-you-row` (262). Another plugin hands Follow-up the few things only a person
+can fix (a guard that couldn't resume, memory or disk nearly full, a send or a transfer that stopped) and Needs you
+shows each as one row with at most one button. Follow-up stays generic: it never names a caller, and every word on the
+row is the plugin's.
+
+- **The call** (`follow.attention-set`, contract in `shared/alerts.ts` `attentionSetInput`): `{ source, ttlMs?, items }`,
+  at most 20 items, each `{ key, workspaceId?, agentId?, title, detail?, severity: warning | critical, action? }`; an
+  action is `{ label, plugin, rpc, input? }` with `plugin` equal to `source` and `input` JSON of at most 4 KB. The reply
+  is `{ accepted, expiresAt }`. A plugin calls it with the kit's `callPlugin("follow-up", "follow.attention-set", …,
+  { timeoutMs: 2000 })`: on `ok` it drops its own loud surface for those items, on `absent` or `unknown` it behaves as
+  if Follow-up weren't there. It sends when an item starts or ends, and while one is open again at `ttlMs / 2`.
+- **Sets, keys, expiry.** Each call replaces that source's whole set (`applySet`); `[]` clears it. An item sent again
+  keeps its first time (`since`, the row's age) and its button's failure while its title and severity stay the same.
+  Every item expires `ttlMs` after its call (1 minute to 1 hour, default 15 minutes): readers drop expired items
+  (`alertLive`), and the inbox's 15 s tick prunes them from the store (`Alerts.prune`). At most 32 sources at once.
+- **Where a row goes.** An item whose `workspaceId` is a workspace Follow-up tracks is stored on it (`Workspace.alerts`)
+  and is that workspace's Needs-you item of kind `alert` (`needsYou`): critical right after a question that stopped
+  the agent, a warning after an outside run's stuck items. An item with an `agentId` and no `workspaceId` goes to the
+  tracked workspace whose main agent or contributor that agent is, from Follow-up's own data (never a read from Paseo,
+  which could wake a dormant agent); the resolved `workspaceId` is stored on the item. It reads as the plugin wrote it
+  ("Urgent", red, for a critical one and "Action" for a warning, with the title as its line), and has the same Remove,
+  count, Catch up card and headline as every item. Every other item (no workspace, a workspace Follow-up doesn't track,
+  or an agent it doesn't know) is a Home-level row, kept in
+  `attention.json` and pushed on `follow.home-feed` (`alerts`; on 0.15 with `follow.priorities`), drawn first in Needs
+  you on Home and in the sidebar view (`AlertRows`, `client/alert-rows.tsx`) and counted in Needs you with
+  "Nobody's on it" (`HomeModel.raised`). An item placed on a workspace that later stops being tracked comes back as a
+  Home-level row with the source's next send.
+- **The plugin's word wins over Follow-up's own guess.** While a live item names an agent (`agentId`), Follow-up's
+  own `paused` inference for that agent (read from a guard's state, `server/inbox.ts` `observeGuard`) steps aside on
+  every surface: the agent's row has no paused flag and the chat's paused card isn't drawn (`besideAlert`,
+  `shared/inbox.ts`, applied in `Inbox.list` and `Inbox.brief`), so the hold reads once, in the item's words. Nothing
+  stored changes: when the item clears or expires, the paused flag and card show again. A pause no item names stays
+  as before.
+- **The button** (`follow.alert-act { id }`, `<source>/<key>`): Follow-up's server calls the item's action on that
+  plugin through the kit's `callPlugin` (`server/call-plugin/`, vendored from paseo-plugin-kit; 10 s). `ok` says it
+  ran; the row stays until the plugin clears the item. `absent` ("isn't running" or "too old for this button") and
+  `unknown` (no answer in time, or the plugin's error) are kept on the item and shown on the row in red until the
+  plugin sends something new. Without an action, an item naming an agent offers Open chat.
+- **Remove.** A workspace's item is removed like every Needs-you item (`follow.dismiss { workspaceId, key:
+  "alert:<source>/<key>" }`), pinned to its title and severity. A Home-level row is removed with `follow.dismiss
+  { alert: "<source>/<key>" }`, pinned the same way (`homePrint`); both come back when the plugin says something new.
+  The plugin is told nothing: it already handed the item to Follow-up.
+- **Agents.** `alert_action` (planned; its dry run lists every live item from `follow.alerts`) presses the button;
+  `dismiss_item { alert }` or `{ workspaceId, key }` removes one. A workspace's items are in `workspace_status` and
+  `catch_up_deck` like the rest.

@@ -101,7 +101,7 @@ test("a-focused-field-and-its-send-stay-in-view: every docked pane draws through
   const questions = await src("client/questions.tsx");
   // one-question-block: the field opens inside the picked option, so the form is the options, the field and Send
   // together. Three: the pinned and full layouts, and the new view's split reader.
-  assert.equal((questions.match(/<View \{\.\.\.PRIMARY_FORM\}[^>]*>\s*\{options\}\s*\{open && free && input\}\s*\{after\}\s*\{actions\}/g) ?? []).length, 3);
+  assert.equal((questions.match(/<View \{\.\.\.PRIMARY_FORM\}[^>]*>\s*\{options\}\s*\{open && free && input\}\s*\{after\}\s*\{(?:actions|pin === "send" \? <View style=\{pinnedFoot\(c\)\}>\{actions\}<\/View> : actions)\}/g) ?? []).length, 3);
   const brief = await src("client/brief.tsx");
   assert.match(brief, /isOther\(picks\[d\.id\]\) && <View \{\.\.\.PRIMARY_FORM\}/);
   assert.match(brief, /notesOpen\[d\.id\] \? <View \{\.\.\.PRIMARY_FORM\}/);

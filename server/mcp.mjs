@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 // Follow-up's words live in one place; scripts/build.mjs inlines them into mcp-source.ts (the bridge runs as one file).
 import { daemonFailure, daemonSocketFactory, daemonUrl, socketBesideClient } from "./daemon-url.mjs";
 import { TOOL_EXAMPLES, bridgeInstructions, featureOffError, featuresOff } from "../shared/agent-text.mjs";
+import { settingsForAgent } from "../shared/settings-search.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
 const runtime = globalThis.followUpRuntime ?? {};
@@ -148,7 +149,8 @@ const actionTools = [
   ["inbox_brief", "Read another agent's full Needs-you brief (decisions, options, links): { agentId }." + read, "follow.agent-act", { agentId: string }, ["agentId"]],
   ["brief_action", "Answer another agent's brief for the developer, like its card: { agentId, briefId, decisionId + choice, or choices [{ decisionId, choice }], or move: retry (a failed turn) or done (an Action brief: sends \"Done: <ask>\" as the developer) }. choice \"other\" is Something else and needs words (top-level, or on its entry in choices); words with a letter is the developer's note, sent with it. Never your own brief." + ask, "follow.agent-act", { agentId: string, briefId: string, decisionId: string, choice: string, words: string, move: string, choices: { type: "array", items: { type: "object" } }, images, ...planned }, []],
   ["inbox_act", "The inbox's other actions on other agents' rows: action undo|mute_turn|unsorted_flag|unsorted_sign_off|batch_undo, agentIds." + ask, "follow.agent-act", { action: string, agentIds: array, muteTurn: boolean, ...planned }, []],
-  ["dismiss_item", "Dismiss anything in Needs you for the developer, like its small x: { workspaceId, key } for a workspace's item (keys from inbox_list or catch_up_deck: merge:<pr>, reviewers:<pr>, send:<batch>, question:Q3…), or { agentId } for another agent's turn-end brief, or { issue } for a Nobody's-on-it row (an issue with no workspace: raised to Urgent or High in the queue, or an urgent Compass ask; it takes both), or { compass } for one Compass suggestion by its note id (New's My issues, why_suggested). Sends no agent anything; the item comes back if it changes. undo: true brings it back. Never your own brief, question or workspace." + ask, "follow.agent-act", { workspaceId: string, key: string, agentId: string, issue: string, compass: string, undo: boolean, ...planned }, []],
+  ["dismiss_item", "Dismiss anything in Needs you for the developer, like its small x: { workspaceId, key } for a workspace's item (keys from inbox_list or catch_up_deck: merge:<pr>, reviewers:<pr>, send:<batch>, question:Q3…), or { agentId } for another agent's turn-end brief, or { issue } for a Nobody's-on-it row (an issue with no workspace: raised to Urgent or High in the queue, or an urgent Compass ask; it takes both), or { compass } for one Compass suggestion by its note id (New's My issues, why_suggested), or { alert } for another plugin's Home-level row (<plugin>/<key>, from alert_action's dry run). Sends no agent anything; the item comes back if it changes. undo: true brings it back. Never your own brief, question or workspace." + ask, "follow.agent-act", { workspaceId: string, key: string, agentId: string, issue: string, compass: string, alert: string, undo: boolean, ...planned }, []],
+  ["alert_action", "Press the button on what another plugin needs the developer for (a Needs-you row with the plugin's own action, like \"Free memory\"), like its button: { id } as <plugin>/<key>. The dry run lists every such item, on Home and per workspace; the action runs on that plugin. dismiss_item { alert: id } removes a Home-level one, { workspaceId, key: alert:<id> } a workspace's." + ask, "follow.agent-act", { id: string, ...planned }, []],
   ["dismiss_question", "Dismiss another agent's question (Q1…) that no longer matters, for the developer, like its card's Dismiss: { workspaceId, questionId }. Sends that agent nothing. undo: true reopens it. For a question you asked, use withdraw_question." + ask, "follow.agent-act", { workspaceId: string, questionId: string, undo: boolean, ...planned }, []],
   ["answer_question", "Send the developer's answer to another agent's question (Q1…), like its card: { workspaceId, questionId, choice, words }. choice is an option letter, or \"other\" (Something else) with the developer's answer as words. For a question you asked, use record_answer." + ask, "follow.agent-act", { workspaceId: string, questionId: string, choice: string, words: string, images, ...planned }, []],
   ["run_recovery", "Run recovery on a workspace, like Run recovery: a separate agent reads its history for missed PRs and tasks. { workspaceId }." + ask, "follow.agent-act", { workspaceId: string, ...planned }, []],
@@ -191,7 +193,7 @@ const destructiveTools = new Set(["merge"]);
 // every session. find_action is answered here, never by an RPC; run_action goes through follow.agent-act as the action
 // itself would, with the action's own input checked first.
 const lookupTools = [
-  ["find_action", "Find a Follow-up action: anything the developer can click (PRs, reviewers, merge, Needs you, Dispatch, Compass, settings…). query: a few words; names: exact names, for their input schemas; no arguments lists all. Run one with run_action." + read, "local.find-action", { query: { ...string, maxLength: 200 }, names: { type: "array", items: string, maxItems: 20 } }, []],
+  ["find_action", "Find a Follow-up action: anything the developer can click (PRs, reviewers, merge, Needs you, Dispatch, Compass, settings…); a query also lists matching settings. query: a few words; names: exact names, for their input schemas; no arguments lists all. Run one with run_action." + read, "local.find-action", { query: { ...string, maxLength: 200 }, names: { type: "array", items: string, maxItems: 20 } }, []],
   ["run_action", "Run a Follow-up action: {action, args}, names and inputs from find_action. A planned action returns a dry run; run again with confirm=true and its planId.", "follow.agent-act", { action: { ...string, maxLength: 64 }, args: { type: "object" } }, ["action"]],
 ];
 const lookupNames = new Set(lookupTools.map(t => t[0]));
@@ -251,7 +253,11 @@ function findActions(input, callable, workflows = null) {
   if (!words.length) return { actions: allowed.map(t => ({ name: t[0], does: summary(describeAction(t[0], t[1], workflows)), ...(readOnlyTools.has(t[0]) ? { readOnly: true } : {}) })), next: "find_action {names: [...]} for an action's input, then run_action {action, args}." };
   const score = t => { const name = t[0].replace(/_/g, " "), text = t[1].toLowerCase(); return words.reduce((n, w) => n + (name.includes(w) ? 3 : 0) + (text.includes(w) ? 1 : 0), 0); };
   const ranked = allowed.map(t => [t, score(t)]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([t]) => t);
-  return ranked.length ? { actions: full(ranked) } : { actions: [], note: "Nothing matched. find_action with no arguments lists every action." };
+  // The settings the words name, from Settings search's own index (invariant 268): where each lives, so the agent can
+  // point the developer there or pick the tool for that Settings screen.
+  const settings = settingsForAgent(String(input.query ?? ""));
+  const found = settings.length ? { settings } : {};
+  return ranked.length ? { actions: full(ranked), ...found } : { actions: [], ...found, note: settings.length ? "No action matched; settings did. Each action names the Settings screen it reads or changes." : "Nothing matched. find_action with no arguments lists every action." };
 }
 /**
  * Runs one tool call for the bridge, the CLI and the native tools alike: find_action answers here, run_action runs the
