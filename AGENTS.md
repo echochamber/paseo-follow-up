@@ -2783,6 +2783,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `needsEntries` (`shared/view-r.ts`): one entry per index row, the tool asks as one row, then the asks and rows of
    the workspace's one Needs you block (`needsYouBlock`), so the count is the panel block's too. Guarded by
    `tests/view-r.test.ts`.
+225. **The panel is Needs you and a dock** (`the-panel-is-needs-you-and-a-dock`). In the new view on a narrow surface
+   (the side panel, a phone), the header is two short lines whose status keeps every number ("3/20 merged") and puts
+   what waits first, then the dock: six one-line tiles in two rows (PRs, Spec, Links; Agents, Tasks, Cards;
+   `dockTiles`, `shared/view-r.ts`) that never move, appear or drop with a count; the count and the most urgent state
+   change in place, and Spec is muted with no spec. Under them the goal on one line, then Needs you filling what is left:
+   every entry that fits its height and "N more" (`fitCount`), so at rest the panel never scrolls. A tile opens its list
+   in Needs you's place with a Back bar that names Needs you and its count; a stack row opens its PRs in place and an
+   agent row has its own Open chat. Nothing needs you is never a blank box: one line, then what is moving in the Agents
+   and Pull requests lists' own rows (`quietRows`: running agents, then PRs in checks or review, at most 5), else the
+   last activity's age in one unit (`lastActivityWords`). The tab's index shows at most 5 rows a section (`capRows`:
+   the 4 first and "N more", which opens the whole list in the reader). It costs less than the index it replaces
+   (`tests/support/view-r-cost.ts`, 2026-12-05: side panel 440 open 58 texts · 86 views · 5 reads against 92 · 115 · 5;
+   tab 207 · 263 · 5 against 219 · 272 · 5). 2026-12-04, the developer picked the dock on top (Q226). Guarded by
+   `tests/view-r-panel.test.ts` and `tests/view-r.test.ts`.
 240. **Running and needs you are separate** (`running-and-needs-you-are-separate`). Whether a workspace's agents run
    and what it needs from the developer are two facts, worked out once in `buildHome` (`shared/home.ts`): the group
    places a row by what it needs, and `runningIn` counts its running root agents (at least one while it reads busy),
