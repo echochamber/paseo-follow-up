@@ -19,6 +19,7 @@ import { configuredReviewers, noReviewers, reviewersAsk, suggestedReviewers } fr
 import { developerMerges, maintainersWait, whoMerges } from "./pr-workflow";
 import { awaitingSend, isOpen as questionOpen, questionState, type QuestionState } from "./questions";
 import { isOutsideId, outsideQuestions, runOpen } from "./outside-run";
+import { alertLive, alertNeedKey, alertOrder, type Alert } from "./alerts";
 
 /** One colour language for the stack bar, rail nodes and overview bars. */
 export type PrTone = "merged" | "approved" | "danger" | "warning" | "pending" | "draft" | "closed" | "unknown";
@@ -183,13 +184,18 @@ type NeedItemBase =
   | { kind: "send"; key: string; batchId: string; title: string; tasks: string[]; /** "2 repairs": what the message holds, in the developer's words (send-words). */ what: string; blocker: string | null; finish?: true;
     /** The PRs its repairs are about: Follow-up's own PR-event brief for one of them folds into this row (shared/needs-block.ts). */ prKeys?: string[];
     /** Only the backlog Auto-send found when it turned on (invariant 203): Home folds these into one line (invariant 249). */ backlog?: true }
-  | { kind: "decision"; key: string; obligationId: string; title: string; detail: string }
   | { kind: "question"; key: string; questionId: string; title: string; detail: string; state: QuestionState; big: string | null }
   /**
    * An outside run's stuck item (shared/outside-run.ts): a ticket blocked on something that isn't another ticket, or one
    * the agent set stuck; never overdue. Open chat, never a question. `plugin` names the owner ("From Progress · …").
    */
   | { kind: "stuck"; key: string; plugin: string; title: string; detail: string }
+  /**
+   * What another plugin needs the developer for (shared/alerts.ts, `follow.attention-set`): its title and detail as the
+   * plugin wrote them, and at most one button that runs the plugin's own RPC (`label`; null: none). `failed`: the
+   * button's last failure, shown on the row until the plugin clears the item.
+   */
+  | { kind: "alert"; key: string; source: string; alertKey: string; severity: "warning" | "critical"; label: string | null; failed: string | null; agentId: string | null; title: string; detail: string }
   | { kind: "answer"; key: string; questionId: string; title: string; detail: string; waiting?: "copied" | "in-chat" }
   | { kind: "check"; key: string; actionId: string; title: string; detail: string }
   /** A forward or report to an agent that didn't go out (Workspace.undelivered): Retry or Cancel its queue item. */
@@ -279,10 +285,11 @@ export function dismissPrint(i: NeedItem, w: Workspace): string {
     case "retry": { const b = w.batches.find(b => b.id === i.batchId); return `${i.batchId}|${b?.state ?? ""}|${b?.attempts ?? 0}|${b?.result ?? ""}`; }
     case "capped": case "person": { const h = (w.heldTasks ?? []).find(h => h.task.key === i.taskKey); return `${i.taskKey}|${h?.task.fingerprint ?? ""}|${i.detail}`; }
     case "send": { const b = w.batches.find(b => b.id === i.batchId); return `${i.batchId}|${(b?.tasks ?? []).map(t => `${t.key}:${t.fingerprint}`).sort().join(",")}`; }
-    case "decision": { const o = w.obligations.find(o => o.id === i.obligationId); return `${i.obligationId}|${o?.revision ?? ""}|${i.detail}`; }
     // An outside ask is keyed by when it was asked too: Remove hides that ask, and a re-ask (new askedAt) comes back.
     case "question": { const q = isOutsideId(i.questionId) ? outsideQuestions(w).find(q => q.id === i.questionId) : undefined; return q ? `${i.questionId}|${q.askedAt}` : i.questionId; }
     case "stuck": return `${i.key}|${i.detail}`;
+    // An alert comes back when the plugin says something new about it (its title or how urgent it is).
+    case "alert": return `${i.key}|${i.title}|${i.severity}`;
     case "answer": { const a = (w.questions ?? []).find(q => q.id === i.questionId)?.answer; return `${i.questionId}|${a?.delivery.state ?? ""}|${a?.at ?? ""}|${a?.choice ?? ""}|${a?.words ?? ""}`; }
     case "check": return `${i.actionId}|${i.detail}`;
     case "message": { const m = (w.undelivered ?? []).find(m => m.id === i.itemId); return `${i.itemId}|${m?.state ?? ""}`; }
@@ -312,6 +319,10 @@ const needsYouOnce = perSnapshot((w: Workspace, now: number) => {
   return w.dismissed?.length ? all.filter(i => !isDismissedNeed(w, i.key, dismissPrint(i, w))) : all;
 });
 export const needsYou = (w: Workspace, now = Date.now()): NeedItem[] => [...needsYouOnce(w, now)];
+/** A workspace's live alerts (shared/alerts.ts), critical first, then the oldest. */
+export const liveAlerts = (w: Pick<Workspace, "alerts">, now: number): Alert[] => (w.alerts ?? []).filter(a => alertLive(a, now)).sort(alertOrder);
+const alertItem = (a: Alert): NeedItem => ({ kind: "alert", key: alertNeedKey(a), source: a.source, alertKey: a.key, severity: a.severity, label: a.action?.label ?? null,
+  failed: a.failed ? `Didn't work: ${a.failed.text}` : null, agentId: a.agentId, title: a.title, detail: a.detail ?? "" });
 function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   if (!w.enable_tracking || w.archived) return [];
   const items: NeedItem[] = [];
@@ -324,6 +335,9 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   // A question that stopped the agent outranks everything: nothing moves until it's answered.
   const open = questions.filter(questionOpen);
   for (const q of open.filter(q => questionState(q) === "stopped")) items.push({ kind: "question", key: `question:${q.id}`, questionId: q.id, title: `${q.id} · ${q.title}`, detail: q.question, state: "stopped", big: q.big });
+  // Another plugin's urgent item comes next: the machine or a guard needs a person before work can move.
+  const alerts = liveAlerts(w, now);
+  for (const a of alerts.filter(a => a.severity === "critical")) items.push(alertItem(a));
   if (w.hold) items.push({ kind: "hold", key: "hold", title: "Follow-up is paused", detail: w.hold });
   // A batch whose review changed, went away or was sent again (Batch.movedOn) isn't stuck: it never shows as failing.
   for (const b of w.batches.filter(b => !recoveryBatch(b) && stuckBatch(b) && !(w.completion && completionCheck(b)))) {
@@ -378,10 +392,10 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   // The open run's stuck items (blocked, or set stuck by the agent; overdue stays off Needs you).
   if (runOpen(w.outsideRun)) for (const st of w.outsideRun.stuck)
     items.push({ kind: "stuck", key: `stuck:${st.id}`, plugin: w.outsideRun.plugin, title: st.ticket ? `Stuck · ${st.ticket}` : "Stuck", detail: `From ${w.outsideRun.plugin} · ${st.text}` });
-  // A blocked task is a question once the server mirrors it, or the question that covers it (one-decision-one-card);
-  // until then it still shows as a decision.
-  for (const o of followUpObligations(w).filter(o => blockedOnDeveloper(o) && !o.coveredBy && !questions.some(q => q.taskId === o.id && q.taskRevision !== null)))
-    items.push({ kind: "decision", key: `decision:${o.id}`, obligationId: o.id, title: o.title, detail: o.ask! });
+  for (const a of alerts.filter(a => a.severity !== "critical")) items.push(alertItem(a));
+  // A blocked task asks through its card (the question above), or the question that covers it (one-decision-one-card).
+  // There is no second, unanswerable kind of row for it: the worker's store makes the card on every commit and load
+  // (a-task-ask-is-always-answerable, server/questions.ts settleTaskAsks).
   // Repairs Auto won't send (an agent the developer hasn't messaged within the active window) wait on you just like hand-sent ones (shared/status.ts).
   const view = batchView(w, now);
   const idleWait = (b: Batch) => view?.batch.id === b.id && view.phase === "queued" && view.waitingOn === "you" && !w.hold && !w.goneAgent && !w.dormant;

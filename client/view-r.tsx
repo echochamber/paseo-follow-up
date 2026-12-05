@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLineHover } from "./line-hover";
 import { Platform, View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { usePaseo, useRpc } from "@getpaseo/plugin/client";
@@ -33,6 +34,11 @@ import type { Pr, Workspace } from "../shared/model";
 import type { ViewPlace } from "./agent-card";
 import type { BlockBrief } from "../shared/needs-block";
 import { allQuestions } from "../shared/outside-run";
+import { AnswerItem, YourQuestionsCard, answerMeta } from "./your-questions";
+import { useContextStore } from "./more-context";
+import type { ContextRequest } from "../shared/catch-up";
+import { answerLine, askingNow, questionLine, unreadAnswer } from "../shared/your-questions";
+import { CardBoundary, orLogged } from "./card-boundary";
 
 /**
  * The new workspace view (Display `enable_new_workspace_view`, beta; invariant 220): an index and a reader. A narrow
@@ -65,14 +71,17 @@ type Open =
   | { kind: "task"; id: string } | { kind: "tasks-done" }
   | { kind: "spec" } | { kind: "link"; key: string } | { kind: "links-all" }
   | { kind: "agent"; id: string; node?: AgentTreeNode } | { kind: "subagents"; id: string }
+  | { kind: "answer"; id: string } | { kind: "questions" }
   | { kind: "overview" } | { kind: "list"; section: IndexSection };
 type Row = { key: string; section: IndexSection; icon: string; color: string; title: string; meta?: string | null; metaColor?: string; open: Open; a11y?: string; muted?: boolean; depth?: number; expanded?: boolean;
   /** A Needs-you question's one-click chips (invariant 200, needChips): answer from the index; Read opens it in the reader. */
-  chips?: RowChips | null };
+  chips?: RowChips | null;
+  /** A second line under the title: an answer's first line under its question (invariant 259). */
+  sub?: string | null };
 type OnChip = (s: ChipRow, chip: RowChip) => void;
 
 /** What the view's Needs-you list is built from: the permissions, the brief (folding into its question) and the questions. */
-export const needsExtra = (w: Workspace, parts: Pick<ReaderParts, "permissionCount" | "brief">) => ({ permissions: parts.permissionCount, brief: parts.brief?.ask ?? null, questions: allQuestions(w) });
+export const needsExtra = (w: Workspace, parts: Pick<ReaderParts, "permissionCount" | "brief" | "asked">) => ({ permissions: parts.permissionCount, brief: parts.brief?.ask ?? null, questions: allQuestions(w), answers: parts.asked });
 
 export const INDEX_W = (width: number) => width >= 1400 ? 320 : width >= 1100 ? 300 : 272;
 const LINKS_SHOWN = 3;
@@ -88,10 +97,12 @@ export type ReaderParts = {
   brief: { title: string; card: ReactNode; ask: BlockBrief } | null;
   /** Spec and linked's sheet (edit the spec link and the linked items). */
   editLinks: () => void;
+  /** This workspace's questions (Your questions, the client's one store): unread answers are Needs-you rows. */
+  asked: readonly ContextRequest[];
 };
 
 const openKey = (o: Open): string => o.kind === "need" ? `need:${o.item.key}` : o.kind === "card" ? `card:${o.id}` : o.kind === "pr" ? `pr:${o.key}` : o.kind === "stack" ? `stack:${o.stack}`
-  : o.kind === "task" ? `task:${o.id}` : o.kind === "link" ? `link:${o.key}` : o.kind === "agent" ? `agent:${o.id}` : o.kind === "subagents" ? `subagents:${o.id}` : o.kind;
+  : o.kind === "task" ? `task:${o.id}` : o.kind === "link" ? `link:${o.key}` : o.kind === "answer" ? `answer:${o.id}` : o.kind === "agent" ? `agent:${o.id}` : o.kind === "subagents" ? `subagents:${o.id}` : o.kind;
 
 export function ViewR({ workspace: w, theme, compact, now, place, wide, width, header, top, rows, openAgent, browserReady, parts, jump }: {
   /** The header's "5 need you" / "1 to fix", pressed: select the first ask, or the first PR to fix. */
@@ -102,7 +113,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const c = theme.colors;
   const [openSubs, setOpenSubs] = useState<readonly string[]>([]);
   const index = useIndexRows(w, theme, now, rows, wide, parts, openSubs);
-  const needs = index.rows.filter(r => r.section === "needs" && r.open.kind !== "overview");
+  const needs = index.rows.filter(r => r.section === "needs" && r.open.kind !== "overview" && r.open.kind !== "questions");
   const [selKey, setSelKey] = useState<string | null>(null);
   const [opened, setOpened] = useState<Open | null>(null);
   const [narrowOpen, setNarrowOpen] = useState(false);
@@ -208,10 +219,13 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const advance = () => { const i = needs.findIndex(r => r.key === sel?.key); const next = needs[i + 1] ?? needs[i - 1] ?? null; lastNeed.current = Math.max(0, i); if (next) pick(next); else { setSelKey(null); setOpened({ kind: "overview" }); } };
   const sectionRows = sel ? index.rows.filter(r => r.section === sel!.section) : [];
   const reader = <View ref={readerRef} testID="follow-up-reader" style={{ flex: 1, minWidth: 0, minHeight: 0, backgroundColor: c.surface0 }}>
-    <Reader key={sel?.key ?? openKey(open)} open={open} listRows={sec => listRows(index, w, theme, sec)} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wide} rows={rows} cards={index.cards} linked={index.linked}
+    <CardBoundary key={sel?.key ?? openKey(open)} theme={theme} compact={compact} name={`reader:${sel?.key ?? openKey(open)}`} report={{ part: "reader", section: sel?.section ?? open.kind }}
+      after={!wide ? <BackTo label="Back" theme={theme} compact={compact} onPress={() => setNarrowOpen(false)} /> : null}>
+    <Reader open={open} listRows={sec => listRows(index, w, theme, sec)} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wide} rows={rows} cards={index.cards} linked={index.linked}
       openAgent={openAgent} browserReady={browserReady} parts={parts} onAnswered={advance} onPick={(o) => { const r = index.rows.find(x => openKey(x.open) === openKey(o)) ?? null; pick(r, o); }}
       nav={!wide ? { back: () => setNarrowOpen(false), prev: at > 0 ? () => step(-1) : null, next: at < index.rows.length - 1 ? () => step(1) : null, where: sel && SECTION_LABEL[sel.section] ? `${SECTION_LABEL[sel.section]} · ${sectionRows.indexOf(sel) + 1} of ${sectionRows.length}` : open.kind === "list" ? `${SECTION_LABEL[open.section]} · all` : open.kind === "prs-all" ? "Pull requests · all" : "Overview" } : null}
       position={sel?.section === "needs" && needs.length > 1 && needs.includes(sel) ? { at: needs.indexOf(sel) + 1, of: needs.length, prev: needs.indexOf(sel) > 0 ? () => pick(needs[needs.indexOf(sel!) - 1]!) : null, next: needs.indexOf(sel) < needs.length - 1 ? () => pick(needs[needs.indexOf(sel!) + 1]!) : null } : null} />
+    </CardBoundary>
   </View>;
   const list = <IndexList index={index} selected={sel?.key ?? null} theme={theme} compact={compact} onPick={r => pick(r)} wide={wide} openAll={() => pick(null, { kind: "prs-all" })} onChip={onChip} openList={s => pick(null, { kind: "list", section: s })} />;
   if (wide) return <View testID="follow-up-view-r" style={{ flex: 1, minHeight: 0 }}>
@@ -233,6 +247,18 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
       </View></View>}
   </View>;
 }
+
+/**
+ * one-row-never-blanks-the-view (invariant 266): every index row, section, the dock and the side panel's lists draw
+ * inside their own boundary, which drops just the one that throws (logged) and draws the rest; the reader shows one
+ * line instead (client/card-boundary.tsx). Paseo's boundary wraps the whole surface, so before this one row's throw
+ * blanked the tab ("Plugin failed: …").
+ */
+const IndexRow = (p: Parameters<typeof IndexRowBody>[0]) => <CardBoundary drop theme={p.theme} compact={p.compact} name={`row:${p.row.key}`} report={{ part: "row", section: p.row.section }}><IndexRowBody {...p} /></CardBoundary>;
+const IndexSectionBlock = (p: Parameters<typeof IndexSectionBlockBody>[0]) => <CardBoundary drop theme={p.theme} compact={p.compact} name={`section:${p.section}`} report={{ part: "section", section: p.section }}><IndexSectionBlockBody {...p} /></CardBoundary>;
+const Dock = (p: PanelProps) => <CardBoundary drop theme={p.theme} compact={p.compact} name="dock" report={{ part: "section", section: "dock" }}><DockBody {...p} /></CardBoundary>;
+const NeedsFill = (p: PanelProps) => <CardBoundary drop theme={p.theme} compact={p.compact} name="section:needs" report={{ part: "section", section: "needs" }}><NeedsFillBody {...p} /></CardBoundary>;
+const PaneList = (p: PanelProps & { section: PaneKey }) => <CardBoundary drop theme={p.theme} compact={p.compact} name={`section:${p.section}`} report={{ part: "section", section: p.section }}><PaneListBody {...p} /></CardBoundary>;
 
 /** An agent's subagents, read when its "N subagents" row is open (follow.agent-tree; never a wake). */
 function useAgentTrees(ids: readonly string[]) {
@@ -264,68 +290,90 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   if (w.goal?.trim()) out.push({ key: "goal", section: "goal", icon: "Target", color: c.foregroundMuted, title: w.goal.trim(), muted: true, open: { kind: "overview" }, a11y: `Goal: ${w.goal.trim()}. Opens the overview` });
   // Needs you: pending permissions, the main agent's open brief, then one row per item in Needs you's own order.
   // One row per needsEntries entry (invariant 224, one-needs-you-count): every Needs-you number counts these rows.
-  const entries = needsEntries(needsYou(w, now), needsExtra(w, parts));
-  // One icon and colour per kind, Home's (needLook): a Review never wears a question's glyph.
-  const glyph = (e: Parameters<typeof needLook>[0]): [string, string] => { const l = needLook(e); return [l.icon, l.key === "merge" ? readable(c.statusSuccess, c) : headlineColor(l.tone, c)]; };
-  for (const e of entries) {
-    if (e.kind === "permissions") { out.push({ key: "permissions", section: "needs", icon: "ShieldQuestion", color: c.statusWarning, title: e.count === 1 ? "An agent asks to run a tool" : `${e.count} agents ask to run a tool`, meta: "allow or deny", open: { kind: "permissions" } }); continue; }
-    if (e.kind === "brief") { const [icon, color] = glyph(e); out.push({ key: "brief", section: "needs", icon, color, title: parts.brief!.title, meta: needLook(e).word.toLowerCase(), open: { kind: "brief" } }); continue; }
-    const n = e.item;
-    const [icon, color] = glyph(e);
-    // A send names the PRs its repairs are about, so "1 to fix" and "2 repairs" can be told apart.
-    const batch = n.kind === "send" ? w.batches.find(b => b.id === n.batchId) : null;
-    const about = batch ? [...new Set(batch.tasks.map(t => t.target.includes("#") ? `#${t.target.split("#").pop()}` : null).filter(Boolean))].join(", ") : "";
-    const title = n.kind === "send" ? `Send ${n.what}${about ? ` · ${about}` : ""}` : n.title;
-    const meta = n.kind === "question" ? (n.state === "stopped" ? "stopped" : null) : n.kind === "merge" ? (title.includes(`#${n.number}`) ? null : `#${n.number}`) : n.kind === "send" ? (w.enable_auto_sends ? "auto" : null) : null;
-    out.push({ key: `need:${n.key}`, section: "needs", icon, color, title, meta, metaColor: n.kind === "question" && n.state === "stopped" ? readable(c.statusWarning, c) : undefined, open: { kind: "need", item: n }, chips: needChips(e, w) });
-  }
-  // Agents: one row each, main first, with what it is doing now; its subagents fold under it as a tree.
-  const byAgent = new Map(inboxRows.map(r => [r.agentId, r]));
-  for (const n of workspaceNow(w, inboxRows, now).filter(n => n.role === "main" || n.state.kind !== "closed")) {
-    const who = n.role === "main" ? "Main agent" : byAgent.get(n.agentId)?.title?.trim() || w.taskAgents?.[n.agentId]?.title?.trim() || "Another agent";
-    const running = n.state.kind === "working" || n.state.kind === "compacting";
-    out.push({ key: `agent:${n.agentId}`, section: "agents", icon: running ? "LoaderCircle" : "Bot", color: running ? runningColor(c) : c.foregroundMuted, title: who,
-      meta: (n.work?.text && n.work.text !== who ? n.work.text : null) ?? (n.state.text ? lowerLead(n.state.text) : null), open: { kind: "agent", id: n.agentId } });
-    const subs = byAgent.get(n.agentId)?.subagents ?? 0;
-    if (!subs) continue;
-    const expanded = openSubs.includes(n.agentId);
-    const tree = trees[n.agentId];
-    out.push({ key: `subagents:${n.agentId}`, section: "agents", icon: expanded ? "ChevronDown" : "ChevronRight", color: c.foregroundMuted, title: `${subs} subagent${subs === 1 ? "" : "s"}`, depth: 1, expanded,
-      meta: expanded && tree === "loading" ? "loading" : expanded && tree === "error" ? "couldn't load" : null, open: { kind: "subagents", id: n.agentId }, a11y: `${subs} subagent${subs === 1 ? "" : "s"} of ${who}` });
-    if (expanded && tree && typeof tree === "object") {
-      for (const node of tree.nodes) {
-        const busy = node.status === "running" || node.status === "initializing";
-        out.push({ key: `agent:${node.agentId}`, section: "agents", icon: busy ? "LoaderCircle" : "Bot", color: busy ? runningColor(c) : c.foregroundMuted, title: node.title ?? "Subagent", depth: node.depth + 1,
-          meta: nodeLine(node, now), open: { kind: "agent", id: node.agentId, node } });
+  orLogged("the Needs you rows", undefined, () => {
+    const entries = needsEntries(needsYou(w, now), needsExtra(w, parts));
+    // One icon and colour per kind, Home's (needLook): a Review never wears a question's glyph.
+    const glyph = (e: Parameters<typeof needLook>[0]): [string, string] => { const l = needLook(e); return [l.icon, l.key === "merge" ? readable(c.statusSuccess, c) : headlineColor(l.tone, c)]; };
+    for (const e of entries) {
+      if (e.kind === "answer") {
+        const r = parts.asked.find(x => x.id === e.id);
+        const [icon, color] = glyph(e);
+        const sub = r?.answer ? answerLine(r.answer) : r?.state === "failed" ? "Couldn't ask" : "Answered in its chat";
+        out.push({ key: `answer:${e.id}`, section: "needs", icon, color, title: questionLine(e.ask), sub, meta: "answer", open: { kind: "answer", id: e.id }, a11y: `Answer to your question: ${questionLine(e.ask)}. ${sub}` });
+        continue;
       }
-      if (tree.more) out.push({ key: `subagents-more:${n.agentId}`, section: "agents", icon: "Ellipsis", color: c.foregroundMuted, title: `${tree.more} more`, depth: 2, open: { kind: "agent", id: n.agentId } });
+      if (e.kind === "permissions") { out.push({ key: "permissions", section: "needs", icon: "ShieldQuestion", color: c.statusWarning, title: e.count === 1 ? "An agent asks to run a tool" : `${e.count} agents ask to run a tool`, meta: "allow or deny", open: { kind: "permissions" } }); continue; }
+      if (e.kind === "brief") { const [icon, color] = glyph(e); out.push({ key: "brief", section: "needs", icon, color, title: parts.brief!.title, meta: needLook(e).word.toLowerCase(), open: { kind: "brief" } }); continue; }
+      const n = e.item;
+      const [icon, color] = glyph(e);
+      // A send names the PRs its repairs are about, so "1 to fix" and "2 repairs" can be told apart.
+      const batch = n.kind === "send" ? w.batches.find(b => b.id === n.batchId) : null;
+      const about = batch ? [...new Set(batch.tasks.map(t => t.target.includes("#") ? `#${t.target.split("#").pop()}` : null).filter(Boolean))].join(", ") : "";
+      const title = n.kind === "send" ? `Send ${n.what}${about ? ` · ${about}` : ""}` : n.title;
+      const meta = n.kind === "question" ? (n.state === "stopped" ? "stopped" : null) : n.kind === "merge" ? (title.includes(`#${n.number}`) ? null : `#${n.number}`) : n.kind === "send" ? (w.enable_auto_sends ? "auto" : null) : null;
+      out.push({ key: `need:${n.key}`, section: "needs", icon, color, title, meta, metaColor: n.kind === "question" && n.state === "stopped" ? readable(c.statusWarning, c) : undefined, open: { kind: "need", item: n }, chips: needChips(e, w) });
     }
-  }
+    // Your questions: what isn't unread folds behind one row (settled, or still asking); it opens the whole card.
+    const quiet = parts.asked.filter(r => !unreadAnswer(r));
+    if (quiet.length) {
+      const asking = quiet.filter(askingNow).length;
+      out.push({ key: "questions", section: "needs", icon: "MessageSquareReply", color: c.foregroundMuted, title: "Your questions", muted: true, meta: asking ? `${asking} asking` : String(quiet.length),
+        open: { kind: "questions" }, a11y: `Your questions, ${quiet.length}${asking ? `, ${asking} asking` : ""}` });
+    }
+  }, "needs");
+  // Agents: one row each, main first, with what it is doing now; its subagents fold under it as a tree.
+  orLogged("the agents rows", undefined, () => {
+    const byAgent = new Map(inboxRows.map(r => [r.agentId, r]));
+    for (const n of workspaceNow(w, inboxRows, now).filter(n => n.role === "main" || n.state.kind !== "closed")) {
+      const who = n.role === "main" ? "Main agent" : byAgent.get(n.agentId)?.title?.trim() || w.taskAgents?.[n.agentId]?.title?.trim() || "Another agent";
+      const running = n.state.kind === "working" || n.state.kind === "compacting";
+      out.push({ key: `agent:${n.agentId}`, section: "agents", icon: running ? "LoaderCircle" : "Bot", color: running ? runningColor(c) : c.foregroundMuted, title: who,
+        meta: (n.work?.text && n.work.text !== who ? n.work.text : null) ?? (n.state.text ? lowerLead(n.state.text) : null), open: { kind: "agent", id: n.agentId } });
+      const subs = byAgent.get(n.agentId)?.subagents ?? 0;
+      if (!subs) continue;
+      const expanded = openSubs.includes(n.agentId);
+      const tree = trees[n.agentId];
+      out.push({ key: `subagents:${n.agentId}`, section: "agents", icon: expanded ? "ChevronDown" : "ChevronRight", color: c.foregroundMuted, title: `${subs} subagent${subs === 1 ? "" : "s"}`, depth: 1, expanded,
+        meta: expanded && tree === "loading" ? "loading" : expanded && tree === "error" ? "couldn't load" : null, open: { kind: "subagents", id: n.agentId }, a11y: `${subs} subagent${subs === 1 ? "" : "s"} of ${who}` });
+      if (expanded && tree && typeof tree === "object") {
+        for (const node of tree.nodes) {
+          const busy = node.status === "running" || node.status === "initializing";
+          out.push({ key: `agent:${node.agentId}`, section: "agents", icon: busy ? "LoaderCircle" : "Bot", color: busy ? runningColor(c) : c.foregroundMuted, title: node.title ?? "Subagent", depth: node.depth + 1,
+            meta: nodeLine(node, now), open: { kind: "agent", id: node.agentId, node } });
+        }
+        if (tree.more) out.push({ key: `subagents-more:${n.agentId}`, section: "agents", icon: "Ellipsis", color: c.foregroundMuted, title: `${tree.more} more`, depth: 2, open: { kind: "agent", id: n.agentId } });
+      }
+    }
+  }, "agents");
   // Pull requests: one row per stack, one per PR outside a stack (shared/view-r.ts stackRows).
-  for (const s of stackRows(w.prs)) {
-    if (s.kind === "lone") {
-      const p = s.pr; const tone = prTone(p); const st = prWord(compactPrStatus(p).label);
-      out.push({ key: `pr:${p.key}`, section: "prs", icon: tone === "merged" ? "GitMerge" : tone === "draft" ? "GitPullRequestDraft" : "GitPullRequest", color: toneColor(c, tone), title: p.snapshot?.title ?? `#${p.number}`,
-        meta: st, metaColor: tone === "danger" || tone === "warning" || tone === "approved" ? toneColor(c, tone) : undefined, a11y: `#${p.number} ${p.snapshot?.title ?? ""}, ${st}`, open: { kind: "pr", key: p.key } });
-    } else {
-      const tone = s.worst;
-      out.push({ key: `stack:${s.stack}`, section: "prs", icon: "Layers", color: toneColor(c, tone), title: s.stack, meta: s.words, metaColor: tone === "danger" || tone === "warning" ? toneColor(c, tone) : undefined,
-        a11y: `Stack ${s.stack}, ${s.words}`, open: { kind: "stack", stack: s.stack } });
+  orLogged("the pull request rows", undefined, () => {
+    for (const s of stackRows(w.prs)) {
+      if (s.kind === "lone") {
+        const p = s.pr; const tone = prTone(p); const st = prWord(compactPrStatus(p).label);
+        out.push({ key: `pr:${p.key}`, section: "prs", icon: tone === "merged" ? "GitMerge" : tone === "draft" ? "GitPullRequestDraft" : "GitPullRequest", color: toneColor(c, tone), title: p.snapshot?.title ?? `#${p.number}`,
+          meta: st, metaColor: tone === "danger" || tone === "warning" || tone === "approved" ? toneColor(c, tone) : undefined, a11y: `#${p.number} ${p.snapshot?.title ?? ""}, ${st}`, open: { kind: "pr", key: p.key } });
+      } else {
+        const tone = s.worst;
+        out.push({ key: `stack:${s.stack}`, section: "prs", icon: "Layers", color: toneColor(c, tone), title: s.stack, meta: s.words, metaColor: tone === "danger" || tone === "warning" ? toneColor(c, tone) : undefined,
+          a11y: `Stack ${s.stack}, ${s.words}`, open: { kind: "stack", stack: s.stack } });
+      }
     }
-  }
+  }, "prs");
   // Spec and linked: the spec, then three linked items, then "N more".
   if (w.spec?.url) out.push({ key: "spec", section: "links", icon: "FileText", color: c.foreground, title: w.spec.title || "Spec", meta: "spec", open: { kind: "spec" } });
   const items = (linked.data?.items ?? []).filter(i => !(w.spec?.url && i.url === w.spec.url) && i.origin !== "spec");
   for (const i of items.slice(0, LINKS_SHOWN)) out.push({ key: `link:${i.key}`, section: "links", icon: `kind:${i.kind}`, color: c.foregroundMuted, title: i.title ?? i.key, open: { kind: "link", key: i.key } });
   if (items.length > LINKS_SHOWN) out.push({ key: "links-all", section: "links", icon: "Ellipsis", color: c.foregroundMuted, title: `${items.length - LINKS_SHOWN} more`, open: { kind: "links-all" } });
   // Tasks: the open ones a row each; done ones fold into one row.
-  const tasks = followUpObligations(w);
-  const doneTasks = tasks.filter(o => o.status === "done" || o.status === "waived");
-  for (const o of tasks.filter(o => !doneTasks.includes(o))) {
-    const after = o.afterPrs.map(k => `#${k.split("#").pop()}`).join(", ");
-    out.push({ key: `task:${o.id}`, section: "tasks", icon: o.status === "blocked" ? "CircleAlert" : "Circle", color: o.status === "blocked" ? c.statusWarning : c.foregroundMuted, title: o.title, meta: after ? `after ${after}` : statusWord(o.status).toLowerCase(), open: { kind: "task", id: o.id } });
-  }
-  if (doneTasks.length) out.push({ key: "tasks-done", section: "tasks", icon: "CircleCheck", color: readable(c.statusSuccess, c), title: `${doneTasks.length} done`, open: { kind: "tasks-done" } });
+const tasks = followUpObligations(w);
+  orLogged("the task rows", undefined, () => {
+    const doneTasks = tasks.filter(o => o.status === "done" || o.status === "waived");
+    for (const o of tasks.filter(o => !doneTasks.includes(o))) {
+      const after = o.afterPrs.map(k => `#${k.split("#").pop()}`).join(", ");
+      out.push({ key: `task:${o.id}`, section: "tasks", icon: o.status === "blocked" ? "CircleAlert" : "Circle", color: o.status === "blocked" ? c.statusWarning : c.foregroundMuted, title: o.title, meta: after ? `after ${after}` : statusWord(o.status).toLowerCase(), open: { kind: "task", id: o.id } });
+    }
+    if (doneTasks.length) out.push({ key: "tasks-done", section: "tasks", icon: "CircleCheck", color: readable(c.statusSuccess, c), title: `${doneTasks.length} done`, open: { kind: "tasks-done" } });
+  }, "tasks");
   // Cards: the current ones a line each (the existing card rules: an old card starts folded), older ones in one Earlier row.
   let cards: { current: ViewCard[]; earlier: ViewCard[]; byId: Map<string, ViewCard> } = { current: [], earlier: [], byId: new Map() };
   if (on && data.cards.length) {
@@ -358,7 +406,7 @@ function IndexList({ index, selected, theme, compact, onPick, wide, openAll, onC
   </View>;
 }
 
-function IndexSectionBlock({ section: s, index, selected, theme, compact, onPick, wide, openAll, onChip, openList }: { section: IndexSection; index: Index; selected: string | null; theme: Theme; compact: boolean; onPick: (r: Row) => void; wide: boolean; openAll: () => void; onChip: OnChip; openList: (s: IndexSection) => void }) {
+function IndexSectionBlockBody({ section: s, index, selected, theme, compact, onPick, wide, openAll, onChip, openList }: { section: IndexSection; index: Index; selected: string | null; theme: Theme; compact: boolean; onPick: (r: Row) => void; wide: boolean; openAll: () => void; onChip: OnChip; openList: (s: IndexSection) => void }) {
   const c = theme.colors; const t = text(c, compact);
   // Remembered per device (invariant 132's one fold); Needs you starts open, as every section does.
   const fold = useFold(`view-r.${s}`, true);
@@ -383,7 +431,7 @@ function IndexSectionBlock({ section: s, index, selected, theme, compact, onPick
         <Text style={[t.small, { color: c.foreground }]}>All</Text>
       </Pressable>}
     </View>}
-    {fold.open && !rows.length && <Text style={[t.meta, { paddingHorizontal: pad, paddingVertical: 6 }]}>Nothing needs you right now</Text>}
+    {fold.open && s === "needs" && !rows.some(r => r.open.kind !== "questions") && <Text style={[t.meta, { paddingHorizontal: pad, paddingVertical: 6 }]}>Nothing needs you right now</Text>}
     {fold.open && capped(rows, s, selected).map(r => r.key === `more:${s}` ? <IndexRow key={r.key} row={r} selected={false} theme={theme} compact={compact} onPress={() => openList(s)} />
       : <IndexRow key={r.key} row={r} selected={selected === r.key} theme={theme} compact={compact} lines={r.muted || (!wide && r.section === "needs") ? 2 : 1} onPress={() => onPick(r)} onChip={onChip} />)}
   </View>;
@@ -394,23 +442,32 @@ function RowGlyph({ icon, color, size, theme }: { icon: string; color: string; s
   return <Icon name={icon} size={size} color={color} />;
 }
 
-function IndexRow({ row: r, selected, theme, compact, lines = 1, onPress, onChip }: { row: Row; selected: boolean; theme: Theme; compact: boolean; lines?: number; onPress: () => void; onChip?: OnChip }) {
+function IndexRowBody({ row: r, selected, theme, compact, lines = 1, onPress, onChip }: { row: Row; selected: boolean; theme: Theme; compact: boolean; lines?: number; onPress: () => void; onChip?: OnChip }) {
   const c = theme.colors;
   const indent = (r.depth ?? 0) * 14;
   // One per question, so the held line keys on the row (workspaceId null), never on the workspace.
   const chipRow = useMemo<ChipRow | null>(() => r.chips && onChip ? { key: r.key, workspaceId: null, chips: r.chips } : null, [r.key, r.chips, onChip]);
-  const shownLines = chipRow ? Math.max(lines, 2) : lines;
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected, ...(r.expanded !== undefined ? { expanded: r.expanded } : {}) }} aria-selected={selected} accessibilityLabel={r.a11y ?? [r.title, r.meta].filter(Boolean).join(", ")} onPress={onPress}
+  const shownLines = chipRow || r.sub ? Math.max(lines, 2) : lines;
+  // A Needs-you row cut to its lines shows itself whole on hover or focus, and so does a cut option (client/line-hover.tsx).
+  const rowRef = useRef<unknown>(null); const textRef = useRef<unknown>(null);
+  const hovers = !compact && r.section === "needs";
+  useLineHover({ on: hovers, row: rowRef, text: textRef, skip: "[data-follow-chip]", line: r.title, color: r.color, theme });
+  const anchor = useCallback(() => rowRef.current, []);
+  return <Pressable ref={rowRef as never} accessibilityRole="button" accessibilityState={{ selected, ...(r.expanded !== undefined ? { expanded: r.expanded } : {}) }} aria-selected={selected} accessibilityLabel={r.a11y ?? [r.title, r.meta].filter(Boolean).join(", ")} onPress={onPress}
     style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: shownLines > 1 ? "flex-start" : "center", gap: 9, marginHorizontal: compact ? 8 : 6, paddingLeft: 8 + indent, paddingRight: 8,
       paddingVertical: shownLines > 1 ? (compact ? 10 : 6) : 0, minHeight: compact ? 44 : 30, borderRadius: 6, backgroundColor: selected ? c.surface2 : state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     {/* A subagent's tree line: a thin rule down the left, so the nesting reads without a box. */}
     {!!r.depth && <View style={{ position: "absolute", left: 8 + indent - 8, top: 0, bottom: 0, width: 1, backgroundColor: c.border }} />}
     <View style={{ width: 16, alignItems: "center", paddingTop: shownLines > 1 ? (compact ? 3 : 2) : 0 }}><RowGlyph icon={r.icon} color={r.color} size={14} theme={theme} /></View>
-    {chipRow ? <View style={{ flex: 1, minWidth: 0 }}>
+    {chipRow ? <View ref={textRef as never} style={{ flex: 1, minWidth: 0 }}>
       <RichText plain numberOfLines={lines} style={{ color: c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText>
-      <ChipLine s={chipRow} theme={theme} layout={compact ? "touch" : "dense"} onChip={onChip!} top={compact ? 8 : 5} />
+      <ChipLine s={chipRow} theme={theme} layout={compact ? "touch" : "dense"} onChip={onChip!} anchor={anchor} hover={!compact} top={compact ? 8 : 5} />
     </View>
-    : <RichText plain numberOfLines={lines} style={{ flex: 1, minWidth: 0, color: r.muted || r.open.kind === "subagents" ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText>}
+    : r.sub ? <View ref={textRef as never} style={{ flex: 1, minWidth: 0 }}>
+      <RichText plain numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText>
+      <RichText plain numberOfLines={compact ? 2 : 1} style={{ color: c.foregroundMuted, fontSize: compact ? 14 : 12, lineHeight: compact ? 19 : 16 }}>{r.sub}</RichText>
+    </View>
+    : <View ref={textRef as never} style={{ flex: 1, minWidth: 0 }}><RichText plain numberOfLines={lines} style={{ minWidth: 0, color: r.muted || r.open.kind === "subagents" ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText></View>}
     {!!r.meta && <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "46%", color: r.metaColor ?? c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{r.meta}</Text>}
   </Pressable>;
 }
@@ -491,6 +548,14 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
       }
       break;
     }
+    case "answer": {
+      const r = parts.asked.find(x => x.id === open.id);
+      body = r ? <AnswerReader r={r} w={w} theme={theme} compact={compact} now={now} openAgent={openAgent} head={head} /> : <Text style={t.meta}>This question is no longer kept.</Text>;
+      break;
+    }
+    case "questions": body = <View style={{ marginHorizontal: compact ? -16 : -12, marginTop: compact ? -12 : -12 }}>
+      <YourQuestionsCard workspaceId={w.id} mainAgentId={w.mainAgentId} theme={theme} compact={compact} openAgent={openAgent} style={{ marginTop: 0, borderWidth: 0 }} historyOpen />
+    </View>; break;
     case "brief": body = parts.brief ? <>{(() => { const l = needLook({ kind: "brief", briefKind: (parts.brief.ask.kind as never) ?? null }); return head(l.icon, headlineColor(l.tone, c), parts.brief.title); })()}<View style={{ marginHorizontal: compact ? -16 : -12 }}>{parts.brief.card}</View></> : null; break;
     case "permissions": body = <>{head("ShieldQuestion", c.statusWarning, "Allow or deny", "An agent waits for your answer before it runs the tool.")}<View style={{ marginHorizontal: compact ? -16 : -12 }}>{parts.permissions}</View></>; break;
     case "pr": {
@@ -696,6 +761,21 @@ function checksLine(p: Pr): string | null {
   return state === "running" ? "Checks running" : state === "not-started" ? "Checks haven't started" : "Checks passed";
 }
 
+/**
+ * An answer to the developer's own question, opened: the question, the whole answer, Done · Reply · Make a task · Open
+ * chat (Your questions' own item). Opening it reads it (`seen`, invariant 259), so it settles: the index row folds into
+ * Your questions while the reader keeps it.
+ */
+function AnswerReader({ r, w, theme, compact, now, openAgent, head }: { r: ContextRequest; w: Workspace; theme: Theme; compact: boolean; now: number; openAgent?: (id: string) => void;
+  head: (icon: string, color: string, title: string, meta?: ReactNode) => ReactNode }) {
+  const c = theme.colors;
+  const { source } = useContextStore();
+  useEffect(() => { if (unreadAnswer(r) && source?.questionAction) void source.questionAction({ id: r.id, action: "seen" }).catch(() => undefined); }, [r.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <>{head("MessageSquareReply", c.foregroundMuted, "Your question", answerMeta(r, now, w.mainAgentId))}
+    <View style={{ marginHorizontal: compact ? -16 : -12, marginTop: -12 }}><AnswerItem r={r} theme={theme} compact={compact} now={now} mainAgentId={w.mainAgentId} openAgent={openAgent} meta={false} /></View>
+  </>;
+}
+
 /** Above a card opened from a question's link: the way back to that question. */
 function BackTo({ label, theme, compact, onPress, icon = "ChevronLeft" }: { label: string; theme: Theme; compact: boolean; onPress: () => void; icon?: string }) {
   const c = theme.colors; const t = text(c, compact);
@@ -833,7 +913,7 @@ function PanelRow({ row: r, p, lines = 1 }: { row: Row; p: PanelProps; lines?: n
  * Needs you, filling the height it is given: every entry that fits, "N more" past it (each row is measured; rows that
  * don't fit stay laid out, hidden, so their heights are known). Nothing waiting is never a blank box: `NothingNeedsYou`.
  */
-function NeedsFill(p: PanelProps) {
+function NeedsFillBody(p: PanelProps) {
   const { index, theme, compact } = p;
   const c = theme.colors; const t = text(c, compact);
   const all = index.rows.filter(r => r.section === "needs");
@@ -883,7 +963,7 @@ function NothingNeedsYou(p: PanelProps) {
 }
 
 /** The dock: six one-line tiles in two rows under the header, the same at any count; a tile opens its list here, Spec the doc. */
-function Dock(p: PanelProps) {
+function DockBody(p: PanelProps) {
   const { index, w, theme, compact, pane, setPane, openOpen } = p;
   const c = theme.colors;
   const tiles = dockTiles({ prs: index.summary("prs"), tasks: index.summary("tasks"), links: index.linked.length, agents: index.summary("agents").count, cards: index.summary("cards").count, spec: !!w.spec?.url });
@@ -915,7 +995,7 @@ function Dock(p: PanelProps) {
 }
 
 /** A tile's whole list in Needs you's place; its Back bar names Needs you and its count, so what waits stays in sight. */
-function PaneList(p: PanelProps & { section: PaneKey }) {
+function PaneListBody(p: PanelProps & { section: PaneKey }) {
   const { index, w, theme, compact, openOpen, section, setPane } = p;
   const c = theme.colors; const t = text(c, compact);
   const rows = expandRows(listRows(index, w, theme, section), w, theme, p.stacks);

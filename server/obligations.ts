@@ -91,6 +91,8 @@ export function updateObligation(w: Workspace, input: Update): Obligation {
   // A task blocked on the developer gets none by default: the answer (or the question closing) is what moves it, and a
   // default date would hold that (shared/task-due.ts taskDue). Only a recheck the agent passes holds it.
   const recheckAt = finished ? undefined : recheck !== undefined ? new Date(recheck).toISOString() : ask ? undefined : kept ?? (afterPrs.length ? undefined : new Date(now + RECHECK_DAYS * 86_400_000).toISOString());
+  // The ask's own time: kept while the same ask stays blocked, new when the task blocks again or asks something else.
+  const blockedAt = ask ? (existing?.status === "blocked" && existing.ask === ask ? existing.blockedAt : undefined) ?? new Date(now).toISOString() : undefined;
   const finishedAt = finished ? (existing && finishedTask(existing) ? existing.finishedAt : undefined) ?? new Date(now).toISOString() : undefined;
   const record = { title, status, afterPrs, evidence: evidence || (destination ? `Reply to ${destination.recipient}: ${destination.threadUrl}` : ""), enable_follow_up: followUp, dependencyStage: stage, category: "follow_up" as const, ...(destination ? { communication: destination } : {}), ...(trigger !== undefined ? { trigger } : {}) };
   // Who is working on it: set whenever status is working (the named agent, else the caller); kept as history otherwise.
@@ -106,10 +108,11 @@ export function updateObligation(w: Workspace, input: Update): Obligation {
     if (need) existing.need = need; else delete existing.need;
     if (recheckAt) existing.recheckAt = recheckAt; else delete existing.recheckAt;
     if (finishedAt) existing.finishedAt = finishedAt; else delete existing.finishedAt;
+    if (blockedAt) existing.blockedAt = blockedAt; else delete existing.blockedAt;
     if (pointed && ask) existing.coveredBy = pointed.id;
     if (input.note) existing.note = input.note;
     return existing;
   }
-  const added = { ...record, ...(recheckAt ? { recheckAt } : {}), ...(finishedAt ? { finishedAt } : {}), ...(ask ? { ask } : {}), ...(need ? { need } : {}), ...(pointed && ask ? { coveredBy: pointed.id } : {}), ...(input.caller ? { createdBy: input.caller } : {}), ...(input.note ? { note: input.note } : {}), id: randomUUID(), revision: 0 };
+  const added = { ...record, ...(recheckAt ? { recheckAt } : {}), ...(finishedAt ? { finishedAt } : {}), ...(blockedAt ? { blockedAt } : {}), ...(ask ? { ask } : {}), ...(need ? { need } : {}), ...(pointed && ask ? { coveredBy: pointed.id } : {}), ...(input.caller ? { createdBy: input.caller } : {}), ...(input.note ? { note: input.note } : {}), id: randomUUID(), revision: 0 };
   w.obligations.push(added); return added;
 }
