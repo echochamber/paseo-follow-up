@@ -130,6 +130,12 @@ export const obligationSchema = z.object({
    * earliest a PR-made due fact nudges it again. ISO time.
    */
   recheckAt: z.string().optional(),
+  /**
+   * While blocked on the developer: when it became blocked with its current ask (ISO). Its card takes this as its asked
+   * time, so a card made later (a-task-ask-is-always-answerable: at load, for a resting workspace) keeps the ask's age.
+   * Tasks saved before 2.7.0 have none; their card is asked at the time it is made.
+   */
+  blockedAt: z.string().optional(),
   /** When it was done or waived (ISO). Finished tasks are pruned 30 days later (shared/task-due.ts pruneFinished). */
   finishedAt: z.string().optional(),
   /** Moved with its workspace to another host (`follow.workspace-moved`): finished here, live there (shared/workspace-transfer.ts). */
