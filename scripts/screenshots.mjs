@@ -11169,7 +11169,7 @@ async function questionHoverShots({ shoot: shootAny }) {
       await visible(view.getByRole("button", { name: LONG_READ })).waitFor({ timeout: 60_000 }); await page.waitForTimeout(700);
       return view;
     },
-    phone: async page => { await openHome(page); await page.setViewportSize(PHONE); await visible(page.getByRole("button", { name: WRAP_READ })).waitFor({ timeout: 60_000 }); await page.waitForTimeout(700); return page.locator("body"); },
+    phone: async page => { await openHome(page); await page.setViewportSize(PHONE); await visible(page.getByRole("button", { name: SHORT_READ })).waitFor({ timeout: 60_000 }); await page.waitForTimeout(700); return page.locator("body"); },
   };
   // `has` resolves inside each row, so its inner locator is a bare role query (one rooted at the view matches nothing).
   const row = (scope, read) => scope.locator("[id^='follow-up-row-']").filter({ has: scope.page().getByRole("button", { name: read }) }).filter({ visible: true }).first();
@@ -11188,7 +11188,8 @@ async function questionHoverShots({ shoot: shootAny }) {
     // Rest, and the two-line chip row cropped close (before/after the row gap).
     for (const surface of ["sidebar", "home", "phone"]) await shoot(`qh-${surface}-rest-${theme}`, surface === "sidebar" ? SIDEBAR : surface === "phone" ? PHONE : DESKTOP, theme, async page => {
       const scope = await open[surface](page); await page.mouse.move(2, 2); await page.waitForTimeout(400);
-      const r = row(scope, WRAP_READ);
+      // "Export file names" wraps its chips (A, then B and Read) on every surface.
+      const r = row(scope, SHORT_READ); await r.scrollIntoViewIfNeeded(); await page.mouse.move(2, 2); await page.waitForTimeout(300);
       await crop(page, r, `qh-${surface}-chips-crop-${theme}`, theme);
       // The two chip lines' boxes: the gap between them.
       const boxes = await r.locator('[aria-label^="Answer Q1 with"], [aria-label^="Read Q1 in full"]').evaluateAll(es => es.filter(e => e.getBoundingClientRect().width > 0).map(e => { const b = e.getBoundingClientRect(); return { label: e.getAttribute("aria-label").slice(0, 30), top: Math.round(b.top), bottom: Math.round(b.bottom) }; }));

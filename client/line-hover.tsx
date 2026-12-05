@@ -97,7 +97,9 @@ export function useLineHover({ on, row, text, beside, skip, word, line, note, re
     const el = buildCard(doc, { word, line, note, recommended, color, colors: c, font: g.getComputedStyle?.(row.current)?.fontFamily ?? "" });
     doc.body.appendChild(el);
     const at = lineCardPlace({ x: by.left, y: own.top, width: by.width, height: own.height }, { width: LINE_CARD.width, height: el.offsetHeight }, { x: 0, y: 0, width: g.innerWidth, height: g.innerHeight });
-    Object.assign(el.style, { left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px`, maxHeight: `${at.maxHeight}px`, visibility: "visible" });
+    // A short line gets a card its own size (up to the reading width); a card placed left of its row keeps its right edge there.
+    const w = Math.min(at.width, el.offsetWidth);
+    Object.assign(el.style, { left: `${at.side === "left" ? at.left + at.width - w : at.left}px`, top: `${at.top}px`, width: `${w}px`, maxHeight: `${at.maxHeight}px`, visibility: "visible" });
     // A long line fades out at the card's cap instead of ending mid-word on a hard edge.
     if (el.scrollHeight > at.maxHeight + 1) { const fade = "linear-gradient(to bottom, #000 calc(100% - 36px), transparent)"; el.style.maskImage = fade; el.style.webkitMaskImage = fade; }
     card.current = el;
@@ -121,7 +123,7 @@ export function useLineHover({ on, row, text, beside, skip, word, line, note, re
   }, [open, row]);
 }
 
-type El = { style: Record<string, string>; textContent: string | null; offsetHeight: number; scrollHeight: number; appendChild(n: unknown): void; setAttribute(k: string, v: string): void; remove(): void; contains(n: unknown): boolean;
+type El = { style: Record<string, string>; textContent: string | null; offsetHeight: number; offsetWidth: number; scrollHeight: number; appendChild(n: unknown): void; setAttribute(k: string, v: string): void; remove(): void; contains(n: unknown): boolean;
   addEventListener(t: string, f: () => void): void; removeEventListener(t: string, f: () => void): void; innerHTML: string };
 type Dom = { body: El; createElement(tag: string): El };
 /** Lucide's thumbs-up, the card's Recommended mark (the chip's own glyph). Static markup, no outside text. */
@@ -137,7 +139,7 @@ function buildCard(doc: Dom, o: { word?: string | null; line: string; note?: str
   const el = doc.createElement("div");
   el.setAttribute("data-follow-line-card", "");
   el.setAttribute("aria-hidden", "true");
-  Object.assign(el.style, { position: "fixed", left: "0px", top: "0px", zIndex: "2147483000", visibility: "hidden", boxSizing: "border-box", overflow: "hidden",
+  Object.assign(el.style, { position: "fixed", left: "0px", top: "0px", width: "max-content", maxWidth: `${LINE_CARD.width}px`, zIndex: "2147483000", visibility: "hidden", boxSizing: "border-box", overflow: "hidden",
     borderRadius: "10px", padding: "9px 12px", background: isLight(c) ? c.surface0 : c.surface1, boxShadow: String((floating(c) as { boxShadow?: string }).boxShadow ?? ""),
     color: c.foreground, fontFamily: o.font, fontSize: "13px", lineHeight: "19px", userSelect: "text", cursor: "auto", overflowWrap: "anywhere", whiteSpace: "pre-wrap", textAlign: "left" });
   const main = doc.createElement("div");
