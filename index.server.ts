@@ -2179,7 +2179,13 @@ export default function contribute(server: PluginServerContext) {
   // The chat's created cards: the engine's directory snapshot as it stands (never waits on or asks the daemon, wakes
   // nothing) and the store. Before the engine's first read the cards just show no state yet.
   // The engine's snapshot as it stands, plus remembered archived agents; ids it lacks are looked up once, not awaited.
-  handle(rpc.agentTitlesRpc, async () => ({ agents: (await gateway.directory.read()).agents.filter(({ agent }) => !agent.archivedAt).map(({ agent }) => [agent.id, agent.title ?? null, agent.workspaceId ?? null] as [string, string | null, string | null]) }));
+  // From the directory's rows as they stand (an-ack-never-waits: never a daemon read in the reply); before the first
+  // read it starts one and says so, and the client asks again.
+  handle(rpc.agentTitlesRpc, async () => {
+    const rows = gateway.directory.snapshot();
+    if (!rows) { void gateway.directory.read().catch(() => undefined); return { agents: [], ready: false }; }
+    return { agents: rows.agents.filter(({ agent }) => !agent.archivedAt).map(({ agent }) => [agent.id, agent.title ?? null, agent.workspaceId ?? null] as [string, string | null, string | null]), ready: true };
+  });
   handle(rpc.createdItemsRpc, async input => { gateway.directory.lookup(input.agentIds); return createdItems(input, gateway.directory.snapshotFor(input.agentIds), (await store.snapshot()).workspaces); });
   // The Report sheet: who it can send to (directory metadata only; nothing is loaded), Send to agent, Open on GitHub.
   handle(rpc.reportTargetsRpc, async ({ workspaceId, agentId }, { paseo }) => {

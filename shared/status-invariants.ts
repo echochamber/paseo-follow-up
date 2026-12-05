@@ -879,7 +879,10 @@ export const INVARIANTS: Invariant[] = [
   {
     id: "a-change-sends-only-what-changed",
     why: "2026-12-05 (AGENTS.md invariant 253, issue #503): one task changed in a busy workspace resent its whole list entry (its settled history, every merged PR's title) to every client on every change, megabytes on a slow phone link. A client that asks for patches gets the items that moved; applying the patch to the entry it holds must give exactly the new entry, or a feed would draw something other than what the worker holds.",
-    check(w) {
+    check(whole) {
+      // A bounded sample of the entry (a few items of each list), so the check costs the same for any workspace
+      // (a-check-costs-linear-in-its-workspace); the diff works item by item, so a sample exercises the same paths.
+      const w: Workspace = { ...whole, prs: whole.prs.slice(0, 3), obligations: whole.obligations.slice(0, 3), questions: whole.questions.slice(0, 3), batches: whole.batches.slice(0, 3) };
       const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, (x as Record<string, unknown>)[k]])) : x);
       const changes: Workspace[] = [
         { ...w, title: `${w.title} (renamed)` },

@@ -572,7 +572,7 @@ with `patch: true`, so a change inside a busy workspace arrives as the items tha
 ([architecture](architecture.md)). Home's extras open Paseo's agent subscription with a one-agent first page
 (`AGENT_FIRST_PAGE`) and no cursor loop: Paseo sends updates for every agent its filter matches, on that page or not.
 Search's agent titles come from one `follow.agent-titles` read (the worker's directory, `[id, title, workspaceId]`
-rows), and Paseo's updates keep them current (an update wins over the read; an archived or removed agent stays out).
+rows, answered from the directory's cache and never waiting on Paseo; before the worker's first directory read it says `ready: false` and Home asks again every 3 s, at most 10 times), and Paseo's updates keep them current (an update wins over the read; an archived or removed agent stays out).
 Since the client no longer holds every agent's state at connect, the first update it sees for an agent counts as
 activity (`noteActivity`), so a permission request on an agent outside the first page still nudges Needs you and the
 pills. Paseo's own workspace listing (`client/home-data.ts`) still pages through every workspace: each one is a Home

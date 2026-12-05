@@ -11,6 +11,7 @@ import { WorkspacesFeed, type WorkspacesEvent } from "../server/feeds";
 import { workspacesFeed } from "../shared/contracts";
 import { rm } from "./support/store-temp-dir";
 import { bundleStores, fakeHost, settle } from "./client-stores";
+import { until } from "./support/until";
 
 /**
  * Invariant 253, a-change-sends-only-what-changed (issue #503). On a big install over a slow phone link, Follow-up's
@@ -167,7 +168,7 @@ const agent = (i: number): Agent => ({ id: `agent-${i}`, title: `Agent ${i} work
 
 function agentHost() {
   const all = Array.from({ length: AGENTS }, (_, i) => agent(i));
-  const host = fakeHost(true, { "follow.agent-titles": { agents: all.map(a => [a.id, a.title, a.workspaceId]) } });
+  const host = fakeHost(true, { "follow.agent-titles": { agents: all.map(a => [a.id, a.title, a.workspaceId]), ready: true } });
   const lists: { limit: number; cursor?: string; bytes: number }[] = [];
   let update: ((u: unknown) => void) | null = null;
   (host.client as { paseo: unknown }).paseo = { agents: {
@@ -211,8 +212,7 @@ test("a-change-sends-only-what-changed: a first update for an agent outside the 
   // An agent nobody listed before at all (started after connect): its first update counts, and search learns its title.
   send({ kind: "upsert", agent: { ...agent(AGENTS + 1), title: "A brand new agent" } });
   assert.equal(activity, 2);
-  await new Promise(r => setTimeout(r, 300));
-  assert.ok(extras.agents().some(a => a.title === "A brand new agent"));
+  await until(() => extras.agents().some(a => a.title === "A brand new agent"), "the new agent's title in search");
   // The same state again is no activity; a change is.
   send({ kind: "upsert", agent: { ...all[450]!, status: "running", requiresAttention: true, attentionReason: "permission", pendingPermissions: [{ id: "perm-1" }] } });
   assert.equal(activity, 2, "the same signature twice is one activity");

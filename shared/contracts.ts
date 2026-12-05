@@ -505,7 +505,9 @@ export const createdItemsRpc = defineRpc({ name: "follow.created-items",
  * Paseo's agent snapshots at connect. Paseo's agent subscription keeps the titles current after it.
  */
 export const agentTitlesRpc = defineRpc({ name: "follow.agent-titles", input: z.object({}),
-  output: z.object({ agents: z.array(z.tuple([z.string(), z.string().nullable(), z.string().nullable()])) }) });
+  output: z.object({ agents: z.array(z.tuple([z.string(), z.string().nullable(), z.string().nullable()])),
+    /** False before the worker's first directory read (it answers from that cache, never waiting on Paseo): ask again soon. */
+    ready: z.boolean() }) });
 
 /**
  * Subscriptions (Paseo 0.16, `client.subscribe`): the polled reads above as pushes from the worker's own state

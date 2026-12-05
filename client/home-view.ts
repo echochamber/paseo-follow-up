@@ -43,6 +43,8 @@ const VIEW_KEY = "follow-up.home.view";
 const PRIORITY_POLL_MS = 60_000;
 /** Home opens Paseo's agent subscription with this one-agent page (invariant 253); updates arrive for every agent. */
 export const AGENT_FIRST_PAGE = 1;
+/** follow.agent-titles before the worker's first directory read: asked again this often, at most this many times. */
+const TITLES_RETRY_MS = 3_000, TITLES_RETRIES = 10;
 
 /** Per-device storage where the host has it (web, desktop). Native or blocked storage: memory only. */
 const storage = {
@@ -268,12 +270,16 @@ export function createHomeExtras(client: PluginClientContext) {
     (page.entries as AgentEntry[]).forEach(e => { putAgent(e.agent); noteActivity(e.agent, true); });
   })().catch(() => undefined);
   // Search's agent titles: one compact read from the worker. What Paseo's stream sent first wins.
-  void client.rpc(agentTitlesRpc, {}).then(r => {
+  // A worker that hasn't read its directory yet (just started) says so: ask again a few times, then Paseo's updates
+  // alone fill titles in.
+  const readTitles = (attempt: number): void => void client.rpc(agentTitlesRpc, {}).then(r => {
     if (stopped) return;
     let added = false;
     for (const [id, title, workspaceId] of r.agents) if (!agents.has(id) && !gone.has(id)) { agents.set(id, { id, title, workspaceId }); added = true; }
     if (added) emitSoon();
+    if (!r.ready && attempt < TITLES_RETRIES) { const t = setTimeout(() => { timers.delete(t); readTitles(attempt + 1); }, TITLES_RETRY_MS); timers.add(t); }
   }).catch(() => undefined);
+  readTitles(0);
 
   return {
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
