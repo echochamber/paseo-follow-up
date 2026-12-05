@@ -7,6 +7,7 @@ import { SYNONYMS, closestCategory, groupSettingHits, searchSettings, settingPat
 import { SETTINGS_CATEGORIES, readOpen, writeOpen } from "../shared/settings-nav";
 import { ROOT_ID, findSettingRow, pickSetting, revealPending } from "../client/settings-reveal";
 import { callableTools, findActions } from "../server/mcp.mjs";
+import { until } from "./support/until";
 
 // Invariant 268, every-setting-is-findable: Settings search's index is read from the settings screens themselves
 // (scripts/settings-index.mjs), never a hand-kept list, and every setting it holds is found by the words people use.
@@ -160,7 +161,7 @@ test("on web a pick is revealed on the screen that shows it: the row scrolls to 
   // Another category's screen leaves the pick alone; the screen that shows it reveals it.
   assert.equal(revealPending("display", doc as never, colors), undefined);
   const stop = revealPending("following", doc as never, colors);
-  await new Promise(r => setTimeout(r, 120));
+  await until(() => !!shownRow.marked, "the shown row's mark");
   stop?.();
   assert.ok(queried.every(q => q === `[data-testid="${ROOT_ID}"]`));
   assert.equal(hiddenRow.marked, undefined, "never the hidden copy");
