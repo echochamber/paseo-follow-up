@@ -215,3 +215,48 @@ export function viewAtRow(at: ViewAt, rowKeys: readonly string[]): string | null
   const keys = at.kind === "question" ? [`need:question:${at.id}`, `need:answer:${at.id}`] : [`card:${at.id}`];
   return keys.find(k => rowKeys.includes(k)) ?? null;
 }
+
+/**
+ * The side panel and phone (invariant 225, the-panel-is-needs-you-and-a-dock): the dock's tiles under the header,
+ * Needs you filling what is left, and a 5-row cap on every section of the tab view's index.
+ */
+export const CAP = 5;
+/** At most CAP rows; past it the CAP-1 first and how many more ("N more" opens the whole list in the reader). */
+export function capRows<T>(rows: readonly T[]): { shown: T[]; more: number } {
+  if (rows.length <= CAP) return { shown: [...rows], more: 0 };
+  return { shown: rows.slice(0, CAP - 1), more: rows.length - (CAP - 1) };
+}
+
+export type DockTile = { key: "prs" | "spec" | "links" | "agents" | "tasks" | "cards"; label: string; icon: string; count: number | null; words: string | null; tone: SectionSummary["tone"]; muted: boolean };
+/** The dock: six tiles in two fixed rows, the same at any count; a tile's words are its most urgent state, plain says none. */
+export function dockTiles(s: { prs: SectionSummary; tasks: SectionSummary; links: number; agents: number; cards: number; spec: boolean }): DockTile[] {
+  const urgent = (x: SectionSummary) => x.tone === "plain" ? null : x.state;
+  return [
+    { key: "prs", label: "PRs", icon: "GitPullRequest", count: s.prs.count, words: urgent(s.prs), tone: s.prs.tone, muted: false },
+    { key: "spec", label: "Spec", icon: "FileText", count: null, words: null, tone: "plain", muted: !s.spec },
+    { key: "links", label: "Links", icon: "Link", count: s.links, words: null, tone: "plain", muted: false },
+    { key: "agents", label: "Agents", icon: "Bot", count: s.agents, words: null, tone: "plain", muted: false },
+    { key: "tasks", label: "Tasks", icon: "ListChecks", count: s.tasks.count, words: urgent(s.tasks), tone: s.tasks.tone, muted: false },
+    { key: "cards", label: "Cards", icon: "LayoutList", count: s.cards, words: null, tone: "plain", muted: false },
+  ];
+}
+
+/** How many measured rows fit `box` px, keeping room for an "N more" line when not all do; unmeasured (0) draws all. */
+export function fitCount(heights: readonly number[], box: number, moreH: number): number {
+  if (!box || heights.reduce((n, h) => n + h, 0) <= box) return heights.length;
+  let y = 0; let fit = 0;
+  for (const h of heights) { if (y + h + moreH > box) break; y += h; fit++; }
+  return fit;
+}
+
+/** Nothing needs you: what is moving instead, running agents first, then PRs in checks or review, at most QUIET_CAP. */
+export const QUIET_CAP = 5;
+export const quietRows = <T>(running: readonly T[], waiting: readonly T[]): T[] => [...running, ...waiting].slice(0, QUIET_CAP);
+/** The line when nothing moves either: the last activity's age in one unit ("1h ago", never "1h 29m ago"). */
+export function lastActivityWords(at: string | null, now: number): string {
+  const ms = at ? now - Date.parse(at) : NaN;
+  if (!Number.isFinite(ms)) return "Nothing needs you";
+  const m = Math.max(0, Math.floor(ms / 60_000));
+  const age = m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 60 * 24 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`;
+  return `Nothing needs you · last activity ${age}`;
+}
