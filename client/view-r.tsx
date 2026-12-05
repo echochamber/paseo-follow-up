@@ -342,7 +342,10 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   const rank = (r: Row) => sections.indexOf(r.section);
   const sorted = out.map((r, i) => [r, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
   // The workspace's latest activity, for "Nothing needs you · last activity 2h ago" (invariant 225).
-  const lastAt = inboxRows.filter(r => r.workspaceId === w.id).map(r => r.lastActivityAt ?? "").sort().pop() || null;
+  const mine = new Set([w.mainAgentId, ...(w.contributorAgentIds ?? [])]);
+  // Its agents' last activity, else (no inbox row yet) the last merge or question Follow-up recorded.
+  const lastAt = [...inboxRows.filter(r => r.workspaceId === w.id || mine.has(r.agentId)).map(r => r.lastActivityAt ?? ""),
+    ...w.prs.map(x => x.mergedAt ?? ""), ...w.questions.map(q => q.askedAt ?? "")].sort().pop() || null;
   return { now, lastAt, all: sorted, rows: sorted, cards, linked: items, sections, summary: (s: IndexSection) => sectionSummary(s, w, now, { rows: inboxRows, cards: cards.current, links: items.length + (w.spec?.url ? 1 : 0), needs: needsYou(w, now), ...needsExtra(w, parts), tasks }) };
 }
 
@@ -694,11 +697,11 @@ function checksLine(p: Pr): string | null {
 }
 
 /** Above a card opened from a question's link: the way back to that question. */
-function BackTo({ label, theme, compact, onPress }: { label: string; theme: Theme; compact: boolean; onPress: () => void }) {
+function BackTo({ label, theme, compact, onPress, icon = "ChevronLeft" }: { label: string; theme: Theme; compact: boolean; onPress: () => void; icon?: string }) {
   const c = theme.colors; const t = text(c, compact);
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
     style={s => ({ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 12, marginLeft: -6, paddingVertical: compact ? 10 : 4, paddingHorizontal: 6, borderRadius: 6, backgroundColor: s.pressed ? c.surface2 : (s as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
-    <Icon name="ChevronLeft" size={14} color={c.foregroundMuted} /><Text style={[t.meta, { color: c.foreground }]}>{label}</Text>
+    <Icon name={icon} size={14} color={c.foregroundMuted} /><Text style={[t.meta, { color: c.foreground }]}>{label}</Text>
   </Pressable>;
 }
 
@@ -931,8 +934,8 @@ function PaneList(p: PanelProps & { section: PaneKey }) {
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 6, paddingBottom: 16 }}>
       {!rows.length && <Text style={[t.meta, { paddingHorizontal: compact ? 16 : 14, paddingVertical: 8 }]}>Nothing here yet</Text>}
       {rows.map(r => <PanelRow key={r.key} row={r} p={p} />)}
-      {section === "prs" && rows.length > 0 && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><BackTo label="All pull requests, base to top" theme={theme} compact={compact} onPress={() => openOpen({ kind: "prs-all" })} /></View>}
-      {section === "links" && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><BackTo label="Edit spec and linked" theme={theme} compact={compact} onPress={() => openOpen({ kind: "links-all" })} /></View>}
+      {section === "prs" && rows.length > 0 && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><BackTo icon="ArrowRight" label="All pull requests, base to top" theme={theme} compact={compact} onPress={() => openOpen({ kind: "prs-all" })} /></View>}
+      {section === "links" && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><BackTo icon="Pencil" label="Edit spec and linked" theme={theme} compact={compact} onPress={() => openOpen({ kind: "links-all" })} /></View>}
     </ScrollView>
   </View>;
 }
