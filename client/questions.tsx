@@ -41,6 +41,7 @@ import { Marked, NoMatchRow, useSectionSearch } from "./section-search";
 import { questionStatus } from "../shared/section-search";
 import { answerImagesKey, clearPendingAnswer, confirmPendingAnswer, failPendingAnswer, markSentHere, pendingKey, retryPendingAnswer, setPendingAnswer, usePendingAnswer, usePendingAnswers, type PendingAnswer } from "./pending-answers";
 import { inFlight } from "../shared/optimistic-answers";
+import { estLines, questionLayout } from "../shared/question-layout";
 import { Field } from "./field";
 
 const who = (w: Pick<ListWorkspace, "mainAgentId">, agentId: string | null) => !agentId || agentId === w.mainAgentId ? "the main agent" : "a root session";
@@ -250,6 +251,8 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   useEffect(() => { if (!open && !pending) clearDraft(draftKey); }, [open, !!pending, draftKey]);
   // The pill's scrolling body: track whether more sits below the fold, so it can say so.
   const [scroll, setScroll] = useState({ content: 0, view: 0, offset: 0 });
+  // Split: the width the body has, measured once it lays out; it picks stacked or the newspaper (invariant 254).
+  const [splitWidth, setSplitWidth] = useState(0);
   const more = scroll.content - scroll.view - scroll.offset > 4;
   const refresh = () => { void cache.invalidateQueries({ queryKey: workspaceKey(w.id) }); void cache.invalidateQueries({ queryKey: overviewKey }); };
   const free = !q.options.length;
@@ -388,8 +391,14 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
       </View>
     </ImageField>;
   })();
-  // Split (the new view's wide reader): the form stands beside the text (see the twoCols return below).
-  const twoCols = !!split && open && !dense;
+  // The wide reader's layout (shared/question-layout.ts): stacked unless the question is long and the reader wide.
+  const layout = !!split && open && !dense && splitWidth > 0 ? questionLayout({
+    width: splitWidth, phone: compact, text: shown.text, options: q.options,
+    contextLines: (q.background ? Math.min(3, estLines(q.background, splitWidth)) : 0) + shown.below.length + (q.prKey ? 1 : 0),
+  }) : null;
+  const paper = layout?.kind === "newspaper" ? layout : null;
+  // Split (the new view's wide reader): the form stands beside the text only in the newspaper (see its return below).
+  const twoCols = !!paper;
   const options = !!q.options.length && !doneOnly && <View accessibilityRole="radiogroup" accessibilityLabel={`Options for ${q.id}`} style={{ gap: dense ? 4 : 6 }}>
     {q.options.map(o => <OptionCard key={o.letter} theme={theme} compact={compact} dense={dense || twoCols} ring={split || footSticky} letter={o.letter} label={o.label} consequence={o.consequence} recommended={q.recommend === o.letter}
       selected={(open ? choice : q.answer?.choice) === o.letter} disabled={!open || run.isPending} onPress={() => setChoice(o.letter)}>{open && draft.field === "note" ? input : null}</OptionCard>)}
@@ -398,13 +407,15 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
       selected={open ? other : isOther(q.answer?.choice)} disabled={!open || run.isPending} onPress={() => setChoice(OTHER)}>{open && draft.field === "answer" ? input : null}</OptionCard>}
   </View>;
   // Context comes before the options so the developer reads why before choosing.
+  const askText = (words: string, top: boolean) => {
+    /* Inline: the block's header carries the title, so the question reads as body text under it. */
+    const question = <RichText selectable style={[inline ? text(c, compact).body : [t.body, { fontSize: dense ? 13 : 15, lineHeight: dense ? 19 : 22 }], { flex: 1, minWidth: 0 }]}>{words}</RichText>;
+    return top && dismissX && dismissAt === "top" ? <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>{question}<View style={{ marginTop: -2, marginRight: -5 }}>{dismissX}</View></View> : question;
+  };
   const body = <View style={{ gap: dense ? 10 : 14 }}>
     <View style={{ gap: 6 }}>
-      {/* Inline: the block's header carries the title, so the question reads as body text under it. */}
-      {(() => {
-        const question = <RichText selectable style={[inline ? text(c, compact).body : [t.body, { fontSize: dense ? 13 : 15, lineHeight: dense ? 19 : 22 }], { flex: 1, minWidth: 0 }]}>{shown.text}</RichText>;
-        return dismissX && dismissAt === "top" ? <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>{question}<View style={{ marginTop: -2, marginRight: -5 }}>{dismissX}</View></View> : question;
-      })()}
+      {/* The newspaper's lead is drawn above both columns, so the left column starts with the rest of the question. */}
+      {paper ? (paper.rest ? askText(paper.rest, false) : null) : askText(shown.text, true)}
       {/* Phones: who asked and when is meta under the question, not a footnote after the buttons. */}
       {compact && !dense && !inline && <Text style={t.small}>Asked {ago(q.askedAt, now)} by {who(w, q.askedBy)}{q.taskId && !q.options.length ? " (blocked task)" : ""}</Text>}
       {state && <StateLine state={state} theme={theme} />}
@@ -493,19 +504,27 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
     <Text style={[t.small, { flex: 1 }]}>Asked {ago(q.askedAt, now)} by {who(w, q.askedBy)}{q.taskId && !q.options.length ? " (blocked task)" : ""}</Text>
     {dismissAt === "foot" && dismissX}
   </View>;
-  // The new view's wide reader: the question and its context on the left, the same form (options with the field in
-  // place, the answer as recorded, Send) on the right, sticky.
-  if (twoCols) return <SubmitScope message compact={compact} enabled={submittable} onLetter={onLetter} onSubmit={() => doneOnly ? done() : open ? quick("send") : run.mutate("send")} style={{ flexDirection: "row", alignItems: "flex-start", gap: 28 }}>
-    <View style={{ flex: 1, minWidth: 0 }}>{body}</View>
-    <View {...PRIMARY_FORM} style={[{ width: 400, flexShrink: 0, gap: 12 }, Platform.OS === "web" ? { position: "sticky", top: 0 } as unknown as ViewStyle : null]}>
-      {options}
-      {open && free && input}
-      {after}
-      {actions}
-      {askedLine}
+  // Split measures its width first; until then it draws the stacked form, unseen, so nothing jumps.
+  const measure = split && open && !dense ? { onLayout: (e: { nativeEvent: { layout: { width: number } } }) => { const next = Math.round(e.nativeEvent.layout.width); if (Math.abs(next - splitWidth) > 1) setSplitWidth(next); } } : null;
+  // The new view's wide reader, a long question (the newspaper): its first lines full width, then the rest of it and
+  // its context on the left, the same form (options with the field in place, the answer as recorded, Send) on the
+  // right, sticky.
+  if (paper) return <SubmitScope message compact={compact} enabled={submittable} onLetter={onLetter} onSubmit={() => doneOnly ? done() : open ? quick("send") : run.mutate("send")} style={{ gap: 14 }}>
+    <View testID="follow-up-question-newspaper" {...measure} style={{ gap: 14 }}>
+      {askText(paper.lead, true)}
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 28 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>{body}</View>
+        <View {...PRIMARY_FORM} style={[{ width: paper.formWidth, flexShrink: 0, gap: 12 }, Platform.OS === "web" ? { position: "sticky", top: 0 } as unknown as ViewStyle : null]}>
+          {options}
+          {open && free && input}
+          {after}
+          {actions}
+          {askedLine}
+        </View>
+      </View>
     </View>
   </SubmitScope>;
-  return <SubmitScope message compact={compact} enabled={submittable} onLetter={onLetter} onSubmit={() => doneOnly ? done() : open ? quick("send") : run.mutate("send")} style={{ gap: dense ? 10 : 12 }}>
+  const stacked = <SubmitScope message compact={compact} enabled={submittable} onLetter={onLetter} onSubmit={() => doneOnly ? done() : open ? quick("send") : run.mutate("send")} style={{ gap: dense ? 10 : 12 }}>
     {body}
     {/* The field with its Send: kept on screen together while typing (a-focused-field-and-its-send-stay-in-view). */}
     <View {...PRIMARY_FORM} style={[{ gap: dense ? 10 : 14 }, footSticky && open && Platform.OS === "web" ? pinnedFoot(c) : null]}>
@@ -517,6 +536,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
     </View>
     {!dense && !compact && !inline && askedLine}
   </SubmitScope>;
+  return measure ? <View testID="follow-up-question-stacked" {...measure} style={splitWidth ? null : { opacity: 0 }}>{stacked}</View> : stacked;
 }
 
 /** A question's x: closes it as dismissed (follow.dismiss with "question:Qn"), sends the agent nothing, Undo in the toast. */

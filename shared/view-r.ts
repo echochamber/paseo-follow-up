@@ -7,6 +7,8 @@ import { briefKey, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspa
 import type { BriefKind } from "./brief";
 import type { Question } from "./questions";
 import { ANSWERED_TASK } from "./task-status";
+import type { ContextRequest } from "./catch-up";
+import { unreadAnswer } from "./your-questions";
 
 /**
  * The new workspace view's pure parts (client/view-r.tsx, invariants 220-223): the index's section order, what a
@@ -39,8 +41,12 @@ const STATE_RANK: PrTone[] = ["danger", "warning", "pending", "draft", "approved
  * `brief`: the main agent's open brief this surface shows (true: one with no question and no kind), or null.
  */
 export type NeedEntry = { kind: "permissions"; count: number } | { kind: "brief"; briefKind: BriefKind | null }
-  | { kind: "item"; item: NeedItem; /** This row carries the brief's context: the question it points at, or the Send or reviewers row it folded into. */ withBrief?: boolean };
-export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | null; questions?: readonly (Pick<Question, "id" | "answer" | "closed"> & { taskId?: string | null })[] };
+  | { kind: "item"; item: NeedItem; /** This row carries the brief's context: the question it points at, or the Send or reviewers row it folded into. */ withBrief?: boolean }
+  /** An answer to the developer's own question they haven't opened (Your questions; Home's ANSWER_TIER row): last, never a blocker. */
+  | { kind: "answer"; id: string; ask: string };
+export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | null; questions?: readonly (Pick<Question, "id" | "answer" | "closed"> & { taskId?: string | null })[];
+  /** This workspace's questions (Your questions, oldest first, as the store keeps them): the unread answers become rows. */
+  answers?: readonly Pick<ContextRequest, "id" | "ask" | "state" | "readAt">[] };
 export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): NeedEntry[] {
   const brief: BlockBrief | null = extra.brief === true ? { questionIds: [] } : extra.brief || null;
   const block = needsYouBlock(items, brief, extra.questions ?? []);
@@ -49,7 +55,8 @@ export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): N
     const item = items.find(i => i.kind === "question" && i.questionId === c.questionId);
     return item ? [{ kind: "item", item, ...(c.brief ? { withBrief: true } : {}) }] : [];
   });
-  return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...asks, ...block.rows.map(item => ({ kind: "item" as const, item, ...(item.key === block.foldedInto ? { withBrief: true } : {}) }))];
+  const answers = (extra.answers ?? []).filter(unreadAnswer).reverse().map(r => ({ kind: "answer" as const, id: r.id, ask: r.ask }));
+  return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...asks, ...block.rows.map(item => ({ kind: "item" as const, item, ...(item.key === block.foldedInto ? { withBrief: true } : {}) })), ...answers];
 }
 export const needsCount = (items: readonly NeedItem[], extra: EntriesExtra): number => needsEntries(items, extra).length;
 
@@ -58,7 +65,7 @@ export const needsCount = (items: readonly NeedItem[], extra: EntriesExtra): num
  * reads Question with its glyph, a Review its PR glyph, a repair Send, a merge Merge. Never a question's glyph or "a
  * question waits" for something that isn't one. `state`: the folded section's words when this entry is first.
  */
-export type NeedLook = { key: HeadlineKey; icon: string; tone: HeadlineTone; word: string; state: string };
+export type NeedLook = { key: HeadlineKey | "answer"; icon: string; tone: HeadlineTone; word: string; state: string };
 const STATE: Record<HeadlineKey, string> = {
   permission: "a tool waits for your OK", error: "an agent stopped on an error", paused: "an agent is paused", blocked: "something is blocked on you",
   decision: "a decision waits", question: "a question waits", action: "an action waits for you", repairs: "repairs to send", finish: "ready to finish",
@@ -66,6 +73,8 @@ const STATE: Record<HeadlineKey, string> = {
   pr_closed: "a PR closed", pr_merged: "a PR merged",
 };
 export function needLook(e: NeedEntry): NeedLook {
+  // Home's answer row (shared/home.ts, ANSWER_TIER): the reply glyph, amber, "Answer".
+  if (e.kind === "answer") return { key: "answer", icon: "MessageSquareReply", tone: "warning", word: "Answer", state: "an answer to read" };
   const key: HeadlineKey = e.kind === "permissions" ? "permission" : e.kind === "brief" ? (e.briefKind ? briefKey(e.briefKind) : "decision") : workspaceHeadline([e.item])!.key;
   const h = e.kind === "item" ? workspaceHeadline([e.item])! : null;
   const stopped = e.kind === "item" && e.item.kind === "question" && e.item.state === "stopped";
@@ -84,8 +93,8 @@ export function needChips(e: NeedEntry, w: Pick<Workspace, "id" | "questions">):
 }
 
 /**
- * Whether a task waits on you (one-needs-you-count): Needs you lists its ask, as its decision, its question (the one
- * that covers it, or the card made from it) or that question's unsent answer. Every "waiting on you" about a task (the
+ * Whether a task waits on you (one-needs-you-count): Needs you lists its ask, as its question (the one that covers
+ * it, or the card made from it; a task's ask always has one) or that question's unsent answer. Every "waiting on you" about a task (the
  * Tasks header and tile, a task row and its reader) reads this, so none names a task Needs you doesn't list. A blocked
  * task whose question is answered is the agent's turn: it reads "Answered · waits on the agent" until the agent moves it.
  */
@@ -95,7 +104,6 @@ export function taskWaitsOnYou(o: TaskRef, entries: readonly NeedEntry[], questi
   return entries.some(e => {
     if (e.kind !== "item") return false;
     const i = e.item;
-    if (i.kind === "decision") return i.obligationId === o.id;
     if (!("questionId" in i)) return false;
     return i.questionId === o.coveredBy || questions.some(q => q.id === i.questionId && q.taskId === o.id);
   });
@@ -108,13 +116,13 @@ export function taskWord(status: string, waiting: boolean, answered: boolean): s
 }
 
 export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "mainAgentId" | "contributorAgentIds"> & { obligations?: Workspace["obligations"] }, now: number, ctx: {
-  rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; links: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"];
+  rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; links: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"]; answers?: EntriesExtra["answers"];
   tasks?: readonly (TaskRef & { status: string })[];
 }): SectionSummary {
   void now;
   switch (s) {
     case "needs": {
-      const entries = needsEntries(ctx.needs, { permissions: ctx.permissions, brief: ctx.brief, questions: ctx.questions });
+      const entries = needsEntries(ctx.needs, { permissions: ctx.permissions, brief: ctx.brief, questions: ctx.questions, answers: ctx.answers });
       if (!entries.length) return { count: 0, state: null, tone: "plain" };
       const stopped = ctx.needs.some(n => n.kind === "question" && n.state === "stopped");
       return { count: entries.length, state: stopped ? "an agent stopped for your answer" : needLook(entries[0]!).state, tone: "warning" };

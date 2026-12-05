@@ -27,6 +27,8 @@ export const FEATURE_TOOLS: { enable_cards: "show_card"; enable_chat_questions: 
 /** The tools Display switches took away: only an explicit false is off (invariant 7). */
 export function featuresOff(values: unknown): string[];
 export function featureOffError(tool: string): string;
+/** One valid call per tool agents get wrong most (errors-teach-with-an-example); invented values. */
+export const TOOL_EXAMPLES: Record<string, Record<string, unknown>>;
 export function demotedNotice(demoted: { at?: string; to?: string; by?: string; reason?: string } | null | undefined, now?: number): { at: string; text: string } | null;
 export const backgroundWorkInstruction: string;
 export const waitInstruction: string;
