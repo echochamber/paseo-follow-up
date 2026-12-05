@@ -658,7 +658,7 @@ both), parsed by `followChatItem` (`shared/moments.ts`) and drawn by `client/mom
 | --- | --- | --- |
 | `show_card`, the first show of each card | the card's live title; "Agent card · in Follow-up", or removed | the card (`goToCard`: scrolled to beside the chat, else its own screen) |
 | `ask_question` | Q-id and title; "Waiting for you", then "Answered" with the choice and words, or Withdrawn | the workspace's Follow-up view (docked beside the chat unless that's off or on a phone), scrolled to it in Needs you, while it is open |
-| `note_question` | the developer's question; "Asking", then "Answered · answer kept in Your questions" (the answer itself is right below in the chat) | the workspace's Follow-up view at Your questions, docked like the question's |
+| `note_question` | the developer's question; "Asking", then "Answered" with the answer's first line under it (`answerLine`) | while asking, the workspace's Follow-up view at Your questions; once answered, the whole answer opens in place and counts as read (invariant 259: no Paseo API scrolls the chat to the message) |
 
 - **One target:** every tap goes through `open(workspaceId, target, compact)` (`client/moments.tsx`, wired in
   `index.client.tsx`), the target a card, a question or Your questions.
@@ -820,6 +820,19 @@ and the drafts in the question card, Your questions (ask and reply), Catch up's 
 Dispatch's field, the spec sheet's fields, and Home's search and the sidebar filter. `tests/kept-state.test.ts` fails a
 `useState` named like a sheet or a draft (`KEPT_NAMES`) unless it is listed in `EXEMPT` with why (Settings screens, the
 phone-only peek sheet, Dispatch's highlighted row). The reply box's draft has its own store (invariant 173).
+
+## Cut lines on hover
+
+Invariant 258 (`a-cut-ask-line-shows-itself-whole`). A Needs-you ask line or an option chip cut with "…" shows its whole
+text in one card on desktop web: `useLineHover` (`client/line-hover.tsx`) on the row (Home's `Row` in
+`client/home-list.tsx`, which is also the sidebar view's, and the workspace view's `IndexRow`) and on each option in
+`ChipLine` (`client/row-chips.tsx`, label, Recommended and consequence). It opens on the peek's timing (`peekStep`)
+only when `isCut` says the text is cut, sits where `lineCardPlace` (`shared/line-hover.ts`) puts it, and draws nothing on
+touch. A line's card is skipped where the row already peeks (Home's question card or agent turn); an option's card shows on
+every desktop row and closes the row's peek as it opens (`usePeekClose`, `client/turn-view.tsx`). The card is plain DOM on
+`document.body` (`buildCard`), since React Native Web offers no non-modal portal, a modal one traps focus, and `position:
+fixed` inside the sidebar is caught by Paseo's transformed container. A wrapped chip line's lines
+sit `CHIP_ROW_GAP` apart (`shared/row-chips.ts`).
 
 ## Agent peek
 
