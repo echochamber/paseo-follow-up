@@ -37,7 +37,7 @@ import { allQuestions } from "../shared/outside-run";
 import { AnswerItem, YourQuestionsCard, answerMeta } from "./your-questions";
 import { useContextStore } from "./more-context";
 import type { ContextRequest } from "../shared/catch-up";
-import { answerLine, askingNow, questionLine, unreadAnswer } from "../shared/your-questions";
+import { answerLine, askingNow, questionLine, unreadAnswer, unreadAnswers } from "../shared/your-questions";
 
 /**
  * The new workspace view (Display `enable_new_workspace_view`, beta; invariant 220): an index and a reader. A narrow
@@ -297,7 +297,9 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
     out.push({ key: `need:${n.key}`, section: "needs", icon, color, title, meta, metaColor: n.kind === "question" && n.state === "stopped" ? readable(c.statusWarning, c) : undefined, open: { kind: "need", item: n }, chips: needChips(e, w) });
   }
   // Your questions: what isn't unread folds behind one row (settled, or still asking); it opens the whole card.
-  const quiet = parts.asked.filter(r => !unreadAnswer(r));
+  // Everything the answer rows don't hold (unreadAnswers, the one selector): folds behind the Your questions row.
+  const unread = new Set(unreadAnswers(parts.asked).map(r => r.id));
+  const quiet = parts.asked.filter(r => !unread.has(r.id));
   if (quiet.length) {
     const asking = quiet.filter(askingNow).length;
     out.push({ key: "questions", section: "needs", icon: "MessageSquareReply", color: c.foregroundMuted, title: "Your questions", muted: true, meta: asking ? `${asking} asking` : String(quiet.length),

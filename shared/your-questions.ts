@@ -25,7 +25,8 @@ export const askingNow = (r: Pick<ContextRequest, "state">) => r.state === "aski
  */
 export function unreadAnswers<R extends Pick<ContextRequest, "state" | "readAt"> & { workspaceId?: string | null }>(requests: readonly R[], workspaceId?: string): R[] {
   const out: R[] = [];
-  for (let i = requests.length - 1; i >= 0; i--) { const r = requests[i]!; if ((workspaceId === undefined || r.workspaceId === workspaceId) && unreadAnswer(r)) out.push(r); }
+  // Unsettled and not asking (questionSettled, the one settled rule): an answer still to read.
+  for (let i = requests.length - 1; i >= 0; i--) { const r = requests[i]!; if ((workspaceId === undefined || r.workspaceId === workspaceId) && !questionSettled(r) && !askingNow(r)) out.push(r); }
   return out;
 }
 /**
