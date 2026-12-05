@@ -43,6 +43,13 @@ export class Alerts {
   private writer: WriteBehind<FileShape>;
   /** When each source last sent: past ALERT_SOURCES_MAX, the one heard from longest ago goes. */
   private heard = new Map<string, number>();
+  /** One change at a time: a set reads what is held, then writes it (two sets of one source never interleave). */
+  private chain: Promise<unknown> = Promise.resolve();
+  private serial<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.chain.then(work);
+    this.chain = next.catch(() => undefined);
+    return next;
+  }
   /** Called when the Home-level list changes (the worker pushes the home feed). */
   onHomeChanged: () => void = () => {};
 
@@ -66,13 +73,14 @@ export class Alerts {
   private static holds(w: Workspace | undefined): w is Workspace { return !!w && w.enable_tracking && !w.archived; }
 
   /** `follow.attention-set`: replaces `input.source`'s set. */
-  async set(input: AttentionSetInput): Promise<{ accepted: number; expiresAt: string }> {
+  set(input: AttentionSetInput): Promise<{ accepted: number; expiresAt: string }> { return this.serial(() => this.apply(input)); }
+  private async apply(input: AttentionSetInput): Promise<{ accepted: number; expiresAt: string }> {
     await this.load();
     const now = this.now();
     this.heard.set(input.source, now);
     if (this.heard.size > ALERT_SOURCES_MAX) {
       const oldest = [...this.heard].sort((a, b) => a[1] - b[1])[0]![0];
-      if (oldest !== input.source) await this.set({ source: oldest, items: [] });
+      if (oldest !== input.source) await this.apply({ source: oldest, items: [] });
       this.heard.delete(oldest);
     }
     const { workspaces } = await this.workspaces.snapshot();
@@ -145,7 +153,7 @@ export class Alerts {
     if (action.plugin !== alert.source) throw new Error("A button may only call the plugin that sent it.");
     const result = await this.callPlugin(action.plugin, action.rpc, action.input ?? {}, { timeoutMs: ALERT_ACTION_TIMEOUT_MS });
     const failed = result.status === "ok" ? null : { at: new Date(this.now()).toISOString(), text: actionFailure(result, action.plugin) };
-    await this.mark(alert, workspaceId, failed);
+    await this.serial(() => this.mark(alert, workspaceId, failed));
     return failed ? { ok: false, text: failed.text } : { ok: true, text: `${action.label}: done. The row goes once ${action.plugin} sees it fixed.` };
   }
   private async mark(target: Alert, workspaceId: string | null, failed: Alert["failed"]): Promise<void> {
@@ -163,7 +171,8 @@ export class Alerts {
   }
 
   /** Remove on a Home-level row (follow.dismiss `alert`); `undo` brings it back. A workspace's item uses the workspace's dismiss. */
-  async dismissHome(source: string, key: string, undo = false): Promise<{ name: string }> {
+  dismissHome(source: string, key: string, undo = false): Promise<{ name: string }> { return this.serial(() => this.dismissNow(source, key, undo)); }
+  private async dismissNow(source: string, key: string, undo: boolean): Promise<{ name: string }> {
     await this.load();
     const a = this.home.find(x => x.source === source && x.key === key);
     if (!a) throw new Error(`${source}/${key} is already gone from Needs you.`);
@@ -178,7 +187,8 @@ export class Alerts {
    * Drops expired items (the inbox's tick): from the Home-level list, and from the workspaces holding any. Cheap when
    * nothing expired: no write. Dismissals whose item is gone go too.
    */
-  async prune(): Promise<void> {
+  prune(): Promise<void> { return this.serial(() => this.pruneNow()); }
+  private async pruneNow(): Promise<void> {
     await this.load();
     const now = this.now();
     const home = this.home.filter(a => alertLive(a, now));

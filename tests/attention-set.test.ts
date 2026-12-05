@@ -191,3 +191,10 @@ test("the status invariant catches a button that calls another plugin and an exp
   assert.ok(violations(w, clock).some(v => v.id === "another-plugin-s-ask-is-one-needs-you-row"));
   assert.deepEqual(violations(workspace({ id: "ws-tracked", alerts: live }), clock).filter(v => v.id === "another-plugin-s-ask-is-one-needs-you-row"), []);
 });
+
+test("two calls from one source never interleave: the later set is what stays", async t => {
+  const { alerts, ws } = await setup(t);
+  await Promise.all([alerts.set(set()), alerts.set(set({ items: [{ key: "disk", workspaceId: "ws-quiet", title: "Disk at 99%", severity: "critical" }] }))]);
+  assert.equal(ws("ws-tracked").alerts, undefined);
+  assert.deepEqual(ws("ws-quiet").alerts!.map(a => a.title), ["Disk at 99%"]);
+});
