@@ -449,3 +449,18 @@ test("a loaded, busy agent: when its timeline can't tell, the transcript decides
   quick.transcriptArrived = async () => { throw new Error("not read when the timeline answers"); };
   assert.equal(await quick.arrivedMessage("a1", "m-1", since, "x"), true);
 });
+
+test("answers first: a turn-end check queued before an answer still goes after it in the envelope", async t => {
+  // 2026-12-05 check-message-queue: a turn-end check (kind message, priority now) queued when the turn ended went out
+  // ahead of the developer's answer, because "now" items sorted by age. Answers lead every envelope (invariant 36).
+  const f = await setup(t);
+  f.queue.register("message", { resolve: async () => ({ target: { workspaceId: f.wid, recipients: ["main-agent"] } }), project: async () => undefined });
+  f.queue.enqueue({ id: "turn-end:main-agent:t1", kind: "message", key: f.wid, ref: { agentId: "main-agent" }, messageId: "turn-end-0001", text: "Follow-up turn-end check: your turn ended with this still open.", priority: "now", state: "queued" });
+  f.timers.now += 1_000;
+  await f.engine.answer(f.wid, "Q1", "A", undefined, "send"); await f.engine.idle();
+  assert.equal(f.delivered.length, 1, "one envelope");
+  const parts = f.delivered[0]!.text.split(/\n---\n/).map(p => p.trim());
+  assert.equal(parts.length, 2);
+  assert.match(parts[0]!, /^Follow-up answer Q1 /, "the answer leads");
+  assert.match(parts[1]!, /^Follow-up turn-end check/);
+});

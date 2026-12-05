@@ -2,8 +2,8 @@
   "script": "scripts/check-message-queue.mjs",
   "baseline": false,
   "pack": {
-    "file": "paseo-follow-up-2.1.0-beta.3.tgz",
-    "version": "2.1.0-beta.3"
+    "file": "paseo-follow-up-2.7.0-beta.3.tgz",
+    "version": "2.7.0-beta.3"
   },
   "paseo": "0.15.4",
   "cases": {
@@ -13,15 +13,15 @@
           "state": "queued",
           "reason": "Paseo unreachable",
           "attempts": 1,
-          "nextAt": "2026-11-16T16:16:11.874Z"
+          "nextAt": "2026-12-05T06:54:59.190Z"
         },
         "delivery": {
           "state": "queued",
           "to": null,
-          "messageId": "1a57491b-7766-4555-bb44-be84f5dadbfa",
-          "at": "2026-11-16T16:15:41.859Z",
+          "messageId": "46a75745-1d13-4b08-9408-76e72f0eaea9",
+          "at": "2026-12-05T06:54:29.184Z",
           "reason": "Paseo unreachable",
-          "nextAt": "2026-11-16T16:16:11.874Z"
+          "nextAt": "2026-12-05T06:54:59.190Z"
         },
         "secondsSinceAnswer": 21,
         "connectAttempts": 1,
@@ -34,48 +34,53 @@
       "reconnectSecondsAfterBack": 11,
       "arrivedSecondsAfterReconnect": 0.3,
       "settled": {
-        "id": "answer:wks_fe413015efaf3939:Q1:1a57491b-7766-4555-bb44-be84f5dadbfa",
+        "id": "answer:wks_1a73a9f6f643460b:Q1:46a75745-1d13-4b08-9408-76e72f0eaea9",
         "kind": "answer",
-        "key": "wks_fe413015efaf3939",
+        "key": "wks_1a73a9f6f643460b",
         "ref": {
-          "workspaceId": "wks_fe413015efaf3939",
+          "workspaceId": "wks_1a73a9f6f643460b",
           "questionId": "Q1"
         },
-        "messageId": "1a57491b-7766-4555-bb44-be84f5dadbfa",
+        "messageId": "46a75745-1d13-4b08-9408-76e72f0eaea9",
         "text": "",
+        "images": [],
         "priority": "now",
         "state": "sent",
         "attempts": 1,
         "unknowns": 0,
         "nextAt": null,
         "reason": null,
+        "sentIds": [
+          "f2b689a2-3f1c-59d0-b16c-40ac5895f87a"
+        ],
+        "generation": 0,
         "envelope": {
-          "messageId": "1a57491b-7766-4555-bb44-be84f5dadbfa",
-          "to": "446e9c30-b706-47df-9e8e-36eee4f27d53",
-          "at": "2026-11-16T16:16:11.888Z"
+          "messageId": "f2b689a2-3f1c-59d0-b16c-40ac5895f87a",
+          "to": "f818ab98-dbf8-4bd6-8e20-5f6a564aab29",
+          "at": "2026-12-05T06:54:59.206Z"
         },
         "gone": null,
-        "to": "446e9c30-b706-47df-9e8e-36eee4f27d53",
-        "createdAt": "2026-11-16T16:15:39.850Z",
-        "settledAt": "2026-11-16T16:16:11.905Z"
+        "to": "f818ab98-dbf8-4bd6-8e20-5f6a564aab29",
+        "receipt": null,
+        "createdAt": "2026-12-05T06:54:27.178Z",
+        "settledAt": "2026-12-05T06:54:59.233Z"
       }
     },
     "back-within-20s": {
       "timeScale": 1,
       "outage": {
         "seconds": 43,
-        "connectAttempts": 4,
+        "connectAttempts": 3,
         "gaps": [
-          2.9,
-          12.1,
-          2.9
+          15.2,
+          15
         ],
         "maxConcurrent": 1,
         "item": {
           "state": "queued",
           "reason": "Paseo unreachable",
           "attempts": 1,
-          "nextAt": "2026-11-16T16:17:05.515Z"
+          "nextAt": "2026-12-05T06:55:51.930Z"
         }
       },
       "arrivedSecondsAfterBack": 4.3
@@ -88,30 +93,36 @@
           "state": "sending"
         },
         "settled": {
-          "id": "answer:wks_e2e1c65bffbc0050:Q1:5ef83728-65f9-4c75-ab6c-235051721815",
+          "id": "answer:wks_95a1518a04e9d39f:Q1:86679bd0-a6f5-4c67-8ffd-7e80ee78aad4",
           "kind": "answer",
-          "key": "wks_e2e1c65bffbc0050",
+          "key": "wks_95a1518a04e9d39f",
           "ref": {
-            "workspaceId": "wks_e2e1c65bffbc0050",
+            "workspaceId": "wks_95a1518a04e9d39f",
             "questionId": "Q1"
           },
-          "messageId": "5ef83728-65f9-4c75-ab6c-235051721815",
+          "messageId": "86679bd0-a6f5-4c67-8ffd-7e80ee78aad4",
           "text": "",
+          "images": [],
           "priority": "now",
           "state": "sent",
           "attempts": 0,
           "unknowns": 0,
           "nextAt": null,
           "reason": null,
+          "sentIds": [
+            "b9acdec4-1934-5e88-b6f3-c24e8d02deb8"
+          ],
+          "generation": 0,
           "envelope": {
-            "messageId": "5ef83728-65f9-4c75-ab6c-235051721815",
+            "messageId": "b9acdec4-1934-5e88-b6f3-c24e8d02deb8",
             "to": null,
-            "at": "2026-11-16T16:17:14.119Z"
+            "at": "2026-12-05T06:55:59.514Z"
           },
           "gone": null,
-          "to": "196ec01c-0646-49fc-b5df-f3250aeba004",
-          "createdAt": "2026-11-16T16:17:12.119Z",
-          "settledAt": "2026-11-16T16:19:20.317Z"
+          "to": "2b476dc0-8060-4173-a641-2d28b98abae6",
+          "receipt": null,
+          "createdAt": "2026-12-05T06:55:57.513Z",
+          "settledAt": "2026-12-05T06:56:33.370Z"
         }
       },
       "lost": {
@@ -121,30 +132,36 @@
           "state": "sending"
         },
         "settled": {
-          "id": "answer:wks_eedd49e921a78179:Q1:a00bb8ff-46c3-4a9d-a7c8-a6978fbaef6f",
+          "id": "answer:wks_ef8d9cb69206bffb:Q1:ed17849f-6758-4350-9172-a40a444c71a7",
           "kind": "answer",
-          "key": "wks_eedd49e921a78179",
+          "key": "wks_ef8d9cb69206bffb",
           "ref": {
-            "workspaceId": "wks_eedd49e921a78179",
+            "workspaceId": "wks_ef8d9cb69206bffb",
             "questionId": "Q1"
           },
-          "messageId": "a00bb8ff-46c3-4a9d-a7c8-a6978fbaef6f",
+          "messageId": "ed17849f-6758-4350-9172-a40a444c71a7",
           "text": "",
+          "images": [],
           "priority": "now",
           "state": "sent",
           "attempts": 0,
           "unknowns": 0,
           "nextAt": null,
           "reason": null,
+          "sentIds": [
+            "52531bd3-420f-5291-aefe-71f76369b020"
+          ],
+          "generation": 0,
           "envelope": {
-            "messageId": "a00bb8ff-46c3-4a9d-a7c8-a6978fbaef6f",
-            "to": "d1dbf5ea-10fa-48ae-b3e6-d9ea38bd62ba",
-            "at": "2026-11-16T16:20:49.582Z"
+            "messageId": "52531bd3-420f-5291-aefe-71f76369b020",
+            "to": "c3506b6c-2ee6-4589-8a5b-16d627da3995",
+            "at": "2026-12-05T06:57:22.373Z"
           },
           "gone": null,
-          "to": "d1dbf5ea-10fa-48ae-b3e6-d9ea38bd62ba",
-          "createdAt": "2026-11-16T16:19:27.933Z",
-          "settledAt": "2026-11-16T16:20:49.731Z"
+          "to": "c3506b6c-2ee6-4589-8a5b-16d627da3995",
+          "receipt": null,
+          "createdAt": "2026-12-05T06:56:39.819Z",
+          "settledAt": "2026-12-05T06:57:22.505Z"
         }
       }
     },
@@ -152,10 +169,10 @@
       "deferred": {
         "state": "queued",
         "to": null,
-        "messageId": "3210fd00-7838-4097-b819-6b2fdc48fc1b",
-        "at": "2026-11-16T16:20:59.704Z",
+        "messageId": "4790cf68-a969-43af-8228-3e56739edc54",
+        "at": "2026-12-05T06:57:31.359Z",
         "reason": "waiting for the agent's permission prompt",
-        "nextAt": "2026-11-16T16:21:14.704Z"
+        "nextAt": "2026-12-05T06:57:46.359Z"
       },
       "arrivedSecondsAfterPermission": 15.1
     },
@@ -175,10 +192,10 @@
         "q2": {
           "state": "queued",
           "to": null,
-          "messageId": "e8c6e350-b628-49b6-9f6a-76748988fb70",
-          "at": "2026-11-16T16:21:38.928Z",
+          "messageId": "4f3623b0-ad70-4059-83ce-8612af57be3c",
+          "at": "2026-12-05T06:58:06.522Z",
           "reason": "Paseo unreachable",
-          "nextAt": "2026-11-16T16:21:53.928Z"
+          "nextAt": "2026-12-05T06:58:21.522Z"
         }
       },
       "rows": [
@@ -203,7 +220,7 @@
         {
           "action": "brief-action Retry on a queued card",
           "method": "follow.brief-action",
-          "ms": 3,
+          "ms": 2,
           "ok": true
         }
       ],
@@ -213,7 +230,7 @@
     "busy-agent": {
       "whileBusy": {
         "batchState": "pending",
-        "reason": "waits for the agent's turn to end, so it isn't interrupted",
+        "reason": "sends when the main agent's turn ends, so it isn't interrupted",
         "agentStatus": "idle",
         "prompts": [
           "Fixture: start busy-export",
@@ -224,8 +241,8 @@
       "repairItemAtRelease": {
         "state": "queued",
         "attempts": 1,
-        "nextAt": "2026-11-16T16:22:20.563Z",
-        "reason": "waits for the agent's turn to end, so it isn't interrupted"
+        "nextAt": "2026-12-05T06:58:59.209Z",
+        "reason": "sends when the main agent's turn ends, so it isn't interrupted"
       },
       "repairSecondsAfterTurnEnd": 2,
       "after": {
@@ -245,7 +262,7 @@
         "hold": null,
         "batch": {
           "state": "pending",
-          "createdAt": "2026-11-16T16:22:19.909Z",
+          "createdAt": "2026-12-05T06:58:59.915Z",
           "refusal": null
         },
         "prs": [
@@ -259,7 +276,7 @@
       "messages": 1,
       "parts": [
         "Follow-up answer Q1 (Export format with a repair due): B — Switch to JSON lines",
-        "Follow-up batch 1669c2ba-0701-467d-bf37-4aa09d19cf12"
+        "Follow-up batch 016c9c3a-2cc6-478f-9f98-2bc4a43f470c"
       ],
       "batch": "sent",
       "answer": "sent",
@@ -272,7 +289,7 @@
         "hold": null,
         "batch": {
           "state": "sent",
-          "createdAt": "2026-11-16T16:22:19.909Z",
+          "createdAt": "2026-12-05T06:58:59.915Z",
           "refusal": null
         },
         "prs": [
@@ -289,31 +306,31 @@
         {
           "action": "send (manual Send of a repair batch)",
           "method": "follow.send",
-          "ms": 2,
+          "ms": 3,
           "ok": true
         },
         {
           "action": "queue-action retry",
           "method": "follow.queue-action",
-          "ms": 2,
+          "ms": 3,
           "ok": true
         },
         {
           "action": "queue-action cancel",
           "method": "follow.queue-action",
-          "ms": 2,
+          "ms": 1,
           "ok": true
         },
         {
           "action": "Overseer forward (send_to_agent)",
           "method": "follow.overseer-act",
-          "ms": 5,
+          "ms": 4,
           "ok": true
         },
         {
           "action": "report handed to an agent (report-issue-send)",
           "method": "follow.report-issue-send",
-          "ms": 3,
+          "ms": 2,
           "ok": true
         }
       ],
@@ -339,15 +356,15 @@
         "state": "queued",
         "reason": "Paseo unreachable",
         "attempts": 1,
-        "nextAt": "2026-11-16T16:16:11.874Z"
+        "nextAt": "2026-12-05T06:54:59.190Z"
       },
       "delivery": {
         "state": "queued",
         "to": null,
-        "messageId": "1a57491b-7766-4555-bb44-be84f5dadbfa",
-        "at": "2026-11-16T16:15:41.859Z",
+        "messageId": "46a75745-1d13-4b08-9408-76e72f0eaea9",
+        "at": "2026-12-05T06:54:29.184Z",
         "reason": "Paseo unreachable",
-        "nextAt": "2026-11-16T16:16:11.874Z"
+        "nextAt": "2026-12-05T06:54:59.190Z"
       },
       "secondsSinceAnswer": 21,
       "connectAttempts": 1,
@@ -359,10 +376,10 @@
       "delivery": {
         "state": "queued",
         "to": null,
-        "messageId": "1a57491b-7766-4555-bb44-be84f5dadbfa",
-        "at": "2026-11-16T16:15:41.859Z",
+        "messageId": "46a75745-1d13-4b08-9408-76e72f0eaea9",
+        "at": "2026-12-05T06:54:29.184Z",
         "reason": "Paseo unreachable",
-        "nextAt": "2026-11-16T16:16:11.874Z"
+        "nextAt": "2026-12-05T06:54:59.190Z"
       }
     },
     {
@@ -396,25 +413,24 @@
       "ok": true,
       "settled": {
         "state": "sent",
-        "to": "446e9c30-b706-47df-9e8e-36eee4f27d53"
+        "to": "f818ab98-dbf8-4bd6-8e20-5f6a564aab29"
       }
     },
     {
       "name": "probe: about one connect per 15 s during the outage, never two at once",
       "ok": true,
       "seconds": 43,
-      "connectAttempts": 4,
+      "connectAttempts": 3,
       "gaps": [
-        2.9,
-        12.1,
-        2.9
+        15.2,
+        15
       ],
       "maxConcurrent": 1,
       "item": {
         "state": "queued",
         "reason": "Paseo unreachable",
         "attempts": 1,
-        "nextAt": "2026-11-16T16:17:05.515Z"
+        "nextAt": "2026-12-05T06:55:51.930Z"
       }
     },
     {
@@ -482,10 +498,10 @@
       "delivery": {
         "state": "queued",
         "to": null,
-        "messageId": "3210fd00-7838-4097-b819-6b2fdc48fc1b",
-        "at": "2026-11-16T16:20:59.704Z",
+        "messageId": "4790cf68-a969-43af-8228-3e56739edc54",
+        "at": "2026-12-05T06:57:31.359Z",
         "reason": "waiting for the agent's permission prompt",
-        "nextAt": "2026-11-16T16:21:14.704Z"
+        "nextAt": "2026-12-05T06:57:46.359Z"
       }
     },
     {
@@ -545,7 +561,7 @@
     {
       "name": "timing: brief-action Retry on a queued card replies within 300 ms while Paseo is slow",
       "ok": true,
-      "ms": 3
+      "ms": 2
     },
     {
       "name": "timing: the answer arrives once after the slow window",
@@ -583,7 +599,7 @@
       "name": "busy: the answer went alone (no repair in it)",
       "ok": true,
       "batchState": "pending",
-      "reason": "waits for the agent's turn to end, so it isn't interrupted",
+      "reason": "sends when the main agent's turn ends, so it isn't interrupted",
       "agentStatus": "idle",
       "prompts": [
         "Fixture: start busy-export",
@@ -595,7 +611,7 @@
       "name": "busy: the repair waits while the turn runs",
       "ok": true,
       "batchState": "pending",
-      "reason": "waits for the agent's turn to end, so it isn't interrupted",
+      "reason": "sends when the main agent's turn ends, so it isn't interrupted",
       "agentStatus": "idle",
       "prompts": [
         "Fixture: start busy-export",
@@ -606,7 +622,7 @@
     {
       "name": "busy: the batch line shows the wait reason",
       "ok": true,
-      "reason": "waits for the agent's turn to end, so it isn't interrupted"
+      "reason": "sends when the main agent's turn ends, so it isn't interrupted"
     },
     {
       "name": "busy: the repair goes once after the turn ends, the answer once",
@@ -626,7 +642,7 @@
       "messages": 1,
       "firstLines": [
         "Follow-up answer Q1 (Export format with a repair due): B — Switch to JSON lines",
-        "Follow-up batch 1669c2ba-0701-467d-bf37-4aa09d19cf12"
+        "Follow-up batch 016c9c3a-2cc6-478f-9f98-2bc4a43f470c"
       ]
     },
     {
@@ -634,7 +650,7 @@
       "ok": true,
       "parts": [
         "Follow-up answer Q1 (Export format with a repair due): B — Switch to JSON lines",
-        "Follow-up batch 1669c2ba-0701-467d-bf37-4aa09d19cf12"
+        "Follow-up batch 016c9c3a-2cc6-478f-9f98-2bc4a43f470c"
       ]
     },
     {
@@ -651,7 +667,7 @@
         "hold": null,
         "batch": {
           "state": "pending",
-          "createdAt": "2026-11-16T16:22:19.909Z",
+          "createdAt": "2026-12-05T06:58:59.915Z",
           "refusal": null
         },
         "prs": [
@@ -671,7 +687,7 @@
         "hold": null,
         "batch": {
           "state": "sent",
-          "createdAt": "2026-11-16T16:22:19.909Z",
+          "createdAt": "2026-12-05T06:58:59.915Z",
           "refusal": null
         },
         "prs": [
@@ -690,27 +706,27 @@
     {
       "name": "timing: send (manual Send of a repair batch) replies within 300 ms while Paseo is slow",
       "ok": true,
-      "ms": 2
+      "ms": 3
     },
     {
       "name": "timing: queue-action retry replies within 300 ms while Paseo is slow",
       "ok": true,
-      "ms": 2
+      "ms": 3
     },
     {
       "name": "timing: queue-action cancel replies within 300 ms while Paseo is slow",
       "ok": true,
-      "ms": 2
+      "ms": 1
     },
     {
       "name": "timing: Overseer forward (send_to_agent) replies within 300 ms while Paseo is slow",
       "ok": true,
-      "ms": 5
+      "ms": 4
     },
     {
       "name": "timing: report handed to an agent (report-issue-send) replies within 300 ms while Paseo is slow",
       "ok": true,
-      "ms": 3
+      "ms": 2
     },
     {
       "name": "timing b: each arrives once, the cancelled forward never",
@@ -748,37 +764,37 @@
     {
       "action": "brief-action Retry on a queued card",
       "method": "follow.brief-action",
-      "ms": 3,
+      "ms": 2,
       "ok": true
     },
     {
       "action": "send (manual Send of a repair batch)",
       "method": "follow.send",
-      "ms": 2,
+      "ms": 3,
       "ok": true
     },
     {
       "action": "queue-action retry",
       "method": "follow.queue-action",
-      "ms": 2,
+      "ms": 3,
       "ok": true
     },
     {
       "action": "queue-action cancel",
       "method": "follow.queue-action",
-      "ms": 2,
+      "ms": 1,
       "ok": true
     },
     {
       "action": "Overseer forward (send_to_agent)",
       "method": "follow.overseer-act",
-      "ms": 5,
+      "ms": 4,
       "ok": true
     },
     {
       "action": "report handed to an agent (report-issue-send)",
       "method": "follow.report-issue-send",
-      "ms": 3,
+      "ms": 2,
       "ok": true
     }
   ],
@@ -875,42 +891,42 @@
     },
     {
       "action": "brief-action Retry on a queued card",
-      "queueMs": 3,
+      "queueMs": 2,
       "queueOk": true,
       "mainMs": 4,
       "mainError": "Request failed: This brief was replaced by a newer one. Read the newest card. requestType=plugin.rpc.invoke.request code=handler_error"
     },
     {
       "action": "send (manual Send of a repair batch)",
-      "queueMs": 2,
+      "queueMs": 3,
       "queueOk": true,
       "mainMs": 20013,
       "mainError": "Request failed: Connection timed out requestType=plugin.rpc.invoke.request code=handler_error"
     },
     {
       "action": "queue-action retry",
-      "queueMs": 2,
+      "queueMs": 3,
       "queueOk": true,
       "mainMs": 3,
       "mainError": "Request failed: Plugin follow-up does not contribute RPC follow.queue-action requestType=plugin.rpc.invoke.request code=handler_error"
     },
     {
       "action": "queue-action cancel",
-      "queueMs": 2,
+      "queueMs": 1,
       "queueOk": true,
       "mainMs": 1,
       "mainError": "Request failed: Plugin follow-up does not contribute RPC follow.queue-action requestType=plugin.rpc.invoke.request code=handler_error"
     },
     {
       "action": "Overseer forward (send_to_agent)",
-      "queueMs": 5,
+      "queueMs": 4,
       "queueOk": true,
       "mainMs": 30002,
       "mainError": "Request failed: Plugin RPC timed out: follow-up.invoke requestType=plugin.rpc.invoke.request code=handler_error"
     },
     {
       "action": "report handed to an agent (report-issue-send)",
-      "queueMs": 3,
+      "queueMs": 2,
       "queueOk": true,
       "mainMs": 30001,
       "mainError": "Request failed: Plugin RPC timed out: follow-up.invoke requestType=plugin.rpc.invoke.request code=handler_error"

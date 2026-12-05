@@ -290,6 +290,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      bound is safe: the loop waits `TICK_MS` after a tick ends, GitHub reads follow a tick's daemon calls, and a paused
      tick calls the daemon not at all (2.0.1-beta.7 live: a tick-plus-10 s idle close still reconnected every 80-130 s).
      Guarded by `tests/daemon-connection.test.ts` (the real loop with slow reads and paused ticks opens one).
+   - **One connection try per probe while Paseo is down** (`one-connect-per-probe-while-paseo-is-down`): a failed
+     open holds every new one for `REOPEN_GAP_MS` (a little under the queue's `PROBE_MS`, scaled with it in a
+     harness), so the tick, the outage probe and every RPC together try about one connection per 15 s, and a call in
+     between fails at once as its own try would have. 2026-12-05 (check-message-queue): the tick and the probe each
+     opened one every 15 s, offset by 6 s, 7 tries in 43 s. Guarded by `tests/daemon-connection.test.ts`.
    - **A worker builds one daemon client** (`a-worker-builds-one-daemon-client`): every daemon call the worker makes
      (`withDaemon`: turn-end and inbox reads, usage meters, permission events, server info) runs on that shared
      connection; `openDaemon` in `server/daemon.ts` is the only place a `DaemonClient` is built. 2026-11-13 live copy
@@ -630,7 +635,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    repairs, Done checks, recovery, Overseer forwards, reports handed to an agent) is a `queue.json` item before anything
    talks to Paseo (`server/message-queue.ts`). Everything due for one agent goes as one message, a part per item, each
    with its own header, separated by a line holding only `---`; answers first, and repairs only to an idle agent. The action
-   replies once it is saved, never after a Paseo call. The sender waits for the write that marks it `sending`, then
+   replies once it is saved, never after a Paseo call, and so does Retry or Try now on a queued item: a channel's
+   projection writes the record and anything that reaches Paseo (the brief's chat card) runs after the reply. The sender waits for the write that marks it `sending`, then
    sends. A send that never left (Paseo unreachable, no agent, a permission prompt, Session Guard) never fails: it
    retries 15 s, 1 min, then every 5 min (Paseo unreachable: a connect-only probe every 15 s, so it goes out within
    about 15 s of Paseo coming back), and at once on worker start and whenever the worker's connection reopens. Paseo does not refuse a
@@ -640,6 +646,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Failed (invariant 44). The
    recipient is resolved when it goes out. Every card words it one way (`deliveryStatus`, `shared/queue.ts`).
    2026-11-16: an unconfirmed Q answer was never retried, and a card answer that timed out but arrived went out twice.
+   2026-12-05: a turn-end check queued when the turn ended went out ahead of the developer's answer (now items sorted by
+   age); `envelopeRank` (`shared/queue.ts`) puts answers first, then other now items, then repairs. The same day, Try now on a queued card awaited the card's chat update (a fresh agent read, then the append), so it
+   replied after the daemon client's 10 s timeout while Paseo was slow.
    Guarded by `tests/message-queue.test.ts`, `tests/answer-ack.test.ts` and `INVARIANTS`
    ([docs/workspaces.md](docs/workspaces.md#the-message-queue)).
 37. **A new worker starts once the old one exits** (`a-new-worker-starts-once-the-old-one-exits`). A worker that

@@ -587,7 +587,8 @@ a steer that fell back to interrupt (`deliveryStatus`, `receiptNote` in `shared/
 answer nothing, and nothing changes. A harness on an older host can render the wording with
 `FOLLOW_UP_HARNESS_RECEIPT` (`check-message-queue.mjs --receipt`), honoured only under the temp dir.
 
-- **One message per agent.** Everything due for one agent goes as one envelope, answers first, each part with its own
+- **One message per agent.** Everything due for one agent goes as one envelope, answers first (Q and brief answers,
+  then forwards, reports and turn-end checks, then repairs; `envelopeRank`), each part with its own
   header and contract, separated by a line holding only `---` (`ENVELOPE_SEPARATOR`, `envelopeParts` in
   `shared/queue.ts`). A lone part keeps its own messageId; several share one derived from their ids. The chat splits an
   envelope back into a card per part (`client/chat.tsx`), and the hook's SessionStart text tells agents the format

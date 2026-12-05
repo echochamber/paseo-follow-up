@@ -35,13 +35,13 @@ const content: BriefContent = { source: "agent", kind: "decision", ask: "Which e
 const open = (): Brief => briefStep(null, { type: "create", id: "brief:t1", turnId: "t1", content, flagged: true, seq: 1, questionIds: [] }, NOW).brief!;
 
 type QueueOptions = Parameters<typeof testQueue>[1];
-async function inbox(t: { after(fn: () => unknown): void }, o: QueueOptions = {}) {
+async function inbox(t: { after(fn: () => unknown): void }, o: QueueOptions = {}, sink?: (agentId: string, b: Brief) => Promise<void>) {
   const dir = await mkdtemp(join(tmpdir(), "follow-answer-ack-"));
   const agent: AgentInfo = { id: "main", workspaceId: "w", parentAgentId: null, title: "Main", status: "idle", archivedAt: null, updatedAt: null, lastUserMessageAt: null, requiresAttention: false, attentionReason: null };
   const directory = { agents: async () => [agent], workspaces: async () => [{ id: "w", name: "W" }], agent: async () => agent, tail: async () => [], clearAttention: async () => {} } as unknown as Directory;
   const rows: Brief[] = [];
   const options = { enabled: async () => ({ enable_inbox: true, enable_inbox_pr_closed: true }), directory, sources: { ledger: async () => [], defer: async () => false, session: async () => false, schedule: async () => false } as never,
-    guard: async () => null, graceMs: 5, now: () => Date.parse(NOW), briefs: { sink: async (_a: string, b: Brief) => { rows.push(b); }, call: async () => null, pr: async () => null } } as never;
+    guard: async () => null, graceMs: 5, now: () => Date.parse(NOW), briefs: { sink: sink ?? (async (_a: string, b: Brief) => { rows.push(b); }), call: async () => null, pr: async () => null } } as never;
   const box = testStore(Inbox, dir, options);
   const q = await testQueue(dir, o);
   box.attachQueue(q.queue);
@@ -99,6 +99,23 @@ test("a send that never left retries on its own and the card says when; it never
   await box.idle();
   assert.equal(ids.length, 4); assert.equal(new Set(ids).size, 1, "one messageId for every attempt");
   assert.equal((await brief()).delivery, null);
+});
+
+test("Try now on a queued card replies while the chat card's update waits on Paseo", { timeout: 10_000 }, async t => {
+  // Bug (2026-12-05, check-message-queue reply-timing): Try now awaited the queue's projection, whose chat-card update
+  // (BriefTimeline: a fresh agent read, then the append) waits on Paseo, so the RPC replied after the daemon client's
+  // 10 s timeout. A projection writes the record; whatever reaches Paseo runs after the reply.
+  let ok = false; let hang = false; const ids: string[] = [];
+  const { box, brief } = await inbox(t, { deliver: async (target, _t, messageId) => { ids.push(messageId); if (!ok) throw new DeliveryDeferred("Paseo unreachable"); return target.recipients[0]!; } },
+    async () => { if (hang) await never(); });
+  await box.briefAction("main", { briefId: "brief:t1", decisionId: "D1", choice: "A", answerId: "answer-0009" });
+  await box.idle();
+  assert.equal((await brief()).delivery?.state, "queued");
+  hang = true; ok = true;
+  // The card's update never finishes: a Try now that waited on it would hang here until the test's timeout.
+  const b = await box.briefAction("main", { briefId: "brief:t1", decisionId: "D1", choice: "A", answerId: "answer-0009" });
+  assert.equal(b.answerId, "answer-0009", "Try now replies without waiting on the chat card's Paseo calls");
+  assert.equal(ids.length, 1, "the send itself runs in the sender, after the reply");
 });
 
 test("a hung send is capped: it reads Retrying, and the chat is read before it goes again", async t => {
