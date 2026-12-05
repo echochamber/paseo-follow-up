@@ -75,6 +75,7 @@ import { CodexHooks } from "./server/codex-hooks";
 import { withSessionMcp } from "./server/session-mcp";
 import { nativeTools, nativeToolsAvailable, type Invoke, type Live } from "./server/native-tools";
 import { compact, teach } from "./server/mcp.mjs";
+import { listsTasks } from "./shared/task-dup";
 import { Wait, waitStatus, type WaitPaseoConfig } from "./server/wait";
 import { removeGlobalRegistrations } from "./server/mcp-registrations";
 import { TrustBypass } from "./server/trust-bypass";
@@ -1015,7 +1016,11 @@ export default function contribute(server: PluginServerContext) {
     if (workingAgentId && workingAgentId !== agentId && !(gateway.directory.cached(workingAgentId) ?? (await gateway.directory.read({ fresh: "agents" })).agents.find(r => r.agent.id === workingAgentId)?.agent)) throw new Error("workingAgentId isn't an agent Paseo knows. Pass the id of the agent doing the task, or leave it out to record yourself.");
     const result = await store.mutate(state => {
       const w = agentWorkspace(state, agentId, "write", workspaceId);
-      const obligation = updateObligation(w, { ...input, caller: agentId, workingAgentId });
+      // A refusal is taught with one valid call (errors-teach-with-an-example), except one that lists the workspace's
+      // tasks by id (an unknown id, a similar open task): its lines are the fix.
+      let obligation: ReturnType<typeof updateObligation>;
+      try { obligation = updateObligation(w, { ...input, caller: agentId, workingAgentId }); }
+      catch (error) { throw listsTasks(error) ? error : new Error(teach("update_obligation", (error as Error).message)); }
       syncTaskQuestions(w, Date.now());
       // one-decision-one-card: say so when the blocked task is already asked (or answered) as a question.
       // The rules of the fields this call set (trigger, communication) come with its reply (agent-text-has-one-home).
