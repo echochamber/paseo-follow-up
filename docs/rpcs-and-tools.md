@@ -51,7 +51,7 @@ with why and what to call (`archivedAskError`, `shared/reopen.ts`); one Paseo sh
 paths that change nothing say so too: tracking off or opted out ("Tracking is inactive"), not the main agent (the access
 error), the inbox off (`needs_you` errors), a dismissed ask restated (`needs_you`'s `note`).
 
-An invalid call of any tool is refused with what was wrong and one valid call to copy (invariant 254): `teach` in
+An invalid call of any tool is refused with what was wrong and one valid call to copy (invariant 256): `teach` in
 `server/mcp.mjs`, through `checkArgs` on every path (native, bridge, CLI, `run_action`) and on the worker's own argument
 rules (`needs_you`). The examples are `TOOL_EXAMPLES` in `shared/agent-text.mjs`, else built from the input schema.
 

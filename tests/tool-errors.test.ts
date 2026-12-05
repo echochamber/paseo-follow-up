@@ -4,7 +4,7 @@ import { actionTools, checkArgs, exampleArgs, lookupTools, overseerTools, resolv
 import { TOOL_EXAMPLES } from "../shared/agent-text.mjs";
 import { validateNeedsYou } from "../shared/brief";
 
-// errors-teach-with-an-example (invariant 254): an invalid-argument error says what was wrong and ends with one valid
+// errors-teach-with-an-example (invariant 256): an invalid-argument error says what was wrong and ends with one valid
 // call to copy. After a compaction agents retry from memory (update_obligation without its title, needs_you questions
 // with kind=action, an ask over 120 characters); one shared helper (teach) carries the example, never per-tool strings.
 

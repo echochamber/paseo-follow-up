@@ -2949,7 +2949,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    change inside it, and connect listed every agent page by page for titles only. Guarded by
    `tests/feed-bandwidth.test.ts` (byte budgets for one task change and for connect's agent listing, patch round
    trips, a stale base, first-seen activity) and the status invariant of the same id.
-254. **Errors teach with an example** (`errors-teach-with-an-example`). An agent tool's invalid-argument error says what
+255. **A card reads back as show_card takes it** (`card-reads-back-as-input`). `show_card {id}` alone returns the shown
+   card as `card`, in show_card's own input form (`cardAsInput`, `shared/cards.ts`): show it again unchanged and nothing
+   changes, or change one block and send the card back. Media keep the workspace path they were shown from; a read
+   writes nothing and moves nothing. `workspace_status` lists the card ids; `workspace_cards` gives blocks in the same
+   form. 2026-12-05, the compaction report: to update one block an agent had to remember the whole card, and after a
+   compaction the coordinator dug the card's JSON out of its own transcript. Guarded by `tests/cards.test.ts`.
+256. **Errors teach with an example** (`errors-teach-with-an-example`). An agent tool's invalid-argument error says what
    was wrong and ends with one valid call to copy (`Example: update_obligation {...}`; through `run_action`, a
    `run_action` call). One helper, `teach` (`server/mcp.mjs`), on every path: `checkArgs` wraps the schema check for the
    native tools, the bridge, the CLI and `run_action`, and the worker teaches its own argument rules the same way
@@ -2958,12 +2964,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    after a compaction agents retried from memory (update_obligation without its title, needs_you `questions` with
    kind=action, an ask over 120 characters) and the errors pointed at a schema they couldn't see. Guarded by
    `tests/tool-errors.test.ts` (every tool's error carries an example that passes its own schema).
-255. **A card reads back as show_card takes it** (`card-reads-back-as-input`). `show_card {id}` alone returns the shown
-   card as `card`, in show_card's own input form (`cardAsInput`, `shared/cards.ts`): show it again unchanged and nothing
-   changes, or change one block and send the card back. Media keep the workspace path they were shown from; a read
-   writes nothing and moves nothing. `workspace_status` lists the card ids; `workspace_cards` gives blocks in the same
-   form. 2026-12-05, the compaction report: to update one block an agent had to remember the whole card, and after a
-   compaction the coordinator dug the card's JSON out of its own transcript. Guarded by `tests/cards.test.ts`.
 
 ## Bugs
 
