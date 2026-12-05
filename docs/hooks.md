@@ -205,13 +205,17 @@ Invariant `a-turn-end-check-reads-only-its-turn`: whatever decides a turn end re
   finished; the unfinished copy counted as a change (sync reminder) while the finished one kept the nudge quiet.
   Guarded by `tests/turn-end-own-items.test.ts`.
 - **The Stop hook** (Claude Code, Codex) never reads a timeline: its facts are this turn's own by construction, from
-  the turn marker UserPromptSubmit writes (`startedAt`) and what PostToolUse records after it (`askedAt`, `dirtyAt`).
-- **Why the hook keeps `changed: true`.** "Changed" can't be decided from the turn's items there, because the hook
-  never has them: PostToolUse runs once per call that finished without an error, so a call that failed part way (a
-  script that wrote files, then exited non-zero) leaves no trace, and an unseen change is not "no change" (invariant
-  7). The hook's bookkeeping instructions also ask for a sync every turn, "including when no changes are needed", and
-  the reminder costs no extra turn: it is said in the turn being stopped. The event path sees the whole timeline,
-  failed calls included, and its message costs a whole turn, so it reminds only after a turn that changed something.
+  the turn marker UserPromptSubmit writes (`startedAt`) and what PostToolUse records after it (`askedAt`, `dirtyAt`, `workAt`).
+- **How the hook decides "changed"** (`sync-only-after-a-changing-turn`). The same rule as the event's: a tool call
+  that isn't Follow-up's and isn't an ask (PostToolUse records `workAt`; Codex's code-mode `exec` counts). PostToolUse
+  runs only for a call that finished without an error, so a call that failed part way (a script that wrote files, then
+  exited non-zero) leaves no trace there: the hook also takes the working tree's fingerprint (`treePrint`: git status
+  with the branch line, plus each changed path's size and mtime) at UserPromptSubmit and compares it at Stop when no
+  such call ran. A tree that can't be read (no git, a timeout, no print at the start) counts as moved, so an unseen
+  change is never "no change" (invariant 7). The cost: one `git status` per prompt for a tracked agent, and one more at
+  Stop only after a turn with no tool call. Before 2026-12-05 the hook passed `changed: true`, and the reminder after a
+  turn that only answered in words cost two extra model requests (the bookkeeping call and a second reply; measured
+  with `scripts/measure-tokens.mjs`).
 
 ## Env flags
 

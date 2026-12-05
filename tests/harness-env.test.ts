@@ -121,7 +121,8 @@ test("harnessEnv resolves no external tool to a real binary outside the harness 
     // check-agent-guidance: the opt-in real-agent check of Follow-up's agent text (Claude, and Codex on a harness-only login).
     // check-progress-proof: the opt-in real-agent check of Follow-up reading a Progress run (Claude).
     // check-tool-text: the opt-in real-agent check that a main agent makes the right calls on Follow-up's tool text (invariant 208).
-    assert.deepEqual(optOuts, ["check-agent-guidance.mjs", "check-progress-proof.mjs", "check-tool-text.mjs", "check-wait-for-checks.mjs", "check-wait.mjs"], "only the opt-in live-model checks keep a real tool");
+    // measure-tokens: the opt-in real-agent measurement of what Follow-up costs an agent in tokens (docs/testing.md).
+    assert.deepEqual(optOuts, ["check-agent-guidance.mjs", "check-progress-proof.mjs", "check-tool-text.mjs", "check-wait-for-checks.mjs", "check-wait.mjs", "measure-tokens.mjs"], "only the opt-in live-model checks keep a real tool");
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
