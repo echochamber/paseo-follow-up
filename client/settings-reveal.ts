@@ -1,4 +1,7 @@
 import type { SettingsCategory } from "../shared/settings-nav";
+import { isLight, withAlpha, type Theme } from "./theme";
+
+type Colors = Theme["colors"];
 import type { SettingEntry } from "../shared/settings-search.mjs";
 import { SETTINGS_INDEX } from "../shared/settings-index.mjs";
 
@@ -57,3 +60,40 @@ export function findSettingRow(root: Node, entry: Pick<SettingEntry, "label" | "
   return row;
 }
 
+
+/** Web: scroll the setting's row to the middle of the screen and mark it for a moment. True once it did. */
+export function revealSetting(entry: SettingEntry, doc: Doc | undefined, colors: Colors, orSection = false): boolean {
+  // Only a root on screen: Paseo can keep the previous category's screen mounted, hidden, with its own copy.
+  const roots = Array.from(doc?.querySelectorAll?.(`[data-testid="${ROOT_ID}"]`) ?? []).filter(r => (r as { offsetParent?: unknown }).offsetParent != null);
+  let row: ReturnType<typeof findSettingRow> = null;
+  for (const root of roots) { row = findSettingRow(root, entry); if (row) break; }
+  // Last try: the row never showed (a card still loading, a row inside a folded list), so its section instead.
+  if (!row && orSection && entry.section) for (const root of roots) { row = findSettingRow(root, { label: entry.section, hint: null }); if (row) break; }
+  if (!row) return false;
+  row.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  const mark = withAlpha(colors.accent, isLight(colors) ? 0.16 : 0.26);
+  row.animate?.([
+    { backgroundColor: mark, boxShadow: `inset 0 0 0 2px ${withAlpha(colors.accent, 0.7)}`, borderRadius: "8px" },
+    { backgroundColor: mark, boxShadow: `inset 0 0 0 2px ${withAlpha(colors.accent, 0.7)}`, borderRadius: "8px", offset: 0.65 },
+    { backgroundColor: "transparent", boxShadow: "inset 0 0 0 2px transparent", borderRadius: "8px" },
+  ], { duration: 2800, easing: "ease-out" });
+  return true;
+}
+
+/**
+ * The screen that shows a picked setting reveals it: tries every 100 ms while its rows load (up to 4 s), the section
+ * instead on the last try, then forgets the pick. Returns the cleanup. No document (native): forgets the pick.
+ */
+export function revealPending(category: string | null, doc: Doc | undefined, colors: Colors): (() => void) | undefined {
+  const p = pendingFor(category);
+  if (!p) return;
+  if (!doc) { clearPending(p); return; }
+  let tries = 0; let timer: ReturnType<typeof setTimeout>;
+  const attempt = () => {
+    if (!isPending(p)) return;
+    if (revealSetting(p.entry, doc, colors, tries >= 40) || ++tries > 40) { clearPending(p); return; }
+    timer = setTimeout(attempt, 100);
+  };
+  timer = setTimeout(attempt, 60);
+  return () => clearTimeout(timer);
+}

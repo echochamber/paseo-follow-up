@@ -5,10 +5,10 @@ import { TABLES, buildSettingsIndex, renderSettingsIndex, OUT } from "../scripts
 import { SETTINGS_INDEX, SETTINGS_INDEX_CATEGORIES } from "../shared/settings-index.mjs";
 import { SYNONYMS, closestCategory, groupSettingHits, searchSettings, settingPath, settingsForAgent } from "../shared/settings-search.mjs";
 import { SETTINGS_CATEGORIES, readOpen, writeOpen } from "../shared/settings-nav";
-import { findSettingRow, pickSetting } from "../client/settings-reveal";
+import { ROOT_ID, findSettingRow, pickSetting, revealPending } from "../client/settings-reveal";
 import { callableTools, findActions } from "../server/mcp.mjs";
 
-// Invariant 261, every-setting-is-findable: Settings search's index is read from the settings screens themselves
+// Invariant 268, every-setting-is-findable: Settings search's index is read from the settings screens themselves
 // (scripts/settings-index.mjs), never a hand-kept list, and every setting it holds is found by the words people use.
 
 const built = buildSettingsIndex();
@@ -68,6 +68,16 @@ test("forgiving matching: case, word order, partial words, a typo, words people 
   assert.ok(labels("model", 8).includes("Overseer"));
   assert.ok(labels("changelog").includes("Release notes"));
   assert.equal(top("ranker")?.label, "AI priority");
+});
+
+test("Shipping PRs' workflows: 'workflow' and 'review' land on the workflow rows", () => {
+  const workflow = searchSettings("workflow").map(h => settingPath(h.entry));
+  assert.equal(workflow[0], "Following → Shipping PRs → Workflows");
+  for (const row of ["Ship with", "Merge method", "Review", "Review comments"]) assert.ok(workflow.includes(`Following → Workflows → ${row}`), `workflow finds ${row}`);
+  const review = searchSettings("review").slice(0, 3).map(h => settingPath(h.entry));
+  assert.ok(review.includes("Following → Workflows → Review"), JSON.stringify(review));
+  assert.ok(review.includes("Following → Workflows → Review comments"), JSON.stringify(review));
+  assert.equal(top("graphite")?.label, "Workflows");
 });
 
 test("action words are optional and lift switches: 'turn off the pill' finds the switch", () => {
@@ -130,6 +140,36 @@ test("the reveal finds the setting's row in the page: its label widened to the r
   const root = el("root", [el("section", [el("title", ["Advanced"]), card])]);
   assert.equal(findSettingRow(root as never, { label: "Repairs at once", hint: "How many repairs Follow-up sends." }), row);
   assert.equal(findSettingRow(root as never, { label: "Nothing here", hint: null }), null);
+});
+
+test("on web a pick is revealed on the screen that shows it: the row scrolls to the middle and is marked", async () => {
+  const entry = SETTINGS_INDEX.find(e => e.label === "Repairs at once")!;
+  // The category's page as Paseo draws it after the switch: the previous screen's copy still mounted but hidden.
+  type Live = FakeNode & { offsetParent?: unknown; scrolled?: object; marked?: { keys: Record<string, unknown>[]; opts: Record<string, unknown> }; scrollIntoView?(o: object): void; animate?(k: Record<string, unknown>[], o: Record<string, unknown>): void };
+  const live = (n: FakeNode): Live => Object.assign(n, { scrollIntoView(this: Live, o: object) { this.scrolled = o; }, animate(this: Live, keys: Record<string, unknown>[], opts: Record<string, unknown>) { this.marked = { keys, opts }; } });
+  const rowOf = () => live(el("row", [el("labels", [el("label", ["Repairs at once"]), el("hint", [entry.hint ?? ""])]), el("value", ["2"])]));
+  const hiddenRow = rowOf(), shownRow = rowOf();
+  const hidden = Object.assign(el("root", [el("card", [el("row", [el("label", ["Pause auto-send after"])]), hiddenRow])]), { offsetParent: null });
+  const shown = Object.assign(el("root", [el("section", [el("title", ["Advanced"]), el("card", [el("row", [el("label", ["Pause auto-send after"])]), shownRow])])]), { offsetParent: {} });
+  const queried: string[] = [];
+  const doc = { querySelector: () => hidden, querySelectorAll: (q: string) => { queried.push(q); return [hidden, shown]; } };
+  const colors = { accent: "#3b82f6", surface0: "#ffffff", foreground: "#111111" } as never;
+  const switched: string[] = [];
+  pickSetting(entry, id => switched.push(id), () => undefined);
+  assert.deepEqual(switched, ["following"]);
+  // Another category's screen leaves the pick alone; the screen that shows it reveals it.
+  assert.equal(revealPending("display", doc as never, colors), undefined);
+  const stop = revealPending("following", doc as never, colors);
+  await new Promise(r => setTimeout(r, 120));
+  stop?.();
+  assert.ok(queried.every(q => q === `[data-testid="${ROOT_ID}"]`));
+  assert.equal(hiddenRow.marked, undefined, "never the hidden copy");
+  assert.deepEqual(shownRow.scrolled, { block: "center", behavior: "smooth" });
+  assert.ok(shownRow.marked, "the row on screen is marked");
+  assert.match(String(shownRow.marked!.keys[0].backgroundColor), /^rgba?\(|^#/);
+  assert.ok(Number(shownRow.marked!.opts.duration) >= 2000, "long enough to see");
+  // Done: a second reveal finds nothing pending.
+  assert.equal(revealPending("following", doc as never, colors), undefined);
 });
 
 test("find_action lists the settings a query names, from the same index", () => {

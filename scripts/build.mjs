@@ -13,7 +13,7 @@ const GENERATED = [
   ["server/update-watchdog.mjs", "server/update-watchdog-source.ts", "watchdogSource"],
 ];
 const at = path => new URL(`../${path}`, import.meta.url);
-// Settings search's index first: it is read from the settings screens (scripts/settings-index.mjs, invariant 261), and
+// Settings search's index first: it is read from the settings screens (scripts/settings-index.mjs, invariant 268), and
 // the bridge below inlines it for find_action. It needs the TypeScript 5 parser, a dev dependency, so an install from
 // the npm package (which ships the index already built) skips it.
 const settingsIndex = await import("./settings-index.mjs").catch(() => null);

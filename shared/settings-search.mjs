@@ -2,7 +2,7 @@ import { queryTokens, tokenize, tokenMatch } from "./match.mjs";
 import { SETTINGS_INDEX, SETTINGS_INDEX_CATEGORIES } from "./settings-index.mjs";
 
 /**
- * Settings search (invariant 261, `every-setting-is-findable`). Pure, over the index the build reads from the settings
+ * Settings search (invariant 268, `every-setting-is-findable`). Pure, over the index the build reads from the settings
  * screens themselves (shared/settings-index.mjs, scripts/settings-index.mjs), with the one word matcher every search
  * uses (`tokenMatch`, shared/match.mjs). Settings' own field, Home's search ("Setting" rows) and the agent's
  * find_action all call `searchSettings`, so the three agree.
@@ -29,8 +29,9 @@ export const SYNONYMS = {
   "following.defaults.auto-send-for-new-workspaces": "automatic repairs autosend",
   "following.advanced.pause-auto-send-after": "idle inactive active window rest stale autosend",
   "following.advanced.repairs-at-once": "concurrency parallel limit max autosend",
-  "following.shipping-prs.ship-prs-with": "graphite github merge stack workflow",
-  "following.shipping-prs.review-comments": "review threads fix",
+  "following.shipping-prs.workflows": "graphite github ship stack merge",
+  "following.workflows.ship-with": "graphite github stack ship prs",
+  "following.workflows.review-comments": "review threads fix",
   "following.pr-statistics": "stats metrics review time dashboard",
   "following.permissions.trust-bypass-agents": "approve approvals bypass yolo full access prompts",
   "following.projects": "repositories repos track",

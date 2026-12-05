@@ -7,59 +7,28 @@ import { Marked } from "./section-search";
 import { openFold } from "./fold";
 import { useKept } from "./kept";
 import { text, type Theme } from "./kit";
-import { isLight, withAlpha } from "./theme";
 import { SETTINGS_CATEGORIES, type SettingsCategory } from "../shared/settings-nav";
-import { ROOT_ID, clearPending, findSettingRow, isPending, pendingFor, pickSetting, type Doc } from "./settings-reveal";
+import { ROOT_ID, clearPending, pendingFor, pickSetting, revealPending, type Doc } from "./settings-reveal";
 import { closestCategory, groupSettingHits, searchSettings, type SettingEntry, type SettingHit } from "../shared/settings-search.mjs";
 import { excerpt } from "../shared/search";
 
 /**
- * Settings search (invariant 261, docs/settings.md#search): one field on top of every settings category that searches
+ * Settings search (invariant 268, docs/settings.md#search): one field on top of every settings category that searches
  * every category, from the index the build reads from the screens themselves (shared/settings-index.mjs).
  *
  * While the field has words, the open category stays mounted but hidden (so clearing returns to it exactly as it was,
  * folds and scroll included) and the results show in its place, grouped by category. Picking one opens its folds,
  * switches to its category (Paseo's own tab on 0.16, Follow-up's on 0.15) and, on web, scrolls the setting into view
- * and marks it for a moment (`revealSetting`).
+ * and marks it for a moment (`revealPending`, client/settings-reveal.ts).
  */
 
 type KeyDown = { key: string; isComposing?: boolean; repeat?: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; target: unknown; preventDefault(): void; stopPropagation(): void };
 
-/** Web: scroll the setting's row to the middle of the screen and mark it for a moment. True once it did. */
-export function revealSetting(entry: SettingEntry, doc: Doc | undefined, colors: Theme["colors"], orSection = false): boolean {
-  // Only a root on screen: Paseo can keep the previous category's screen mounted, hidden, with its own copy.
-  const roots = Array.from(doc?.querySelectorAll?.(`[data-testid="${ROOT_ID}"]`) ?? []).filter(r => (r as { offsetParent?: unknown }).offsetParent != null);
-  let row: ReturnType<typeof findSettingRow> = null;
-  for (const root of roots) { row = findSettingRow(root, entry); if (row) break; }
-  // Last try: the row never showed (a card still loading, a row inside a folded list), so its section instead.
-  if (!row && orSection && entry.section) for (const root of roots) { row = findSettingRow(root, { label: entry.section, hint: null }); if (row) break; }
-  if (!row) return false;
-  row.scrollIntoView?.({ block: "center", behavior: "smooth" });
-  const mark = withAlpha(colors.accent, isLight(colors) ? 0.16 : 0.26);
-  row.animate?.([
-    { backgroundColor: mark, boxShadow: `inset 0 0 0 2px ${withAlpha(colors.accent, 0.7)}`, borderRadius: "8px" },
-    { backgroundColor: mark, boxShadow: `inset 0 0 0 2px ${withAlpha(colors.accent, 0.7)}`, borderRadius: "8px", offset: 0.65 },
-    { backgroundColor: "transparent", boxShadow: "inset 0 0 0 2px transparent", borderRadius: "8px" },
-  ], { duration: 2800, easing: "ease-out" });
-  return true;
-}
-
-/** The category screen that shows a picked setting reveals it once its rows are drawn (they may still be loading). */
+/** The category screen that shows a picked setting reveals it once its rows are drawn (web; client/settings-reveal.ts). */
 function useReveal(category: SettingsCategory | null, colors: Theme["colors"], tick: number) {
   useEffect(() => {
-    const p = pendingFor(category);
-    if (!p) return;
-    const doc = (globalThis as { document?: Doc }).document;
-    if (Platform.OS !== "web" || !doc) { clearPending(p); return; }
-    let tries = 0; let timer: ReturnType<typeof setTimeout>;
-    const attempt = () => {
-      if (!isPending(p)) return;
-      // Keep trying while the category's data loads (up to 4 s); past that, nothing to point at.
-      if (revealSetting(p.entry, doc, colors, tries >= 40) || ++tries > 40) { clearPending(p); return; }
-      timer = setTimeout(attempt, 100);
-    };
-    timer = setTimeout(attempt, 60);
-    return () => clearTimeout(timer);
+    if (Platform.OS !== "web") { const p = pendingFor(category); if (p) clearPending(p); return; }
+    return revealPending(category, (globalThis as { document?: Doc }).document, colors);
   }, [category, tick]);
 }
 

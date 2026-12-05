@@ -122,7 +122,7 @@
 ## Search
 
 One field on top of every settings category ("Search all settings", `client/settings-search.tsx`) searches every
-category, not only the open tab (invariant 261, `every-setting-is-findable`).
+category, not only the open tab (invariant 268, `every-setting-is-findable`).
 
 - **The index is built from the screens.** `scripts/settings-index.mjs` reads the client's JSX with TypeScript 5's
   parser, starting at each category's branch in `FollowSettings` (`client/settings.tsx`) and following every component
@@ -145,7 +145,7 @@ category, not only the open tab (invariant 261, `every-setting-is-findable`).
   Enter opens, Escape clears, then leaves the field.
 - **A pick** (`pickSetting`, `client/settings-reveal.ts`) opens the setting's folds, switches to its category through
   `openSettings(category)` (0.16; Follow-up's own tab on 0.15 and phones) and leaves the setting for that screen, which
-  finds its row in the page (`findSettingRow`: its label, widened to the row but never to a card holding another
+  finds its row in the page (`revealPending`, `findSettingRow`: only a root on screen, never a hidden copy of the previous tab; its label, widened to the row but never to a card holding another
   setting), scrolls it to the middle and marks it for about three seconds. Native has no page to search, so there the pick
   opens the category and the folds only.
 - **Agents**: `find_action` with a query adds `settings` (where each matching setting lives, `settingsForAgent`), from
