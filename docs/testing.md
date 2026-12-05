@@ -159,7 +159,9 @@ Home by URL and waits for the Status strip and search field, `homeRow` finds a r
 sidebar entry with the same title), and both throw with a screenshot instead of shooting the wrong page.
 
 `scripts/fixture-provider.ts` is the synthetic agent provider these daemons use. Its `fixture-scripts.json` mode
-plays a scripted turn (timeline items, Follow-up RPCs, a permission) for a given prompt, for `scripts/screenshots.mjs`.
+plays a scripted turn (timeline items, Follow-up RPCs, a permission) for a given prompt, for `scripts/screenshots.mjs`;
+an item may name the previous RPC's result as `{{rpc.<key>}}` (a tool call carrying the id the server made, as
+`--only question-answers` does for its chat cards, invariant 259).
 `scripts/harness.mjs` gives them their slot and cleanup (below), and points the browser at
 `scripts/harness-fonts.conf` (`FONTCONFIG_FILE`): the machine's fonts with `system-ui` and `sans-serif` on a font that
 has a bold face. Paseo's phone layout puts `system-ui` first, and on a machine whose default sans has none every phone
