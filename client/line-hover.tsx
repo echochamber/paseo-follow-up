@@ -75,7 +75,6 @@ export function useLineHover({ on, row, text, beside, skip, word, line, note, re
     n.addEventListener("mouseover", over); n.addEventListener("mouseleave", leave); n.addEventListener("focusin", focus); n.addEventListener("focusout", blur);
     return () => { n.removeEventListener?.("mouseover", over); n.removeEventListener?.("mouseleave", leave); n.removeEventListener?.("focusin", focus); n.removeEventListener?.("focusout", blur); };
   }, [enabled, row, text, skip]);
-  useEffect(() => { if (!enabled) dispatch({ type: "close" }); }, [enabled]);
   // One timer: the pending open or the grace close (peekWait waits again when a browser fires a little early).
   useEffect(() => {
     const first = peekWait(state, clock());
