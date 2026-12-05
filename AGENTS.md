@@ -2950,7 +2950,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    change inside it, and connect listed every agent page by page for titles only. Guarded by
    `tests/feed-bandwidth.test.ts` (byte budgets for one task change and for connect's agent listing, patch round
    trips, a stale base, first-seen activity) and the status invariant of the same id.
-254. **A moved workspace keeps its Follow-up state** (`a-moved-workspace-keeps-its-follow-up-state`). When another
+261. **A moved workspace keeps its Follow-up state** (`a-moved-workspace-keeps-its-follow-up-state`). When another
    plugin moves a workspace to another host (Transfer's Move), its goal, tracking, tasks (timed ones keep their time),
    PRs, spec and linked items arrive with it, agent ids remapped from the mover's agent map; a copy carries the linked
    items only, so no task fires twice and no PR has two owners. The source's open tasks then say "Moved to <host>"

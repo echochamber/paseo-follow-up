@@ -878,7 +878,7 @@ export const INVARIANTS: Invariant[] = [
   },
   {
     id: "a-moved-workspace-keeps-its-follow-up-state",
-    why: "2026-12-05 (AGENTS.md invariant 254, harness Move between two daemons): Transfer archived the source workspace, its timed task read \"Didn't go out · the workspace was archived\" and the destination started with nothing. A task moved with its workspace is finished here and says where it went: never a send, never Didn't go out, never a due task.",
+    why: "2026-12-05 (AGENTS.md invariant 261, harness Move between two daemons): Transfer archived the source workspace, its timed task read \"Didn't go out · the workspace was archived\" and the destination started with nothing. A task moved with its workspace is finished here and says where it went: never a send, never Didn't go out, never a due task.",
     check(w, now) {
       for (const o of w.obligations) {
         if (!o.movedTo) continue;
