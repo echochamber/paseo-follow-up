@@ -345,7 +345,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   const mine = new Set([w.mainAgentId, ...(w.contributorAgentIds ?? [])]);
   // Its agents' last activity, else (no inbox row yet) the last merge or question Follow-up recorded.
   const lastAt = [...inboxRows.filter(r => r.workspaceId === w.id || mine.has(r.agentId)).map(r => r.lastActivityAt ?? ""),
-    ...w.prs.map(x => x.mergedAt ?? ""), ...w.questions.map(q => q.askedAt ?? "")].sort().pop() || null;
+    ...w.prs.map(x => x.snapshot?.mergedAt ?? ""), ...w.questions.map(q => q.askedAt ?? "")].sort().pop() || null;
   return { now, lastAt, all: sorted, rows: sorted, cards, linked: items, sections, summary: (s: IndexSection) => sectionSummary(s, w, now, { rows: inboxRows, cards: cards.current, links: items.length + (w.spec?.url ? 1 : 0), needs: needsYou(w, now), ...needsExtra(w, parts), tasks }) };
 }
 
