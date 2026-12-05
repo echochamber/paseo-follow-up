@@ -1454,6 +1454,8 @@ const R_STATES = [
  * labels. Every name and number is invented.
  */
 const qlLayoutAsk = (title, question, options, extra = {}) => rpc("follow.ask-question", { title, question, options: options.map((o, i) => ({ letter: "ABCDE"[i], ...(typeof o === "string" ? { label: o } : o) })), recommend: "A", ...extra });
+/** The six titles, in asking order (Q1..Q6): the shots find a row and its reader by title. */
+const QL_TITLES = ["Merge #612 now?", "Which region first?", "Rename the data dir now?", "Where should the eviction timer run?", "How should the cache store expiry?", "Which rollout for the worker?"];
 const QL_LAYOUT_STATES = [
   { key: "ql-cases", project: "app", title: "acme-cache-eviction", minute: 200, prompt: "ACME-610: stop the cache dropping entries under load.",
     steps: [rpc("follow.enroll", { goal: "ACME-610 Cache eviction under load" }),
@@ -11415,8 +11417,10 @@ async function questionLayoutShots({ shoot: shootAny, call, seeded }) {
   const openPhone = async page => { await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, spec.title)).click(); await view(page, "home").waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500); };
   // The row's title, never its middle: a row's one-click chips answer the question (needChips).
   const pick = async (page, n) => {
-    await index(page).getByRole("button", { name: new RegExp(`^Q${n} · `) }).first().click({ position: { x: 60, y: 12 } }); await page.waitForTimeout(1500);
-    await reader(page).getByText(new RegExp(`^Q${n} · `)).first().waitFor({ timeout: 20_000 }); await reader(page).getByRole("radio", { name: /^A\. / }).first().waitFor({ timeout: 20_000 });
+    // By its title, not "Qn · title": how the number is drawn beside a title may change (question-number-quiet).
+    const title = new RegExp(QL_TITLES[n - 1].replace(/[.*+?^${}()|[\]\\#]/g, "\\$&"));
+    await index(page).getByRole("button", { name: title }).first().click({ position: { x: 60, y: 12 } }); await page.waitForTimeout(1500);
+    await reader(page).getByText(title).first().waitFor({ timeout: 20_000 }); await reader(page).getByRole("radio", { name: /^A\. / }).first().waitFor({ timeout: 20_000 });
   };
   const which = async (page, name) => { const paper = await reader(page).locator('[data-testid="follow-up-question-newspaper"]').count(); log(`question-layout: ${name}: ${paper ? "newspaper" : "stacked or split"}`); };
   const cases = [1, 2, 3, 4, 5, 6];
