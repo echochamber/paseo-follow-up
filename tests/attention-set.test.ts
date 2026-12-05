@@ -84,9 +84,8 @@ test("an item about a tracked workspace is one of its Needs-you items, ranked by
   const items = needsYou(w, clock);
   assert.deepEqual(items.map(i => i.kind), ["alert", "hold"], "a critical item comes before the hold");
   const head = workspaceHeadline(items)!;
-  assert.equal(head.label, "Disk at 97%");
   assert.equal(head.word, "Urgent");
-  assert.equal(head.line, "3 GB left on /data");
+  assert.equal(head.line, "Disk at 97%", "the row's line is the plugin's own title");
   assert.deepEqual(store.writes, ["ws-tracked"], "only the workspace it is about is written");
   assert.deepEqual(await alerts.homeRows(), [], "nothing goes to Home");
   assert.deepEqual(violations(ws("ws-tracked"), clock), []);
@@ -94,6 +93,9 @@ test("an item about a tracked workspace is one of its Needs-you items, ranked by
   await alerts.set(set({ items: [{ key: "disk", workspaceId: "ws-tracked", title: "Disk at 91%", severity: "warning" }] }));
   assert.deepEqual(needsYou({ ...ws("ws-tracked"), hold: "paused" }, clock).map(i => i.kind), ["hold", "alert"]);
   assert.equal(workspaceHeadline(needsYou(ws("ws-tracked"), clock))!.key, "action");
+  // say-it-once holds without a detail too.
+  await alerts.set(set({ items: [{ key: "disk", workspaceId: "ws-tracked", title: "RAM at 96%", severity: "warning" }] }));
+  assert.deepEqual(violations(ws("ws-tracked"), clock), []);
 });
 
 test("no workspace, or one Follow-up doesn't track, is a Home-level row; never a made-up workspace", async t => {
