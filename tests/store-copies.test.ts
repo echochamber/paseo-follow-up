@@ -68,6 +68,7 @@ const COPY_ON_ACCESS: Record<string, Collected> = {
  * not listed here or above fails the walk.
  */
 const EXEMPT: Record<string, string> = {
+  "server/client-drops.ts": "an append-only capped log of client drop reports (invariant 266); it holds no collection in memory to copy",
   "server/agent-hooks.ts": "the provider's settings.json/hooks.json, written on install and lease renewals only",
   "server/agent-settings.ts": "Settings → Agents (a few hundred bytes), written on the developer's change",
   "server/background-agents.ts": "a list of background agent ids, written when one appears",
