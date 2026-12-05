@@ -438,6 +438,14 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
   An ask set while blocked is kept by blocked updates that leave it out. Invariant
   `a-question-always-asks-the-developer-something` (`tests/task-question-asks.test.ts`): 2026-11-12, Q48 put a task's
   evidence in the developer's Needs you as a question with no options while the task waited on a PR.
+- **Every task ask is answerable** (invariant 254, `a-task-ask-is-always-answerable`). The card is made on every
+  commit and load of a workspace, not only where an agent tool or the tick remembers: the worker's store runs
+  `settleTaskAsks` (`syncTaskQuestions`) through `Store.normalize` on each workspace a commit changed and on each
+  workspace at load, so a task an older version stored without a card, one in a dormant workspace (no tick observes
+  it), or one changed by Refine tasks, a trigger edit or a restored stack has its Done or question card at once, with
+  Done, options and Add note on every surface and `answer_question` for agents. Needs you has no other row for a task's
+  ask: the bare "decision" item (Answer in chat only) is gone. 2.7.0-beta.4, the developer: "why is this a thing? no
+  way to answer in the plugin?". Guarded by `tests/task-ask-answerable.test.ts`.
 - **One decision, one card** (`one-decision-one-card`). A blocked task makes a card only when no question already asks
   its decision. `findTaskCover` (`shared/questions.ts`) looks for one the ask names ("Q1: may I …?", or
   `update_obligation` `question: "Q1"`, which also writes the ask), one asked with `task` set to it, or an open one that

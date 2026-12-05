@@ -2949,6 +2949,16 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    change inside it, and connect listed every agent page by page for titles only. Guarded by
    `tests/feed-bandwidth.test.ts` (byte budgets for one task change and for connect's agent listing, patch round
    trips, a stale base, first-seen activity) and the status invariant of the same id.
+254. **A task's ask is always answerable** (`a-task-ask-is-always-answerable`). A task blocked on the developer (blocked
+   with an `ask`) reaches them only as a card they can answer in Follow-up (Done for an action, options or their own
+   words for a decision, Add note; `answer_question` for agents), or as the question that covers it. The card is made
+   by the store, not by each write path: the worker's `Store.normalize` runs `settleTaskAsks` (`server/questions.ts`)
+   on every workspace a commit changed and on every workspace at load, so older saved tasks, dormant workspaces (no
+   tick observes them) and paths that never called `syncTaskQuestions` (Refine tasks, a trigger edit, a restored
+   stack) are covered alike. Needs you has no row kind without an answer in Follow-up: the bare `decision` item, drawn
+   with only "Answer in chat", is gone. 2.7.0-beta.4, the developer: "why is this a thing? no way to answer in the
+   plugin?". Guarded by `tests/task-ask-answerable.test.ts` and the status invariant of the same id
+   ([docs/workspaces.md](docs/workspaces.md)).
 
 ## Bugs
 

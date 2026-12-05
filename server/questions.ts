@@ -219,6 +219,13 @@ export function syncTaskQuestions(w: Workspace, now: number): boolean {
   return changed;
 }
 
+/**
+ * a-task-ask-is-always-answerable: the rule the worker's store runs on every workspace it commits or loads
+ * (`Store.normalize`), so a task blocked on the developer has its card whatever wrote it: an agent tool, Refine tasks, a
+ * trigger edit, a restored stack, or an older version's saved state in a workspace no tick observes (a dormant one).
+ */
+export const settleTaskAsks = (w: Workspace): boolean => syncTaskQuestions(w, Date.now());
+
 /** The question covering a task blocked on the developer: the one it recorded while that still stands, else a fresh look. */
 function taskCover(w: Workspace, o: Workspace["obligations"][number]): Question | null {
   const kept = o.coveredBy ? currentQuestion(w.questions, o.coveredBy) : null;

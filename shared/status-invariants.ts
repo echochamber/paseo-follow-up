@@ -683,7 +683,7 @@ export const INVARIANTS: Invariant[] = [
       let chip: ReturnType<typeof prChip> | undefined;
       const chipOf = () => chip === undefined ? chip = prChip(w) : chip;
       for (const i of needsYou(w, now)) {
-        if (i.kind === "question" || i.kind === "decision") continue;
+        if (i.kind === "question") continue;
         const h = workspaceHeadline([i]); if (!h || h.line === HEADLINE_WORD[h.key]) continue;
         // A merge or reviewers line that is the PR's own title is outside text too ("APP-7: Merge the two settings pages"
         // under "Merge #15"): the developer's words, not Follow-up's to reword.
@@ -721,8 +721,20 @@ export const INVARIANTS: Invariant[] = [
           if (q.question !== o.ask!.trim()) return `${q.id} asks "${q.question.slice(0, 60)}" instead of its task's question`;
         }
       }
-      const stray = needsYou(w, now).find(i => i.kind === "decision" && !blockedOnDeveloper(w.obligations.find(o => o.id === i.obligationId) ?? { status: "" }));
-      return stray ? `Needs you asks about task ${stray.title}, which isn't blocked on the developer` : null;
+      return null;
+    },
+  },
+  {
+    id: "a-task-ask-is-always-answerable",
+    why: "2.7.0-beta.4, the developer: a task blocked with an ask (\"tap Done when it works\") showed in Needs you with only \"Answer in chat\": \"why is this a thing? no way to answer in the plugin?\". Its card was made only where agent tools and the tick ran syncTaskQuestions; a dormant workspace, start-up and Refine tasks never did, and attention drew a bare decision item. Every commit and load now makes the card (server/questions.ts settleTaskAsks, Store.normalize), and that item kind is gone.",
+    check(w) {
+      const questions = w.questions ?? [];
+      for (const o of followUpObligations(w)) {
+        if (!blockedOnDeveloper(o)) continue;
+        if (o.coveredBy ? questions.some(q => q.id === o.coveredBy) : questions.some(q => q.taskId === o.id && q.taskRevision !== null)) continue;
+        return `task ${o.title} asks the developer something with no card to answer it in Follow-up`;
+      }
+      return null;
     },
   },
   {
@@ -763,8 +775,7 @@ export const INVARIANTS: Invariant[] = [
         const twin = findTaskCover(o, questions, w.mainAgentId);
         if (twin && isOpen(twin)) return `${own.id} repeats ${twin.id} for task ${o.title}`;
       }
-      const decision = needsYou(w, now).find(i => i.kind === "decision" && w.obligations.find(o => o.id === i.obligationId)?.coveredBy);
-      return decision && decision.kind === "decision" ? `Needs you asks task ${decision.title}'s decision beside the question that covers it` : null;
+      return null;
     },
   },
   {
