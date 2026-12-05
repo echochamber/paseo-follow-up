@@ -1267,6 +1267,28 @@ const QB_OPTIONS = [
   { label: "Ship the message now, retries later", consequence: "The shopper sees what happened today; retries land in a second PR after the backfill." },
 ];
 const qbAsk = (title, question) => rpc("follow.ask-question", { title, question, background: QB_NOTE, links: [QB_PAGE, QB_DOC], options: QB_OPTIONS.map((o, i) => ({ letter: "ABCDE"[i], ...o })), recommend: "A" });
+/**
+ * --report-sheet-review (after): a report workspace's question, as Follow-up's report agent asks it (`reportAsk` for a
+ * bug titled "Send stays queued after a reload", the issue body as its background). Invented text only.
+ */
+const REPORT_BODY = ["> Bug report filed by an agent for a Follow-up user, with their review and OK. Private names are replaced with placeholders (repo-1, PR-1).",
+  "### What happened", "An answer sent from Needs you showed Queued, and after a window reload it still said Queued an hour later.",
+  "### Steps to reproduce", "1. Answer a question in Needs you and press Send.\n2. Reload the window before the agent's turn ends.\n3. Open the workspace again.",
+  "### Expected", "The answer shows Sent once the agent has it.",
+  "### Actual", "The answer stays Queued, though the agent's chat shows it arrived."].join("\n\n");
+const REPORT_STATES = [
+  { key: "report-q", project: "app", title: "Bug: Send stays queued after a reload", agentTitle: "Report a Follow-up bug", minute: 197,
+    prompt: "Report a Follow-up bug: an answer I sent stays Queued after a reload.",
+    steps: [rpc("follow.enroll", { goal: "Report a Follow-up bug: Send stays queued after a reload" }),
+      rpc("follow.ask-question", { title: "File this bug report?", question: "File \"Send stays queued after a reload\" on GitHub? It's public; read it first.",
+        options: [{ letter: "A", label: "File it", consequence: "Posted as shown, then this workspace is archived." },
+          { letter: "B", label: "Change it", consequence: "Say what to change in a note; you'll see it again." },
+          { letter: "C", label: "Don't file it", consequence: "Nothing is posted; this workspace is archived." }],
+        recommend: "A", background: REPORT_BODY }),
+      msg("The issue is drafted. Q1 asks whether to file it."),
+      rpc("follow.needs-you", { kind: "decision", ask: "File this bug report?", questions: ["Q1"] })] },
+];
+
 const QB_STATES = [
   { key: "qb-long", title: "Checkout card retries", minute: 198, prompt: "ACME-520: retry declined cards at checkout.",
     steps: [rpc("follow.enroll", { goal: "ACME-520 Retry declined cards at checkout" }),
@@ -1729,7 +1751,7 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("running-needs") ? RUNNING_NEEDS_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("running-needs") ? RUNNING_NEEDS_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : [])];
   // running-needs draws its five rows alone.
   if (only.includes("running-needs")) specs.splice(0, specs.length, ...specs.filter(w => RUNNING_NEEDS_STATES.includes(w)));
   // needs-you-rows too: its own workspaces only.
@@ -1756,7 +1778,7 @@ async function seed({ call, home }) {
   for (const spec of specs) {
     await setDaemonClock(at(spec.minute));
     const w = await api.workspaces.create({ title: spec.title, source: { kind: "directory", path: repos[spec.project ?? "app"] } });
-    const agent = await createFixtureAgent(w, spec.title);
+    const agent = await createFixtureAgent(w, spec.agentTitle ?? spec.title);
     // Discovery can miss an agent created a moment ago on a loaded machine: retry that one error for up to 20 s.
     for (let tries = 0; ; tries++) {
       try { await call("follow.activate", { workspaceId: w.id }); break; }
@@ -2533,14 +2555,14 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     const measure = async (name, vp, page) => {
       await page.waitForTimeout(400);
       // Desktop: Paseo's dialog. Phone: the bottom sheet has no dialog role, so climb from its title to the first
-      // full-width box that starts above it (the sheet with its handle).
+      // full-width box that starts above it and reaches the window's bottom (the sheet with its handle, not its title row).
       const box = (await dialog(page).count() ? await dialog(page).boundingBox().catch(() => null) : null) ?? await page.evaluate(() => {
         const title = [...document.querySelectorAll("div, span")].find(el => el.childElementCount === 0 && el.textContent === "Report an issue" && el.getClientRects().length);
         if (!title) return null;
         const top = title.getBoundingClientRect().top;
         for (let el = title.parentElement; el && el !== document.body; el = el.parentElement) {
           const r = el.getBoundingClientRect();
-          if (r.width >= window.innerWidth - 1 && r.top < top - 16 && r.height < window.innerHeight) return { x: r.x, y: r.y, width: r.width, height: r.height };
+          if (r.width >= window.innerWidth - 1 && r.top < top - 16 && r.bottom >= window.innerHeight - 2 && r.height < window.innerHeight) return { x: r.x, y: r.y, width: r.width, height: r.height };
         }
         return null;
       });
@@ -2558,11 +2580,14 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       if (vp !== DESKTOP) { await page.setViewportSize(vp); await page.getByText("About Billing retries", { exact: true }).last().waitFor(); }
       // The agent list loads after the sheet opens: wait for it so every shot shows the same Send to.
       await page.getByLabel("Loading agents").waitFor({ state: "detached", timeout: 30_000 }).catch(() => {});
+      // The redesign reads its one project instead: Start report waits on it.
+      await page.getByRole("button", { name: /^Start report/ }).filter({ visible: true }).last().waitFor({ timeout: 5_000 }).catch(() => {});
+      await page.waitForTimeout(400);
     };
     const states = [
       ["closed", async () => true],
       ["long", async page => { await page.getByLabel("Describe it").last().fill(LONG); return true; }],
-      ["dropdown", async page => {
+      ["dropdown", async (page, vp) => {
         const to = page.getByRole("button", { name: "Send to", exact: true }).filter({ visible: true });
         if (!await to.count()) return false;
         await to.last().click(); const agents = page.getByText("Agents", { exact: true }).last(); await agents.waitFor();
@@ -2570,17 +2595,73 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         return true;
       }],
     ];
-    for (const sc of ["light", "dark"]) for (const [tag, vp] of [["", DESKTOP], ["-phone", PHONE]]) for (const [state, drive] of states) {
+    const sheetShot = async (state, drive, tag, vp, sc) => {
       const name = `${before ? "before-" : ""}report-sheet-${state}${tag}-${sc}`;
       let skipped = false;
       const shot = async page => {
         await open(vp)(page);
-        if (!await drive(page)) { skipped = true; return; }
+        if (!await drive(page, vp)) { skipped = true; return; }
         await measure(name, vp, page);
       };
       // A shot whose state the sheet doesn't have (no Send to) is dropped silently, with no file left behind.
       await shoot(name, vp, sc, shot);
       if (skipped) { await fs.rm(join(out, `follow-up-${name}.png`), { force: true }); records.push({ name, skipped: "no Send to button" }); }
+    };
+    for (const sc of ["light", "dark"]) for (const [tag, vp] of [["", DESKTOP], ["-phone", PHONE]]) for (const [state, drive] of states) await sheetShot(state, drive, tag, vp, sc);
+    if (!before) {
+      const noOverflow = async (name, vp, page) => {
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        records.push({ name, viewport: vp, overflow });
+        if (overflow > 0) throw new Error(`horizontal overflow: ${overflow}px`);
+      };
+      // The report agent's question (REPORT_STATES): Home's Needs you on desktop, the workspace's panel on a phone.
+      const report = REPORT_STATES[0];
+      const options = page => page.getByRole("radiogroup", { name: /Options for Q1/ }).filter({ visible: true }).first();
+      for (const sc of ["light", "dark"]) {
+        await shoot(`report-question-home-${sc}`, DESKTOP, sc, async page => {
+          await openHome(page); await (await homeRow(page, report.title)).click();
+          await options(page).waitFor({ timeout: 60_000 }); await page.getByText("File it", { exact: true }).filter({ visible: true }).first().waitFor();
+          await page.waitForTimeout(600); await noOverflow(`report-question-home-${sc}`, DESKTOP, page);
+        });
+        await shoot(`report-question-panel-phone-${sc}`, PHONE, sc, async page => {
+          await openChat(page, report.title, report.prompt);
+          await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+          await page.setViewportSize(PHONE);
+          await options(page).waitFor({ timeout: 60_000 }); await page.getByText("File this bug report?").filter({ visible: true }).first().scrollIntoViewIfNeeded();
+          await page.waitForTimeout(600); await noOverflow(`report-question-panel-phone-${sc}`, PHONE, page);
+        });
+      }
+      // The outcome toast: a filed report row in reports.json (the store re-reads the file when it changes); the
+      // app's one watcher reads it when Home opens. Rewritten before each shot, since showing it marks it seen.
+      const filed = async () => {
+        const iso = new Date(at(190)).toISOString();
+        await fs.writeFile(join(home, "plugin-data", "follow-up", "reports.json"), JSON.stringify({ reports: [{ id: `shots-${Date.now()}`, kind: "bug", title: "Bug: Send stays queued after a reload",
+          workspaceId: "ws-shots-report", agentId: "agent-shots-report", subjectId: null, state: "filed", url: "https://github.com/example/app/issues/412",
+          issueTitle: "Send stays queued after a reload", reason: null, startedAt: iso, endedAt: iso, archivedAt: iso, seenAt: null }] }, null, 2));
+      };
+      // The toast closes before a settled frame: it is taken the moment it shows (shoot.now) under its own name, and the
+      // settled frame after it is dropped.
+      for (const sc of ["light", "dark"]) for (const [tag, vp] of [["", DESKTOP], ["-phone", PHONE]]) {
+        const name = `report-toast${tag}-${sc}`;
+        await shoot(`${name}-settled`, vp, sc, async page => {
+          await filed();
+          await openHome(page); if (vp !== DESKTOP) await page.setViewportSize(vp);
+          await page.getByText("Issue filed: Send stays queued after a reload").filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+          await page.getByText("Open issue", { exact: true }).filter({ visible: true }).first().waitFor();
+          await noOverflow(name, vp, page);
+          await shoot.now(name, page, sc);
+        });
+        await fs.rm(join(out, `follow-up-${name}-settled.png`), { force: true });
+      }
+      // Last, since each one opens a real report workspace on the harness daemon: a line typed, then Start report.
+      const sent = async page => {
+        await page.getByLabel("Describe it").last().fill("An answer I sent stays Queued after a reload.");
+        await page.getByRole("button", { name: /^Start report/ }).filter({ visible: true }).last().click();
+        await page.getByText(/^(Started |Not sent:)/).filter({ visible: true }).first().waitFor({ timeout: 90_000 });
+        log(`report-sheet-sent: ${await page.getByText(/^(Started |Not sent:)/).filter({ visible: true }).first().textContent()}`);
+        return true;
+      };
+      for (const sc of ["light", "dark"]) for (const [tag, vp] of [["", DESKTOP], ["-phone", PHONE]]) await sheetShot("sent", sent, tag, vp, sc);
     }
     await fs.writeFile(join(out, "report-sheet.json"), JSON.stringify(records, null, 2) + "\n");
     return;
