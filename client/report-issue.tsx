@@ -45,7 +45,6 @@ const KINDS: { id: ReportKind; label: string; icon: string; placeholder: string 
   { id: "feature", label: "Idea", icon: "Lightbulb", placeholder: "What would you like Follow-up to do?" },
   { id: "feedback", label: "Feedback", icon: "MessageCircle", placeholder: "What's working, what isn't?" },
 ];
-export const TRUST_LINE = "The agent gathers versions and recent errors, removes private names, and shows you the issue before filing it. Nothing is posted without your yes.";
 
 function Segmented({ value, onChange, theme, compact }: { value: ReportKind; onChange: (k: ReportKind) => void; theme: Theme; compact: boolean }) {
   const c = theme.colors;
@@ -135,7 +134,7 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
         <Icon name="Folder" size={14} color={c.foregroundMuted} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={1} style={t.body}>About {aboutName}</Text>
-          <Text numberOfLines={2} style={t.meta}>{ABOUT_LINE}</Text>
+          <Text numberOfLines={compact ? 2 : 1} style={t.meta}>{ABOUT_LINE}</Text>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={`Don't include ${aboutName}`} hitSlop={compact ? 14 : 8} onPress={() => setAboutRemoved(true)}
           style={{ minWidth: compact ? 28 : 16, minHeight: compact ? 28 : 16, alignItems: "center", justifyContent: "center" }}><Icon name="X" size={14} color={c.foregroundMuted} /></Pressable>
@@ -148,7 +147,7 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
       {phase.kind === "failed" ? <Text accessibilityRole="alert" numberOfLines={3} style={{ color: c.statusDanger, fontSize: 12, lineHeight: 17 }}>Not sent: {phase.message}</Text>
         : <View style={{ flexDirection: "row", gap: 8 }}>
           <Icon name={nowhere ? "Info" : "ShieldCheck"} size={14} color={c.foregroundMuted} />
-          <Text numberOfLines={4} style={[t.meta, { flex: 1 }]}>{!place ? " " : nowhere ? "No project to open a report workspace in here. Open on GitHub files it yourself; your text goes into the new issue." : `${placeLine(place.project!.title)} ${TRUST_LINE}`}</Text>
+          <Text numberOfLines={3} style={[t.meta, { flex: 1 }]}>{!place ? " " : nowhere ? "No project to open a report workspace in here. Open on GitHub files it yourself; your text goes into the new issue." : placeLine(place.project!.title)}</Text>
         </View>}
     </View>
   </SheetFrame>;
