@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, readdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Cards, CardsStore, resolveInside, sniffMedia } from "../server/cards";
-import { CARD_LIMITS, cardContents, cardSummary, changedRows, freshness, showInputSchema, type Card } from "../shared/cards";
+import { CARD_LIMITS, cardAsInput, cardContents, cardSummary, changedRows, freshness, showInputSchema, type Card } from "../shared/cards";
 import { trackPersistence, rm, tempDir } from "./support/store-temp-dir";
 
 // Cards an agent shows the developer (docs/cards.md): show_card creates, replaces and removes; media is copied into
@@ -160,4 +160,40 @@ test("an agent's spec link moves into a spec card once", async t => {
   assert.equal(await cards.migrateSpecs([spec]), 0, "once");
   const card = (await cards.list("w1")).cards[0]!;
   assert.deepEqual({ id: card.id, title: card.title, url: (card.blocks[0] as { items: { url?: string }[] }).items[0]!.url }, { id: "spec", title: "Retry spec", url: spec.url });
+});
+
+test("the id alone reads a card back as show_card takes it, and showing that again changes nothing (card-reads-back-as-input)", async t => {
+  const { cards, author, tick } = await setup(t);
+  await cards.show("w1", author, { id: "review", title: "Slides before and after", blocks: [
+    { type: "text", id: "intro", md: "Two slides changed." },
+    { type: "media", id: "shots", layout: "pairs", items: [{ src: "ui/after.png", before: "ui/before.png", label: "Slide 1" }, { src: "missing.png", caption: "gone" }] },
+    { type: "table", id: "pick", columns: ["", "A", "B"], rows: [["Cost", 1, { value: 2, state: "done" }]], recommend: "B" },
+    { type: "files", id: "out", items: [{ path: "report.md", label: "Report" }, { url: "https://example.com/run/7", note: "the run" }] },
+  ] });
+  const stored = (await cards.list("w1")).cards[0]!;
+  tick(60_000);
+  const read = await cards.show("w1", author, { id: "review" });
+  assert.equal(read.shown, false, "a read shows nothing");
+  assert.equal((await cards.list("w1")).cards[0]!.updatedAt, stored.updatedAt, "a read writes nothing");
+  assert.deepEqual(read.card, { id: "review", title: "Slides before and after", blocks: [
+    { type: "text", id: "intro", md: "Two slides changed." },
+    { type: "media", id: "shots", layout: "pairs", items: [{ src: "ui/after.png", before: "ui/before.png", label: "Slide 1" }, { src: "missing.png", caption: "gone" }] },
+    { type: "table", id: "pick", columns: ["", "A", "B"], rows: [["Cost", 1, { value: 2, state: "done" }]], recommend: 2 },
+    { type: "files", id: "out", items: [{ path: "report.md", label: "Report" }, { url: "https://example.com/run/7", note: "the run" }] },
+  ] });
+  assert.ok(showInputSchema.safeParse(read.card).success, "what comes back is valid show_card input");
+  // Change one block of what came back and send the whole card: only that block's rows are marked.
+  const card = read.card!;
+  const blocks = card.blocks.map(b => b.id === "pick" ? { ...b, rows: [["Cost", 1, 3]] } : b);
+  await cards.show("w1", author, { ...card, blocks });
+  const after = (await cards.list("w1")).cards[0]!;
+  assert.deepEqual(after.changed, { pick: [0] });
+  assert.deepEqual(after.blocks.filter(b => b.id !== "pick"), stored.blocks.filter(b => b.id !== "pick"), "the rest round-trips unchanged, media copies included");
+  const none = await cards.show("w1", author, { id: "nope" });
+  assert.deepEqual({ shown: none.shown, card: none.card, notes: none.notes }, { shown: false, card: undefined, notes: ["No card nope. Shown here: review."] });
+});
+
+test("a card shown before media kept its path reads back with the file name", () => {
+  const legacy = { id: "old", title: "Old", blocks: [{ type: "media" as const, id: "b1", items: [{ src: { hash: "a".repeat(64), mime: "image/png" as const, bytes: 3, name: "shot.png" } }] }] };
+  assert.deepEqual(cardAsInput(legacy).blocks, [{ type: "media", id: "b1", items: [{ src: "shot.png" }] }]);
 });

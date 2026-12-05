@@ -1,0 +1,1 @@
+- Agents can read back a card they showed you, so they update it without starting over, and a wrong tool call now tells them what was wrong with an example of the right one.
