@@ -27,8 +27,8 @@ test("selectableFor: content is selectable on web, control labels aren't, an exp
 });
 
 test("an option card's description stays copyable: its letter and label are the control, its prose is content", async () => {
-  const q = await readFile(join(ROOT, "client/questions.tsx"), "utf8");
-  assert.match(q, /\{!!consequence && <RichText selectable=\{copyable\}/, "OptionCard's consequence opts back into selection");
+  const q = await readFile(join(ROOT, "client/option-list.tsx"), "utf8");
+  assert.match(q, /\{!!consequence && <RichText selectable=\{copyable\}/, "the shared option row's consequence opts back into selection");
 });
 
 /**
