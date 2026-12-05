@@ -280,7 +280,7 @@ export const linkedIndexRpc = defineRpc({ name: "follow.linked-index", input: z.
  * `{ unchanged: true }` with empty rows instead of the whole list again. Older clients omit it and get full answers.
  */
 /** A root agent's subagents as a tree (invariant 221), from the worker's directory snapshot: never a daemon read or a wake. */
-export const agentTreeRpc = defineRpc({ name: "follow.agent-tree", input: z.strictObject({ agentId: idSchema }), output: z.object({ nodes: z.array(agentTreeNodeSchema), more: z.number().int().nonnegative() }) });
+export const agentTreeRpc = defineRpc({ name: "follow.agent-tree", input: z.strictObject({ agentId: idSchema, /** Closed subagents too ("Show all N"). */ all: z.boolean().optional() }), output: z.object({ nodes: z.array(agentTreeNodeSchema), more: z.number().int().nonnegative() }) });
 export const inboxListRpc = defineRpc({ name: "follow.inbox-list", input: z.object({ etag: z.string().max(64).optional() }), output: z.object({ etag: z.string().optional(), unchanged: z.boolean().optional(), enabled: z.boolean(), rows: z.array(inboxRowSchema), unsorted: z.array(inboxRowSchema).nullable(), firstRun: z.boolean(), batchUndo: z.object({ at: z.string(), count: z.number().int() }).nullable(), signOffs: z.number().int(), error: z.string().nullable(),
   /** Adoption share of needs_you over the last 7 days of flagged turns (R2). Optional for older daemons. */
   briefStats: z.object({ days: z.number().int(), total: z.number().int(), tool: z.number().int(), structured: z.number().int(), extraction: z.number().int(), fallback: z.number().int() }).optional(),

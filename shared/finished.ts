@@ -20,3 +20,5 @@ export const finishedBatch = (b: { settledAt: string | null; state: string; move
 export const finishedPrAction = (a: { state: string }): boolean => a.state !== "sending";
 /** An agent that is archived or closed is history: a count, never a row (a report's local view, invariant 154). */
 export const finishedAgent = (a: { status: string; archived?: boolean | null }): boolean => !!a.archived || a.status === "closed";
+/** A linked item whose own status says it ended (a Linear issue done or cancelled): settled in the view's lists (invariant 271). */
+export const finishedLink = (i: { statusTone?: string | null }): boolean => i.statusTone === "done" || i.statusTone === "cancelled";

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { initialReducedMotion, rememberReducedMotion } from "../shared/motion";
 import { spinStart } from "../shared/spin";
 import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Platform, View, type PressableProps, type StyleProp, type ViewStyle } from "react-native";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable } from "./text";
 
 // The native driver is unavailable on web, where react-native-web animates in JS.
@@ -85,9 +86,11 @@ export function Reveal({ children, delay = 0 }: { children: ReactNode; delay?: n
  */
 export function Spinner({ color, size = 12, label = "Working" }: { color: string; size?: number; label?: string }) {
   const box = useRef<View>(null);
-  useLayoutEffect(() => { if (Platform.OS === "web") inStep(box.current as unknown as WebAnimated | null); });
+  // Reduced motion: the same mark, still (spinners-turn-in-step, invariant 207), for every caller.
+  const reduced = useReducedMotion();
+  useLayoutEffect(() => { if (Platform.OS === "web" && !reduced) inStep(box.current as unknown as WebAnimated | null); });
   return <View ref={box} accessibilityLabel={label} style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
-    {Platform.OS === "ios" ? <ActivityIndicator size="small" color={color} style={{ transform: [{ scale: size / 20 }] }} /> : <ActivityIndicator size={size} color={color} />}
+    {reduced ? <Icon name="LoaderCircle" size={size} color={color} /> : Platform.OS === "ios" ? <ActivityIndicator size="small" color={color} style={{ transform: [{ scale: size / 20 }] }} /> : <ActivityIndicator size={size} color={color} />}
   </View>;
 }
 
