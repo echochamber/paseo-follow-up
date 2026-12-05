@@ -11612,12 +11612,20 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, spec.title)).click();
     await view(page, "home").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000);
   };
-  const pickRow = async (page, name) => { await index(page).getByRole("button", { name }).first().click(); await page.waitForTimeout(1500); };
   const fold = async (page, label) => {
     const head = index(page).getByRole("button", { name: new RegExp(`^${label}(,|$)`) }).first();
     if (await head.getAttribute("aria-expanded") !== "false") { await head.click(); await page.waitForTimeout(300); }
   };
-  const into = (page, row) => index(page).getByRole("button", { name: row }).first().evaluate(el => el.scrollIntoView({ block: "center" }));
+  // The machinery (Agents, Pull requests, Tasks) starts folded (invariant 264): a row there needs its section open.
+  const unfold = async (page, name) => {
+    if (await index(page).getByRole("button", { name }).count()) return;
+    for (const label of ["Agents", "Pull requests", "Tasks"]) {
+      const head = index(page).getByRole("button", { name: new RegExp(`^${label}(,|$)`) }).first();
+      if (await head.count() && await head.getAttribute("aria-expanded") === "false") { await head.click(); await page.waitForTimeout(300); }
+    }
+  };
+  const pickRow = async (page, name) => { await unfold(page, name); await index(page).getByRole("button", { name }).first().click(); await page.waitForTimeout(1500); };
+  const into = async (page, row) => { await unfold(page, row); await index(page).getByRole("button", { name: row }).first().evaluate(el => el.scrollIntoView({ block: "center" })); };
   for (const theme of ["light", "dark"]) {
     // 1. Default: the tab (Q1 open in two columns), the side panel and the phone (the index), the phone on Q1.
     await shoot(`r-default-tab-${theme}`, TAB, theme, async page => {
@@ -11631,10 +11639,10 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     });
     // 2. Every section but Needs you folded, from its header: each keeps its count and its state in words.
     await shoot(`r-folded-tab-${theme}`, TAB, theme, async page => {
-      await openTab(page); for (const label of ["Agents", "Pull requests", "Spec and linked", "Tasks", "Cards"]) await fold(page, label); await rest(page);
+      await openTab(page); for (const label of ["Resources", "Cards", "Agents", "Pull requests", "Tasks"]) await fold(page, label); await rest(page);
     });
     await shoot(`r-folded-phone-${theme}`, PHONE, theme, async page => {
-      await openPhone(page); for (const label of ["Agents", "Pull requests", "Spec and linked", "Tasks", "Cards"]) await fold(page, label);
+      await openPhone(page); for (const label of ["Resources", "Cards", "Agents", "Pull requests", "Tasks"]) await fold(page, label);
     });
     // 3. The agents tree: the main agent's folded "3 subagents", opened (one nested a level deeper), a subagent read.
     const subsRow = /subagents? of Main agent$/;
@@ -11653,7 +11661,7 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     // 4. Pull requests: a stack in the reader (base to top), and All (every stack and the lone PR, merged folded).
     await shoot(`r-prs-stack-${theme}`, TAB, theme, async page => { await openTab(page); await pickRow(page, /^Stack Checkout retries/); await rest(page); });
     await shoot(`r-prs-all-${theme}`, TAB, theme, async page => {
-      await openTab(page); await index(page).getByRole("button", { name: "All pull requests, in the reader" }).first().click(); await page.waitForTimeout(1500); await rest(page);
+      await openTab(page); await unfold(page, "All pull requests, in the reader"); await index(page).getByRole("button", { name: "All pull requests, in the reader" }).first().click(); await page.waitForTimeout(1500); await rest(page);
     });
     // 5. A card full width in the reader: the chart, and the renders.
     await shoot(`r-card-chart-${theme}`, TAB, theme, async page => { await openTab(page); await pickRow(page, /^Retries per hour/); await rest(page); await sideways(page, "r-card-chart"); });

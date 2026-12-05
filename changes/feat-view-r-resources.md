@@ -1,0 +1,1 @@
+- The new workspace view puts what you reach for first: Needs you, then Resources and cards, with Agents, PRs and Tasks last and folded. Resources lists the specs, docs, sites and artifacts you or an agent pinned; found links sit under it.

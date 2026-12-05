@@ -7,21 +7,46 @@ import { briefKey, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspa
 import type { BriefKind } from "./brief";
 import type { Question } from "./questions";
 import { finishedAgent, finishedPr, finishedTask } from "./finished";
+import type { LinkedViewItem } from "./linked";
+import type { SpecSource } from "./spec";
 
 /**
  * The new workspace view's pure parts (client/view-r.tsx, invariants 220-223): the index's section order, what a
  * folded section header says, how PRs group into rows, and which key does what. The client draws; this decides.
  */
 
-export type IndexSection = "goal" | "needs" | "agents" | "prs" | "links" | "tasks" | "cards";
+export type IndexSection = "goal" | "needs" | "resources" | "cards" | "agents" | "prs" | "tasks";
 
 /**
- * The index's sections in order. Wide (the tab, Home's pane): the goal first, so every screen says what the workspace
- * is for. Narrow (the side panel, a phone): Needs you first and the goal under it, so the first screen is the decision.
+ * The index's sections in one order on every surface (invariant 264, what-you-reach-for-first): what the developer
+ * reaches for first, the machinery last. Needs you on top, the goal under it, then the resources (specs, docs, sites,
+ * artifacts), then the cards; Agents, Pull requests and Tasks are the deep dive and start folded (`MACHINERY`). The
+ * order isn't sortable: one good default, the same in the tab, the side panel's dock and on a phone.
  */
-export function indexSections(wide: boolean): IndexSection[] {
-  return wide ? ["goal", "needs", "agents", "prs", "links", "tasks", "cards"] : ["needs", "goal", "agents", "prs", "links", "tasks", "cards"];
+export const INDEX_ORDER: readonly IndexSection[] = ["needs", "goal", "resources", "cards", "agents", "prs", "tasks"];
+export const indexSections = (): IndexSection[] => [...INDEX_ORDER];
+/** The deep-dive sections: folded until the developer opens one (per device), their header keeping count and state. */
+export const MACHINERY: readonly IndexSection[] = ["agents", "prs", "tasks"];
+export const startsOpen = (s: IndexSection) => !MACHINERY.includes(s);
+
+/**
+ * One resources section (invariant 265, one-resources-section): what was pinned (an agent's link_item, the
+ * developer's Add or Pin, a spec an agent or the developer set) as rows, as many as there are; what Follow-up only
+ * found (links seen in the work, artifacts published, a spec it detected) behind one "N more found" row. A detected
+ * spec is a row only while nothing is pinned. Pinned rows: the spec first, then in the order they were pinned.
+ */
+export type ResourceItem = Pick<LinkedViewItem, "key" | "origin" | "spec" | "firstSeen" | "lastSeen"> & Partial<Pick<LinkedViewItem, "statusTone">>;
+export const pinnedItem = (i: ResourceItem, specSource: SpecSource | null | undefined) => i.origin === "registered" || i.origin === "manual" || (i.spec && !!specSource && specSource !== "detected");
+export function resourceRows<T extends ResourceItem>(items: readonly T[], specSource: SpecSource | null | undefined): { pinned: T[]; found: T[]; detectedSpec: T | null } {
+  const pinned = items.filter(i => pinnedItem(i, specSource)).map((i, n) => [i, n] as const)
+    .sort((a, b) => Number(b[0].spec) - Number(a[0].spec) || a[0].firstSeen.localeCompare(b[0].firstSeen) || a[1] - b[1]).map(x => x[0]);
+  const rest = items.filter(i => !pinned.includes(i));
+  const detected = pinned.length ? null : rest.find(i => i.spec) ?? null;
+  const found = rest.filter(i => i !== detected).sort((a, b) => b.lastSeen.localeCompare(a.lastSeen));
+  return { pinned: detected ? [detected] : pinned, found, detectedSpec: detected };
 }
+/** "3 more found" (or "3 found" when nothing is pinned): the found links' one row. */
+export const foundWords = (n: number, pinned: number) => `${n} ${pinned ? "more " : ""}found`;
 
 /** A section header's count and the most urgent thing in it, in words, for when it is folded. */
 /** `count` is what isn't settled (invariant 262); `all` everything, settled included, when that is more. */
@@ -85,7 +110,7 @@ export function needChips(e: NeedEntry, w: Pick<Workspace, "id" | "questions">):
 }
 
 export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "mainAgentId" | "contributorAgentIds"> & { obligations?: Workspace["obligations"] }, now: number, ctx: {
-  rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; links: number; linksAll?: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"];
+  rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; resources?: number; resourcesAll?: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"];
   tasks?: readonly { status: string }[];
 }): SectionSummary {
   void now;
@@ -127,7 +152,7 @@ export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "main
       const live = ctx.cards.filter(c => c.freshness.kind === "live").length;
       return { count: ctx.cards.length, state: live ? `${live} live` : null, tone: "plain" };
     }
-    case "links": return { count: ctx.links, state: null, tone: "plain", ...((ctx.linksAll ?? 0) > ctx.links ? { all: ctx.linksAll } : {}) };
+    case "resources": return { count: ctx.resources ?? 0, state: null, tone: "plain", ...((ctx.resourcesAll ?? 0) > (ctx.resources ?? 0) ? { all: ctx.resourcesAll } : {}) };
     default: return { count: 0, state: null, tone: "plain" };
   }
 }
@@ -238,19 +263,24 @@ export function unsettledRows<T extends { settled?: boolean }>(rows: readonly T[
 }
 export const showAllWords = (n: number) => `Show all ${n}`;
 
-export type DockTile = { key: "prs" | "spec" | "links" | "agents" | "tasks" | "cards"; label: string; icon: string; count: number | null; words: string | null; tone: SectionSummary["tone"]; muted: boolean };
-/** The dock: six tiles in two fixed rows, the same at any count; a tile's words are its most urgent state, plain says none. */
-export function dockTiles(s: { prs: SectionSummary; tasks: SectionSummary; links: number; agents: number; cards: number; spec: boolean }): DockTile[] {
+export type DockTile = { key: "resources" | "cards" | "agents" | "prs" | "tasks"; label: string; icon: string; count: number | null; words: string | null; tone: SectionSummary["tone"]; muted: boolean };
+/**
+ * The dock: five tiles in two fixed rows, the same at any count, in the index's order (invariant 264): what you reach
+ * for (Resources, Cards), then the machinery (Agents, PRs, Tasks). A tile's words are its most urgent state; plain
+ * says none. Resources counts the pinned ones and is muted with none.
+ */
+export function dockTiles(s: { prs: SectionSummary; tasks: SectionSummary; resources: number; agents: number; cards: number }): DockTile[] {
   const urgent = (x: SectionSummary) => x.tone === "plain" ? null : x.state;
   return [
-    { key: "prs", label: "PRs", icon: "GitPullRequest", count: s.prs.count, words: urgent(s.prs), tone: s.prs.tone, muted: false },
-    { key: "spec", label: "Spec", icon: "FileText", count: null, words: null, tone: "plain", muted: !s.spec },
-    { key: "links", label: "Links", icon: "Link", count: s.links, words: null, tone: "plain", muted: false },
-    { key: "agents", label: "Agents", icon: "Bot", count: s.agents, words: null, tone: "plain", muted: false },
-    { key: "tasks", label: "Tasks", icon: "ListChecks", count: s.tasks.count, words: urgent(s.tasks), tone: s.tasks.tone, muted: false },
+    { key: "resources", label: "Resources", icon: "Pin", count: s.resources, words: null, tone: "plain", muted: !s.resources },
     { key: "cards", label: "Cards", icon: "LayoutList", count: s.cards, words: null, tone: "plain", muted: false },
+    { key: "agents", label: "Agents", icon: "Bot", count: s.agents, words: null, tone: "plain", muted: false },
+    { key: "prs", label: "PRs", icon: "GitPullRequest", count: s.prs.count, words: urgent(s.prs), tone: s.prs.tone, muted: false },
+    { key: "tasks", label: "Tasks", icon: "ListChecks", count: s.tasks.count, words: urgent(s.tasks), tone: s.tasks.tone, muted: false },
   ];
 }
+/** The dock's two rows: what you reach for, then the machinery. */
+export const DOCK_ROWS = [2, 3] as const;
 
 /** How many measured rows fit `box` px, keeping room for an "N more" line when not all do; unmeasured (0) draws all. */
 export function fitCount(heights: readonly number[], box: number, moreH: number): number {

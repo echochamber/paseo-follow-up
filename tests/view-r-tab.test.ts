@@ -120,6 +120,9 @@ test("261: the tab has one plain Back that follows history; Esc follows it; step
   try {
     // The first ask opens on its own: one Back, to the overview.
     assert.match(v.words(), /Where should retry state live/);
+    // Pull requests is machinery: it starts folded (invariant 264), so open it first.
+    assert.doesNotMatch(v.words(), /Checkout retries/, "Pull requests starts folded");
+    await v.press(/^Pull requests, /);
     await v.press(/^Stack Checkout retries/);
     assert.equal(v.backs(), 1, "one Back on screen");
     await v.press(/^#2143 Show retry progress/);
@@ -190,7 +193,7 @@ test("262 the 'N subagents' bug: Paseo closes a finished subagent and never arch
 test("262: section counts are what isn't settled; 'Show all N' counts everything", () => {
   const w = workspace({ prs: [pr({ key: "example/app#1", number: 1, snapshot: snapshot({ state: "MERGED" }) }), pr({ key: "example/app#2", number: 2, snapshot: snapshot({ state: "OPEN" }) }),
     pr({ key: "example/app#3", number: 3, snapshot: snapshot({ state: "CLOSED" }) })] });
-  const ctx = { rows: [{ agentId: w.mainAgentId, status: "running", subagents: 4 }, { agentId: "helper", status: "closed" }], needs: [], cards: [], links: 2, linksAll: 5, permissions: 0, brief: null,
+  const ctx = { rows: [{ agentId: w.mainAgentId, status: "running", subagents: 4 }, { agentId: "helper", status: "closed" }], needs: [], cards: [], resources: 2, resourcesAll: 5, permissions: 0, brief: null,
     tasks: [{ status: "done" }, { status: "waiting" }, { status: "waived" }] };
   const prs = sectionSummary("prs", w, 0, ctx);
   assert.equal(prs.count, 1, "open PRs only"); assert.equal(prs.all, 3);
@@ -199,7 +202,7 @@ test("262: section counts are what isn't settled; 'Show all N' counts everything
   assert.equal(agents.state, "1 working · 4 subagents", "the subagent count is the inbox row's unsettled one");
   const tasks = sectionSummary("tasks", w, 0, ctx);
   assert.equal(tasks.count, 1); assert.equal(tasks.all, 3);
-  const links = sectionSummary("links", w, 0, ctx);
+  const links = sectionSummary("resources", w, 0, ctx);
   assert.equal(links.count, 2); assert.equal(links.all, 5);
   assert.equal(sectionSummary("prs", workspace({ prs: [pr({ snapshot: snapshot({ state: "OPEN" }) })] }), 0, ctx).all, undefined, "nothing settled: no Show all");
 });
@@ -222,6 +225,8 @@ test("262: a list shows its unsettled rows, then one 'Show all N' whenever anyth
 test("207: a working agent's row in the view draws the shared Spinner, never a still LoaderCircle", { timeout: 240_000 }, async () => {
   const v = await renderView(1440, "tab", "view-r-tab-spinner", w => ({ ...w, questions: [], taskAgents: { ...w.taskAgents, [w.mainAgentId]: { title: null, state: "working" } } }));
   try {
+    assert.doesNotMatch(v.words(), /"Main agent","Chat"[^]*"Agents"," 1","Main agent"/, "Agents starts folded (invariant 264)");
+    await v.press(/^Agents, /);
     assert.match(v.words(), /"Agents"," 1","Main agent"/, "the main agent is listed, working");
     assert.ok(v.probe.spinners > 0, "its row turns: the Spinner (the system spinner, in step)");
     assert.ok(!v.probe.icons.includes("LoaderCircle"), "no still LoaderCircle outside reduced motion");

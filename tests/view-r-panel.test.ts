@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { capRows, dockTiles, fitCount, lastActivityWords, quietRows, CAP, QUIET_CAP } from "../shared/view-r";
+import { capRows, dockTiles, DOCK_ROWS, indexSections, fitCount, lastActivityWords, quietRows, CAP, QUIET_CAP } from "../shared/view-r";
 
 /**
  * The new view's side panel and phone (invariant 225, the-panel-is-needs-you-and-a-dock): tiles under the header that
@@ -17,15 +17,17 @@ test("225: every tab section shows at most 5 rows; past that the 4 first and \"N
   assert.equal(CAP, 5);
 });
 
-test("225: the dock's tiles are the same six in the same order at any count; Spec is muted with no spec", () => {
-  const base = { prs: { count: 20, state: "1 to fix", tone: "danger" as const }, links: 12, agents: 6, tasks: { count: 29, state: null, tone: "plain" as const }, cards: 3, spec: true };
+test("225, 264: the dock's tiles are the same five at any count, in the index's order; Resources is muted with none pinned", () => {
+  const base = { prs: { count: 20, state: "1 to fix", tone: "danger" as const }, resources: 3, agents: 6, tasks: { count: 29, state: null, tone: "plain" as const }, cards: 3 };
   const full = dockTiles(base);
-  const empty = dockTiles({ prs: { count: 0, state: null, tone: "plain" }, links: 0, agents: 1, tasks: { count: 0, state: null, tone: "plain" }, cards: 0, spec: false });
-  assert.deepEqual(full.map(t => t.key), ["prs", "spec", "links", "agents", "tasks", "cards"]);
+  const empty = dockTiles({ prs: { count: 0, state: null, tone: "plain" }, resources: 0, agents: 1, tasks: { count: 0, state: null, tone: "plain" }, cards: 0 });
+  assert.deepEqual(full.map(t => t.key), ["resources", "cards", "agents", "prs", "tasks"]);
+  assert.deepEqual(full.map(t => t.key), indexSections().filter(s => s !== "needs" && s !== "goal"), "the dock reads in the index's order");
+  assert.equal(DOCK_ROWS.reduce((n, r) => n + r, 0), full.length, "two rows: what you reach for, then the machinery");
   assert.deepEqual(empty.map(t => t.key), full.map(t => t.key), "a count never adds, drops or moves a tile");
-  assert.equal(full[0]!.words, "1 to fix", "the PRs tile says its most urgent state beside the count");
-  assert.equal(full.find(t => t.key === "spec")!.muted, false);
-  assert.equal(empty.find(t => t.key === "spec")!.muted, true, "no spec: the Spec tile is muted");
+  assert.equal(full.find(t => t.key === "prs")!.words, "1 to fix", "the PRs tile says its most urgent state beside the count");
+  assert.equal(full.find(t => t.key === "resources")!.muted, false);
+  assert.equal(empty.find(t => t.key === "resources")!.muted, true, "nothing pinned: the Resources tile is muted");
   assert.equal(full.find(t => t.key === "tasks")!.words, null, "a plain state adds no words");
 });
 

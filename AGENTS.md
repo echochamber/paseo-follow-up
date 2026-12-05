@@ -2788,9 +2788,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/view-r.test.ts`.
 225. **The panel is Needs you and a dock** (`the-panel-is-needs-you-and-a-dock`). In the new view on a narrow surface
    (the side panel, a phone), the header is two short lines whose status keeps every number ("3/20 merged") and puts
-   what waits first, then the dock: six one-line tiles in two rows (PRs, Spec, Links; Agents, Tasks, Cards;
-   `dockTiles`, `shared/view-r.ts`) that never move, appear or drop with a count; the count and the most urgent state
-   change in place, and Spec is muted with no spec. Under them the goal on one line, then Needs you filling what is left:
+   what waits first, then the dock: five one-line tiles in two rows in the index's order (Resources, Cards; Agents,
+   PRs, Tasks; `dockTiles`, `shared/view-r.ts`, invariant 264) that never move, appear or drop with a count; the count
+   and the most urgent state change in place, and Resources is muted with nothing pinned. Under them the goal on one line, then Needs you filling what is left:
    every entry that fits its height and "N more" (`fitCount`), so at rest the panel never scrolls. A tile opens its list
    in Needs you's place under the view's one plain Back (invariant 261); a stack row opens its PRs in place and an
    agent row has its own Open chat. Nothing needs you is never a blank box: one line, then what is moving in the Agents
@@ -2801,7 +2801,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    tab 207 · 263 · 5 against 219 · 272 · 5). 2026-12-04, the developer picked the dock on top (Q226). Guarded by
    `tests/view-r-panel.test.ts` and `tests/view-r.test.ts`.
 260. **The index is on the right and resizable** (`the-index-is-on-the-right-and-resizable`). In the new view's wide
-   layout (the tab, Home's pane) the index (Needs you, Agents, Pull requests, Spec and linked, Tasks, Cards) is the
+   layout (the tab, Home's pane) the index (Needs you, Resources, Cards, Agents, Pull requests, Tasks) is the
    right side of a `ResizableSplit` (invariant 32) and the reader the main side, so the view never reads as Paseo's
    sidebar and then a second sidebar, Paseo's explorer open or not. The divider drags, ← → move it (Shift for big
    steps), Enter or a double-click resets, and it is a focusable separator. Its share is view state, per device
@@ -2834,6 +2834,26 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    531" (every PR the workspace ever tracked) and "531 subagents"; live, that main agent had 555 live descendants, 528
    of them closed, because Paseo closes a finished subagent (idle unload) and never archives it, so the old count only
    grew. Guarded by `tests/view-r-tab.test.ts` and `INVARIANTS`.
+264. **What you reach for first** (`what-you-reach-for-first`). The new view's index has one order on every surface (the
+   tab, Home's pane, the side panel, a phone): Needs you on top, the goal, Resources, Cards, then the machinery
+   (Agents, Pull requests, Tasks) last, which starts folded with its header's count and most urgent state
+   (`INDEX_ORDER`, `MACHINERY`, `startsOpen`, `shared/view-r.ts`). The side panel's dock reads in the same order, two
+   rows: what you reach for, then the machinery (`dockTiles`, `DOCK_ROWS`). No section is sortable and no surface has
+   its own order: one good default. 2026-12-05, the developer, on the side panel and the tab: "Needs you on top, then
+   key resources (specs etc.), then cards, then Agents, PRs, Tasks". Guarded by `tests/view-r.test.ts`,
+   `tests/view-r-panel.test.ts` and `INVARIANTS`.
+265. **One resources section** (`one-resources-section`). Spec and Links are one section, Resources: what was pinned
+   (a spec an agent or the developer set, first; then what an agent pinned with `link_item` or the developer pinned or
+   added, in the order they came), a compact row each with its kind's icon, as many as there are (the tab folds past 5,
+   capRows). What Follow-up only found (links seen in the work, published artifacts, a detected spec) is one
+   "N more found" row under it, never counted as a resource; a detected spec is a row only while nothing is pinned
+   (`resourceRows`). Pin and Unpin are on a resource's page and the found list, through the same paths an agent takes
+   (`usePinResource`: Pin is Add, the server's `LinkedItems.link` that `link_item` runs; Unpin is Remove, which
+   `unlink_item` runs, or the spec link's remove, `set_workspace_spec`). The agent text says what to pin: the spec, a
+   doc or site the work follows, an artifact published for the developer, the issue or thread it starts from, never
+   what it only mentions (`linkInstruction`, `link_item`). 2026-12-05, the developer: "a spec may be a site, a file, a
+   doc or an artifact the agent decided matters ... auto-detected links mean little". Guarded by `tests/view-r.test.ts`
+   and `INVARIANTS`.
 240. **Running and needs you are separate** (`running-and-needs-you-are-separate`). Whether a workspace's agents run
    and what it needs from the developer are two facts, worked out once in `buildHome` (`shared/home.ts`): the group
    places a row by what it needs, and `runningIn` counts its running root agents (at least one while it reads busy),

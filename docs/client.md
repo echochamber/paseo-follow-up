@@ -366,20 +366,29 @@ same sheets and actions.
 
 - **The index** (on the right of the reader, from 760; invariant 260): a divider the developer drags (← → on it, Enter
   or a double-click resets), its share kept per device (default about 300 px at 1440, never under 240 px). One line
-  per thing in the workspace, in fixed sections
-  (`indexSections`, `shared/view-r.ts`): the goal, Needs you, Agents, Pull requests, Spec and linked, Tasks, Cards.
+  per thing in the workspace, in one fixed order on every surface (`indexSections`, `shared/view-r.ts`, invariant 264):
+  Needs you, the goal, Resources, Cards, then the machinery, Agents, Pull requests and Tasks, which start folded
+  (`MACHINERY`, `startsOpen`). Nothing sorts them; there is one good default.
   Every section header folds it (click or Enter), remembered per device (`useFold("view-r.<section>")`); folded, it
   keeps its count and most urgent state in words (`sectionSummary`: "1 to fix", "a question waits", "1 working · 8
   subagents"). Only what isn't settled shows (invariant 262): open PRs, open tasks, unsettled agents and subagents,
   live links; counts are those. A section shows at most 5 rows, then "Show all N" (N: everything, settled included),
   which opens the whole list in the reader (`capRows`, `unsettledRows`; the selected row stays in view).
+- **Resources** (invariant 265, `resourceRows`): one section for what the work turns on. Pinned rows, as many as there
+  are, each with its kind's icon: a spec an agent or the developer set (first), then what an agent pinned with
+  `link_item` or the developer pinned or added, in the order they came. What Follow-up only found (links seen in the
+  work, artifacts published, a detected spec) sits behind one "N more found" row (`foundWords`), outside the cap and
+  the count; a detected spec is a row only while nothing is pinned. A row opens its page in the reader: who pinned it
+  and why, Open, and Pin or Unpin (`usePinResource`, `client/linked.tsx`: Pin is the Linked sheet's Add, the same
+  `LinkedItems.link` an agent's `link_item` runs; Unpin is Remove, or removing the spec link for a set spec). The found
+  page lists each found link with Pin. Edit resources opens the Linked sheet.
 - **One Back** (invariant 261): plain "Back", one step of the view's history (a card, the question that opened it,
   the overview); Esc and ← do the same, walking rows adds no step, and only one Back is ever drawn.
 - **The side panel and a phone** (invariant 225): Needs you and a dock. The header is two short lines (the status keeps
-  every number, what waits first). Under it the dock (`Dock`, `dockTiles`): six one-line tiles in two rows, PRs · Spec ·
-  Links and Agents · Tasks · Cards, that never move with a count; Spec opens the doc and is muted with no spec, every
-  other tile opens its list in Needs you's place under the one plain Back, unsettled rows first and "Show all N" in
-  place. Then the goal on one line and
+  every number, what waits first). Under it the dock (`Dock`, `dockTiles`, `DOCK_ROWS`): five one-line tiles in two
+  rows, in the index's order, Resources · Cards and Agents · PRs · Tasks, that never move with a count; Resources counts
+  the pinned ones and is muted with none. A tile opens its list in Needs you's place under the one plain Back,
+  unsettled rows first and "Show all N" in place. Then the goal on one line and
   Needs you filling the rest (`NeedsFill`, `fitCount`): every entry that fits, then "N more". A stack row opens its PRs
   in place; an agent row has its own Open chat. With nothing waiting, "Nothing needs you" and what is moving (running
   agents, then PRs in checks or review, at most 5; `quietRows`), else "Nothing needs you · last activity 2h ago".
