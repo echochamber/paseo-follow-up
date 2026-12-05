@@ -214,8 +214,11 @@ const queuePath = join(home, "plugin-data/follow-up/queue.json");
 const readQueue = async () => JSON.parse(await fs.readFile(queuePath, "utf8").catch(() => '{"items":[],"recent":[]}'));
 const promptText = r => r.input?.type === "message" ? (r.input.content ?? []).filter(c => c.type === "text").map(c => c.text).join("\n") : "";
 /** What the fixture provider was actually prompted with: a resend Paseo would hide from the timeline still shows here. */
-const receipts = async (agentId, prefix) => (await fs.readFile(join(home, "fixture-receipts.jsonl"), "utf8").catch(() => "")).split("\n").filter(Boolean).map(l => JSON.parse(l)).filter(r => r.agentId === agentId && promptText(r).startsWith(prefix));
-const timelineRows = async (agentId, prefix) => (await client.fetchAgentTimeline(agentId, { projection: "canonical", limit: 200 })).entries.map(e => e.item).filter(i => i.type === "user_message" && String(i.text ?? "").startsWith(prefix)).length;
+// A combined message (one per agent, invariant 36) counts for each of its parts: two answers due together, or an answer
+// with a turn-end check, go as one prompt whose parts are split by a line holding only ---.
+const promptParts = r => promptText(r).split(/\n---\n/).map(p => p.trim());
+const receipts = async (agentId, prefix) => (await fs.readFile(join(home, "fixture-receipts.jsonl"), "utf8").catch(() => "")).split("\n").filter(Boolean).map(l => JSON.parse(l)).filter(r => r.agentId === agentId && promptParts(r).some(p => p.startsWith(prefix)));
+const timelineRows = async (agentId, prefix) => (await client.fetchAgentTimeline(agentId, { projection: "canonical", limit: 200 })).entries.map(e => e.item).filter(i => i.type === "user_message" && String(i.text ?? "").split(/\n---\n/).some(p => p.trim().startsWith(prefix))).length;
 const copies = async (agentId, prefix) => ({ provider: (await receipts(agentId, prefix)).length, timeline: await timelineRows(agentId, prefix) });
 const rpc = (method, input = {}) => client.invokePluginRpc("follow-up", method, input);
 async function timed(method, input) {
@@ -745,8 +748,10 @@ const cases = {
     await forward(o.agentId, w.agentId, "Please also export the archive table.").catch(e => { r.forwardError = e.message; });
     await forward(o.agentId, w.agentId, "And keep the old column names.").catch(e => { r.forwardError = e.message; });
     let queued = [];
+    // The two forwards by their words: the agent's turn-end check is a message item too, and may wait beside them.
+    const forwards = ["export the archive table", "keep the old column names"];
     if (baseline) await sleep(20_000);
-    else queued = (await waitUntil("two forwards wait as queued", async () => { const m = await messageItems(w.agentId); return m.items.filter(i => i.state === "queued" && i.attempts > 0).length >= 2 ? m.items : null; }, { baseMs: 30_000 })).map(i => i.id);
+    else queued = await waitUntil("two forwards wait as queued", async () => { const m = await messageItems(w.agentId); const ids = forwards.map(words => m.items.find(i => i.state === "queued" && i.attempts > 0 && i.text.includes(words))?.id); return ids.every(Boolean) ? ids : null; }, { baseMs: 30_000 });
     await proxy.delay(RESUME_MS);
     const rows = [];
     const time = async (action, method, input) => { const t = await timed(method, input); rows.push({ action, method, ms: t.ms, ok: t.ok, ...(t.ok ? {} : { error: t.error }) }); console.log(`  ${action}: ${t.ms} ms${t.ok ? "" : ` (${t.error})`}`); return t; };
