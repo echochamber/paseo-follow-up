@@ -2518,6 +2518,73 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     }
     return;
   }
+  // Review evidence for the Report an issue sheet itself (before/after a redesign; not README images): opened from the
+  // panel's ⋯ (bug, About line) with nothing typed, with ~12 typed lines, and with the Send to picker open (skipped when
+  // the sheet has no Send to button), desktop and 390×844, light and dark. Writes report-sheet.json with the dialog's
+  // on-screen box per shot. Fails on horizontal overflow; `--report-sheet-before` names the shots `before-` and only records.
+  if (argv.includes("--report-sheet-review")) {
+    const before = argv.includes("--report-sheet-before");
+    const records = [];
+    const LONG = ["Steps:", "1. Open the panel on a workspace with two open PRs.", "2. Press ⋯ and pick Mark done.", "3. Undo from the toast within a few seconds.",
+      "", "What happened: the row came back, but its PR chips were empty", "until I reloaded the window.", "",
+      "Expected: the chips come back with the row, same as before.", "It happens about one time in three, on desktop and phone.",
+      "Nothing in the error toast; the row just looks bare.", "Tried with the sidebar view open and closed, same result."].join("\n");
+    const dialog = page => page.getByRole("dialog").filter({ hasText: "Report an issue" }).last();
+    const measure = async (name, vp, page) => {
+      await page.waitForTimeout(400);
+      // Desktop: Paseo's dialog. Phone: the bottom sheet has no dialog role, so climb from its title to the first
+      // full-width box that starts above it (the sheet with its handle).
+      const box = (await dialog(page).count() ? await dialog(page).boundingBox().catch(() => null) : null) ?? await page.evaluate(() => {
+        const title = [...document.querySelectorAll("div, span")].find(el => el.childElementCount === 0 && el.textContent === "Report an issue" && el.getClientRects().length);
+        if (!title) return null;
+        const top = title.getBoundingClientRect().top;
+        for (let el = title.parentElement; el && el !== document.body; el = el.parentElement) {
+          const r = el.getBoundingClientRect();
+          if (r.width >= window.innerWidth - 1 && r.top < top - 16 && r.height < window.innerHeight) return { x: r.x, y: r.y, width: r.width, height: r.height };
+        }
+        return null;
+      });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      records.push({ name, viewport: vp, dialog: box && { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }, overflow });
+      if (!box) throw new Error("no Report an issue dialog on screen");
+      if (overflow > 0 && !before) throw new Error(`horizontal overflow: ${overflow}px`);
+    };
+    const open = vp => async page => {
+      await openChat(page, "Billing retries", billing.prompt);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      await page.getByRole("button", { name: "More actions for this workspace" }).first().click();
+      await page.getByRole("menuitem", { name: "Report an issue…" }).filter({ visible: true }).first().click();
+      await page.getByText("About Billing retries", { exact: true }).last().waitFor();
+      if (vp !== DESKTOP) { await page.setViewportSize(vp); await page.getByText("About Billing retries", { exact: true }).last().waitFor(); }
+      // The agent list loads after the sheet opens: wait for it so every shot shows the same Send to.
+      await page.getByLabel("Loading agents").waitFor({ state: "detached", timeout: 30_000 }).catch(() => {});
+    };
+    const states = [
+      ["closed", async () => true],
+      ["long", async page => { await page.getByLabel("Describe it").last().fill(LONG); return true; }],
+      ["dropdown", async page => {
+        const to = page.getByRole("button", { name: "Send to", exact: true }).filter({ visible: true });
+        if (!await to.count()) return false;
+        await to.last().click(); const agents = page.getByText("Agents", { exact: true }).last(); await agents.waitFor();
+        if (vp !== DESKTOP) await agents.scrollIntoViewIfNeeded();
+        return true;
+      }],
+    ];
+    for (const sc of ["light", "dark"]) for (const [tag, vp] of [["", DESKTOP], ["-phone", PHONE]]) for (const [state, drive] of states) {
+      const name = `${before ? "before-" : ""}report-sheet-${state}${tag}-${sc}`;
+      let skipped = false;
+      const shot = async page => {
+        await open(vp)(page);
+        if (!await drive(page)) { skipped = true; return; }
+        await measure(name, vp, page);
+      };
+      // A shot whose state the sheet doesn't have (no Send to) is dropped silently, with no file left behind.
+      await shoot(name, vp, sc, shot);
+      if (skipped) { await fs.rm(join(out, `follow-up-${name}.png`), { force: true }); records.push({ name, skipped: "no Send to button" }); }
+    }
+    await fs.writeFile(join(out, "report-sheet.json"), JSON.stringify(records, null, 2) + "\n");
+    return;
+  }
   // Review evidence for Rename title with AI (not README images): the row menu item, the panel's More button and menu, the
   // dialog suggesting, ready, edited and failed, the toast with Undo and the Undo link; desktop and phone, dark and light.
   if (argv.includes("--rename-review")) {
