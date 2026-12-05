@@ -30,7 +30,7 @@ test("the Summary keeps its internal ids: role about, its RPC and tool names", a
 
 test("Set up Follow-up again says where setup stands and resumes one in progress", () => {
   assert.deepEqual(setupEntry({ status: "done", step: "setup" }), { label: "Set up Follow-up again", hint: "Recheck GitHub and your agents, or change what Follow-up does on its own and in your chats.", line: "Finished. Run it again any time", action: "Open setup", resume: false });
-  assert.equal(setupEntry({ status: "skipped", step: "intro" }).line, "Skipped. About a minute");
+  assert.equal(setupEntry({ status: "skipped", step: "intro" }).line, "Skipped. About two minutes");
   assert.equal(setupEntry({ status: "idle", step: "intro" }).resume, false);
   assert.equal(setupEntry(undefined).label, "Set up Follow-up again", "loading still shows the entry");
   const active = setupEntry({ status: "active", step: "setup" });
