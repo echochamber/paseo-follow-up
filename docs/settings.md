@@ -119,7 +119,43 @@
     this device showed. Nothing writes the category and then opens settings. Legacy screen ids still open the
     one-screen page. Guarded by `tests/settings-screens.test.ts`.
 
+## Search
+
+One field on top of every settings category ("Search all settings", `client/settings-search.tsx`) searches every
+category, not only the open tab (invariant 254, `every-setting-is-findable`).
+
+- **The index is built from the screens.** `scripts/settings-index.mjs` reads the client's JSX with TypeScript 5's
+  parser, starting at each category's branch in `FollowSettings` (`client/settings.tsx`) and following every component
+  it renders across files (props and local constants included). Each `SettingsSection` and `Disclosure` is a section
+  entry, each switch, select, action, input and row inside one a setting, with its hint, a select's choices, its
+  section and the folds that must open to show it. It writes `shared/settings-index.mjs` (generated; `npm run
+  prepare` runs it, and `tests/settings-search.test.ts` fails when the committed file isn't a fresh build). A new
+  setting needs nothing but a static label: a label the walk can't read fails the test until it is made static or
+  listed in `UNREAD_OK` with why (a data row such as a project's name, or a stand-in label). Rows drawn from a table
+  come from the table (`TABLES`: the Helper agents' roles).
+- **Matching** (`shared/settings-search.mjs`) is the one matcher every search uses (`tokenMatch`, `shared/match.mjs`):
+  every word must match the label, the section, a choice, a plain synonym (`SYNONYMS`, keyed by index id), the hint or
+  the category, by word, prefix, one typo or inside a word. "turn off", "enable", "the" and the like are optional and
+  lift switches. A label match ranks first, then section, choices and synonyms, then hint and category.
+- **Results** replace the category while the field has words, grouped by category (the best hit's group first), each
+  row its label with the matched words marked, where it lives, and its hint or where it matched. The category stays
+  mounted but hidden, so Escape or clearing returns to it as it was. No match says so, with the closest category when
+  the words are each somewhere (`closestCategory`).
+- **Keys** (web): `/` or ⌘F / Ctrl+F focus the field while a settings screen is up (never inside a dialog); ↑↓ move,
+  Enter opens, Escape clears, then leaves the field.
+- **A pick** (`pickSetting`, `client/settings-reveal.ts`) opens the setting's folds, switches to its category through
+  `openSettings(category)` (0.16; Follow-up's own tab on 0.15 and phones) and leaves the setting for that screen, which
+  finds its row in the page (`findSettingRow`: its label, widened to the row but never to a card holding another
+  setting), scrolls it to the middle and marks it for two seconds. Native has no page to search, so there the pick
+  opens the category and the folds only.
+- **Agents**: `find_action` with a query adds `settings` (where each matching setting lives, `settingsForAgent`), from
+  the same index, so an agent points the developer at a setting or picks the tool for its screen. Home's search stays
+  workspaces only.
+
 ## Adding a setting
+
+Settings search finds a new setting from its screen (see [Search](#search)): give it a static label and run
+`npm run prepare`.
 
 First, pick where it lives:
 

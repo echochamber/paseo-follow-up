@@ -13,6 +13,15 @@ const GENERATED = [
   ["server/update-watchdog.mjs", "server/update-watchdog-source.ts", "watchdogSource"],
 ];
 const at = path => new URL(`../${path}`, import.meta.url);
+// Settings search's index first: it is read from the settings screens (scripts/settings-index.mjs, invariant 254), and
+// the bridge below inlines it for find_action. It needs the TypeScript 5 parser, a dev dependency, so an install from
+// the npm package (which ships the index already built) skips it.
+const settingsIndex = await import("./settings-index.mjs").catch(() => null);
+if (settingsIndex) {
+  let built = null;
+  try { built = settingsIndex.buildSettingsIndex(); } catch (error) { if (error?.code !== "MODULE_NOT_FOUND") throw error; }
+  if (built) await writeFile(at(settingsIndex.OUT), settingsIndex.renderSettingsIndex(built));
+}
 for (const [source, generated, name] of GENERATED) {
   // The source, with the shared text modules it imports inlined (scripts/inline.mjs), one JSON line per line.
   const lines = inlineShared(fileURLToPath(at(source))).split("\n").map(line => `  ${JSON.stringify(line)},`);
