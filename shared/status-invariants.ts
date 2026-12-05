@@ -1,5 +1,5 @@
 import { boundHistory } from "./history";
-import { finishedBatch, finishedPrAction } from "./finished";
+import { finishedBatch, finishedPr, finishedPrAction, finishedTask } from "./finished";
 import { recoveryBatch } from "./follow-up";
 import { oneReading } from "./status";
 import type { Actor } from "./actor";
@@ -17,7 +17,6 @@ import { liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attenti
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from "./home";
 import { dockTiles, INDEX_ORDER, INDEX_SPLIT, indexSections, MACHINERY, navBack, navGo, needsEntries, resourceRows, sectionSummary, startsOpen } from "./view-r";
 import { sideWidth } from "./split";
-import { finishedPr, finishedTask } from "./finished";
 import { freshPriorities, type Priority } from "./priorities";
 import { agentCard, automaticHold, batchView, finishLine, holdSuperseded } from "./status";
 import { conditionId, isCapped, mainWait, NO_PROGRESS_CAP, personHeld, personPart, sendDecision, stuckRepair, taskGone } from "./send-decision";
@@ -962,6 +961,19 @@ export const INVARIANTS: Invariant[] = [
       // A Done check out with the agent has its line, so a finish never reads "No ask stated" meanwhile.
       const v = batchView(w, now);
       if (v?.kind === "finish" && v.phase === "sent" && !finishLine(w, now)) return "the Done check is out but has no line";
+      return null;
+    },
+  },
+  {
+    id: "a-moved-workspace-keeps-its-follow-up-state",
+    why: "2026-12-05 (AGENTS.md invariant 267, harness Move between two daemons): Transfer archived the source workspace, its timed task read \"Didn't go out · the workspace was archived\" and the destination started with nothing. A task moved with its workspace is finished here and says where it went: never a send, never Didn't go out, never a due task.",
+    check(w, now) {
+      for (const o of w.obligations) {
+        if (!o.movedTo) continue;
+        if (!finishedTask(o)) return `task ${o.id} moved to ${o.movedTo.host} but still reads as live here`;
+        if (o.trigger?.notSent) return `task ${o.id} moved to ${o.movedTo.host} but reads Didn't go out`;
+        if (taskStatus(o, w, w.taskAgents ?? {}, now).text !== `Moved to ${o.movedTo.host}`) return `task ${o.id}'s row doesn't say where it moved`;
+      }
       return null;
     },
   },

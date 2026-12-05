@@ -7,6 +7,7 @@ import { WriteHealth } from "./server/write-behind";
 import { actorBy, actorOf, type Actor } from "./shared/actor";
 import { TICK_MS } from "./shared/poll";
 import { PluginMove } from "./server/plugin-move";
+import { recordDrop } from "./server/client-drops";
 import { moveData, dataDirs, writeLegacyHeartbeat, type DataMove } from "./server/data-move";
 import { isRecovery, withRuntimePrelude, invokeSelf, PLUGIN_ID } from "./shared/legacy";
 import { displayPreferences, rankerEnabled } from "./shared/display";
@@ -41,6 +42,7 @@ import { githubApi } from "./server/github-api";
 import { githubSetup } from "./server/github-setup";
 import { GithubOffError, githubOffText } from "./shared/github-setup";
 import { browserRepositories, browserWorkspaces, prClaims, prOwner } from "./server/pr-owner";
+import { bundleCounts, exportBundle, importLinks, importWorkspace, markMoved, parseBundle } from "./shared/workspace-transfer";
 import { type Workspace } from "./shared/model";
 import { createdItems } from "./server/created-items";
 import { isWorkspaceRoot } from "./server/workspace-agent";
@@ -100,7 +102,8 @@ import { scopeWriter, workflowSummary } from "./server/scopes";
 import { turnPrint } from "./server/outside-runs/turn-print";
 import { maintainTasks, type NudgeReceipt } from "./shared/task-due";
 import { PrWorkflowStore } from "./server/pr-workflow";
-import { commandName, handsMergeBack, noReviewRepoList, noReviewRepos } from "./shared/pr-workflow";
+import { anyNoReview, commandName, handsMergeBack, reviewRules } from "./shared/pr-workflow";
+import { applyChange, configReviewRules, mergeMethodFor, noReviewRepos } from "./shared/workflows";
 import { gitProjectRepo } from "./server/daemon";
 import { batchArchive, pruneUnsent } from "./server/batch-archive";
 import { statusCheck } from "./server/status-check";
@@ -289,6 +292,7 @@ export default function contribute(server: PluginServerContext) {
     for (const w of state.workspaces) for (const repo of new Set([...w.prs.map(p => p.repo), ...(workspaceRepos.get(w.id) ? [workspaceRepos.get(w.id)!] : [])])) for (const cwd of gateway.workspaceCwds.get(w.id) ?? []) add(repo, cwd);
     return paths;
   };
+  prWorkflow.logins = () => githubApi().accounts();
   prWorkflow.onChanged = () => { void store.snapshot().then(state => store.onChanged(state)).catch(() => undefined); };
   const browser = new BrowserBridge();
   const reviewerStore = new ReviewerConfigStore(directory);
@@ -299,7 +303,7 @@ export default function contribute(server: PluginServerContext) {
   const writeHealth = new WriteHealth();
   const reviewerSuggestions = new ReviewerSuggestions();
   const actions = new PrActions(store, github, graphite, browser);
-  actions.savedMethod = repo => prWorkflow.current().repos[repoKey(repo)]?.mergeMethod ?? null;
+  actions.savedMethod = repo => mergeMethodFor(prWorkflow.current(), repo);
   const engine = new Engine(store, github, gateway);
   // Wait for checks (docs/wait-for-checks.md): judged after each engine pass from the reads it made; a verdict is one
   // queued message. The agent is read from the directory's list (no load), live only when the list lacks it.
@@ -688,6 +692,9 @@ export default function contribute(server: PluginServerContext) {
     waiting = null;
     // Before anything ticks: which repositories are No review (agentMerges), so the first tick after a restart is already quiet.
     await prWorkflow.read();
+    // And whose repositories are the developer's own (the default's "No review in your own repos"): gh's local
+    // account list, waited for briefly so a hanging gh never holds the start.
+    await prWorkflow.refreshLogins(3_000);
     await mkdir(directory, { recursive: true, mode: 0o700 });
     await writeFile(bridge, withRuntimePrelude(mcpSource), { mode: 0o600 });
     // 1.4.0-beta.2: tools are per agent now; drop the old user-scope registrations that spawned mcp.mjs in every session.
@@ -1297,7 +1304,7 @@ export default function contribute(server: PluginServerContext) {
     const config = await reviewerStore.read();
     const seen = new Set(Object.keys(config.repos));
     for (const w of (await store.snapshot()).workspaces) for (const p of w.prs) seen.add(repoKey(p.repo));
-    return { config, repos: [...seen].sort(), noReview: noReviewRepos(prWorkflow.current()) };
+    return { config, repos: [...seen].sort(), noReview: noReviewRepos(prWorkflow.current()), review: { ...configReviewRules(prWorkflow.current()), logins: [...reviewRules().logins] } };
   };
   const prWorkflowRepos = async () => {
     const repos = new Set((await reviewerSettings()).repos);
@@ -1332,20 +1339,10 @@ export default function contribute(server: PluginServerContext) {
     if (refresh) prWorkflow.onChanged();
     return view;
   });
-  handle(rpc.setPrWorkflowRpc, async ({ repo, setting, default: fallback, mergeMethod, reviewFix, reviewComments, review, deploy }) => {
+  handle(rpc.setPrWorkflowRpc, async input => {
     await requireReady();
-    if ((setting !== undefined || mergeMethod !== undefined || review !== undefined || deploy !== undefined || (reviewFix !== undefined && repo)) && !repo) throw new Error("Name the repository (owner/name) to change.");
-    await prWorkflow.mutate(config => {
-      if (fallback !== undefined) config.default = fallback;
-      if (!repo) { if (reviewFix) config.reviewFix = reviewFix; if (reviewComments) config.reviewComments = reviewComments; return; }
-      const own = config.repos[repoKey(repo)] ??= {};
-      if (setting !== undefined) { if (setting === null) delete own.workflow; else own.workflow = setting; }
-      if (mergeMethod !== undefined) { if (mergeMethod === null) delete own.mergeMethod; else own.mergeMethod = mergeMethod; }
-      if (reviewFix !== undefined) { if (reviewFix === null) delete own.reviewFix; else own.reviewFix = reviewFix; }
-      if (reviewComments !== undefined) { if (reviewComments === null) delete own.reviewComments; else own.reviewComments = reviewComments; }
-      if (review !== undefined) { if (review === null || review === "team") delete own.review; else own.review = review; }
-      if (deploy !== undefined) { if (deploy === null) delete own.deploy; else own.deploy = deploy; }
-    });
+    // One function applies a Settings control and a confirmed set_pr_workflow alike (shared/workflows.ts).
+    await prWorkflow.mutate(config => applyChange(config, input, reviewRules().logins));
     // A changed workflow changes readiness and merge: check the PRs again now rather than on the next poll.
     void engine.nudge();
     return prWorkflowView();
@@ -1705,6 +1702,12 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.setAgentSettingRpc, async ({ role, entry }, { paseo }) => { await requireReady(); seen(paseo); await agentSettings.save(role, entry); return agentSettingsView(true); });
   // The developer's timezone, reported by their Follow-up client: an agent's "tonight"/"tomorrow" snooze resolves in it,
   // not on this host's clock (often UTC). Kept across restarts; the last client to report wins.
+  // A part of the workspace view a client's boundary left out (invariant 266): appended to client-drops.jsonl, capped.
+  // Replies at once; the version read waits on the daemon, so the write runs after.
+  handle(rpc.clientDropRpc, async drop => {
+    void selfInstall().then(m => m.version, () => null).then(version => recordDrop(join(directory, "client-drops.jsonl"), drop, version)).catch(() => undefined);
+    return { ok: true };
+  });
   handle(rpc.clientTimeZoneRpc, async ({ timeZone }) => {
     if (!isTimeZone(timeZone)) return { ok: false };
     if (timeZone !== clientTimeZone) { clientTimeZone = timeZone; await writeFile(timeZonePath, JSON.stringify({ timeZone }), { mode: 0o600 }).catch(() => undefined); }
@@ -2207,6 +2210,38 @@ export default function contribute(server: PluginServerContext) {
   // The engine's snapshot as it stands, plus remembered archived agents; ids it lacks are looked up once, not awaited.
   // From the directory's rows as they stand (an-ack-never-waits: never a daemon read in the reply); before the first
   // read it starts one and says so, and the client asks again.
+  // Another plugin moving or copying a workspace between hosts (shared/workspace-transfer.ts): export, import, moved.
+  handle(rpc.workspaceExportRpc, async ({ workspaceId, mode }, { paseo }) => {
+    await requireReady();
+    const workspace = await paseo.workspaces.ref(workspaceId).refresh().catch(() => undefined);
+    if (!workspace) throw new Error("No workspace with that id on this host.");
+    const w = (await store.snapshot()).workspaces.find(x => x.id === workspaceId);
+    const bundle = exportBundle(w, (await linkedStore.read()).workspaces[workspaceId], mode, workspace.name || "Workspace");
+    return { bundle, counts: bundleCounts(bundle) };
+  });
+  handle(rpc.workspaceImportRpc, async ({ workspaceId, bundle: raw, agentMap }, { paseo }) => {
+    await requireReady();
+    const bundle = parseBundle(raw);
+    const workspace = await paseo.workspaces.ref(workspaceId).refresh().catch(() => undefined);
+    if (!workspace) throw new Error("No workspace with that id on this host.");
+    for (const id of Object.values(agentMap)) {
+      const agent = (await paseo.agents.ref(id).refresh().catch(() => undefined))?.agent;
+      if (agent?.workspaceId !== workspaceId) throw new Error("An agent in the agent map isn't in this workspace.");
+    }
+    const input = { workspaceId, title: workspace.name || bundle.workspace.title, bundle, agentMap, now: Date.now() };
+    // Tasks and PRs first: a refusal there (no main agent to give them to, or a workspace that already has some) writes nothing.
+    const result = await store.mutate(state => importWorkspace(state, input));
+    let links = 0;
+    await linkedStore.mutate(file => { links = importLinks(file, workspaceId, bundle); });
+    if (result.tracked) void engine.nudge(workspaceId);
+    return { ...result, links };
+  });
+  handle(rpc.workspaceMovedRpc, async ({ workspaceId, host }) => {
+    await requireReady();
+    let tasks = 0;
+    if ((await store.snapshot()).workspaces.some(w => w.id === workspaceId)) await store.mutateWorkspace(workspaceId, w => { tasks = markMoved(w, host, Date.now()); });
+    return { tasks };
+  });
   handle(rpc.agentTitlesRpc, async () => {
     const rows = gateway.directory.snapshot();
     if (!rows) { void gateway.directory.read().catch(() => undefined); return { agents: [], ready: false }; }
@@ -2259,7 +2294,7 @@ export default function contribute(server: PluginServerContext) {
     await requireReady();
     return inbox.tree(agentId, !!all);
   });
-  handle(rpc.inboxListRpc, async ({ etag }) => { await requireReady(); const handedBack = noReviewRepoList().length ? (await store.snapshot()).workspaces.flatMap(w => w.prs.filter(handsMergeBack).map(p => p.key)) : [];
+  handle(rpc.inboxListRpc, async ({ etag }) => { await requireReady(); const handedBack = anyNoReview() ? (await store.snapshot()).workspaces.flatMap(w => w.prs.filter(handsMergeBack).map(p => p.key)) : [];
     return inboxAnswer({ ...await inbox.list(), error: inboxError, ...(handedBack.length ? { handedBack } : {}) }, etag); });
   handle(rpc.queueListRpc, async ({ workspaceId, agentId }) => {
     await requireReady();

@@ -96,10 +96,10 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | What agents show in the workspace view (cards: `show_card`, blocks, media, freshness, the spec card) | `shared/cards.ts`, `server/cards.ts`, `shared/card-view.ts`, `shared/card-md.ts`, `client/shown-cards.tsx`, `client/card-blocks.tsx`, `client/card-data.ts`, `client/card-viewer.tsx` | [cards](docs/cards.md) |
 | Linked items (Linear issues, Slack threads, docs a workspace is about) | `server/linked.ts`, `shared/linked.ts`, `shared/linked-extract.ts`, `shared/linked-display.ts`, `client/linked.tsx`, `client/brand-icons.ts` | [linked-items](docs/linked-items.md) |
 | Overseer, priority ranker, AI jobs, Settings → Agents | `server/overseer.ts`, `server/overseer-prompt.md`, `server/ranker.ts`, `server/priorities.ts`, `server/ai-jobs.ts`, `server/job-guard.ts`, `server/agent-settings.ts`, `shared/overseer.ts`, `shared/ranker.ts`, `shared/priorities.ts`, `shared/agent-settings.ts` | [ai-roles](docs/ai-roles.md) |
-| PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo | `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
+| PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo | `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
-| Agent tools and agent parity | `server/mcp.mjs`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
+| Agent tools and agent parity | `server/mcp.mjs`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
 | Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision; whether Codex runs the hooks | `server/agent-hooks.ts`, `server/codex-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
@@ -116,6 +116,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
 | Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
 | Report an issue (shared module, Follow-up's adapter, the sheet) | `server/report-issue/index.ts`, `server/report-issue/redact.ts`, `server/report-issue/render.ts`, `server/report-issue/github.ts`, `server/report-issue/diagnostics.ts`, `server/report-issue-adapter.ts`, `server/report-send.ts`, `shared/report-send.ts`, `client/report-issue.tsx`, `scripts/fake-github.d.mts` | [report-issue](docs/report-issue.md) |
+| Moving a workspace's Follow-up state to another host (the bundle, export, import, moved; the two-daemon check) | `shared/workspace-transfer.ts`, `scripts/check-transfer.mjs` | [workspaces](docs/workspaces.md#moving-to-another-host) |
 | Releases | `changes/`, `CHANGELOG.md`, `scripts/release-notes.mjs`, `scripts/publish-npm.mjs`, `scripts/release-body.mjs`, `scripts/backfill-release-notes.mjs`, `scripts/check-release-note.mjs`, `.github/workflows/` | [releasing](docs/releasing.md) |
 
 ## Invariants
@@ -418,12 +419,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    waits, as its own task. Guarded by `tests/send-decision.test.ts`, `tests/no-retry.test.ts`, `tests/task-rows.test.ts` and
    `tests/no-repair-copy.test.ts` ([docs/workspaces.md](docs/workspaces.md#repairs-q49-q141)).
 17. **A No review repository never asks for review or merge** (`a-no-review-repo-never-asks-for-review-or-merge`).
-   A repository is Team review (the default: the developer adds reviewers and merges) or No review (the agent merges
-   its own PRs once checks pass), set in Settings → PR workflow or with `set_pr_workflow review`. One rule decides it:
-   `agentMerges(pr)` in `shared/pr-workflow.ts` is the PR's own register_pr answer, else whether its repository is No
-   review. Every consumer (the reviewers ask, merge asks, the quiet merge, status invariants) reads that helper, never
-   `pr.agentMerges`; the set of No review repositories is filled before the first tick and on every save, so the
-   lookup costs a set read. Guarded by `tests/review-mode.test.ts` ([docs/prs.md](docs/prs.md#review-mode)).
+   A repository ships with one **workflow** (`shared/workflows.ts`: shipping tool, merge method, Review, Review comments,
+   fix command; the deploy check stays per repository): the one picked for it, else the rule's (`rule.own` for a
+   repository under one of the developer's gh logins, never an org; `rule.other` for the rest). No per-field overrides:
+   a repository that differs gets its own workflow. A workflow's Review is Team review (the developer adds reviewers
+   and merges) or No review (the agent merges its own PRs once checks pass), set in Settings → Following → Shipping
+   PRs or with `set_pr_workflow`. One rule decides it: `agentMerges(pr)` in `shared/pr-workflow.ts` is the PR's own
+   register_pr answer, else the Review of its repository's workflow. Every consumer (the reviewers ask, merge asks, the
+   quiet merge, status invariants) reads that helper, never `pr.agentMerges`; the review rules are filled before the
+   first tick and on every save, so the lookup costs a map read. **Your own repos are opt-in** (`own-repos-are-opt-in`):
+   a fresh install and an upgrade put both rule slots on Team review, with Agent merges ready to pick, so an update
+   never starts anyone's repositories merging themselves. **A repository keeps its settings across the move**
+   (`a-repository-keeps-its-settings-across-the-move`): version 1's per-repository fields become workflows (identical
+   entries grouped into one), and every repository, and every new one, ships exactly as before. 2026-12-05, the
+   developer: 16 own repositories took 16 `set_pr_workflow` calls and new ones still started on Team review. Guarded by
+   `tests/review-mode.test.ts` and `tests/workflows.test.ts` ([docs/prs.md](docs/prs.md#workflows)).
 18. **An idle open client makes at most one RPC a minute** (`idle-client-makes-at-most-one-rpc-a-minute`). On Paseo
    0.16 the client subscribes to the worker's feeds (`follow.workspaces-feed`, `follow.inbox-feed`, `follow.home-feed`,
    `follow.display-feed`, and the PR stats page's `follow.pr-stats-feed` while it is on screen) instead of polling. The worker serves each topic once, from state it already holds, and
@@ -2834,27 +2844,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    531" (every PR the workspace ever tracked) and "531 subagents"; live, that main agent had 555 live descendants, 528
    of them closed, because Paseo closes a finished subagent (idle unload) and never archives it, so the old count only
    grew. Guarded by `tests/view-r-tab.test.ts` and `INVARIANTS`.
-272. **What you reach for first** (`what-you-reach-for-first`). The new view's index has one order on every surface (the
-   tab, Home's pane, the side panel, a phone): Needs you on top, the goal, Resources, Cards, then the machinery
-   (Agents, Pull requests, Tasks) last, which starts folded with its header's count and most urgent state
-   (`INDEX_ORDER`, `MACHINERY`, `startsOpen`, `shared/view-r.ts`). The side panel's dock reads in the same order, two
-   rows: what you reach for, then the machinery (`dockTiles`, `DOCK_ROWS`). No section is sortable and no surface has
-   its own order: one good default. 2026-12-05, the developer, on the side panel and the tab: "Needs you on top, then
-   key resources (specs etc.), then cards, then Agents, PRs, Tasks". Guarded by `tests/view-r.test.ts`,
-   `tests/view-r-panel.test.ts` and `INVARIANTS`.
-273. **One resources section** (`one-resources-section`). Spec and Links are one section, Resources: what was pinned
-   (a spec an agent or the developer set, first; then what an agent pinned with `link_item` or the developer pinned or
-   added, in the order they came), a compact row each with its kind's icon, as many as there are (the tab folds past 5,
-   capRows). What Follow-up only found (links seen in the work, published artifacts, a detected spec) is one
-   "N more found" row under it, never counted as a resource; a detected spec is a row only while nothing is pinned
-   (`resourceRows`). Pin and Unpin are on a resource's page and the found list, through the same paths an agent takes
-   (`usePinResource`: Pin is Add, the server's `LinkedItems.link` that `link_item` runs; Unpin is Remove, which
-   `unlink_item` runs, or the spec link's remove, `set_workspace_spec`). The agent text says what to pin: the spec, a
-   doc or site the work follows, an artifact published for the developer, the issue or thread it starts from, never
-   what it only mentions (`linkInstruction`, `link_item`). 2026-12-05, the developer: "a spec may be a site, a file, a
-   doc or an artifact the agent decided matters ... auto-detected links mean little". With the machinery folded it costs
-   less (`tests/support/view-r-cost.ts`, 2026-12-05: tab 1440 open 172 texts · 245 views · 5 reads against
-   199 · 255 · 5; side panel 440 56 · 86 · 5 against 58 · 86 · 5). Guarded by `tests/view-r.test.ts` and `INVARIANTS`.
 240. **Running and needs you are separate** (`running-and-needs-you-are-separate`). Whether a workspace's agents run
    and what it needs from the developer are two facts, worked out once in `buildHome` (`shared/home.ts`): the group
    places a row by what it needs, and `runningIn` counts its running root agents (at least one while it reads busy),
@@ -3107,6 +3096,65 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    2026-12-05, the developer: "I want people that use my plugin and don't know it can be shown on the PR page to know
    it can ... detect the plugin got installed and configured". Guarded by `tests/send-to-paseo-setup.test.ts`;
    renders: `scripts/screenshots.mjs --only send-setup`.
+264. **A planned action returns only what changes** (`a-planned-action-returns-only-what-changes`). A planned agent
+   action's dry run shows the rows its change touches as they are now (`touchedBefore`, `shared/plan-change.ts`: list
+   rows the input names by repo, id or key, fields it sets by name, and a count of the rest), and its confirm answers
+   with each value that changed, before → after, against the read just before it ran (`confirmedResult`, keyed rows
+   matched by key, at most `PLAN_CHANGES_MAX`). A before or a result under `PLAN_WHOLE_MAX` is shown whole, as before.
+   Every planned tool that is one developer RPC goes through `runRpc`, so none echoes a whole config; the hand-written
+   plans already name only their change (from → to). 2026-12-05, the developer: setting 16 repositories to No review
+   echoed the whole Shipping PRs config (every repository) twice per change; on 24 repositories a set_pr_workflow
+   assign's dry run is now about 1,000 characters and its confirm about 500, against 11,800 each. Guarded by
+   `tests/plan-change.test.ts`.
+
+266. **One row never blanks the view** (`one-row-never-blanks-the-view`). The new workspace view
+   (`client/view-r.tsx`) draws each index row, section, the dock and the side panel's lists inside `CardBoundary` with
+   `drop` (`client/card-boundary.tsx`): one that throws while drawing is left out, logged, and the rest draws. Building
+   the index rows goes one part at a time (Needs you, agents, pull requests, tasks) through `orLogged`, so one bad
+   item drops its part's rows only; the reader shows "This card couldn't be shown" with Back on a narrow screen; the
+   header and the whole view sit inside `guard` in `client/panel.tsx`, and the header's Needs-you count is made through
+   `orLogged`. 2026-12-05, the developer on 2.7.0-beta.8 in the phone app: after answering a question the Follow-up tab
+   showed only Paseo's "Plugin failed: Cannot read property 'length' of undefined", since the new view had no boundary
+   of its own. Every part a boundary leaves out is reported to the daemon, fire and forget (`client/drop-report.ts`,
+   `follow.client-drop`), into `client-drops.jsonl` (`server/client-drops.ts`, the last 200): part, section, error,
+   first stack lines, version, platform; never a title or other text the developer or an agent wrote. The card and
+   `shownBrief` read a brief through `wholeBrief` (`shared/brief.ts`), so one that arrives without `facts`, `links`,
+   `decisions` or `moves` (the answered decision brief that threw on the phone) draws them as empty. Guarded by
+   `tests/one-row-never-blanks.test.ts` and `tests/brief-missing-lists.test.ts`; renders: `scripts/screenshots.mjs --only phone-answer`.
+
+267. **A moved workspace keeps its Follow-up state** (`a-moved-workspace-keeps-its-follow-up-state`). When another
+   plugin moves a workspace to another host (Transfer's Move), its goal, tracking, tasks (timed ones keep their time),
+   PRs, spec and linked items arrive with it, agent ids remapped from the mover's agent map; a copy carries the linked
+   items only, so no task fires twice and no PR has two owners. The source's open tasks then say "Moved to <host>"
+   (`movedTo`): finished here (`finishedTask`), so nothing fires, nudges or reads "Didn't go out · the workspace was
+   archived" when the source is archived. Three server-to-server RPCs, `follow.workspace-export`,
+   `follow.workspace-import` and `follow.workspace-moved`, carry a versioned bundle (`shared/workspace-transfer.ts`); a
+   bundle of another version is refused in words, and an import never merges into tasks or PRs the destination
+   already has. Follow-up never names the caller. 2026-12-05 (harness, two daemons): a Move left the destination with
+   no tasks, links or PRs and the source's timed task read Didn't go out. Guarded by
+   `tests/workspace-transfer.test.ts`, the status invariant of the same id and `scripts/check-transfer.mjs` (the Move
+   end to end on two harness daemons).
+272. **What you reach for first** (`what-you-reach-for-first`). The new view's index has one order on every surface (the
+   tab, Home's pane, the side panel, a phone): Needs you on top, the goal, Resources, Cards, then the machinery
+   (Agents, Pull requests, Tasks) last, which starts folded with its header's count and most urgent state
+   (`INDEX_ORDER`, `MACHINERY`, `startsOpen`, `shared/view-r.ts`). The side panel's dock reads in the same order, two
+   rows: what you reach for, then the machinery (`dockTiles`, `DOCK_ROWS`). No section is sortable and no surface has
+   its own order: one good default. 2026-12-05, the developer, on the side panel and the tab: "Needs you on top, then
+   key resources (specs etc.), then cards, then Agents, PRs, Tasks". Guarded by `tests/view-r.test.ts`,
+   `tests/view-r-panel.test.ts` and `INVARIANTS`.
+273. **One resources section** (`one-resources-section`). Spec and Links are one section, Resources: what was pinned
+   (a spec an agent or the developer set, first; then what an agent pinned with `link_item` or the developer pinned or
+   added, in the order they came), a compact row each with its kind's icon, as many as there are (the tab folds past 5,
+   capRows). What Follow-up only found (links seen in the work, published artifacts, a detected spec) is one
+   "N more found" row under it, never counted as a resource; a detected spec is a row only while nothing is pinned
+   (`resourceRows`). Pin and Unpin are on a resource's page and the found list, through the same paths an agent takes
+   (`usePinResource`: Pin is Add, the server's `LinkedItems.link` that `link_item` runs; Unpin is Remove, which
+   `unlink_item` runs, or the spec link's remove, `set_workspace_spec`). The agent text says what to pin: the spec, a
+   doc or site the work follows, an artifact published for the developer, the issue or thread it starts from, never
+   what it only mentions (`linkInstruction`, `link_item`). 2026-12-05, the developer: "a spec may be a site, a file, a
+   doc or an artifact the agent decided matters ... auto-detected links mean little". With the machinery folded it costs
+   less (`tests/support/view-r-cost.ts`, 2026-12-05: tab 1440 open 172 texts · 245 views · 5 reads against
+   199 · 255 · 5; side panel 440 56 · 86 · 5 against 58 · 86 · 5). Guarded by `tests/view-r.test.ts` and `INVARIANTS`.
 ## Bugs
 
 Every bug is fixed for its whole class:

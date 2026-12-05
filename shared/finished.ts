@@ -7,7 +7,8 @@ import { answerStatus, type Question } from "./questions";
  * is the completion gate's, never history's.
  */
 export const finishedPr = (p: { snapshot?: { state: string } | null }): boolean => p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED";
-export const finishedTask = (o: { status: string }): boolean => o.status === "done" || o.status === "waived";
+/** Done, waived, or moved with its workspace to another host (`movedTo`): live there, finished here. */
+export const finishedTask = (o: { status: string; movedTo?: unknown }): boolean => o.status === "done" || o.status === "waived" || !!o.movedTo;
 export function finishedQuestion(q: Pick<Question, "id" | "answer" | "closed">, covers: ReadonlySet<string> = new Set()): boolean {
   if (q.closed) return true;
   if (covers.has(q.id)) return false;
