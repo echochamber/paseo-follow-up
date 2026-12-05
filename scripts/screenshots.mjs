@@ -12489,7 +12489,8 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     // rt: the tab feedback (invariants 269-271, 207). The index on the right, its divider, one Back, only what isn't settled.
     // RT_BEFORE=1 (the before render, on a build without these): a missed check is logged and the shot still saves.
     const miss = message => { if (process.env.RT_BEFORE) log(`[before] ${message}`); else throw new Error(message); };
-    const backs = page => page.getByRole("button", { name: "Back", exact: true }).filter({ visible: true });
+    // Follow-up's Back only: on the phone Paseo's own screen header has a "Back" arrow too.
+    const backs = page => page.locator('[data-testid^="follow-up-view-"]').getByRole("button", { name: "Back", exact: true }).filter({ visible: true });
     const oneBack = async (page, name) => { const n = await backs(page).count(); if (n !== 1) miss(`${name}: ${n} Back buttons on screen, want one`); };
     const handle = page => page.locator('[data-testid="follow-up-index-split-handle"]').filter({ visible: true }).first();
     const sideOf = async page => { const [r, i] = await Promise.all([reader(page).boundingBox(), index(page).boundingBox()]); return { reader: r, index: i }; };
@@ -12546,16 +12547,22 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     const narrow = (prefix, vp, open) => {
       shoots.push([`${prefix}-back-row-${theme}`, vp, async page => { await open(page); await pickRow(page, /^Q1 · /); await oneBack(page, `${prefix}-back-row`); await sideways(page, `${prefix}-back-row`); }]);
       shoots.push([`${prefix}-back-tile-${theme}`, vp, async page => { await open(page); await tile(page, "PRs").click({ timeout: 15_000 }); await page.waitForTimeout(1200); await oneBack(page, `${prefix}-back-tile`); await sideways(page, `${prefix}-back-tile`); }]);
+      // The PRs list: this seed has no settled top-level PR (the merged one is in a stack), so "Show all N" may not show.
       shoots.push([`${prefix}-unsettled-panel-${theme}`, vp, async page => {
         await open(page); await tile(page, "PRs").click({ timeout: 15_000 }); await page.waitForTimeout(1200);
-        if (!await showAll(page).count()) miss(`${prefix}-unsettled-panel: no "Show all N" under the PRs list`);
-        await showAll(page).first().evaluate(el => el.scrollIntoView({ block: "center" })); await sideways(page, `${prefix}-unsettled-panel`);
+        log(`${prefix}-unsettled-panel-${theme}: ${await showAll(page).count()} "Show all N" under the PRs list`); await sideways(page, `${prefix}-unsettled-panel`);
+      }]);
+      // The Tasks list: three open, the done one behind "Show all 4".
+      shoots.push([`${prefix}-unsettled-tasks-${theme}`, vp, async page => {
+        await open(page); await tile(page, "Tasks").click({ timeout: 15_000 }); await page.waitForTimeout(1200);
+        if (!await showAll(page).count()) miss(`${prefix}-unsettled-tasks: no "Show all N" under the Tasks list`);
+        await sideways(page, `${prefix}-unsettled-tasks`);
       }]);
     };
     const shoots = [];
     narrow("rt-narrow", TAB, async page => { await openPanel(page); await rest(page); });
     narrow("rt-phone", PHONE, openPhone);
-    for (const [name, vp, drive] of shoots) await shoot(name.replace(/^rt-narrow-unsettled-panel/, "rt-unsettled-panel"), vp, theme, async page => { await drive(page); await rest(page); });
+    for (const [name, vp, drive] of shoots) await shoot(name.replace(/^rt-narrow-unsettled-/, "rt-unsettled-"), vp, theme, async page => { await drive(page); await rest(page); });
     // 6. The tab's Pull requests and Tasks: open ones only, each section ending with "Show all N".
     const unsettledTab = async (page, name) => {
       for (const label of ["Agents", "Spec and linked", "Cards"]) await fold(page, label).catch(() => {});
@@ -12564,8 +12571,7 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
       if (n < 1) miss(`${name}: no "Show all N" row in the index (Tasks has a done one)`);
     };
     await shoot(`rt-unsettled-tab-${theme}`, TAB, theme, async page => { await openTab(page); await resetSplit(page); await unsettledTab(page, "rt-unsettled-tab"); await rest(page); });
-    await shoot(`rt-phone-unsettled-index-${theme}`, PHONE, theme, async page => { await openPhone(page); await unsettledTab(page, "rt-phone-unsettled-index"); });
-    // 8. A working agent's icon in the tab's Agents section: the shared Spinner (accessibilityLabel "Working").
+        // 8. A working agent's icon in the tab's Agents section: the shared Spinner (accessibilityLabel "Working").
     await shoot(`rt-agents-${theme}`, TAB, theme, async page => {
       await openTab(page); await resetSplit(page); await pickRow(page, subsRow);
       await index(page).getByRole("button", { name: /^Index size check/ }).first().waitFor({ timeout: 20_000 });

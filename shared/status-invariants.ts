@@ -16,7 +16,7 @@ import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from ".
 import { isDismissedNeed, liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
 import { alertLive, alertNeedKey } from "./alerts";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from "./home";
-import { dockTiles, INDEX_ORDER, INDEX_SPLIT, indexSections, MACHINERY, navBack, navGo, needsEntries, resourceRows, sectionSummary, startsOpen } from "./view-r";
+import { dockTiles, INDEX_ORDER, INDEX_SPLIT, indexDefaultFraction, indexSections, MACHINERY, navBack, navGo, needsEntries, resourceRows, sectionSummary, startsOpen } from "./view-r";
 import { sideWidth } from "./split";
 import { freshPriorities, type Priority } from "./priorities";
 import { agentCard, automaticHold, batchView, finishLine, holdSuperseded } from "./status";
@@ -100,7 +100,7 @@ export const INVARIANTS: Invariant[] = [
     why: "2026-12-05, the developer, on the new view in a tab: its column of Needs you, Agents, PRs, Spec and linked and Tasks sat on the left, so it read as Paseo's sidebar and then a second sidebar, and its width was fixed. The index is the right side of a ResizableSplit, its share kept per device inside INDEX_SPLIT's bounds.",
     check() {
       for (const total of [900, 1100, 1440, 2200]) {
-        const side = sideWidth(INDEX_SPLIT.defaultFraction, total, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain);
+        const side = sideWidth(indexDefaultFraction(total), total, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain);
         if (side < INDEX_SPLIT.minSide || total - side < INDEX_SPLIT.minMain) return `at ${total} px the index is ${side} px and the reader ${total - side} px`;
       }
       return null;
