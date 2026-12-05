@@ -40,6 +40,7 @@ import { emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "
 import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
 import { questionText } from "./questions";
+import { questionLayout } from "./question-layout";
 export { reopenViolations } from "./reopen";
 
 /**
@@ -896,6 +897,27 @@ export const INVARIANTS: Invariant[] = [
         if (canon(applyEntryPatch(w, body)) !== canon(next)) return "a patch applied to the entry it was made from isn't the new entry";
       }
       return diffEntry(w, JSON.parse(JSON.stringify(w)) as Workspace) ? "an unchanged entry made a patch" : null;
+    },
+  },
+  {
+    id: "a-question-reads-whole-in-either-layout",
+    why: "2026-12-05 (AGENTS.md invariant 254): the new view's reader always split a question beside its answers, which looked wrong when the text was short. Short questions now stack and long ones get the newspaper (a full-width lead, the rest beside the answers); the cut must never drop, reorder or break the question's words, and a phone must always stack.",
+    check(w) {
+      // At most a few questions and widths, so the check costs the same for any workspace.
+      for (const q of w.questions.slice(-5)) {
+        const text = questionText(q.question, q.links ?? []).text.trim();
+        if (!text) continue;
+        const options = q.options.map(o => ({ label: o.label, consequence: o.consequence ?? null }));
+        if (questionLayout({ width: 1200, phone: true, text, contextLines: 0, options }).kind !== "stacked") return `${q.id}: a phone got two columns`;
+        for (const width of [720, 960, 1280]) {
+          const l = questionLayout({ width, phone: false, text, contextLines: 2, options });
+          if (l.kind !== "newspaper") continue;
+          const whole = l.rest ? `${l.lead} ${l.rest}` : l.lead;
+          if (whole.replace(/\s+/g, " ") !== text.replace(/\s+/g, " ")) return `${q.id}: the lead and the rest don't make the question at ${width}px`;
+          if (!l.lead) return `${q.id}: an empty lead at ${width}px`;
+        }
+      }
+      return null;
     },
   },
 ];
