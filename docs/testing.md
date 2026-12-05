@@ -287,6 +287,11 @@ file's fixed waits against a list that says why time itself is the point there (
 nothing may happen, a fake's own duration, flushing renders inside `act`); a new one fails until it waits on the event
 or is listed with its reason.
 
+A Wait job's receipt is waited for the same way: `settled` in `tests/wait-jobs.test.ts` calls `wait_for_job` again until
+the outcome isn't `still_pending`, never a fixed ceiling. A job a test stops runs its sleep as `sleep & wait`, which a
+trapped signal interrupts at once: with a foreground sleep, a stop that landed while bash forked it never reached the
+sleep, and bash ran its trap only once the sleep ended (2026-12-05, #527: `still_pending` after 5 s, settled at 8 s).
+
 ## Screenshots
 
 `npm run shots` (`scripts/screenshots.mjs`) re-shoots every README image from the current UI. Run it through the
