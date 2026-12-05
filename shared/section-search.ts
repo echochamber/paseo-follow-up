@@ -50,9 +50,9 @@ export function questionStatus(q: Question): string {
   const s = answerStatus(q);
   return q.answer ? `${s && !s.delivered ? `${s.label} · ` : ""}${answerLabel(q, q.answer.choice, q.answer.words)}` : q.closed ? closedLine(q) : "Waiting for you";
 }
-/** A question: "Q2 · title" and its status line, both on the row. */
+/** A question: its title, its number (drawn muted after the title, invariant 254) and its status line, all on the row. */
 export function questionFields(q: Question): ItemField[] {
-  return [{ label: "Question", text: `${q.id} · ${q.title}`, shown: true }, { label: "Status", text: questionStatus(q), shown: true }];
+  return [{ label: "Question", text: q.title, shown: true }, { label: "Number", text: q.id, shown: true }, { label: "Status", text: questionStatus(q), shown: true }];
 }
 
 /**

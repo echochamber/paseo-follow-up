@@ -20,6 +20,7 @@ import { CLAMP, overflows } from "../shared/turn-clamp";
 import { PEEK_CLOSED, peekStep, peekWait, pointerWhere, questionOfPeek, questionPeekAllowed, timelineOnScreen, type PeekEvent } from "../shared/peek";
 import { QuestionBody } from "./questions";
 import type { ListQuestion, ListWorkspace } from "../shared/list";
+import { QuestionNumber, QuestionTitle } from "./question-title";
 
 /**
  * The agent's current turn, drawn the way its chat draws it (Chat Polish's look; shared/turn.ts says what is copied).
@@ -368,7 +369,8 @@ function QuestionPeek({ id, theme, compact, questions, onGone, header = true }: 
   if (!found || gone) return null;
   const { workspace, question } = found;
   return <View style={{ gap: 10 }}>
-    {header && <RichText accessibilityRole="header" style={{ color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{`${question.id} · ${question.title}`}</RichText>}
+    {header && <QuestionTitle accessibilityRole="header" question={question} colors={c} style={{ color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }} />}
+    {!header && <QuestionNumber id={question.id} colors={c} />}
     <QuestionBody workspace={workspace} question={question} theme={theme} compact={compact} dismissAt="foot" onClose={onGone} />
   </View>;
 }
@@ -544,7 +546,7 @@ export function PeekHost({ where, theme, compact, openAgent, names, chatBeside =
             : <PeekBody key={open} agentId={open} theme={theme} compact={false} onAsking={onAsking} footer={(s, startedAt, asking) => <DesktopFooter s={s} startedAt={startedAt} asking={asking} theme={theme} onOpen={openChat(open)} />} />}
         </Pressable>
       </FloatingSurface>}
-      {sheet && questions && questionOfPeek(sheet) && <Modal title={(() => { const at = questionOfPeek(sheet)!; const f = questions(at.workspaceId, at.questionId); return f ? `${f.question.id} · ${f.question.title}` : "Question"; })()}
+      {sheet && questions && questionOfPeek(sheet) && <Modal title={(() => { const at = questionOfPeek(sheet)!; const f = questions(at.workspaceId, at.questionId); return f ? f.question.title : "Question"; })()}
         open onOpenChange={o => { if (!o) setSheet(null); }}>
         <Modal.Content contentContainerStyle={{ padding: compact ? 16 : 20 }}>
           <QuestionPeek key={sheet} id={sheet} theme={theme} compact questions={questions} header={false} onGone={closeSheet} />

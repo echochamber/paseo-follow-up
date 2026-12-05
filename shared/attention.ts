@@ -323,7 +323,7 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   const linkFor = (key: string) => { const pr = w.prs.find(p => p.key === key); return pr ? { pr: prLink(pr) } : {}; };
   // A question that stopped the agent outranks everything: nothing moves until it's answered.
   const open = questions.filter(questionOpen);
-  for (const q of open.filter(q => questionState(q) === "stopped")) items.push({ kind: "question", key: `question:${q.id}`, questionId: q.id, title: `${q.id} · ${q.title}`, detail: q.question, state: "stopped", big: q.big });
+  for (const q of open.filter(q => questionState(q) === "stopped")) items.push({ kind: "question", key: `question:${q.id}`, questionId: q.id, title: q.title, detail: q.question, state: "stopped", big: q.big });
   if (w.hold) items.push({ kind: "hold", key: "hold", title: "Follow-up is paused", detail: w.hold });
   // A batch whose review changed, went away or was sent again (Batch.movedOn) isn't stuck: it never shows as failing.
   for (const b of w.batches.filter(b => !recoveryBatch(b) && stuckBatch(b) && !(w.completion && completionCheck(b)))) {
@@ -374,7 +374,7 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   // that delivery, with Send again (server/outside-answers.ts comebacks).
   for (const q of outside.filter(q => q.outside.comeback && q.answer?.delivery.state === "sent" && !q.outside.answeredThere))
     items.push({ kind: "answer", key: `answer:${q.id}`, questionId: q.id, title: `Your ${q.id} answer was sent; ${q.outside.plugin} still shows it open`, detail: "Send it again, or check the agent's chat." });
-  for (const q of open.filter(q => questionState(q) !== "stopped")) items.push({ kind: "question", key: `question:${q.id}`, questionId: q.id, title: `${q.id} · ${q.title}`, detail: q.question, state: questionState(q), big: q.big });
+  for (const q of open.filter(q => questionState(q) !== "stopped")) items.push({ kind: "question", key: `question:${q.id}`, questionId: q.id, title: q.title, detail: q.question, state: questionState(q), big: q.big });
   // The open run's stuck items (blocked, or set stuck by the agent; overdue stays off Needs you).
   if (runOpen(w.outsideRun)) for (const st of w.outsideRun.stuck)
     items.push({ kind: "stuck", key: `stuck:${st.id}`, plugin: w.outsideRun.plugin, title: st.ticket ? `Stuck · ${st.ticket}` : "Stuck", detail: `From ${w.outsideRun.plugin} · ${st.text}` });

@@ -1,4 +1,5 @@
 import { answeredThereText, isOutsideId, runOpen, runWork, type OutsideRun } from "./outside-run";
+import { questionMetaLine } from "./question-title";
 import { sendButton } from "./send-words";
 import type { NeedItem } from "./attention";
 import { FINISH_ASK, FINISH_WORD } from "./status";
@@ -232,10 +233,10 @@ export function workspaceHeadline(items: NeedItem[]): Headline | null {
   // needsYou() already orders by urgency; questions read as a count when there are several.
   if (top.kind === "question") {
     const stopped = top.state === "stopped";
-    if (questions.length > 1) return { key: "question", label: plural(questions.length, "question"), line: stopped ? `The main agent stopped until you answer ${top.questionId}` : top.title, source: "workspace", ...(stopped ? {} : { agentWords: true }) };
+    if (questions.length > 1) return { key: "question", label: plural(questions.length, "question"), line: stopped ? `The main agent stopped until you answer ${top.questionId}` : questionMetaLine(top), source: "workspace", ...(stopped ? {} : { agentWords: true }) };
     // An outside ask keeps "Progress Q1 · title" on a row with one ask too: its id says whose question it is. The line
     // names it, so the label doesn't again (say-it-once: not "Question Progress Q1 / Progress Q1 · title").
-    if (isOutsideId(top.questionId)) return { key: "question", label: "Question", line: top.title, source: "workspace", agentWords: true };
+    if (isOutsideId(top.questionId)) return { key: "question", label: "Question", line: questionMetaLine(top), source: "workspace", agentWords: true };
     return { key: "question", label: `Question ${top.questionId}`, line: top.detail || top.title, source: "workspace", agentWords: true };
   }
   switch (top.kind) {

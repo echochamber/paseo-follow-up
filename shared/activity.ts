@@ -7,6 +7,7 @@ import { shortRefs } from "./attention";
 import { isGithubFlow, prRefs } from "./pr-actions";
 import { answerLabel, answerStatus, closedLine } from "./questions";
 import { runActivity } from "./outside-run";
+import { questionRefForAgent } from "./question-title";
 
 export type ActivityTone = "merged" | "success" | "warning" | "danger" | "muted";
 export type Activity = { key: string; at: string; icon: string; tone: ActivityTone; text: string; detail: string | null; took: string | null };
@@ -68,7 +69,7 @@ export function activity(w: Workspace): Activity[] {
   }
   for (const q of w.questions ?? []) {
     // An action card ("tell me when you've done it") never shows a question id, so its rows don't either.
-    const ref = q.need === "action" ? `Action · ${q.title}` : `${q.id} · ${q.title}`;
+    const ref = q.need === "action" ? `Action · ${q.title}` : questionRefForAgent(q);
     rows.push({ key: `asked:${q.id}`, at: q.askedAt, icon: q.need === "action" ? "Hand" : "MessageCircleQuestion", tone: "warning", text: ref, detail: q.need === "action" ? "Requested" : "Asked", took: null });
     if (q.answer) {
       // "Answered" only once it reached the agent; until then the shared state ("Copied · not sent yet"…), answerStatus.

@@ -39,6 +39,8 @@ import { ReferencesLine } from "./linked";
 import { openRowCopy, useWorkspace } from "./workspace-data";
 import { mergedColor, withAlpha, tint } from "./theme";
 import { RichText } from "./rich-text";
+import { QuestionTitle } from "./question-title";
+import { questionRefForAgent, questionSpoken } from "../shared/question-title";
 import { DisplaySplit, PermissionBlock, useAgentLive } from "./home";
 import { DockedPane } from "./docked-pane";
 import { hostDictation } from "./dictation";
@@ -62,14 +64,24 @@ const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test((
 export type CatchUpDeps = { sources: HomeSources; briefDeps: BriefDeps; openHome(): void; openPanel(workspaceId: string): void };
 type Nav = { openAgent(a: { agentId: string }): void; openWorkspace(a: { workspaceId: string }): void } | undefined;
 
-/** One card's label in the queue rail and in a More context ask: "Q1 · Retry declined cards?", "Merge #255". */
+/** A question card's question, when the workspace still has it. */
+const cardQuestion = (card: DeckCard, w: ListWorkspace | undefined) => card.kind === "question" ? (w ? allQuestions(w) : []).find(x => x.id === card.questionId) ?? null : null;
+/**
+ * One card's label in the queue rail: "Retry declined cards?", "Merge #255". A question's number is not in it: the rail
+ * draws it muted after the title (QuestionTitle, invariant 254).
+ */
 export function cardLabel(card: DeckCard, w: ListWorkspace | undefined): string {
   if (card.kind === "permission") return "Permission";
-  if (card.kind === "question") { const q = (w ? allQuestions(w) : []).find(x => x.id === card.questionId); return q ? `${q.id} · ${q.title}` : card.questionId ?? "Question"; }
+  if (card.kind === "question") { const q = cardQuestion(card, w); return q ? q.title : card.questionId ?? "Question"; }
   if (card.kind === "item" && card.item) return card.item.title;
   if (card.kind === "brief") return card.s.line || card.s.word || "Ask";
   if (card.kind === "answer") return card.ask || "Your question";
   return card.s.line || "Finished";
+}
+/** What a More context ask and a screen reader name the card by: a question keeps its number ("Q1 · Retry declined cards?") so the agent finds it. */
+export function cardAskLabel(card: DeckCard, w: ListWorkspace | undefined): string {
+  const q = cardQuestion(card, w);
+  return q ? questionRefForAgent(q) : cardLabel(card, w);
 }
 /** The card's own word: a workspace row's word names its first item, the card names its own. */
 /** "4m ago", or "just now" (never "now ago"); empty when there's no time. */
@@ -149,7 +161,7 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
 
   const ask = async (words: string, images?: ImageUpload[]) => {
     if (!card) return;
-    const out = await extras.askContext({ workspaceId: card.s.workspaceId, agentId: card.s.agentId, cardKey: card.key, card: cardLabel(card, w).slice(0, 300), ask: words, ...(images?.length ? { images } : {}) });
+    const out = await extras.askContext({ workspaceId: card.s.workspaceId, agentId: card.s.agentId, cardKey: card.key, card: cardAskLabel(card, w).slice(0, 300), ask: words, ...(images?.length ? { images } : {}) });
     setMore(false);
     // context-never-blocks-the-deck: the workstream waits, the deck moves on.
     if (out.request.state === "asking") setSession(s => park(s, out.request.id, card.key));
@@ -334,14 +346,16 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
       const waiting = !o && !!session.parked[x.s.key];
       const firstOfWs = i === 0 || cardOf(session.order[i - 1])?.s.key !== x.s.key;
       const label = cardLabel(x, xw);
+      const railQ = cardQuestion(x, xw);
       return <View key={k}>
         {firstOfWs && <RichText plain numberOfLines={1} style={[t.small, { paddingHorizontal: 16, paddingTop: i ? 10 : 2, paddingBottom: 2, fontWeight: "600" }]}>{x.s.title}</RichText>}
-        <Pressable {...({ dataSet: here ? { catchUpHere: "1" } : {} } as object)} accessibilityRole="button" accessibilityState={{ selected: here }} accessibilityLabel={`${label}${o ? `, ${o === "gone" ? "handled elsewhere" : o}` : waiting ? ", getting context" : ""}`} onPress={() => jump(i)}
+        <Pressable {...({ dataSet: here ? { catchUpHere: "1" } : {} } as object)} accessibilityRole="button" accessibilityState={{ selected: here }} accessibilityLabel={`${railQ ? questionSpoken(railQ) : label}${o ? `, ${o === "gone" ? "handled elsewhere" : o}` : waiting ? ", getting context" : ""}`} onPress={() => jump(i)}
           style={state => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 32, paddingHorizontal: 16, backgroundColor: here ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent",
             borderLeftWidth: 2, borderLeftColor: here ? c.statusWarning : "transparent" })}>
           <Icon name={o === "done" ? "CircleCheck" : o === "skipped" ? "CornerUpRight" : o === "later" ? "AlarmClock" : o === "gone" ? "CircleCheck" : waiting ? "Hourglass" : cardIcon(x)} size={13}
             color={o === "done" || o === "gone" ? c.statusSuccess : o || waiting ? c.foregroundMuted : glyphColor(x.s, c, false)} />
-          <Text numberOfLines={1} style={[t.meta, { flex: 1, color: o ? c.foregroundMuted : c.foreground, textDecorationLine: o === "done" ? "line-through" : "none" }]}>{label}</Text>
+          {railQ ? <QuestionTitle plain question={railQ} colors={c} numberOfLines={1} style={[t.meta, { flex: 1, color: o ? c.foregroundMuted : c.foreground, textDecorationLine: o === "done" ? "line-through" : "none" }]} />
+            : <Text numberOfLines={1} style={[t.meta, { flex: 1, color: o ? c.foregroundMuted : c.foreground, textDecorationLine: o === "done" ? "line-through" : "none" }]}>{label}</Text>}
         </Pressable>
       </View>;
     })}
@@ -465,7 +479,7 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
     : card.kind === "question" && q && ws
     ? <View style={{ gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-        <RichText plain style={[compact ? t.ask : [t.body, { fontSize: 15, lineHeight: 21, fontWeight: "600" }], { flex: 1, minWidth: 0 }]}>{`${q.id} · ${q.title}`}</RichText>
+        <QuestionTitle plain question={q} colors={c} style={[compact ? t.ask : [t.body, { fontSize: 15, lineHeight: 21, fontWeight: "600" }], { flex: 1, minWidth: 0 }]} />
         <View style={{ marginTop: compact ? -4 : -1, marginRight: -5 }}><QuestionDismissX workspaceId={ws.id} questionId={q.id} theme={theme} compact={compact} onDismissed={onDone} dismiss={dismiss} /></View>
       </View>
       <QuestionBody key={q.id} workspace={ws} question={q} theme={theme} compact={compact} inline={false} dismissAt="host"

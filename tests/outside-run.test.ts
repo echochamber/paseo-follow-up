@@ -64,7 +64,7 @@ test("Needs you lists Progress Q1 and stuck items; an ask answered in Progress c
   const w = workspace({ prs: [], outsideRun: run({ asks: [ask(), ask({ id: "Q2", title: "Rounding", answeredThere: { state: "held" } })], stuck: [{ id: "manual:S01", text: "CI is down", ticket: null, since: at(2) }] }) });
   const items = needsYou(w, clock);
   assert.deepEqual(items.map(i => i.key), ["question:Progress Q1", "stuck:manual:S01"]);
-  assert.equal(items[0]!.title, "Progress Q1 · Coupon stacking");
+  assert.equal(items[0]!.title, "Coupon stacking", "the id rides on questionId, drawn muted after the title (invariant 254)");
   assert.equal(items[1]!.kind === "stuck" && items[1].detail, "From Progress · CI is down");
   assert.deepEqual(needsYou(workspace({ prs: [], outsideRun: run({ asks: [ask()], finished: { outcome: "done", at: at(1) } }) }), clock), [], "a finished run asks nothing");
 });

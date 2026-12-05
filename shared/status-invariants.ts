@@ -1,4 +1,6 @@
 import { boundHistory } from "./history";
+import { leadsWithQuestionNumber } from "./question-title";
+import { questionFields } from "./section-search";
 import { finishedBatch, finishedPrAction } from "./finished";
 import { recoveryBatch } from "./follow-up";
 import { oneReading } from "./status";
@@ -896,6 +898,18 @@ export const INVARIANTS: Invariant[] = [
         if (canon(applyEntryPatch(w, body)) !== canon(next)) return "a patch applied to the entry it was made from isn't the new entry";
       }
       return diffEntry(w, JSON.parse(JSON.stringify(w)) as Workspace) ? "an unchanged entry made a patch" : null;
+    },
+  },
+  {
+    id: "a-question-number-stays-quiet",
+    why: "2026-12-05 (AGENTS.md invariant 254): Needs you read \"Q232 · Make Needs you the one inbox?\" in bold, the reference number first. The developer: the number is nice for reference, not the most important thing. A question's title leads; its number follows in small muted text (QuestionTitle).",
+    check(w, now) {
+      for (const i of needsYou(w, now)) if (i.kind === "question" && leadsWithQuestionNumber(i.title)) return `Needs you titles ${i.questionId} "${i.title}"`;
+      for (const q of (w.questions ?? []).slice(0, 5)) {
+        const [title, number] = questionFields(q as Parameters<typeof questionFields>[0]);
+        if (leadsWithQuestionNumber(title!.text) || number!.text !== q.id) return `the Questions list's row for ${q.id} reads "${title!.text}"`;
+      }
+      return null;
     },
   },
 ];

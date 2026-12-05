@@ -142,7 +142,7 @@ test("questions join Needs you: stop-mode first, blocked tasks fold into their q
   w.hold = "You stopped the main agent. Resume follow-up when ready.";
   assert.deepEqual(needsYou(w, clock).slice(0, 2).map(i => i.kind === "question" ? i.questionId : i.kind), ["Q3", "hold"], "a question that stopped the agent outranks a pause");
   w.hold = null;
-  assert.equal(items[0].title, "Q3 · Public API name");
+  assert.equal(items[0].title, "Public API name", "the number rides on questionId, drawn muted after the title (invariant 254)");
   assert.equal(workspaceHeadline(needsYou(w, clock))?.label, "3 questions");
   assert.equal(liveLine(w, clock).text, "Main agent stopped until you answer Q3");
   developerAnswer(w, "Q3", "A", undefined, "send", clock);
