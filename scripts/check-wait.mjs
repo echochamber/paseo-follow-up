@@ -11,7 +11,8 @@
 //   standalone  with paseo-wait installed and enabled in config.json, a new session gets no Wait tools.
 // It samples the plugin worker's memory (one worker, no process per agent) idle and after the cases.
 // Only Follow-up's SessionStart hook is loaded into Claude (settingSources: [] otherwise), the production path that
-// carries Wait's guidance. Never touches the user's daemon, ~/.claude or ~/.paseo. Real model calls: a few cents.
+// carries Wait's guidance. Never touches the user's daemon, ~/.claude, ~/.codex or ~/.paseo: Claude (and Codex) run on
+// harness-only logins (~/paseo-harness/logins, scripts/harness-agents.mjs). Real model calls: a few cents.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -22,6 +23,7 @@ import { tmpdir, homedir } from "node:os";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { createServer } from "node:net";
 import { harness, onShutdown } from "./harness.mjs";
+import { claudeLoginOrExit, claudeDirFor, harnessLogin, timelineReader, agentMcpGuard, agentVersions } from "./harness-agents.mjs";
 import { harnessEnv, applyEnv, harnessConfig, harnessDaemonProviders, assertProviderStubsUnused } from "./harness-env.mjs";
 
 const exec = promisify(execFile);
@@ -33,13 +35,15 @@ const only = casesAt >= 0 ? new Set(process.argv[casesAt + 1].split(",")) : proc
 // credentials and installs Paseo 0.14), this prints SKIP with the reason and exits 0. --live (npm run test:wait-live)
 // makes a missing prerequisite a failure instead.
 const withCodex = process.argv.includes("--codex");
-const liveCodex = process.env.CODEX_HOME ?? join(homedir(), ".codex");
-const liveClaude = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+// Agents run on harness-only logins (scripts/harness-agents.mjs), never the live ~/.claude or ~/.codex: 2026-12-05 the
+// live config dir got every run's transcripts, and --codex copied the live auth.json into the harness home.
+let claudeLogin = null, missingLogin = null;
+claudeLogin = claudeLoginOrExit("check-wait", { onMissing: message => { missingLogin = message; return null; } });
+const codexLogin = withCodex ? harnessLogin("codex", { required: false }) : null;
+const claudeDir = claudeDirFor(claudeLogin);
 const skip = await (async () => {
-  const credentials = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"].some(key => process.env[key])
-    || await access(join(liveClaude, ".credentials.json")).then(() => true, () => false);
-  if (withCodex && !await access(join(liveCodex, "auth.json")).then(() => true, () => false)) return "--codex needs Codex auth.json";
-  if (!credentials) return `no Claude credentials (ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN or ${join(liveClaude, ".credentials.json")})`;
+  if (withCodex && !codexLogin) return "--codex needs the harness Codex login (~/paseo-harness/tools/harness-codex-login.sh)";
+  if (missingLogin) return missingLogin;
   const version = await exec("paseo", ["--version"], { timeout: 30000 }).then(({ stdout }) => stdout.trim(), () => "");
   const [major, minor] = (version.match(/(\d+)\.(\d+)\./) ?? []).slice(1).map(Number);
   if (!(major > 0 || minor >= 15)) return `Paseo ${version || "CLI not found"} serves no plugin tools to agents; Wait needs 0.15+`;
@@ -67,7 +71,6 @@ const { default: pino } = await load("pino");
 const root = await mkdtemp(join(tmpdir(), "follow-wait-install-"));
 const home = join(root, "paseo"); const userHome = join(root, "user"); const packedDirectory = join(root, "plugin"); const cwd = join(root, "work");
 await Promise.all([home, userHome, packedDirectory, cwd].map(path => mkdir(path, { recursive: true })));
-const actualClaude = liveClaude;
 const original = { ...process.env };
 const reservation = createServer(); await new Promise(resolve => reservation.listen(0, "127.0.0.1", resolve)); const port = reservation.address().port; await new Promise(resolve => reservation.close(resolve));
 const url = `ws://127.0.0.1:${port}/ws`;
@@ -79,7 +82,11 @@ const writeConfig = (extra = {}) => writeFile(configFile, JSON.stringify(harness
 const result = { cases: [], memory: [] };
 const log = (name, data = {}) => console.log(JSON.stringify({ event: name, ...data }));
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function until(predicate, description, timeout = 180000) { const deadline = Date.now() + timeout; while (Date.now() < deadline) { if (await predicate()) return; await pause(100); } throw new Error(`Timed out: ${description}`); }
+const { items, refresh } = timelineReader(() => daemon.agentManager);
+// A refused agent MCP (pinned CLI vs the harness Paseo's protocol) fails every wait at once with its name, never a
+// timeout at "adoption wait starts" (a-protocol-mismatch-fails-fast, scripts/harness-agents.mjs).
+const mcpGuard = agentMcpGuard(join(root, "daemon.log"), agentVersions(() => result.host?.version ?? null));
+async function until(predicate, description, timeout = 180000) { const deadline = Date.now() + timeout; while (Date.now() < deadline) { mcpGuard(); if (await predicate()) return; await pause(100); } mcpGuard(); throw new Error(`Timed out: ${description}`); }
 const isWait = name => /(^|__|\.)wait_(prepare_job|for_job|get_job)$/.test(name);
 const ends = suffix => name => name.endsWith(suffix);
 let daemon, client;
@@ -123,11 +130,11 @@ async function runCase(workspaceId, label, command, maxWait, action) {
     ? `Run this finite command: ${JSON.stringify(command)}. It takes about 12 seconds. Report WAIT_ADOPTION with its actual exit code once it has finished.`
     : `Prepare one job with description ${JSON.stringify(label)} and command ${JSON.stringify(command)}. Run its exact bashCommand ${codex ? "with exec_command, which returns at once; read outputPath for output" : "with native Bash run_in_background=true"}. Then wait_for_job with max_wait_seconds=${maxWait}. Each still_pending requires wait_get_job and another wait while pending, again with max_wait_seconds=${maxWait}: every wait_for_job call in this task uses max_wait_seconds=${maxWait}, never more. When finished, reply WAIT_${label.toUpperCase()} and the actual exit code. Do not use timers or plain final replies as a substitute for wait_for_job.`;
   await client.sendMessage(agent.id, prompt);
-  const timeline = () => daemon.agentManager.getTimeline(agent.id);
-  await until(() => {
+  await until(async () => {
+    await refresh(agent.id);
     const error = daemon.agentManager.getAgent(agent.id)?.lastError;
     if (error) throw new Error(`${label} agent failed: ${error}`);
-    return timeline().some(i => i.type === "tool_call" && i.name.endsWith("wait_for_job") && (codex || i.status === "running"));
+    return items(agent.id).some(i => i.type === "tool_call" && i.name.endsWith("wait_for_job") && (codex || i.status === "running"));
   }, `${label} wait starts`);
   const lifecycle = daemon.agentManager.getAgent(agent.id)?.lifecycle;
   // Codex may already have its receipt by the first observation; its shell launch and terminal receipt are checked below.
@@ -142,7 +149,8 @@ async function runCase(workspaceId, label, command, maxWait, action) {
   }
   await until(() => daemon.agentManager.getAgent(agent.id)?.lifecycle !== "running", `${label} turn ends`);
   const endedMs = Date.now();
-  const calls = timeline().filter(i => i.type === "tool_call");
+  await refresh(agent.id);
+  const calls = items(agent.id).filter(i => i.type === "tool_call");
   result.lastTimeline = calls.map(i => ({ name: i.name, status: i.status, detail: i.detail, error: i.error }));
   const prepared = receipt(calls.find(i => i.name.endsWith("wait_prepare_job")));
   assert.ok(prepared?.jobId, "prepared job receipt");
@@ -174,14 +182,9 @@ async function runCase(workspaceId, label, command, maxWait, action) {
 
 try {
   // The daemon runs in this process, so process.env itself is the harness env. Only the Claude provider gets the
-  // real config dir (actualClaude, for credentials), explicitly; Follow-up's hooks land in userHome.
-  // The one live-model check: its Claude agent runs the real claude CLI with the developer's credentials (opt-in, skipped in CI).
+  // harness login's config dir (claudeDir), explicitly; Follow-up's hooks land in userHome.
+  // A live-model check: its Claude agent runs the real claude CLI on the harness-only login (opt-in, skipped in CI).
   applyEnv(harnessEnv(root, { home: userHome, paseoHome: home, set: { PASEO_DAEMON_URL: url }, real: REAL }));
-  if (withCodex) {
-    await mkdir(process.env.CODEX_HOME, { recursive: true });
-    // Credentials only: config, hooks, sessions and all writes remain in the isolated harness home.
-    await writeFile(join(process.env.CODEX_HOME, "auth.json"), await readFile(join(liveCodex, "auth.json")), { mode: 0o600 });
-  }
   await writeConfig();
   // Explicit activation only (as check-install.mjs): no tracking, so Follow-up doesn't call gh or a model here.
   await mkdir(join(home, "plugin-data", pluginId), { recursive: true });
@@ -191,7 +194,7 @@ try {
   result.packedBytes = packageInfo.size;
   const logger = pino({ level: "warn" }, pino.destination(join(root, "daemon.log")));
   const hook = join(home, "plugin-data", pluginId, "agent-hook.mjs");
-  const providerConfig = harnessDaemonProviders({ builtinProviderIds: BUILTIN_PROVIDER_IDS, real: REAL, settings: { claude: { env: { CLAUDE_CONFIG_DIR: actualClaude } } } });
+  const providerConfig = harnessDaemonProviders({ builtinProviderIds: BUILTIN_PROVIDER_IDS, real: REAL, settings: { claude: { env: { CLAUDE_CONFIG_DIR: claudeDir() } }, ...(codexLogin ? { codex: { env: { CODEX_HOME: codexLogin } } } : {}) } });
   const claude = new ClaudeAgentClient({ logger, runtimeSettings: providerConfig.agentProviderSettings.claude, queryFactory(input) {
     launches.set(input.options.env.PASEO_AGENT_ID, { env: input.options.env, mcpServers: input.options.mcpServers });
     assert.ok(input.options.mcpServers?.paseo, "the agent's Paseo MCP carries Wait's native tools");

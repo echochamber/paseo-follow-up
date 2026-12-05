@@ -17,17 +17,18 @@ import { tmpdir, homedir } from "node:os";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { createServer } from "node:net";
 import { harness, onShutdown } from "./harness.mjs";
+import { claudeLoginOrExit, claudeDirFor, timelineReader, agentMcpGuard, agentVersions } from "./harness-agents.mjs";
 import { harnessEnv, applyEnv, harnessConfig, harnessDaemonProviders, assertProviderStubsUnused } from "./harness-env.mjs";
 
 import { fakeGithub } from "./fake-github.mjs";
 
 const exec = promisify(execFile);
 const source = fileURLToPath(new URL("../", import.meta.url));
-const liveClaude = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+// The Claude agent runs on the harness-only login, never the live ~/.claude (scripts/harness-agents.mjs).
+let missingLogin = null;
+const claudeDir = claudeDirFor(claudeLoginOrExit("check-wait-for-checks", { onMissing: message => { missingLogin = message; return null; } }));
 const skip = await (async () => {
-  const credentials = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"].some(key => process.env[key])
-    || await access(join(liveClaude, ".credentials.json")).then(() => true, () => false);
-  if (!credentials) return "no Claude credentials";
+  if (missingLogin) return missingLogin;
   const version = await exec("paseo", ["--version"], { timeout: 30000 }).then(({ stdout }) => stdout.trim(), () => "");
   const [major, minor] = (version.match(/(\d+)\.(\d+)\./) ?? []).slice(1).map(Number);
   if (!(major > 0 || minor >= 15)) return `Paseo ${version || "CLI not found"} serves no plugin tools`;
@@ -54,7 +55,6 @@ const { default: pino } = await load("pino");
 const root = await mkdtemp(join(tmpdir(), "follow-wait-checks-"));
 const home = join(root, "paseo"); const userHome = join(root, "user"); const packedDirectory = join(root, "plugin"); const cwd = join(root, "work");
 await Promise.all([home, userHome, packedDirectory, cwd].map(path => mkdir(path, { recursive: true })));
-const actualClaude = liveClaude;
 const original = { ...process.env };
 const reservation = createServer(); await new Promise(resolve => reservation.listen(0, "127.0.0.1", resolve)); const port = reservation.address().port; await new Promise(resolve => reservation.close(resolve));
 const url = `ws://127.0.0.1:${port}/ws`;
@@ -65,7 +65,10 @@ const REAL = ["claude"];
 const writeConfig = (extra = {}) => writeFile(configFile, JSON.stringify(harnessConfig({ port, mcp: true, real: REAL, extra: { plugins: { [pluginId]: { source: "directory", path: packedDirectory, enabled: true }, ...extra } } })));
 const log = (name, data = {}) => console.log(JSON.stringify({ event: name, ...data }));
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function until(predicate, description, timeout = 180000) { const deadline = Date.now() + timeout; while (Date.now() < deadline) { if (await predicate()) return; await pause(250); } throw new Error(`Timed out: ${description}`); }
+// A refused agent MCP (pinned CLI vs the harness Paseo's protocol) fails every wait at once with its name, never a
+// timeout at "adoption wait starts" (a-protocol-mismatch-fails-fast, scripts/harness-agents.mjs).
+const mcpGuard = agentMcpGuard(join(root, "daemon.log"), agentVersions(() => result.host?.version ?? null));
+async function until(predicate, description, timeout = 180000) { const deadline = Date.now() + timeout; while (Date.now() < deadline) { mcpGuard(); if (await predicate()) return; await pause(250); } mcpGuard(); throw new Error(`Timed out: ${description}`); }
 const result = {};
 let daemon, client, github;
 onShutdown(async () => { await client?.close().catch(() => {}); await daemon?.stop().catch(() => {}); await github?.close().catch(() => {}); });
@@ -99,7 +102,7 @@ try {
   await exec("tar", ["-xzf", join(root, packageInfo.filename), "--strip-components=1", "-C", packedDirectory]);
   const logger = pino({ level: "warn" }, pino.destination(join(root, "daemon.log")));
   const hook = join(home, "plugin-data", pluginId, "agent-hook.mjs");
-  const providerConfig = harnessDaemonProviders({ builtinProviderIds: BUILTIN_PROVIDER_IDS, real: REAL, settings: { claude: { env: { CLAUDE_CONFIG_DIR: actualClaude } } } });
+  const providerConfig = harnessDaemonProviders({ builtinProviderIds: BUILTIN_PROVIDER_IDS, real: REAL, settings: { claude: { env: { CLAUDE_CONFIG_DIR: claudeDir() } } } });
   const claude = new ClaudeAgentClient({ logger, runtimeSettings: providerConfig.agentProviderSettings.claude, queryFactory(input) {
     return query({ ...input, options: { ...input.options, settingSources: [], strictMcpConfig: true, hooks: undefined,
       settings: { hooks: { SessionStart: [{ hooks: [{ type: "command", command: `node '${hook}'`, timeout: 10 }] }], PostToolUse: [{ hooks: [{ type: "command", command: `node '${hook}'`, timeout: 10 }] }] } },
@@ -127,9 +130,11 @@ try {
   await until(async () => (await client.invokePluginRpc(pluginId, "follow.get", { workspaceId })).workspace?.prs.find(p => p.number === 7)?.snapshot?.checksRunning === true, "Follow-up reads #7 with its check running", 90000);
   const before = github.requests.length; const beforeAt = Date.now();
   await client.sendMessage(agent.id, "You just pushed https://github.com/example/app/pull/7 and its CI check is running. Wait for the checks to finish, then reply CHECKS_DONE followed by the result. Don't fix anything.");
-  const timeline = () => daemon.agentManager.getTimeline(agent.id);
-  await until(() => timeline().some(i => i.type === "tool_call" && i.name.endsWith("wait_for_checks")), "the agent calls wait_for_checks", 180000);
+  const { items, refresh } = timelineReader(() => daemon.agentManager);
+  const timeline = () => items(agent.id);
+  await until(async () => (await refresh(agent.id)).some(i => i.type === "tool_call" && i.name.endsWith("wait_for_checks")), "the agent calls wait_for_checks", 180000);
   await until(() => daemon.agentManager.getAgent(agent.id)?.lifecycle === "idle", "the agent ends its turn", 180000);
+  await refresh(agent.id);
   const calls = timeline().filter(i => i.type === "tool_call");
   result.toolCalls = calls.map(i => i.name);
   const shell = calls.filter(i => /bash/i.test(i.name)).map(i => JSON.stringify(i.detail ?? {}));
@@ -140,12 +145,14 @@ try {
   result.readsWhileWaiting30s = idleReads;
   await setCheck("COMPLETED", "SUCCESS");
   const messages = () => timeline().filter(i => i.type === "user_message" && /Follow-up checks/.test(JSON.stringify(i)));
-  await until(() => messages().length >= 1, "one Follow-up checks message arrives", 240000);
+  await until(async () => (await refresh(agent.id), messages().length >= 1), "one Follow-up checks message arrives", 240000);
   result.messageAfterMs = Date.now() - waitingAt - 30000;
   await until(() => daemon.agentManager.getAgent(agent.id)?.lifecycle === "idle", "the agent answers it", 180000);
+  await refresh(agent.id);
   const reply = timeline().filter(i => i.type === "assistant_message").map(i => i.text ?? JSON.stringify(i)).join("\n");
   assert.match(reply, /CHECKS_DONE/);
   await pause(60000);
+  await refresh(agent.id);
   assert.equal(messages().length, 1, "exactly one message");
   assert.match(JSON.stringify(messages()[0]), /all checks passed/);
   result.messages = messages().length;
