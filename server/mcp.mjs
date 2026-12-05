@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 // Follow-up's words live in one place; scripts/build.mjs inlines them into mcp-source.ts (the bridge runs as one file).
 import { daemonFailure, daemonSocketFactory, daemonUrl, socketBesideClient } from "./daemon-url.mjs";
 import { TOOL_EXAMPLES, bridgeInstructions, featureOffError, featuresOff } from "../shared/agent-text.mjs";
+import { settingsForAgent } from "../shared/settings-search.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
 const runtime = globalThis.followUpRuntime ?? {};
@@ -191,7 +192,7 @@ const destructiveTools = new Set(["merge"]);
 // every session. find_action is answered here, never by an RPC; run_action goes through follow.agent-act as the action
 // itself would, with the action's own input checked first.
 const lookupTools = [
-  ["find_action", "Find a Follow-up action: anything the developer can click (PRs, reviewers, merge, Needs you, Dispatch, Compass, settings…). query: a few words; names: exact names, for their input schemas; no arguments lists all. Run one with run_action." + read, "local.find-action", { query: { ...string, maxLength: 200 }, names: { type: "array", items: string, maxItems: 20 } }, []],
+  ["find_action", "Find a Follow-up action: anything the developer can click (PRs, reviewers, merge, Needs you, Dispatch, Compass, settings…); a query also lists matching settings. query: a few words; names: exact names, for their input schemas; no arguments lists all. Run one with run_action." + read, "local.find-action", { query: { ...string, maxLength: 200 }, names: { type: "array", items: string, maxItems: 20 } }, []],
   ["run_action", "Run a Follow-up action: {action, args}, names and inputs from find_action. A planned action returns a dry run; run again with confirm=true and its planId.", "follow.agent-act", { action: { ...string, maxLength: 64 }, args: { type: "object" } }, ["action"]],
 ];
 const lookupNames = new Set(lookupTools.map(t => t[0]));
@@ -251,7 +252,11 @@ function findActions(input, callable, workflows = null) {
   if (!words.length) return { actions: allowed.map(t => ({ name: t[0], does: summary(describeAction(t[0], t[1], workflows)), ...(readOnlyTools.has(t[0]) ? { readOnly: true } : {}) })), next: "find_action {names: [...]} for an action's input, then run_action {action, args}." };
   const score = t => { const name = t[0].replace(/_/g, " "), text = t[1].toLowerCase(); return words.reduce((n, w) => n + (name.includes(w) ? 3 : 0) + (text.includes(w) ? 1 : 0), 0); };
   const ranked = allowed.map(t => [t, score(t)]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([t]) => t);
-  return ranked.length ? { actions: full(ranked) } : { actions: [], note: "Nothing matched. find_action with no arguments lists every action." };
+  // The settings the words name, from Settings search's own index (invariant 268): where each lives, so the agent can
+  // point the developer there or pick the tool for that Settings screen.
+  const settings = settingsForAgent(String(input.query ?? ""));
+  const found = settings.length ? { settings } : {};
+  return ranked.length ? { actions: full(ranked), ...found } : { actions: [], ...found, note: settings.length ? "No action matched; settings did. Each action names the Settings screen it reads or changes." : "Nothing matched. find_action with no arguments lists every action." };
 }
 /**
  * Runs one tool call for the bridge, the CLI and the native tools alike: find_action answers here, run_action runs the
