@@ -1,0 +1,91 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { questionLayout, splitLead, estLines, FORM_MAX, FORM_MIN } from "../shared/question-layout";
+import { INVARIANTS } from "../shared/status-invariants";
+import { workspace } from "./fixtures";
+
+// Which layout the new view's reader gives a question (AGENTS.md invariant 254, a-question-reads-whole-in-either-layout):
+// stacked (the question, then the answers under it) unless the text is long and the reader wide; then the newspaper
+// (the first lines full width, the rest beside the answers).
+
+const opt = (label: string, consequence?: string) => ({ label, consequence: consequence ?? null });
+const two = [opt("Yes"), opt("No")];
+const five = ["Ship it today", "Wait for the review", "Split the PR first", "Drop the change", "Ask the owner"].map(l => opt(l));
+const SHORT = "Merge #12 now?";
+const LONG = "The cache layer drops entries under load. I traced it to the eviction timer, which runs on the request thread. " +
+  "Moving it to a worker fixes the drops, but the worker needs its own config block and a restart of every node. " +
+  "Keeping the timer where it is and raising the cap hides the drops for now, at the cost of more memory per node. " +
+  "A third path rewrites the eviction as a lazy sweep on read, which needs no restart but touches every read path. " +
+  "The sweep also changes when memory is freed, so the dashboards will read differently for a week. " +
+  "Which way should I go?";
+
+const wide = { width: 900, phone: false, contextLines: 0 };
+
+test("layout: a short question is stacked at any width", () => {
+  for (const width of [480, 700, 900, 1400]) {
+    assert.equal(questionLayout({ ...wide, width, text: SHORT, options: two }).kind, "stacked", `${width}`);
+    assert.equal(questionLayout({ ...wide, width, text: SHORT, options: five }).kind, "stacked", `${width} five`);
+  }
+});
+
+test("layout: a phone is always stacked, however long the question", () => {
+  assert.equal(questionLayout({ ...wide, width: 1200, phone: true, text: LONG, options: five }).kind, "stacked");
+});
+
+test("layout: a long question in a wide reader is a newspaper: the first lines full width, the rest beside the answers", () => {
+  const l = questionLayout({ ...wide, text: LONG, options: two });
+  assert.equal(l.kind, "newspaper");
+  if (l.kind !== "newspaper") return;
+  assert.ok(l.lead.length > 0 && l.rest.length > 0);
+  assert.equal(`${l.lead} ${l.rest}`, LONG, "lead and rest are the whole text, in order");
+  assert.ok(estLines(l.lead, 900) <= 3, "the lead is a few full-width lines");
+  assert.match(l.lead, /[.?!]$/, "the lead ends on a sentence");
+  assert.ok(l.formWidth >= FORM_MIN && l.formWidth <= FORM_MAX);
+});
+
+test("layout: too narrow for two columns stays stacked (the side panel)", () => {
+  assert.equal(questionLayout({ ...wide, width: 560, text: LONG, options: five }).kind, "stacked");
+});
+
+test("layout: a question of a few lines with a note puts the note beside the answers", () => {
+  const text = "Rename the plugin's data dir now? Old installs keep reading the old path until their next start, which is fine for a beta but not for a stable.";
+  assert.equal(questionLayout({ ...wide, text, options: two }).kind, "stacked", "no note: short enough to stack");
+  const l = questionLayout({ ...wide, text, options: two, contextLines: 4 });
+  assert.equal(l.kind, "newspaper");
+  if (l.kind === "newspaper") { assert.equal(l.lead, text); assert.equal(l.rest, ""); }
+});
+
+test("layout: long option labels widen the answers column", () => {
+  const long = [opt("Move the eviction timer to a worker and restart every node tonight"), opt("Raise the cap and keep the timer on the request thread")];
+  const a = questionLayout({ ...wide, width: 1000, text: LONG, options: two });
+  const b = questionLayout({ ...wide, width: 1000, text: LONG, options: long });
+  assert.ok(a.kind === "newspaper" && b.kind === "newspaper");
+  if (a.kind === "newspaper" && b.kind === "newspaper") assert.ok(b.formWidth > a.formWidth);
+});
+
+test("lead: never cuts inside a link, code or bold, and keeps paragraphs whole when they fit", () => {
+  const link = "See [the long design doc for the eviction rewrite](https://example.com/doc) before you choose. " + LONG;
+  for (const budget of [20, 40, 60, 80, 120, 200]) {
+    const { lead, rest } = splitLead(link, budget);
+    assert.equal(rest ? `${lead} ${rest}` : lead, link);
+    assert.equal((lead.match(/\[/g) ?? []).length, (lead.match(/\]\(/g) ?? []).length, `link cut at ${budget}: ${lead}`);
+  }
+  const code = "Run `npm run release:version --dry-run now` then decide. " + LONG;
+  for (const budget of [10, 25, 40]) assert.equal((splitLead(code, budget).lead.match(/`/g) ?? []).length % 2, 0, `${budget}`);
+  const paras = "First paragraph says what broke.\n\nSecond paragraph says why, at length. " + LONG;
+  assert.equal(splitLead(paras, 60).lead, "First paragraph says what broke.");
+});
+
+test("lead: a list is never split from its first item", () => {
+  const text = "Pick one of these:\n- move the timer to a worker\n- raise the cap\n- rewrite as a lazy sweep\n\n" + LONG;
+  const { lead } = splitLead(text, 90);
+  assert.ok(!/\n- /.test(lead) || lead.endsWith("lazy sweep"), lead);
+});
+
+test("invariant: a-question-reads-whole-in-either-layout is registered", () => {
+  const inv = INVARIANTS.find(i => i.id === "a-question-reads-whole-in-either-layout");
+  assert.ok(inv);
+  const w = workspace();
+  w.questions.push({ id: "Q1", title: "Eviction", question: LONG, options: five.map((o, i) => ({ letter: String.fromCharCode(65 + i), label: o.label, consequence: null })), recommend: null, big: null, background: null, links: [], prKey: null, taskId: null, taskRevision: null, askedBy: null, askedAt: "2026-12-05T08:00:00.000Z", mode: "work-around", answer: null, closed: null } as never);
+  assert.equal(inv!.check(w, Date.parse("2026-12-05T09:00:00.000Z")), null);
+});

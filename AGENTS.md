@@ -107,7 +107,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
-| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
+| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/question-layout.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
@@ -2784,6 +2784,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `needsEntries` (`shared/view-r.ts`): one entry per index row, the tool asks as one row, then the asks and rows of
    the workspace's one Needs you block (`needsYouBlock`), so the count is the panel block's too. Guarded by
    `tests/view-r.test.ts`.
+225. **The panel is Needs you and a dock** (`the-panel-is-needs-you-and-a-dock`). In the new view on a narrow surface
+   (the side panel, a phone), the header is two short lines whose status keeps every number ("3/20 merged") and puts
+   what waits first, then the dock: six one-line tiles in two rows (PRs, Spec, Links; Agents, Tasks, Cards;
+   `dockTiles`, `shared/view-r.ts`) that never move, appear or drop with a count; the count and the most urgent state
+   change in place, and Spec is muted with no spec. Under them the goal on one line, then Needs you filling what is left:
+   every entry that fits its height and "N more" (`fitCount`), so at rest the panel never scrolls. A tile opens its list
+   in Needs you's place with a Back bar that names Needs you and its count; a stack row opens its PRs in place and an
+   agent row has its own Open chat. Nothing needs you is never a blank box: one line, then what is moving in the Agents
+   and Pull requests lists' own rows (`quietRows`: running agents, then PRs in checks or review, at most 5), else the
+   last activity's age in one unit (`lastActivityWords`). The tab's index shows at most 5 rows a section (`capRows`:
+   the 4 first and "N more", which opens the whole list in the reader). It costs less than the index it replaces
+   (`tests/support/view-r-cost.ts`, 2026-12-05: side panel 440 open 58 texts · 86 views · 5 reads against 92 · 115 · 5;
+   tab 207 · 263 · 5 against 219 · 272 · 5). 2026-12-04, the developer picked the dock on top (Q226). Guarded by
+   `tests/view-r-panel.test.ts` and `tests/view-r.test.ts`.
 240. **Running and needs you are separate** (`running-and-needs-you-are-separate`). Whether a workspace's agents run
    and what it needs from the developer are two facts, worked out once in `buildHome` (`shared/home.ts`): the group
    places a row by what it needs, and `runningIn` counts its running root agents (at least one while it reads busy),
@@ -2950,6 +2964,47 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    change inside it, and connect listed every agent page by page for titles only. Guarded by
    `tests/feed-bandwidth.test.ts` (byte budgets for one task change and for connect's agent listing, patch round
    trips, a stale base, first-seen activity) and the status invariant of the same id.
+254. **A question reads whole in either layout** (`a-question-reads-whole-in-either-layout`). In the new view's wide
+   reader a question is stacked (the question, then its answers under it) unless it is long: past `SHORT_LINES`
+   full-width lines with its context, and with room for two columns, it is a newspaper: its first lines (the lead, at
+   most `LEAD_LINES`) run the reader's full width, then the rest of it and its context flow in a left column beside the
+   answers, sticky on the right. Phones and the side panel always stack. One pure function decides it
+   (`questionLayout`, `shared/question-layout.ts`) from the measured width and estimated line counts; the lead is cut at a
+   paragraph, else a sentence, else a word, never inside a link, code, emphasis or a list, so the lead and the rest are
+   the question's words, whole and in order. 2026-12-05, the developer: the reader always split a question beside its
+   answers, "which looks wrong when the text is short". Guarded by `tests/question-layout.test.ts` and the status
+   invariant of the same id.
+255. **A card reads back as show_card takes it** (`card-reads-back-as-input`). `show_card {id}` alone returns the shown
+   card as `card`, in show_card's own input form (`cardAsInput`, `shared/cards.ts`): show it again unchanged and nothing
+   changes, or change one block and send the card back. Media keep the workspace path they were shown from; a read
+   writes nothing and moves nothing. `workspace_status` lists the card ids; `workspace_cards` gives blocks in the same
+   form. 2026-12-05, the compaction report: to update one block an agent had to remember the whole card, and after a
+   compaction the coordinator dug the card's JSON out of its own transcript. Guarded by `tests/cards.test.ts`.
+256. **Errors teach with an example** (`errors-teach-with-an-example`). An agent tool's invalid-argument error says what
+   was wrong and ends with one valid call to copy (`Example: update_obligation {...}`; through `run_action`, a
+   `run_action` call). One helper, `teach` (`server/mcp.mjs`), on every path: `checkArgs` wraps the schema check for the
+   native tools, the bridge, the CLI and `run_action`, and the worker teaches its own argument rules the same way
+   (needs_you's `validateNeedsYou`, every update_obligation refusal except one that names the tasks by id:
+   `tasksListed`, `shared/task-dup.ts`). update_obligation by id needs no title, it keeps the stored one
+   (`title-kept-by-id`), so the most common error is gone at its source. Examples are data: `TOOL_EXAMPLES`
+   (`shared/agent-text.mjs`) for the tools agents get wrong most, else built from the tool's input schema; never a
+   per-tool error string. 2026-12-05, the compaction report:
+   after a compaction agents retried from memory (update_obligation without its title, needs_you `questions` with
+   kind=action, an ask over 120 characters) and the errors pointed at a schema they couldn't see. Guarded by
+   `tests/tool-errors.test.ts` (every tool's error carries an example that passes its own schema) and
+   `tests/task-id.test.ts` (title-kept-by-id).
+257. **A task's ask is always answerable** (`a-task-ask-is-always-answerable`). A task blocked on the developer (blocked
+   with an `ask`) reaches them only as a card they can answer in Follow-up (Done for an action, options or their own
+   words for a decision, Add note; `answer_question` for agents), or as the question that covers it. The card is made
+   by the store, not by each write path: the worker's `Store.normalize` runs `settleTaskAsks` (`server/questions.ts`)
+   on every workspace a commit changed and on every workspace at load, so older saved tasks, dormant workspaces (no
+   tick observes them) and paths that never called `syncTaskQuestions` (Refine tasks, a trigger edit, a restored
+   stack) are covered alike. A card made late keeps the ask's age: it is asked at the task's `blockedAt` (when it blocked
+   with its current ask, set by `update_obligation`), never later than now, else now for tasks saved before that field,
+   so a two-day-old ask never reads "Asked just now" or jumps Needs you's order. Needs you has no row kind without an answer in Follow-up: the bare `decision` item, drawn
+   with only "Answer in chat", is gone. 2.7.0-beta.4, the developer: "why is this a thing? no way to answer in the
+   plugin?". Guarded by `tests/task-ask-answerable.test.ts` and the status invariant of the same id
+   ([docs/workspaces.md](docs/workspaces.md)).
 
 254. **A workspace's published word changes only with the sidebar's** (`workspace-state-writes-only-a-change`). On a host
    with workspace metadata (Paseo 0.19 `entityMetadata`) each workspace carries `follow-up.state`
