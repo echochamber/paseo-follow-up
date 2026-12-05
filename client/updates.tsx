@@ -18,6 +18,7 @@ import { Spinner } from "./motion";
 import { Disclosure } from "./settings-shell";
 import { withAlpha } from "./theme";
 import { OptionCard } from "./questions";
+import { OptionList } from "./option-list";
 import { ReleaseNotesSheet, VersionNotes, releaseNotesKey, updatesKey } from "./release-notes";
 import { useInstalledVersion } from "./install-scope";
 
@@ -250,10 +251,10 @@ export function UpdatesStep({ theme, compact }: { theme: Theme; compact: boolean
   if (!view) return <Text accessibilityRole="alert" style={[t.meta, { color: c.statusDanger }]}>{query.error ? errorText(query.error) : "Couldn't load updates."}</Text>;
   if (view.installKind !== "npm") return <Text style={t.body}>Updates are managed by your checkout. Pull and rebuild to update.</Text>;
   return <View style={{ gap: 12 }}>
-    <View accessibilityRole="radiogroup" accessibilityLabel="Updates" style={{ gap: 6 }}>
+    <OptionList c={c} radio label="Updates">
       {SETUP_CARDS.map(card => <OptionCard key={card.mode} theme={theme} compact={compact} label={MODE_LABEL[card.mode]} consequence={card.hint} recommended={card.mode === "auto"}
         selected={view.mode === card.mode} disabled={save.isPending} onPress={() => view.mode !== card.mode && save.mutate({ mode: card.mode })} />)}
-    </View>
+    </OptionList>
     <SettingsCard>
       <SettingsSelect<Channel> label="Channel" hint={channelHint(view)} value={view.channel} disabled={save.isPending}
         options={[{ value: "stable", label: "Stable" }, { value: "beta", label: "Beta" }]} onValueChange={channel => save.mutate({ channel })} />

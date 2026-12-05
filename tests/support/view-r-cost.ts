@@ -31,14 +31,14 @@ const CARDS: [string, string, number, unknown[]][] = [
   ["renders-2141", "Renders · #2141 retry policy settings", 50, [{ type: "text", id: "t", md: "Settings page." }]],
   ["staging-check", "Staging check · retry policy", 52, [{ type: "list", id: "l", items: [{ state: "done", text: "Decline 200 cards" }, { state: "failed", text: "No double charges" }] }]],
 ];
-function viewCards() {
+export function viewCards() {
   return CARDS.map(([id, title, h, blocks]) => {
     const card = { id, title, blocks, by: "main-agent", byTitle: null, createdAt: at(h), updatedAt: at(h), changed: {}, keep: false } as never;
     const freshness = h > 24 ? { kind: "old", label: `${Math.round(h / 24)} d ago` } : { kind: "updated", label: `Updated ${h} h ago` };
     return { ...(card as object), freshness, summary: cardSummary(card), contents: cardContents(card), question: id === "retry-store" ? "Q1" : null };
   });
 }
-const linked = () => ({ items: [
+export const linked = () => ({ items: [
   ["ACME-431", "issue", "https://example.com/acme/issues/ACME-431", "ACME-431 · Retry state survives deploys", "What Q1 decides"],
   ["slack:C0PAYMENTS/p2", "slack", "https://example.slack.com/archives/C0PAYMENTS/p2", "#support-payments: charged twice on retry?", "Where support raised it"],
   ["https://docs.acme.dev/payments/data-model", "doc", "https://docs.acme.dev/payments/data-model", "Payments data model", "The tables a retry touches"],
@@ -46,7 +46,7 @@ const linked = () => ({ items: [
   ["acme/payments-sdk#88", "pr", "https://github.com/acme/payments-sdk/pull/88", "acme/payments-sdk#88 · Expose decline codes", "The SDK change #2141 reads"],
 ].map(([key, kind, url, title, why]) => ({ key, kind, url, title, why, status: null, statusTone: null, origin: "registered", by: "main-agent", firstSeen: at(30), lastSeen: at(2), checkedAt: null, spec: false })), excluded: [], counts: {}, pending: 0, workspaceId: "workspace" });
 
-function packed(): Workspace {
+export function packed(): Workspace {
   const s = (n: number, title: string, patch: Record<string, unknown>) => snapshot({ title, url: `https://github.com/acme/storefront/pull/${n}`, ...patch } as never);
   const prs = [
     pr({ key: "acme/storefront#2141", repo: "acme/storefront", number: 2141, stack: "Checkout retries", snapshot: s(2141, "Retry policy for declined card payments", { state: "MERGED" }) }),

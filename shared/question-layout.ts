@@ -122,3 +122,35 @@ export function questionLayout(i: LayoutInput): QuestionLayout {
   if (!rest && i.contextLines === 0) return { kind: "stacked" };
   return { kind: "newspaper", lead, rest, formWidth: form };
 }
+
+/** Stacked in a wide reader, the answers stop at this width: an option card reads as one, not a banner. */
+export const STACK_MAX = 720;
+
+/**
+ * Lines of an option's consequence while it isn't picked. The reader (the new view, tab, panel or phone) shows every
+ * consequence whole, so the options can be weighed without picking each; the pill and the dialog clamp at 2.
+ */
+export function consequenceLines(o: { selected: boolean; reader: boolean; badge: boolean; clamp?: number }): number | undefined {
+  if (o.selected || o.reader) return undefined;
+  return o.clamp ?? (o.badge ? 2 : undefined);
+}
+
+/**
+ * The narrow reader (a phone, the side panel) pins its answers to the bottom of the screen only while they take at most
+ * this share of it; more, and they'd cover the question, so they follow it in the scroll and only the Send row pins.
+ */
+export const PIN_SHARE = 0.4;
+/** The Send row (and its margin) when it pins alone. */
+export const SEND_ROW = 64;
+export type FootPin = "form" | "send";
+export const footPin = (formHeight: number, viewHeight: number): FootPin => formHeight <= viewHeight * PIN_SHARE ? "form" : "send";
+export const pinnedHeight = (pin: FootPin, formHeight: number) => pin === "form" ? formHeight : SEND_ROW;
+
+/** The narrow reader's answers, estimated at `width` (the screen): each card's label and consequence, Something else, Send and Later. */
+export function estFormHeight(width: number, options: readonly LayoutOption[]): number {
+  // The card's text column: the reader's 16 px gutters, the card's padding, its letter badge and gap.
+  const inner = Math.max(120, width - 32 - 20 - 30);
+  const per = (px: number) => Math.max(8, Math.floor(inner / px));
+  const cards = options.reduce((h, o) => h + 24 + 22 * Math.ceil(visible(o.label).length / per(8)) + (o.consequence ? 19 * Math.ceil(visible(o.consequence).length / per(6.6)) : 0) + 6, 0);
+  return cards + 50 + 2 * SEND_ROW;
+}
