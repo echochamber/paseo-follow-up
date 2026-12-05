@@ -17,14 +17,16 @@ the app, settings, updates and a few things for specific setups. Screenshots use
 ## Setup
 
 The first time Follow-up loads, setup opens as a popup: a welcome page with what Follow-up does and **Set up
-Follow-up**, then one page of choices, then a done page. It takes about a minute, and **Skip setup** leaves it at any
+Follow-up**, then one page of choices, then a done page. It takes about two minutes, and **Skip setup** leaves it at any
 point. Close (X) puts it away without losing your place: Home shows **Finish setup**, which opens it again.
 
 <img alt="Follow-up's setup popup, welcome page: the Follow-up logo, a one-line pitch, four features and a Set up Follow-up button" src="screenshots/follow-up-setup.png">
 
 The page checks GitHub and your agents (with the fix to copy for anything missing), then asks only what changes your
 chats or uses your model usage: Follow-up's cards in chats, the composer pill, asking agents to state what they need,
-Trust bypass, following every workspace, auto-send, Summaries and AI priority. Each says what it costs. Everything
+Trust bypass, following every workspace, auto-send, Summaries and AI priority. Each says what it costs. It ends with
+an optional card for Send to Paseo, which shows each pull request's workspace on GitHub and Graphite: one click
+installs its plugin, then you add the Chrome extension and pair it, and the card says which steps are done. Everything
 else (how you ship PRs, who reviews, updates, other agents' models, where Follow-up shows) is in Settings, and the page
 says where. A fresh install's updates install on their own when no agent is busy; Settings → General changes that.
 Every switch is the same one Settings shows. Run it again from Settings → General → **Set up Follow-up again**.

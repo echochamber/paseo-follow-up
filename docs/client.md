@@ -821,6 +821,19 @@ Dispatch's field, the spec sheet's fields, and Home's search and the sidebar fil
 `useState` named like a sheet or a draft (`KEPT_NAMES`) unless it is listed in `EXEMPT` with why (Settings screens, the
 phone-only peek sheet, Dispatch's highlighted row). The reply box's draft has its own store (invariant 173).
 
+## Cut lines on hover
+
+Invariant 258 (`a-cut-ask-line-shows-itself-whole`). A Needs-you ask line or an option chip cut with "…" shows its whole
+text in one card on desktop web: `useLineHover` (`client/line-hover.tsx`) on the row (Home's `Row` in
+`client/home-list.tsx`, which is also the sidebar view's, and the workspace view's `IndexRow`) and on each option in
+`ChipLine` (`client/row-chips.tsx`, label, Recommended and consequence). It opens on the peek's timing (`peekStep`)
+only when `isCut` says the text is cut, sits where `lineCardPlace` (`shared/line-hover.ts`) puts it, and draws nothing on
+touch. A line's card is skipped where the row already peeks (Home's question card or agent turn); an option's card shows on
+every desktop row and closes the row's peek as it opens (`usePeekClose`, `client/turn-view.tsx`). The card is plain DOM on
+`document.body` (`buildCard`), since React Native Web offers no non-modal portal, a modal one traps focus, and `position:
+fixed` inside the sidebar is caught by Paseo's transformed container. A wrapped chip line's lines
+sit `CHIP_ROW_GAP` apart (`shared/row-chips.ts`).
+
 ## Agent peek
 
 Invariant 137 (`a-peek-is-bounded-and-never-wakes`). Resting the pointer on an agent's line for 350 ms, or focusing it,
