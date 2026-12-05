@@ -73,7 +73,7 @@ export function NoReviewLink({ repo, theme, compact }: { repo: string; theme: Th
 
 /** The Review row's sentence: why a repository on the default is where it is ("your own repo"). */
 export function reviewHint(mode: ReviewMode, from: ReviewFrom): string {
-  return from === "own" ? `No review: it's ${OWN_REPO_WORDS}. ${REVIEW_MODE_LABELS.none.hint}` : REVIEW_MODE_LABELS[mode].hint;
+  return from === "own" ? `${OWN_REPO_WORDS[0].toUpperCase()}${OWN_REPO_WORDS.slice(1)}: the agent merges its own PRs once checks pass.` : REVIEW_MODE_LABELS[mode].hint;
 }
 
 /**
@@ -85,10 +85,12 @@ export function reviewHint(mode: ReviewMode, from: ReviewFrom): string {
 export function ReviewModeRow({ repo, value, set, from, fallback, theme, compact, busy, onChange }: { repo: string; value: ReviewMode; set: ReviewMode | null; from: ReviewFrom; fallback: { mode: ReviewMode; from: ReviewFrom }; theme: Theme; compact: boolean; busy: boolean; onChange: (mode: ReviewMode | null) => void }) {
   const c = theme.colors;
   const [open, setOpen] = useState(false);
-  const defaultLabel = `Default · ${REVIEW_MODE_LABELS[fallback.mode].label}${fallback.from === "own" ? ` (${OWN_REPO_WORDS})` : ""}`;
+  // Short enough for a phone's pill; the hint under the row says why ("Your own repo: …").
+  const defaultLabel = `Default · ${REVIEW_MODE_LABELS[fallback.mode].label}`;
   const shown = set ? REVIEW_MODE_LABELS[set].label : defaultLabel;
   const items: { key: string; mode: ReviewMode | null; label: string; hint: string }[] = [
-    { key: "default", mode: null, label: defaultLabel, hint: reviewHint(fallback.mode, fallback.from) },
+    // Beside "Team review" it would say the same twice: it says what choosing it means, following the default.
+    { key: "default", mode: null, label: defaultLabel, hint: fallback.from === "own" ? reviewHint(fallback.mode, fallback.from) : "Follows the default's Review if it changes." },
     ...REVIEW_MODES.map(mode => ({ key: mode, mode, label: REVIEW_MODE_LABELS[mode].label, hint: REVIEW_MODE_LABELS[mode].hint })),
   ];
   return <View style={{ zIndex: open ? 30 : undefined }}>

@@ -185,6 +185,8 @@ function pulls() {
     290: { repo: "acme/plugin-registry", title: "List the acme-exports plugin", state: "OPEN", author: "dana", approved: true, reviewed: ["registry-bot"], checks: [ok("test"), ok("lint")] },
     291: { title: "Export invoices as CSV", state: "OPEN", author: "dana", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] },
     _readOnly: ["acme/plugin-registry"],
+    // own-repos: a PR in a repository under the developer's own GitHub login.
+    731: { repo: "dana-dev/notes", title: "Full-text search in notes", state: "OPEN", author: "dana-dev", checks: [ok("test"), ok("lint")] },
     255: { title: "Attach PDF receipts to invoice emails", state: "OPEN", author: "dana", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] },
     256: { title: "Send a weekly invoice digest", state: "OPEN", author: "dana", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] },
     151: { repo: "example/web", title: "Saved search filters", state: "OPEN", author: "dana", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] },
@@ -1472,8 +1474,8 @@ const REVIEW_MODE_STATES = [
 /** own-repos only (own-repos-are-opt-in): a PR in a repository under the developer's GitHub login, beside an org's. */
 const OWN_REPOS_STATES = [
   { key: "or-notes", title: "Notes search", minute: 184, prompt: "Add full-text search to the notes app.", flag: false,
-    steps: [rpc("follow.enroll", { goal: "Full-text search in notes" }), rpc("follow.register-pr", { repo: "dana-dev/notes", number: 31, stack: "Notes search" }),
-      msg("Opened dana-dev/notes#31; checks are running.")] },
+    steps: [rpc("follow.enroll", { goal: "Full-text search in notes" }), rpc("follow.register-pr", { repo: "dana-dev/notes", number: 731, stack: "Notes search" }),
+      msg("Opened dana-dev/notes#731; checks are running.")] },
 ];
 
 /** who-merges only (a-pr-you-cant-merge-never-asks-you): a PR its repository's maintainers merge, and a merge row with its link. */
@@ -9021,8 +9023,9 @@ async function ownReposShots({ shoot: shootAny, call }) {
       const org = page.getByRole("button", { name: /^example\/app, / }).filter({ visible: true }).first();
       if (/No review/.test(await org.getAttribute("aria-label") ?? await org.innerText())) throw new Error("own-repos: example/app left Team review");
       if (await own.getAttribute("aria-expanded") !== "true") await own.click();
-      await page.getByText(/^No review: it's your own repo\./).filter({ visible: true }).first().waitFor();
-      await page.getByText(/Your account: dana-dev\./).filter({ visible: true }).first().evaluate(el => el.scrollIntoView({ block: "start" }));
+      await page.getByText(/^Your own repo: the agent merges/).filter({ visible: true }).first().waitFor();
+      await page.getByText(/Your account: dana-dev\./).filter({ visible: true }).first().waitFor();
+      await page.getByText("Ship PRs with", { exact: true }).filter({ visible: true }).first().evaluate(el => el.scrollIntoView({ block: "start" }));
       await page.waitForTimeout(600);
       if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error("own-repos scrolls sideways");
       return vp.width >= 768 ? { x: 400, y: 0, width: vp.width - 400, height: vp.height } : undefined;
