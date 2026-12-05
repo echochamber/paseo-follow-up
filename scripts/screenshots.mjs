@@ -2657,8 +2657,10 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       const sent = async page => {
         await page.getByLabel("Describe it").last().fill("An answer I sent stays Queued after a reload.");
         await page.getByRole("button", { name: /^Start report/ }).filter({ visible: true }).last().click();
-        await page.getByText(/^(Started |Not sent:)/).filter({ visible: true }).first().waitFor({ timeout: 90_000 });
-        log(`report-sheet-sent: ${await page.getByText(/^(Started |Not sent:)/).filter({ visible: true }).first().textContent()}`);
+        // Its own record by name, never a /^Started/ pattern (screenshots-real-clock.test.ts), or the failure line.
+        const done = page.getByText("Started Bug: An answer I sent stays Queued after a reload", { exact: true }).or(page.getByText(/^Not sent:/)).filter({ visible: true }).first();
+        await done.waitFor({ timeout: 90_000 });
+        log(`report-sheet-sent: ${await done.textContent()}`);
         return true;
       };
       for (const sc of ["light", "dark"]) for (const [tag, vp] of [["", DESKTOP], ["-phone", PHONE]]) await sheetShot("sent", sent, tag, vp, sc);
