@@ -270,6 +270,7 @@ These have no tool because only another component calls them:
 | `follow.agent-act`, `follow.overseer-act` | The tool dispatchers above. |
 | `follow.activate` | The `track` tool runs the same `engine.activate`; integration scripts call the RPC to track one workspace explicitly. |
 | `follow.refine-tasks` | Integration scripts: replace a workspace's task list. |
+| `follow.client-drop` | The client (`client/drop-report.ts`), fire and forget: a part of the workspace view a boundary left out (invariant 266), appended to `client-drops.jsonl` (`server/client-drops.ts`). Code-side facts only. |
 | `follow.browser-exchange` | The Send to Paseo extension's job exchange ([prs.md](prs.md)). |
 | `follow.attention-set` | Other plugins' servers (the kit's `callPlugin`): replaces the caller's set of what it needs the developer for ([needs-you.md](needs-you.md#other-plugins)). Follow-up never names a caller. |
 | `follow.alerts` | `alert_action`'s dry run: every live item another plugin sent, Home-level and per workspace. |

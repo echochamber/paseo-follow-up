@@ -10,6 +10,7 @@ import { WriteHealth } from "./server/write-behind";
 import { actorBy, actorOf, type Actor } from "./shared/actor";
 import { TICK_MS } from "./shared/poll";
 import { PluginMove } from "./server/plugin-move";
+import { recordDrop } from "./server/client-drops";
 import { moveData, dataDirs, writeLegacyHeartbeat, type DataMove } from "./server/data-move";
 import { isRecovery, withRuntimePrelude, invokeSelf, PLUGIN_ID } from "./shared/legacy";
 import { displayPreferences, rankerEnabled } from "./shared/display";
@@ -1721,6 +1722,12 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.setAgentSettingRpc, async ({ role, entry }, { paseo }) => { await requireReady(); seen(paseo); await agentSettings.save(role, entry); return agentSettingsView(true); });
   // The developer's timezone, reported by their Follow-up client: an agent's "tonight"/"tomorrow" snooze resolves in it,
   // not on this host's clock (often UTC). Kept across restarts; the last client to report wins.
+  // A part of the workspace view a client's boundary left out (invariant 266): appended to client-drops.jsonl, capped.
+  // Replies at once; the version read waits on the daemon, so the write runs after.
+  handle(rpc.clientDropRpc, async drop => {
+    void selfInstall().then(m => m.version, () => null).then(version => recordDrop(join(directory, "client-drops.jsonl"), drop, version)).catch(() => undefined);
+    return { ok: true };
+  });
   handle(rpc.clientTimeZoneRpc, async ({ timeZone }) => {
     if (!isTimeZone(timeZone)) return { ok: false };
     if (timeZone !== clientTimeZone) { clientTimeZone = timeZone; await writeFile(timeZonePath, JSON.stringify({ timeZone }), { mode: 0o600 }).catch(() => undefined); }

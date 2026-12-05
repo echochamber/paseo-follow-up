@@ -443,6 +443,19 @@ export const setUpdatesRpc = defineRpc({ name: "follow.set-updates", input: setU
 export const installUpdateRpc = defineRpc({ name: "follow.install-update", input: z.strictObject({ version: z.string().max(64), anyway: z.boolean().optional() }), output: updatesViewSchema });
 /** Hides a Home update notice on every device (until the next version, for "available"). */
 /** The developer's IANA timezone, from their Follow-up client: an agent tool's "tonight"/"tomorrow" resolve in it. */
+/**
+ * A part of the workspace view a boundary left out (one-row-never-blanks-the-view, invariant 266), reported from the
+ * client so a phone's failure is readable on the host (server/client-drops.ts). Code-side facts only: never a title,
+ * an id or any other text the developer or an agent wrote.
+ */
+export const clientDropSchema = z.strictObject({
+  part: z.enum(["row", "section", "reader", "card", "value"]),
+  section: z.string().regex(/^[a-z-]{1,40}$/).nullable(),
+  message: z.string().max(300),
+  stack: z.array(z.string().max(200)).max(5),
+  platform: z.string().regex(/^[a-z]{1,20}$/),
+});
+export const clientDropRpc = defineRpc({ name: "follow.client-drop", input: clientDropSchema, output: z.object({ ok: z.boolean() }) });
 export const clientTimeZoneRpc = defineRpc({ name: "follow.client-time-zone", input: z.strictObject({ timeZone: z.string().min(1).max(64) }), output: z.object({ ok: z.boolean() }) });
 /** 2.0's move to the new plugin id: ask again after it rolled back or failed (same quiet rule as an update). */
 export const retryMoveRpc = defineRpc({ name: "follow.retry-move", input: z.strictObject({}), output: updatesViewSchema });
