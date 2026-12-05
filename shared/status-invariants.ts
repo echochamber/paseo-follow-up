@@ -15,7 +15,9 @@ import { endedPrs, finishOutlived, flagFate, newEntry, prEndEvent, REASONS, redu
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
 import { liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from "./home";
-import { needsEntries } from "./view-r";
+import { INDEX_SPLIT, navBack, navGo, needsEntries, sectionSummary } from "./view-r";
+import { sideWidth } from "./split";
+import { finishedPr, finishedTask } from "./finished";
 import { freshPriorities, type Priority } from "./priorities";
 import { agentCard, automaticHold, batchView, finishLine, holdSuperseded } from "./status";
 import { conditionId, isCapped, mainWait, NO_PROGRESS_CAP, personHeld, personPart, sendDecision, stuckRepair, taskGone } from "./send-decision";
@@ -55,6 +57,48 @@ const lines = (w: Workspace, now: number) => [liveLine(w, now).text, agentCard(w
 const keptList = z.array(listEntrySchema);
 
 export const INVARIANTS: Invariant[] = [
+  {
+    id: "the-index-is-on-the-right-and-resizable",
+    why: "2026-12-05, the developer, on the new view in a tab: its column of Needs you, Agents, PRs, Spec and linked and Tasks sat on the left, so it read as Paseo's sidebar and then a second sidebar, and its width was fixed. The index is the right side of a ResizableSplit, its share kept per device inside INDEX_SPLIT's bounds.",
+    check() {
+      for (const total of [900, 1100, 1440, 2200]) {
+        const side = sideWidth(INDEX_SPLIT.defaultFraction, total, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain);
+        if (side < INDEX_SPLIT.minSide || total - side < INDEX_SPLIT.minMain) return `at ${total} px the index is ${side} px and the reader ${total - side} px`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "one-back-follows-history",
+    why: "2026-12-05, the developer: one plain Back that follows history like any back button (a card, then the question that opened it, then the overview), never a second 'Back to Q1' line or a bar naming where it goes; Esc and ← are the same Back, and walking between rows adds no step.",
+    check(w, now) {
+      const same = (a: string, b: string) => a === b;
+      const rows = needsYou(w, now).map(n => n.key);
+      // Walking every ask leaves no step; pressing each then going back retraces them in reverse, then the start.
+      let h: string[] = [];
+      for (let i = 1; i < rows.length; i++) h = navGo(h, rows[i - 1]!, rows[i]!, "step", same);
+      if (h.length) return `walking ${rows.length} asks left ${h.length} history steps`;
+      let at = "overview";
+      for (const r of rows) { h = navGo(h, at, r, "press", same); at = r; }
+      for (const want of [...rows.slice(0, -1)].reverse()) { const b = navBack(h, "overview"); if (b.to !== want) return `Back went to ${b.to}, not ${want}`; h = b.hist; }
+      if (rows.length && navBack(h, "overview").to !== "overview") return "Back with nothing left didn't reach the overview";
+      return null;
+    },
+  },
+  {
+    id: "only-unsettled-by-default",
+    why: "2026-12-05, the developer: the tab read 'Pull requests 531' and '531 subagents': every PR ever tracked, and every subagent Paseo had closed but never archived. A list shows what isn't settled (open PRs, open tasks, unsettled agents, live links) and 'Show all N' for the rest; every count is the unsettled one.",
+    check(w, now) {
+      const prs = sectionSummary("prs", w as never, now, { rows: [], needs: [], cards: [], links: 0, permissions: 0, brief: null });
+      const open = w.prs.filter(p => !finishedPr(p)).length;
+      if (prs.count !== open) return `the PRs count says ${prs.count} with ${open} open`;
+      if (open < w.prs.length && prs.all !== w.prs.length) return `Show all says ${prs.all} of ${w.prs.length} PRs`;
+      const tasks = followUpObligations(w);
+      const t = sectionSummary("tasks", w as never, now, { rows: [], needs: [], cards: [], links: 0, permissions: 0, brief: null, tasks });
+      if (t.count !== tasks.filter(o => !finishedTask(o)).length) return `the Tasks count says ${t.count}`;
+      return null;
+    },
+  },
   {
     id: "one-question-block",
     why: "2026-12-02, the developer: \"The artifact link is also in the question and in the 'attachment'\". The question block shows a link its text names by the link's title and never again below it; every other link stays below, none is lost.",

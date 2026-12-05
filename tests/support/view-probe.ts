@@ -52,6 +52,8 @@ const FlatList = p => R.createElement(R.Fragment, null, ...(p.data ?? []).map((i
 const Pressable = R.forwardRef((p, _ref) => { const pr = probe(); if (pr.presses && p.onPress) pr.presses.push({ label: p.accessibilityLabel, onPress: p.onPress }); return R.createElement(R.Fragment, null, typeof p.children === "function" ? p.children({}) : p.children ?? null); });
 const useRpc = contract => async input => { const n = contract?.name ?? "?"; probe().rpcs[n] = (probe().rpcs[n] ?? 0) + 1; const f = globalThis.__viewProbeRpc?.[n]; return f ? f(input) : {}; };
 const special = { View, Text, TextInput, FlatList, Pressable, useRpc, useWindowDimensions: () => ({ width: 1440, height: 900, scale: 1, fontScale: 1 }), Platform: { OS: "web", select: o => o.web ?? o.default }, StyleSheet: { create: s => s, hairlineWidth: 1, flatten: s => s }, AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) }, AccessibilityInfo: { isReduceMotionEnabled: async () => false, addEventListener: () => ({ remove() {} }) },
+  // An agent handle whose snapshot read settles with nothing loaded (an agent reader drawn in a test reads its saved turn).
+  usePaseo: () => new Proxy({}, { get: (_t, k) => k === "agents" ? { ref: () => new Proxy({}, { get: (_h, m) => m === "refresh" ? async () => null : m === "current" ? () => null : deep }) } : deep }),
   useToast: () => ({ show() {}, error() {} }), useTabState: (_k, _s, init) => R.useState(init), useAgent: () => null, useSubscription: () => undefined };
 for (const name of ${JSON.stringify([...names])}) exports[name] = special[name] ?? deep;`);
   const out = join(dir, "view.mjs");
