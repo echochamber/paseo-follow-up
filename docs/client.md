@@ -371,14 +371,14 @@ above, unchanged. On, `WorkspaceViewBody` returns `ViewR` with its own one-row h
 ⌂ Home, the title, the status, the stack bar, Checked and ↻, Auto-send, ⋯ with Settings and the version), and keeps the
 same sheets and actions.
 
-- **The index** (on the right of the reader, from 760; invariant 260): a divider the developer drags (← → on it, Enter
+- **The index** (on the right of the reader, from 760; invariant 269): a divider the developer drags (← → on it, Enter
   or a double-click resets), its share kept per device (default about 300 px at 1440, never under 240 px). One line
   per thing in the workspace, in one fixed order on every surface (`indexSections`, `shared/view-r.ts`, invariant 272):
   Needs you, the goal, Resources, Cards, then the machinery, Agents, Pull requests and Tasks, which start folded
   (`MACHINERY`, `startsOpen`). Nothing sorts them; there is one good default.
   Every section header folds it (click or Enter), remembered per device (`useFold("view-r.<section>")`); folded, it
   keeps its count and most urgent state in words (`sectionSummary`: "1 to fix", "a question waits", "1 working · 8
-  subagents"). Only what isn't settled shows (invariant 262): open PRs, open tasks, unsettled agents and subagents,
+  subagents"). Only what isn't settled shows (invariant 271): open PRs, open tasks, unsettled agents and subagents,
   live links; counts are those. A section shows at most 5 rows, then "Show all N" (N: everything, settled included),
   which opens the whole list in the reader (`capRows`, `unsettledRows`; the selected row stays in view).
 - **Resources** (invariant 273, `resourceRows`): one section for what the work turns on. Pinned rows, as many as there
@@ -389,7 +389,7 @@ same sheets and actions.
   and why, Open, and Pin or Unpin (`usePinResource`, `client/linked.tsx`: Pin is the Linked sheet's Add, the same
   `LinkedItems.link` an agent's `link_item` runs; Unpin is Remove, or removing the spec link for a set spec). The found
   page lists each found link with Pin. Edit resources opens the Linked sheet.
-- **One Back** (invariant 261): plain "Back", one step of the view's history (a card, the question that opened it,
+- **One Back** (invariant 270): plain "Back", one step of the view's history (a card, the question that opened it,
   the overview); Esc and ← do the same, walking rows adds no step, and only one Back is ever drawn.
 - **The side panel and a phone** (invariant 225): Needs you and a dock. The header is two short lines (the status keeps
   every number, what waits first). Under it the dock (`Dock`, `dockTiles`, `DOCK_ROWS`): five one-line tiles in two

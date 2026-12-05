@@ -82,7 +82,7 @@ type Open =
   | { kind: "answer"; id: string } | { kind: "questions" }
   | { kind: "overview" } | { kind: "list"; section: IndexSection };
 type Row = { key: string; section: IndexSection; icon: string; color: string; title: string; meta?: string | null; metaColor?: string; open: Open; a11y?: string; muted?: boolean; depth?: number; expanded?: boolean;
-  /** Settled (invariant 262): left out by default, listed behind its section's "Show all N". */
+  /** Settled (invariant 271): left out by default, listed behind its section's "Show all N". */
   settled?: boolean;
   /** A Needs-you question's one-click chips (invariant 200, needChips): answer from the index; Read opens it in the reader. */
   chips?: RowChips | null;
@@ -109,7 +109,7 @@ export type ReaderParts = {
   asked: readonly ContextRequest[];
 };
 
-/** Where the view is: one step of its history (invariant 261, one-back-follows-history). */
+/** Where the view is: one step of its history (invariant 270, one-back-follows-history). */
 type Place = { selKey: string | null; opened: Open | null; narrowOpen: boolean; pane: PaneKey | null };
 const samePlace = (a: Place, b: Place) => a.selKey === b.selKey && a.narrowOpen === b.narrowOpen && a.pane === b.pane && (a.opened ? openKey(a.opened) : "") === (b.opened ? openKey(b.opened) : "");
 
@@ -124,7 +124,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
 }) {
   const c = theme.colors;
   const [openSubs, setOpenSubs] = useState<readonly string[]>([]);
-  // Agents whose closed subagents show too ("Show all N", invariant 262).
+  // Agents whose closed subagents show too ("Show all N", invariant 271).
   const [allSubs, setAllSubs] = useState<readonly string[]>([]);
   const index = useIndexRows(w, theme, now, rows, wide, parts, openSubs, allSubs);
   const needs = index.rows.filter(r => r.section === "needs" && r.open.kind !== "overview" && r.open.kind !== "questions");
@@ -148,7 +148,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const onChip = useRowChipActions(null, useCallback((s: ChipRow) => pickRef.current(s.key), []));
   const toggleSubs = (id: string) => setOpenSubs(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   pickRef.current = key => { const r = byKey.get(key); if (r) pick(r); };
-  // One Back (invariant 261): every press is a step in one history; walking (↑/↓, j/k, Previous/Next) adds none.
+  // One Back (invariant 270): every press is a step in one history; walking (↑/↓, j/k, Previous/Next) adds none.
   const [hist, setHist] = useState<readonly Place[]>([]);
   const here = (): Place => ({ selKey: sel?.key ?? null, opened: open, narrowOpen, pane });
   const restore = (p: Place) => { setSelKey(p.selKey); setOpened(p.opened); setNarrowOpen(p.narrowOpen); setPane(p.pane); };
@@ -235,7 +235,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
         const send = Array.from(r?.querySelectorAll?.(`[role="button"], button`) ?? []).find(x => /^Send/.test(x.getAttribute?.("aria-label") ?? ""));
         if (send?.click) { e.preventDefault(); send.click(); }
       } else if (intent.kind === "back") {
-        // Esc and ← are the one Back: one step of the view's history (invariant 261).
+        // Esc and ← are the one Back: one step of the view's history (invariant 270).
         e.preventDefault();
         back();
       }
@@ -248,7 +248,9 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   // The one Back: the narrow reader's bar, else the tab's reader once there is somewhere to go back to.
   const readerBack = !wide || hist.length > 0 || open.kind !== "overview" ? back : null;
   const sectionRows = sel ? index.rows.filter(r => r.section === sel!.section) : [];
-  const readerBody = <CardBoundary key={sel?.key ?? openKey(open)} theme={theme} compact={compact} name={`reader:${sel?.key ?? openKey(open)}`} report={{ part: "reader", section: sel?.section ?? open.kind }}>
+  // Its own boundary (invariant 266): a page that throws draws one line, under the one Back on a narrow view.
+  const readerBody = <CardBoundary key={sel?.key ?? openKey(open)} theme={theme} compact={compact} name={`reader:${sel?.key ?? openKey(open)}`} report={{ part: "reader", section: sel?.section ?? open.kind }}
+      after={!wide ? <BackButton theme={theme} compact={compact} onPress={back} /> : null}>
     <Reader open={open} listRows={sec => listRows(index, w, theme, sec)} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wide} rows={rows} cards={index.cards} linked={index.linked} res={index.res}
       openAgent={openAgent} browserReady={browserReady} parts={parts} onAnswered={advance} onPick={(o) => { const r = index.rows.find(x => openKey(x.open) === openKey(o)) ?? null; pick(r, o); }}
       back={readerBack}
@@ -257,7 +259,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
     </CardBoundary>;
   const reader = <View testID="follow-up-reader" style={{ flex: 1, minWidth: 0, minHeight: 0, backgroundColor: c.surface0 }}>{readerBody}</View>;
   const list = <IndexList index={index} selected={sel?.key ?? null} theme={theme} compact={compact} onPick={r => pick(r)} wide={wide} openAll={() => pick(null, { kind: "prs-all" })} onChip={onChip} openList={s => pick(null, { kind: "list", section: s })} />;
-  // The tab: the reader, then the index on the right behind a divider the developer drags (invariant 260), so the view
+  // The tab: the reader, then the index on the right behind a divider the developer drags (invariant 269), so the view
   // isn't Paseo's sidebar and then a second sidebar; its share is kept per device.
   if (wide) return <View testID="follow-up-view-r" style={{ flex: 1, minHeight: 0 }}>
     {place !== "panel" && top}
@@ -361,14 +363,14 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   // Agents: one row each, main first, with what it is doing now; its subagents fold under it as a tree.
   orLogged("the agents rows", undefined, () => {
     const byAgent = new Map(inboxRows.map(r => [r.agentId, r]));
-    // A contributor Paseo closed is settled (invariant 262): behind the section's "Show all N".
+    // A contributor Paseo closed is settled (invariant 271): behind the section's "Show all N".
     for (const n of workspaceNow(w, inboxRows, now)) {
       const settled = n.role !== "main" && n.state.kind === "closed";
       const who = n.role === "main" ? "Main agent" : byAgent.get(n.agentId)?.title?.trim() || w.taskAgents?.[n.agentId]?.title?.trim() || "Another agent";
       const running = n.state.kind === "working" || n.state.kind === "compacting";
       out.push({ key: `agent:${n.agentId}`, section: "agents", icon: running ? SPIN : "Bot", color: running ? runningColor(c) : c.foregroundMuted, title: who,
         meta: (n.work?.text && n.work.text !== who ? n.work.text : null) ?? (n.state.text ? lowerLead(n.state.text) : null), open: { kind: "agent", id: n.agentId }, ...(settled ? { settled } : {}) });
-      // Its unsettled subagents (invariant 262); closed ones join the tree on "Show all N".
+      // Its unsettled subagents (invariant 271); closed ones join the tree on "Show all N".
       const ib = byAgent.get(n.agentId);
       const subs = ib?.subagents ?? 0; const everyone = Math.max(subs, ib?.subagentsAll ?? 0);
       if (!everyone) continue;
@@ -443,7 +445,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   // Its agents' last activity, else (no inbox row yet) the last merge or question Follow-up recorded.
   const lastAt = [...inboxRows.filter(r => r.workspaceId === w.id || mine.has(r.agentId)).map(r => r.lastActivityAt ?? ""),
     ...w.prs.map(x => x.snapshot?.mergedAt ?? ""), ...w.questions.map(q => q.askedAt ?? "")].sort().pop() || null;
-  // Unsettled rows by default (invariant 262); `all` keeps the settled ones for "Show all N".
+  // Unsettled rows by default (invariant 271); `all` keeps the settled ones for "Show all N".
   const resources = res.pinned.filter(i => !finishedLink(i)).length;
   return { now, lastAt, all: sorted, rows: sorted.filter(r => !r.settled), cards, linked: items, res, sections, summary: (s: IndexSection) => sectionSummary(s, w, now, { rows: inboxRows, cards: cards.current, resources, resourcesAll: res.pinned.length, needs: needsYou(w, now), ...needsExtra(w, parts), tasks }) };
 }
@@ -552,7 +554,7 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
   open: Open; workspace: Workspace; theme: Theme; compact: boolean; now: number; place: ViewPlace; wide: boolean; rows: readonly InboxRow[];
   cards: Index["cards"]; linked: Index["linked"]; res: Index["res"]; openAgent?: (id: string) => void; browserReady: boolean; parts: ReaderParts;
   onAnswered: () => void; onPick: (o: Open) => void;
-  /** The view's one Back (invariant 261): one step of its history; null at the start of the tab (the overview). */
+  /** The view's one Back (invariant 270): one step of its history; null at the start of the tab (the overview). */
   back: (() => void) | null;
   nav: { prev: (() => void) | null; next: (() => void) | null; where: string } | null;
   position: { at: number; of: number; prev: (() => void) | null; next: (() => void) | null } | null;
@@ -849,7 +851,7 @@ function checksLine(p: Pr): string | null {
 }
 
 /**
- * The view's one Back (invariant 261, one-back-follows-history): plain "Back", never where it goes; it goes one step
+ * The view's one Back (invariant 270, one-back-follows-history): plain "Back", never where it goes; it goes one step
  * back in the view's history, as Esc and ← do. Every back in the view is this one.
  */
 function BackButton({ theme, compact, onPress, top }: { theme: Theme; compact: boolean; onPress: () => void; /** At the top of the tab's reader, on its own line. */ top?: boolean }) {
@@ -935,7 +937,7 @@ export type { Row as ViewRRow };
 
 /**
  * A section's unsettled rows under the cap: top-level rows count, a shown row keeps its nested rows; past it, or with
- * settled rows left out (`allTop`: every top-level row), one "Show all N" (invariant 262).
+ * settled rows left out (`allTop`: every top-level row), one "Show all N" (invariant 271).
  */
 function capped(listed: Row[], s: IndexSection, selected: string | null, allTopIn: number): Row[] {
   // Resources' "N more found" row stays last and outside the cap and its count (it is never a resource itself).
@@ -1092,11 +1094,11 @@ function DockBody(p: PanelProps) {
   </View>;
 }
 
-/** A tile's whole list in Needs you's place, under the view's one plain Back (invariant 261). */
+/** A tile's whole list in Needs you's place, under the view's one plain Back (invariant 270). */
 function PaneListBody(p: PanelProps & { section: PaneKey }) {
   const { index, w, theme, compact, openOpen, section, back } = p;
   const c = theme.colors; const t = text(c, compact);
-  // Unsettled only, then "Show all N" in place (invariant 262).
+  // Unsettled only, then "Show all N" in place (invariant 271).
   const [everything, setEverything] = useState(false);
   const list = listRows(index, w, theme, section);
   const cut = unsettledRows(list.filter(r => !r.depth));
