@@ -97,7 +97,7 @@ import { scopeWriter, workflowSummary } from "./server/scopes";
 import { turnPrint } from "./server/outside-runs/turn-print";
 import { maintainTasks, type NudgeReceipt } from "./shared/task-due";
 import { PrWorkflowStore } from "./server/pr-workflow";
-import { commandName, handsMergeBack, noReviewRepoList, noReviewRepos } from "./shared/pr-workflow";
+import { anyNoReview, commandName, configReviewRules, handsMergeBack, noReviewRepos, reviewRules } from "./shared/pr-workflow";
 import { gitProjectRepo } from "./server/daemon";
 import { batchArchive, pruneUnsent } from "./server/batch-archive";
 import { statusCheck } from "./server/status-check";
@@ -285,6 +285,7 @@ export default function contribute(server: PluginServerContext) {
     for (const w of state.workspaces) for (const repo of new Set([...w.prs.map(p => p.repo), ...(workspaceRepos.get(w.id) ? [workspaceRepos.get(w.id)!] : [])])) for (const cwd of gateway.workspaceCwds.get(w.id) ?? []) add(repo, cwd);
     return paths;
   };
+  prWorkflow.logins = () => githubApi().accounts();
   prWorkflow.onChanged = () => { void store.snapshot().then(state => store.onChanged(state)).catch(() => undefined); };
   const browser = new BrowserBridge();
   const reviewerStore = new ReviewerConfigStore(directory);
@@ -684,6 +685,9 @@ export default function contribute(server: PluginServerContext) {
     waiting = null;
     // Before anything ticks: which repositories are No review (agentMerges), so the first tick after a restart is already quiet.
     await prWorkflow.read();
+    // And whose repositories are the developer's own (the default's "No review in your own repos"): gh's local
+    // account list, waited for briefly so a hanging gh never holds the start.
+    await prWorkflow.refreshLogins(3_000);
     await mkdir(directory, { recursive: true, mode: 0o700 });
     await writeFile(bridge, withRuntimePrelude(mcpSource), { mode: 0o600 });
     // 1.4.0-beta.2: tools are per agent now; drop the old user-scope registrations that spawned mcp.mjs in every session.
@@ -1271,7 +1275,7 @@ export default function contribute(server: PluginServerContext) {
     const config = await reviewerStore.read();
     const seen = new Set(Object.keys(config.repos));
     for (const w of (await store.snapshot()).workspaces) for (const p of w.prs) seen.add(repoKey(p.repo));
-    return { config, repos: [...seen].sort(), noReview: noReviewRepos(prWorkflow.current()) };
+    return { config, repos: [...seen].sort(), noReview: noReviewRepos(prWorkflow.current()), review: { ...configReviewRules(prWorkflow.current()), logins: [...reviewRules().logins] } };
   };
   const prWorkflowRepos = async () => {
     const repos = new Set((await reviewerSettings()).repos);
@@ -1308,16 +1312,17 @@ export default function contribute(server: PluginServerContext) {
   });
   handle(rpc.setPrWorkflowRpc, async ({ repo, setting, default: fallback, mergeMethod, reviewFix, reviewComments, review, deploy }) => {
     await requireReady();
-    if ((setting !== undefined || mergeMethod !== undefined || review !== undefined || deploy !== undefined || (reviewFix !== undefined && repo)) && !repo) throw new Error("Name the repository (owner/name) to change.");
+    if ((setting !== undefined || mergeMethod !== undefined || deploy !== undefined || (reviewFix !== undefined && repo)) && !repo) throw new Error("Name the repository (owner/name) to change.");
+    if (repo && review === "own") throw new Error("\"own\" is for the default's Review (no repo). A repository takes team, none, or null for the default.");
     await prWorkflow.mutate(config => {
       if (fallback !== undefined) config.default = fallback;
-      if (!repo) { if (reviewFix) config.reviewFix = reviewFix; if (reviewComments) config.reviewComments = reviewComments; return; }
+      if (!repo) { if (reviewFix) config.reviewFix = reviewFix; if (reviewComments) config.reviewComments = reviewComments; if (review !== undefined) config.review = review ?? "team"; return; }
       const own = config.repos[repoKey(repo)] ??= {};
       if (setting !== undefined) { if (setting === null) delete own.workflow; else own.workflow = setting; }
       if (mergeMethod !== undefined) { if (mergeMethod === null) delete own.mergeMethod; else own.mergeMethod = mergeMethod; }
       if (reviewFix !== undefined) { if (reviewFix === null) delete own.reviewFix; else own.reviewFix = reviewFix; }
       if (reviewComments !== undefined) { if (reviewComments === null) delete own.reviewComments; else own.reviewComments = reviewComments; }
-      if (review !== undefined) { if (review === null || review === "team") delete own.review; else own.review = review; }
+      if (review !== undefined) { if (review === null) delete own.review; else own.review = review as "team" | "none"; }
       if (deploy !== undefined) { if (deploy === null) delete own.deploy; else own.deploy = deploy; }
     });
     // A changed workflow changes readiness and merge: check the PRs again now rather than on the next poll.
@@ -2233,7 +2238,7 @@ export default function contribute(server: PluginServerContext) {
     await requireReady();
     return inbox.tree(agentId);
   });
-  handle(rpc.inboxListRpc, async ({ etag }) => { await requireReady(); const handedBack = noReviewRepoList().length ? (await store.snapshot()).workspaces.flatMap(w => w.prs.filter(handsMergeBack).map(p => p.key)) : [];
+  handle(rpc.inboxListRpc, async ({ etag }) => { await requireReady(); const handedBack = anyNoReview() ? (await store.snapshot()).workspaces.flatMap(w => w.prs.filter(handsMergeBack).map(p => p.key)) : [];
     return inboxAnswer({ ...await inbox.list(), error: inboxError, ...(handedBack.length ? { handedBack } : {}) }, etag); });
   handle(rpc.queueListRpc, async ({ workspaceId, agentId }) => {
     await requireReady();

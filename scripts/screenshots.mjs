@@ -51,7 +51,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "daily-brief", "copy-workspace", "running-needs", "config-options", "needs-you-rows", "person-part"];
+const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "daily-brief", "copy-workspace", "running-needs", "config-options", "needs-you-rows", "person-part", "own-repos"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -1469,6 +1469,13 @@ const REVIEW_MODE_STATES = [
       msg("Opened example/app#246; checks are running.")] },
 ];
 
+/** own-repos only (own-repos-are-opt-in): a PR in a repository under the developer's GitHub login, beside an org's. */
+const OWN_REPOS_STATES = [
+  { key: "or-notes", title: "Notes search", minute: 184, prompt: "Add full-text search to the notes app.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "Full-text search in notes" }), rpc("follow.register-pr", { repo: "dana-dev/notes", number: 31, stack: "Notes search" }),
+      msg("Opened dana-dev/notes#31; checks are running.")] },
+];
+
 /** who-merges only (a-pr-you-cant-merge-never-asks-you): a PR its repository's maintainers merge, and a merge row with its link. */
 const WHO_MERGES_STATES = [
   { key: "wm-outside", title: "Registry listing", minute: 182, prompt: "List the acme-exports plugin in the plugin registry.", flag: false,
@@ -1569,7 +1576,7 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("running-needs") ? RUNNING_NEEDS_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("running-needs") ? RUNNING_NEEDS_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : [])];
   // running-needs draws its five rows alone.
   if (only.includes("running-needs")) specs.splice(0, specs.length, ...specs.filter(w => RUNNING_NEEDS_STATES.includes(w)));
   // needs-you-rows too: its own workspaces only.
@@ -3473,6 +3480,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     }
   }
   if (only.includes("review-mode")) await reviewModeShots({ shoot, call });
+  if (only.includes("own-repos")) await ownReposShots({ shoot, call });
   if (only.includes("who-merges")) await whoMergesShots({ shoot });
   if (only.includes("running-needs")) await runningNeedsShots({ shoot, call, seeded, home });
   if (only.includes("needs-you-rows")) await needsYouRowsShots({ shoot, call, seeded, home });
@@ -8991,6 +8999,50 @@ async function reviewModeShots({ shoot, call }) {
   await team();
 }
 /**
+ * own-repos (own-repos-are-opt-in): Settings → Following → Shipping PRs with the default's Review on "No review in your
+ * own repos" (the fake gh signed in as dana-dev): the default's row naming the account, dana-dev/notes on No review
+ * "(your own repo)" with its Review row open, and example/app still Team review. Desktop and phone, light and dark.
+ * Fails when the own repository's fold doesn't say why or the org's doesn't stay Team review; no sideways scroll.
+ */
+async function ownReposShots({ shoot: shootAny, call }) {
+  // Paseo 0.19 asks "Allow plugin in this app?" before a plugin's screen; the harness trusts it up front.
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  await call("follow.set-pr-workflow", { review: "own" });
+  const H = { desktop: 1100, phone: 1400 };
+  for (const theme of ["light", "dark"]) for (const [size, vp0] of [["desktop", DESKTOP], ["phone", PHONE]]) {
+    const vp = { width: vp0.width, height: H[size] };
+    await shoot(`or-settings-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp);
+      await openSettingsAt(page, "following", vp);
+      const own = page.getByRole("button", { name: /^dana-dev\/notes, / }).filter({ visible: true }).first();
+      await own.waitFor({ timeout: 60_000 });
+      const label = await own.getAttribute("aria-label") ?? await own.innerText();
+      if (!/No review \(your own repo\)/.test(label)) throw new Error(`own-repos: dana-dev/notes doesn't say why: ${label}`);
+      const org = page.getByRole("button", { name: /^example\/app, / }).filter({ visible: true }).first();
+      if (/No review/.test(await org.getAttribute("aria-label") ?? await org.innerText())) throw new Error("own-repos: example/app left Team review");
+      if (await own.getAttribute("aria-expanded") !== "true") await own.click();
+      await page.getByText(/^No review: it's your own repo\./).filter({ visible: true }).first().waitFor();
+      await page.getByText(/Your account: dana-dev\./).filter({ visible: true }).first().evaluate(el => el.scrollIntoView({ block: "start" }));
+      await page.waitForTimeout(600);
+      if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error("own-repos scrolls sideways");
+      return vp.width >= 768 ? { x: 400, y: 0, width: vp.width - 400, height: vp.height } : undefined;
+    });
+    await shoot(`or-menu-${size}-${theme}`, vp, theme, async page => {
+      await page.setViewportSize(vp);
+      await openSettingsAt(page, "following", vp);
+      const own = page.getByRole("button", { name: /^dana-dev\/notes, / }).filter({ visible: true }).first();
+      await own.waitFor({ timeout: 60_000 });
+      if (await own.getAttribute("aria-expanded") !== "true") await own.click();
+      await page.getByRole("button", { name: /^Review for dana-dev\/notes/ }).filter({ visible: true }).first().click();
+      const menu = page.getByRole("menu", { name: "Review for dana-dev/notes" }).first();
+      await menu.waitFor(); await menu.evaluate(el => el.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(400);
+      return vp.width >= 768 ? { x: 400, y: 0, width: vp.width - 400, height: vp.height } : undefined;
+    });
+  }
+  await call("follow.set-pr-workflow", { review: "team" });
+}
+/**
  * own-answer (one-answer-flow-for-every-question): writing your own answer, and a note on a picked option, in the
  * panel and Home's Needs you (desktop and phone) and the dialog; plus the two-question card. Light and dark.
  * `--own-answer-before` drives the old form (a note field shown before any pick: type into it with nothing picked)
@@ -10821,7 +10873,7 @@ try {
     await fs.rename(join(bin, "gh"), join(bin, "gh-fixture"));
     await fs.writeFile(join(bin, "gh"), `#!/bin/sh\nif [ "$1" = api ] && [ "$2" = user ]; then echo '{"login":"alice-example"}'; exit 0; fi\nexec ${JSON.stringify(join(bin, "gh-fixture"))} "$@"\n`); await fs.chmod(join(bin, "gh"), 0o700);
   }
-  github = await fakeGithub({ dir: root, gh: join(bin, "gh"), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("needs-you-rows") ? { owners: ["example", "acme"] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}) });
+  github = await fakeGithub({ dir: root, gh: join(bin, "gh"), ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("needs-you-rows") ? { owners: ["example", "acme"] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool.
   const noMcpproxy = !!variant;

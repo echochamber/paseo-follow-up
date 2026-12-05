@@ -1,0 +1,1 @@
+- Shipping PRs can skip review in your own repos: the agent merges its own PRs in repositories under your GitHub account, Team review elsewhere, new repos included. Agent setting changes now report only what changed.

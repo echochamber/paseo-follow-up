@@ -102,7 +102,7 @@ test("a-no-review-repo-never-asks-for-review-or-merge: after a restart the set i
   assert.match(server, /const loop = async \(\) => \{\n\s+await ready;/, "the tick loop waits for ready");
 });
 
-test("set_pr_workflow review: none saves, team clears back to the default, and every save updates the set", async t => {
+test("set_pr_workflow review: none and team save on the repository, null clears back to the default, and every save updates the rules", async t => {
   fresh(t);
   const dir = await tempDir(t, "review-mode-");
   const store = testStore(PrWorkflowStore, dir, probe);
@@ -118,7 +118,9 @@ test("set_pr_workflow review: none saves, team clears back to the default, and e
   assert.match(repoShippingSummary(view.repos[0]), /No review/);
   await store.mutate(c => { c.repos["example/app"].review = "team"; });
   assert.equal(repoReview("example/app"), "team");
-  await store.flush(); assert.deepEqual(JSON.parse(await readFile(join(dir, "pr-workflow.json"), "utf8")).repos, {}, "team is the default: nothing is stored");
+  await store.flush(); assert.deepEqual(JSON.parse(await readFile(join(dir, "pr-workflow.json"), "utf8")).repos, { "example/app": { review: "team" } }, "a repository's Team review is its own pick: kept, so it wins over the default's No review in your own repos");
+  await store.mutate(c => { delete c.repos["example/app"].review; });
+  await store.flush(); assert.deepEqual(JSON.parse(await readFile(join(dir, "pr-workflow.json"), "utf8")).repos, {}, "null follows the default again: nothing is stored");
   assert.ok(setPrWorkflowInputSchema.safeParse({ repo: "example/app", review: "none" }).success);
   assert.ok(setPrWorkflowInputSchema.safeParse({ repo: "example/app", review: null }).success);
   assert.ok(!setPrWorkflowInputSchema.safeParse({ repo: "example/app", review: "solo" }).success);

@@ -99,7 +99,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo | `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts` | [prs](docs/prs.md) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
-| Agent tools and agent parity | `server/mcp.mjs`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
+| Agent tools and agent parity | `server/mcp.mjs`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
 | Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision; whether Codex runs the hooks | `server/agent-hooks.ts`, `server/codex-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
@@ -422,8 +422,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    its own PRs once checks pass), set in Settings → PR workflow or with `set_pr_workflow review`. One rule decides it:
    `agentMerges(pr)` in `shared/pr-workflow.ts` is the PR's own register_pr answer, else whether its repository is No
    review. Every consumer (the reviewers ask, merge asks, the quiet merge, status invariants) reads that helper, never
-   `pr.agentMerges`; the set of No review repositories is filled before the first tick and on every save, so the
-   lookup costs a set read. Guarded by `tests/review-mode.test.ts` ([docs/prs.md](docs/prs.md#review-mode)).
+   `pr.agentMerges`; the review rules are filled before the first tick and on every save, so the
+   lookup costs a map read. **Your own repos are opt-in** (`own-repos-are-opt-in`): the default's Review can be "No
+   review in your own repos" (an owner that is one of the developer's gh logins, never an org; a repository's own pick
+   wins, and a new repository follows it with no entry), and a config saved before it reads Team review, so an update
+   never starts anyone's repositories merging themselves. 2026-12-05, the developer: 16 own repositories took 16
+   `set_pr_workflow` calls and new ones still started on Team review. Guarded by `tests/review-mode.test.ts` and
+   `tests/own-repos.test.ts` ([docs/prs.md](docs/prs.md#review-mode)).
 18. **An idle open client makes at most one RPC a minute** (`idle-client-makes-at-most-one-rpc-a-minute`). On Paseo
    0.16 the client subscribes to the worker's feeds (`follow.workspaces-feed`, `follow.inbox-feed`, `follow.home-feed`,
    `follow.display-feed`, and the PR stats page's `follow.pr-stats-feed` while it is on screen) instead of polling. The worker serves each topic once, from state it already holds, and
@@ -2949,6 +2954,16 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    change inside it, and connect listed every agent page by page for titles only. Guarded by
    `tests/feed-bandwidth.test.ts` (byte budgets for one task change and for connect's agent listing, patch round
    trips, a stale base, first-seen activity) and the status invariant of the same id.
+254. **A planned action returns only what changes** (`a-planned-action-returns-only-what-changes`). A planned agent
+   action's dry run shows the rows its change touches as they are now (`touchedBefore`, `shared/plan-change.ts`: list
+   rows the input names by repo, id or key, fields it sets by name, and a count of the rest), and its confirm answers
+   with each value that changed, before → after, against the read just before it ran (`confirmedResult`, keyed rows
+   matched by key, at most `PLAN_CHANGES_MAX`). A before or a result under `PLAN_WHOLE_MAX` is shown whole, as before.
+   Every planned tool that is one developer RPC goes through `runRpc`, so none echoes a whole config; the hand-written
+   plans already name only their change (from → to). 2026-12-05, the developer: setting 16 repositories to No review
+   echoed the whole Shipping PRs config (every repository) twice per change; on 24 repositories a set_pr_workflow dry
+   run is now about 850 characters and its confirm about 280, against 10,800 each. Guarded by
+   `tests/plan-change.test.ts`.
 
 ## Bugs
 

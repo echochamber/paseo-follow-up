@@ -6,7 +6,7 @@ import { WriteBehind } from "./write-behind";
 import { repoKey } from "../shared/reviewers";
 import {
   commandName, detect, emptyPrWorkflowConfig, prWorkflowConfigSchema, repoSetting, resolveWorkflow, reviewFixFor, reviewCommentsFor, workspaceReviewComments, type ReviewComments,
-  noReviewRepos, repoReview, setNoReviewRepos, type AgentWorkflow, type Detection, type PrWorkflow, type PrWorkflowConfig, type PrWorkflowView, type RepoWorkflowView, type ReviewFix,
+  configReviewRules, repoReview, reviewOf, reviewRules, setReviewRules, type AgentWorkflow, type Detection, type PrWorkflow, type PrWorkflowConfig, type PrWorkflowView, type RepoWorkflowView, type ReviewFix,
 } from "../shared/pr-workflow";
 
 /**
@@ -77,6 +77,24 @@ export class PrWorkflowStore {
     void value.catch(() => { if (this.pathsRead?.value === value) this.pathsRead = null; });
     return value;
   }
+  /**
+   * The developer's GitHub logins (every gh account), for the default's "No review in your own repos". Set by the
+   * server; a local `gh auth status` read gh's own client caches for an hour.
+   */
+  logins: () => Promise<string[]> = async () => [];
+  private loginsRead: Promise<void> | null = null;
+  /**
+   * Reads the logins into the review rules. Never waits on gh past `waitMs` (a hanging gh leaves the last logins, and
+   * an RPC never waits on it: rpc-ack); one read at a time. A changed login set counts as a save (scopes, Needs you).
+   */
+  refreshLogins(waitMs = 0): Promise<void> {
+    this.loginsRead ??= this.logins().then(list => {
+      const before = reviewRules().logins.join();
+      setReviewRules({ logins: list });
+      if (reviewRules().logins.join() !== before && this.current().review === "own") this.onChanged();
+    }, () => undefined).finally(() => { this.loginsRead = null; });
+    return Promise.race([this.loginsRead, new Promise<void>(resolve => setTimeout(resolve, waitMs).unref?.())]);
+  }
   /** Called after every save, so derived files (scopes.json) can be rewritten. */
   onChanged: () => void = () => undefined;
   /** pr-workflow.json, written behind the reply (an-ack-never-waits-on-the-disk, server/write-behind.ts). */
@@ -97,7 +115,7 @@ export class PrWorkflowStore {
       config = emptyPrWorkflowConfig();
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") config.migratedAt = new Date(this.now()).toISOString();
     }
-    this.cached = config; setNoReviewRepos(noReviewRepos(config));
+    this.cached = config; setReviewRules(configReviewRules(config));
     return config;
   }
   /** Synchronous view for hot paths (attention, scopes); defaults until the first read finishes. */
@@ -107,9 +125,9 @@ export class PrWorkflowStore {
     const next = this.tail.then(async () => {
       const config = structuredClone(await this.read());
       work(config);
-      for (const [key, value] of Object.entries(config.repos)) { if (value.review === "team") delete value.review; if (!value.workflow && !value.mergeMethod && !value.reviewFix && !value.reviewComments && !value.review && !value.deploy) delete config.repos[key]; }
+      for (const [key, value] of Object.entries(config.repos)) { if (!value.workflow && !value.mergeMethod && !value.reviewFix && !value.reviewComments && !value.review && !value.deploy) delete config.repos[key]; }
       const parsed = prWorkflowConfigSchema.parse(config);
-      this.cached = parsed; setNoReviewRepos(noReviewRepos(parsed));
+      this.cached = parsed; setReviewRules(configReviewRules(parsed));
       this.persist.set(parsed);
       this.onChanged();
       return parsed;
@@ -192,15 +210,17 @@ export class PrWorkflowStore {
 
   async view(repos: Iterable<string>, fresh = false, github: (repo: string) => RepoWorkflowView["github"] = () => null, canMerge: (repo: string) => boolean | null = () => null): Promise<PrWorkflowView> {
     const config = await this.read();
+    void this.refreshLogins();
     const machine = await this.machineState(fresh);
     const rows: RepoWorkflowView[] = [];
     for (const repo of [...new Set([...repos].map(repoKey))].sort()) {
       const d = await this.detect(repo, fresh, false);
       const { setting, inherits } = repoSetting(config, repo);
       const own = config.repos[repo];
-      rows.push({ repo, setting, inherits, detected: d.workflow, effective: resolveWorkflow(setting, d.workflow), reason: d.reason, path: d.path, mergeMethod: own?.mergeMethod ?? null, reviewFix: own?.reviewFix ?? null, reviewComments: own?.reviewComments ?? null, review: own?.review ?? "team", deploy: own?.deploy ?? null, github: github(repo), canMerge: canMerge(repo) });
+      const review = reviewOf(repo, { ...reviewRules(), ...configReviewRules(config) });
+      rows.push({ repo, setting, inherits, detected: d.workflow, effective: resolveWorkflow(setting, d.workflow), reason: d.reason, path: d.path, mergeMethod: own?.mergeMethod ?? null, reviewFix: own?.reviewFix ?? null, reviewComments: own?.reviewComments ?? null, review: review.mode, reviewSet: own?.review ?? null, reviewFrom: review.from, deploy: own?.deploy ?? null, github: github(repo), canMerge: canMerge(repo) });
     }
-    return { gt: { installed: machine.gtInstalled, signedIn: machine.signedIn }, default: config.default, reviewFix: config.reviewFix, reviewComments: config.reviewComments, repos: rows };
+    return { gt: { installed: machine.gtInstalled, signedIn: machine.signedIn }, default: config.default, reviewFix: config.reviewFix, reviewComments: config.reviewComments, review: config.review, logins: [...reviewRules().logins], repos: rows };
   }
 
 }

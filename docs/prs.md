@@ -55,18 +55,30 @@ gh) and `npm run test:no-gh` (a real daemon, gh missing and signed out).
 
 ## Review mode
 
-Each repository is **Team review** (the default) or **No review** (`review: "none"` in `pr-workflow.json`; Team
-review stores nothing, so there is no migration).
+Each repository is **Team review** or **No review**. The default's Review (`review` at the top of
+`pr-workflow.json`) picks it for every repository that sets nothing of its own:
+
+- **Team review** (`"team"`, and what a config saved before the setting reads, so an update changes nothing).
+- **No review in your own repos** (`"own"`): No review where the repository's owner is one of the developer's GitHub
+  logins (every gh account, read from `gh auth status` through `githubApi().accounts()`, never waited on by a reply;
+  `PrWorkflowStore.refreshLogins`), Team review elsewhere. A login is a user account, so an org's repository is never
+  "own"; a fork under your account is, while a PR from it into an org's repository belongs to that repository. A
+  repository Follow-up hasn't seen yet follows it with no entry. Shipping PRs says why: "No review (your own repo)".
+- **No review** (`"none"`) everywhere.
+
+A repository's own pick (`repos[x].review`, `"team"` or `"none"`) always wins; `null` follows the default again.
+`reviewOf(repo)` returns the mode and why (`repo`, `own`, `default`); the view carries it per row as `review`,
+`reviewSet` and `reviewFrom`, with the default's `review` and the `logins` at the top.
 
 - **Team review:** Follow-up asks you to add reviewers and to merge.
 - **No review:** The agent merges its own PRs once checks pass. Follow-up never asks for reviewers or a merge there,
   and a merge flags nobody.
 
 `agentMerges(pr)` (`shared/pr-workflow.ts`) is the one rule: the PR's register_pr `agentMerges` answer wins
-(false hands one merge back), else the repository's mode decides. It reads a process-wide set of No review
-repositories. `reviewersMissing(pr)` builds on it: the panel's PR rows and the PR sheet show "No reviewers" only for
+(false hands one merge back), else the repository's mode decides. It reads the process-wide review
+rules (`setReviewRules`: the default, the logins, each repository's pick). `reviewersMissing(pr)` builds on it: the panel's PR rows and the PR sheet show "No reviewers" only for
 a PR someone will be asked to review. The worker fills it from `pr-workflow.json` first thing in `ready`, before the first tick, and on
-every save. The client fills it from `follow.reviewer-settings` (`noReview`), and from each `follow.inbox-list`
+every save. The client fills it from `follow.reviewer-settings` (`review`; an older worker sends only `noReview`), and from each `follow.inbox-list`
 answer the PRs that hand their merge back (`handedBack`). The daemon withdraws an add-reviewers flag on its next tick;
 the client doesn't wait: its inbox store hands every surface rows through `withoutWithdrawnAsks` and the brief cards
 read the daemon's brief through `liveBrief` (`shared/brief.ts`, which `briefAsks` builds on, so the done-brief rule and this one compose in one place; both keyed by `agentMergesKey`), so the ask leaves the pill, the
@@ -76,8 +88,9 @@ No review, and the hook and the tools say "merge your own PR once CI is
 green" instead of "Merging and archiving remain the developer's actions."
 
 Set it in Settings → Following → Shipping PRs → a repository → Review, from the Needs-you reviewers or merge row ("Let the
-agent merge in <repo>", with Undo), or with `set_pr_workflow` (`review: "team" | "none"`, a dry run first, then
-`confirm`). `pr_workflow` reads it. UI: `client/review-mode.tsx`. Invariant
+agent merge in <repo>", with Undo), or with `set_pr_workflow` (`review: "team" | "none" | null` with `repo`; without `repo`, the default's
+`"team" | "own" | "none"`; a dry run first, then `confirm`). Undo puts back what the repository had set, so one that
+followed the default follows it again. `pr_workflow` reads it. UI: `client/review-mode.tsx`. Invariant
 `a-no-review-repo-never-asks-for-review-or-merge`, `tests/review-mode.test.ts`.
 
 ## Who merges

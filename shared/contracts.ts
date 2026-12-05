@@ -32,7 +32,7 @@ import { QUESTION_MODES, questionSchema } from "./questions";
 import { cardSchema } from "./cards";
 import { milestoneInputSchema, NOW_SOURCES } from "./now";
 import { HOME_GROUPS } from "./home";
-import { prWorkflowViewSchema, setPrWorkflowInputSchema } from "./pr-workflow";
+import { defaultReviewSchema, prWorkflowViewSchema, reviewModeSchema, setPrWorkflowInputSchema } from "./pr-workflow";
 import { setUpdatesInputSchema, updatesViewSchema } from "./updates";
 import { releaseNotesViewSchema } from "./changelog";
 import { SCALE } from "./scale";
@@ -127,8 +127,13 @@ export const confirmPrActionRpc = defineRpc({ name: "follow.confirm-pr-action", 
 export const checkPrActionRpc = defineRpc({ name: "follow.check-pr-action", input: z.object({ workspaceId: idSchema, actionId: idSchema }), output: actionResultSchema });
 /** `reviewers` picks who to ask for this PR only (the picker); `remember` also saves them as the repository's list. */
 export const requestReviewersRpc = defineRpc({ name: "follow.request-reviewers", input: z.object({ workspaceId: idSchema, prKey: idSchema, reviewers: z.array(reviewerEntrySchema).min(1).max(MAX_REVIEWERS).optional(), remember: z.boolean().optional() }), output: actionResultSchema });
-/** `noReview`: the repositories set to No review (pr-workflow.json), so the client's Needs you agrees with the server's. */
-const reviewerSettingsSchema = z.object({ config: reviewerConfigSchema, repos: z.array(z.string()), noReview: z.array(z.string()).default([]) });
+/**
+ * `noReview`: the repositories set to No review on the repository (pr-workflow.json). `review`: everything that decides
+ * a repository's review mode (the default's Review, the developer's GitHub logins, each repository's pick), so the
+ * client's Needs you agrees with the server's (`reviewOf`, shared/pr-workflow.ts).
+ */
+const reviewerSettingsSchema = z.object({ config: reviewerConfigSchema, repos: z.array(z.string()), noReview: z.array(z.string()).default([]),
+  review: z.object({ default: defaultReviewSchema, logins: z.array(z.string()), repos: z.record(z.string(), reviewModeSchema) }).optional() });
 /** Settings → Reviewers: the saved lists and the repositories Follow-up has seen PRs in. */
 export const reviewerSettingsRpc = defineRpc({ name: "follow.reviewer-settings", input: z.object({}), output: reviewerSettingsSchema });
 /** `repo: null` is the default for all repos. An empty list clears it. */

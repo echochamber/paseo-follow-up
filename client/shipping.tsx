@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import { prWorkflowRpc, setPrWorkflowRpc } from "../shared/contracts";
 import {
-  MERGE_METHOD_LABELS, MERGE_METHOD_SHORT, REVIEW_MODE_LABELS, REVIEW_COMMENTS, REVIEW_COMMENTS_LABELS, type ReviewComments, setNoReviewRepos, PR_WORKFLOWS, setupValue, setupWrite, type setPrWorkflowInputSchema, PR_WORKFLOW_LABELS, commandName, repoShippingSummary, reposShippingSummary, reviewFixLabel, shippingSummary, workflowName,
+  MERGE_METHOD_LABELS, MERGE_METHOD_SHORT, REVIEW_MODE_LABELS, REVIEW_COMMENTS, REVIEW_COMMENTS_LABELS, type ReviewComments, setReviewRules, reviewOf, DEFAULT_REVIEWS, DEFAULT_REVIEW_LABELS, defaultReviewHint, type DefaultReview, PR_WORKFLOWS, setupValue, setupWrite, type setPrWorkflowInputSchema, PR_WORKFLOW_LABELS, commandName, repoShippingSummary, reposShippingSummary, reviewFixLabel, shippingSummary, workflowName,
   type MergeMethod, type PrWorkflowSetting, type PrWorkflowView, type RepoWorkflowView, type ReviewFix,
 } from "../shared/pr-workflow";
 import { Button, errorText, text, type Theme, SubmitScope } from "./kit";
@@ -43,7 +43,7 @@ export function ShippingSettings({ theme, compact }: { theme: Theme; compact: bo
     mutationFn: (input: Write & { toast?: string }) => { const { toast: _, ...rest } = input; return write(rest); },
     onSuccess: (v, input) => { cache.setQueryData(shippingKey, v); if (input.toast) toast.show(input.toast, { variant: "success" }); void cache.invalidateQueries({ queryKey: ["follow-up", "workspace"] });
       // Review mode lives in the reviewer-settings payload too (noReview), which Needs you reads: fetch it again.
-      if (input.review !== undefined) { setNoReviewRepos(v.repos.filter(r => r.review === "none").map(r => r.repo)); void cache.invalidateQueries({ queryKey: reviewerSettingsKey }); void cache.invalidateQueries({ queryKey: overviewKey }); } },
+      if (input.review !== undefined) { setReviewRules({ default: v.review, logins: v.logins, repos: Object.fromEntries(v.repos.flatMap(r => r.reviewSet ? [[r.repo, r.reviewSet]] : [])) }); void cache.invalidateQueries({ queryKey: reviewerSettingsKey }); void cache.invalidateQueries({ queryKey: overviewKey }); } },
     onError: e => toast.error(errorText(e)),
   });
   const data = query.data;
@@ -56,6 +56,9 @@ export function ShippingSettings({ theme, compact }: { theme: Theme; compact: bo
         <SettingsSelect<PrWorkflowSetting> label="Ship PRs with" hint={defaultHint(data)} value={data.default} disabled={change.isPending}
           options={PR_WORKFLOWS.map(w => ({ value: w, label: PR_WORKFLOW_LABELS[w].label }))}
           onValueChange={value => change.mutate({ default: value, toast: `Default: ship with ${PR_WORKFLOW_LABELS[value].label}` })} />
+        <SettingsSelect<DefaultReview> label="Review" hint={defaultReviewHint(data)} value={data.review} disabled={change.isPending}
+          options={DEFAULT_REVIEWS.map(v => ({ value: v, label: DEFAULT_REVIEW_LABELS[v].label }))}
+          onValueChange={value => change.mutate({ review: value, toast: `Default: ${DEFAULT_REVIEW_LABELS[value].label.toLowerCase()}` })} />
         <ReviewCommentsSelect value={data.reviewComments} busy={change.isPending}
           onChange={v => { if (v) change.mutate({ reviewComments: v, toast: `Default: review comments → ${REVIEW_COMMENTS_LABELS[v].label}` }); }} />
         {data.reviewComments !== "off" && <ReviewFixSelect label="Fix with" value={data.reviewFix} theme={theme} compact={compact} busy={change.isPending}
@@ -111,8 +114,9 @@ function RepoShipping({ row, view, theme, compact, busy, set }: { row: RepoWorkf
         value={row.mergeMethod && methods.includes(row.mergeMethod) ? row.mergeMethod : "default"}
         options={[{ value: "default", label: preferred ? `Default · ${MERGE_METHOD_SHORT[preferred]}` : "Repository default" }, ...methods.map(m => ({ value: m, label: MERGE_METHOD_LABELS[m] }))]}
         onValueChange={value => set({ mergeMethod: value === "default" ? null : value }, value === "default" ? "GitHub's default merge method" : MERGE_METHOD_LABELS[value])} />}</View>}
-    <View style={{ zIndex: 2 }}>{rule}<ReviewModeRow repo={row.repo} value={row.review} theme={theme} compact={compact} busy={busy}
-      onChange={mode => set({ review: mode === "team" ? null : mode }, mode === "none" ? `no review. ${REVIEW_MODE_LABELS.none.hint}` : `team review. ${REVIEW_MODE_LABELS.team.hint}`)} /></View>
+    <View style={{ zIndex: 2 }}>{rule}<ReviewModeRow repo={row.repo} value={row.review} set={row.reviewSet} from={row.reviewFrom} theme={theme} compact={compact} busy={busy}
+      fallback={reviewOf(row.repo, { default: view.review, logins: view.logins, repos: {} })}
+      onChange={mode => set({ review: mode }, mode === "none" ? `no review. ${REVIEW_MODE_LABELS.none.hint}` : mode === "team" ? `team review. ${REVIEW_MODE_LABELS.team.hint}` : "review back to the default")} /></View>
     <View>{rule}<ReviewCommentsSelect value={row.reviewComments} inherited={view.reviewComments} busy={busy}
         onChange={v => set({ reviewComments: v }, v ? `review comments: ${REVIEW_COMMENTS_LABELS[v].label}` : "review comments back to the default")} />
       {(row.reviewComments ?? view.reviewComments) !== "off" && <ReviewFixSelect label="Fix with" value={row.reviewFix} inherited={view.reviewFix} theme={theme} compact={compact} busy={busy}

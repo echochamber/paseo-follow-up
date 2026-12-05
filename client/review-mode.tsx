@@ -6,7 +6,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, SettingsRow, useToast } from "@getpaseo/plugin/client/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { setPrWorkflowRpc } from "../shared/contracts";
-import { noReviewRepoList, REVIEW_MODE_LABELS, REVIEW_MODES, setNoReviewRepos, type ReviewMode } from "../shared/pr-workflow";
+import { OWN_REPO_WORDS, REVIEW_MODE_LABELS, REVIEW_MODES, reviewRules, setReviewRules, type ReviewFrom, type ReviewMode } from "../shared/pr-workflow";
 import { repoKey } from "../shared/reviewers";
 import { MenuItemContent, menuItemRow } from "./menu-item";
 import { hasToastHost, pushToast, runAction } from "./toasts";
@@ -31,18 +31,23 @@ export function useSetReviewMode() {
   const refresh = () => {
     for (const queryKey of [["follow-up", "workspace"], overviewKey, reviewerSettingsKey, shippingKey]) void cache.invalidateQueries({ queryKey });
   };
-  const local = (repo: string, mode: ReviewMode) => {
-    const key = repoKey(repo); const rest = noReviewRepoList().filter(r => r !== key);
-    setNoReviewRepos(mode === "none" ? [...rest, key] : rest);
+  /** The repository's own pick (null: the default's Review); the rules change at once, before the server answers. */
+  const local = (repo: string, mode: ReviewMode | null) => {
+    const key = repoKey(repo); const { [key]: _, ...rest } = reviewRules().repos;
+    setReviewRules({ repos: mode ? { ...rest, [key]: mode } : rest });
   };
-  /** `undoable`: the toast offers Undo (the Needs-you link). "undo": that Undo itself, which restores without a toast. */
-  const set = (repo: string, mode: ReviewMode, undoable: boolean | "undo") => {
-    const before: ReviewMode = noReviewRepoList().includes(repoKey(repo)) ? "none" : "team";
+  /**
+   * `undoable`: the toast offers Undo (the Needs-you link). "undo": that Undo itself, which restores without a toast.
+   * Undo puts back what was set on the repository, not what it showed: a repository that followed the default follows
+   * it again.
+   */
+  const set = (repo: string, mode: ReviewMode | null, undoable: boolean | "undo") => {
+    const before = reviewRules().repos[repoKey(repo)] ?? null;
     local(repo, mode); refresh();
-    return runAction({ label: "Review", toast, run: () => write({ repo, review: mode === "team" ? null : mode }), onSuccess: refresh,
+    return runAction({ label: "Review", toast, run: () => write({ repo, review: mode }), onSuccess: refresh,
       failure: `Couldn't change review for ${repo}`,
       success: () => {
-        const message = mode === "none" ? noReviewNotice(repo) : `${repo}: team review. ${REVIEW_MODE_LABELS.team.hint}`;
+        const message = mode === "none" ? noReviewNotice(repo) : mode === "team" ? `${repo}: team review. ${REVIEW_MODE_LABELS.team.hint}` : `${repo}: review back to the default`;
         if (undoable === "undo") return null;
         if (!undoable || !hasToastHost()) return message;
         pushToast("success", message, [{ label: "Undo", onPress: () => void set(repo, before, "undo") }], { durationMs: REVIEW_UNDO_MS, keep: true });
@@ -66,32 +71,44 @@ export function NoReviewLink({ repo, theme, compact }: { repo: string; theme: Th
   </Pressable>;
 }
 
+/** The Review row's sentence: why a repository on the default is where it is ("your own repo"). */
+export function reviewHint(mode: ReviewMode, from: ReviewFrom): string {
+  return from === "own" ? `No review: it's ${OWN_REPO_WORDS}. ${REVIEW_MODE_LABELS.none.hint}` : REVIEW_MODE_LABELS[mode].hint;
+}
+
 /**
- * Settings → PR workflow → <repository> → Review: Team review or No review, each with its one sentence. A menu of its
- * own (not the host's select) so each choice carries its hint, built from the shared MenuItemContent
+ * Settings → PR workflow → <repository> → Review: the default, Team review or No review, each with its one sentence.
+ * A menu of its own (not the host's select) so each choice carries its hint, built from the shared MenuItemContent
  * (invariant menu-glyphs-center-on-their-item): the check sits in the glyph slot, centred on the two-line item.
+ * `set`: what the repository sets (null: the default); `value`/`from`: what is in effect here and why.
  */
-export function ReviewModeRow({ repo, value, theme, compact, busy, onChange }: { repo: string; value: ReviewMode; theme: Theme; compact: boolean; busy: boolean; onChange: (mode: ReviewMode) => void }) {
+export function ReviewModeRow({ repo, value, set, from, fallback, theme, compact, busy, onChange }: { repo: string; value: ReviewMode; set: ReviewMode | null; from: ReviewFrom; fallback: { mode: ReviewMode; from: ReviewFrom }; theme: Theme; compact: boolean; busy: boolean; onChange: (mode: ReviewMode | null) => void }) {
   const c = theme.colors;
   const [open, setOpen] = useState(false);
+  const defaultLabel = `Default · ${REVIEW_MODE_LABELS[fallback.mode].label}${fallback.from === "own" ? ` (${OWN_REPO_WORDS})` : ""}`;
+  const shown = set ? REVIEW_MODE_LABELS[set].label : defaultLabel;
+  const items: { key: string; mode: ReviewMode | null; label: string; hint: string }[] = [
+    { key: "default", mode: null, label: defaultLabel, hint: reviewHint(fallback.mode, fallback.from) },
+    ...REVIEW_MODES.map(mode => ({ key: mode, mode, label: REVIEW_MODE_LABELS[mode].label, hint: REVIEW_MODE_LABELS[mode].hint })),
+  ];
   return <View style={{ zIndex: open ? 30 : undefined }}>
-    <SettingsRow label="Review" hint={REVIEW_MODE_LABELS[value].hint}>
+    <SettingsRow label="Review" hint={reviewHint(value, from)}>
       <View style={{ position: "relative", alignSelf: compact ? "stretch" : "flex-end" }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Review for ${repo}: ${REVIEW_MODE_LABELS[value].label}`} aria-expanded={open} accessibilityState={{ expanded: open, disabled: busy }} disabled={busy}
+        <Pressable accessibilityRole="button" accessibilityLabel={`Review for ${repo}: ${shown}`} aria-expanded={open} accessibilityState={{ expanded: open, disabled: busy }} disabled={busy}
           onPress={() => setOpen(o => !o)} hitSlop={compact ? 0 : 4}
           // The host select's shape (a pill with a hairline), so the row reads like Ship with and Merge method above it.
           style={state => ({ flexDirection: "row", alignItems: "center", justifyContent: compact ? "space-between" : "center", gap: 8, minHeight: compact ? 44 : 32, paddingHorizontal: 16,
             borderRadius: 999, borderWidth: 1, borderColor: c.border, opacity: busy ? 0.45 : 1,
             backgroundColor: open || (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
-          <Text numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 15 : 14 }}>{REVIEW_MODE_LABELS[value].label}</Text>
+          <Text numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 15 : 14, flexShrink: 1 }}>{shown}</Text>
           <Icon name="ChevronDown" size={compact ? 16 : 12} color={c.foregroundMuted} />
         </Pressable>
         {open && <FloatingSurface role="menu" label={`Review for ${repo}`} width={compact ? 264 : 340} onClose={() => setOpen(false)} style={{ paddingVertical: 4,
           borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 8 }}>
-          {REVIEW_MODES.map(mode => <Pressable key={mode} accessibilityRole="menuitem" accessibilityState={{ selected: mode === value }} onPress={() => { setOpen(false); if (mode !== value) onChange(mode); }}
+          {items.map(item => { const selected = item.mode === set; return <Pressable key={item.key} accessibilityRole="menuitem" accessibilityState={{ selected }} onPress={() => { setOpen(false); if (!selected) onChange(item.mode); }}
             style={state => ({ ...menuItemRow(compact), minHeight: compact ? 56 : 44, paddingHorizontal: compact ? 12 : 10, paddingVertical: 6, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
-            <MenuItemContent theme={theme} touch={compact} glyph={mode === value ? "Check" : null} label={REVIEW_MODE_LABELS[mode].label} hint={REVIEW_MODE_LABELS[mode].hint} hintLines={compact ? 2 : 1} />
-          </Pressable>)}
+            <MenuItemContent theme={theme} touch={compact} glyph={selected ? "Check" : null} label={item.label} hint={item.hint} hintLines={compact ? 2 : 1} />
+          </Pressable>; })}
         </FloatingSurface>}
       </View>
     </SettingsRow>
