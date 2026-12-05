@@ -94,7 +94,9 @@ that role lists, or an action it can run through `run_action`.
 
 All of these go through `follow.agent-act`. The handlers are in `AgentActions` (`server/agent-actions.ts`,
 `AGENT_TOOLS`), or in `RPC_TOOLS` (`server/agent-parity.ts`) for tools that mirror one developer RPC. Planned tools
-return a dry run and run only with `confirm: true` and the plan id. `PARITY` maps every client RPC to its tools.
+return a dry run and run only with `confirm: true` and the plan id. Both stay small (invariant 264,
+`shared/plan-change.ts`): the dry run shows only the rows its change touches as they are now, and the confirm each
+changed value before → after, never the whole config. `PARITY` maps every client RPC to its tools.
 
 **Who acted** (`shared/actor.ts`): an agent tool runs the same handler as the developer's click, but it is never the
 developer's action. `AgentActions.runRpc` hands every RPC the acting agent (id and title) through the worker's RPC
@@ -125,7 +127,7 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `display_settings`, `set_display` | the host's `settings.display` document, Home's order (`home_sort`; alone it sets the sidebar's too) and the sidebar view's (`sidebar_sort`), how its list is arranged (`home_view`: grouping, title, show, filters), Home's right pane width (`home_detail_fraction`), Catch up's queue rail width (`catch_up_rail_fraction`) and the search-from-anywhere key (`search_shortcut`) among it | read / planned |
 | `follow_settings`, `set_follow_settings` | `follow.follow-settings`, `follow.set-follow-settings` | read / planned |
 | `project_settings`, `set_project_tracking` | `follow.project-settings`, `follow.set-project-tracking` | read / planned |
-| `pr_workflow`, `set_pr_workflow` | `follow.pr-workflow`, `follow.set-pr-workflow` | read / planned: each repository's workflow, merge method, review mode and `canMerge` (false: only its maintainers can merge, [who merges](prs.md#who-merges)) |
+| `pr_workflow`, `set_pr_workflow` | `follow.pr-workflow`, `follow.set-pr-workflow` | read / planned: the [workflows](prs.md#workflows) (each with its repository count), the rule for new repositories (`own`: under the developer's GitHub logins; `other`), each repository's workflow and why (`workflowFrom`), and `canMerge` (false: only its maintainers can merge, [who merges](prs.md#who-merges)); set_pr_workflow defines, edits, renames, deletes and assigns workflows and sets the rule |
 | `pr_stats` | `follow.pr-stats` | read: one repository's PR statistics for a period (people, team numbers, PRs waiting for a first review now with their urls), a person's drill-down with `person`, and `fresh: true` for one sync first ([pr-stats.md](pr-stats.md)) |
 | `pr_stats_settings`, `set_pr_stats` | `follow.pr-stats-settings`, `follow.set-pr-stats` | read / planned: Settings → Following → PR statistics; turning a repository on shows the estimate (`estimate: true`) as the dry run's `before` |
 | `reviewer_settings`, `reviewer_suggestions`, `save_reviewers` | `follow.reviewer-settings`, `follow.reviewer-suggestions`, `follow.save-reviewers` | read / planned |
@@ -268,6 +270,7 @@ These have no tool because only another component calls them:
 | `follow.activate` | The `track` tool runs the same `engine.activate`; integration scripts call the RPC to track one workspace explicitly. |
 | `follow.refine-tasks` | Integration scripts: replace a workspace's task list. |
 | `follow.browser-exchange` | The Send to Paseo extension's job exchange ([prs.md](prs.md)). |
+| `follow.workspace-export`, `follow.workspace-import`, `follow.workspace-moved` | Another plugin moving or copying a workspace between hosts (Transfer): the versioned bundle out of the source, into the destination with an agent map, then the source's open tasks marked moved ([workspaces.md](workspaces.md#moving-to-another-host)). |
 | `follow.pr-owner`, `follow.pr-workspaces` | Send to Paseo: who owns a PR, and the read-only browser view of it (each row's `group`, one-line `state` and its `tone`; a closed main agent reads "Needs you · Agent closed"; [prs.md](prs.md#send-to-paseo-browser-companion)). |
 
 ## Subscriptions (Paseo 0.16)

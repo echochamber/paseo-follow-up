@@ -1,3 +1,4 @@
+import { workspaceBundleSchema } from "./workspace-transfer";
 import { queueViewSchema } from "./queue";
 import { QUESTION_REF } from "./outside-run";
 import type { Turn } from "./turn";
@@ -33,7 +34,8 @@ import { QUESTION_MODES, questionSchema } from "./questions";
 import { cardSchema } from "./cards";
 import { milestoneInputSchema, NOW_SOURCES } from "./now";
 import { HOME_GROUPS } from "./home";
-import { prWorkflowViewSchema, setPrWorkflowInputSchema } from "./pr-workflow";
+import { reviewModeSchema } from "./pr-workflow";
+import { prWorkflowViewSchema, setPrWorkflowInputSchema } from "./workflows";
 import { setUpdatesInputSchema, updatesViewSchema } from "./updates";
 import { releaseNotesViewSchema } from "./changelog";
 import { SCALE } from "./scale";
@@ -128,8 +130,15 @@ export const confirmPrActionRpc = defineRpc({ name: "follow.confirm-pr-action", 
 export const checkPrActionRpc = defineRpc({ name: "follow.check-pr-action", input: z.object({ workspaceId: idSchema, actionId: idSchema }), output: actionResultSchema });
 /** `reviewers` picks who to ask for this PR only (the picker); `remember` also saves them as the repository's list. */
 export const requestReviewersRpc = defineRpc({ name: "follow.request-reviewers", input: z.object({ workspaceId: idSchema, prKey: idSchema, reviewers: z.array(reviewerEntrySchema).min(1).max(MAX_REVIEWERS).optional(), remember: z.boolean().optional() }), output: actionResultSchema });
-/** `noReview`: the repositories set to No review (pr-workflow.json), so the client's Needs you agrees with the server's. */
-const reviewerSettingsSchema = z.object({ config: reviewerConfigSchema, repos: z.array(z.string()), noReview: z.array(z.string()).default([]) });
+/**
+ * `noReview`: the repositories set to No review on the repository (pr-workflow.json). `review`: everything that decides
+ * a repository's review mode (the default's Review, the developer's GitHub logins, each repository's pick), so the
+ * client's Needs you agrees with the server's (`reviewOf`, shared/pr-workflow.ts).
+ */
+const reviewerSettingsSchema = z.object({ config: reviewerConfigSchema, repos: z.array(z.string()), noReview: z.array(z.string()).default([]),
+  review: z.object({ own: reviewModeSchema, other: reviewModeSchema, logins: z.array(z.string()), repos: z.record(z.string(), reviewModeSchema),
+    /** Each repository's picked workflow id (Undo puts this back). */
+    assigned: z.record(z.string(), z.string()).default({}) }).optional() });
 /** Settings → Reviewers: the saved lists and the repositories Follow-up has seen PRs in. */
 export const reviewerSettingsRpc = defineRpc({ name: "follow.reviewer-settings", input: z.object({}), output: reviewerSettingsSchema });
 /** `repo: null` is the default for all repos. An empty list clears it. */
@@ -558,3 +567,14 @@ export const prStatsFeed = subscription("follow.pr-stats-feed", z.object({ repo:
   waiting: statsStatusSchema.shape.waiting, error: statsStatusSchema.shape.error,
 }));
 export const FEEDS = [workspacesFeed, inboxFeed, homeFeed, displayFeed, prStatsFeed] as const;
+/**
+ * Moving a workspace's Follow-up state to another host (shared/workspace-transfer.ts). Another plugin that moves or
+ * copies workspaces (Transfer) calls these on each host's worker: export on the source, import on the destination after
+ * the workspace and its agents arrived, then, for a move, moved on the source. Not for agents or the client.
+ */
+export const workspaceExportRpc = defineRpc({ name: "follow.workspace-export", input: z.strictObject({ workspaceId: idSchema, mode: z.enum(["move", "copy"]) }),
+  output: z.object({ bundle: workspaceBundleSchema, counts: z.object({ tasks: z.number(), timed: z.number(), prs: z.number(), links: z.number() }) }) });
+export const workspaceImportRpc = defineRpc({ name: "follow.workspace-import", input: z.strictObject({ workspaceId: idSchema, bundle: z.unknown(), agentMap: z.record(idSchema, idSchema) }),
+  output: z.object({ tasks: z.number(), prs: z.number(), links: z.number(), tracked: z.boolean() }) });
+export const workspaceMovedRpc = defineRpc({ name: "follow.workspace-moved", input: z.strictObject({ workspaceId: idSchema, host: z.string().trim().min(1).max(120) }),
+  output: z.object({ tasks: z.number() }) });
