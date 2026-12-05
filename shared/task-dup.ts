@@ -41,13 +41,13 @@ export function similarOpen(w: Workspace, title: string): { o: Obligation; score
     .filter(c => c.score >= DUP_SIMILARITY).sort((a, b) => b.score - a.score).slice(0, DUP_MAX);
 }
 
-/** The refusal: one line per candidate, each with the id to update by; the first says what to do. */
 /**
  * A refusal that names this workspace's tasks by id (an ambiguous or unknown id, a similar open task): those lines are
  * the fix, so no example call is added to it (errors-teach-with-an-example; index.server.ts's obligation handler).
  */
 export function tasksListed(message: string): Error & { listsTasks: true } { return Object.assign(new Error(message), { listsTasks: true as const }); }
 export const listsTasks = (error: unknown) => !!(error as { listsTasks?: boolean } | null)?.listsTasks;
+/** The refusal: one line per candidate, each with the id to update by; the first says what to do. */
 export function similarLines(candidates: { o: Obligation }[]): string {
   return candidates.map((c, i) => `Similar open task: ${c.o.id} "${c.o.title.slice(0, DUP_TITLE_CHARS)}" (${c.o.status}).${i === 0 ? " Update it by id, or pass new=true for a separate task." : ""}`).join("\n");
 }
