@@ -116,3 +116,20 @@ test("fixtures-never-hand-write-a-paseo-envelope: screenshots send agent notes o
   assert.match(envelopes[0].line, /: client\.sendMessage\(agentId, `<paseo-system kind="agent-message"/);
   assert.match(text, /sourceAgentId: helper\.agentId/);
 });
+
+// 2026-12-05: claude keeps its login in $CLAUDE_SECURESTORAGE_CONFIG_DIR when set, else $CLAUDE_CONFIG_DIR. A seat
+// shell sets the first, so a harness that pins only the second still reads (and refreshes) the seat's live login.
+test("harness-never-uses-a-live-login: the secure-storage dir is pinned and stripped like the config dir", async t => {
+  const { claudeEnv, liveLoginDirs } = agents;
+  assert.deepEqual(claudeEnv("/h/login"), { CLAUDE_CONFIG_DIR: "/h/login", CLAUDE_SECURESTORAGE_CONFIG_DIR: "/h/login" });
+  const home = scratch(t);
+  assert.ok(liveLoginDirs({ env: { CLAUDE_SECURESTORAGE_CONFIG_DIR: "/seat" }, home }).includes("/seat"));
+  const { harnessEnv } = await import(resolve("scripts/harness-env.mjs"));
+  const env = harnessEnv(join(home, "root"), { base: { CLAUDE_SECURESTORAGE_CONFIG_DIR: "/seat", PATH: "/usr/bin" } });
+  assert.equal(env.CLAUDE_SECURESTORAGE_CONFIG_DIR, env.CLAUDE_CONFIG_DIR);
+  for (const name of ["check-agent-guidance.mjs", "check-progress-proof.mjs", "check-tool-text.mjs", "check-wait.mjs", "check-wait-for-checks.mjs"]) {
+    const text = await readFile(join("scripts", name), "utf8");
+    assert.match(text, /env: claudeEnv\(claudeDir\(\)\)/, name);
+    assert.doesNotMatch(text, /CLAUDE_CONFIG_DIR: claudeDir\(\)/, name);
+  }
+});

@@ -33,7 +33,7 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { createServer } from "node:net";
 import { harness, onShutdown, waitUntil } from "./harness.mjs";
 import { harnessEnv, applyEnv, harnessConfig, harnessDaemonProviders, assertProviderStubsUnused } from "./harness-env.mjs";
-import { claudeLoginOrExit, claudeDirFor, claudeProjectDir, timelineReader, agentMcpGuard, agentVersions } from "./harness-agents.mjs";
+import { claudeLoginOrExit, claudeDirFor, claudeProjectDir, timelineReader, agentMcpGuard, agentVersions, claudeEnv } from "./harness-agents.mjs";
 
 const exec = promisify(execFile);
 const source = fileURLToPath(new URL("../", import.meta.url));
@@ -208,7 +208,7 @@ try {
   const settingsFile = join(process.env.CLAUDE_CONFIG_DIR, "settings.json");
   const shim = hooks => { const shimmed = {}; for (const [event, groups] of Object.entries(hooks ?? {})) shimmed[event] = groups.map(g => ({ ...g, hooks: g.hooks.map(h => { const script = h.command?.match(/node '([^']+agent-hook\.mjs)'/)?.[1]; return script ? { ...h, command: `node '${join(bin, "hook-shim.mjs")}' '${script}'` } : h; }) })); return shimmed; };
   const installedHooks = async () => shim(JSON.parse(await readFile(settingsFile, "utf8")).hooks);
-  const providerConfig = harnessDaemonProviders({ builtinProviderIds: BUILTIN_PROVIDER_IDS, real: REAL, settings: { claude: { env: { CLAUDE_CONFIG_DIR: claudeDir() } } } });
+  const providerConfig = harnessDaemonProviders({ builtinProviderIds: BUILTIN_PROVIDER_IDS, real: REAL, settings: { claude: { env: claudeEnv(claudeDir()) } } });
   let hooksNow = {};
   const claude = new ClaudeAgentClient({ logger, runtimeSettings: providerConfig.agentProviderSettings.claude, queryFactory(input) {
     const preset = input.options.systemPrompt && typeof input.options.systemPrompt === "object" ? input.options.systemPrompt : { type: "preset", preset: "claude_code" };

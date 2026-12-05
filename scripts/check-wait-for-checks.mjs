@@ -17,7 +17,7 @@ import { tmpdir, homedir } from "node:os";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { createServer } from "node:net";
 import { harness, onShutdown } from "./harness.mjs";
-import { claudeLoginOrExit, claudeDirFor, timelineReader, agentMcpGuard, agentVersions } from "./harness-agents.mjs";
+import { claudeLoginOrExit, claudeDirFor, timelineReader, agentMcpGuard, agentVersions, claudeEnv } from "./harness-agents.mjs";
 import { harnessEnv, applyEnv, harnessConfig, harnessDaemonProviders, assertProviderStubsUnused } from "./harness-env.mjs";
 
 import { fakeGithub } from "./fake-github.mjs";
@@ -102,7 +102,7 @@ try {
   await exec("tar", ["-xzf", join(root, packageInfo.filename), "--strip-components=1", "-C", packedDirectory]);
   const logger = pino({ level: "warn" }, pino.destination(join(root, "daemon.log")));
   const hook = join(home, "plugin-data", pluginId, "agent-hook.mjs");
-  const providerConfig = harnessDaemonProviders({ builtinProviderIds: BUILTIN_PROVIDER_IDS, real: REAL, settings: { claude: { env: { CLAUDE_CONFIG_DIR: claudeDir() } } } });
+  const providerConfig = harnessDaemonProviders({ builtinProviderIds: BUILTIN_PROVIDER_IDS, real: REAL, settings: { claude: { env: claudeEnv(claudeDir()) } } });
   const claude = new ClaudeAgentClient({ logger, runtimeSettings: providerConfig.agentProviderSettings.claude, queryFactory(input) {
     return query({ ...input, options: { ...input.options, settingSources: [], strictMcpConfig: true, hooks: undefined,
       settings: { hooks: { SessionStart: [{ hooks: [{ type: "command", command: `node '${hook}'`, timeout: 10 }] }], PostToolUse: [{ hooks: [{ type: "command", command: `node '${hook}'`, timeout: 10 }] }] } },

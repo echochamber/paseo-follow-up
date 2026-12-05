@@ -207,6 +207,8 @@ refuse to render when 600 draws no heavier than 400. `scripts/daemon-counter.mjs
 - **Real agents run on harness-only logins** (`harness-never-uses-a-live-login`). The real-agent checks
   (`check-agent-guidance`, `check-progress-proof`, `check-tool-text`, `check-wait`, `check-wait-for-checks`) take their
   login from `scripts/harness-agents.mjs`: `~/paseo-harness/logins/claude` as the Claude agent's `CLAUDE_CONFIG_DIR`
+  (and its `CLAUDE_SECURESTORAGE_CONFIG_DIR`, where claude keeps the login when that is set: a seat shell sets it, so
+  pinning only the config dir still read the seat's login, 2026-12-05; `harnessEnv` strips and isolates it too)
   and `~/paseo-harness/logins/codex` as the Codex agent's `CODEX_HOME`, each made once by
   `~/paseo-harness/tools/harness-<provider>-login.sh` and used in place (`HARNESS_CLAUDE_LOGIN`, `HARNESS_CODEX_LOGIN`
   move them). Never the live `~/.claude` or `~/.codex`, a copy of either or its token in env: 2026-12-05 the checks ran

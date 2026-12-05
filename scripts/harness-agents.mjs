@@ -30,7 +30,7 @@ export class NoHarnessLogin extends Error {
 
 /** The live logins a harness must never point an agent at (by real path). */
 export function liveLoginDirs({ env = process.env, home = homedir() } = {}) {
-  return [join(home, ".claude"), join(home, ".codex"), env.CLAUDE_CONFIG_DIR, env.CODEX_HOME].filter(Boolean).map(d => { try { return realpathSync(d); } catch { return resolve(d); } });
+  return [join(home, ".claude"), join(home, ".codex"), env.CLAUDE_CONFIG_DIR, env.CLAUDE_SECURESTORAGE_CONFIG_DIR, env.CODEX_HOME].filter(Boolean).map(d => { try { return realpathSync(d); } catch { return resolve(d); } });
 }
 
 /** The harness-only login dir for `provider`, or a NoHarnessLogin error. Never a live login dir. */
@@ -69,6 +69,12 @@ export function claudeLoginOrExit(check, { env = process.env, onMissing = messag
   try { return harnessLogin("claude", { env }); }
   catch (error) { if (error instanceof NoHarnessLogin && env.ANTHROPIC_API_KEY) return null; return onMissing(error.message); }
 }
+/**
+ * The Claude agent's env for a config dir: claude reads and writes its login in $CLAUDE_SECURESTORAGE_CONFIG_DIR when
+ * that is set, else $CLAUDE_CONFIG_DIR, so both point at the harness dir. 2026-12-05: the harness login (and its status
+ * check) run from a seat shell used the seat's secure-storage dir, and the harness dir got no login.
+ */
+export const claudeEnv = dir => ({ CLAUDE_CONFIG_DIR: dir, CLAUDE_SECURESTORAGE_CONFIG_DIR: dir });
 /** Where the Claude agents keep their config and transcripts: the harness login, else the harness home's own dir. */
 export const claudeDirFor = login => () => login ?? process.env.CLAUDE_CONFIG_DIR;
 

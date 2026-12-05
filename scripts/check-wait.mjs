@@ -23,7 +23,7 @@ import { tmpdir, homedir } from "node:os";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { createServer } from "node:net";
 import { harness, onShutdown } from "./harness.mjs";
-import { claudeLoginOrExit, claudeDirFor, harnessLogin, timelineReader, agentMcpGuard, agentVersions } from "./harness-agents.mjs";
+import { claudeLoginOrExit, claudeDirFor, harnessLogin, timelineReader, agentMcpGuard, agentVersions, claudeEnv } from "./harness-agents.mjs";
 import { harnessEnv, applyEnv, harnessConfig, harnessDaemonProviders, assertProviderStubsUnused } from "./harness-env.mjs";
 
 const exec = promisify(execFile);
@@ -194,7 +194,7 @@ try {
   result.packedBytes = packageInfo.size;
   const logger = pino({ level: "warn" }, pino.destination(join(root, "daemon.log")));
   const hook = join(home, "plugin-data", pluginId, "agent-hook.mjs");
-  const providerConfig = harnessDaemonProviders({ builtinProviderIds: BUILTIN_PROVIDER_IDS, real: REAL, settings: { claude: { env: { CLAUDE_CONFIG_DIR: claudeDir() } }, ...(codexLogin ? { codex: { env: { CODEX_HOME: codexLogin } } } : {}) } });
+  const providerConfig = harnessDaemonProviders({ builtinProviderIds: BUILTIN_PROVIDER_IDS, real: REAL, settings: { claude: { env: claudeEnv(claudeDir()) }, ...(codexLogin ? { codex: { env: { CODEX_HOME: codexLogin } } } : {}) } });
   const claude = new ClaudeAgentClient({ logger, runtimeSettings: providerConfig.agentProviderSettings.claude, queryFactory(input) {
     launches.set(input.options.env.PASEO_AGENT_ID, { env: input.options.env, mcpServers: input.options.mcpServers });
     assert.ok(input.options.mcpServers?.paseo, "the agent's Paseo MCP carries Wait's native tools");
