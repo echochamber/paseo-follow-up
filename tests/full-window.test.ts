@@ -73,6 +73,7 @@ test("the attached-image and notes viewer opens at the top of the page on the we
 // FullWindow; the only fixed boxes are the ones below, each anchored to an edge and never covering the window.
 const FIXED_OK: Record<string, string> = {
   "toasts.tsx": "toasts: a strip anchored under the app header or above the phone's dock, never covering the window",
+  "line-hover.tsx": "a cut line's hover card: a small box beside its row on document.body (web only), never covering the window",
 };
 test("no client layer is fixed in place: a full-window layer goes through FullWindow", async () => {
   const dir = join(import.meta.dirname, "..", "client");

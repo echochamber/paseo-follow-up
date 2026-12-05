@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { PluginClientContext, PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { RichText } from "./rich-text";
@@ -6,6 +6,9 @@ import { withAlpha } from "./theme";
 import { TimelineCard } from "./timeline-card";
 import { useCardsOn, useNewView, subscribeDisplay, displayValues } from "./display";
 import { useContextStore } from "./more-context";
+import { AnswerText } from "./your-questions";
+import { unreadAnswer } from "../shared/your-questions";
+import { View } from "react-native";
 import { useLive, type LiveStore } from "./live";
 import { timelineSupported } from "./created";
 import { MOMENT_KIND, MOMENT_VERSION, momentCardSchema, momentLabel, momentView, type MomentCard, type MomentLive } from "../shared/moments";
@@ -26,7 +29,7 @@ export type MomentDeps = {
 const useChatQuestionsOn = () => useSyncExternalStore(subscribeDisplay, () => displayValues()?.enable_chat_questions !== false, () => true);
 
 const GLYPH: Record<MomentCard["kind"], string> = { card: "LayoutList", question: "MessageCircleQuestion", "chat-question": "MessageSquareReply" };
-const HINT = { card: "Opens the card in Follow-up", question: "Opens the question in Follow-up to answer it", questions: "Opens Your questions in Follow-up" } as const;
+const HINT = { card: "Opens the card in Follow-up", question: "Opens the question in Follow-up to answer it", questions: "Opens Your questions in Follow-up", answer: "Shows the whole answer here" } as const;
 
 /**
  * Follow-up's moments in an agent's chat (shared/moments.ts): a card shown, a question asked, a question the developer
@@ -39,7 +42,9 @@ function MomentCardView({ item, theme, layout, deps }: PluginTimelineItemProps<M
   const cardsOn = useCardsOn();
   const chatOn = useChatQuestionsOn();
   const newView = useNewView();
-  const { requests } = useContextStore();
+  const { requests, source } = useContextStore();
+  // A kept answer opens in place: no host API scrolls a chat to the message that answered (Paseo 0.19).
+  const [expanded, setExpanded] = useState(false);
   const workspaceId = card.kind === "chat-question" ? null : card.workspaceId;
   const workspace = useLive(deps.store, () => workspaceId ? deps.store.get(workspaceId) ?? null : null);
   if ((card.kind === "card" && !cardsOn) || (card.kind === "chat-question" && !chatOn)) return null;
@@ -51,10 +56,18 @@ function MomentCardView({ item, theme, layout, deps }: PluginTimelineItemProps<M
   const target: MomentTarget | null = view.opens === "card" && card.kind === "card" ? { kind: "card", id: card.id }
     : view.opens === "question" && card.kind === "question" ? { kind: "question", id: card.id }
     : view.opens === "questions" ? { kind: "questions" } : null;
-  const open = target && workspaceOf ? () => deps.open(workspaceOf, target, layout.compact) : null;
+  // Opening the answer reads it (`seen`, invariant 259): it settles in the workspace view and Home's Needs you.
+  const toggle = () => {
+    setExpanded(v => !v);
+    if (request && unreadAnswer(request) && source?.questionAction) void source.questionAction({ id: request.id, action: "seen" }).catch(() => undefined);
+  };
+  const open = view.opens === "answer" ? toggle : target && workspaceOf ? () => deps.open(workspaceOf, target, layout.compact) : null;
+  const answerStyle = { color: c.foreground, fontSize: layout.compact ? 14 : 13, lineHeight: layout.compact ? 21 : 19 };
   return <TimelineCard theme={theme} compact={layout.compact} glyph={<Icon name={GLYPH[card.kind]} size={15} color={view.tone === "warning" ? c.statusWarning : c.foregroundMuted} />}
-    title={view.title} titleRich strong={!!open} edge={view.tone === "warning" ? withAlpha(c.statusWarning, 0.55) : null} word={view.word} wordColor={tone} meta={view.meta} onPress={open} label={momentLabel(view)} hint={view.opens ? HINT[view.opens] : undefined}>
-    {!!view.answer && <RichText plain numberOfLines={2} style={{ color: c.foreground, fontSize: 12, lineHeight: 17, marginTop: 4 }}>{view.answer}</RichText>}
+    title={view.title} titleRich strong={!!open} edge={view.tone === "warning" ? withAlpha(c.statusWarning, 0.55) : null} word={view.word} wordColor={tone} meta={view.meta} onPress={open} label={momentLabel(view)} hint={view.opens ? HINT[view.opens] : undefined}
+    expanded={view.opens === "answer" ? expanded : undefined}
+    after={view.opens === "answer" && expanded && request?.answer ? <View style={{ borderLeftWidth: 2, borderLeftColor: withAlpha(c.foregroundMuted, 0.4), paddingLeft: 10 }}><AnswerText theme={theme} style={answerStyle}>{request.answer}</AnswerText></View> : null}>
+    {!!view.answer && !expanded && <RichText plain numberOfLines={2} style={{ color: c.foreground, fontSize: 12, lineHeight: 17, marginTop: 4 }}>{view.answer}</RichText>}
   </TimelineCard>;
 }
 
