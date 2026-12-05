@@ -121,14 +121,14 @@ export function offerVisible(file: OnboardingFile, now: number): boolean {
  * says and does for where setup stands. `resume` opens the flow where it was left instead of from the top.
  */
 export type SetupEntry = { label: string; hint: string; line: string; action: string; resume: boolean };
-const SETUP_WHAT = "Checks GitHub (optional) and your agents, and asks what Follow-up may do on its own and in your chats. About a minute.";
+const SETUP_WHAT = "Checks GitHub (optional) and your agents, and asks what Follow-up may do on its own and in your chats. About two minutes.";
 export function setupEntry(view: Pick<OnboardingView, "status" | "step"> | null | undefined): SetupEntry {
   const label = "Set up Follow-up again";
   switch (view?.status) {
     case "new": case "active": return { label: "Continue setup", hint: `In progress. ${SETUP_WHAT}`, line: "In progress", action: "Continue", resume: true };
     case "done": return { label, hint: "Recheck GitHub and your agents, or change what Follow-up does on its own and in your chats.", line: "Finished. Run it again any time", action: "Open setup", resume: false };
-    case "skipped": return { label, hint: `Skipped. ${SETUP_WHAT}`, line: "Skipped. About a minute", action: "Open setup", resume: false };
-    default: return { label, hint: SETUP_WHAT, line: "About a minute", action: "Open setup", resume: false };
+    case "skipped": return { label, hint: `Skipped. ${SETUP_WHAT}`, line: "Skipped. About two minutes", action: "Open setup", resume: false };
+    default: return { label, hint: SETUP_WHAT, line: "About two minutes", action: "Open setup", resume: false };
   }
 }
 

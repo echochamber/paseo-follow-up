@@ -51,7 +51,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "daily-brief", "copy-workspace", "running-needs", "config-options", "needs-you-rows", "person-part", "question-layout", "task-ask", "question-answers"];
+const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "daily-brief", "copy-workspace", "running-needs", "config-options", "needs-you-rows", "person-part", "question-layout", "task-ask", "question-answers", "send-setup"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -853,6 +853,16 @@ const PROGRESS_STATES = [
  * Scrolls setup's step to its end and keeps it there: the step's rows load late (the checks, the helper models) and
  * grow or re-render it, so scroll until two reads in a row sit at the bottom of a height that stopped changing.
  */
+/** The one step's scroller at a fraction of its height (setup-popup's setup-mid-<n> frames: the whole step, page by page). */
+async function scrollStepTo(page, fraction) {
+  await page.evaluate(fraction => {
+    const last = [...document.querySelectorAll("*")].filter(e => e.childElementCount === 0 && e.textContent.includes("Settings → Chats & display") && e.getClientRects().length).at(-1);
+    let el = last?.parentElement;
+    while (el && !(el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
+    if (!el) throw new Error("scrollStepTo: setup's step has nothing to scroll");
+    el.scrollTop = Math.round((el.scrollHeight - el.clientHeight) * fraction);
+  }, fraction);
+}
 async function scrollStepToEnd(page) {
   // The scroller is the step's own: the nearest scrolling ancestor of its last line ("Settings → Chats & display"), so
   // it is found the same way in the desktop dialog and in Paseo's phone sheet (which is no [role="dialog"]).
@@ -11142,6 +11152,13 @@ try {
   }
   await fs.writeFile(join(fixture, "paseo-plugin.json"), JSON.stringify({ id: "followup-fixture", requirements: { paseo: ">=0.11.0" } }));
   await fs.writeFile(join(fixture, "index.server.ts"), await fs.readFile("scripts/fixture-provider.ts", "utf8"));
+  // send-setup: the send-to-paseo stand-in Setup's Install puts in (FOLLOW_UP_SEND_TO_PASEO_SOURCE below).
+  const sendStub = join(root, "send-to-paseo-stub");
+  if (only.includes("send-setup")) {
+    await fs.mkdir(sendStub, { recursive: true });
+    await fs.writeFile(join(sendStub, "paseo-plugin.json"), JSON.stringify({ id: "send-to-paseo", name: "Send to Paseo", requirements: { paseo: ">=0.11.0" } }));
+    await fs.writeFile(join(sendStub, "index.server.ts"), await fs.readFile("scripts/send-to-paseo-stub.ts", "utf8"));
+  }
   await fs.writeFile(join(root, "clock.cjs"), CLOCK_PRELOAD);
   await fs.writeFile(join(home, "gh-fixture.json"), JSON.stringify({ ...pulls(), ...(only.includes("pr-scale") ? prScalePulls() : {}), ...(only.includes("pr-stats-settings") ? { _statsSearch: 1840 } : {}) }));
   if (only.includes("pr-stats-settings")) await seedPrStatsSettings(join(home, "plugin-data", "follow-up"));
@@ -11176,7 +11193,7 @@ try {
   // sending only: a fake cgroup at 10% of memory.high from the start (the governor finds its cgroup once), raised later.
   if (only.includes("sending") || only.includes("pr-stats-settings")) { process.env.FOLLOW_SHOTS_CGROUP = join(root, "cgroup.json"); await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 100 })); }
 
-  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) || only.includes("your-questions") ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...(variant && !variant.gh ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
+  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) || only.includes("your-questions") ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), ...(only.includes("send-setup") ? { FOLLOW_UP_SEND_TO_PASEO_SOURCE: join(root, "send-to-paseo-stub") } : {}), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...(variant && !variant.gh ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
   // No gh at all: harnessEnv stubs it with an exit-127 script, and a stranger's host has none.
   if (variant && !variant.gh) await fs.rm(join(root, ".harness-stubs", "gh"), { force: true });
   // A plugin install builds the plugin, which takes minutes on a busy machine; everything else answers in seconds.
@@ -11232,7 +11249,7 @@ try {
   // Close, desktop and 390x844, light and dark.
   if (only.includes("setup-popup")) {
     // Closed before done: once setup is finished, Set up again closed half way goes back to finished (invariant 244).
-    const frames = [["welcome", null], ["setup", "setup"], ["setup-end", "setup"], ["closed", "setup"], ["done", "setup"]];
+    const frames = [["welcome", null], ["setup", "setup"], ["setup-mid-1", "setup"], ["setup-mid-2", "setup"], ["setup-mid-3", "setup"], ["setup-end", "setup"], ["closed", "setup"], ["done", "setup"]];
     for (const [frame, step] of frames) for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) for (const theme of ["light", "dark"]) {
       await shoot(`setup-popup-${frame}-${device}-${theme}`, vp, theme, async page => {
         await call("follow.set-onboarding", { action: "restart" });
@@ -11244,12 +11261,69 @@ try {
         if (step === "setup") await page.getByText("Checking…").first().waitFor({ state: "hidden", timeout: 30000 }).catch(() => {});
         // The step ends on where everything else is: scroll its last line into view.
         if (frame === "setup-end") { await page.getByText("Settings → Chats & display").filter({ visible: true }).last().waitFor(); await scrollStepToEnd(page); }
+        if (frame.startsWith("setup-mid-")) { await page.getByText("Settings → Chats & display").filter({ visible: true }).last().waitFor(); await scrollStepTo(page, Number(frame.slice(-1)) / 4); }
         // Close: the popup goes away and Home keeps its one Finish setup line.
         if (frame === "closed") { await page.getByLabel("Set up Follow-up").filter({ visible: true }).first().getByRole("button", { name: "Close", exact: true }).click(); await page.getByRole("button", { name: "Finish setup" }).filter({ visible: true }).first().waitFor(); }
         if (frame === "done") { await page.getByRole("button", { name: "Finish" }).filter({ visible: true }).click(); await page.getByText("You're set up").first().waitFor(); }
         await page.waitForTimeout(700);
       });
     }
+    await call("follow.set-onboarding", { action: "restart" });
+  }
+  // send-setup (invariant 260, send-to-paseo-setup-says-what-is-true): Send to Paseo's card in setup's step and in
+  // Settings → Chats & display → On pull requests, in each detected state: not installed, Install clicked (the real
+  // one-click path, installing scripts/send-to-paseo-stub.ts through FOLLOW_UP_SEND_TO_PASEO_SOURCE), installed and not
+  // paired, working (the stub says paired) and installed but turned off in Paseo. Desktop and 390x844, light and dark.
+  if (only.includes("send-setup")) {
+    const stubFile = join(home, "send-to-paseo-stub.json");
+    const words = { absent: "Not installed", unpaired: "Installed. Not paired with Chrome yet", working: "Working: paired with Chrome", off: "Installed, turned off in Paseo" };
+    // The card re-renders while it polls: a locator found a moment ago can be detached, so retry the scroll.
+    const settle = async (loc, fn) => { for (let i = 0; ; i++) { try { return await fn(loc()); } catch (e) { if (i >= 5 || !/not attached|detached/i.test(String(e))) throw e; await new Promise(r => setTimeout(r, 300)); } } };
+    const inSetup = async (page, vp) => {
+      await call("follow.set-onboarding", { action: "restart" });
+      await call("follow.set-onboarding", { action: "step", step: "setup" });
+      await openHome(page, { keepDialogs: true });
+      if (vp.width < 768) await page.setViewportSize(vp);
+      await page.getByRole("progressbar").first().waitFor();
+      await settle(() => page.getByText("On the pull request", { exact: true }).filter({ visible: true }).first(), l => l.scrollIntoViewIfNeeded());
+    };
+    const inSettings = async (page, vp) => {
+      // Open at desktop size, then narrow: the phone layout keeps the tab it opened on.
+      await openSettingsAt(page, "display", DESKTOP);
+      if (vp.width < 768) await page.setViewportSize(vp);
+      await settle(() => page.getByText("On pull requests", { exact: true }).filter({ visible: true }).first(), l => l.scrollIntoViewIfNeeded());
+    };
+    const stage = async state => {
+      await call("follow.send-to-paseo", { fresh: true });
+      for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) for (const theme of ["light", "dark"]) for (const [where, go] of [["setup", inSetup], ["settings", inSettings]]) {
+        await shoot(`send-setup-${state}-${where}-${device}-${theme}`, vp, theme, async page => {
+          await go(page, vp);
+          await page.getByText(words[state], { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 30000 });
+          // The card's picture loads from GitHub: give it a moment, never fail the shot on it.
+          await page.waitForTimeout(1500);
+          // The status line in the middle of the frame: card above and the steps below it.
+          await settle(() => page.getByText(words[state], { exact: false }).filter({ visible: true }).first(), l => l.evaluate(el => el.scrollIntoView({ block: "center" })));
+          await page.waitForTimeout(300);
+        });
+      }
+    };
+    await fs.writeFile(stubFile, JSON.stringify({ state: "running", paired: false }));
+    await stage("absent");
+    // The one-click Install, clicked: Paseo installs the stub and the card reads it back on its own.
+    await shoot("send-setup-installed-setup-desktop-light", DESKTOP, "light", async page => {
+      await inSetup(page, DESKTOP);
+      await page.getByRole("button", { name: "Install", exact: true }).filter({ visible: true }).first().click();
+      await page.getByText(words.unpaired).filter({ visible: true }).first().waitFor({ timeout: 600000 });
+      await page.getByText(words.unpaired).filter({ visible: true }).first().evaluate(el => el.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(1500);
+    });
+    const listed = await cli("plugin", "ls");
+    if (!JSON.stringify(listed).includes("send-to-paseo")) throw new Error("send-setup: Install didn't install the stub");
+    await stage("unpaired");
+    await fs.writeFile(stubFile, JSON.stringify({ state: "running", paired: true }));
+    await stage("working");
+    await cli("plugin", "disable", "send-to-paseo");
+    await stage("off");
     await call("follow.set-onboarding", { action: "restart" });
   }
   // setup-twice (setup-never-shows-twice, invariant 244): setup put away on the desktop, then Home loading on another
