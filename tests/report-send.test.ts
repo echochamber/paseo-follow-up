@@ -161,3 +161,36 @@ test("agent parity: report_send opens a report workspace like the sheet's Send, 
   assert.deepEqual(calls.at(-1), { method: "follow.report-issue-send", input: { kind: "bug", text: "Picker won't scroll", workspaceId: "ws-1" } });
   await assert.rejects(agent.run("overseer", "report_send", { kind: "bug" }), /text/);
 });
+
+test("a dismissed report question counts as Don't file it: cancelled once and archived from the server, after Undo's window", async () => {
+  let t = Date.parse("2026-12-05T10:00:00Z");
+  const { w, archived, close } = await world({ now: () => t });
+  try {
+    const one = await w.start({ kind: "bug", text: "one", fromWorkspaceId: "ws-1" });
+    const at = (ms: number) => new Date(ms).toISOString();
+    const ws = (closed: unknown) => [{ id: one.workspaceId, questions: [{ id: "Q1", askedBy: one.agentId, closed }] }] as never;
+    const dismissed = { at: at(t), reason: "Dismissed", by: "developer", dismissed: true };
+    await w.questionsChanged(ws(dismissed));
+    assert.deepEqual(archived, [], "not inside Undo's window");
+    t += 3_000;
+    await w.questionsChanged(ws(undefined));
+    t += 20_000;
+    await w.questionsChanged(ws(undefined));
+    assert.deepEqual(archived, [], "undone: the question is open again");
+    await w.questionsChanged(ws({ ...dismissed, at: at(t - 20_000) }));
+    assert.deepEqual(archived, [one.workspaceId], "the agent doesn't need to hear: the server archives it");
+    assert.deepEqual((await w.outcomes()).map(o => o.state), ["cancelled"]);
+    assert.equal(await w.sessionOf(one.agentId), null);
+    await w.questionsChanged(ws({ ...dismissed, at: at(t - 20_000) }));
+    await w.turnEnded(one.agentId);
+    assert.deepEqual(archived, [one.workspaceId], "once");
+    const answered = await w.start({ kind: "bug", text: "two", fromWorkspaceId: "ws-1" });
+    await w.questionsChanged([{ id: answered.workspaceId, questions: [{ id: "Q1", askedBy: answered.agentId, closed: { at: at(t - 60_000), reason: "Answered" }, answer: { choice: "A" } }] }] as never);
+    assert.deepEqual(archived, [one.workspaceId], "an answered question is no dismissal");
+    await w.questionsChanged([{ id: answered.workspaceId, questions: [
+      { id: "Q1", askedBy: answered.agentId, closed: { at: at(t - 90_000), reason: "Dismissed", dismissed: true } },
+      { id: "Q2", askedBy: answered.agentId, closed: { at: at(t - 60_000), reason: "Answered" }, answer: { choice: "A" } },
+    ] }] as never);
+    assert.deepEqual(archived, [one.workspaceId], "an older dismissal the developer answered past doesn't cancel");
+  } finally { await close(); }
+});
