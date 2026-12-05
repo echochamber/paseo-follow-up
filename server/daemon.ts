@@ -39,7 +39,7 @@ import { agentRecord, markerInFile, transcriptFile } from "./transcript";
 import { DaemonDirectory, type DirectoryRows } from "./directory";
 import { traceDaemon } from "./request-trace";
 import type { TurnTimeline } from "./turn-timeline";
-import { PASEO_UNREACHABLE, deliveryReceipt } from "../shared/queue";
+import { PASEO_UNREACHABLE, PROBE_MS, deliveryReceipt } from "../shared/queue";
 import type { Delivered } from "./message-queue";
 import { paseoShowsLive } from "../shared/reopen";
 type RecoveryAgentOptions = Partial<PluginBeforeRequests["agent.create"]["config"]> & { workspaceId: string; labels: Record<string, string>; idempotencyKey: string; env: Record<string, string>; /** Paseo 0.16 (features.backgroundAgents): no tab, no notification, no sidebar row. */ background?: boolean };
@@ -154,12 +154,25 @@ export const SHARED_CLIENT_MAX_MS = 30 * 60_000;
 /** Called when a daemon connection opens after the last one failed or dropped (the message queue retries at once). */
 let reopened: () => void = () => {};
 export function onDaemonReconnect(note: () => void): void { reopened = note; }
+/**
+ * While Paseo is down, a failed open holds every new one this long (one-connect-per-probe-while-paseo-is-down): the
+ * engine's tick, the queue's outage probe and any RPC together try about one connection per PROBE_MS, and a call in
+ * between fails at once, as its own try would have. A little under PROBE_MS, so every probe after a failed try gets
+ * through and an answer still goes out within about PROBE_MS of Paseo coming back. 2026-12-05: the tick and the probe
+ * each opened one every 15 s, offset by 6 s (7 tries in 43 s).
+ */
+export const REOPEN_GAP_MS = PROBE_MS - 1_000;
+let reopenGapMs = REOPEN_GAP_MS;
+/** The worker scales the gap with the queue's harness time scale (FOLLOW_UP_QUEUE_TIME_SCALE), as it does the probe. */
+export function daemonReopenGap(ms: number): void { reopenGapMs = ms; }
 export type SharedConnect = <T>(work: (client: Daemon) => Promise<T>) => Promise<T>;
 type Shared = { client: Promise<Daemon>; opened: number; users: number; retired: boolean };
-export function sharedDaemon(open: () => Promise<Daemon> = openDaemon, o: { maxMs?: number; now?: () => number; log?: (line: string) => void } = {}): SharedConnect {
-  const maxMs = o.maxMs ?? SHARED_CLIENT_MAX_MS, now = o.now ?? Date.now, log = o.log ?? (line => console.warn(line));
+export function sharedDaemon(open: () => Promise<Daemon> = openDaemon, o: { maxMs?: number; now?: () => number; log?: (line: string) => void; gapMs?: () => number } = {}): SharedConnect {
+  const maxMs = o.maxMs ?? SHARED_CLIENT_MAX_MS, now = o.now ?? Date.now, log = o.log ?? (line => console.warn(line)), gapMs = o.gapMs ?? (() => reopenGapMs);
   let current: Shared | null = null;
   let lost = false;
+  /** When the last open failed, and why: a new open waits out gapMs from it. */
+  let failed: { at: number; error: unknown } | null = null;
   // A failed open logs its real cause once (callers like deliverTo only say "Paseo unreachable"); the same cause
   // again is quiet until a connection opens or the cause changes.
   let logged: string | null = null;
@@ -174,11 +187,14 @@ export function sharedDaemon(open: () => Promise<Daemon> = openDaemon, o: { maxM
     if (stopped) throw new Error("Follow-up is stopping");
     if (current && now() - current.opened >= maxMs) { current.retired = true; const old = current; current = null; settle(old); }
     if (!current) {
-      const client = open().then(c => { if (stopped) { void c.close().catch(() => undefined); throw new Error("Follow-up is stopping"); } clients.add(c); logged = null; if (lost) { lost = false; reopened(); } return c; });
+      // Paseo was down a moment ago: this call fails as the last try did, without a socket of its own.
+      if (failed && now() - failed.at < gapMs()) throw failed.error;
+      const client = open().then(c => { if (stopped) { void c.close().catch(() => undefined); throw new Error("Follow-up is stopping"); } clients.add(c); logged = null; failed = null; if (lost) { lost = false; reopened(); } return c; });
       const entry: Shared = { client, opened: now(), users: 0, retired: false };
       current = entry;
       void client.catch(error => {
         lost = true; if (current === entry) current = null;
+        if (!stopped) failed = { at: now(), error };
         const line = error instanceof Error ? error.message : String(error);
         if (!stopped && line !== logged) { logged = line; log(`[follow-up] ${line}`); }
       });

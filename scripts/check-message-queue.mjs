@@ -192,15 +192,21 @@ function nextFrame(buf) {
 const proxy = new Proxy(proxyPort, port);
 let daemon; let client; let failed = false; let github = null;
 const bin = join(root, "bin");
-/** Fixture `gh`: GraphQL reads answer every requested example/app PR as open and conflicting; everything else `[]`. */
+/**
+ * Fixture `gh`: GraphQL reads answer every requested example/app PR as open and conflicting, except the numbers listed in
+ * gh-clean.json (open and mergeable, so a conflict can appear later); everything else `[]`.
+ */
+const ghCleanPath = join(root, "gh-clean.json");
 const FAKE_GH = `#!/usr/bin/env node
 if (process.env.GH_REPO !== "example/app") throw new Error("Missing repository authentication context");
 if (process.argv[3] !== "graphql") { console.log("[]"); process.exit(0); }
 const query = process.argv.find(a => a.startsWith("query=")) || "";
+let clean = [];
+try { clean = JSON.parse(require("node:fs").readFileSync(${JSON.stringify(ghCleanPath)}, "utf8")); } catch {}
 const repository = { defaultBranchRef: { name: "main" } };
 for (const m of query.matchAll(/(p\\d+):pullRequest\\(number:(\\d+)\\)/g)) {
-  const n = Number(m[2]);
-  repository[m[1]] = { number: n, title: "Export change " + n, url: "https://github.com/example/app/pull/" + n, state: "OPEN", headRefName: "export-" + n, headRefOid: "fixture-head-" + n, baseRefName: "main", isDraft: false, mergeable: "CONFLICTING", mergeStateStatus: "DIRTY", reviewDecision: "APPROVED", baseRef: null, reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } }, commits: { nodes: [] } };
+  const n = Number(m[2]); const ok = clean.includes(n);
+  repository[m[1]] = { number: n, title: "Export change " + n, url: "https://github.com/example/app/pull/" + n, state: "OPEN", headRefName: "export-" + n, headRefOid: "fixture-head-" + n, baseRefName: "main", isDraft: false, mergeable: ok ? "MERGEABLE" : "CONFLICTING", mergeStateStatus: ok ? "CLEAN" : "DIRTY", reviewDecision: "APPROVED", baseRef: null, reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } }, commits: { nodes: [] } };
 }
 console.log(JSON.stringify({ data: { repository } }));
 `; let browser = null;
@@ -263,10 +269,27 @@ async function exactlyOnce(name, agentId, prefix, extra = {}) {
 
 let prNumber = 100;
 /** Registers a fresh example/app PR (conflicting on the fake GitHub) and waits for its repair batch to be pending. */
-async function pendingRepair(w) {
+/**
+ * A registered example/app PR whose conflict makes a pending repair. `afterBaseline`: the PR reads clean until Auto-send's
+ * baseline (invariant 203) has been taken, then turns conflicting, so the repair is a new condition Auto-send acts on
+ * rather than backlog that waits for the developer's Send.
+ */
+async function pendingRepair(w, { afterBaseline = false } = {}) {
   const number = ++prNumber;
+  const clean = async on => { const list = JSON.parse(await fs.readFile(ghCleanPath, "utf8").catch(() => "[]")).filter(n => n !== number); await fs.writeFile(ghCleanPath, JSON.stringify(on ? [...list, number] : list)); };
+  if (afterBaseline) await clean(true);
   await rpc("follow.register-pr", { agentId: w.agentId, repo: "example/app", number, stack: `Export ${number}` });
   await rpc("follow.refresh", { workspaceId: w.workspaceId }).catch(() => undefined);
+  if (afterBaseline) {
+    await waitUntil(`Auto-send's baseline for example/app#${number}`, async () => {
+      const ws = (await rpc("follow.get", { workspaceId: w.workspaceId })).workspace;
+      return ws?.enable_auto_sends && Array.isArray(ws.autoSendsBaseline?.keys) && ws.prs?.some(p => p.number === number && p.snapshot?.complete);
+    }, { baseMs: 90_000, everyMs: 1000 });
+    // The tick that read it clean has folded it into the baseline (with no repair) before the conflict shows.
+    await sleep(2_000);
+    await clean(false);
+    await rpc("follow.refresh", { workspaceId: w.workspaceId }).catch(() => undefined);
+  }
   const batch = await waitUntil(`a pending repair for example/app#${number}`, async () => (await rpc("follow.get", { workspaceId: w.workspaceId })).workspace?.batches.find(b => b.state === "pending" && b.tasks.some(t => t.kind === "conflict")) ?? null, { baseMs: 90_000, everyMs: 1000 });
   return { number, batchId: batch.id };
 }
@@ -686,7 +709,8 @@ const cases = {
     // A fresh install holds every auto-send until setup is done ("sends once setup finishes"), so skip setup first.
     await rpc("follow.set-onboarding", { action: "skip" });
     const qid = await ask(w.agentId, "Export format with a repair due");
-    const { batchId } = await pendingRepair(w);
+    // A conflict that appears after Auto-send's baseline (invariant 203): a backlog repair would wait for Send instead.
+    const { batchId } = await pendingRepair(w, { afterBaseline: true });
     const before = (await rpc("follow.get", { workspaceId: w.workspaceId })).workspace;
     r.autoOn = before?.enable_auto_sends;
     // What sendDecision reads, for when the repair doesn't ride along.

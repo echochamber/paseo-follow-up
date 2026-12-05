@@ -1,0 +1,2 @@
+- When Paseo comes back after being unreachable, your answer leads the message that goes to the agent, ahead of Follow-up's own checks.
+- Try now on a waiting card answer responds at once, even while Paseo is slow.
