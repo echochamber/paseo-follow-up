@@ -15,9 +15,8 @@ import { httpApi } from "../server/github-api";
 import { Reporter } from "../server/report-issue";
 import { LogRing } from "../server/report-issue/diagnostics";
 import { followUpReportConfig, reportPrompt, type FollowUpReportDeps } from "../server/report-issue-adapter";
-import { sendReport, type ReportSendDeps } from "../server/report-send";
 import { ROW_ACTIONS, rowMenu } from "../shared/row-menu";
-import { NEW_AGENT, defaultChoice, reportAbout } from "../shared/report-send";
+import { reportSubject } from "../shared/report-send";
 import { AGENT_TOOLS } from "../server/agent-actions";
 import { PARITY } from "../server/agent-parity";
 import { actionTools } from "../server/mcp.mjs";
@@ -162,9 +161,9 @@ test("picking it opens the Report sheet about that workspace, as a bug", async (
   assert.equal(req!.aboutTitle, SECRET_TEXT.title);
 });
 
-test("the sheet says what it's about, Send carries the workspace, and × sends it without", async () => {
-  const targets = { agents: [{ id: "agent-main", title: "Acme cutover · main", provider: "claude", status: "idle", workspaceId: WS, workspaceTitle: SECRET_TEXT.title, main: true }], defaultId: "agent-main", newAgentWorkspace: { id: WS, title: SECRET_TEXT.title }, newWorkspace: null };
-  client.rpc.reply = name => name === "follow.report-issue-targets" ? targets : { agentId: "agent-main", title: "Acme cutover · main", started: false, queued: true };
+test("the sheet says what it's about, Start report carries it as the subject, and × sends it without", async () => {
+  const place = { fromWorkspaceId: WS, project: { projectId: "p1", title: "example/app" }, subject: { id: WS, title: SECRET_TEXT.title } };
+  client.rpc.reply = name => name === "follow.report-issue-place" ? place : name === "follow.report-issue-outcomes" ? { outcomes: [], open: 0 } : { reportId: "r1", agentId: "agent-new", workspaceId: "ws-new", title: "Bug: Send did nothing" };
   const layout = { compact: true } as never;
   const sendAndRead = async (remove: boolean) => {
     client.rpcCalls.length = 0;
@@ -172,37 +171,31 @@ test("the sheet says what it's about, Send carries the workspace, and × sends i
     await act(async () => { r = create(createElement(ReportSheet, { request: { kind: "bug", workspaceId: WS, about: WS, aboutTitle: SECRET_TEXT.title }, theme, layout, onClose: () => {} })); });
     const texts = () => r.root.findAll(n => typeof n.props.children === "string" || Array.isArray(n.props.children)).map(n => [n.props.children].flat().join(""));
     assert.ok(texts().some(t => t === `About ${SECRET_TEXT.title}`), "the About line names the workspace");
+    assert.ok(!texts().some(t => t === "Send to"), "no Send to");
     if (remove) {
       await act(async () => { r.root.findAll(n => n.props.accessibilityLabel === `Don't include ${SECRET_TEXT.title}` && typeof n.props.onPress === "function")[0].props.onPress(); });
       assert.ok(!texts().some(t => t.startsWith("About ")), "× removes the About line");
       assert.ok(texts().some(t => t === `Include ${SECRET_TEXT.title}`), "and leaves a way to include it again");
     }
     await act(async () => { r.root.findAll(n => n.props.accessibilityLabel === "Describe it" && typeof n.props.onChangeText === "function")[0].props.onChangeText("Send did nothing"); });
-    await act(async () => { r.root.findAll(n => (n.props.title === "Send to agent" || n.props.title === "Start agent and send") && typeof n.props.onPress === "function")[0].props.onPress(); });
+    await act(async () => { r.root.findAll(n => n.props.title === "Start report" && typeof n.props.onPress === "function")[0].props.onPress(); });
     r.unmount();
     return client.rpcCalls.find(c => c.name === "follow.report-issue-send")!.input;
   };
   const about = await sendAndRead(false);
-  assert.equal(about.workspaceId, WS);
-  assert.equal(about.newAgentWorkspaceId, WS, "a new agent in that workspace, not its main agent");
+  assert.equal(about.workspaceId, WS, "the subject");
+  assert.equal(about.fromWorkspaceId, WS, "its project is where the report workspace opens");
   const plain = await sendAndRead(true);
   assert.equal(plain.workspaceId, undefined);
-  assert.equal(plain.agentId, "agent-main", "without the workspace, today's default");
-});
-
-test("a report about a workspace starts a new agent there by default, never pulling in its busy main agent", () => {
-  const t = { agents: [{ id: "agent-main" }], defaultId: "agent-main", newAgentWorkspace: { id: WS, title: "x" }, newWorkspace: null } as never;
-  assert.equal(defaultChoice(t, WS), NEW_AGENT);
-  assert.equal(defaultChoice(t, null), "agent-main", "without one, today's default");
-  assert.equal(defaultChoice({ ...(t as object), newAgentWorkspace: { id: "other", title: "y" } } as never, WS), "agent-main");
+  assert.equal(plain.fromWorkspaceId, WS, "still opens in that project");
 });
 
 test("the About line applies to a bug only, until removed", () => {
-  assert.equal(reportAbout({ about: WS }, "bug", false), WS);
-  assert.equal(reportAbout({ about: WS }, "feature", false), null);
-  assert.equal(reportAbout({ about: WS }, "feedback", false), null);
-  assert.equal(reportAbout({ about: WS }, "bug", true), null);
-  assert.equal(reportAbout({}, "bug", false), null);
+  assert.equal(reportSubject({ about: WS }, "bug", false), WS);
+  assert.equal(reportSubject({ about: WS }, "feature", false), null);
+  assert.equal(reportSubject({ about: WS }, "feedback", false), null);
+  assert.equal(reportSubject({ about: WS }, "bug", true), null);
+  assert.equal(reportSubject({}, "bug", false), null);
 });
 
 test("the prompt and report_send carry the workspace id, never its title", async () => {
@@ -210,10 +203,6 @@ test("the prompt and report_send carry the workspace id, never its title", async
   assert.match(p, /workspace_id="ws-acme-cutover"/);
   assert.ok(!p.includes(SECRET_TEXT.title));
   assert.ok(!reportPrompt("bug", "x").includes("workspace_id"));
-  const sent: string[] = [];
-  const deps = { sendTo: async (_a: string, prompt: string) => { sent.push(prompt); }, agentTitle: async () => "main", rows: async () => null, multiplicity: async () => true, provider: async () => ({}), paseo: {} } as unknown as ReportSendDeps;
-  await sendReport(deps, { kind: "bug", text: "Send stuck", agentId: "agent-main", workspaceId: WS });
-  assert.match(sent[0], /workspace_id="ws-acme-cutover"/);
   const tool = (actionTools as unknown as [string, string, string, Record<string, unknown>][]).find(t => t[0] === "report_send")!;
   assert.ok("workspaceId" in tool[3]);
   assert.ok("workspace_id" in (actionTools as unknown as [string, string, string, Record<string, unknown>][]).find(t => t[0] === "report_issue")![3]);
