@@ -42,7 +42,7 @@ import type { SettingsCategory } from "./shared/settings-nav";
 import { openReportSheet, ReportSheetHost, setReportFallback } from "./client/report-issue";
 import { openRename, RenameHost } from "./client/rename";
 import { setReportError } from "./client/toast-store";
-import { contextAskRpc, reportSendRpc } from "./shared/contracts";
+import { contextAskRpc } from "./shared/contracts";
 import { runAction } from "./client/toast-store";
 import { KeyboardRoom } from "./client/keyboard";
 import { ToastHost } from "./client/toasts";
@@ -193,10 +193,9 @@ export default function contribute(host: PluginClientContext) {
     // "Set up Follow-up again": the setup flow from the top, on Home.
     client.addCommandCenterItem({ id: "follow-up-setup", title: "Follow-up: Set up again", icon: "ListChecks", keywords: ["set up again", "restart setup", "onboarding", "getting started"], context: "global", onSelect() { openSetup(); } }),
     client.addCommandCenterItem({ id: "follow-up-report-issue", title: "Follow-up: Report an issue (bug, idea or feedback)", icon: "Bug", keywords: ["bug", "report", "issue", "problem", "broken", "feature request", "idea", "feedback", "github", "help"], context: "global", onSelect() { openReportSheet(); } }),
-    // /report-issue: words go straight to this agent; with none, the sheet opens with this agent picked.
-    client.addSlashCommand({ name: "report-issue", description: "Report a Follow-up bug, idea or feedback; this agent files it on GitHub after you OK it", argumentHint: "what happened", context: "agent", async onSubmit({ args, agent, workspace, rpc }) {
-      if (args.trim()) await rpc(reportSendRpc, { kind: "bug", text: args.trim(), agentId: agent.id }).catch(() => openReportSheet({ agentId: agent.id, workspaceId: workspace.id }));
-      else openReportSheet({ agentId: agent.id, workspaceId: workspace.id });
+    // /report-issue: the sheet, about this workspace, with the words already in (it opens a report workspace; nothing goes to this agent).
+    client.addSlashCommand({ name: "report-issue", description: "Report a Follow-up bug, idea or feedback; a report workspace files it on GitHub after you OK it", argumentHint: "what happened", context: "agent", async onSubmit({ args, workspace }) {
+      openReportSheet({ kind: "bug", workspaceId: workspace.id, ...(args.trim() ? { text: args.trim() } : {}) });
     } }),
     // /ask <question> (docs/needs-you.md#your-questions): asks *this* agent; the answer lands in Your questions. A
     // refusal (an untracked workspace, no words) shows its error.

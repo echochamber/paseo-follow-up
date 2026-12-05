@@ -369,7 +369,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `report-issue-never-carries-secrets`). `report_issue`'s description is one line of at most 150 chars; its procedure
    comes back from the first call, and nothing is added to hooks or instructions. The dry run only reads; filing needs
    `confirm` with the plan id (and `screenshot_consent` when there are screenshots). Everything an issue carries goes
-   through one Redactor. A report about one workspace files only its structure (invariant 154). The same report files once (invariant 165). Guarded by `tests/report-issue.test.ts` and `tests/report-issue-redact.test.ts`
+   through one Redactor. A report about one workspace files only its structure (invariant 154). The same report files once (invariant 165). A report session (invariant 263) files only after the developer's File it on the question card the dry run hands over. Guarded by `tests/report-issue.test.ts` and `tests/report-issue-redact.test.ts`
    ([docs/report-issue.md](docs/report-issue.md)).
 12. **A rename is always undoable and never wakes an agent** (`rename-is-always-undoable`,
    `rename-never-wakes-an-agent`). Rename title with AI renames only on the developer's Rename (or an agent's confirmed
@@ -538,7 +538,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    FlatList comes from the kit (`@getpaseo/plugin/client/ui`), which hands the pan gesture to the list inside a Paseo
    bottom sheet or popover and is React Native's own everywhere else; a React Native one stays only in
    `client/scroll-allowlist.ts`, with why it never renders inside a sheet. A sheet coordinates one scrollable, so
-   nothing nests a second scroll view in a sheet's body on phones (Report an issue's Send to: `pickerScrolls`). A field
+   nothing nests a second scroll view in a sheet's body on phones (Report an issue's sheet has none since 2.7: no Send to). A field
    inside a Modal is the kit's TextInput, which keeps it above the keyboard. 2026-11-15: on a phone, Send to showed
    about six agents and nothing below them, "A new agent" included, could be reached. Guarded by
    `tests/sheet-scroll.test.ts` and `tests/report-send.test.ts`.
@@ -627,7 +627,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    surface close up, light and dark, into `docs/evidence/follow-up-icon/`.
 36. **A message is saved before it is sent and reaches its agent exactly once**
    (`a-message-is-saved-before-sent-and-arrives-once`). Every message Follow-up sends an agent (Q and brief answers,
-   repairs, Done checks, recovery, Overseer forwards, reports handed to an agent) is a `queue.json` item before anything
+   repairs, Done checks, recovery, Overseer forwards) is a `queue.json` item before anything
    talks to Paseo (`server/message-queue.ts`). Everything due for one agent goes as one message, a part per item, each
    with its own header, separated by a line holding only `---`; answers first, and repairs only to an idle agent. The action
    replies once it is saved, never after a Paseo call. The sender waits for the write that marks it `sending`, then
@@ -1330,7 +1330,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    worktree Paseo owns is deleted, uncommitted changes in it are lost (named as possible while its git status is
    unread), unpushed commits stay on the branch, and Paseo can restore it (`archiveConfirm`). No timer, rule or
    tool archives merged or done work. The only other archive calls undo a workspace Follow-up itself just created
-   (Report an issue's and New's rollback, New's Undo). Guarded by `tests/archive-on-click.test.ts` (every archive call
+   (Report an issue's and New's rollback, New's Undo), and close a report workspace Follow-up opened for one report
+   once that report is filed, cancelled or failed (`ReportWorkspaces`, `server/report-send.ts`: after its agent's turn
+   ends, once; it has no other work in it, and Paseo can restore it). Guarded by `tests/archive-on-click.test.ts` (every archive call
    in the plugin is allowed by name) and `tests/row-menu.test.ts`.
 89. **Tasks are the agent's** (`tasks-are-the-agent-s`). The panel's Tasks card is the agent's to-do list as the
    developer reads it: "Agent's tasks", folded to one line by default in every state ("6 open · 2 due · 1 stale"; due
@@ -2124,7 +2126,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    and dark; every visible placeholder measured against its room; writes `search-wrap.json`).
 154. **A workspace report files only structure** (`a-workspace-report-files-only-structure`). Report a bug… (the last
    item of the shared row menu, so the panel's ⋯, Home and the sidebar all have it) opens the one Report sheet with an
-   "About <workspace>" line (bugs only, removable) and a new agent in that workspace as the default Send to; Send
+   "About <workspace>" line (bugs only, removable); the sheet opened from a workspace is about it too. That workspace is
+   the report's subject, never its recipient (the report opens a workspace of its own, invariant 263); Send
    carries the workspace id and the prompt tells the agent to pass `workspace_id` to `report_issue`. The agent gets
    Follow-up's view of that workspace locally to diagnose (status, PRs, tasks, questions, agents, recent warnings
    naming it). The public issue gets one "This workspace" section built from structure only (states, counts, timings,
@@ -2973,6 +2976,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the question's words, whole and in order. 2026-12-05, the developer: the reader always split a question beside its
    answers, "which looks wrong when the text is short". Guarded by `tests/question-layout.test.ts` and the status
    invariant of the same id.
+263. **A report runs in its own workspace and leaves none behind** (`a-report-runs-in-its-own-workspace`). Report an
+   issue's Send always opens a workspace for the report (a directory workspace in the project it was opened from,
+   followed at once) with one agent that does the work; there is no Send to, and the workspace it was opened from is
+   only the report's subject (invariant 154). The developer isn't in that chat, so the agent asks everything through
+   the question card (`report_issue`'s report session: the procedure says so, and the dry run hands over the exact
+   File it / Change it / Don't file it question), files only after File it, and every way out (filed, a prefilled link
+   without sign-in, cancelled, failed) is recorded once, shown as one toast with the link, and archives the workspace
+   when the agent's turn ends (a worker stop in between: at the next turn end or start). A start that fails archives
+   what it made. The sheet keeps one height whatever it holds, with no list inside. 2026-12-05, the developer: the
+   sheet grew and shrank, its dropdown popped out past its edge, and "nobody needs to pick an existing agent for a
+   report". Guarded by `tests/report-send.test.ts`, `tests/report-session.test.ts`, `tests/report-from-panel.test.ts`
+   and `tests/archive-on-click.test.ts`.
 
 ## Bugs
 

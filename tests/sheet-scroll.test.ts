@@ -55,11 +55,10 @@ test("the guard reads value imports, not type imports or other names", () => {
   assert.deepEqual(nativeScrollImports(`import { ScrollView } from "@getpaseo/plugin/client/ui";`), []);
 });
 
-test("Report an issue: the picker's scroll view is the kit's, and on phones it's the sheet's one scrollable, never nested", async () => {
+test("Report an issue: the sheet nests no scroll view and keeps one height (no Send to list to scroll)", async () => {
   const src = await readFile(join(root, "client/report-issue.tsx"), "utf8");
-  assert.match(src, /import \{[^}]*\bScrollView\b[^}]*\} from "@getpaseo\/plugin\/client\/ui"/);
-  // A Paseo bottom sheet coordinates one scrollable (its body); on phones the agent list scrolls with it.
-  const { pickerScrolls } = await import("../shared/report-send");
-  assert.equal(pickerScrolls(true), false, "phones: no scroll view nested in the sheet's body");
-  assert.equal(pickerScrolls(false), true, "desktop: the list scrolls inside, under the pinned new rows");
+  assert.doesNotMatch(src, /<ScrollView|FlatList/);
+  const { SHEET_BODY } = await import("../shared/report-send");
+  assert.ok(SHEET_BODY(true) > 0 && SHEET_BODY(false) > 0);
+  assert.match(src, /height: SHEET_BODY\(compact\)/, "the body's height is fixed, the text box takes the rest");
 });

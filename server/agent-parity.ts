@@ -169,17 +169,11 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     input: z.strictObject({ version: z.string().trim().min(1).max(64), anyway: z.boolean().optional(), ...confirm }) },
   // Settings → General: 2.0's move to the new plugin id (status is in updates_status), Try again
   { name: "retry_move", rpc: "follow.retry-move", kind: "planned", before: { rpc: "follow.updates", input: () => ({}) }, input: z.strictObject({ ...confirm }) },
-  // Report an issue's Send: to an agent, a new agent in a workspace, or a new workspace (server/report-send.ts). The dry
-  // run shows the targets the sheet offers; an agent reporting for itself files with report_issue instead.
-  { name: "report_send", rpc: "follow.report-issue-send", kind: "planned", before: { rpc: "follow.report-issue-targets", input: () => ({}) },
-    input: z.strictObject({ kind: reportKindSchema.optional(), text: z.string().max(8000).optional(), error: z.string().max(2000).nullable().optional(), agentId: id.optional(), newAgentWorkspaceId: id.optional(), newWorkspaceProjectId: id.optional(), workspaceId: id.nullable().optional(), ...confirm }),
-    guard: (a, caller) => {
-      if (a.confirm) return null;
-      if (!a.kind || a.text === undefined) return "report_send: give kind (bug, feature or feedback) and text (the developer's words).";
-      const targets = [a.agentId, a.newAgentWorkspaceId, a.newWorkspaceProjectId].filter(Boolean).length;
-      if (targets !== 1) return "report_send: give exactly one target: agentId, newAgentWorkspaceId or newWorkspaceProjectId (follow.report-issue-targets lists them).";
-      return a.agentId === caller ? "report_send: that's you. To report it yourself, use report_issue." : null;
-    } },
+  // Report an issue's Send: opens a workspace for the report with one agent that does the work (server/report-send.ts).
+  // The dry run shows where it would open; an agent reporting for itself files with report_issue instead.
+  { name: "report_send", rpc: "follow.report-issue-send", kind: "planned", before: { rpc: "follow.report-issue-place", input: a => ({ ...(a.fromWorkspaceId ?? a.workspaceId ? { workspaceId: a.fromWorkspaceId ?? a.workspaceId } : {}) }) },
+    input: z.strictObject({ kind: reportKindSchema.optional(), text: z.string().max(8000).optional(), error: z.string().max(2000).nullable().optional(), fromWorkspaceId: id.nullable().optional(), workspaceId: id.nullable().optional(), ...confirm }),
+    guard: a => a.confirm || (a.kind && a.text !== undefined) ? null : "report_send: give kind (bug, feature or feedback) and text (the developer's words)." },
   // Settings → Permissions: trust bypass agents' approvals
   { name: "trust_bypass_status", rpc: "follow.trust-bypass", kind: "read", input: none },
   // New (docs/dispatch.md): what it lists, its recent starts and Undo, its actions and where work goes. `dispatch` itself
@@ -312,8 +306,9 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.client-time-zone": { exempt: "The device reports its timezone so an agent's tonight/tomorrow match the developer's clock; nothing for an agent to do." },
   "follow.retry-move": { tools: ["retry_move"] },
   "follow.dismiss-update-notice": { exempt: "Hides Home's update line for the person looking at it; updates_status already tells an agent what that line said." },
-  "follow.report-issue-targets": { tools: ["report_issue"], note: "The Report sheet's agent picker. An agent asked to report files it itself with report_issue; it has no one to hand the prompt to." },
-  "follow.report-issue-send": { tools: ["report_send", "report_issue"], note: "report_send hands a report to an agent, a new agent or a new workspace, as the sheet's Send does; an agent reporting for itself calls report_issue directly." },
+  "follow.report-issue-place": { tools: ["report_send"], note: "report_send's dry run reads where the report's workspace would open, as the sheet does." },
+  "follow.report-issue-outcomes": { exempt: "The sheet's toast of a report workspace's outcome (and marking it shown); the report agent gets the link from report_issue itself, and report_send's caller can read the workspace like any other." },
+  "follow.report-issue-send": { tools: ["report_send", "report_issue"], note: "report_send opens a workspace for the report, as the sheet's Send does; an agent reporting for itself calls report_issue directly." },
   "follow.agent-titles": { exempt: "Agent titles for Home's search, read-only; an agent lists agents with Paseo's own list_agents." },
   "follow.created-items": { tools: ["workspace_status"], note: "Read-only live facts for the chat's created-agent / created-workspace cards; an agent reads them through workspace_status and Paseo's own list_agents." },
   "follow.report-issue-link": { tools: ["report_issue"], note: "Open on GitHub with no agent to send to; report_issue's confirm returns the same prefilled link without GitHub auth." },

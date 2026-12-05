@@ -1,14 +1,14 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useKept } from "./kept";
 import { openLink } from "./open-link";
 import { Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
 import { useRpc, type PluginHostProps } from "@getpaseo/plugin/client";
-import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
-import { reportLinkRpc, reportSendRpc, reportTargetsRpc } from "../shared/contracts";
-import { ABOUT_LINE, NEW_AGENT, NEW_WORKSPACE, PICKER_MAX, reportAbout, defaultChoice, pickerScrolls, newAgentLines, pickerRows, targetLines, type PickerRow, type SendTargets } from "../shared/report-send";
+import { Icon, Modal } from "@getpaseo/plugin/client/ui";
+import { reportLinkRpc, reportOutcomesRpc, reportPlaceRpc, reportSendRpc } from "../shared/contracts";
+import { ABOUT_LINE, SHEET_BODY, placeLine, reportSubject } from "../shared/report-send";
+import { pushToast } from "./toast-store";
 import { errorText } from "../shared/errors";
-import { BRAND_ICONS } from "./brand-icons";
 import { bottomInset, Button, SubmitScope, text } from "./kit";
 import { DialogFrame } from "./dialog-frame";
 import { Spinner } from "./motion";
@@ -17,12 +17,14 @@ import { createHostSlot } from "./host-slot";
 import { Field } from "./field";
 
 /**
- * Report an issue: the small sheet behind Settings → General → Report an issue, ⌘K, /report-issue and every error toast's
- * Report this (docs/report-issue.md). It files nothing itself: it hands the developer's words to an agent, which
- * interviews them, dry-runs follow_report_issue and shows the exact issue before filing it.
+ * Report an issue: the small sheet behind Settings → General → Report an issue, ⌘K, /report-issue, the row menu and
+ * every error toast's Report this (docs/report-issue.md). It files nothing itself: Send opens a workspace for the report
+ * whose agent asks the developer in Needs you, dry-runs follow_report_issue, files after their yes and archives its
+ * workspace. The sheet has one size whatever it holds (2026-12-05: it grew and shrank, and its Send to list popped out
+ * past its edge), and no Send to: nobody needs to pick an agent for a report.
  */
 export type ReportKind = "bug" | "feature" | "feedback";
-export type ReportRequest = { kind?: ReportKind; error?: string | null; at?: number; agentId?: string; workspaceId?: string;
+export type ReportRequest = { kind?: ReportKind; error?: string | null; at?: number; workspaceId?: string; /** Words to start with (/report-issue's). */ text?: string;
   /** The workspace the report is about (the row menu's Report an issue…) and its title, for the About line. */
   about?: string; aboutTitle?: string };
 
@@ -45,18 +47,6 @@ const KINDS: { id: ReportKind; label: string; icon: string; placeholder: string 
 ];
 export const TRUST_LINE = "The agent gathers versions and recent errors, removes private names, and shows you the issue before filing it. Nothing is posted without your yes.";
 
-export { PICKER_MAX, targetLines };
-
-function ProviderMark({ provider, mark, theme }: { provider: string | null; mark?: PickerRow["mark"]; theme: Theme }) {
-  const c = theme.colors;
-  return <View style={{ width: 22, height: 22, borderRadius: 6, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
-    {provider === "claude" ? <Icon icon={BRAND_ICONS.claude} size={13} color={c.foregroundMuted} />
-      : mark === "workspace" ? <Icon name="FolderPlus" size={13} color={c.foreground} />
-      : provider === null ? <Icon name="Plus" size={13} color={mark ? c.foreground : c.foregroundMuted} />
-      : <Icon name={provider === "codex" ? "SquareTerminal" : "Bot"} size={13} color={c.foregroundMuted} />}
-  </View>;
-}
-
 function Segmented({ value, onChange, theme, compact }: { value: ReportKind; onChange: (k: ReportKind) => void; theme: Theme; compact: boolean }) {
   const c = theme.colors;
   return <View accessibilityRole="radiogroup" accessibilityLabel="Kind" style={{ flexDirection: "row", backgroundColor: c.surface2, borderRadius: 8, padding: 2, gap: 2 }}>
@@ -72,64 +62,54 @@ function Segmented({ value, onChange, theme, compact }: { value: ReportKind; onC
   </View>;
 }
 
-type Phase = { kind: "edit" } | { kind: "sending" } | { kind: "sent"; agentId: string; title: string; started: boolean; queued?: boolean } | { kind: "failed"; message: string };
+type Phase = { kind: "edit" } | { kind: "sending" } | { kind: "sent"; agentId: string; title: string; project: string } | { kind: "failed"; message: string };
+type Place = { fromWorkspaceId: string | null; project: { projectId: string; title: string } | null; subject: { id: string; title: string } | null };
 
 export function ReportSheet({ request, theme, layout, openAgent, onClose }: { request: ReportRequest; theme: Theme; layout: PluginHostProps["layout"]; openAgent?: (agentId: string) => void; onClose: () => void }) {
   const c = theme.colors; const compact = layout.compact; const t = text(c, compact);
   const [kind, setKind] = useState<ReportKind>(request.kind ?? "bug");
   const [words, setWords] = useKept("report:words", "");
+  useEffect(() => { if (request.text) setWords(request.text); }, [request.text]);
   const [error, setError] = useState<string | null>(request.error ?? null);
-  const [picked, setPicked] = useKept<string | null>("report:picked", null);
-  const [choosing, setChoosing] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: "edit" });
-  const [targets, setTargets] = useState<SendTargets | null>(null);
+  const [place, setPlace] = useState<Place | null>(null);
   const [aboutRemoved, setAboutRemoved] = useState(false);
-  const about = reportAbout(request, kind, aboutRemoved);
-  const aboutName = request.aboutTitle || "this workspace";
-  const readTargets = useRpc(reportTargetsRpc); const send = useRpc(reportSendRpc); const link = useRpc(reportLinkRpc);
+  const subject = reportSubject(request, kind, aboutRemoved);
+  const subjectAvailable = !!(request.about ?? request.workspaceId) && kind === "bug";
+  const aboutName = request.aboutTitle || place?.subject?.title || "this workspace";
+  const readPlace = useRpc(reportPlaceRpc); const send = useRpc(reportSendRpc); const link = useRpc(reportLinkRpc);
+  const opened = request.about ?? request.workspaceId;
   useEffect(() => {
     let live = true;
-    readTargets({ workspaceId: request.workspaceId, agentId: request.agentId }).then(r => { if (live) setTargets(r); }).catch(() => { if (live) setTargets({ agents: [], defaultId: null, newAgentWorkspace: null }); });
+    readPlace(opened ? { workspaceId: opened } : {}).then(r => { if (live) setPlace(r); }).catch(() => { if (live) setPlace({ fromWorkspaceId: null, project: null, subject: null }); });
     return () => { live = false; };
-  }, [request.workspaceId, request.agentId]);
-  const chosen = picked ?? (targets ? defaultChoice(targets, about) : null);
-  const rows = targets ? pickerRows(targets) : { pinned: [], agents: [] };
-  const chosenRow = [...rows.pinned, ...rows.agents].find(r => r.id === chosen) ?? null;
-  const nowhere = !!targets && !targets.agents.length && !targets.newAgentWorkspace && !targets.newWorkspace;
+  }, [opened]);
+  const nowhere = !!place && !place.project;
   const empty = !words.trim() && !error;
   const placeholder = error ? "Anything else? What were you doing when it happened?" : KINDS.find(k => k.id === kind)!.placeholder;
   const submit = async () => {
-    if (empty || phase.kind === "sending" || !chosen) return;
+    if (empty || phase.kind === "sending" || !place?.project) return;
     setPhase({ kind: "sending" });
     try {
-      const r = await send({ kind, text: words, error, ...(about ? { workspaceId: about } : {}), ...(chosen === NEW_AGENT ? { newAgentWorkspaceId: targets!.newAgentWorkspace!.id } : chosen === NEW_WORKSPACE ? { newWorkspaceProjectId: targets!.newWorkspace!.projectId } : { agentId: chosen }) });
-      setPhase({ kind: "sent", ...r }); setWords(""); setPicked(null);
+      const r = await send({ kind, text: words, error, fromWorkspaceId: place.fromWorkspaceId, ...(subject ? { workspaceId: subject } : {}) });
+      watchReports();
+      setPhase({ kind: "sent", agentId: r.agentId, title: r.title, project: place.project.title }); setWords("");
     } catch (e) { setPhase({ kind: "failed", message: errorText(e) }); }
   };
   const openGithub = async () => { try { const { url } = await link({ kind, text: [words, error ? `Error: ${error}` : ""].filter(Boolean).join("\n\n") }); await openLink(url); onClose(); } catch (e) { setPhase({ kind: "failed", message: errorText(e) }); } };
-  const pad = compact ? 16 : 16;
-  const row = (r: PickerRow, first: boolean) => {
-    const selected = r.id === chosen;
-    return <Pressable key={r.id} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => { setPicked(r.id); setChoosing(false); }}
-      style={state => ({ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10, paddingVertical: 8, minHeight: compact ? 54 : 52, borderTopWidth: first ? 0 : 1, borderTopColor: c.border, backgroundColor: selected || (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
-      <ProviderMark provider={r.provider} mark={r.mark} theme={theme} />
-      <View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={1} style={t.body}>{r.lines[0]}</Text><Text numberOfLines={1} style={t.meta}>{r.lines[1]}</Text></View>
-      {selected && <Icon name="Check" size={14} color={c.foreground} />}
-    </Pressable>;
-  };
-  const agentRows = rows.agents.map((r, i) => row(r, i === 0));
-  const shownLines = chosenRow?.lines ?? newAgentLines(targets?.newAgentWorkspace?.title);
+  const pad = 16;
+  const body = { padding: pad, gap: 12, height: SHEET_BODY(compact) } as const;
 
   if (phase.kind === "sent") return <SheetFrame compact={compact} footer={<Footer compact={compact} theme={theme}>
       <Button title="Close" kind="ghost" theme={theme} compact={compact} grow={compact} onPress={onClose} />
       {openAgent && <Button title="Open the chat" kind="primary" theme={theme} compact={compact} grow={compact} onPress={() => { openAgent(phase.agentId); onClose(); }} />}
     </Footer>}>
-    <View style={{ padding: pad, gap: 12 }}>
+    <View style={body}>
       <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 10, padding: 12, borderRadius: 8, backgroundColor: tint(c.statusSuccess, c) }}>
         <Icon name="CircleCheck" size={16} color={c.statusSuccess} />
-        <View style={{ flex: 1 }}>
-          <Text style={t.label}>{phase.started ? `Started ${phase.title}` : phase.queued ? `Sending to ${phase.title}. Follow-up retries until it lands.` : `Sent to ${phase.title}`}</Text>
-          <Text style={t.body}>It'll ask you anything it needs in that chat, then show you the issue before filing it.</Text>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={t.label}>Started {phase.title}</Text>
+          <Text style={t.body}>Its agent asks you anything it needs in Needs you, then shows you the issue there. It files only after your yes, and the workspace archives itself when it's done.</Text>
         </View>
       </View>
     </View>
@@ -138,63 +118,86 @@ export function ReportSheet({ request, theme, layout, openAgent, onClose }: { re
   const footer = <Footer compact={compact} theme={theme}>
     <Button title="Cancel" kind="ghost" theme={theme} compact={compact} grow={compact} onPress={onClose} />
     {nowhere ? <Button title="Open on GitHub" icon="ExternalLink" kind="primary" theme={theme} compact={compact} grow={compact} disabled={empty} onPress={() => void openGithub()} />
-      : <Button title={chosen === NEW_WORKSPACE ? "Start workspace and send" : chosen === NEW_AGENT ? "Start agent and send" : "Send to agent"} kind="primary" theme={theme} compact={compact} grow={compact} shortcut disabled={empty || !chosen} loading={phase.kind === "sending"} onPress={() => void submit()} />}
+      : <Button title="Start report" kind="primary" theme={theme} compact={compact} grow={compact} shortcut disabled={empty || !place} loading={phase.kind === "sending"} onPress={() => void submit()} />}
   </Footer>;
-  return <SheetFrame compact={compact} footer={footer} submit={{ enabled: !empty && !!chosen && phase.kind !== "sending", onSubmit: () => void submit() }}>
-    <View style={{ padding: pad, gap: 12, opacity: phase.kind === "sending" ? 0.7 : 1 }}>
+  return <SheetFrame compact={compact} footer={footer} submit={{ enabled: !empty && !!place?.project && phase.kind !== "sending", onSubmit: () => void submit() }}>
+    <View style={[body, { opacity: phase.kind === "sending" ? 0.7 : 1 }]}>
       <Segmented value={kind} onChange={setKind} theme={theme} compact={compact} />
       {error && <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: c.surface2, borderRadius: 8, padding: 10 }}>
         <Icon name="CircleAlert" size={16} color={c.statusDanger} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={t.meta}>From the error you saw{request.at ? ` · ${new Date(request.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}</Text>
-          <Text selectable style={{ color: c.foreground, fontSize: 12, lineHeight: 17, fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "ui-monospace, SFMono-Regular, Menlo, monospace" }) }}>{error}</Text>
+          <Text selectable numberOfLines={3} style={{ color: c.foreground, fontSize: 12, lineHeight: 17, fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "ui-monospace, SFMono-Regular, Menlo, monospace" }) }}>{error}</Text>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Remove the error" hitSlop={8} onPress={() => setError(null)}><Icon name="X" size={14} color={c.foregroundMuted} /></Pressable>
       </View>}
-      {about ? <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: c.surface2, borderRadius: 8, padding: 10 }}>
+      {subject ? <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: c.surface2, borderRadius: 8, padding: 10 }}>
         <Icon name="Folder" size={14} color={c.foregroundMuted} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={1} style={t.body}>About {aboutName}</Text>
-          <Text style={t.meta}>{ABOUT_LINE}</Text>
+          <Text numberOfLines={2} style={t.meta}>{ABOUT_LINE}</Text>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={`Don't include ${aboutName}`} hitSlop={compact ? 14 : 8} onPress={() => setAboutRemoved(true)}
           style={{ minWidth: compact ? 28 : 16, minHeight: compact ? 28 : 16, alignItems: "center", justifyContent: "center" }}><Icon name="X" size={14} color={c.foregroundMuted} /></Pressable>
-      </View> : request.about && kind === "bug" && aboutRemoved ? <Pressable accessibilityRole="button" onPress={() => setAboutRemoved(false)} hitSlop={8}
+      </View> : subjectAvailable && aboutRemoved ? <Pressable accessibilityRole="button" onPress={() => setAboutRemoved(false)} hitSlop={8}
         style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", minHeight: compact ? 44 : 0 }}>
         <Icon name="Plus" size={14} color={c.foregroundMuted} /><Text style={t.meta}>Include {aboutName}</Text>
       </Pressable> : null}
       <Field value={words} onChangeText={setWords} multiline autoFocus={!compact} placeholder={placeholder} placeholderTextColor={c.foregroundMuted} accessibilityLabel="Describe it"
-        style={{ minHeight: compact ? 132 : 112, borderWidth: 1, borderColor: c.border, borderRadius: 8, backgroundColor: c.surface0, paddingHorizontal: 12, paddingVertical: 10, color: c.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18, textAlignVertical: "top" }} />
-      {nowhere ? <View style={{ flexDirection: "row", gap: 10, padding: 12, borderRadius: 8, backgroundColor: c.surface2 }}>
-        <Icon name="Info" size={14} color={c.foregroundMuted} />
-        <View style={{ flex: 1 }}><Text style={t.label}>No workspace to start an agent in</Text><Text style={t.meta}>Open a project in Paseo and try again, or file it yourself on GitHub. Your text goes into the new issue.</Text></View>
-      </View> : <View>
-        <Text style={[t.meta, { marginBottom: 6 }]}>Send to</Text>
-        {!targets ? <View style={{ minHeight: 46, justifyContent: "center", paddingHorizontal: 10, borderWidth: 1, borderColor: c.border, borderRadius: 8 }}><Spinner color={c.foregroundMuted} size={14} label="Loading agents" /></View>
-          : <Pressable accessibilityRole="button" accessibilityLabel="Send to" accessibilityHint="Pick which agent gets this" onPress={() => setChoosing(v => !v)}
-            style={{ flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, minHeight: compact ? 48 : 0, backgroundColor: c.surface0 }}>
-            <ProviderMark provider={chosenRow?.provider ?? null} mark={chosenRow ? chosenRow.mark : "agent"} theme={theme} />
-            <View style={{ flex: 1, minWidth: 0 }}>{shownLines.map((l, i) => <Text key={i} numberOfLines={1} style={i ? t.meta : t.body}>{l}</Text>)}</View>
-            <Icon name="ChevronsUpDown" size={14} color={c.foregroundMuted} />
-          </Pressable>}
-        {/* The new rows first, pinned; then the agents, which scroll inside on desktop and with the sheet on phones. */}
-        {choosing && targets && <View style={{ marginTop: 6, borderWidth: 1, borderColor: c.border, borderRadius: 8, backgroundColor: c.surface0, overflow: "hidden" }}>
-          {rows.pinned.map((r, i) => row(r, i === 0))}
-          {!!rows.agents.length && <View style={{ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 10, paddingTop: 8, paddingBottom: 6, borderTopWidth: rows.pinned.length ? 1 : 0, borderTopColor: c.border, borderBottomWidth: 1, borderBottomColor: c.border }}>
-            <Text style={t.meta}>Agents</Text><Text style={[t.meta, { fontVariant: ["tabular-nums"] }]}>{rows.agents.length}</Text>
-          </View>}
-          {pickerScrolls(compact)
-            ? <ScrollView nestedScrollEnabled style={{ maxHeight: PICKER_MAX(compact), flexGrow: 0 }}>{agentRows}</ScrollView>
-            : agentRows}
+        style={{ flex: 1, minHeight: 72, borderWidth: 1, borderColor: c.border, borderRadius: 8, backgroundColor: c.surface0, paddingHorizontal: 12, paddingVertical: 10, color: c.foreground, fontSize: compact ? 14 : 13, lineHeight: compact ? 20 : 18, textAlignVertical: "top" }} />
+      {phase.kind === "failed" ? <Text accessibilityRole="alert" numberOfLines={3} style={{ color: c.statusDanger, fontSize: 12, lineHeight: 17 }}>Not sent: {phase.message}</Text>
+        : <View style={{ flexDirection: "row", gap: 8 }}>
+          <Icon name={nowhere ? "Info" : "ShieldCheck"} size={14} color={c.foregroundMuted} />
+          <Text numberOfLines={4} style={[t.meta, { flex: 1 }]}>{!place ? " " : nowhere ? "No project to open a report workspace in here. Open on GitHub files it yourself; your text goes into the new issue." : `${placeLine(place.project!.title)} ${TRUST_LINE}`}</Text>
         </View>}
-      </View>}
-      {!nowhere && <View style={{ flexDirection: "row", gap: 8 }}>
-        <Icon name="ShieldCheck" size={14} color={c.foregroundMuted} />
-        <Text style={[t.meta, { flex: 1 }]}>{TRUST_LINE}</Text>
-      </View>}
-      {phase.kind === "failed" && <Text accessibilityRole="alert" style={{ color: c.statusDanger, fontSize: 12, lineHeight: 17 }}>Not sent: {phase.message}</Text>}
     </View>
   </SheetFrame>;
+}
+
+/**
+ * The outcome of each report the developer started (filed, not filed, couldn't be filed), as one toast with the
+ * issue's link, wherever they are. One watcher per app however many surfaces mount a host: it reads once when the app
+ * opens, then every `WATCH_MS` only while a report is still open, and marks what it showed so no other device shows it
+ * again. Nothing polls while no report is open.
+ */
+export const WATCH_MS = 30_000;
+let watchers = 0;
+let poke: (() => void) | null = null;
+/** After a Send: look again soon, and keep looking while the report is open. */
+export function watchReports() { poke?.(); }
+function useReportOutcomes() {
+  const read = useRpc(reportOutcomesRpc);
+  const owner = useRef(false);
+  useEffect(() => {
+    if (watchers++ > 0) return () => { watchers--; };
+    owner.current = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
+    const tick = async (shown: string[] = []) => {
+      timer = null;
+      const r = await read(shown.length ? { seen: shown } : {}).catch(() => null);
+      if (stopped || !r) return;
+      for (const o of r.outcomes) showOutcome(o);
+      if (r.outcomes.length) { void tick(r.outcomes.map(o => o.id)); return; }
+      if (r.open > 0) timer = setTimeout(() => void tick(), WATCH_MS);
+    };
+    poke = () => { if (timer) clearTimeout(timer); timer = setTimeout(() => void tick(), WATCH_MS); };
+    void tick();
+    return () => { stopped = true; watchers--; poke = null; if (timer) clearTimeout(timer); };
+  }, []);
+}
+type Outcome = { state: "filed" | "link" | "cancelled" | "failed"; title: string; issueTitle: string | null; url: string | null; reason: string | null };
+/** One toast per outcome, in plain words; the link opens the issue. */
+export function outcomeToast(o: Outcome): { tone: "success" | "info" | "warning"; message: string; action: string | null } {
+  const name = o.issueTitle || o.title;
+  if (o.state === "filed") return { tone: "success", message: `Issue filed: ${name}`, action: o.url ? "Open issue" : null };
+  if (o.state === "link") return { tone: "info", message: `Ready to file on GitHub: ${name}. No GitHub sign-in here, so it opens prefilled.`, action: o.url ? "Open on GitHub" : null };
+  if (o.state === "cancelled") return { tone: "info", message: `Not filed: ${name}`, action: null };
+  return { tone: "warning", message: `Couldn't file ${name}${o.reason ? `: ${o.reason}` : ""}`, action: null };
+}
+function showOutcome(o: Outcome) {
+  const t = outcomeToast(o);
+  pushToast(t.tone, t.message, t.action && o.url ? [{ label: t.action, onPress: () => void openLink(o.url!) }] : [], { durationMs: 12_000 });
 }
 
 /**
@@ -215,6 +218,7 @@ function Footer({ children, compact, theme }: { children: React.ReactNode; compa
 
 /** Mount once per surface (Home, the panel, Settings): the one on screen shows the sheet while a request is open. */
 export function ReportSheetHost({ theme, layout, openAgent }: { theme: Theme; layout: PluginHostProps["layout"]; openAgent?: (agentId: string) => void }) {
+  useReportOutcomes();
   const { request, probe } = slot.useHost();
   if (!request) return probe;
   return <><Modal title="Report an issue" open onOpenChange={next => { if (!next) close(); }}>
