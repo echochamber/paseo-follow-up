@@ -1702,9 +1702,9 @@ export default function contribute(server: PluginServerContext) {
   // The developer's timezone, reported by their Follow-up client: an agent's "tonight"/"tomorrow" snooze resolves in it,
   // not on this host's clock (often UTC). Kept across restarts; the last client to report wins.
   // A part of the workspace view a client's boundary left out (invariant 266): appended to client-drops.jsonl, capped.
+  // Replies at once; the version read waits on the daemon, so the write runs after.
   handle(rpc.clientDropRpc, async drop => {
-    const version = await selfInstall().then(m => m.version, () => null);
-    await recordDrop(join(directory, "client-drops.jsonl"), drop, version).catch(() => undefined);
+    void selfInstall().then(m => m.version, () => null).then(version => recordDrop(join(directory, "client-drops.jsonl"), drop, version)).catch(() => undefined);
     return { ok: true };
   });
   handle(rpc.clientTimeZoneRpc, async ({ timeZone }) => {

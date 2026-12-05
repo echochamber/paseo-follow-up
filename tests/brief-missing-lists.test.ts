@@ -34,7 +34,7 @@ for (const answered of [false, true]) for (const shape of ["parsed", "no lists",
     const deps = { signOff() {}, openNext() {}, openAgent() {}, openPanel() {}, workspace: () => w };
     let r!: Rendered; let error: unknown = null;
     const orig = console.error; console.error = () => {};
-    try { await act(async () => { r = create(createElement(QueryClientProvider, { client: testQueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(BriefCard, { item: { data: b }, theme: { colors }, layout: { compact: true }, agentId: "main-agent", deps, ...props }))); }); await act(async () => { await new Promise(res => setTimeout(res, 20)); }); }
+    try { await act(async () => { r = create(createElement(QueryClientProvider, { client: testQueryClient({ defaultOptions: { queries: { retry: false } } }) }, createElement(BriefCard, { item: { data: b }, theme: { colors }, layout: { compact: true }, agentId: "main-agent", deps, ...props }))); }); }
     catch (e) { error = e; } finally { console.error = orig; }
     assert.equal(error, null, (error as Error)?.stack?.split("\n").slice(0, 4).join(" | "));
     await act(() => r.unmount());
