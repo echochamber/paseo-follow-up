@@ -112,6 +112,11 @@ export const displayPreferences = defineSettings({
     // 2.4: the sidebar's New row (client/new-entry.tsx). Off removes the row; New stays on Home, in ⌘K and on its key
     // (new-row-is-optional). Settings → New work and setup's tour show it; set_display sets it.
     enable_new_sidebar_row: z.boolean().default(true),
+    // 2.7 (invariant 255, one-switch-per-big-feature, shared/features.mjs): Dispatch and Compass each have one switch,
+    // at the top of their Settings tab. Off: none of the feature's background work, surfaces or tools; its settings and
+    // records are kept. Set through follow.set-feature / set_feature (set_display takes them too).
+    enable_dispatch: z.boolean().default(true),
+    enable_compass: z.boolean().default(true),
     // 2.x (invariant 135): what opening a workspace from Follow-up's sidebar list (and Home's Open) shows: its
     // workspace view as a tab in the main area ("view", the default when absent) or its main agent's chat ("chat").
     open_workspace_on: z.enum(OPEN_WORKSPACE_ON).optional(),

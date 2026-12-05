@@ -103,6 +103,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision; whether Codex runs the hooks | `server/agent-hooks.ts`, `server/codex-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
+| Feature switches: one switch per big feature (the registry, the worker's gates, the screens' hooks and the header switch) | `shared/features.mjs`, `shared/features.d.mts`, `server/features.ts`, `client/features.tsx` | [settings](docs/settings.md#feature-switches) |
 | Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `shared/settings-nav.ts` | [settings](docs/settings.md) |
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
@@ -2949,6 +2950,17 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    change inside it, and connect listed every agent page by page for titles only. Guarded by
    `tests/feed-bandwidth.test.ts` (byte budgets for one task change and for connect's agent listing, patch round
    trips, a stale base, first-seen activity) and the status invariant of the same id.
+255. **One switch per big feature** (`one-switch-per-big-feature`). Each big feature (Dispatch, Compass, the Overseer, AI
+   priority, Summaries, Progress runs, Wait for background jobs) has one switch, in the registry `shared/features.mjs`,
+   stored in the field it always had (two new Display fields, `enable_dispatch` and `enable_compass`; no second switch
+   for one feature). Off means completely off, as invariant 242 says: none of its background work, model calls, reads,
+   surfaces or work tools; its settings and records are kept and on again restores them. Every gate asks the switch
+   through the registry (`gate("<feature>:<what>")` on the worker, `useFeatureOn` on a screen), live without a reload.
+   Settings (the first card of the feature's section, the rest muted under it), the usage page and the agent action
+   `set_feature` (planned and confirmed) write through one RPC, `follow.set-feature`. 2026-12-05, the developer: "make it
+   easier to turn off and on completely big features in follow-up, like dispatch and compass - I imagine a single toggle
+   at their sections in the settings turning them on and off completely". Guarded by `tests/feature-registry.test.ts`
+   ([docs/settings.md](docs/settings.md#feature-switches)).
 
 ## Bugs
 

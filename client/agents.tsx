@@ -7,7 +7,8 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { openLink } from "./open-link";
 import { SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { agentSettingsRpc, setAgentSettingRpc, setOutsideRunsRpc, setWaitRpc } from "../shared/contracts";
+import { agentSettingsRpc, setAgentSettingRpc, setFeatureRpc } from "../shared/contracts";
+import { featuresKey } from "./features";
 import { WAIT_HOST_NOTE, WAIT_NOT_ATTACHED, waitNote, waitSwitchCopy } from "../shared/wait";
 import { hasSame, isJobRole, type AgentRole, type AgentSettingsView, type SavedRole } from "../shared/agent-settings";
 import { NO_PROMPT_MODE, SETTINGS_ORDER, isReset, resetEntry } from "../shared/job-rows";
@@ -57,11 +58,12 @@ export function AgentSettings({ theme, compact }: Pick<PluginSurfaceProps, "them
  */
 export function WaitSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
   const c = theme.colors; const t = text(c);
-  const read = useRpc(agentSettingsRpc); const write = useRpc(setWaitRpc); const cache = useQueryClient(); const toast = useToast();
+  const read = useRpc(agentSettingsRpc); const write = useRpc(setFeatureRpc); const cache = useQueryClient(); const toast = useToast();
   const query = useQuery({ queryKey: key, queryFn: () => read({ catalog: true }), staleTime: 5 * 60_000 });
+  // The feature's one switch (follow.set-feature, invariant 255), then the card re-reads its own view.
   const change = useMutation({
-    mutationFn: (enable_wait: boolean) => write({ enable_wait }),
-    onSuccess: value => { cache.setQueryData(key, value); toast.show(`${waitSwitchCopy(value.wait).title}: ${value.wait?.enable_wait ? "on" : "off"}`, { variant: "success" }); },
+    mutationFn: (on: boolean) => write({ id: "wait", on }),
+    onSuccess: async (_value, on) => { await cache.invalidateQueries({ queryKey: key }); void cache.invalidateQueries({ queryKey: featuresKey }); toast.show(`${waitSwitchCopy(query.data?.wait).title}: ${on ? "on" : "off"}`, { variant: "success" }); },
     onError: error => toast.error(errorText(error)),
   });
   const wait = query.data?.wait;
@@ -90,12 +92,15 @@ export function WaitSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
  */
 export function OutsideRunsSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
   const c = theme.colors; const t = text(c);
-  const read = useRpc(agentSettingsRpc); const write = useRpc(setOutsideRunsRpc); const cache = useQueryClient(); const toast = useToast();
+  const read = useRpc(agentSettingsRpc); const write = useRpc(setFeatureRpc); const cache = useQueryClient(); const toast = useToast();
   const query = useQuery({ queryKey: key, queryFn: () => read({ catalog: true }), staleTime: 5 * 60_000 });
+  // The feature's one switch (follow.set-feature, invariant 255), then the card re-reads its own view.
   const change = useMutation({
-    mutationFn: (progress: boolean) => write({ progress }),
-    onSuccess: value => { cache.setQueryData(key, value); cache.setQueryData(outsideRunsKey, value.outsideRuns ?? null);
-      if (value.outsideRuns) toast.show(`${runsSettingsCopy(value.outsideRuns).label}: ${value.outsideRuns.enabled ? "on" : "off"}`, { variant: "success" }); },
+    mutationFn: (on: boolean) => write({ id: "progress", on }),
+    onSuccess: async (_value, on) => {
+      const value = await read({ catalog: true }); cache.setQueryData(key, value); cache.setQueryData(outsideRunsKey, value.outsideRuns ?? null); void cache.invalidateQueries({ queryKey: featuresKey });
+      if (value.outsideRuns) toast.show(`${runsSettingsCopy(value.outsideRuns).label}: ${on ? "on" : "off"}`, { variant: "success" });
+    },
     onError: error => toast.error(errorText(error)),
   });
   const status = query.data?.outsideRuns;

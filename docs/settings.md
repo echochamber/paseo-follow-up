@@ -119,6 +119,41 @@
     this device showed. Nothing writes the category and then opens settings. Legacy screen ids still open the
     one-screen page. Guarded by `tests/settings-screens.test.ts`.
 
+## Feature switches
+
+One switch per big feature (invariant 255, `one-switch-per-big-feature`). The registry is `shared/features.mjs`: each
+feature's id, label, where its switch is stored (the field it always had, so nothing is migrated), its default, the
+agent tools it takes away while off, and its **gates**: every kind of background work and every surface that asks the
+switch before it runs or draws. `server/features.ts` (`FeatureSwitches`) reads and writes the stores; the worker asks
+`gate("<feature>:<what>")`; screens ask `useFeatureOn`/`featureOnNow`/`followFeature` (`client/features.tsx`), which
+follow the Display feed, so a switch flipped anywhere takes effect live without a reload.
+
+| Feature | Switch | Off stops |
+| --- | --- | --- |
+| Dispatch | Display `enable_dispatch`, top of Settings → Dispatch | `dispatch:run` (start, preview, sources; a queued dispatch waits and goes once it's on), `dispatch:home` (Home's rows), ⌘K's item, its key, the sidebar row, Home's + Dispatch and the dialog's host, `openNew`, Start… on suggestions, the queue and the Since lines; tools `dispatch`, `dispatch_sources` |
+| Compass | Display `enable_compass`, top of Settings → Compass | `compass:read` (the morning and daytime reads, the queue sweep, the inputs' daily check, Read now, the plan's read, Retry/Check/Preview, Settings asking mcpproxy on open), `compass:inputs` (every input AI priority reads), `compass:show` (notes, suggestions, Nobody's-on-it rows, reason lines, the Since block, the Overseer's Compass block), `compass:note`, the panel's Why it matters; tools `compass_find`, `read_compass`, `compass_note`, `why_suggested`, `brief_chat_search`, `sweep_queue` |
+| Overseer | Display `enable_overseer`, its row in Settings → Agents | `overseer:run` |
+| AI priority | Display `enable_ranker` (unset: the install's default) | `ranker:run` |
+| Summaries | Display `enable_summaries` | `summaries:run` (invariant 242); tool `workspace_about` |
+| Progress runs | agents.json `enable_outside_runs` | `progress:read` |
+| Wait for background jobs | agents.json `enable_wait` | `wait:run` |
+
+- **One switch, one write path.** Settings (`FeatureSwitch`, the first card of the feature's section, with
+  `FeatureBody` muting the rest while it's off; the job rows' switches in Settings → Agents), the usage page and the
+  agent action `set_feature` (planned, then confirmed) all call `follow.set-feature`; `follow.features` (and the
+  `features` action) reads every state with what it does and what off stops. The older per-feature writes
+  (`set_display`'s fields, `set_wait_for_jobs`, `set_outside_runs`) still work and land in the same field.
+- **Off keeps everything.** Settings, sources, notes, actions, rules and queued dispatches are kept; on again picks
+  up where it was. The settings under a switch that's off stay editable, so a feature can be set up first.
+- **Settings stay reachable to agents.** Off takes only the tools that do the feature's work; reading and changing its
+  settings (`compass`, `set_compass`, `dispatch_actions`, `set_dispatch_settings`…) still work.
+- **Not a big feature:** PR statistics is off until a repository is turned on (per repository, nothing runs before),
+  and the daily brief is Home's own pane (its Compass parts go quiet with Compass). Small switches (cards, chat
+  questions, the pill) stay where they are (invariant 242).
+- Guarded by `tests/feature-registry.test.ts`: each gate is called where the registry says, each guarded call
+  (`compass.tick()`, `linearQueue.tick()`, `briefSources!.set(`, the dispatch retry's kick…) has its gate in the 8
+  lines above it, no unregistered gate is called, off refuses and on resumes.
+
 ## Adding a setting
 
 First, pick where it lives:

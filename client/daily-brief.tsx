@@ -1,6 +1,7 @@
 // The daily brief's own parts of Home's brief pane (docs/morning-brief.md#the-daily-brief): the day line and the
 // "Needs you today" list (phones). The model is shared/daily-brief.ts (invariant 197): the pane draws dailyBrief() over Home's
 // live model, and `daily_brief` answers from the same function on the worker.
+import { useFeatureOn } from "./features";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
@@ -51,7 +52,9 @@ export function DayLineView({ day, theme, compact }: { day: DayLine; theme: Them
 /** One numbered line: a title in plain words and why it's here; a tap opens its row (or Start… for an issue). */
 function TodayRow({ item, n, theme, onSelect }: { item: TodayItem; n: number; theme: Theme; onSelect: (key: string) => void }) {
   const c = theme.colors; const t = text(c, true);
-  const go = () => item.open.kind === "row" ? onSelect(item.open.key) : openNew({ source: item.open.key });
+  // Dispatch off (invariant 255): an issue's line reads, but opens nothing.
+  const dispatchOn = useFeatureOn("dispatch");
+  const go = () => item.open.kind === "row" ? onSelect(item.open.key) : dispatchOn ? openNew({ source: item.open.key }) : undefined;
   return <Pressable accessibilityRole="button" accessibilityLabel={`${n}. ${item.title}. ${item.why}. ${item.open.kind === "issue" ? "Start" : "Open"}.`} onPress={go}
     style={state => ({ flexDirection: "row", alignItems: "flex-start", gap: 10, minHeight: 48, paddingVertical: 8, paddingHorizontal: 8, marginHorizontal: -8, borderRadius: 8,
       backgroundColor: state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>

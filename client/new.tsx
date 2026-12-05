@@ -1,3 +1,4 @@
+import { featureOnNow } from "./features";
 import { PriorityLine } from "./home-chrome";
 import { RichText } from "./rich-text";
 import { useKept } from "./kept";
@@ -48,7 +49,8 @@ const slot = createHostSlot<NewRequest>();
  * the request is kept and `navigate` (default: the fallback) opens Home; its host shows it. Home passes
  * `navigate: null` for the `new` param it was opened with, so a request never navigates twice.
  */
-export const openNew = (request: NewRequest = {}, opts?: { navigate?: ((r: NewRequest) => void) | null }) => slot.open(request, opts);
+// The one path in, so Dispatch off (invariant 255) opens nothing whichever entry point is left on screen.
+export const openNew = (request: NewRequest = {}, opts?: { navigate?: ((r: NewRequest) => void) | null }) => { if (featureOnNow("dispatch")) slot.open(request, opts); };
 /** index.client.tsx: how to reach a host when none is on screen. */
 export const setNewFallback = (open: ((r: NewRequest) => void) | null) => slot.setFallback(open);
 export const closeNew = () => slot.close();

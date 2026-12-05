@@ -1,3 +1,4 @@
+import { FeatureBody, FeatureSwitch } from "./features";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { openLinkQuietly } from "./open-link";
 import { PagedRows } from "./paged-list";
@@ -36,12 +37,16 @@ export function MorningBriefCategory({ theme, compact }: { theme: Theme; compact
   const sources = useSourcesView();
   if (query.isPending) return <ActivityIndicator accessibilityLabel="Loading Compass settings" color={c.foregroundMuted} style={{ alignSelf: "flex-start", marginVertical: 8 }} />;
   if (query.error || !query.data) return <SettingsCard><SettingsAction label="Couldn't load Compass settings" hint={query.error ? errorText(query.error) : undefined} actionLabel="Retry" onPress={() => void query.refetch()} /></SettingsCard>;
+  // Compass's one switch leads the tab (invariant 255); everything under it is muted while it's off, and kept.
   return <>
-    <CompassSection theme={theme} compact={compact} after={<InputRows view={query.data} sources={sources} theme={theme} compact={compact} />} />
-    <PlanSection view={query.data} theme={theme} compact={compact} />
-    <CompassReading theme={theme} compact={compact} />
-    <WhenSection view={query.data} theme={theme} compact={compact} />
-    <ConnectionsSection sources={sources} theme={theme} compact={compact} />
+    <FeatureSwitch id="compass" />
+    <FeatureBody id="compass">
+      <CompassSection theme={theme} compact={compact} after={<InputRows view={query.data} sources={sources} theme={theme} compact={compact} />} />
+      <PlanSection view={query.data} theme={theme} compact={compact} />
+      <CompassReading theme={theme} compact={compact} />
+      <WhenSection view={query.data} theme={theme} compact={compact} />
+      <ConnectionsSection sources={sources} theme={theme} compact={compact} />
+    </FeatureBody>
   </>;
 }
 

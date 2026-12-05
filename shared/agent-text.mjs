@@ -1,3 +1,4 @@
+import { featureToolsOff } from "./features.mjs";
 /**
  * Everything Follow-up says to an agent, in one place (one-place-for-agent-text): the workspace instructions, the role
  * texts, Wait's guidance, the turn-end and nudge wording. Plain JS with no imports, so the agent hook and the stdio
@@ -103,7 +104,8 @@ export function workspaceText({ contributor = false, workflow, native = false, c
  */
 export const FEATURE_TOOLS = { enable_cards: "show_card", enable_chat_questions: "note_question", enable_summaries: "workspace_about" };
 export function featuresOff(values) {
-  return Object.entries(FEATURE_TOOLS).filter(([key]) => values?.[key] === false).map(([, tool]) => tool);
+  // Plus the big features' tools (shared/features.mjs, invariant 255): one registry for the worker, the hook and the bridge.
+  return [...new Set([...Object.entries(FEATURE_TOOLS).filter(([key]) => values?.[key] === false).map(([, tool]) => tool), ...featureToolsOff(values)])];
 }
 /** What a call of a tool that is off returns, so the agent stops rather than retries. */
 export const featureOffError = tool => `${tool} is turned off in Follow-up's settings. Carry on without it; don't retry.`;
