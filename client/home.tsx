@@ -260,6 +260,8 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // It never navigates again: the request already brought Home here (new-opens-where-you-are).
   // Dispatch off (invariant 255): no + Dispatch, no empty-state button, no host for the dialog.
   const dispatchOn = useFeatureOn("dispatch");
+  // Compass off: no Since block in the brief pane (the queue's changes are Compass's sweep).
+  const compassOn = useFeatureOn("compass");
   useEffect(() => { if (params.new && dispatchOn) openNew(params.source ? { source: params.source } : {}, { navigate: null }); }, [params.new]); // eslint-disable-line react-hooks/exhaustive-deps
   const newLabel = useSyncExternalStore(deps.newKey?.subscribe ?? noSubscribe, deps.newKey?.label ?? noLabel, deps.newKey?.label ?? noLabel);
   const dispatches = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.dispatches, deps.sources.extras.dispatches);
@@ -328,7 +330,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     ? <DetailPane key={current.key} s={current} model={model} theme={theme} compact={compact} deps={deps} openFull={openFull} signOffNext={signOffNext} ask={ask?.key === current.key ? ask : null} onBack={compact && !route ? () => setSelected(null) : undefined} openAgent={navigation ? agentId => navigation.openAgent({ agentId }) : undefined} navigation={navigation} />
     : <BriefPane theme={theme} compact={compact} pane={pane} brief={brief} catchUp={deps.openCatchUp} deckSize={deckSize} onSelect={key => route ? route(key) : setSelected(key)}
       onWaiting={() => compact && deps.openGroup ? deps.openGroup("waiting") : setFilter("waiting")} openLog={deps.openLog} sources={deps.sources}
-      queue={deps.openQueue ? <SinceBlock theme={theme} compact={compact} openQueue={deps.openQueue} onStarted={() => deps.sources.extras.refreshDispatches()} navigation={navigation} raised={raisedKeys} revision={queue.revision} /> : null} />;
+      queue={deps.openQueue && compassOn ? <SinceBlock theme={theme} compact={compact} openQueue={deps.openQueue} onStarted={() => deps.sources.extras.refreshDispatches()} navigation={navigation} raised={raisedKeys} revision={queue.revision} /> : null} />;
   // Nothing followed at all: no sort, no meters, just the empty state and its action.
   const nothing = model.groups.every(g => !g.items.length);
   // Enter on a row: its chat, as Open full does. The brief has nothing to open; the Overseer opens once it runs.

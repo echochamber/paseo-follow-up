@@ -2211,7 +2211,7 @@ export default function contribute(server: PluginServerContext) {
     // The directory's agent list (metadata only): a claim never loads or refreshes the main agent.
     agentInfo: async agentId => { const row = gateway.directory.cached(agentId) ?? (await gateway.directory.read()).agents.find(r => r.agent.id === agentId)?.agent; return row ? { status: row.status, activeTurn: row.activeTurn, pendingPermissions: row.pendingPermissions, archivedAt: row.archivedAt } : null; } });
   // 0.15 polls priorities once a minute; the raised issues (Q8) ride the same answer instead of a read of their own.
-  handle(rpc.prioritiesRpc, async () => { polledAt = Date.now(); return { items: await priorityStore.read(), queue: await nobodyOnIt(), compass: await compassLines() }; });
+  handle(rpc.prioritiesRpc, async () => { polledAt = Date.now(); return { items: await shownPriorities(), queue: await nobodyOnIt(), compass: await compassLines() }; });
   // The chat's created cards: the engine's directory snapshot as it stands (never waits on or asks the daemon, wakes
   // nothing) and the store. Before the engine's first read the cards just show no state yet.
   // The engine's snapshot as it stands, plus remembered archived agents; ids it lacks are looked up once, not awaited.
@@ -2304,6 +2304,8 @@ export default function contribute(server: PluginServerContext) {
   let usageWatch: { close(): void } | null = null;
   // "Nobody's on it" (nobody-s-on-it-is-needs-you): the queue's raises and Compass's urgent asks, one row per issue,
   // from what the worker holds (linear-queue.json, compass.json): one count for every surface, never a read of its own.
+  // Compass off: a saved priority keeps its place, but a reason taken from a Compass note is not shown (invariant 255).
+  const shownPriorities = async () => { const items = await priorityStore.read(); return await gate("compass:show") ? items : items.map(p => p.sources.some(x => x.kind === "compass") ? { ...p, reason: "", sources: p.sources.filter(x => x.kind !== "compass") } : p); };
   const compassLines = async () => await gate("compass:show") ? await compass?.lines().catch(() => undefined) : undefined;
   const nobodyOnIt = async () => {
     // Compass off: no Nobody's-on-it row, from the queue or a note (invariant 255).
@@ -2320,7 +2322,7 @@ export default function contribute(server: PluginServerContext) {
   const homeFeed = new ValueFeed({
     read: async () => {
       await requireReady();
-      const [items, rank, overseerView] = await Promise.all([priorityStore.read(), ranker!.status(), overseerStatus()]);
+      const [items, rank, overseerView] = await Promise.all([shownPriorities(), ranker!.status(), overseerStatus()]);
       // The worker's live resources change every tick: the client reads those once when Home opens (follow.usage).
       const meters = governor.allowsExtras() ? await usage.read() : NO_USAGE;
       return { priorities: items, rank, overseer: overseerView, usage: { available: meters.available, source: meters.source, accounts: meters.accounts }, usageLive: !!usageWatch, context: await contextRequests.list(), prStats: await prStats.anyOn(), dispatches: await homeDispatches(), queue: await nobodyOnIt(), compass: await compassLines(),

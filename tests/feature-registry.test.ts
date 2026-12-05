@@ -150,6 +150,13 @@ test("Compass off: the worker's loop, inputs, notes and Nobody's-on-it rows all 
   assert.match(server, /gate: async id => await gate\("compass:inputs"\) \? briefSources!\.gate\(id\) : \{ on: false \}/, "AI priority reads no input");
   assert.match(server, /if \(!await gate\("compass:show"\)\) return undefined;\n\s+const q = await linearQueue\?\.needs\(\)/, "no Nobody's-on-it row");
   assert.match(server, /check: !!check && await gate\("compass:read"\)/, "opening Settings asks mcpproxy nothing");
+  // A saved priority's Compass reason isn't shown, on the home feed or the 15 s poll (renders: "… · Compass" stayed).
+  assert.match(server, /items: await shownPriorities\(\)/);
+  assert.match(server, /Promise\.all\(\[shownPriorities\(\), ranker!\.status\(\)/);
+  assert.match(server, /x\.kind === "compass"\) \? \{ \.\.\.p, reason: ""/);
+  // The brief pane's Since block and Settings → Compass's line follow the switch.
+  assert.match(await src("client/home.tsx"), /queue=\{deps\.openQueue && compassOn \? <SinceBlock/);
+  assert.match(await src("client/settings.tsx"), /brief: !compassOn \? "Off"/);
   // The panel's Why it matters reads nothing while off.
   assert.match(await src("client/why-it-matters.tsx"), /enabled: on \}\);/);
 });
