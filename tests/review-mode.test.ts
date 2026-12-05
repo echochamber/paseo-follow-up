@@ -9,7 +9,8 @@ import { needsYou } from "../shared/attention";
 import { newEntry, prEndEvent, reduce, reviewersBriefWithdrawn, withoutWithdrawnAsks, type InboxRow } from "../shared/inbox";
 import { briefAsks, liveBrief, pickBrief } from "../shared/brief";
 import { flagHeadline } from "../shared/headline";
-import { agentMerges, agentMergesKey, handsMergeBack, setHandedBackPrs, reviewersMissing, noReviewRepoList, REVIEW_MODE_LABELS, repoShippingSummary, repoReview, setNoReviewRepos, setPrWorkflowInputSchema } from "../shared/pr-workflow";
+import { agentMerges, agentMergesKey, handsMergeBack, setHandedBackPrs, reviewersMissing, noReviewRepoList, REVIEW_MODE_LABELS, repoReview, setNoReviewRepos, setReviewRules } from "../shared/pr-workflow";
+import { applyChange, setPrWorkflowInputSchema, workflowSummary } from "../shared/workflows";
 import { emptyReviewerConfig, setReviewerConfig } from "../shared/reviewers";
 import { INVARIANTS as STATUS_INVARIANTS } from "../shared/status-invariants";
 import { clock, pr, snapshot, workspace } from "./fixtures";
@@ -33,9 +34,10 @@ const merged = (patch: Partial<Parameters<typeof pr>[0]> = {}) => pr({ snapshot:
 const asks = (w: ReturnType<typeof workspace>) => [...needsYou(w, clock).map(i => i.kind), ...followUpEvents({ version: 1, workspaces: [w] } as never, true).map(e => e.event.type)];
 /** The process-wide set is module state: every test that sets it puts it back, so no test leaks a No review repository. */
 function fresh(t: { after: (fn: () => void) => void }, noReview: string[] = []) {
-  setNoReviewRepos(noReview); setHandedBackPrs([]);
+  const team = { own: "team", other: "team", logins: [], repos: {}, assigned: {} } as const;
+  setReviewRules(team); setNoReviewRepos(noReview); setHandedBackPrs([]);
   setReviewerConfig({ ...emptyReviewerConfig(), repos: { "example/app": [{ login: "reviewer", name: "Reviewer" }] } });
-  t.after(() => { setNoReviewRepos([]); setHandedBackPrs([]); setReviewerConfig(emptyReviewerConfig()); });
+  t.after(() => { setReviewRules(team); setHandedBackPrs([]); setReviewerConfig(emptyReviewerConfig()); });
 }
 
 test("a-no-review-repo-never-asks-for-review-or-merge: a No review repository asks for neither reviewers nor a merge, in Needs you or the inbox", t => {
@@ -102,12 +104,13 @@ test("a-no-review-repo-never-asks-for-review-or-merge: after a restart the set i
   assert.match(server, /const loop = async \(\) => \{\n\s+await ready;/, "the tick loop waits for ready");
 });
 
-test("set_pr_workflow review: none and team save on the repository, null clears back to the default, and every save updates the rules", async t => {
+test("set_pr_workflow review: none and team move the repository to a workflow with that review, null puts it back on the rule, and every save updates the rules", async t => {
   fresh(t);
   const dir = await tempDir(t, "review-mode-");
   const store = testStore(PrWorkflowStore, dir, probe);
-  await store.mutate(c => { c.repos["example/app"] = { review: "none" }; });
+  await store.mutate(c => applyChange(c, { repo: "example/app", review: "none" }));
   assert.equal(repoReview("example/app"), "none");
+  assert.equal(store.current().repos["example/app"].workflow, "agent-merges", "the one-field change picks the workflow that matches: Agent merges");
   assert.equal(store.agentWorkflow("example/app").noReview, true);
   assert.equal(store.agentWorkflow("example/web").noReview, undefined, "team repositories' agent text is unchanged");
   // The hook text is per workspace: it says "merge your own PR" only when every repository the workspace touches is No review.
@@ -115,12 +118,17 @@ test("set_pr_workflow review: none and team save on the repository, null clears 
   assert.equal(store.agentWorkflow("example/web", ["example/app"]).noReview, true);
   const view = await store.view(["example/app", "example/web"]);
   assert.deepEqual(view.repos.map(r => [r.repo, r.review]), [["example/app", "none"], ["example/web", "team"]]);
-  assert.match(repoShippingSummary(view.repos[0]), /No review/);
-  await store.mutate(c => { c.repos["example/app"].review = "team"; });
+  assert.match(workflowSummary(view.workflows.find(w => w.id === "agent-merges")!), /No review · 1 repository/);
+  // Team review here is the rule's workflow, so the repository goes back to the rule and nothing is stored.
+  await store.mutate(c => applyChange(c, { repo: "example/app", review: "team" }));
   assert.equal(repoReview("example/app"), "team");
-  await store.flush(); assert.deepEqual(JSON.parse(await readFile(join(dir, "pr-workflow.json"), "utf8")).repos, { "example/app": { review: "team" } }, "a repository's Team review is its own pick: kept, so it wins over the default's No review in your own repos");
-  await store.mutate(c => { delete c.repos["example/app"].review; });
-  await store.flush(); assert.deepEqual(JSON.parse(await readFile(join(dir, "pr-workflow.json"), "utf8")).repos, {}, "null follows the default again: nothing is stored");
+  await store.flush(); assert.deepEqual(JSON.parse(await readFile(join(dir, "pr-workflow.json"), "utf8")).repos, {}, "equal to the rule's workflow: back on the rule");
+  // An explicit Team review pick is kept, and wins over a rule that gives your own repositories Agent merges.
+  await store.mutate(c => { applyChange(c, { rule: { other: "agent-merges" } }); applyChange(c, { repo: "example/app", workflow: "Team review" }); });
+  assert.equal(repoReview("example/app"), "team"); assert.equal(repoReview("example/web"), "none");
+  await store.flush(); assert.deepEqual(JSON.parse(await readFile(join(dir, "pr-workflow.json"), "utf8")).repos, { "example/app": { workflow: "team-review" } });
+  await store.mutate(c => applyChange(c, { repo: "example/app", review: null }));
+  assert.equal(repoReview("example/app"), "none", "null: the rule's value for that field");
   assert.ok(setPrWorkflowInputSchema.safeParse({ repo: "example/app", review: "none" }).success);
   assert.ok(setPrWorkflowInputSchema.safeParse({ repo: "example/app", review: null }).success);
   assert.ok(!setPrWorkflowInputSchema.safeParse({ repo: "example/app", review: "solo" }).success);
@@ -234,10 +242,10 @@ test("public-code-carries-no-host-identifiers: set_pr_workflow deploy saves, cle
   const dir = await tempDir(t, "deploy-config-");
   const store = testStore(PrWorkflowStore, dir, probe);
   assert.equal((await store.view(["acme/acme-poc"])).repos[0].deploy, null, "empty install: no deploy check");
-  await store.mutate(c => { c.repos["acme/acme-poc"] = { deploy: ACME_DEPLOY }; });
+  await store.mutate(c => applyChange(c, { repo: "acme/acme-poc", deploy: ACME_DEPLOY }));
   assert.deepEqual((await store.view(["acme/acme-poc"])).repos[0].deploy, ACME_DEPLOY, "pr_workflow returns the whole config");
   await store.flush(); assert.deepEqual(JSON.parse(await readFile(join(dir, "pr-workflow.json"), "utf8")).repos["acme/acme-poc"].deploy, ACME_DEPLOY, "stored in host settings");
-  await store.mutate(c => { delete c.repos["acme/acme-poc"].deploy; });
+  await store.mutate(c => applyChange(c, { repo: "acme/acme-poc", deploy: null }));
   await store.flush(); assert.deepEqual(JSON.parse(await readFile(join(dir, "pr-workflow.json"), "utf8")).repos, {}, "cleared: nothing left");
   assert.ok(setPrWorkflowInputSchema.safeParse({ repo: "acme/acme-poc", deploy: ACME_DEPLOY }).success);
   assert.ok(setPrWorkflowInputSchema.safeParse({ repo: "acme/acme-poc", deploy: null }).success);
@@ -248,5 +256,5 @@ test("public-code-carries-no-host-identifiers: set_pr_workflow deploy saves, cle
   assert.equal(tool.kind, "planned");
   assert.ok(tool.input.safeParse({ repo: "acme/acme-poc", deploy: ACME_DEPLOY }).success);
   assert.match(await readFile("server/mcp-source.ts", "utf8"), /set_pr_workflow[^\n]*deploy: \{ type: \[\\"object\\", \\"null\\"\] \}/);
-  assert.match(await readFile("index.server.ts", "utf8"), /if \(deploy !== undefined\) \{ if \(deploy === null\) delete own\.deploy; else own\.deploy = deploy; \}/);
+  assert.match(await readFile("index.server.ts", "utf8"), /prWorkflow\.mutate\(config => applyChange\(config, input, reviewRules\(\)\.logins\)\)/, "the handler applies the same change");
 });

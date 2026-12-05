@@ -32,7 +32,8 @@ import { QUESTION_MODES, questionSchema } from "./questions";
 import { cardSchema } from "./cards";
 import { milestoneInputSchema, NOW_SOURCES } from "./now";
 import { HOME_GROUPS } from "./home";
-import { defaultReviewSchema, prWorkflowViewSchema, reviewModeSchema, setPrWorkflowInputSchema } from "./pr-workflow";
+import { reviewModeSchema } from "./pr-workflow";
+import { prWorkflowViewSchema, setPrWorkflowInputSchema } from "./workflows";
 import { setUpdatesInputSchema, updatesViewSchema } from "./updates";
 import { releaseNotesViewSchema } from "./changelog";
 import { SCALE } from "./scale";
@@ -133,7 +134,9 @@ export const requestReviewersRpc = defineRpc({ name: "follow.request-reviewers",
  * client's Needs you agrees with the server's (`reviewOf`, shared/pr-workflow.ts).
  */
 const reviewerSettingsSchema = z.object({ config: reviewerConfigSchema, repos: z.array(z.string()), noReview: z.array(z.string()).default([]),
-  review: z.object({ default: defaultReviewSchema, logins: z.array(z.string()), repos: z.record(z.string(), reviewModeSchema) }).optional() });
+  review: z.object({ own: reviewModeSchema, other: reviewModeSchema, logins: z.array(z.string()), repos: z.record(z.string(), reviewModeSchema),
+    /** Each repository's picked workflow id (Undo puts this back). */
+    assigned: z.record(z.string(), z.string()).default({}) }).optional() });
 /** Settings → Reviewers: the saved lists and the repositories Follow-up has seen PRs in. */
 export const reviewerSettingsRpc = defineRpc({ name: "follow.reviewer-settings", input: z.object({}), output: reviewerSettingsSchema });
 /** `repo: null` is the default for all repos. An empty list clears it. */

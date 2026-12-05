@@ -98,7 +98,8 @@ import { scopeWriter, workflowSummary } from "./server/scopes";
 import { turnPrint } from "./server/outside-runs/turn-print";
 import { maintainTasks, type NudgeReceipt } from "./shared/task-due";
 import { PrWorkflowStore } from "./server/pr-workflow";
-import { anyNoReview, commandName, configReviewRules, handsMergeBack, noReviewRepos, reviewRules } from "./shared/pr-workflow";
+import { anyNoReview, commandName, handsMergeBack, reviewRules } from "./shared/pr-workflow";
+import { applyChange, configReviewRules, mergeMethodFor, noReviewRepos } from "./shared/workflows";
 import { gitProjectRepo } from "./server/daemon";
 import { batchArchive, pruneUnsent } from "./server/batch-archive";
 import { statusCheck } from "./server/status-check";
@@ -298,7 +299,7 @@ export default function contribute(server: PluginServerContext) {
   const writeHealth = new WriteHealth();
   const reviewerSuggestions = new ReviewerSuggestions();
   const actions = new PrActions(store, github, graphite, browser);
-  actions.savedMethod = repo => prWorkflow.current().repos[repoKey(repo)]?.mergeMethod ?? null;
+  actions.savedMethod = repo => mergeMethodFor(prWorkflow.current(), repo);
   const engine = new Engine(store, github, gateway);
   // Wait for checks (docs/wait-for-checks.md): judged after each engine pass from the reads it made; a verdict is one
   // queued message. The agent is read from the directory's list (no load), live only when the list lacks it.
@@ -1316,21 +1317,10 @@ export default function contribute(server: PluginServerContext) {
     if (refresh) prWorkflow.onChanged();
     return view;
   });
-  handle(rpc.setPrWorkflowRpc, async ({ repo, setting, default: fallback, mergeMethod, reviewFix, reviewComments, review, deploy }) => {
+  handle(rpc.setPrWorkflowRpc, async input => {
     await requireReady();
-    if ((setting !== undefined || mergeMethod !== undefined || deploy !== undefined || (reviewFix !== undefined && repo)) && !repo) throw new Error("Name the repository (owner/name) to change.");
-    if (repo && review === "own") throw new Error("\"own\" is for the default's Review (no repo). A repository takes team, none, or null for the default.");
-    await prWorkflow.mutate(config => {
-      if (fallback !== undefined) config.default = fallback;
-      if (!repo) { if (reviewFix) config.reviewFix = reviewFix; if (reviewComments) config.reviewComments = reviewComments; if (review !== undefined) config.review = review ?? "team"; return; }
-      const own = config.repos[repoKey(repo)] ??= {};
-      if (setting !== undefined) { if (setting === null) delete own.workflow; else own.workflow = setting; }
-      if (mergeMethod !== undefined) { if (mergeMethod === null) delete own.mergeMethod; else own.mergeMethod = mergeMethod; }
-      if (reviewFix !== undefined) { if (reviewFix === null) delete own.reviewFix; else own.reviewFix = reviewFix; }
-      if (reviewComments !== undefined) { if (reviewComments === null) delete own.reviewComments; else own.reviewComments = reviewComments; }
-      if (review !== undefined) { if (review === null) delete own.review; else own.review = review as "team" | "none"; }
-      if (deploy !== undefined) { if (deploy === null) delete own.deploy; else own.deploy = deploy; }
-    });
+    // One function applies a Settings control and a confirmed set_pr_workflow alike (shared/workflows.ts).
+    await prWorkflow.mutate(config => applyChange(config, input, reviewRules().logins));
     // A changed workflow changes readiness and merge: check the PRs again now rather than on the next poll.
     void engine.nudge();
     return prWorkflowView();

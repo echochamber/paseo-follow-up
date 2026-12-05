@@ -4,7 +4,7 @@ import { QUESTION_REF } from "../shared/outside-run";
 import { z } from "zod";
 import { AGENT_ROLES, savedRoleSchema } from "../shared/agent-settings";
 import { ONBOARDING_ACTIONS, stepSchema } from "../shared/onboarding";
-import { setPrWorkflowInputSchema } from "../shared/pr-workflow";
+import { setPrWorkflowInputSchema } from "../shared/workflows";
 import { prStatsInputSchema, setPrStatsInputSchema, statsRepoName } from "../shared/pr-stats-settings";
 import { reviewerListSchema } from "../shared/reviewers";
 import { taskTriggerInputSchema } from "../shared/task-trigger";

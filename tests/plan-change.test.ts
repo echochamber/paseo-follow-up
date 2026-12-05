@@ -4,6 +4,7 @@ import { AgentActions, PLANNED_TOOLS, type AgentActionDeps } from "../server/age
 import { RPC_TOOLS } from "../server/agent-parity";
 import { changedValues, confirmedResult, jsonSize, PLAN_WHOLE_MAX, touchedBefore } from "../shared/plan-change";
 import type { State } from "../shared/model";
+import { applyChange, emptyPrWorkflowConfig, workflowFor, type PrWorkflowConfig } from "../shared/workflows";
 
 /**
  * 2026-12-05, the developer: setting 16 repositories to No review took set_pr_workflow 16 times, and each dry run and
@@ -11,14 +12,18 @@ import type { State } from "../shared/model";
  * a-planned-action-returns-only-what-changes: a dry run shows the rows the change touches as they are now, a confirm
  * the values that changed (before → after), for every planned action that is one developer RPC.
  */
-const row = (i: number, review: "team" | "none" = "team") => ({ repo: `acme-org/service-${i}`, setting: "auto", detected: "github", effective: "github", reason: "Using GitHub. Graphite isn’t set up on this machine.",
-  path: `/home/user/src/service-${i}`, inherits: true, mergeMethod: null, reviewFix: null, reviewComments: null, review, reviewSet: review === "none" ? "none" : null, reviewFrom: review === "none" ? "repo" : "default",
-  deploy: null, github: { methods: ["squash", "merge"], preferred: "squash", autoMerge: true, mergeQueue: false }, canMerge: true });
-const view = (none: string[] = []) => ({ gt: { installed: false, signedIn: false }, default: "auto", reviewFix: { kind: "builtin" }, reviewComments: "reply", review: "team", logins: ["dana-dev"],
-  repos: Array.from({ length: 24 }, (_, i) => row(i, none.includes(`acme-org/service-${i}`) ? "none" : "team")) });
+const REPOS = Array.from({ length: 24 }, (_, i) => `acme-org/service-${i}`);
+/** follow.pr-workflow's answer for a config, as the store builds it (the rows' detection fixed to GitHub). */
+const view = (config: PrWorkflowConfig) => {
+  const repos = REPOS.map(repo => { const { workflow: w, from } = workflowFor(config, repo, ["dana-dev"]); return { repo, workflow: w.id, workflowFrom: from, setting: w.ship, detected: "github", effective: "github",
+    reason: "Using GitHub. Graphite isn’t set up on this machine.", path: `/home/user/src/${repo.split("/")[1]}`, inherits: from !== "repo", mergeMethod: w.mergeMethod, reviewFix: w.reviewFix, reviewComments: w.reviewComments, review: w.review,
+    deploy: null, github: { methods: ["squash", "merge"], preferred: "squash", autoMerge: true, mergeQueue: false }, canMerge: true }; });
+  return { gt: { installed: false, signedIn: false }, workflows: config.workflows.map(w => ({ ...w, repos: repos.filter(r => r.workflow === w.id).length })), rule: config.rule, logins: ["dana-dev"],
+    default: "auto", reviewFix: { kind: "builtin" }, reviewComments: "reply", repos };
+};
 
 function fixture() {
-  let current = view();
+  const config = emptyPrWorkflowConfig();
   const calls: string[] = [];
   const deps = {
     store: { snapshot: async () => ({ version: 1, workspaces: [] }) as unknown as State, mutate: async <T>(fn: (s: State) => T) => fn({ version: 1, workspaces: [] } as unknown as State) },
@@ -28,8 +33,8 @@ function fixture() {
       async validate(_method: string, input: unknown) { return input; },
       async call(method: string, input: any) {
         calls.push(method);
-        if (method === "follow.pr-workflow") return structuredClone(current);
-        if (method === "follow.set-pr-workflow") { current = view(input.review === "none" ? [input.repo] : []); return structuredClone(current); }
+        if (method === "follow.pr-workflow") return view(config);
+        if (method === "follow.set-pr-workflow") { applyChange(config, input, ["dana-dev"]); return view(config); }
         return { method };
       },
     },
@@ -37,25 +42,34 @@ function fixture() {
   return { agent: new AgentActions(deps), calls };
 }
 
-test("a-planned-action-returns-only-what-changes: set_pr_workflow's dry run shows the touched row, its confirm the change", async () => {
+test("a-planned-action-returns-only-what-changes: set_pr_workflow's dry run shows the touched rows, its confirm the change", async () => {
   const f = fixture();
-  const whole = jsonSize(view());
+  const whole = jsonSize(view(emptyPrWorkflowConfig()));
   assert.ok(whole > 5 * PLAN_WHOLE_MAX, `the whole config is big (${whole} characters)`);
-  const plan = await f.agent.run("orchestrator", "set_pr_workflow", { repo: "acme-org/service-7", review: "none" }) as any;
+  const plan = await f.agent.run("orchestrator", "set_pr_workflow", { repo: "acme-org/service-7", workflow: "agent-merges" }) as any;
   const done = await f.agent.run("orchestrator", "set_pr_workflow", { confirm: true, planId: plan.planId }) as any;
   console.log(`set_pr_workflow on 24 repositories: dry run ${jsonSize(plan)} characters, confirm ${jsonSize(done)} (each echoed ${whole} before)`);
   assert.ok(jsonSize(plan) < PLAN_WHOLE_MAX, `the dry run is small (${jsonSize(plan)})`);
   assert.deepEqual(plan.before.repos.map((r: { repo: string }) => r.repo), ["acme-org/service-7"], "only the row the change names");
-  assert.equal(plan.before.review, "team", "a field the change sets by name shows as it is now");
+  assert.deepEqual(plan.before.workflows.map((w: { id: string }) => w.id), ["agent-merges"], "and the workflow it names");
   assert.match(plan.before.unchanged, /more rows and fields/);
-  assert.deepEqual(plan.change, { repo: "acme-org/service-7", review: "none" });
+  assert.deepEqual(plan.change, { repo: "acme-org/service-7", workflow: "agent-merges" });
   assert.ok(jsonSize(done) < PLAN_WHOLE_MAX, `the confirm is small (${jsonSize(done)})`);
   assert.deepEqual(done.changed, [
+    { at: "workflows[team-review].repos", before: 24, after: 23 },
+    { at: "workflows[agent-merges].repos", before: 0, after: 1 },
+    { at: "repos[acme-org/service-7].workflow", before: "team-review", after: "agent-merges" },
+    { at: "repos[acme-org/service-7].workflowFrom", before: "other", after: "repo" },
+    { at: "repos[acme-org/service-7].inherits", before: true, after: false },
     { at: "repos[acme-org/service-7].review", before: "team", after: "none" },
-    { at: "repos[acme-org/service-7].reviewSet", before: null, after: "none" },
-    { at: "repos[acme-org/service-7].reviewFrom", before: "default", after: "repo" },
   ]);
   assert.deepEqual(f.calls, ["follow.pr-workflow", "follow.pr-workflow", "follow.set-pr-workflow"], "the dry run reads; the confirm reads, then writes");
+  // Defining a workflow: the confirm names the new one, not every repository.
+  const define = await f.agent.run("orchestrator", "set_pr_workflow", { define: { from: "agent-merges", name: "Public repos", ship: "github" } }) as any;
+  const defined = await f.agent.run("orchestrator", "set_pr_workflow", { confirm: true, planId: define.planId }) as any;
+  console.log(`set_pr_workflow define: dry run ${jsonSize(define)} characters, confirm ${jsonSize(defined)}`);
+  assert.ok(jsonSize(define) < PLAN_WHOLE_MAX && jsonSize(defined) < PLAN_WHOLE_MAX);
+  assert.deepEqual(defined.changed.map((c: { at: string }) => c.at), ["workflows[public-repos]"]);
 });
 
 test("every planned RPC tool reads its before through the same narrowing, and small results stay whole", () => {

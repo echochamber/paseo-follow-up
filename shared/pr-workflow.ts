@@ -72,25 +72,6 @@ export const REVIEW_MODE_LABELS: Record<ReviewMode, { label: string; hint: strin
   none: { label: "No review", hint: "The agent merges its own PRs once checks pass." },
 };
 /**
- * The default's Review: one of the modes everywhere, or "own": No review in repositories under the developer's own
- * GitHub account (the owner is one of their gh logins, so never an org), Team review elsewhere. Missing (every config
- * saved before it existed) is "team", so nobody's repositories start merging themselves on an update. A repository's
- * own pick always wins.
- */
-export const DEFAULT_REVIEWS = ["team", "own", "none"] as const;
-export type DefaultReview = typeof DEFAULT_REVIEWS[number];
-export const defaultReviewSchema = z.enum(DEFAULT_REVIEWS);
-export const DEFAULT_REVIEW_LABELS: Record<DefaultReview, { label: string; hint: string }> = {
-  team: REVIEW_MODE_LABELS.team,
-  own: { label: "No review in your own repos", hint: "The agent merges its own PRs in repositories under your GitHub account. Team review elsewhere." },
-  none: { label: "No review", hint: "The agent merges its own PRs in every repository once checks pass." },
-};
-/** Why a repository is on its review mode: set on the repository, the own-repo rule, or the plain default. */
-export type ReviewFrom = "repo" | "own" | "default";
-/** The words Settings and agents show for "own": "your own repo". */
-export const OWN_REPO_WORDS = "your own repo";
-
-/**
  * A repository's deploy check (Cloud Run): which production services to read and how their images name the commit
  * they were built from. Host settings only, never in the code (invariant public-code-carries-no-host-identifiers):
  * an agent sets it with set_pr_workflow. A repository without one has no deploy check.
@@ -113,32 +94,6 @@ export const deployConfigSchema = z.strictObject({
 });
 export type DeployConfig = z.infer<typeof deployConfigSchema>;
 
-export const repoWorkflowSchema = z.object({
-  workflow: prWorkflowSettingSchema.optional(),
-  mergeMethod: mergeMethodSchema.optional(),
-  reviewFix: reviewFixSchema.optional(),
-  reviewComments: reviewCommentsSchema.optional(),
-  /** Set on this repository; it wins over the default's Review ("team" is kept, so it holds under "own"). */
-  review: reviewModeSchema.optional(),
-  deploy: deployConfigSchema.optional(),
-});
-export type RepoWorkflow = z.infer<typeof repoWorkflowSchema>;
-/** `plugin-data/follow-up/pr-workflow.json`. Missing fields are the defaults. */
-export const prWorkflowConfigSchema = z.object({
-  version: z.literal(1).default(1),
-  default: prWorkflowSettingSchema.default("auto"),
-  reviewFix: reviewFixSchema.default(BUILTIN_REVIEW_FIX),
-  /** Missing (every config saved before it existed): "reply", today's behaviour. */
-  reviewComments: reviewCommentsSchema.default("reply"),
-  /** The default's Review. Missing: "team", what every repository used before (opt-in). */
-  review: defaultReviewSchema.default("team"),
-  repos: z.record(z.string(), repoWorkflowSchema).default({}),
-  /** The one-time review-fix seed ran (see server/pr-workflow.ts). */
-  migratedAt: z.string().optional(),
-});
-export type PrWorkflowConfig = z.infer<typeof prWorkflowConfigSchema>;
-export const emptyPrWorkflowConfig = (): PrWorkflowConfig => prWorkflowConfigSchema.parse({});
-
 /** What the machine and the repository say, gathered without running gt. */
 export type Detection = { gtInstalled: boolean; signedIn: boolean; path: string | null; initialised: boolean };
 export function detect(d: Detection): { workflow: PrWorkflow; reason: string } {
@@ -149,65 +104,55 @@ export function detect(d: Detection): { workflow: PrWorkflow; reason: string } {
   return { workflow: "graphite", reason: "Using Graphite. The gt CLI is signed in and this repository is initialised." };
 }
 
-export function repoSetting(config: PrWorkflowConfig, repo: string): { setting: PrWorkflowSetting; inherits: boolean } {
-  const own = config.repos[repoKey(repo)]?.workflow;
-  return own ? { setting: own, inherits: false } : { setting: config.default, inherits: true };
-}
 export function resolveWorkflow(setting: PrWorkflowSetting, detected: PrWorkflow): PrWorkflow {
   return setting === "auto" ? detected : setting;
 }
-/** Repositories set to No review on the repository itself, from a saved config (keys are already lower-case owner/name). */
-export const noReviewRepos = (config: Pick<PrWorkflowConfig, "repos">): string[] => Object.entries(config.repos).filter(([, r]) => r.review === "none").map(([repo]) => repo).sort();
-
 /**
- * What decides each repository's review mode in this process: the default's Review, the developer's GitHub logins
- * (for "own") and each repository's own pick. The server fills it from pr-workflow.json before the first engine tick,
- * on every save and when the gh logins are read; the client fills it from `follow.reviewer-settings`. Hot paths read
- * it through `agentMerges`: a map lookup and a login compare, nothing more.
+ * What decides each repository's review mode in this process: the Review of the rule's workflows (`own` for
+ * repositories under the developer's GitHub logins, `other` for the rest), the logins, and the Review of the workflow
+ * picked for each repository (`repos`, and its id in `assigned`). The server fills it from pr-workflow.json before the
+ * first engine tick, on every save and when the gh logins are read; the client fills it from `follow.reviewer-settings`.
+ * Hot paths read it through `agentMerges`: a map lookup and a login compare, nothing more.
  */
-export type ReviewRules = { default: DefaultReview; logins: readonly string[]; repos: Readonly<Record<string, ReviewMode>> };
-let rules: ReviewRules = { default: "team", logins: [], repos: {} };
+export type ReviewRules = { own: ReviewMode; other: ReviewMode; logins: readonly string[]; repos: Readonly<Record<string, ReviewMode>>; assigned?: Readonly<Record<string, string>> };
+let rules: ReviewRules = { own: "team", other: "team", logins: [], repos: {}, assigned: {} };
 let noReviewVersion = 0;
 const noReviewListeners = new Set<() => void>();
-const sameRules = (a: ReviewRules, b: ReviewRules) => a.default === b.default && a.logins.join() === b.logins.join()
-  && Object.keys(a.repos).length === Object.keys(b.repos).length && Object.entries(a.repos).every(([k, v]) => b.repos[k] === v);
+const sameMap = (a: Readonly<Record<string, string>> = {}, b: Readonly<Record<string, string>> = {}) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k] === v);
+const sameRules = (a: ReviewRules, b: ReviewRules) => a.own === b.own && a.other === b.other && a.logins.join() === b.logins.join() && sameMap(a.repos, b.repos) && sameMap(a.assigned, b.assigned);
 /** Replaces the parts given; the rest stays. Logins and repository keys are lower-cased. */
 export function setReviewRules(next: Partial<ReviewRules>): void {
   const merged: ReviewRules = {
-    default: next.default ?? rules.default,
+    own: next.own ?? rules.own,
+    other: next.other ?? rules.other,
     logins: next.logins ? [...new Set(next.logins.map(l => l.trim().toLowerCase()).filter(Boolean))].sort() : rules.logins,
     repos: next.repos ? Object.fromEntries(Object.entries(next.repos).map(([k, v]) => [repoKey(k), v])) : rules.repos,
+    assigned: next.assigned ? Object.fromEntries(Object.entries(next.assigned).map(([k, v]) => [repoKey(k), v])) : rules.assigned,
   };
   if (sameRules(merged, rules)) return;
   rules = merged; noReviewVersion++;
   for (const l of noReviewListeners) l();
 }
 export const reviewRules = (): ReviewRules => rules;
-/** The rules a saved config gives (the logins come from gh, not the file). */
-export const configReviewRules = (config: Pick<PrWorkflowConfig, "repos" | "review">): Pick<ReviewRules, "default" | "repos"> => ({
-  default: config.review ?? "team",
-  repos: Object.fromEntries(Object.entries(config.repos).flatMap(([repo, r]) => r.review ? [[repo, r.review]] : [])),
-});
-/** Tests and the old callers: exactly these repositories set to No review on the repository, the default and logins kept. */
+/** Tests and the old callers: exactly these repositories on a No review workflow, the rule and logins kept. */
 export function setNoReviewRepos(repos: Iterable<string>): void { setReviewRules({ repos: Object.fromEntries([...repos].map(r => [repoKey(r), "none" as const])) }); }
 /** For the client: re-render what computed Needs you when the rules change (useSyncExternalStore). */
 export function onNoReviewRepos(listener: () => void): () => void { noReviewListeners.add(listener); return () => { noReviewListeners.delete(listener); }; }
 export const noReviewReposVersion = () => noReviewVersion;
 /** The repositories set to No review on the repository itself. */
 export const noReviewRepoList = (): string[] => Object.entries(rules.repos).filter(([, m]) => m === "none").map(([r]) => r).sort();
-/** Whether any repository can be No review: the default isn't Team review, or one is set to No review. */
-export const anyNoReview = (): boolean => rules.default !== "team" || Object.values(rules.repos).includes("none");
+/** Whether any repository can be No review: a rule's workflow is, or one is picked onto one. */
+export const anyNoReview = (): boolean => rules.own === "none" || rules.other === "none" || Object.values(rules.repos).includes("none");
 /** Whether the repository sits under one of the developer's GitHub logins (a user account, so never an org). */
 export const isOwnRepo = (repo: string, logins: readonly string[] = rules.logins): boolean => { const owner = repoKey(repo).split("/")[0]; return !!owner && logins.includes(owner); };
 /**
- * A repository's review mode and why: its own pick wins; else the default, where "own" is No review in the
- * developer's own repositories and Team review elsewhere. Pure over `r`, so the server's view and the client agree.
+ * A repository's review mode and why: the workflow picked for it wins; else the rule's, by whether it sits under one
+ * of the developer's logins. Pure over `r`, so the server's view and the client agree.
  */
-export function reviewOf(repo: string, r: ReviewRules = rules): { mode: ReviewMode; from: ReviewFrom } {
+export function reviewOf(repo: string, r: ReviewRules = rules): { mode: ReviewMode; from: "repo" | "own" | "other" } {
   const set = r.repos[repoKey(repo)];
   if (set) return { mode: set, from: "repo" };
-  if (r.default === "own") return isOwnRepo(repo, r.logins) ? { mode: "none", from: "own" } : { mode: "team", from: "default" };
-  return { mode: r.default, from: "default" };
+  return isOwnRepo(repo, r.logins) ? { mode: r.own, from: "own" } : { mode: r.other, from: "other" };
 }
 const isNoReview = (repo: string) => reviewOf(repo).mode === "none";
 export const repoReview = (repo: string): ReviewMode => reviewOf(repo).mode;
@@ -270,8 +215,6 @@ export function agentMergesKey(prKey: string): boolean {
  */
 export const reviewersMissing = (pr: Pr): boolean => developerMerges(pr) && noReviewers(pr);
 
-export const reviewFixFor = (config: PrWorkflowConfig, repo: string | null): ReviewFix => (repo && config.repos[repoKey(repo)]?.reviewFix) || config.reviewFix;
-export const reviewCommentsFor = (config: Pick<PrWorkflowConfig, "reviewComments" | "repos">, repo: string | null): ReviewComments => (repo && config.repos[repoKey(repo)]?.reviewComments) || config.reviewComments || "reply";
 /**
  * One workspace's hook text covers every repository it touches: all off says nothing of review comments, any "fix"
  * repository keeps every reply out (a reply in the wrong repository is the harm), otherwise "reply".
@@ -281,94 +224,8 @@ export function workspaceReviewComments(each: readonly ReviewComments[]): Review
   return each.includes("fix") ? "fix" : "reply";
 }
 
-export const repoWorkflowViewSchema = z.object({
-  repo: z.string(), setting: prWorkflowSettingSchema, detected: prWorkflowSchema, effective: prWorkflowSchema, reason: z.string(),
-  path: z.string().nullable(), inherits: z.boolean(),
-  mergeMethod: mergeMethodSchema.nullable(), reviewFix: reviewFixSchema.nullable(),
-  /** Set here; null uses the default. */
-  reviewComments: reviewCommentsSchema.nullable().default(null),
-  /** The mode in effect here (`reviewOf`). */
-  review: reviewModeSchema.default("team"),
-  /** Set on this repository; null follows the default's Review. */
-  reviewSet: reviewModeSchema.nullable().default(null),
-  /** Why `review` is what it is: "own" is the default's No review in your own repos. */
-  reviewFrom: z.enum(["repo", "own", "default"]).default("default"),
-  /** The deploy check, when this machine has one for the repository (Settings shows the project, agents the whole config). */
-  deploy: deployConfigSchema.nullable().default(null),
-  /** What GitHub allows here, from the newest PR Follow-up read in this repository; null until it has read one. */
-  github: z.object({ methods: z.array(mergeMethodSchema), preferred: mergeMethodSchema.nullable(), autoMerge: z.boolean(), mergeQueue: z.boolean() }).nullable().default(null),
-  /** Whether the developer's GitHub access can merge here (WRITE or above), from the newest PR Follow-up read in this
-   * repository; false: its maintainers merge (`whoMerges`), so nothing here asks for a merge or reviewers. Null until read. */
-  canMerge: z.boolean().nullable().default(null),
-});
-export type RepoWorkflowView = z.infer<typeof repoWorkflowViewSchema>;
-export const prWorkflowViewSchema = z.object({
-  gt: z.object({ installed: z.boolean(), signedIn: z.boolean() }),
-  default: prWorkflowSettingSchema,
-  reviewFix: reviewFixSchema,
-  reviewComments: reviewCommentsSchema.default("reply"),
-  /** The default's Review. */
-  review: defaultReviewSchema.default("team"),
-  /** The developer's GitHub logins (every gh account): a repository under one of them is their own. Empty until read. */
-  logins: z.array(z.string()).default([]),
-  repos: z.array(repoWorkflowViewSchema),
-});
-export type PrWorkflowView = z.infer<typeof prWorkflowViewSchema>;
-export const setPrWorkflowInputSchema = z.strictObject({
-  repo: z.string().regex(REPO).optional(),
-  setting: prWorkflowSettingSchema.nullable().optional(),
-  default: prWorkflowSettingSchema.optional(),
-  mergeMethod: mergeMethodSchema.nullable().optional(),
-  reviewFix: reviewFixSchema.nullable().optional(),
-  /** Without repo: the default. With repo: that repository; null uses the default. */
-  reviewComments: reviewCommentsSchema.nullable().optional(),
-  /**
-   * Without repo: the default's Review ("own": No review in repositories under your GitHub account, Team review
-   * elsewhere). With repo: that repository's pick, which wins over the default; null follows the default again.
-   */
-  review: z.union([defaultReviewSchema, z.null()]).optional(),
-  /** The repository's deploy check; null removes it. */
-  deploy: deployConfigSchema.nullable().optional(),
-});
-
-/** The default's Review sentence; under "own" it names whose repositories count, or says it can't tell yet. */
-export function defaultReviewHint(view: Pick<PrWorkflowView, "review" | "logins">): string {
-  if (view.review !== "own") return DEFAULT_REVIEW_LABELS[view.review].hint;
-  return view.logins.length ? `${DEFAULT_REVIEW_LABELS.own.hint} Your account${view.logins.length === 1 ? "" : "s"}: ${view.logins.join(", ")}.`
-    : "Follow-up hasn't read your GitHub login yet, so every repository uses Team review for now.";
-}
-/** Settings' line for the default: "Auto · GitHub in 5 repositories, Graphite in 3". */
-export function shippingSummary(view: Pick<PrWorkflowView, "default" | "repos">): string {
-  const counts = (["github", "graphite"] as const).map(w => [w, view.repos.filter(r => r.effective === w).length] as const).filter(([, n]) => n > 0);
-  const lead = PR_WORKFLOW_LABELS[view.default].label;
-  if (!counts.length) return lead;
-  if (counts.length === 1) return `${lead} · ${workflowName(counts[0][0])} everywhere`;
-  return `${lead} · ${counts.map(([w, n]) => `${workflowName(w)} in ${n}`).join(", ")}`;
-}
-/** One repository's folded line: "GitHub · Auto", "Graphite · set here", plus a merge method chosen here. */
-export function repoShippingSummary(row: RepoWorkflowView): string {
-  // What was set here comes before "Auto", so a phone's truncation cuts the least useful part.
-  const method = row.mergeMethod && row.effective === "github" ? MERGE_METHOD_SHORT[row.mergeMethod] : "";
-  const review = row.review === "none" ? (row.reviewFrom === "own" ? `${REVIEW_MODE_LABELS.none.label} (${OWN_REPO_WORDS})` : REVIEW_MODE_LABELS.none.label) : "";
-  const comments = row.reviewComments && row.reviewComments !== "reply" ? (row.reviewComments === "off" ? "Review comments off" : "Fix only") : "";
-  return [workflowName(row.effective), method, review, comments, row.inherits ? (row.setting === "auto" ? "Auto" : "default") : "set here"].filter(Boolean).join(" · ");
-}
-/** "3 GitHub · 2 Graphite · 1 set here". */
-export function reposShippingSummary(rows: readonly RepoWorkflowView[]): string {
-  const gh = rows.filter(r => r.effective === "github").length, gt = rows.length - gh, own = rows.filter(r => !r.inherits || r.mergeMethod || r.reviewFix || r.reviewComments || r.reviewSet).length;
-  return [gh ? `${gh} GitHub` : "", gt ? `${gt} Graphite` : "", own ? `${own} set here` : ""].filter(Boolean).join(" · ") || "None yet";
-}
 export const reviewFixLabel = (fix: ReviewFix) => fix.kind === "builtin" ? "Built-in steps" : commandName(fix)!;
 
 /** What an agent's instructions depend on: the workspace's workflow and its review-fix command (null: built-in). */
 export type AgentWorkflow = { mode: PrWorkflow; reviewFix: string | null; noReview?: boolean; /** Absent: "reply". */ reviewComments?: ReviewComments };
 
-/**
- * What setup's per-repository select writes. "Auto" while the default is Auto means inherit (null), as Settings'
- * "Default" does, so going Graphite → Auto doesn't leave the repository pinned.
- */
-export function setupWrite(view: Pick<PrWorkflowView, "default">, repo: string, choice: PrWorkflowSetting): { repo: string; setting: PrWorkflowSetting | null } {
-  return { repo, setting: choice === "auto" && view.default === "auto" ? null : choice };
-}
-/** Setup's select value: an inheriting repository under an Auto default shows Auto. */
-export const setupValue = (view: Pick<PrWorkflowView, "default">, row: Pick<RepoWorkflowView, "inherits" | "setting">): PrWorkflowSetting => row.inherits ? view.default : row.setting;

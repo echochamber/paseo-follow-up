@@ -9123,23 +9123,23 @@ async function settingsTabsShots({ shoot, out }) {
 }
 /** A fictional deploy check (Q55 mocks): the values live in host settings, set by an agent. */
 const DEPLOY_FIXTURE = { gcpProject: "acme-prod", serviceLabel: "rollout-group=app", servicePrefix: "acme-service-app-", roles: ["backend", "web", "worker"], registry: "us-central1-docker.pkg.dev", imagePath: "acme-prod/acme-docker", images: ["prod-app-backend", "prod-app-web"] };
-async function deployCheckShots({ shoot, call }) {
-  // Settings → Following → PR workflow → Repositories → example/app, scrolled to its Deploy check row: set up, then not.
-  const fold = async (page, vp) => {
+async function deployCheckShots({ shoot: shootAny, call }) {
+  // Paseo 0.19 asks "Allow plugin in this app?" before a plugin's screen; the harness trusts it up front.
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  // Settings → Following → Shipping PRs → Repositories, scrolled to example/app's row: its line names the deploy check when set.
+  const fold = async (page, vp, set) => {
     await page.setViewportSize(vp);
     await openSettingsAt(page, "following", vp);
-    const header = page.getByRole("button", { name: /^example\/app, / }).filter({ visible: true }).first();
-    await header.waitFor();
-    if (await header.getAttribute("aria-expanded") !== "true") await header.click();
-    const label = page.getByText("Deploy check", { exact: true }).filter({ visible: true }).first();
+    const label = page.getByText("example/app", { exact: true }).filter({ visible: true }).first();
     await label.waitFor();
     await label.evaluate(el => el.scrollIntoView({ block: "center" }));
+    if (set) await page.getByText(/deploy check in acme-prod/).filter({ visible: true }).first().waitFor();
     // Only Follow-up's own pane: the host settings sidebar beside it names the machine.
     return vp.width >= 768 ? { x: 400, y: 0, width: vp.width - 400, height: vp.height } : undefined;
   };
   for (const theme of ["light", "dark"]) for (const [size, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
     await call("follow.set-pr-workflow", { repo: "example/app", deploy: DEPLOY_FIXTURE });
-    await shoot(`deploy-set-${size}-${theme}`, vp, theme, page => fold(page, vp));
+    await shoot(`deploy-set-${size}-${theme}`, vp, theme, page => fold(page, vp, true));
     await call("follow.set-pr-workflow", { repo: "example/app", deploy: null });
     await shoot(`deploy-none-${size}-${theme}`, vp, theme, page => fold(page, vp));
   }
@@ -9180,23 +9180,22 @@ async function whoMergesShots({ shoot }) {
   const bad = results.filter(r => r.overflow || r.mergeButtons);
   if (bad.length) fail(`who-merges: ${JSON.stringify(bad)}`);
 }
-async function reviewModeShots({ shoot, call }) {
+async function reviewModeShots({ shoot: shootAny, call }) {
+  // Paseo 0.19 asks "Allow plugin in this app?" before a plugin's screen; the harness trusts it up front.
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
   // The Needs-you reviewers row with its quiet link, then the undo bar after it; the Settings fold with the Review menu
   // open on a No review repository. Desktop and phone, light and dark. Each shot puts example/app back to Team review.
   const title = REVIEW_MODE_STATES[0].title;
   const team = () => call("follow.set-pr-workflow", { repo: "example/app", review: null });
   const link = page => page.getByRole("button", { name: "Let the agent merge in example/app" }).filter({ visible: true }).first();
   const row = async (page, vp) => { await openHome(page); if (vp) await page.setViewportSize(vp); await (await homeRow(page, title)).click(); await link(page).waitFor(); };
+  // Settings: example/app's workflow picker, moved to Agent merges by the link ("Picked here").
   const fold = async (page, vp) => {
     await page.setViewportSize(vp);
     await openSettingsAt(page, "following", vp);
-    const header = page.getByRole("button", { name: /^example\/app, / }).filter({ visible: true }).first();
-    await header.waitFor();
-    if (await header.getAttribute("aria-expanded") !== "true") await header.click();
-    await page.getByRole("button", { name: /^Review for example\/app/ }).filter({ visible: true }).first().click();
-    const menu = page.getByRole("menu", { name: "Review for example/app" }).first();
-    await menu.waitFor();
-    await menu.evaluate(el => el.scrollIntoView({ block: "center" }));
+    const row = page.getByText(/^Picked here · ships with/).filter({ visible: true }).first();
+    await row.waitFor();
+    await row.evaluate(el => el.scrollIntoView({ block: "center" }));
     // Only Follow-up's own pane: the host settings sidebar beside it names the machine.
     return vp.width >= 768 ? { x: 400, y: 0, width: vp.width - 400, height: vp.height } : undefined;
   };
@@ -9232,50 +9231,41 @@ async function reviewModeShots({ shoot, call }) {
   await team();
 }
 /**
- * own-repos (own-repos-are-opt-in): Settings → Following → Shipping PRs with the default's Review on "No review in your
- * own repos" (the fake gh signed in as dana-dev): the default's row naming the account, dana-dev/notes on No review
- * "(your own repo)" with its Review row open, and example/app still Team review. Desktop and phone, light and dark.
- * Fails when the own repository's fold doesn't say why or the org's doesn't stay Team review; no sideways scroll.
+ * own-repos (Workflows, own-repos-are-opt-in): Settings → Following → Shipping PRs with the rule giving your own
+ * repositories Agent merges (the fake gh signed in as dana-dev): the Workflows list with Agent merges open, New
+ * repositories (the rule) naming the account, and each repository's workflow picker, dana-dev/notes on Agent merges
+ * "Your own repo, by the rule" and example/app on Team review. Desktop and phone, light and dark. Fails when a row
+ * doesn't say why, the org's repository leaves Team review, or the page scrolls sideways.
  */
 async function ownReposShots({ shoot: shootAny, call }) {
   // Paseo 0.19 asks "Allow plugin in this app?" before a plugin's screen; the harness trusts it up front.
   const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
-  await call("follow.set-pr-workflow", { review: "own" });
-  const H = { desktop: 1100, phone: 1400 };
+  await call("follow.set-pr-workflow", { rule: { own: "agent-merges" } });
+  const H = { desktop: 1300, phone: 1900 };
+  const visible = l => l.filter({ visible: true }).first();
   for (const theme of ["light", "dark"]) for (const [size, vp0] of [["desktop", DESKTOP], ["phone", PHONE]]) {
     const vp = { width: vp0.width, height: H[size] };
     await shoot(`or-settings-${size}-${theme}`, vp, theme, async page => {
       await page.setViewportSize(vp);
       await openSettingsAt(page, "following", vp);
-      const own = page.getByRole("button", { name: /^dana-dev\/notes, / }).filter({ visible: true }).first();
-      await own.waitFor({ timeout: 60_000 });
-      const label = await own.getAttribute("aria-label") ?? await own.innerText();
-      if (!/No review \(your own repo\)/.test(label)) throw new Error(`own-repos: dana-dev/notes doesn't say why: ${label}`);
-      const org = page.getByRole("button", { name: /^example\/app, / }).filter({ visible: true }).first();
-      if (/No review/.test(await org.getAttribute("aria-label") ?? await org.innerText())) throw new Error("own-repos: example/app left Team review");
-      if (await own.getAttribute("aria-expanded") !== "true") await own.click();
-      await page.getByText(/^Your own repo: the agent merges/).filter({ visible: true }).first().waitFor();
-      await page.getByText(/Your account: dana-dev\./).filter({ visible: true }).first().waitFor();
-      await page.getByText("Ship PRs with", { exact: true }).filter({ visible: true }).first().evaluate(el => el.scrollIntoView({ block: "start" }));
+      await visible(page.getByText("Workflows", { exact: true })).waitFor({ timeout: 60_000 });
+      await visible(page.getByText(/^Your own repo, by the rule · ships with/)).waitFor();
+      await visible(page.getByText(/Repositories under dana-dev\. A repository's own pick wins\./)).waitFor();
+      const fold = visible(page.getByRole("button", { name: /^Agent merges, / }));
+      if (await fold.getAttribute("aria-expanded") !== "true") await fold.click();
+      await visible(page.getByText(REVIEW_NONE_HINT)).waitFor();
+      const rows = await page.evaluate(() => document.body.innerText);
+      if (!/dana-dev\/notes[\s\S]{0,200}Your own repo, by the rule/.test(rows)) throw new Error("own-repos: dana-dev/notes doesn't say it's on the rule as your own repo");
+      if (!/example\/app[\s\S]{0,200}By the rule · ships with/.test(rows)) throw new Error("own-repos: example/app isn't on the rule's other workflow");
+      await visible(page.getByText("Workflows", { exact: true })).evaluate(el => el.scrollIntoView({ block: "start" }));
       await page.waitForTimeout(600);
       if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error("own-repos scrolls sideways");
       return vp.width >= 768 ? { x: 400, y: 0, width: vp.width - 400, height: vp.height } : undefined;
     });
-    await shoot(`or-menu-${size}-${theme}`, vp, theme, async page => {
-      await page.setViewportSize(vp);
-      await openSettingsAt(page, "following", vp);
-      const own = page.getByRole("button", { name: /^dana-dev\/notes, / }).filter({ visible: true }).first();
-      await own.waitFor({ timeout: 60_000 });
-      if (await own.getAttribute("aria-expanded") !== "true") await own.click();
-      await page.getByRole("button", { name: /^Review for dana-dev\/notes/ }).filter({ visible: true }).first().click();
-      const menu = page.getByRole("menu", { name: "Review for dana-dev/notes" }).first();
-      await menu.waitFor(); await menu.evaluate(el => el.scrollIntoView({ block: "center" }));
-      await page.waitForTimeout(400);
-      return vp.width >= 768 ? { x: 400, y: 0, width: vp.width - 400, height: vp.height } : undefined;
-    });
   }
-  await call("follow.set-pr-workflow", { review: "team" });
+  await call("follow.set-pr-workflow", { rule: { own: "team-review" } });
 }
+const REVIEW_NONE_HINT = "The agent merges its own PRs once checks pass.";
 /**
  * own-answer (one-answer-flow-for-every-question): writing your own answer, and a note on a picked option, in the
  * panel and Home's Needs you (desktop and phone) and the dialog; plus the two-question card. Light and dark.
