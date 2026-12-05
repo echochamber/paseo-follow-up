@@ -33,7 +33,7 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { createServer } from "node:net";
 import { harness, onShutdown, waitUntil } from "./harness.mjs";
 import { harnessEnv, applyEnv, harnessConfig, harnessDaemonProviders, assertProviderStubsUnused } from "./harness-env.mjs";
-import { claudeLoginOrExit, claudeDirFor, claudeProjectDir, timelineReader, agentMcpGuard, agentVersions, claudeEnv } from "./harness-agents.mjs";
+import { claudeLoginOrExit, claudeDirFor, claudeProjectDir, timelineReader, agentMcpGuard, agentVersions, claudeEnv, PROVIDER_REFRESH_MS } from "./harness-agents.mjs";
 
 const exec = promisify(execFile);
 const source = fileURLToPath(new URL("../", import.meta.url));
@@ -216,7 +216,7 @@ try {
     return query({ ...input, options: { ...input.options, settingSources: [], strictMcpConfig: true, hooks: undefined, settings: { hooks: hooksNow },
       systemPrompt: { ...preset, append: [preset.append, note].filter(Boolean).join("\n\n") } } });
   } });
-  daemon = await createPaseoDaemon({ ...providerConfig, listen: `127.0.0.1:${port}`, paseoHome: home, daemonVersion: paseoVersion.replace(/^\D+/, ""), corsAllowedOrigins: [], hostnames: true, mcpEnabled: true, mcpInjectIntoAgents: true, browserToolsEnabled: false, relayEnabled: false, staticDir: root, mcpDebug: false, agentStoragePath: join(home, "agents"), agentClients: { claude }, providerCatalogRefreshTimeoutMs: 5000, metadataGeneration: { providers: [] }, pluginsEnabled: true, plugins }, logger);
+  daemon = await createPaseoDaemon({ ...providerConfig, listen: `127.0.0.1:${port}`, paseoHome: home, daemonVersion: paseoVersion.replace(/^\D+/, ""), corsAllowedOrigins: [], hostnames: true, mcpEnabled: true, mcpInjectIntoAgents: true, browserToolsEnabled: false, relayEnabled: false, staticDir: root, mcpDebug: false, agentStoragePath: join(home, "agents"), agentClients: { claude }, providerCatalogRefreshTimeoutMs: PROVIDER_REFRESH_MS, metadataGeneration: { providers: [] }, pluginsEnabled: true, plugins }, logger);
   await daemon.start();
   client = new DaemonClient({ url, clientId: "follow-progress-proof", clientType: "cli", appVersion: paseoVersion, reconnect: { enabled: false } });
   await client.connect(); await client.fetchAgents({ subscribe: {} });

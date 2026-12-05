@@ -104,6 +104,7 @@ test("a-protocol-mismatch-fails-fast: every real-agent check guards its waits", 
     const text = await readFile(join("scripts", name), "utf8");
     assert.match(text, /agentMcpGuard\(/, name);
     assert.match(text, /claudeLoginOrExit\(/, name);
+    assert.match(text, /providerCatalogRefreshTimeoutMs: PROVIDER_REFRESH_MS/, `${name}: a real CLI gets time to start`);
   }
 });
 

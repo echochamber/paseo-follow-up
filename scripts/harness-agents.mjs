@@ -79,6 +79,14 @@ export const claudeEnv = dir => ({ CLAUDE_CONFIG_DIR: dir, CLAUDE_SECURESTORAGE_
 export const claudeDirFor = login => () => login ?? process.env.CLAUDE_CONFIG_DIR;
 
 /**
+ * The daemon's provider-refresh budget for a real-agent check (`a-real-cli-gets-time-to-start`). Paseo asks the real
+ * claude CLI for its models by starting it (supportedModels): 0.4-0.7 s warm, but 2026-12-05 check-wait's first run on
+ * the new harness login, with both harness slots busy, took over its 2 s and failed "Timed out refreshing Claude after
+ * 2000ms; pending: models" before any agent ran. Stub runs answer at once, so a long budget costs them nothing.
+ */
+export const PROVIDER_REFRESH_MS = 30_000;
+
+/**
  * The agent's Paseo MCP refused, named (`a-protocol-mismatch-fails-fast`). 2026-11-27 (#358's Wait run): the pinned
  * claude CLI (2.1.300) asked the harness Paseo (0.15.4) for MCP protocol 2026-07-28, the daemon logged "Agent MCP
  * transport error" (the MCP SDK's "Bad Request: Unsupported protocol version: 2026-07-28 (supported versions:
