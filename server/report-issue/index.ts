@@ -4,7 +4,7 @@ import { homedir, hostname } from "node:os";
 import { extname } from "node:path";
 import { z } from "zod";
 import { Redactor, looksSecret, type RedactionContext, type Replacement } from "./redact";
-import { FIELD_HELP, RECOMMENDED, REPORT_KINDS, REQUIRED, labelsFor, missingFields, newIssueUrl, renderBody, renderDiagnostics, slug, type Diagnostics, type DiagnosticsSection, type ReportFields, type ReportKind } from "./render";
+import { FIELD_HELP, RECOMMENDED, REPORT_KINDS, REQUIRED, labelsFor, missingFields, newIssueUrl, plainTitle, renderBody, renderDiagnostics, slug, type Diagnostics, type DiagnosticsSection, type ReportFields, type ReportKind } from "./render";
 import { ASSETS_REPO, ReportAuthError, ReportRefusedError, addComment, assetPaths, createIssue, existingIssue, findDuplicates, ownRecentComments, ownRecentIssues, publicRepos, reportMarker, uploadAssets, whoAmI, type Duplicate, type Filed, type ReportGithub } from "./github";
 
 /**
@@ -69,6 +69,7 @@ export const reportFieldsSchema = z.strictObject({
   alternatives: text(2000).optional(),
   feedback: text(4000).optional(),
   context: text(2000).optional(),
+  workaround: text(2000).optional(),
   findings: text(6000).optional(),
   screenshots: z.array(z.strictObject({ path: z.string().trim().min(1).max(1000), description: text(300).min(1) })).max(6).optional(),
   comment_on: z.number().int().positive().optional(),
@@ -102,7 +103,7 @@ const MAX_IMAGE = 10 * 1024 * 1024;
 const PLAN_TTL = 20 * 60_000;
 /** How far back the same report counts as already filed (invariant `a-report-files-once`). */
 const RECENT = 24 * 3_600_000;
-const FIELDS: (keyof ReportFields)[] = ["title", "what_happened", "steps", "expected", "actual", "problem", "proposal", "alternatives", "feedback", "context", "findings"];
+const FIELDS: (keyof ReportFields)[] = ["title", "what_happened", "steps", "expected", "actual", "problem", "proposal", "alternatives", "feedback", "context", "workaround", "findings"];
 
 type Subject = { id: string; local: Record<string, unknown>; section: DiagnosticsSection; privateTitles?: readonly string[] };
 
@@ -379,7 +380,7 @@ export async function manualIssueLink(c: Pick<ReportPluginConfig, "name" | "repo
   const r = new Redactor({ ...base, hostnames: [...(base.hostnames ?? []), hostname()], home: base.home ?? homedir(), privateRepos: [...(base.privateRepos ?? []), ...(base.publicRepos ?? [])].filter(x => x.toLowerCase() !== c.repo.toLowerCase()), publicRepos: [c.repo] });
   const d = await c.diagnostics().catch((): Diagnostics => ({ sections: [] }));
   const versions = renderDiagnostics("feedback", { sections: d.sections.map(s => ({ ...s, rows: s.rows.map(([a, b]) => [r.text(a), r.text(b)] as [string, string]) })) }, { plugin: c.name, open: true });
-  const first = r.text(typed).split("\n").find(l => l.trim())?.trim() ?? "";
+  const first = plainTitle(r.text(typed).split("\n").find(l => l.trim()) ?? "");
   const title = first.length > 80 ? `${first.slice(0, 77)}…` : first;
   const heading = kindIn === "bug" ? "What happened" : kindIn === "feature" ? "What I'd like" : "Feedback";
   const body = `### ${heading}\n\n${r.text(typed).trim()}\n\n${versions}\n`;
