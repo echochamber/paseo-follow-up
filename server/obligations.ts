@@ -6,10 +6,11 @@ import { communicationKey, communicationSchema, replyRecorded, type Communicatio
 import { storedTrigger, type TaskTrigger, type TaskTriggerInput } from "../shared/task-trigger";
 import { currentQuestion } from "../shared/questions";
 import { RECHECK_DAYS } from "../shared/task-due";
-import { resolveTask, sameTask, similarLines, similarOpen } from "../shared/task-dup";
+import { resolveTask, sameTask, similarLines, similarOpen, tasksListed } from "../shared/task-dup";
 
 type Update = {
-  id?: string; title: string; status: Obligation["status"]; afterPrs?: string[]; evidence?: string;
+  /** Required for a new task; an update by id keeps the stored title when it is left out. */
+  id?: string; title?: string; status: Obligation["status"]; afterPrs?: string[]; evidence?: string;
   /** While blocked: the developer's question. Kept across blocked updates that omit it; dropped when the task leaves blocked. */
   ask?: string;
   /** While blocked: the question (Q7) the task waits on, instead of an ask. Its words become the ask, and it covers the task. */
@@ -38,16 +39,19 @@ type Update = {
  */
 function newTaskCheck(w: Workspace, input: Update): Obligation | undefined {
   if (!input.caller || input.new) return undefined;
-  const same = sameTask(w, input.title, input.caller);
+  const same = sameTask(w, input.title!, input.caller);
   if (same) return same;
-  const similar = similarOpen(w, input.title);
-  if (similar.length) throw new Error(similarLines(similar));
+  const similar = similarOpen(w, input.title!);
+  if (similar.length) throw tasksListed(similarLines(similar));
   return undefined;
 }
 
 export function updateObligation(w: Workspace, input: Update): Obligation {
-  const { id, title, status, dependencyStage, enable_follow_up, communication } = input;
+  const { id, status, dependencyStage, enable_follow_up, communication } = input;
+  // An update by id keeps its title (title-kept-by-id): after a compaction agents know the id, not the exact words.
+  if (!id && !input.title?.trim()) throw new Error("title is required for a new task; an update by id keeps the stored title.");
   const existing = id ? resolveTask(w, id) : (communication ? w.obligations.find(o => o.communication && !finishedTask(o) && communicationKey(o.communication) === communicationKey(communicationSchema.parse(communication))) : undefined) ?? newTaskCheck(w, input);
+  const title = input.title ?? existing!.title;
   const afterPrs = input.afterPrs ?? existing?.afterPrs ?? [];
   const evidence = input.evidence ?? existing?.evidence ?? "";
   // question="Q7": blocked on an open (or answered) question; its words become the ask and it covers the task, so the

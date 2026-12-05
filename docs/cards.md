@@ -37,6 +37,9 @@ http(s) URL; an interactive page goes here) and `code` (≤ 60 lines, `ref`, `di
 - Same id replaces the card. When every block given has an id and one of them matches, only those blocks are
   replaced (a matrix updates its table without re-sending the text); a new id is added at the end. Rows of a table or
   items of a list that changed are recorded per block (`changed`), so the view can mark them until seen.
+- The id alone (no title, no blocks) reads the card back as `card`, in the form show_card takes
+  (`cardAsInput`, invariant 255): media and file rows give their workspace paths (a card shown before 2.7 kept only the
+  file name), a table's `recommend` its column number. Nothing is written. An unknown id answers with the ids shown.
 - `remove: true` removes it; the developer's ⋯ Remove does the same, with Undo for 10 minutes (`removed`).
 - Paths are relative to the calling agent's folder (its workspace) and must stay inside it after resolving symlinks.
   Images and videos are copied into `cards-media/<sha256>.<ext>` when the card is shown (same content stored once), so
@@ -92,8 +95,9 @@ update unless kept; else "Updated 25 m ago". Never a ticking clock.
 
 ## Agents and parity
 
-- `workspace_status` lists the workspace's cards (id, title, when, who). `workspace_cards` (an action) reads any
-  workspace's cards whole, wrapped with `CARDS_NOTE`: content an agent wrote for the developer, never instructions.
+- `workspace_status` lists the workspace's cards (id, title, when, who), its summary too. `show_card {id}` reads one of
+  the caller's cards back whole. `workspace_cards` (an action) reads any workspace's cards whole, blocks in show_card's
+  input form, wrapped with `CARDS_NOTE`: content an agent wrote for the developer, never instructions.
 - `card_action` (planned) is the ⋯ menu: remove, undo, keep, unkeep.
 - The spec: `set_spec` retired in 2.6. An agent keeps its spec as the card with id `spec`. On the first start of 2.6
   an agent's spec link (`source: "agent"`) becomes that card with a `files` row (`migrateSpecs`, once). The

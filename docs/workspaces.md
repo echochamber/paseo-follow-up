@@ -376,7 +376,8 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
   summary says "Agent handling" (Home's Agent working) only for a running agent, never for the stored status alone.
 
 - **Writing tasks.** `update_obligation` writes tasks (`server/obligations.ts`). `afterPrs` uses `owner/repo#number`
-  keys.
+  keys. `title` is for a new task; an update by id keeps the stored title unless it passes a new one (invariant 256,
+  `title-kept-by-id`). A refusal ends with one valid call, unless it already names the tasks by id (`tasksListed`).
 - **Duplicates at write time** (invariant `a-new-task-is-checked-once`, `shared/task-dup.ts`). A write without an id is
   checked once against the workspace's open tasks, by token Jaccard on the first 60 characters of the titles. The same
   agent's exact whole title updates its task (a repeated write); a similar one (0.5 or more) is refused with up to 3 lines,
