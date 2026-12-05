@@ -18,6 +18,14 @@ export const QUESTION_PREFIX = "Your question";
 export const unreadAnswer = (r: Pick<ContextRequest, "state" | "readAt">) => (r.state === "answered" || r.state === "chat" || r.state === "failed") && !r.readAt;
 export const askingNow = (r: Pick<ContextRequest, "state">) => r.state === "asking";
 /**
+ * Settled: nothing about it waits for the developer (invariant 256). Unsettled while asking, or answered (or failed) and
+ * not yet opened; opening the answer anywhere (the chat card, the view's reader, Done) settles it. Every list that shows
+ * "unsettled only + Show all" folds a question by this rule, so the chat, Home and the workspace view agree.
+ */
+export const questionSettled = (r: Pick<ContextRequest, "state" | "readAt">) => !askingNow(r) && !unreadAnswer(r);
+/** An answer as one line under its question: its first non-empty line, plain (no Markdown marks), cut for a row. */
+export const answerLine = (answer: string, max = 160): string => questionLine(answer.split("\n").find(l => l.trim()) ?? "", max).replace(/^(?:[#>*-]+\s+|\d+[.)]\s+)/, "").replace(/\*\*|__|`/g, "");
+/**
  * A chat question's answer that landed while its agent's chat was on screen: the client saw the row asking (`was`) and
  * now sees it answered while that chat is the focused one (`onScreen`), so the developer saw it land and it counts as
  * read at once (`seen`). No clocks: the client's own before and after. Otherwise D3: unread until the developer writes

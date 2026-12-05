@@ -69,7 +69,7 @@ export function answerMeta(r: ContextRequest, now: number, mainAgentId?: string 
 }
 
 /** An answer's words: `code` spans in the mono face on a quiet tint (no literal backticks); the rest stays RichText (links). */
-function AnswerText({ children, style, theme, lines }: { children: string; style: StyleProp<TextStyle>; theme: Theme; /** Clamped to this many lines, as one block. */ lines?: number; selectable?: boolean }) {
+export function AnswerText({ children, style, theme, lines }: { children: string; style: StyleProp<TextStyle>; theme: Theme; /** Clamped to this many lines, as one block. */ lines?: number; selectable?: boolean }) {
   // Paragraphs a half line apart, not a whole blank line; a clamped answer is one block, its paragraphs a line apart.
   const paras = children.split(/\n\s*\n/).filter(p => p.trim());
   if (lines) children = paras.join("\n");
@@ -231,7 +231,8 @@ export function ReplyForm({ r, theme, compact, onSent, onCancel }: { r: ContextR
 }
 
 /** One unread answer on the card: the answer in full, its actions, and Reply's field when open. */
-function AnswerItem({ r, theme, compact, now, mainAgentId, openAgent }: { r: ContextRequest; theme: Theme; compact: boolean; now: number; mainAgentId: string | null; openAgent?: (agentId: string) => void }) {
+export function AnswerItem({ r, theme, compact, now, mainAgentId, openAgent, meta = true }: { r: ContextRequest; theme: Theme; compact: boolean; now: number; mainAgentId: string | null; openAgent?: (agentId: string) => void;
+  /** The state line above the question; off where a header already says it (the workspace view's reader). */ meta?: boolean }) {
   const c = theme.colors;
   const acts = useQuestionActs();
   const [replying, setReplying] = useState(false);
@@ -242,8 +243,8 @@ function AnswerItem({ r, theme, compact, now, mainAgentId, openAgent }: { r: Con
     work().then(() => { if (done) notice(done); }, e => setError(errorText(e))).finally(() => setBusy(null));
   };
   const openChat = openAgent && r.askedOf ? () => openAgent(r.askedOf!) : undefined;
-  return <View {...({ dataSet: { yourQuestion: r.id } } as object)} style={{ gap: 10, paddingHorizontal: compact ? 14 : 12, paddingVertical: 12, borderTopWidth: 1, borderTopColor: c.border }}>
-    <AnswerView r={r} theme={theme} compact={compact} now={now} mainAgentId={mainAgentId} />
+  return <View {...({ dataSet: { yourQuestion: r.id } } as object)} style={{ gap: 10, paddingHorizontal: compact ? 14 : 12, paddingVertical: 12, borderTopWidth: meta ? 1 : 0, borderTopColor: c.border }}>
+    <AnswerView r={r} theme={theme} compact={compact} now={now} mainAgentId={mainAgentId} meta={meta} />
     {replying ? <ReplyForm r={r} theme={theme} compact={compact} onCancel={() => setReplying(false)} onSent={() => { setReplying(false); notice("Reply sent · it shows here while the agent answers"); }} />
       : <AnswerActions r={r} theme={theme} compact={compact} busy={busy} openChat={openChat}
         onDone={() => run("done", () => acts.act(r.id, "done"), "Done · in History")}
