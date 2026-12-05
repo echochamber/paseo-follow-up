@@ -114,6 +114,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
 | Shared copy and errors, scale bounds, paged lists | `shared/presentation.ts`, `shared/errors.ts`, `shared/tool-result.ts`, `shared/scale.ts`, `shared/paged.ts`, `shared/history.ts`, `shared/finished.ts`, `server/bounded-reply.ts`, `client/paged-list.tsx` | [client](docs/client.md) |
+| Each workspace's sidebar word as Paseo workspace metadata (`follow-up.state`) and the client's presence marker | `shared/workspace-state.ts`, `server/workspace-state.ts`, `client/workspace-state.ts` | [workspace-state](docs/workspace-state.md) |
 | Tests, checks and README screenshots | `tests/`, `scripts/`, `scripts/screenshots.mjs`, `button-visibility.test.mjs` | [testing](docs/testing.md) |
 | Report an issue (shared module, Follow-up's adapter, the sheet) | `server/report-issue/index.ts`, `server/report-issue/redact.ts`, `server/report-issue/render.ts`, `server/report-issue/github.ts`, `server/report-issue/diagnostics.ts`, `server/report-issue-adapter.ts`, `server/report-send.ts`, `shared/report-send.ts`, `client/report-issue.tsx`, `scripts/fake-github.d.mts` | [report-issue](docs/report-issue.md) |
 | Moving a workspace's Follow-up state to another host (the bundle, export, import, moved; the two-daemon check) | `shared/workspace-transfer.ts`, `scripts/check-transfer.mjs` | [workspaces](docs/workspaces.md#moving-to-another-host) |
@@ -3059,6 +3060,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    2026-12-05, the developer: "I want people that use my plugin and don't know it can be shown on the PR page to know
    it can ... detect the plugin got installed and configured". Guarded by `tests/send-to-paseo-setup.test.ts`;
    renders: `scripts/screenshots.mjs --only send-setup`.
+261. **A workspace's published word changes only with the sidebar's** (`workspace-state-writes-only-a-change`). On a host
+   with workspace metadata (Paseo 0.19 `entityMetadata`) each workspace carries `follow-up.state`
+   (`{ v: 1, label, tone }`, the word and tone Follow-up's sidebar shows for its row; none when it has nothing to say),
+   and every write is a `workspace_update` to every client. So a word is written only when it changed and stayed
+   changed for `SETTLE_MS`, never when the workspace already carries it, never before the first reconcile against
+   Paseo's list (a start rewrites nothing that matches), and never on an older host; a key that no longer applies
+   (quiet, unfollowed, archived, or carried in by a Transfer) is fixed or removed on the next list read. Built from the
+   worker's existing change paths, no timer of its own. The client's presence marker
+   (`Symbol.for("paseo.follow-up.state")`) is there exactly while its bundle is loaded, so a reader never shows a key a
+   disabled Follow-up left behind. 2026-12-05: another plugin shows Follow-up's word on its rows; issue #503 showed
+   what an update to every client costs. Guarded by `tests/workspace-state.test.ts`
+   ([docs/workspace-state.md](docs/workspace-state.md)).
 264. **A planned action returns only what changes** (`a-planned-action-returns-only-what-changes`). A planned agent
    action's dry run shows the rows its change touches as they are now (`touchedBefore`, `shared/plan-change.ts`: list
    rows the input names by repo, id or key, fields it sets by name, and a count of the rest), and its confirm answers
