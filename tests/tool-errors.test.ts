@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { actionTools, checkArgs, exampleArgs, lookupTools, overseerTools, resolveAction, schemas, teach, tools, validate, type ToolTuple } from "../server/mcp.mjs";
 import { TOOL_EXAMPLES } from "../shared/agent-text.mjs";
 import { validateNeedsYou } from "../shared/brief";
+import { listsTasks } from "../shared/task-dup";
 
 // errors-teach-with-an-example (invariant 256): an invalid-argument error says what was wrong and ends with one valid
-// call to copy. After a compaction agents retry from memory (update_obligation without its title, needs_you questions
+// call to copy. After a compaction agents retry from memory (update_obligation without its status, needs_you questions
 // with kind=action, an ask over 120 characters); one shared helper (teach) carries the example, never per-tool strings.
 
 const every: ToolTuple[] = [...tools, ...actionTools, ...lookupTools, ...overseerTools];
@@ -35,8 +36,9 @@ test("hand-written examples name real tools and pass their own schema", () => {
 
 test("the errors agents hit after a compaction teach the call", () => {
   const tool = (name: string) => every.find(t => t[0] === name)!;
-  const untitled = refusal(tool("update_obligation"), { id: "T4", status: "done", evidence: "Ran it." });
-  assert.match(untitled, /^arguments\.title is required\. Example: update_obligation \{"id":"T4","title":/);
+  // update_obligation by id needs no title any more (title-kept-by-id); a missing status is still taught.
+  assert.doesNotThrow(() => checkArgs(tool("update_obligation"), { id: "T4", status: "done", evidence: "Ran it." }));
+  assert.match(refusal(tool("update_obligation"), { id: "T4", evidence: "Ran it." }), /^arguments\.status is required\. Example: update_obligation \{"id":"T4","status":"done",/);
   assert.match(refusal(tool("needs_you"), { ask: "x".repeat(121), kind: "action" }), /^arguments\.ask: outside the allowed length\. Example: needs_you /);
   assert.match(refusal(tool("register_pr"), { repo: "acme/app", number: "42", stack: "s" }), /^arguments\.number: expected integer\. Example: register_pr \{"repo":"acme\/app","number":42,"stack":"export-fix"\}$/);
   // The server's own rules (needs_you questions only for kind=decision) are taught the same way, by the same helper.
@@ -53,4 +55,22 @@ test("an action's error through run_action shows a run_action call", () => {
     return true;
   });
   assert.equal(exampleArgs("no_such_tool"), null);
+});
+
+test("update_obligation's server refusals are taught too, except those that list the tasks", async () => {
+  const { updateObligation } = await import("../server/obligations");
+  const { workspace } = await import("./fixtures");
+  const w = workspace({ prs: [], obligations: [] });
+  const t = updateObligation(w, { title: "Pick the staging window", status: "pending", caller: "main", new: true });
+  let message = "";
+  try { updateObligation(w, { id: t.id, status: "waiting", question: "Q1", caller: "main" }); } catch (e) { message = (e as Error).message; }
+  assert.match(message, /^question goes with status=blocked/);
+  // index.server.ts's obligation handler: taught, unless the refusal lists the workspace's tasks (their lines are the fix).
+  const handled = (e: unknown) => listsTasks(e) ? (e as Error).message : teach("update_obligation", (e as Error).message);
+  assert.match(handled(new Error(message)), / Example: update_obligation \{"id":"T4","status":"done",/);
+  const refused = (input: Record<string, unknown>) => { try { updateObligation(w, input as never); } catch (e) { return e; } assert.fail("accepted"); };
+  for (const e of [refused({ title: "Pick the staging window please", status: "pending", caller: "other" }), refused({ id: "nope-nope", status: "done", caller: "main" })]) {
+    assert.ok(listsTasks(e), (e as Error).message);
+    assert.doesNotMatch(handled(e), /Example:/, "a refusal that names the tasks keeps its own lines");
+  }
 });
