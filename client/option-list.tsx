@@ -59,7 +59,7 @@ export function OptionRow({ c, letter, own = false, label, consequence, conseque
     <View style={{ flexDirection: "row", alignItems: "stretch" }}>
     <Pressable accessibilityRole={role} aria-checked={role === "radio" ? selected : undefined} accessibilityState={a11yState ?? (role === "radio" ? { checked: selected, disabled } : { disabled })}
       accessibilityLabel={name} accessibilityHint={a11yHint} disabled={disabled || still} onPress={onPress}
-      style={(state: { pressed: boolean; hovered?: boolean; focused?: boolean }) => ({ ...focusRing(state.focused, c, true), flex: 1, flexDirection: "row", alignItems: "flex-start", gap: m.boxed ? 10 : 8,
+      style={(state: { pressed: boolean; hovered?: boolean; focused?: boolean }) => ({ ...focusRing(state.focused, c, true), flex: 1, flexDirection: "row", alignItems: consequence || below ? "flex-start" : "center", gap: m.boxed ? 10 : 8,
         paddingHorizontal: m.padH, paddingVertical: m.padV, minHeight: m.minHeight, justifyContent: "flex-start",
         backgroundColor: still || selected ? "transparent" : state.pressed ? c.surface2 : state.hovered && !disabled ? c.surface1 : "transparent" })}>
       {(letter || own) && (m.boxed
