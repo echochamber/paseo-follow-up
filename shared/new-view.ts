@@ -6,7 +6,7 @@ import { NEW_WORK } from "./new-name";
 /**
  * New's dialog, as pure data (client/new.tsx draws it; tests/new-view.test.ts pins it): the left list (My issues, a
  * pasted source, "Start from your words", "Search all of Linear"), which row is selected and what it sends to the
- * preview, the action bar (↵, ⌥↵, More, or Open it), the four steps of a dispatch in progress and the keys.
+ * preview, the action bar (⌘↵, ⌥↵, More with ⌥⇧↵, or Open it), the toast that follows a dispatch and the keys.
  * new-never-switches-the-project-silently: a row whose project is unknown says "which project?", never a guess. It
  * says it in the row's muted meta: the one amber ask is the preview's "Which project for …?" card (or the phone dock).
  */
@@ -160,24 +160,32 @@ export function moveSelection(rows: readonly NewRow[], selected: string | null, 
 
 // ---------- the action bar ----------
 
-export type BarButton = { id: string; name: string; icon: string; key: "↵" | "⌥↵" | null };
+/** An action's chord: ⌘↵ the first (green) one, ⌥↵ the second, ⌥⇧↵ the third; the rest have none. */
+export type ActionKey = "⌘↵" | "⌥↵" | "⌥⇧↵";
+export type BarButton = { id: string; name: string; icon: string; key: ActionKey | null };
+/** The chords in the bar's order (the first, the second, the third action). */
+export const ACTION_KEYS: readonly ActionKey[] = ["⌘↵", "⌥↵", "⌥⇧↵"];
+/** A chord as this platform writes it: "⌘↵ / ⌥↵ / ⌥⇧↵" on a Mac, "Ctrl ↵ / Alt ↵ / Alt ⇧↵" elsewhere. */
+export const actionKeyLabel = (key: ActionKey, mac: boolean) => mac ? key : key.replace("⌘", "Ctrl ").replace("⌥", "Alt ");
 export type Bar =
   | { kind: "actions"; primary: BarButton | null; second: BarButton | null; more: BarButton[]; disabled: string | null }
   /**
-   * The source already has a live workspace: Open it is the one filled button (↵); starting another uses the same
-   * outlined actions (two, then More) under the same gate as ever: an unresolved project or a blocker disables them.
+   * The source already has a live workspace: Open it is the one filled button (⌘↵); starting another uses the same
+   * outlined actions (two, ⌥↵ and ⌥⇧↵, then More) under the same gate as ever: an unresolved project or a blocker
+   * disables them.
    */
   | { kind: "existing"; workspaceId: string; title: string; others: BarButton[]; more: BarButton[]; disabled: string | null };
 
 /**
- * The bar for a plan. Its order never changes (the first action is always ↵, the second ⌥↵, the rest under More); an
- * ambiguous project or any blocker disables every action and says why in one line.
+ * The bar for a plan. Its order never changes (the first action is always ⌘↵, the green one; the second ⌥↵; the rest
+ * under More, the third with ⌥⇧↵); an ambiguous project or any blocker disables every action and says why in one line.
  */
 export function actionBar(plan: Pick<DispatchPlan, "actions" | "where" | "blockers" | "existing"> | null): Bar {
-  const buttons = (plan?.actions ?? []).map((a, i): BarButton => ({ id: a.id, name: a.name, icon: actionIcon(a.icon), key: i === 0 ? "↵" : i === 1 ? "⌥↵" : null }));
+  const buttons = (plan?.actions ?? []).map((a, i): BarButton => ({ id: a.id, name: a.name, icon: actionIcon(a.icon), key: ACTION_KEYS[i] ?? null }));
   const disabled = !plan ? "Reading…" : plan.where.how === "ambiguous" ? "Pick a project first; the actions start there." : plan.blockers[0] ?? null;
   if (plan?.existing) {
-    const others = buttons.map(b => ({ ...b, key: null }));
+    // Open it takes ⌘↵, so starting another takes the next two chords.
+    const others = buttons.map((b, i) => ({ ...b, key: ACTION_KEYS[i + 1] ?? null }));
     return { kind: "existing", workspaceId: plan.existing.workspaceId, title: plan.existing.title, others: others.slice(0, 2), more: others.slice(2), disabled };
   }
   return { kind: "actions", primary: buttons[0] ?? null, second: buttons[1] ?? null, more: buttons.slice(2), disabled };
@@ -205,32 +213,7 @@ export function sourceLine(source: Pick<DispatchPlan["source"], "kind" | "key">)
   return `${source.kind === "pr" ? "Pull request" : "GitHub issue"} · ${source.key}`;
 }
 
-// ---------- a dispatch in progress, created or failed ----------
-
-export type StepState = "done" | "active" | "waiting" | "failed" | "skipped";
-export type Step = { label: string; state: StepState };
-
-/**
- * The four steps the dialog and Home's row show: the workspace, the agent, its instructions, the link back to the
- * source. A failure marks the step that failed; what it left behind is the record's own line.
- */
-export function dispatchSteps(r: Pick<DispatchRecord, "state" | "workspace" | "base" | "prNumber" | "agentLabel" | "source" | "workspaceId" | "leftBehind" | "projectName">): Step[] {
-  const first = r.workspace === "local" ? `Open ${r.projectName}` : r.prNumber ? `Check out #${r.prNumber}` : `Create the worktree from ${r.base ?? "main"}`;
-  const labels = [first, `Start ${r.agentLabel || "the agent"}`, "Send the instructions", r.source.kind === "text" ? "Track the workspace" : `Link ${r.source.key ?? "the source"}`];
-  const at = (n: number): Step[] => labels.map((label, i) => ({ label, state: i < n ? "done" : i === n ? "active" : "waiting" }));
-  switch (r.state) {
-    case "queued": return labels.map((label, i) => ({ label, state: i === 0 ? "active" : "waiting" }));
-    case "creating": return at(0);
-    case "starting": return at(1);
-    case "created": return labels.map(label => ({ label, state: "done" }));
-    case "failed": {
-      // The agent step failed when a workspace had been made (archived again or left); else the workspace step.
-      const n = r.workspaceId || /archived/.test(r.leftBehind ?? "") ? 1 : 0;
-      return labels.map((label, i) => ({ label, state: i < n ? "done" : i === n ? "failed" : "skipped" }));
-    }
-    default: return labels.map(label => ({ label, state: "skipped" }));
-  }
-}
+// ---------- a dispatch, after the sheet closed ----------
 
 /**
  * What fixes a failed dispatch: the agent step failed (a workspace had been made) → change the agent; a new worktree
@@ -242,6 +225,37 @@ export function failureRemedy(r: Pick<DispatchRecord, "state" | "workspace" | "p
   if (r.workspaceId || /archived/.test(r.leftBehind ?? "")) return { field: "agent", label: "Change agent" };
   if (r.workspace === "worktree" && !r.prNumber) return { field: "base", label: "Change base" };
   return null;
+}
+
+export type DispatchToastAction = "open" | "undo" | "retry";
+export type DispatchToast = { tone: "info" | "success" | "warning"; message: string; actions: DispatchToastAction[]; done: boolean;
+  /** A failure's button: its remedy (failureRemedy) or Try again, both reopening Dispatch on the source. */
+  retry?: { label: string; field: "agent" | "base" | null } };
+
+/** The toast's short name for a dispatch: the source's key, else its title cut to 40 characters. */
+export function shortTitle(r: Pick<DispatchRecord, "source" | "title">): string {
+  if (r.source.key) return r.source.key;
+  const t = r.title.trim();
+  return t.length > 40 ? `${t.slice(0, 40).trimEnd()}…` : t;
+}
+
+/**
+ * The toast that follows a dispatch once Dispatch has closed (dispatch-is-quick): "Starting <short title>…" while
+ * it runs, then "Started" with Open workspace and Undo (inside the Undo window), or "didn't start: <why>" with the
+ * remedy. `done` ends the follow: a settled record, or one queued because Paseo can't be reached, whose retries are
+ * the worker's and whose progress Home's row shows.
+ */
+export function dispatchToast(r: DispatchRecord, now: number): DispatchToast {
+  const name = shortTitle(r);
+  if (r.state === "created") return { tone: "success", message: `Started ${name}`, actions: [...(r.workspaceId ? ["open" as const] : []), ...(undoable(r, now) ? ["undo" as const] : [])], done: true };
+  if (r.state === "failed") {
+    const remedy = failureRemedy(r);
+    return { tone: "warning", message: `${name} didn't start: ${r.error ?? "unknown error"}`, actions: ["retry"], done: true, retry: remedy ? { label: remedy.label, field: remedy.field } : { label: "Try again", field: null } };
+  }
+  if (r.state === "queued" && r.error) return { tone: "info", message: `${name} is queued: Paseo can't be reached. Follow-up retries and Home shows it.`, actions: [], done: true };
+  if (r.state === "undone" || r.state === "cancelled") return { tone: "info", message: `${name}: ${r.state}`, actions: [], done: true };
+  // A cut title already ends in "…": never two.
+  return { tone: "info", message: `Starting ${name}${name.endsWith("…") ? "" : "…"}`, actions: [], done: false };
 }
 
 /** Home's row and the toast for a record: its one line, and whether Undo is still offered. */
@@ -269,30 +283,33 @@ export const UNDO_MINUTES = UNDO_WINDOW_MS / 60_000;
 
 // ---------- keys (desktop web) ----------
 
-export type NewKey = "up" | "down" | "primary" | "second" | "instructions" | "close" | "open" | "undo";
+export type NewKey = "up" | "down" | "primary" | "second" | "third" | "instructions" | "close";
 type KeyLike = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; repeat?: boolean; isComposing?: boolean };
 
 /**
- * Dispatch's keys. ↵ starts the first action (⌥↵ the second), ⇧↵ is a new line in the task field, ↑↓ move the list
- * from the field until the task has more than one line (`lines`), then they move the caret. ⌘I shows the instructions,
- * Esc closes; once created, ⌘↵ opens the workspace and ⌘Z undoes. Inside the note or an edit field (`editing`) only
- * Esc and ⌘-chords count, so Enter types and arrows move the caret.
+ * Dispatch's keys. ⌘↵ (Ctrl+↵ off a Mac) runs the first, green action wherever focus is in the sheet; ⌥↵ the second
+ * and ⌥⇧↵ the third, likewise. Plain ↵ also runs the first, except inside the note or an edit field (`editing`), where
+ * it types; ⇧↵ is a new line in the task field. ↑↓ move the list from the field until the task has more than one line
+ * (`lines`), then they move the caret. ⌘I shows the instructions, Esc closes. A held Enter never starts twice. Picking
+ * closes the sheet, so there are no keys for a result.
  */
-export function newKey(e: KeyLike, mac: boolean, o: { editing: boolean; created: boolean; lines?: boolean }): NewKey | null {
+export function newKey(e: KeyLike, mac: boolean, o: { editing: boolean; lines?: boolean }): NewKey | null {
   if (e.isComposing) return null;
   const mod = mac ? e.metaKey : e.ctrlKey;
   if (e.key === "Escape") return "close";
-  if (o.created) {
-    if (mod && e.key === "Enter") return "open";
-    if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) return "undo";
-    return null;
-  }
   if (mod && e.key.toLowerCase() === "i") return "instructions";
-  if (o.editing || e.repeat && e.key === "Enter") return null;
+  if (e.key === "Enter") {
+    if (e.repeat) return null;
+    if (mod && !e.altKey && !e.shiftKey) return "primary";
+    if (e.metaKey || e.ctrlKey) return null;
+    if (e.altKey) return e.shiftKey ? "third" : "second";
+    if (o.editing || e.shiftKey) return null;
+    return "primary";
+  }
+  if (o.editing) return null;
   if (e.key.startsWith("Arrow") && o.lines) return null;
   if (e.key === "ArrowDown" && !mod) return "down";
   if (e.key === "ArrowUp" && !mod) return "up";
-  if (e.key === "Enter" && !mod && !e.metaKey && !e.ctrlKey && !e.shiftKey) return e.altKey ? "second" : "primary";
   return null;
 }
 

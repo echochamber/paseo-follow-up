@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { actionBar, ambiguousNote, failureRemedy, dispatchSteps, homeRecords, moveSelection, newKey, newRows, recordLine, routeText, rowSource, shortAge, targetLine } from "../shared/new-view";
+import { actionBar, ambiguousNote, dispatchToast, failureRemedy, homeRecords, moveSelection, newKey, newRows, recordLine, routeText, rowSource, shortAge, targetLine } from "../shared/new-view";
 import type { DispatchRecord, DispatchSources } from "../shared/dispatch";
 import type { LinearIssue } from "../shared/linear-issues";
 
@@ -64,15 +64,19 @@ test("no Linear: the list is empty and words still work", () => {
 const where = (how: "rule" | "ambiguous") => ({ projectId: how === "rule" ? "web" : null, projectName: how === "rule" ? "acme/web" : null, how, reason: "", guess: false, candidates: [] });
 const actions = [{ id: "pr", name: "Create PR", icon: "git-pull-request", description: "" }, { id: "plan", name: "Plan as artifact", icon: "file-text", description: "" }, { id: "investigate", name: "Investigate", icon: "search", description: "" }];
 
-test("the bar: ↵ is always the first action, ⌥↵ the second, the rest under More; ambiguous blocks every action", () => {
+test("the bar: ⌘↵ is always the first (green) action, ⌥↵ the second, ⌥⇧↵ the third under More; ambiguous blocks every action", () => {
   const bar = actionBar({ actions, where: where("rule"), blockers: [], existing: null });
   assert.equal(bar.kind, "actions");
   if (bar.kind !== "actions") return;
-  assert.deepEqual([bar.primary?.name, bar.primary?.key, bar.primary?.icon, bar.second?.key, bar.more.map(m => m.id), bar.disabled], ["Create PR", "↵", "GitPullRequest", "⌥↵", ["investigate"], null]);
+  assert.deepEqual([bar.primary?.name, bar.primary?.key, bar.primary?.icon, bar.second?.key, bar.more.map(m => [m.id, m.key]), bar.disabled], ["Create PR", "⌘↵", "GitPullRequest", "⌥↵", [["investigate", "⌥⇧↵"]], null]);
+  // A fourth action has no key: three Enter chords are the whole map (Paseo keeps every digit chord for itself).
+  const four = actionBar({ actions: [...actions, { id: "open", name: "Just open", icon: "folder-open", description: "" }], where: where("rule"), blockers: [], existing: null });
+  assert.deepEqual(four.kind === "actions" && four.more.map(m => m.key), ["⌥⇧↵", null]);
   const blocked = actionBar({ actions, where: where("ambiguous"), blockers: ["Pick a project."], existing: null });
   assert.equal(blocked.kind === "actions" && blocked.disabled, "Pick a project first; the actions start there.");
+  // A source with a live workspace: Open it is the green one (⌘↵), and starting another keeps ⌥↵ and ⌥⇧↵.
   const open = actionBar({ actions, where: where("rule"), blockers: [], existing: { workspaceId: "ws-1", title: "Audit export", state: "tracked" } });
-  assert.deepEqual([open.kind, open.kind === "existing" && open.others.every(b => b.key === null)], ["existing", true]);
+  assert.deepEqual([open.kind, open.kind === "existing" && open.others.map(b => b.key)], ["existing", ["⌥↵", "⌥⇧↵"]]);
 });
 
 test("the phone bar names what the primary starts", () => {
@@ -88,14 +92,6 @@ const record = (over: Partial<DispatchRecord>): DispatchRecord => ({
   error: null, leftBehind: null, attempts: 0, nextTryAt: null, undoUntil: null, ...over,
 });
 
-test("the four steps, and a failure marks the step that failed", () => {
-  assert.deepEqual(dispatchSteps(record({ state: "starting", workspaceId: "ws-1" })).map(s => s.state), ["done", "active", "waiting", "waiting"]);
-  assert.deepEqual(dispatchSteps(record({ state: "created", workspaceId: "ws-1" })).map(s => s.state), ["done", "done", "done", "done"]);
-  assert.deepEqual(dispatchSteps(record({ state: "failed", leftBehind: "Nothing was created." })).map(s => s.state), ["failed", "skipped", "skipped", "skipped"]);
-  assert.deepEqual(dispatchSteps(record({ state: "failed", leftBehind: "The workspace was archived again; nothing is left behind." })).map(s => s.state), ["done", "failed", "skipped", "skipped"]);
-  assert.equal(dispatchSteps(record({ prNumber: 318 }))[0].label, "Check out #318");
-});
-
 test("Home shows dispatches in progress, recent failures and undoable ones, with Undo's minutes", () => {
   const created = record({ id: "c", state: "created", workspaceId: "ws-1", undoUntil: new Date(NOW + 4.5 * 60_000).toISOString() });
   const old = record({ id: "o", state: "created", workspaceId: "ws-2", undoUntil: new Date(NOW - 1).toISOString() });
@@ -106,17 +102,39 @@ test("Home shows dispatches in progress, recent failures and undoable ones, with
   assert.equal(recordLine(record({ id: "f", state: "created", workspaceId: "ws-3", undoUntil: new Date(NOW + 10 * 60_000 + 40).toISOString() }), NOW).minutesLeft, 10);
 });
 
-test("keys: ↵ primary, ⌥↵ second, ⇧↵ a new line, arrows, ⌘I; a field keeps Enter; created takes ⌘↵ and ⌘Z", () => {
-  const k = (key: string, m: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }> = {}, o: { editing: boolean; created: boolean; lines?: boolean } = { editing: false, created: false }) =>
+test("keys: ⌘↵ runs the green action wherever focus is, ⌥↵ the second, ⌥⇧↵ the third; ↵ outside a field; no result-screen keys", () => {
+  const k = (key: string, m: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }> = {}, o: { editing: boolean; lines?: boolean } = { editing: false }) =>
     newKey({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...m }, true, o);
-  assert.deepEqual([k("Enter"), k("Enter", { altKey: true }), k("Enter", { shiftKey: true }), k("ArrowDown"), k("i", { metaKey: true }), k("Escape")], ["primary", "second", null, "down", "instructions", "close"]);
+  assert.deepEqual([k("Enter", { metaKey: true }), k("Enter"), k("Enter", { altKey: true }), k("Enter", { altKey: true, shiftKey: true }), k("Enter", { shiftKey: true }), k("ArrowDown"), k("i", { metaKey: true }), k("Escape")],
+    ["primary", "primary", "second", "third", null, "down", "instructions", "close"]);
   // A task of more than one line keeps its arrows for the caret; ↵ still starts.
-  assert.deepEqual([k("ArrowUp", {}, { editing: false, created: false, lines: true }), k("Enter", {}, { editing: false, created: false, lines: true })], [null, "primary"]);
-  assert.equal(k("Enter", {}, { editing: true, created: false }), null);
-  assert.equal(k("Enter", { metaKey: true }, { editing: false, created: true }), "open");
-  assert.equal(k("z", { metaKey: true }, { editing: false, created: true }), "undo");
-  assert.equal(k("Enter", {}, { editing: false, created: true }), null);
-  assert.equal(newKey({ key: "i", metaKey: false, ctrlKey: true, altKey: false, shiftKey: false }, false, { editing: false, created: false }), "instructions");
+  assert.deepEqual([k("ArrowUp", {}, { editing: false, lines: true }), k("Enter", {}, { editing: false, lines: true })], [null, "primary"]);
+  // In the note or a picker's field, ↵ is the field's; the chords still run the actions.
+  assert.deepEqual([k("Enter", {}, { editing: true }), k("Enter", { metaKey: true }, { editing: true }), k("Enter", { altKey: true }, { editing: true }), k("Enter", { altKey: true, shiftKey: true }, { editing: true })], [null, "primary", "second", "third"]);
+  // Off a Mac the modifier is Ctrl; ⌘ there is not it.
+  const pc = (m: Partial<{ metaKey: boolean; ctrlKey: boolean }>) => newKey({ key: "Enter", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...m }, false, { editing: true });
+  assert.deepEqual([pc({ ctrlKey: true }), pc({ metaKey: true })], ["primary", null]);
+  assert.equal(newKey({ key: "i", metaKey: false, ctrlKey: true, altKey: false, shiftKey: false }, false, { editing: false }), "instructions");
+  // A held Enter never starts twice; there is no result screen, so ⌘Z is Paseo's again.
+  assert.deepEqual([k("Enter", { metaKey: true, repeat: true }), k("Enter", { repeat: true }), k("z", { metaKey: true })], [null, null, null]);
+});
+
+test("the dispatch toast: Starting while it runs, Started with Open workspace and Undo, didn't start with Try again", () => {
+  const t = (over: Partial<DispatchRecord>) => dispatchToast(record(over), NOW);
+  assert.deepEqual(t({ state: "queued" }), { tone: "info", message: "Starting ACME-142…", actions: [], done: false });
+  assert.deepEqual(t({ state: "starting", workspaceId: "ws-1" }), { tone: "info", message: "Starting ACME-142…", actions: [], done: false });
+  assert.deepEqual(t({ state: "created", workspaceId: "ws-1", undoUntil: new Date(NOW + 600_000).toISOString() }), { tone: "success", message: "Started ACME-142", actions: ["open", "undo"], done: true });
+  // Undo only inside its window; no workspace, no Open.
+  assert.deepEqual(t({ state: "created", workspaceId: "ws-1", undoUntil: new Date(NOW - 1).toISOString() }).actions, ["open"]);
+  // A failure's button is its remedy (failureRemedy), which reopens Dispatch on the source with that field open.
+  assert.deepEqual(t({ state: "failed", error: "Provider claude isn't available.", leftBehind: "The workspace was archived again; nothing is left behind." }),
+    { tone: "warning", message: "ACME-142 didn't start: Provider claude isn't available.", actions: ["retry"], done: true, retry: { label: "Change agent", field: "agent" } });
+  assert.deepEqual(t({ state: "failed", error: "Paseo refused the workspace.", prNumber: 77 }).retry, { label: "Try again", field: null });
+  // Paseo out of reach: the toast says so and hands over to Home's row (the retry is the worker's; nothing polls on).
+  assert.deepEqual(t({ state: "queued", error: "Paseo can't be reached.", attempts: 1 }), { tone: "info", message: "ACME-142 is queued: Paseo can't be reached. Follow-up retries and Home shows it.", actions: [], done: true });
+  // Words have no key: the title, cut short.
+  const words = dispatchToast(record({ source: { kind: "text", key: null, title: "Make the invoice export stream rows instead of building the whole file", url: null }, title: "Make the invoice export stream rows instead of building the whole file" }), NOW);
+  assert.equal(words.message, "Starting Make the invoice export stream rows inst…");
 });
 
 test("ages and routes", () => {

@@ -3,13 +3,13 @@ import { Platform, View } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { isMac } from "../shared/search-key";
-import type { Bar, BarButton } from "../shared/new-view";
+import { actionKeyLabel, type ActionKey, type Bar, type BarButton } from "../shared/new-view";
 import { disabledPrimary, withAlpha, type Colors } from "./theme";
 
 /**
  * New's action row, on its own so any surface can mount it (New's dialog, the Morning brief's queue): the bar from
- * `actionBar` (shared/new-view.ts) with the first action filled (↵), the second outlined (⌥↵), the rest under More, or
- * Open it when the source already has a workspace. It starts nothing itself: `onAction(id)` and `onOpen(workspaceId)`
+ * `actionBar` (shared/new-view.ts) with the first action filled (⌘↵, the green one), the second outlined (⌥↵), the
+ * rest under More (the third with ⌥⇧↵), or Open it (⌘↵) when the source already has a workspace. It starts nothing itself: `onAction(id)` and `onOpen(workspaceId)`
  * are the caller's (New calls follow.dispatch with that action). `more`/`setMore` let a caller control the More
  * list; without them the row keeps its own.
  */
@@ -57,9 +57,14 @@ export function BarBtn({ b, primary, c, compact, disabled, onPress, grow, traili
     {!trailing && icon}
     <Text numberOfLines={1} style={{ color: fg, fontSize: compact ? 15 : small ? 12 : 13, fontWeight: disabled ? "500" : "600", flexShrink: 0 }}>{b.name}</Text>
     {trailing && icon}
-    {b.key && !disabled && !compact && Platform.OS === "web" && <Text style={{ color: fg, opacity: 0.75, fontSize: 12 }}>{b.key === "⌥↵" && !isMac() ? "Alt ↵" : b.key}</Text>}
+    {b.key && !disabled && !compact && Platform.OS === "web" && <Text style={{ color: fg, opacity: 0.75, fontSize: 12 }}>{keyText(b.key)}</Text>}
   </Pressable>;
 }
+
+/** A hint as this platform writes it (an action's chord via actionKeyLabel; any other key as given). */
+const keyText = (key: string) => (["⌘↵", "⌥↵", "⌥⇧↵"] as string[]).includes(key) ? actionKeyLabel(key as ActionKey, isMac()) : key;
+/** More's list names each action's chord on desktop web (the third's ⌥⇧↵), as the bar's buttons do. */
+const moreItems = (more: BarButton[], compact: boolean) => more.map(b => ({ id: b.id, label: b.name, ...(b.key && !compact && Platform.OS === "web" ? { hint: keyText(b.key) } : {}) }));
 
 /** `reason: false` drops the "why disabled" line when the caller already asks the question above the row (New's phone dock). */
 export function ActionRow({ bar, c, compact, onAction, onOpen, more: moreProp, setMore: setMoreProp, reason = true }: { bar: Bar; c: Colors; compact: boolean; onAction: (id: string) => void; onOpen: (workspaceId: string) => void; more?: boolean; setMore?: (v: boolean) => void; reason?: boolean }) {
@@ -68,10 +73,10 @@ export function ActionRow({ bar, c, compact, onAction, onOpen, more: moreProp, s
   if (bar.kind === "existing") {
     const off = !!bar.disabled;
     const moreOthers = bar.more.length > 0 && <BarBtn c={c} compact={compact} primary={false} disabled={off} trailing b={{ name: "More", icon: more ? "ChevronUp" : "ChevronDown", key: null }} onPress={() => setMore(!more)} />;
-    const open = <BarBtn c={c} compact={compact} primary disabled={false} onPress={() => onOpen(bar.workspaceId)} b={{ name: "Open it", icon: "ExternalLink", key: "↵" }} />;
+    const open = <BarBtn c={c} compact={compact} primary disabled={false} onPress={() => onOpen(bar.workspaceId)} b={{ name: "Open it", icon: "ExternalLink", key: "⌘↵" }} />;
     const others = bar.others.map(b => <BarBtn key={b.id} c={c} compact={compact} primary={false} disabled={off} b={b} grow={compact} onPress={() => onAction(b.id)} />);
     return <View style={{ gap: 8 }}>
-      {more && !off && <Choices c={c} compact={compact} items={bar.more.map(b => ({ id: b.id, label: b.name }))} onPick={id => { setMore(false); onAction(id); }} />}
+      {more && !off && <Choices c={c} compact={compact} items={moreItems(bar.more, compact)} onPick={id => { setMore(false); onAction(id); }} />}
       {compact ? <>
         {open}
         <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{off ? `Or start another workspace: ${bar.disabled}` : "Or start another workspace:"}</Text>
@@ -86,7 +91,7 @@ export function ActionRow({ bar, c, compact, onAction, onOpen, more: moreProp, s
   const disabled = !!bar.disabled;
   const moreBtn = bar.more.length > 0 && <BarBtn c={c} compact={compact} primary={false} disabled={disabled} trailing b={{ name: "More", icon: more ? "ChevronUp" : "ChevronDown", key: null }} onPress={() => setMore(!more)} />;
   return <View style={{ gap: 8 }}>
-    {more && !disabled && <Choices c={c} compact={compact} items={bar.more.map(b => ({ id: b.id, label: b.name }))} onPick={id => { setMore(false); onAction(id); }} />}
+    {more && !disabled && <Choices c={c} compact={compact} items={moreItems(bar.more, compact)} onPick={id => { setMore(false); onAction(id); }} />}
     {bar.disabled && reason && <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{bar.disabled}</Text>}
     {compact ? <>
       {bar.primary && <BarBtn c={c} compact primary disabled={disabled} b={bar.primary} onPress={() => onAction(bar.primary!.id)} />}
