@@ -1,3 +1,4 @@
+import { withLiveStatus } from "../shared/agent-load";
 import { prLink } from "../shared/presentation";
 import { DEVELOPER, ledgerBy, onBehalfLine, type Actor } from "../shared/actor";
 import { readFile } from "node:fs/promises";
@@ -244,6 +245,11 @@ export interface Directory {
   agents(): Promise<AgentInfo[]>;
   workspaces(): Promise<{ id: string; name: string }[]>;
   agent(id: string): Promise<AgentInfo | null>;
+  /**
+   * The agent's status as the shared directory holds it now, patched by lifecycle events; null when it holds no row.
+   * A map read, no request (invariant 276, status-never-waits-on-a-cache-ttl).
+   */
+  status?(id: string): string | null;
   /** Recent timeline items, oldest first. */
   tail(id: string, limit: number): Promise<unknown[]>;
   /** The ended turn's items, oldest first, read once per turn end and shared with the engine (inbox-directory.ts). */
@@ -450,6 +456,15 @@ export class Inbox {
 
   /** Paseo 0.16 background agents are another plugin's helpers: their turns never raise rows (background-agents.ts). */
   private backgroundAgents = new BackgroundAgents();
+  /**
+   * Invariant 276 (status-never-waits-on-a-cache-ttl): the list's copy of Paseo's agents is kept LIST_FRESH_MS, but an
+   * agent's running or idle is read live from the shared directory, which lifecycle events patch at once: one map read
+   * per row, and a new object only for a row whose status moved. 2026-12-05 (#506's running-needs render): the copy
+   * was taken before another agent's note was sent and kept for LIST_FRESH_MS, so the note's turn starting inside that
+   * window never reached the list: the working agent read idle and "Finished" after agent.turn_started had already
+   * patched the directory to running.
+   */
+  private withLiveStatus(a: AgentInfo): AgentInfo { return withLiveStatus(a, this.o.directory.status?.(a.id)); }
   private background(id: string) { return this.backgroundAgents.check(id, agentId => this.o.directory.agent(agentId)); }
 
   async turnStarted(agent: { id: string; workspaceId: string | null; parentAgentId?: string | null }, turnId?: string | null): Promise<void> {
@@ -1125,7 +1140,7 @@ export class Inbox {
     // From the last directory snapshot only, never waiting on Paseo (tests/rpc-ack.test.ts); with none yet, it starts a
     // read and the client's next open gets it.
     if (!this.cache) void this.refreshDirectory().catch(() => undefined);
-    const agents = this.cache?.agents ?? [];
+    const agents = (this.cache?.agents ?? []).map(a => this.withLiveStatus(a));
     const nodes = agentTree(agents, agentId, AGENT_TREE_MAX, all);
     return { nodes, more: Math.max(0, descendants(childrenOf(agents), agentId, all) - nodes.length) };
   }
@@ -1151,7 +1166,7 @@ export class Inbox {
       if (a.archivedAt) continue;
       const parent = a.parentAgentId ? byId.get(a.parentAgentId) : undefined;
       if (parent && parent.workspaceId === a.workspaceId) continue;
-      roots.set(a.id, { agent: a, delegatedFrom: parent ? parent.id : null });
+      roots.set(a.id, { agent: this.withLiveStatus(a), delegatedFrom: parent ? parent.id : null });
     }
     // invariant 221 (agents-as-a-tree): each root's live descendants by Paseo's parentAgentId, counted once per list
     // from the directory snapshot already held (no daemon request, never a timeline read: invariant 1).

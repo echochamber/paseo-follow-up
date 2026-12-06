@@ -20,6 +20,7 @@ import { alertLive, alertNeedKey } from "./alerts";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from "./home";
 import { dockTiles, INDEX_ORDER, INDEX_SPLIT, indexDefaultFraction, indexSections, MACHINERY, navBack, navGo, needsEntries, resourceRows, sectionSummary, startsOpen } from "./view-r";
 import { sideWidth } from "./split";
+import { withLiveStatus } from "./agent-load";
 import { freshPriorities, type Priority } from "./priorities";
 import { agentCard, automaticHold, batchView, finishLine, holdSuperseded } from "./status";
 import { conditionId, isCapped, mainWait, NO_PROGRESS_CAP, personHeld, personPart, sendDecision, stuckRepair, taskGone } from "./send-decision";
@@ -60,6 +61,21 @@ const lines = (w: Workspace, now: number) => [liveLine(w, now).text, agentCard(w
 const keptList = z.array(listEntrySchema);
 
 export const INVARIANTS: Invariant[] = [
+  {
+    id: "status-never-waits-on-a-cache-ttl",
+    why: "2026-12-05 (#506's running-needs render): follow.inbox-list copied the agent list before another agent's note was sent and kept the copy for LIST_FRESH_MS, so the note's turn starting inside that window never reached the list: the working main agent read idle and Finished after agent.turn_started had already patched the directory to running.",
+    check() {
+      const statuses = ["running", "initializing", "idle", "closed", "error"];
+      for (const listed of statuses) for (const live of [...statuses, null]) {
+        const row = { id: "a1", status: listed };
+        const out = withLiveStatus(row, live);
+        if (live && out.status !== live) return `listed ${listed}, live ${live}: the row read ${out.status}`;
+        if (!live && out.status !== listed) return `listed ${listed} with no live answer: the row read ${out.status}`;
+        if ((!live || live === listed) && out !== row) return `listed ${listed}, live ${live}: a row whose status didn't move was copied`;
+      }
+      return null;
+    },
+  },
   {
     id: "what-you-reach-for-first",
     why: "2026-12-05, the developer, on the new view's side panel and tab: order it by what I reach for first, machinery last: Needs you on top, then the key resources (specs etc.), then cards, then Agents, PRs and Tasks; the same in the dock; one good default order, never user-sortable.",
