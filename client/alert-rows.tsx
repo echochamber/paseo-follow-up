@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { alertActRpc } from "../shared/contracts";
+import { resyncLists } from "./live-copies";
 import { alertId, alertRowWords, type Alert } from "../shared/alerts";
 import { age } from "../shared/inbox";
 import { PagedRows } from "./paged-list";
@@ -27,7 +28,8 @@ export function AlertRows({ theme, compact, stacked = compact, alerts, titleOf, 
   alerts: readonly Alert[];
   /** A workspace's title, for an item about a workspace Follow-up doesn't track ("In acme-web"). */
   titleOf?: (workspaceId: string) => string | null;
-  onDismissed: () => void;
+  /** After a press or a Remove; `force`: the row was already gone, so Home's rows read again even with the feed up. */
+  onDismissed: (force?: boolean) => void;
   /** Opens the item's agent when it names one and has no button of its own. */
   openAgent?: (agentId: string) => void;
 }) {
@@ -44,8 +46,9 @@ export function AlertRows({ theme, compact, stacked = compact, alerts, titleOf, 
     const critical = a.severity === "critical";
     const tone = critical ? c.statusDanger : c.statusWarning;
     const when = age(a.since, now);
+    // A row already gone (its plugin cleared it; this screen was behind): every list reads whole and the toast says so (invariant 290).
     const run = () => void runAction({ label: a.action!.label, toast, run: () => act({ id }), success: r => r.ok ? r.text : null,
-      onSuccess: r => { if (!r.ok) toast.show(r.text, { variant: "warning" }); onDismissed(); }, failure: `Couldn't run ${a.action!.label}` }, `alert:${id}`);
+      onSuccess: r => { if (r.gone) resyncLists(); if (!r.ok) toast.show(r.text, { variant: r.gone ? "info" : "warning" }); onDismissed(!!r.gone); }, failure: `Couldn't run ${a.action!.label}` }, `alert:${id}`);
     const button = a.action
       ? <BarBtn c={c} compact={compact} small primary={critical} disabled={false} b={{ name: a.action.label, icon: critical ? "Zap" : "Wrench", key: null }} onPress={run} />
       : a.agentId && openAgent ? <BarBtn c={c} compact={compact} small primary={false} disabled={false} b={{ name: "Open chat", icon: "MessageSquare", key: null }} onPress={() => openAgent(a.agentId!)} /> : null;
