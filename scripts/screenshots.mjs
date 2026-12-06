@@ -7950,10 +7950,6 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
   scripts[`agent:${busy.agentId}`] = [think("Wire the refund ledger entry while the reason list is reviewed."), bash("pnpm test refunds/ledger", "pass 12"), { hold: true }];
   await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
   await sendAgentNote(client, busy.agentId, helper, "The refund email template is in; it reads the reason from the ledger entry, so that can go next.", "shots-rn-busy-helper-note");
-  // Paseo 0.18.1+ queues another agent's note and starts the turn about 2 s later. follow.inbox-list keeps its copy of
-  // the agent list for 3 s of Follow-up's clock, which this harness slows 1000x, so a poll inside that gap kept "idle"
-  // for good (2026-12-05). Wait for Paseo's own status first.
-  await until("Paseo starts acme-refunds' turn for the note", async () => (await client.fetchAgent(busy.agentId)).agent?.status === "running", { tries: 120, every: 500 });
   let seen = null;
   await until(() => `acme-refunds' ask on its running row (last: ${JSON.stringify(seen)})`, async () => {
     const r = (await call("follow.inbox-list", {})).rows.find(x => x.agentId === busy.agentId);
