@@ -10,9 +10,9 @@ import { runningFinishViolations } from "../shared/status-invariants";
 
 /**
  * Invariant 276 (status-never-waits-on-a-cache-ttl). 2026-12-05 (#506's running-needs render): another agent's note,
- * sent with sourceAgentId, waits in Paseo's queue about 2 s before its turn starts. follow.inbox-list copied the agent
- * list during that gap and kept the copy for LIST_FRESH_MS, so the busy main agent read idle and "finished" after
- * agent.turn_started had already patched the shared directory to running.
+ * sent with sourceAgentId, starts a turn. follow.inbox-list had copied the agent list before the note was sent and
+ * kept the copy for LIST_FRESH_MS, so the turn starting inside that window never reached the list: the busy main
+ * agent read idle and "finished" after agent.turn_started had already patched the shared directory to running.
  */
 
 const T0 = "2026-11-08T10:00:00.000Z";

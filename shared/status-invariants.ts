@@ -63,7 +63,7 @@ const keptList = z.array(listEntrySchema);
 export const INVARIANTS: Invariant[] = [
   {
     id: "status-never-waits-on-a-cache-ttl",
-    why: "2026-12-05 (#506's running-needs render): another agent's note waits ~2 s in Paseo's queue before its turn starts; follow.inbox-list copied the agent list in that gap and kept the copy for its freshness window, so the working main agent read idle and Finished after agent.turn_started had already patched the directory to running.",
+    why: "2026-12-05 (#506's running-needs render): follow.inbox-list copied the agent list before another agent's note was sent and kept the copy for LIST_FRESH_MS, so the note's turn starting inside that window never reached the list: the working main agent read idle and Finished after agent.turn_started had already patched the directory to running.",
     check() {
       const statuses = ["running", "initializing", "idle", "closed", "error"];
       for (const listed of statuses) for (const live of [...statuses, null]) {

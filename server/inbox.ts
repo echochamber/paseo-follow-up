@@ -459,9 +459,10 @@ export class Inbox {
   /**
    * Invariant 276 (status-never-waits-on-a-cache-ttl): the list's copy of Paseo's agents is kept LIST_FRESH_MS, but an
    * agent's running or idle is read live from the shared directory, which lifecycle events patch at once: one map read
-   * per row, and a new object only for a row whose status moved. 2026-12-05 (#506's running-needs render): another
-   * agent's note waits ~2 s in Paseo's queue, the copy was taken in that gap, and the working agent read idle and
-   * "Finished" after agent.turn_started had already patched the directory to running.
+   * per row, and a new object only for a row whose status moved. 2026-12-05 (#506's running-needs render): the copy
+   * was taken before another agent's note was sent and kept for LIST_FRESH_MS, so the note's turn starting inside that
+   * window never reached the list: the working agent read idle and "Finished" after agent.turn_started had already
+   * patched the directory to running.
    */
   private withLiveStatus(a: AgentInfo): AgentInfo { return withLiveStatus(a, this.o.directory.status?.(a.id)); }
   private background(id: string) { return this.backgroundAgents.check(id, agentId => this.o.directory.agent(agentId)); }
