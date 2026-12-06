@@ -5406,10 +5406,11 @@ async function newShots({ shoot, call, out, home, billing }) {
   // the record settles the clock runs at rate 1 from where it is; then it crawls again from where it got to.
   const fakeNow = async () => { const c = JSON.parse(await fs.readFile(clockFile, "utf8")); return Math.round(c.fake + (Date.now() - c.real) * c.rate); };
   const realSpeed = async run => { await setDaemonClock(await fakeNow(), 1); try { return await run(); } finally { await setDaemonClock(await fakeNow()); } };
-  // The record's own heading, by its whole text: "Starting <title>", then "Started <title>". A /^Started / pattern
-  // also matches the "Started from here" list and its parent (whose text runs on past the header), so it passed
-  // while the dispatch was still starting (2026-12-01).
-  const recordLine = (page, verb, title) => dialog(page).getByText(`${verb} ${title}`, { exact: true }).first();
+  // dispatch-is-quick: a pick closes Dispatch and a toast follows the dispatch. Its words by their start ("Starting
+  // <short title>…", "Started <short title>", "<short title> didn't start: …"): words longer than 40 characters are
+  // cut, so the shots match the title's first words, never a /^Started / alone (Home's "Started from here" list).
+  const toastLine = (page, re) => page.getByText(re).filter({ visible: true }).first();
+  const toastButton = (page, name) => page.getByRole("button", { name }).filter({ visible: true }).first();
   const startWords = async (page, vp, words, action = /^Create PR/) => {
     // A worktree-failure shot saves a base that doesn't exist; a shot that died before clearing it must not fail the rest.
     if (project("app")) await call("follow.set-dispatch-settings", { bases: { [project("app").id]: null } });
@@ -5478,32 +5479,44 @@ async function newShots({ shoot, call, out, home, billing }) {
     await shoot(name("instructions"), vp, theme, async page => { await openFromHome(page, vp); if (phone) await pick(page, /^WEB-31 /); else await preview(page);
       if (phone) { const show = dialog(page).getByText("Show instructions", { exact: true }).filter({ visible: true }).first(); await show.evaluate(el => el.scrollIntoView({ block: "center" })); await show.click(); } else await page.keyboard.press("Control+i");
       await dialog(page).getByText("Follow-up then adds its usual workspace instructions.").waitFor(); });
-    // A dispatch: its steps, then created (Open workspace, Undo), from the developer's words (a new workspace each time).
+    // The bar's chords with More open: ⌘↵ on the green action, ⌥↵ on the second, ⌥⇧↵ on More's first (desktop web).
+    if (!phone) await shoot(name("keys"), vp, theme, async page => {
+      await openFromHome(page, vp); await preview(page);
+      await primary(page, /^More/).click();
+      check(`${device} ${theme}: the green action shows Ctrl ↵`, await dialog(page).getByText("Ctrl ↵", { exact: true }).count() > 0);
+      check(`${device} ${theme}: More's first action shows Alt ⇧↵`, await dialog(page).getByText("Alt ⇧↵", { exact: true }).count() > 0);
+    });
+    // A dispatch from the developer's words (a new workspace each time): the pick closes Dispatch at once, and the toast
+    // goes from Starting to Started with Open workspace and Undo.
     await shoot(name("created"), vp, theme, async page => {
       const title = `Add a CSV export to the audit log page (${++n})`;
       const action = await startWords(page, vp, `${title}.`);
       await realSpeed(async () => {
         await primary(page, action).click();
-        await recordLine(page, "Starting", title).or(recordLine(page, "Started", title)).first().waitFor();
+        await toastLine(page, /^(Starting|Started) Add a CSV export/).waitFor();
+        check(`${device} ${theme}: picking closes Dispatch at once`, await dialog(page).count() === 0);
         await shoot.now(name("dispatching"), page, theme);
-        await recordLine(page, "Started", title).waitFor({ timeout: DISPATCH_WAIT });
+        await toastLine(page, /^Started Add a CSV export/).waitFor({ timeout: DISPATCH_WAIT });
       });
-      check(`${device} ${theme}: created offers Undo`, await primary(page, /^Undo/).count() > 0);
+      check(`${device} ${theme}: the started toast offers Open workspace and Undo`, await toastButton(page, /^Open workspace/).count() > 0 && await toastButton(page, /^Undo/).count() > 0);
+      // Home's row catches up once the follow settles (a Paseo without the home feed re-reads then, onDispatchSettled).
+      const caught = await page.getByText(/ · started · Undo for \d+ min$/).filter({ visible: true }).first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+      check(`${device} ${theme}: Home's row says started, not still creating`, caught);
     });
     await shoot(name("fail-worktree"), vp, theme, async page => {
       const action = await startWords(page, vp, `Fix the export button's spacing (${++n}).`);
       { const b = dialog(page).getByRole("button", { name: /^Base branch main/ }).filter({ visible: true }).first(); await b.scrollIntoViewIfNeeded(); await b.click(); }
       const base = dialog(page).getByRole("textbox", { name: "Base branch" }); await base.fill("release/no-such-branch"); await base.press("Enter");
       await dialog(page).getByRole("button", { name: /^Base branch release\/no-such-branch/ }).waitFor();
-      await realSpeed(async () => { await primary(page, action).click(); await dialog(page).getByText(/didn't start$/).waitFor({ timeout: DISPATCH_WAIT }); });
-      check(`${device} ${theme}: a worktree failure says nothing was created`, await dialog(page).getByText("Nothing was created.").count() > 0);
+      await realSpeed(async () => { await primary(page, action).click(); await toastLine(page, /^Fix the export button.* didn't start: /).waitFor({ timeout: DISPATCH_WAIT }); });
+      check(`${device} ${theme}: a worktree failure's toast offers Change base`, await toastButton(page, /^Change base/).count() > 0);
       if (project("app")) await call("follow.set-dispatch-settings", { bases: { [project("app").id]: null } });
     });
     await shoot(name("fail-agent"), vp, theme, async page => {
       await startWords(page, vp, `Tidy the audit log filters (${++n}).`);
       await primary(page, /^More/).click();
-      await realSpeed(async () => { await dialog(page).getByRole("button", { name: "Try elsewhere" }).click(); await dialog(page).getByText(/didn't start$/).waitFor({ timeout: DISPATCH_WAIT }); });
-      check(`${device} ${theme}: an agent failure archives the workspace again`, await dialog(page).getByText(/archived again/).count() > 0);
+      await realSpeed(async () => { await dialog(page).getByRole("button", { name: "Try elsewhere" }).click(); await toastLine(page, /^Tidy the audit log.* didn't start: /).waitFor({ timeout: DISPATCH_WAIT }); });
+      check(`${device} ${theme}: an agent failure's toast offers Change agent`, await toastButton(page, /^Change agent/).count() > 0);
     });
     // Home's row for the dispatches just made: Undo inside the window.
     await shoot(name("home-row"), vp, theme, async page => { await openHome(page); await narrow(page, vp); await page.getByRole("button", { name: /^Undo / }).filter({ visible: true }).first().waitFor(); });
