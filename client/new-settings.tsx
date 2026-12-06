@@ -1,3 +1,4 @@
+import { FeatureBody, FeatureSwitch } from "./features";
 import { useState } from "react";
 import { PagedRows } from "./paged-list";
 import { NEW_ROW } from "../shared/new-name";
@@ -33,11 +34,15 @@ const RESET_ALL = "__reset-all";
  */
 export function NewWorkCategory({ theme, compact, openAgents }: { theme: Theme; compact: boolean; openAgents?: () => void }) {
   const t = text(theme.colors, compact);
+  // Dispatch's one switch leads the tab (invariant 242); everything under it is muted while it's off, and kept.
   return <>
+    <FeatureSwitch id="dispatch" />
+    <FeatureBody id="dispatch">
     <ActionsSection theme={theme} compact={compact} />
     <WhereSection theme={theme} compact={compact} />
     <BasesSection theme={theme} compact={compact} />
     <SidebarSection theme={theme} compact={compact} />
+    </FeatureBody>
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4, paddingHorizontal: 4 }}>
       <Text style={t.meta}>{`${NEW_OF} agent is set in Agents → ${NEW_WORK}.`}</Text>
       {openAgents && <Button theme={theme} compact={compact} kind="ghost" icon="ArrowRight" title="Open Agents" accessibilityLabel="Open Settings, Agents" onPress={openAgents} />}

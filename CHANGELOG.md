@@ -71,6 +71,7 @@ Want the previous workspace view back? A switch in Settings → Chats & display 
 ### Agents and tools
 
 - Agents spend fewer tokens on Follow-up: its tool descriptions and instructions are a third smaller, no bookkeeping reminder after a turn that only answered, a chat question takes one call, and the first call no longer fails.
+- Dispatch and Compass each have one switch at the top of their settings tab. Off turns the whole feature off: nothing runs, nothing shows, and its settings wait for you.
 
 ### Setup, Settings and updates
 
