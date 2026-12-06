@@ -469,7 +469,8 @@ export function heldMerges(w: Workspace, now = Date.now()): { pr: Pr; by: Pr; li
   return out;
 }
 
-export type HeadlinePart = { text: string; tone?: "warning" | "danger" | "success" };
+/** `landed`: on the PR count part only, how many of its PRs merged or closed (a header leaves out a count of 0). */
+export type HeadlinePart = { text: string; tone?: "warning" | "danger" | "success"; landed?: number };
 /**
  * Where a set of PRs stands, merged and closed both counted as done (`closed-prs-are-settled`): "2 of 6 PRs merged,
  * 1 closed", "All 3 PRs closed", "4 PRs merged, 2 closed". `noun` false drops "PRs" for a stack row ("2 of 6 merged").
@@ -509,7 +510,7 @@ export function headline(w: Workspace, now = Date.now(), needs?: number): Headli
     return unconfirmed.length ? [{ text: done("merged"), tone: "success" }, { text: `deploy unconfirmed for ${unconfirmedRefs(unconfirmed)}`, tone: "warning" }, ...needPart(needs ?? 0)]
       : [{ text: done("shipped"), tone: "success" }, ...needPart(needs ?? 0)];
   }
-  parts.push({ text: bar.total ? prCountText(bar) : "No PRs registered yet" });
+  parts.push(bar.total ? { text: prCountText(bar), landed: bar.merged + bar.closed } : { text: "No PRs registered yet" });
   parts.push(...needPart(needs ?? needsYou(w, now).length));
   // A PR whose only open condition waits on a person (a-human-only-outcome-is-a-human-item) isn't the agent's to fix.
   const personOnly = (p: Pr) => !p.snapshot?.conflict && !p.snapshot?.failedChecks?.length && !!w.heldTasks?.some(h => h.held === "person" && h.task.target === p.key);

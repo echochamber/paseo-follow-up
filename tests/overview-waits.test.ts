@@ -1,0 +1,109 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { overviewWaits, prWait, GROUP_MIN } from "../shared/overview-waits";
+import { clock, pr, snapshot, workspace } from "./fixtures";
+import type { Pr, Workspace } from "../shared/model";
+
+// Invariant 295 (an-overview-row-says-what-it-waits-on): each Overview row says what the PR waits on and who moves it,
+// from data Follow-up already has, never GitHub's raw state alone; rows waiting on the same party collapse; red only for
+// what needs action and isn't handled. Fictional data shaped like the reported case.
+
+const own = (n: number, patch: Partial<Pr["snapshot"] & object> = {}, extra: Partial<Pr> = {}): Pr =>
+  pr({ key: `acme/shop#${n}`, repo: "acme/shop", number: n, stack: `s${n}`, snapshot: snapshot({ title: `Own change ${n}`, ...patch }), ...extra });
+const upstream = (n: number, patch: Partial<Pr["snapshot"] & object> = {}): Pr =>
+  pr({ key: `octo/engine#${n}`, repo: "octo/engine", number: n, stack: `u${n}`, snapshot: snapshot({ title: `Upstream fix ${n}`, maintainersMerge: true, ...patch }) });
+
+const words = (p: Pr, w: Workspace) => prWait(p, w, clock).words;
+
+test("295: an upstream PR whose checks never started waits for that repository's maintainers", () => {
+  const p = upstream(4101, { checksPending: true, checksRunning: false });
+  const w = workspace({ repo: "acme/shop", prs: [p] });
+  assert.equal(words(p, w), "waiting for octo/engine's maintainers to start its checks");
+  assert.equal(prWait(p, w, clock).tone, "pending");
+  const q = upstream(4102, { reviewDecision: "" });
+  assert.equal(words(q, workspace({ repo: "acme/shop", prs: [q] })), "waiting for octo/engine's maintainers to merge it");
+});
+
+test("295: a draft whose checks are running says so, not just 'draft'", () => {
+  const p = own(310, { draft: true, checksPending: true, checksRunning: true });
+  assert.equal(words(p, workspace({ repo: "acme/shop", prs: [p] })), "checks running");
+  const d = own(311, { draft: true });
+  assert.notEqual(words(d, workspace({ repo: "acme/shop", prs: [d] })), "draft");
+  assert.match(words(d, workspace({ repo: "acme/shop", prs: [d] })), /^draft · /);
+});
+
+test("295: a failing PR parked by its task reads the task's timing and isn't red", () => {
+  const p = own(512, { failedChecks: ["build"] }, { repo: "acme/shop" });
+  const task = { id: "t-park", title: "Merge #512 once the toolchain freeze lifts", status: "pending" as const, afterPrs: [], evidence: "", enable_follow_up: false, revision: 1, recheckAt: new Date(clock + 9 * 86_400_000).toISOString() };
+  const w = workspace({ repo: "acme/shop", prs: [p], obligations: [task as never] });
+  const r = prWait(p, w, clock);
+  assert.match(r.words, /^check failed · held by a task: re-check /);
+  assert.notEqual(r.tone, "danger", "handled on purpose: never red");
+});
+
+test("295: a conflict whose task merges it last says what it waits for, not red", () => {
+  const a = own(201), b = own(202);
+  const p = own(209, { conflict: true });
+  const task = { id: "t-last", title: "Rebase and merge #209 last", status: "pending" as const, afterPrs: [a.key, b.key], dependencyStage: "merged" as const, evidence: "", enable_follow_up: false, revision: 1 };
+  const w = workspace({ repo: "acme/shop", prs: [a, b, p], obligations: [task as never] });
+  const r = prWait(p, w, clock);
+  assert.equal(r.words, "conflict · held by a task: after #201, #202 merge");
+  assert.notEqual(r.tone, "danger");
+});
+
+test("295: a conflict nobody handles is the one red row", () => {
+  const p = own(220, { conflict: true });
+  const r = prWait(p, workspace({ repo: "acme/shop", prs: [p] }), clock);
+  assert.equal(r.words, "conflict · needs a fix");
+  assert.equal(r.tone, "danger");
+});
+
+test("295: a repair the agent already has says the agent is on it", () => {
+  const p = own(230, { failedChecks: ["lint"] });
+  const batch = { id: "b1", state: "sent", tasks: [{ key: "k", kind: "checks", target: p.key, title: "Fix lint" }] };
+  const r = prWait(p, workspace({ repo: "acme/shop", prs: [p], batches: [batch as never] }), clock);
+  assert.equal(r.words, "check failed · the agent is fixing it");
+  assert.notEqual(r.tone, "danger");
+});
+
+test("295: rows waiting on the same party collapse to one row with a count, singles stay rows", () => {
+  const ups = [4101, 4102, 4103, 4104, 4105, 4106, 4107, 4108, 4109].map(n => upstream(n, { checksPending: true, checksRunning: false }));
+  const conflict = own(220, { conflict: true });
+  const running = own(310, { draft: true, checksPending: true, checksRunning: true });
+  const w = workspace({ repo: "acme/shop", prs: [...ups, conflict, running] });
+  const rows = overviewWaits(w, clock);
+  const group = rows.find(r => r.kind === "group");
+  assert.ok(group && group.kind === "group");
+  assert.equal(group.words, "9 PRs on octo/engine · waiting for its maintainers to start their checks");
+  assert.equal(group.prs.length, 9);
+  assert.equal(rows.filter(r => r.kind === "pr").length, 2);
+  assert.equal(rows[0]!.kind === "pr" && rows[0]!.key, conflict.key, "what needs action comes first");
+  assert.ok(GROUP_MIN >= 2);
+  // Fewer than GROUP_MIN alike stay separate rows.
+  const few = overviewWaits(workspace({ repo: "acme/shop", prs: ups.slice(0, GROUP_MIN - 1) }), clock);
+  assert.ok(few.every(r => r.kind === "pr"));
+});
+
+test("295: merged and approved PRs wait on nothing here", () => {
+  const m = own(1, { state: "MERGED" }), a = own(2, { reviewDecision: "APPROVED" });
+  assert.deepEqual(overviewWaits(workspace({ repo: "acme/shop", prs: [m, a] }), clock), []);
+});
+
+test("295: one source: the Overview draws overviewWaits, never its own PR words", async () => {
+  const view = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
+  const ov = view.slice(view.indexOf('case "overview": {'), view.indexOf("return <View style={{ flex: 1, minHeight: 0 }}>\n    {nav"));
+  assert.match(ov, /overviewWaits\(w, now\)/);
+  assert.doesNotMatch(ov, /prWord\(compactPrStatus/, "no second wording of a PR's wait");
+  assert.match(ov, /numberOfLines=\{goalOpen \? undefined : 2\}/, "the goal: two lines, then Read all");
+});
+
+test("295: the head's PR count is whole or left out: never '0 of …', never cut", async () => {
+  const { headline } = await import("../shared/attention");
+  const open = workspace({ prs: [own(1), own(2)] });
+  const count = headline(open, clock).find(p => p.landed !== undefined);
+  assert.ok(count && count.landed === 0, "the count part says how many landed");
+  const head = await readFile(new URL("../client/view-r-header.tsx", import.meta.url), "utf8");
+  assert.match(head, /p\.landed === undefined \|\| p\.landed > 0 && \(!wide \|\| width >= HEAD_COUNT_MIN\)/, "nothing landed, or no room: no count");
+  assert.match(head, /\{status\(0\)\}/, "the wide status never shrinks into an ellipsis");
+});

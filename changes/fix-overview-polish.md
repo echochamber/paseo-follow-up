@@ -1,0 +1,1 @@
+- The workspace view's Overview says what each PR waits on and who moves it, groups PRs waiting on the same repo's maintainers, folds the goal to two lines, and never cuts the PR count to "0 of …".
