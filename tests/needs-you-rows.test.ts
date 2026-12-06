@@ -39,7 +39,7 @@ test("5: the new view's index gives each kind its own icon and words, as Home's 
   const { readFile } = await import("node:fs/promises");
   assert.doesNotMatch(await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8"), /head\("Wrench"/);
   // The folded header's words follow the first row's kind.
-  assert.doesNotMatch(m.sectionSummary("needs", w, clock, { rows: [], needs: [], cards: [], links: 0, permissions: 0, brief: { questionIds: [], kind: "review" } } as never).state ?? "", /question/);
+  assert.doesNotMatch(m.sectionSummary("needs", w, clock, { rows: [], needs: [], cards: [], permissions: 0, brief: { questionIds: [], kind: "review" } } as never).state ?? "", /question/);
 });
 
 test("5: a message from another agent reads \"From <agent>\" once in the side panel's chat", async () => {
@@ -170,7 +170,7 @@ test("1: an Action beside Ready to finish: the view's header, its Needs you sect
   assert.ok(items.some(i => i.kind === "send" && i.finish), "Ready to finish waits on you");
   const extra = { permissions: 0, brief: mergeAsk as never, questions: w.questions };
   const header = needsCount(items, extra);
-  const section = sectionSummary("needs", w, clock, { rows: [], cards: [], links: 0, needs: items, ...extra }).count;
+  const section = sectionSummary("needs", w, clock, { rows: [], cards: [], needs: items, ...extra }).count;
   assert.equal(header, 2, "the header: the Action and Ready to finish");
   assert.equal(section, header, "the Needs you section");
   assert.equal(needsYouBlock(items, mergeAsk as never, w.questions).count, header, "the panel's and Home pane's block");
@@ -191,7 +191,7 @@ test("1: an Action beside Ready to finish: the view's header, its Needs you sect
   assert.ok(cItems.some(i => i.kind === "send" && !i.finish), "the repairs wait for Send");
   const cExtra = { permissions: 0, brief: conflictBrief as never, questions: [] };
   assert.equal(needsCount(cItems, cExtra), 1, "the conflict counts once, in its Send row");
-  assert.equal(sectionSummary("needs", wc, clock, { rows: [], cards: [], links: 0, needs: cItems, ...cExtra }).count, 1);
+  assert.equal(sectionSummary("needs", wc, clock, { rows: [], cards: [], needs: cItems, ...cExtra }).count, 1);
   assert.equal(needsYouBlock(cItems, conflictBrief as never, []).count, 1, "the panel's and Home pane's block");
   // No Send row to fold into (Auto-send has the repair): the brief keeps its row.
   assert.equal(needsYouBlock([], conflictBrief as never, []).count, 1);

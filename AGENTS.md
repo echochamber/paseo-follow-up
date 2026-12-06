@@ -109,7 +109,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
-| UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
+| UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
@@ -2803,9 +2803,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/view-r.test.ts`.
 225. **The panel is Needs you and a dock** (`the-panel-is-needs-you-and-a-dock`). In the new view on a narrow surface
    (the side panel, a phone), the header is two short lines whose status keeps every number ("3/20 merged") and puts
-   what waits first, then the dock: six one-line tiles in two rows (PRs, Spec, Links; Agents, Tasks, Cards;
-   `dockTiles`, `shared/view-r.ts`) that never move, appear or drop with a count; the count and the most urgent state
-   change in place, and Spec is muted with no spec. Under them the goal on one line, then Needs you filling what is left:
+   what waits first, then the dock: five one-line tiles in two rows in the index's order (Resources, Cards; Agents,
+   PRs, Tasks; `dockTiles`, `shared/view-r.ts`, invariant 272) that never move, appear or drop with a count; the count
+   and the most urgent state change in place. Resources is the one exception: with nothing pinned it reads "Resources ·
+   2 found", muted, still first; with nothing pinned or found there is no Resources tile. Under them the goal on one line, then Needs you filling what is left:
    every entry that fits its height and "N more" (`fitCount`), so at rest the panel never scrolls. A tile opens its list
    in Needs you's place under the view's one plain Back (invariant 270); a stack row opens its PRs in place and an
    agent row has its own Open chat. Nothing needs you is never a blank box: one line, then what is moving in the Agents
@@ -3213,6 +3214,46 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    531" (every PR the workspace ever tracked) and "531 subagents"; live, that main agent had 555 live descendants, 528
    of them closed, because Paseo closes a finished subagent (idle unload) and never archives it, so the old count only
    grew. Guarded by `tests/view-r-tab.test.ts` and `INVARIANTS`.
+272. **What you reach for first** (`what-you-reach-for-first`). The new view's index has one order on every surface (the
+   tab, Home's pane, the side panel, a phone): Needs you on top, the goal, Resources, Cards, then the machinery
+   (Agents, Pull requests, Tasks) last, which starts folded with its header's count and most urgent state
+   (`INDEX_ORDER`, `MACHINERY`, `startsOpen`, `shared/view-r.ts`). The side panel's dock reads in the same order, two
+   rows: what you reach for, then the machinery (`dockTiles`, `dockRows`). No section is sortable and no surface has
+   its own order: one good default. 2026-12-05, the developer, on the side panel and the tab: "Needs you on top, then
+   key resources (specs etc.), then cards, then Agents, PRs, Tasks". Guarded by `tests/view-r.test.ts`,
+   `tests/view-r-panel.test.ts` and `INVARIANTS`.
+273. **One resources section** (`one-resources-section`). Spec and Links are one section, Resources: what was pinned
+   (a spec an agent or the developer set, first; then what an agent pinned with `link_item` or the developer pinned or
+   added, in the order they came), a compact row each with its kind's icon, as many as there are (the tab folds past 5,
+   capRows). What Follow-up only found (links seen in the work, published artifacts, a detected spec) is one
+   "N more found" row under it, never counted as a resource; a detected spec is a row only while nothing is pinned
+   (`resourceRows`). Pin and Unpin are on the row itself (a pin on hover on a desktop; a long-press sheet with Pin or
+   Unpin and Open on a phone, drawn only then, so the index costs nothing more at rest), on a resource's page and on
+   the found list, all through the same paths an agent takes
+   (`usePinResource`: Pin is Add, the server's `LinkedItems.link` that `link_item` runs; Unpin is Remove, which
+   `unlink_item` runs, or the spec link's remove, `set_workspace_spec`). The agent text says what to pin: the spec, a
+   doc or site the work follows, an artifact published for the developer, the issue or thread it starts from, never
+   what it only mentions (`linkInstruction`, `link_item`). 2026-12-05, the developer: "a spec may be a site, a file, a
+   doc or an artifact the agent decided matters ... auto-detected links mean little". With the machinery folded it costs
+   less (`tests/support/view-r-cost.ts`, 2026-12-05: tab 1440 open 172 texts · 245 views · 5 reads against
+   199 · 255 · 5; side panel 440 56 · 86 · 5 against 58 · 86 · 5; the row pin added nothing: tab 172 · 286 · 5 and
+   panel 56 · 88 · 5 before and after). Guarded by `tests/view-r.test.ts`, `tests/view-r-tab.test.ts` (the row's
+   Unpin on hover and in the phone's sheet), `tests/view-r-panel.test.ts` and `INVARIANTS`.
+274. **A question's number stays quiet** (`a-question-number-stays-quiet`). A question's title is its heading; its
+   number (Q12) is a reference. Every surface draws the title through `QuestionTitle` (`client/question-title.tsx`): the
+   title in the surface's own style, then the number small, muted and regular in the same line box, so a one-line row's
+   clamp drops the number before any of the title and a screen reader hears the title, then the number
+   (`questionSpoken`). Where a row has a meta line under the title (the narrow Needs you block) the number opens it
+   instead; where a title bar takes only a string and cuts it to one line (the question sheet) the body opens with
+   the whole title and its number. The workspace view's index rows carry the number as `Row.number`, and Activity timeline rows as `Activity.number`. Needs you items
+   carry the plain title (`NeedItem.title`) and the number as `questionId`; the Questions list searches the number as
+   its own shown field, so "Q12" still finds and highlights it. Text an agent reads (a More context ask, its
+   instructions) keeps "Q12 · title" through `questionRefForAgent` (`shared/question-title.ts`), where the
+   number is how it finds the question. 2026-12-05, the developer, about "Q232 · Make Needs you the one inbox for your
+   other plugins?" in bold: the number is nice for reference but not the most important thing; about a dozen surfaces
+   built the title as `${q.id} · ${q.title}`. Guarded by `tests/question-number-quiet.test.ts` (a scan of `client/` and
+   `shared/` for that shape, the Needs you items, search, the rendered `QuestionTitle`) and the status invariant of the
+   same id.
 276. **Status never waits on a cache TTL** (`status-never-waits-on-a-cache-ttl`). Wherever Follow-up serves an agent's
    running or idle from a copy it keeps (the inbox list's copy of Paseo's agents, `LIST_FRESH_MS`), it reads the status
    live from the shared directory (`DaemonDirectory`, `server/directory.ts`), which lifecycle events patch at once:
@@ -3224,6 +3265,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    kept the copy, so the working main agent read idle and "Finished" after `agent.turn_started` had already patched the
    directory to running (the harness slows Follow-up's clock 1000×, so there the copy outlived the whole render).
    Guarded by `tests/status-never-waits-on-a-cache-ttl.test.ts` and `INVARIANTS`.
+
 ## Bugs
 
 Every bug is fixed for its whole class:

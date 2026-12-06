@@ -13,6 +13,7 @@ import { appVisible } from "./visibility";
 import { taskAgentStates } from "../shared/task-status";
 import { createdItemsRpc } from "../shared/contracts";
 import { CREATED_KIND, CREATED_VERSION, cardFollow, cardMeta, cardPresence, cardTitle, createdCardSchema, type CreatedCard, type CreatedLive } from "../shared/created";
+import { questionSpoken } from "../shared/question-title";
 
 /** Live facts refresh this often while a card shows an open agent and the app is visible. */
 export const CREATED_POLL_MS = 20_000;
@@ -91,7 +92,7 @@ function CreatedCardView({ item, theme, layout, deps }: PluginTimelineItemProps<
     : card.kind === "workspace" ? <Icon name="GitBranch" size={15} color={c.foregroundMuted} />
     : card.provider === "claude" ? <Icon icon={BRAND_ICONS.claude} size={15} color={c.foregroundMuted} />
     : <Icon name={card.provider === "codex" ? "SquareTerminal" : "Bot"} size={15} color={c.foregroundMuted} />;
-  const label = [title, presence.word, meta, follow?.question ? `${follow.question.id} · ${follow.question.title}` : "", ...(follow?.chips.map(x => x.text) ?? []), follow?.line ?? ""].filter(Boolean).join(". ");
+  const label = [title, presence.word, meta, follow?.question ? questionSpoken(follow.question) : "", ...(follow?.chips.map(x => x.text) ?? []), follow?.line ?? ""].filter(Boolean).join(". ");
   const open = () => { if (!opens || !card.id) return; if (card.kind === "agent") deps.openAgent(card.id); else deps.openWorkspace(card.id); };
   return <TimelineCard theme={theme} compact={compact} glyph={glyph} dot={dot} title={title} strong={card.phase === "created" && opens} word={presence.word} wordColor={wordColor} link={presence.link}
     meta={meta} metaLines={failed ? 2 : 1} onPress={opens ? open : null} label={label}
