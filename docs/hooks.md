@@ -110,6 +110,9 @@ provider id of its own.
   invariant 130). A turn that asked the developer through another tool gets no `needs_you` nudge, and that call
   counts as no change for the sync check (`askedElsewhere`). The check reads only the ended turn's own items, each
   once ([below](#a-turn-end-check-reads-only-its-turn)).
+  A harness daemon can list stand-in providers in `FOLLOW_UP_HOOKED_PROVIDERS` (`hookStandIn`): they count as running the
+  hook, so no turn-end message goes to them. The screenshot harness sets it for its scripted agents, which stand in for
+  Claude Code, so no render draws the check as the developer's own bubble; unset in a real install.
 - **Wait** (`wait`): every provider with a shell tool. Outside Claude Code the prepared command detaches itself
   (`nohup … &`, its output in the job's `output.log`), so any shell tool can start it; see [wait.md](wait.md).
 - **Not there**: the per-turn context (the Overseer's digest, the demoted and detached notices, which the Overseer and

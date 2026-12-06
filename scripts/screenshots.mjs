@@ -1847,9 +1847,12 @@ function agentTitleFor(spec) {
   const named = title ? title[0].toUpperCase() + title.slice(1) : "";
   return named && named.toLowerCase() !== String(spec.title).toLowerCase() ? named : `${spec.title} work`;
 }
+/** The scripted agents' provider. They stand in for Claude Code, so the daemon counts it as running Follow-up's Stop hook
+ * (FOLLOW_UP_HOOKED_PROVIDERS, server/turn-end.ts): a turn-end check is never drawn as the developer's own bubble. */
+const FIXTURE_PROVIDER = "followup-fixture/fixture";
 async function createFixtureAgent(w, title) {
   for (let tries = 0; ; tries++) {
-    try { return await w.agents.create({ config: { provider: "followup-fixture/fixture", model: "fixture", modeId: "default" }, title }); }
+    try { return await w.agents.create({ config: { provider: FIXTURE_PROVIDER, model: "fixture", modeId: "default" }, title }); }
     catch (error) { if (tries >= 20 || !/Transport not connected/.test(String(error?.message))) throw error; await new Promise(r => setTimeout(r, 1000)); }
   }
 }
@@ -1937,7 +1940,7 @@ async function seed({ call, home }) {
     const subs = [];
     for (const [n, h] of (spec.subagents ?? []).entries()) {
       const parent = h.parent === undefined ? agent.id : subs[h.parent].agentId;
-      const sub = await w.agents.create({ config: { provider: "followup-fixture/fixture", model: "fixture", modeId: "default" }, title: h.title, parent });
+      const sub = await w.agents.create({ config: { provider: FIXTURE_PROVIDER, model: "fixture", modeId: "default" }, title: h.title, parent });
       await client.sendMessage(sub.id, h.prompt, { messageId: `shots-${spec.key}-sub-${n}` });
       const said = [...h.steps].reverse().find(s => s.item?.type === "assistant_message")?.item.text;
       await until(`${spec.key} subagent ${n} turn`, async () => {
@@ -11852,7 +11855,7 @@ try {
   // sending only: a fake cgroup at 10% of memory.high from the start (the governor finds its cgroup once), raised later.
   if (only.includes("sending") || only.includes("pr-stats-settings")) { process.env.FOLLOW_SHOTS_CGROUP = join(root, "cgroup.json"); await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 100 })); }
 
-  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) || only.includes("your-questions") ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), ...(only.includes("send-setup") ? { FOLLOW_UP_SEND_TO_PASEO_SOURCE: join(root, "send-to-paseo-stub") } : {}), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...(variant && !variant.gh ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
+  const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, FOLLOW_UP_HOOKED_PROVIDERS: FIXTURE_PROVIDER, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) || only.includes("your-questions") ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), ...(only.includes("send-setup") ? { FOLLOW_UP_SEND_TO_PASEO_SOURCE: join(root, "send-to-paseo-stub") } : {}), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...(variant && !variant.gh ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
   // No gh at all: harnessEnv stubs it with an exit-127 script, and a stranger's host has none.
   if (variant && !variant.gh) await fs.rm(join(root, ".harness-stubs", "gh"), { force: true });
   // A plugin install builds the plugin, which takes minutes on a busy machine; everything else answers in seconds.
@@ -13064,6 +13067,9 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     }
   };
   // On the title line: a question row's centre is its answer chip, and a click there sends that answer.
+  // A question row by its number, as rows speak it (invariant 274, a-question-number-stays-quiet): "title, Q1, meta".
+  // 2026-12-06: every `/^Q1 · /` row and reader locator here broke when the number moved after the title.
+  const questionRow = n => new RegExp(`, Q${n}(,|$)`);
   const pickRow = async (page, name) => { await unfold(page, name); await index(page).getByRole("button", { name }).first().click({ position: { x: 48, y: 10 } }); await page.waitForTimeout(1500); };
   const into = async (page, row) => { await unfold(page, row); await index(page).getByRole("button", { name: row }).first().evaluate(el => el.scrollIntoView({ block: "center" })); };
   for (const theme of ["light", "dark"]) {
@@ -13075,24 +13081,23 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     await shoot(`r-default-panel-${theme}`, TAB, theme, async page => { await openPanel(page); await rest(page); await sideways(page, "r-default-panel"); });
     await shoot(`r-default-phone-${theme}`, PHONE, theme, async page => { await openPhone(page); await sideways(page, "r-default-phone"); });
     await shoot(`r-default-phone-q1-${theme}`, PHONE, theme, async page => {
-      await openPhone(page); await pickRow(page, /^Q1 · /); await reader(page).getByRole("radio", { name: /^A\. / }).first().waitFor({ timeout: 20_000 }); await sideways(page, "r-default-phone-q1");
+      await openPhone(page); await pickRow(page, questionRow(1)); await reader(page).getByRole("radio", { name: /^A\. / }).first().waitFor({ timeout: 20_000 }); await sideways(page, "r-default-phone-q1");
     });
     // 2. Every section but Needs you folded, from its header: each keeps its count and its state in words.
     await shoot(`r-folded-tab-${theme}`, TAB, theme, async page => {
       await openTab(page); for (const label of ["Resources", "Cards", "Agents", "Pull requests", "Tasks"]) await fold(page, label); await rest(page);
     });
-    await shoot(`r-folded-phone-${theme}`, PHONE, theme, async page => {
-      await openPhone(page); for (const label of ["Resources", "Cards", "Agents", "Pull requests", "Tasks"]) await fold(page, label);
-    });
+    // No phone shot: a phone draws the sections as the dock's tiles, never foldable headers (invariant 225,
+    // the-panel-is-needs-you-and-a-dock); r-default-phone shows them.
     // 3. The agents tree: the main agent's folded "3 subagents", opened (one nested a level deeper), a subagent read.
     const subsRow = /subagents? of Main agent$/;
     await shoot(`r-agents-folded-${theme}`, TAB, theme, async page => { await openTab(page); await into(page, subsRow); await rest(page); });
     await shoot(`r-agents-open-${theme}`, TAB, theme, async page => {
       await openTab(page); await pickRow(page, subsRow); await index(page).getByRole("button", { name: /^Index size check/ }).first().waitFor({ timeout: 20_000 });
       // The row only folds: the reader keeps the open question, never the main agent's chat (agents-as-a-tree).
-      await reader(page).getByText(/^Q1 · /).first().waitFor({ timeout: 5_000 });
+      await reader(page).getByText("Q1", { exact: true }).first().waitFor({ timeout: 5_000 });
       // and the highlight stays on the row the reader shows.
-      if (await index(page).getByRole("button", { name: /^Q1 · / }).first().getAttribute("aria-selected") !== "true") throw new Error("r-agents-open: the click moved the highlight off Q1");
+      if (await index(page).getByRole("button", { name: questionRow(1) }).first().getAttribute("aria-selected") !== "true") throw new Error("r-agents-open: the click moved the highlight off Q1");
       await rest(page);
     });
     await shoot(`r-agents-sub-${theme}`, TAB, theme, async page => {
@@ -13110,7 +13115,7 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     await shoot(`r-overview-${theme}`, TAB, theme, async page => { await openTab(page); await pickRow(page, /^Goal: /); await rest(page); });
     // 8. Keys: Enter on the index moves focus to the reader's first option (its focus ring); b picks B.
     const keys = async page => {
-      await openTab(page); await index(page).getByRole("button", { name: /^Q1 · / }).first().focus();
+      await openTab(page); await index(page).getByRole("button", { name: questionRow(1) }).first().focus();
       await page.keyboard.press("Enter"); await page.waitForTimeout(600);
       const on = await page.evaluate(() => { const a = document.activeElement; return { role: a?.getAttribute("role"), label: a?.getAttribute("aria-label") ?? "", inReader: !!a?.closest('[data-testid="follow-up-reader"]') }; });
       if (!(on.inReader && on.role === "radio")) throw new Error(`r-keys: Enter left focus on ${JSON.stringify(on)}, not the reader's first option`);
@@ -13164,7 +13169,7 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     });
     // 4. One Back that follows history: Q1 -> its linked card -> Back (Q1) -> Back (the overview).
     const toCard = async page => {
-      await openTab(page); await resetSplit(page); await pickRow(page, /^Q1 · /);
+      await openTab(page); await resetSplit(page); await pickRow(page, questionRow(1));
       await reader(page).getByText(/Where retry state could live/).first().click({ timeout: 20_000 }); await page.waitForTimeout(1500);
       await reader(page).getByText(/Where retry state could live/).first().waitFor({ timeout: 10_000 });
     };
@@ -13172,7 +13177,7 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     await shoot(`rt-back-question-${theme}`, TAB, theme, async page => {
       await toCard(page); await backs(page).first().click(); await page.waitForTimeout(1500);
       await reader(page).getByRole("radio", { name: /^A\. / }).first().waitFor({ timeout: 10_000 });
-      await reader(page).getByText(/^Q1 · /).first().waitFor({ timeout: 5_000 });
+      await reader(page).getByText("Q1", { exact: true }).first().waitFor({ timeout: 5_000 });
       await oneBack(page, "rt-back-question"); await rest(page);
     });
     await shoot(`rt-back-overview-${theme}`, TAB, theme, async page => {
@@ -13183,7 +13188,7 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     const tile = (page, label) => page.locator('[data-testid="follow-up-dock"]').filter({ visible: true }).first().getByRole("button", { name: new RegExp(`^${label}\\b.*the list here$`) }).first();
     const showAll = page => page.getByText(/^Show all \d+$/).filter({ visible: true });
     const narrow = (prefix, vp, open) => {
-      shoots.push([`${prefix}-back-row-${theme}`, vp, async page => { await open(page); await pickRow(page, /^Q1 · /); await oneBack(page, `${prefix}-back-row`); await sideways(page, `${prefix}-back-row`); }]);
+      shoots.push([`${prefix}-back-row-${theme}`, vp, async page => { await open(page); await pickRow(page, questionRow(1)); await oneBack(page, `${prefix}-back-row`); await sideways(page, `${prefix}-back-row`); }]);
       shoots.push([`${prefix}-back-tile-${theme}`, vp, async page => { await open(page); await tile(page, "PRs").click({ timeout: 15_000 }); await page.waitForTimeout(1200); await oneBack(page, `${prefix}-back-tile`); await sideways(page, `${prefix}-back-tile`); }]);
       // The PRs list: this seed has no settled top-level PR (the merged one is in a stack), so "Show all N" may not show.
       shoots.push([`${prefix}-unsettled-panel-${theme}`, vp, async page => {
