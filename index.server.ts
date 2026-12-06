@@ -147,6 +147,9 @@ import { matchPlan } from "./shared/morning-brief";
 import { askSource } from "./server/ask";
 import { BriefSources } from "./server/brief-sources";
 import { Compass, CompassStore } from "./server/compass";
+import { FeatureSwitches } from "./server/features";
+import type { SourcesChange } from "./shared/brief-sources";
+import { featureOffMessage } from "./shared/features.mjs";
 import { heardWords, nobodyNeeds } from "./shared/nobody";
 import { COMPASS } from "./shared/compass";
 import { sourceDirectory } from "./server/source-tools";
@@ -277,13 +280,12 @@ export default function contribute(server: PluginServerContext) {
   // the hook knows where a run would start before one exists (a-bookkeeping-turn-asks-nothing).
   let scopesSoon: ReturnType<typeof setTimeout> | null = null;
   outsideRuns.onFileChanged = () => { scopesSoon ??= setTimeout(() => { scopesSoon = null; void store.snapshot().then(writeScopes).catch(() => undefined); }, 50); };
-  void agentSettings.outsideRunsEnabled().then(v => { outsideRuns.enabled = v; }, () => undefined);
   // Whether the owner is installed and enabled (Paseo's plugin list, at most once a minute on the tick): its own pill
   // decides what Follow-up's pill leaves out, and an uninstalled owner's runs show nowhere.
   outsideRuns.listPlugins = () => withDaemon(async c => c.listPlugins ? await c.listPlugins() as { id: string; enabled?: boolean; status?: string }[] : null);
   gateway.recoveryRole = () => agentSettings.role("recovery");
   // The main agent's own background job holds its repairs only while Wait for background jobs is on (Q96 = A).
-  gateway.waitForJobs = () => agentSettings.waitEnabled();
+  gateway.waitForJobs = () => gate("wait:run");
   const graphite = new Graphite();
   const github = new Github(undefined, graphite, new Deployments(undefined, undefined, undefined, undefined, repo => prWorkflow.current().repos[repoKey(repo)]?.deploy));
   github.workflow = repo => prWorkflow.workflow(repo);
@@ -362,7 +364,18 @@ export default function contribute(server: PluginServerContext) {
   // Unknown is not off: an unreadable document keeps the inbox on with its defaults.
   const inboxSettings = async () => { try { const state = await displaySettings.read(); if (state.status === "ready") return state.values; } catch {} return displayPreferences.schema.parse({}); };
   /** Display `enable_summaries` (off-means-fully-off): false only on an explicit off. */
-  const summariesOn = async () => (await inboxSettings()).enable_summaries !== false;
+  // The big features' switches (shared/features.mjs, invariant 242): every gate below asks `gate("<feature>:<what>")`.
+  const features = new FeatureSwitches({
+    display: async () => await inboxSettings() as Record<string, unknown>,
+    agents: async () => (await agentSettings.load()).file as unknown as Record<string, unknown>,
+    install: () => onboarding.init().then(f => f.install, () => null),
+    writeDisplay: async (field, value) => { const now = await displayBridge.read(); await displayBridge.write(now.revision, { ...now.values, [field]: value }); },
+    writeAgents: async (field, value) => { if (field === "enable_wait") await agentSettings.setWait(value); else if (field === "enable_outside_runs") await agentSettings.setOutsideRuns(value); else throw new Error(`No agents.json switch ${field}.`); },
+  });
+  const gate = (id: string) => features.gate(id).catch(() => true);
+  // Progress runs: the engine's reader keeps its own copy of the switch, set here and on every set-feature.
+  void gate("progress:read").then(v => { outsideRuns.enabled = v; });
+  const summariesOn = () => gate("summaries:run");
   // The brief's timeline rows need a plugin session; the handler contexts carry one. Rows wait until one is seen.
   type PaseoApi = PluginHandlerContext["paseo"];
   let api: PaseoApi | null = null;
@@ -575,7 +588,7 @@ export default function contribute(server: PluginServerContext) {
     const values = await inboxSettings();
     const path = join(directory, "brief.json");
     const temporary = `${path}.${randomUUID()}`;
-    await writeFile(temporary, JSON.stringify({ enable_inbox: values.enable_inbox, enable_brief_nudge: values.enable_brief_nudge, enable_cards: values.enable_cards, enable_chat_questions: values.enable_chat_questions, enable_summaries: values.enable_summaries, pending: inbox.pendingPermissions(), at: Date.now() }), { mode: 0o600 });
+    await writeFile(temporary, JSON.stringify({ enable_inbox: values.enable_inbox, enable_brief_nudge: values.enable_brief_nudge, enable_cards: values.enable_cards, enable_chat_questions: values.enable_chat_questions, enable_summaries: values.enable_summaries, enable_dispatch: values.enable_dispatch, enable_compass: values.enable_compass, pending: inbox.pendingPermissions(), at: Date.now() }), { mode: 0o600 });
     await rename(temporary, path);
   };
   let inboxError: string | null = null;
@@ -592,11 +605,14 @@ export default function contribute(server: PluginServerContext) {
     // The ranker's scheduled run (window, cadence, cap and the governor are its own checks). Never awaited: it can take minutes.
     if (ranker) void ranker.tick().catch(() => undefined);
     // The Morning brief's sweep, once a workday at its time (the-brief-has-one-timer: this loop, no timer of its own).
-    if (linearQueue) void linearQueue.tick().catch(() => undefined);
-    // The brief's sources: mcpproxy is asked again once a workday after the sweep time (same loop, same rule).
-    if (briefSources) void briefSources.tick().catch(() => undefined);
-    // Compass's morning read: once a workday after the sweep time (same loop, same rule). It brings this week's plan too.
-    if (compass) void compass.tick().catch(() => undefined);
+    // Compass off (invariant 242): none of the three runs, so nothing is read and no model is called.
+    if (await gate("compass:read")) {
+      if (linearQueue) void linearQueue.tick().catch(() => undefined);
+      // The brief's sources: mcpproxy is asked again once a workday after the sweep time (same loop, same rule).
+      if (briefSources) void briefSources.tick().catch(() => undefined);
+      // Compass's morning read: once a workday after the sweep time (same loop, same rule). It brings this week's plan too.
+      if (compass) void compass.tick().catch(() => undefined);
+    }
     // Wake-ups, the Overseer's status and the directory's titles move with this tick; the feeds diff, so a quiet tick
     // pushes nothing.
     feeds.inbox(); feeds.home();
@@ -768,8 +784,8 @@ export default function contribute(server: PluginServerContext) {
   gateway.backgroundAgents = hostFeature("backgroundAgents", () => withDaemon(async client => (client as ServerInfoClient).getLastServerInfoMessage?.()));
   // Paseo 0.17.1+: the client draws Done as a sidebar row badge, so the engine writes no Done label (docs/workspaces.md).
   gateway.rowBadges = hostAtLeast(ROW_BADGES_SINCE, () => withDaemon(async client => (client as ServerInfoClient).getLastServerInfoMessage?.()));
-  const wait = new Wait(join(directory, "wait"), { enabled: () => agentSettings.waitEnabled(), config: async () => await paseoConfig() as WaitPaseoConfig | null, hostBackgroundWork, legacyDirectory: existsSync(dataDirs(paseoHome).legacy) ? join(dataDirs(paseoHome).legacy, "wait") : null });
-  const currentWait = async () => waitStatus(await agentSettings.waitEnabled(), await paseoConfig() as WaitPaseoConfig | null, await hostBackgroundWork());
+  const wait = new Wait(join(directory, "wait"), { enabled: () => gate("wait:run"), config: async () => await paseoConfig() as WaitPaseoConfig | null, hostBackgroundWork, legacyDirectory: existsSync(dataDirs(paseoHome).legacy) ? join(dataDirs(paseoHome).legacy, "wait") : null });
+  const currentWait = async () => waitStatus(await gate("wait:run"), await paseoConfig() as WaitPaseoConfig | null, await hostBackgroundWork());
   const live = async (agentId: string): Promise<Live> => { const display = await inboxSettings(); return { role: scopes(await store.snapshot())[agentId]?.role ?? null, inbox: display.enable_inbox, off: agentText.featuresOff(display) }; };
   const invoke: Invoke = async (method, input, context) => {
     const handler = handlers.get(method); if (!handler) throw new Error(`Unknown Follow-up method ${method}.`);
@@ -1406,12 +1422,12 @@ export default function contribute(server: PluginServerContext) {
     return rows.filter(w => !w.archivingAt).map(w => ({ id: w.id, name: w.title || w.name || "Workspace", project: w.projectCustomName || w.projectDisplayName || null, projectId: w.projectId ?? null, activityAt: w.activityAt ?? null,
       branch: w.gitRuntime?.currentBranch ?? null, pr: w.githubRuntime?.pullRequest?.title ? { number: w.githubRuntime.pullRequest.number ?? null, title: w.githubRuntime.pullRequest.title } : null }));
   };
-  const overseerOn = async () => (await inboxSettings()).enable_overseer !== false;
+  const overseerOn = () => gate("overseer:run");
   overseer = new Overseer({ directory, store, inbox, enqueue: enqueueMessage, sources: senderSources, priorities: priorityStore, workspaces: paseoWorkspaces, enabled: overseerOn, paseoHome, tight: async () => !governor.allowsBackground(),
     windowMs: async () => activeWindowMs(await store.snapshot()), agent: () => agentSettings.role("overseer"),
     // Compass's digest block (compass-without-the-overseer): built only with the digest, only when a note is live.
     compass: async () => {
-      const notes = await compass?.digest() ?? [];
+      const notes = await gate("compass:show") ? await compass?.digest() ?? [] : [];
       if (!notes.length) return [];
       const read = (await morningBrief?.planView().catch(() => null))?.read ?? null;
       const plan = read ? `This week's plan: ${read.title ?? "untitled"}, ${read.items} items${read.withoutIssue ? `, ${read.withoutIssue} without an issue` : ""}` : null;
@@ -1742,6 +1758,15 @@ export default function contribute(server: PluginServerContext) {
     return { ok: true };
   });
   // "Show Progress runs": off drops every Progress item at the next tick (the reader returns nothing), on reads again.
+  // The big features' switches (invariant 242): one read and one write for Settings, the usage page and set_feature.
+  handle(rpc.featuresRpc, async () => ({ features: await features.states() }));
+  handle(rpc.setFeatureRpc, async ({ id, on }, { paseo }) => { await requireReady(); seen(paseo); return { features: await features.set(id, on) }; });
+  features.onSet((id, on) => {
+    // Progress runs: the engine's reader holds its own copy of the switch.
+    if (id === "progress") { outsideRuns.enabled = on; void engine.nudge(); }
+    void writeBriefState().catch(() => undefined);
+    feeds.home();
+  });
   handle(rpc.setOutsideRunsRpc, async ({ progress }, { paseo }) => { await requireReady(); seen(paseo); await agentSettings.setOutsideRuns(progress); outsideRuns.enabled = progress; void engine.nudge(); return agentSettingsView(true); });
   handle(rpc.setWaitRpc, async ({ enable_wait }, { paseo }) => { await requireReady(); seen(paseo); await agentSettings.setWait(enable_wait); return agentSettingsView(true); });
   handle(rpc.overseerActRpc, async ({ agentId, tool, args }, { paseo }) => {
@@ -1777,9 +1802,10 @@ export default function contribute(server: PluginServerContext) {
     return new Map([...holders].map(([key, h]) => [key, { ...h, projectId: projectOf.get(h.workspaceId) ?? null }]));
   };
   const dispatcher = new DispatchService({
+    featureGate: id => gate(id),
     store: new DispatchStore(directory),
     // Compass's suggestions for New's My issues and `{why}` (compass is set before New is ever opened).
-    compass: async () => compass ? compass.suggestions() : [],
+    compass: async () => compass && await gate("compass:show") ? compass.suggestions() : [],
     images: imageStore,
     linear: linearIssues,
     github: async (kind, repo, number) => {
@@ -1898,7 +1924,7 @@ export default function contribute(server: PluginServerContext) {
       const m = matchPlan(p.value.items, key => holders.get(key)?.workspaceId ?? null);
       return { url: p.url, at: p.at, title: p.value.title, items: p.value.items.length, withoutIssue: m.withoutIssue };
     },
-    readPlans: async () => { await compass?.read("manual", { plans: true }); },
+    readPlans: async () => { if (await gate("compass:read")) await compass?.read("manual", { plans: true }); },
     onChange: () => feeds.home(), log: line => console.warn(line),
   });
   // The Morning brief's Linear queue (server/linear-queue.ts, docs/morning-brief.md): the whole queue swept each workday
@@ -1919,10 +1945,11 @@ export default function contribute(server: PluginServerContext) {
   // The brief's one Since block (design §8): the queue's changes and what Compass heard, against the same stored point.
   handle(rpc.linearQueueRpc, async ({ filter, since, limit, open }) => {
     await requireReady();
-    const view = open ? await linearQueue!.open() : await linearQueue!.view({ filter, since, limit });
-    return { ...view, compass: compass ? await compass.since(view.since).catch(() => null) : null };
+    // Compass off: the queue screen shows what was kept and never sweeps a stale snapshot on open.
+    const view = open && await gate("compass:read") ? await linearQueue!.open() : await linearQueue!.view({ filter, since, limit });
+    return { ...view, compass: compass && await gate("compass:show") ? await compass.since(view.since).catch(() => null) : null };
   });
-  handle(rpc.sweepQueueRpc, async ({ wait }, context) => { await requireReady(); return linearQueue!.sweepNow(actorOf(context).kind === "agent" ? "agent" : "manual", wait === false ? 0 : undefined); });
+  handle(rpc.sweepQueueRpc, async ({ wait }, context) => { await requireReady(); if (!await gate("compass:read")) throw new Error(featureOffMessage("compass")); return linearQueue!.sweepNow(actorOf(context).kind === "agent" ? "agent" : "manual", wait === false ? 0 : undefined); });
   handle(rpc.briefSettingsRpc, async () => { await requireReady(); return morningBrief!.view(); });
   handle(rpc.setBriefSettingsRpc, async input => { await requireReady(); return morningBrief!.setQueue(input); });
   handle(rpc.briefPlanRpc, async ({ link }) => { await requireReady(); return link ? { ...await morningBrief!.planView(), preview: await morningBrief!.preview(link) } : morningBrief!.planView(); });
@@ -1935,7 +1962,7 @@ export default function contribute(server: PluginServerContext) {
     return view;
   });
   // An alias of compass_find for one minor release (the plan's pickers moved into Compass's source editor).
-  handle(rpc.briefChatSearchRpc, async ({ kind, query }) => { await requireReady(); return compass!.find(kind, query); });
+  handle(rpc.briefChatSearchRpc, async ({ kind, query }) => { await requireReady(); if (!await gate("compass:read")) throw new Error(featureOffMessage("compass")); return compass!.find(kind, query); });
   handle(rpc.dispatchSourcesRpc, async ({ fresh, query }) => { await requireReady(); return dispatcher.sources({ fresh, query }); });
   handle(rpc.dispatchPreviewRpc, async (input, context) => { await requireReady(); seen(context.paseo); return dispatcher.preview(input, actorOf(context)); });
   handle(rpc.dispatchRpc, async (input, context) => { await requireReady(); seen(context.paseo); return dispatcher.dispatch(input, actorOf(context)); });
@@ -1958,17 +1985,19 @@ export default function contribute(server: PluginServerContext) {
   // The ranker behind Home's Priority sort (1.4.0-beta.0). Its provider, model and limits come from the ranker role
   // in Settings → Agents. Inputs are read-only: Follow-up's state, mcpproxy, gh, the plan.
   const installKind = () => onboarding.init().then(f => f.install, () => null);
-  const rankerOn = async () => rankerEnabled(await inboxSettings(), await installKind());
+  // AI priority's unset value is the install's default (rankerEnabled), which the registry reads too.
+  const rankerOn = () => gate("ranker:run");
   const rankerRole = async () => {
     const r = await agentSettings.role("ranker");
     return { provider: r.provider, model: r.model, thinking: r.thinking, dailyCap: r.dailyCap ?? RANKER_ROLE_DEFAULT.dailyCap, maxPromptChars: r.maxPromptChars ?? RANKER_ROLE_DEFAULT.maxPromptChars, cadenceMinutes: r.cadenceMinutes ?? RANKER_ROLE_DEFAULT.cadenceMinutes };
   };
   // Every outside source is gated by Settings → Morning brief's switches (shared/brief-sources.ts).
-  const rankSources = liveRankSources(aiJobs, { queue: linearQueue, gate: id => briefSources!.gate(id), model: async () => { const r = await rankerRole(); return r.provider === "claude" ? r.model : null; } });
+  // Compass off closes every input at once (invariant 242): AI priority then ranks from Paseo alone.
+  const rankSources = liveRankSources(aiJobs, { queue: linearQueue, gate: async id => await gate("compass:inputs") ? briefSources!.gate(id) : { on: false }, model: async () => { const r = await rankerRole(); return r.provider === "claude" ? r.model : null; } });
   ranker = new Ranker({ directory, jobs: aiJobs, priorities: priorityStore, role: rankerRole, enabled: rankerOn, tight: async () => !governor.allowsBackground(),
     workstreams: () => overseer!.workstreams(), planningUrl: () => morningBrief!.planUrl(), clock: briefClock,
     windows: async () => { const q = await morningBrief!.settings(); return { chatHours: q.chatHours, calendarDays: q.calendarDays }; },
-    sources: { ...rankSources, asks: () => briefSources!.askedItems(), compass: () => compass ? compass.forRanker() : Promise.resolve([]) } });
+    sources: { ...rankSources, asks: async () => await gate("compass:inputs") ? briefSources!.askedItems() : [], compass: async () => compass && await gate("compass:show") ? compass.forRanker() : [] } });
   // The brief's sources (server/brief-sources.ts): what mcpproxy has, the switches, each source's health, Retry.
   briefSources = new BriefSources({
     store: morningBriefStore, tools: sourceDirectory(), deviceZone: () => clientTimeZone,
@@ -1976,11 +2005,12 @@ export default function contribute(server: PluginServerContext) {
     sweep: () => linearQueue!.lastSweep(),
     githubAccounts: () => githubApi().accounts(),
     probe: async id => {
+      if (!await gate("compass:read")) throw new Error(featureOffMessage("compass"));
       if (id === "linear") { const r = await linearQueue!.sweepNow("manual"); if ("ok" in r && !r.ok) throw new Error(r.error ?? "The sweep failed."); return; }
       if (id === "github") { await rankSources.github(); return; }
       if (id === "chat") { await rankSources.slack(Date.now() - 3_600_000); return; }
       if (id === "mail") { const now = Date.now(); await rankSources.mail!(now - 86_400_000, now); return; }
-      if (id === "doc") { const r = await compass?.read("manual"); if (r && !r.ok) throw new Error(r.error ?? "The last read failed."); return; }
+      if (id === "doc") { const r = await gate("compass:read") ? await compass?.read("manual") : null; if (r && !r.ok) throw new Error(r.error ?? "The last read failed."); return; }
       const now = Date.now();
       await rankSources.calendar!({ start: new Date(now).toISOString(), end: new Date(now + 86_400_000).toISOString(), timeZone: (await briefClock()).timeZone });
     },
@@ -2031,6 +2061,10 @@ export default function contribute(server: PluginServerContext) {
   });
   // Settings → Compass and `compass`: every priority input in one view (one-place-for-priority-inputs): the Compass
   // sources, the built-in and mcpproxy inputs, this week's plan, and the brief's clock.
+  const setInputs = async (input: SourcesChange) => {
+    if ((input.retry || input.check || input.preview) && !await gate("compass:read")) throw new Error(featureOffMessage("compass"));
+    return briefSources!.set(input);
+  };
   const compassAll = async () => {
     const [view, brief, inputs] = await Promise.all([compass!.view(), morningBrief!.view(), briefSources!.view({ check: false })]);
     return { ...view, plan: brief.plan, brief: { queue: brief.queue, clock: brief.clock }, inputs };
@@ -2048,13 +2082,14 @@ export default function contribute(server: PluginServerContext) {
     const o = await overseerStatus().catch(() => null);
     return { ...view, priority: p ? { rank: at + 1, of: ranked.length, reason: p.reason, source: p.sources[0] ? { kind: p.sources[0].kind, label: p.sources[0].label } : null } : null, overseer: o?.enabled && o.agentId ? o.agentId : null };
   });
-  handle(rpc.compassFindRpc, async ({ kind, query }) => { await requireReady(); return compass!.find(kind, query); });
+  handle(rpc.compassFindRpc, async ({ kind, query }) => { await requireReady(); if (!await gate("compass:read")) throw new Error(featureOffMessage("compass")); return compass!.find(kind, query); });
   handle(rpc.compassNoteRpc, async (input, context) => {
     await requireReady();
     const ids = new Set((await store.snapshot()).workspaces.filter(w => !w.archived).map(w => w.id));
+    if (!await gate("compass:note")) throw new Error(featureOffMessage("compass"));
     return compass!.note(input, actorBy(actorOf(context)), { workspaceExists: id => ids.has(id) });
   });
-  handle(rpc.whySuggestedRpc, async input => { await requireReady(); return compass!.why(input); });
+  handle(rpc.whySuggestedRpc, async input => { await requireReady(); if (!await gate("compass:note")) throw new Error(featureOffMessage("compass")); return compass!.why(input); });
   handle(rpc.setCompassRpc, async (input, context) => {
     await requireReady();
     const { plan, inputs, queue, ...own } = input;
@@ -2063,7 +2098,7 @@ export default function contribute(server: PluginServerContext) {
       await compass!.set(own, actorBy(actorOf(context)), { workspaceExists: id => ids.has(id) });
     }
     if (queue) await morningBrief!.setQueue(queue);
-    if (inputs) await briefSources!.set(inputs);
+    if (inputs) await setInputs(inputs);
     if (plan) {
       const before = await morningBrief!.planUrl();
       const view = await morningBrief!.setPlan(plan);
@@ -2071,9 +2106,10 @@ export default function contribute(server: PluginServerContext) {
     }
     return compassAll();
   });
-  handle(rpc.readCompassRpc, async (_input, context) => { await requireReady(); const r = await compass!.readWithin(actorOf(context).kind === "agent" ? "agent" : "manual"); return { ...r, view: await compassAll() }; });
-  handle(rpc.briefSourcesRpc, async ({ check }) => { await requireReady(); return briefSources!.view({ check }); });
-  handle(rpc.setBriefSourcesRpc, async input => { await requireReady(); return briefSources!.set(input); });
+  handle(rpc.readCompassRpc, async (_input, context) => { await requireReady(); if (!await gate("compass:read")) throw new Error(featureOffMessage("compass")); const r = await compass!.readWithin(actorOf(context).kind === "agent" ? "agent" : "manual"); return { ...r, view: await compassAll() }; });
+  // Compass off: Settings → Compass opening asks mcpproxy nothing, and Retry, Check again and Preview are refused.
+  handle(rpc.briefSourcesRpc, async ({ check }) => { await requireReady(); return briefSources!.view({ check: !!check && await gate("compass:read") }); });
+  handle(rpc.setBriefSourcesRpc, async input => { await requireReady(); return setInputs(input); });
   handle(rpc.rankStatusRpc, async () => { await requireReady(); return ranker!.status(); });
   // Returns at once: the run can take minutes on a slow model; Home polls rank-status and shows "Ranking…".
   handle(rpc.rankNowRpc, async ({ force }) => { await requireReady(); return { ...ranker!.start({ trigger: "manual", force: !!force }), running: true }; });
@@ -2252,7 +2288,7 @@ export default function contribute(server: PluginServerContext) {
     // The directory's agent list (metadata only): a claim never loads or refreshes the main agent.
     agentInfo: async agentId => { const row = gateway.directory.cached(agentId) ?? (await gateway.directory.read()).agents.find(r => r.agent.id === agentId)?.agent; return row ? { status: row.status, activeTurn: row.activeTurn, pendingPermissions: row.pendingPermissions, archivedAt: row.archivedAt } : null; } });
   // 0.15 polls priorities once a minute; the raised issues (Q8) ride the same answer instead of a read of their own.
-  handle(rpc.prioritiesRpc, async () => { polledAt = Date.now(); return { items: await priorityStore.read(), queue: await nobodyOnIt(), alerts: await alerts.homeRows(), compass: await compass?.lines().catch(() => undefined) }; });
+  handle(rpc.prioritiesRpc, async () => { polledAt = Date.now(); return { items: await shownPriorities(), queue: await nobodyOnIt(), alerts: await alerts.homeRows(), compass: await compassLines() }; });
   // The chat's created cards: the engine's directory snapshot as it stands (never waits on or asks the daemon, wakes
   // nothing) and the store. Before the engine's first read the cards just show no state yet.
   // The engine's snapshot as it stands, plus remembered archived agents; ids it lacks are looked up once, not awaited.
@@ -2371,7 +2407,12 @@ export default function contribute(server: PluginServerContext) {
   let usageWatch: { close(): void } | null = null;
   // "Nobody's on it" (nobody-s-on-it-is-needs-you): the queue's raises and Compass's urgent asks, one row per issue,
   // from what the worker holds (linear-queue.json, compass.json): one count for every surface, never a read of its own.
+  // Compass off: a saved priority keeps its place, but a reason taken from a Compass note is not shown (invariant 242).
+  const shownPriorities = async () => { const items = await priorityStore.read(); return await gate("compass:show") ? items : items.map(p => p.sources.some(x => x.kind === "compass") ? { ...p, reason: "", sources: p.sources.filter(x => x.kind !== "compass") } : p); };
+  const compassLines = async () => await gate("compass:show") ? await compass?.lines().catch(() => undefined) : undefined;
   const nobodyOnIt = async () => {
+    // Compass off: no Nobody's-on-it row, from the queue or a note (invariant 242).
+    if (!await gate("compass:show")) return undefined;
     const q = await linearQueue?.needs().catch(() => undefined);
     const list = compass ? await compass.suggestions(q?.issues).catch(() => []) : [];
     if (!q && !list.length) return undefined;
@@ -2380,14 +2421,14 @@ export default function contribute(server: PluginServerContext) {
       revision: `${q?.revision ?? ""}|${list.map(x => `${x.note}${x.urgent ? "!" : ""}`).join(",")}` };
   };
   // New's dispatches for Home's row: the last hour's (the client drops what its clock says is over), at most 5.
-  const homeDispatches = async () => (await dispatcher.records().catch(() => [])).filter(r => Date.now() - Date.parse(r.at) < 3_600_000).slice(0, 5);
+  const homeDispatches = async () => !await gate("dispatch:home") ? [] : (await dispatcher.records().catch(() => [])).filter(r => Date.now() - Date.parse(r.at) < 3_600_000).slice(0, 5);
   const homeFeed = new ValueFeed({
     read: async () => {
       await requireReady();
-      const [items, rank, overseerView] = await Promise.all([priorityStore.read(), ranker!.status(), overseerStatus()]);
+      const [items, rank, overseerView] = await Promise.all([shownPriorities(), ranker!.status(), overseerStatus()]);
       // The worker's live resources change every tick: the client reads those once when Home opens (follow.usage).
       const meters = governor.allowsExtras() ? await usage.read() : NO_USAGE;
-      return { priorities: items, rank, overseer: overseerView, usage: { available: meters.available, source: meters.source, accounts: meters.accounts }, usageLive: !!usageWatch, context: await contextRequests.list(), prStats: await prStats.anyOn(), dispatches: await homeDispatches(), queue: await nobodyOnIt(), alerts: await alerts.homeRows(), compass: await compass?.lines().catch(() => undefined),
+      return { priorities: items, rank, overseer: overseerView, usage: { available: meters.available, source: meters.source, accounts: meters.accounts }, usageLive: !!usageWatch, context: await contextRequests.list(), prStats: await prStats.anyOn(), dispatches: await homeDispatches(), queue: await nobodyOnIt(), alerts: await alerts.homeRows(), compass: await compassLines(),
         // The installed version: a reconnected or reloaded app learns of an update from the first value (invariant 198).
         version: await selfInstall().then(s => s.version, () => undefined) };
     },
@@ -2654,7 +2695,8 @@ export default function contribute(server: PluginServerContext) {
   const turnStarts = new Map<string, number>();
   const removers = [
     server.on("agent.permission_requested", async (event, { paseo }) => { trustApi = paseo; await trust.handle(event.agent, event.request as never).catch(() => undefined); }),
-    displaySettings.subscribe(() => void writeBriefState().catch(() => undefined)),
+    // A switch turned back on from anywhere (Settings, set_display, another device): Dispatch's queued starts go on.
+    displaySettings.subscribe(() => { void writeBriefState().catch(() => undefined); void dispatcher.retryDue().catch(() => undefined); feeds.home(); }),
     // The shared directory learns from events instead of polling Paseo (see DaemonDirectory). Registered first so the
     // handlers below read the patched rows.
     server.on("agent.turn_started", async event => gateway.directory.turnStarted(event.agent, event.turnId)),

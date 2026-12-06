@@ -103,6 +103,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision; whether Codex runs the hooks | `server/agent-hooks.ts`, `server/codex-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
+| Feature switches: one switch per big feature (the registry, the worker's gates, the screens' hooks and the header switch) | `shared/features.mjs`, `shared/features.d.mts`, `server/features.ts`, `client/features.tsx` | [settings](docs/settings.md#feature-switches) |
 | Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
@@ -1926,11 +1927,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    panel; 2.6.0-beta.11's Home opened the tab beside the chat, the sidebar list docked nothing). Every other Open chat
    runs the chat plan too (`openRowChat`): the view's More menu (Home's pane, the side panel, the tab) and the tab's
    Open chat (2.6.0-beta.12 live: the More menu's Open chat called `openAgent` alone, so Home's pane menu never docked,
-   while the harness clicked only Open). Never two copies on screen: while the workspace's tab shows, the side panel's
-   copy is one line, its title and "Showing in the tab" (`ShowingInTab`); behind another tab, on a phone or when not
-   known, the full view. Paseo 0.18.1 gives a panel no visibility signal, so the tab reports its root's visibility on
-   web (`watchShown`, `shared/tab-showing.ts`: IntersectionObserver plus `offsetParent`, since a tab behind another is
-   `display: none`); plugins can't close a tab or collapse the panel (Q198). The larger
+   while the harness clicked only Open). Never two copies on screen: while the workspace's tab shows, the side panel
+   draws the view's column and drives the tab (invariant 278). The larger
    view (`LARGE_SCREEN`) is retired: its id only redirects to the tab. 2026-11-27, the developer: one view instead of
    the panel, the larger view and Home's pane each laying out the same workspace differently. Guarded by
    `tests/workspace-view.test.ts`, `tests/side-panel-one-line.test.ts` and `scripts/screenshots.mjs --only workspace-view,side-panel`.
@@ -2879,13 +2877,24 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Questions you ask in chat), Where it shows (sidebar item, header button, Needs-you inbox), and Settings → Agents for
    jobs that spend model usage on their own, each with its cost in plain words (`ROLE_COST`). Every one is a Display
    field, so agents set it with `set_display`, and every field defaults on, so upgrades keep today's behaviour.
-   2026-12-03: a user asked how to switch Summaries off, and neither the Summary nor the chat's brief card had a switch. Guarded by `tests/off-means-fully-off.test.ts`, `tests/about.test.ts` and `tests/brief-timeline.test.ts`.
+   - **One switch per big feature** (`one-switch-per-big-feature`): how off is reached for a big feature. Each big
+     feature (Dispatch, Compass, the Overseer, AI priority, Summaries, Progress runs, Wait for background jobs) has one
+     switch, in the registry `shared/features.mjs`, stored in the field it always had (two new Display fields,
+     `enable_dispatch` and `enable_compass`; never a second switch for one feature). Its settings and records are kept
+     and on again restores them. Every gate asks the switch through the registry (`gate("<feature>:<what>")` on the
+     worker, `useFeatureOn` on a screen), live without a reload. Settings (the first card of the feature's section, the
+     rest muted under it), the usage page and the agent action `set_feature` (planned and confirmed) write through one
+     RPC, `follow.set-feature`. 2026-12-05, the developer: "make it easier to turn off and on completely big features in
+     follow-up, like dispatch and compass - I imagine a single toggle at their sections in the settings turning them on
+     and off completely" ([docs/settings.md](docs/settings.md#feature-switches)).
+   2026-12-03: a user asked how to switch Summaries off, and neither the Summary nor the chat's brief card had a switch. Guarded by `tests/off-means-fully-off.test.ts` (the registry covers every gate, off stops work and surfaces, on restores), `tests/about.test.ts` and `tests/brief-timeline.test.ts`.
 
 243. **Setup asks only what must be chosen** (`setup-asks-only-what-must-be-chosen`). First-run setup is the welcome page
    and one step (`ONBOARDING_STEPS`): what Follow-up needs to work (the checks: GitHub signed in, optional; a provider;
    tools), then the choices that change the developer's chats (Cards in chats, the composer pill, Ask agents to state
    what they need, Trust bypass agents), then the ones that spend their model usage without a click (Follow every
-   workspace, Auto-send repairs, and the Summaries and AI priority job rows, `SETUP_JOBS`, each saying its cost). Every
+   workspace, Auto-send repairs, and the Summaries and AI priority job rows, `SETUP_JOBS`, each saying its cost), with the
+   Features group above them: Dispatch, Compass and the Overseer's one switch each (`SETUP_FEATURES`, invariant 242). Every
    choice writes what Settings writes (`CHOICE_WRITES`), and the step ends with where everything else is: shipping and
    reviewers in Following, models and the Overseer in Agents, updates (installed on their own after a fresh install's
    setup, `updatesConsent`) in General, where it shows in Chats & display. Nothing else is asked up front. Auto-send
@@ -3293,7 +3302,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Unpin on hover and in the phone's sheet), `tests/view-r-panel.test.ts` and `INVARIANTS`.
 274. **A question's number stays quiet** (`a-question-number-stays-quiet`). A question's title is its heading; its
    number (Q12) is a reference. Every surface draws the title through `QuestionTitle` (`client/question-title.tsx`): the
-   title in the surface's own style, then the number small, muted and regular in the same line box, so a one-line row's
+   title in the surface's own style, then the number small, muted and regular in the same line box after a no-break
+   space (it wraps with the title's last word, never alone), so a one-line row's
    clamp drops the number before any of the title and a screen reader hears the title, then the number
    (`questionSpoken`). Where a row has a meta line under the title (the narrow Needs you block) the number opens it
    instead; where a title bar takes only a string and cuts it to one line (the question sheet) the body opens with
@@ -3342,6 +3352,25 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    view-r-misclick renders: answering a question from its chip on Home blanked Follow-up ("Minified React error #300",
    fewer hooks than expected), because `ChipLine`'s held-pick branch returned before two `useRef` calls; `HomeBody`
    returned for its catch-up, stats, queue and log views before a `useState`. Guarded by `tests/hooks-before-return.test.ts`.
+278. **The side panel drives the tab** (`the-side-panel-drives-the-tab`). While a workspace's Follow-up tab is on screen
+   on desktop, Paseo's right sidebar `follow-up` panel draws the new view's own column (`ViewR` with `column`,
+   `client/view-r.tsx`: the same `IndexList` the wide tab draws on its right, Needs you, Resources, Cards, Agents, PRs,
+   Tasks), never a second reader. A press there opens the row in the tab's reader (`tabLink.pick`, `client/tab-showing.ts`;
+   the tab takes it), the row the tab's reader shows is highlighted in the panel (`tabLink.publish`), and Back stays in
+   the tab. While the panel's column reports itself on screen (`useColumnShowing`), the tab hands its index over at any
+   width and draws only its reader across its whole width: wide or narrow, it opens Needs you's first item, or the last
+   one opened (`full`). The sidebar closing or switching to Files or Changes brings the tab's own index back at once:
+   a wide tab's column, a narrow tab's index, whose Back returns to it from the reader. Unknown keeps the index.
+   Neither side has a visibility signal from Paseo, so each reports its own root on web (`watchShown`,
+   `shared/tab-showing.ts`: IntersectionObserver plus `offsetParent`, since a hidden tab or panel is `display: none`); no
+   upstream API is needed. The tab lists what the panel lists while handed over (`useIndexRows` with wide), so a pick
+   names the same row; the column answers no keys (the tab beside it does). Phones, Home and a panel without the tab
+   open are unchanged. Only the old view (Display `enable_new_workspace_view` off) has no column, so beside its tab the
+   panel still draws one line, its title and "Showing in the tab" (`ShowingInTab`); it goes with that switch.
+   2026-12-06, the developer: "Showing in the tab" wasted the sidebar (reported at narrow width); the panel should show
+   the view's column and drive the tab. This replaces invariant 135's one-line rule (Q198). Guarded by
+   `tests/panel-drives-tab.test.ts`, `tests/side-panel-one-line.test.ts` and
+   `scripts/screenshots.mjs --only view-r --shot ^pd-`.
 279. **One row per workspace** (`one-row-per-workspace`). Home, the sidebar view and phones list a workspace once,
    whatever groups its root agents' rows would fall into: `oneRowPerWorkspace` (`shared/home.ts`), the last step of
    `buildHome` before the sort, keeps the row in the first group of `SPEAKS` (Needs you, Sending, Working, Waiting, Later,

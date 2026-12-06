@@ -91,6 +91,7 @@ test("QuestionTitle: the title first in the surface's style, then the number sma
   assert.equal(root.props.numberOfLines, 1, "one Text carries the clamp, so the trailing number is what an ellipsis cuts first");
   const runs = texts(root).filter(x => x.text.trim());
   assert.deepEqual(runs.map(x => x.text), ["Keep the old export button for a release?", "Q47"]);
+  assert.ok(texts(root).some(x => x.text === "\u00a0"), "a no-break space before the number: it never wraps alone under a title that fills its line");
   assert.equal(runs[0]!.style.fontWeight, "600");
   assert.equal(runs[1]!.style.color, "#777777");
   assert.equal(runs[1]!.style.fontWeight, "400");
