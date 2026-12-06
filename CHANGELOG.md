@@ -10,13 +10,13 @@ The new workspace view is the default, Needs you got calmer, and lots of fixes.
 
 ![The new workspace view in its own tab: a question open whole with its lettered options, and beside it Needs you, Resources and Cards](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/c236809889b745a8872ed9baa5d10d1f1732be29/docs/screenshots/follow-up-notes-270-view.png#1120x650)
 
-- **Answer from Needs you.** Pick an option on the row, with a few seconds to Undo. Finished turns and merges go to a quiet Updates group that doesn't count toward the badge.
+- **Answer from Needs you.** Pick an option on the row, with a few seconds to Undo. Finished turns and merges go to a quiet Updates group that doesn't count toward the badge. Sign off is now Read.
 
 ![Needs you on a phone: a row of tiles for Resources, Cards, Agents, PRs and Tasks, then three questions, each with its recommended answer one tap away](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/c236809889b745a8872ed9baa5d10d1f1732be29/docs/screenshots/follow-up-notes-270-phone.png#390x690)
-- **Your other Paseo plugins** can put what they need from you in Needs you too.
+- **Your other Paseo plugins** can ask you things in Needs you too.
 - **Dispatch is quicker:** a pick closes it at once, with Undo in a toast. ⌘↵ runs the green action.
 - **Settings has search**, even when you type on the wrong keyboard layout. Dispatch and Compass each have one switch to turn them off.
-- **Shipping PRs has Workflows**: pick the merge method, review and fixes per repo. Plus fewer tokens for agents and many smaller fixes.
+- **Shipping PRs has Workflows**: merge method, review and fixes per repo. Plus fewer tokens for agents and many smaller fixes.
 
 Tip: Follow-up can be your sidebar. In Paseo's Settings → Sidebar, set View to Follow-up: Needs you.
 
@@ -49,6 +49,7 @@ Want the previous workspace view back? A switch in Settings → Chats & display 
 - Questions lead with their title. The question number now follows it in small grey text instead of opening the title in bold, on Needs you, the workspace view, the question sheet, Catch up and search.
 - "Waiting on you" counts only what Needs you lists, and an answered task reads "Answered · waits on the agent".
 - Beside a workspace's Follow-up tab, the side panel shows the view's list (Needs you, Resources, Cards, Agents, PRs, Tasks) instead of "Showing in the tab"; a click opens the item in the tab, whose reader takes the full width.
+- News has its own quiet Updates group under Needs you: finished turns you asked for, merges and answers to your questions. Only Needs you counts toward the badge, and Read (or Read all) clears an update. Sign off is now Read.
 
 ### Questions and answers
 

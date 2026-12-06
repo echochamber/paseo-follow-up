@@ -105,7 +105,7 @@ export function contributeFollowUpPill(client: PluginClientContext, deps: Deps) 
       const undo = state.mode === "undo";
       const tr = textNow();
       // The undo window's label is a status word ("Later" after the move), its own key apart from the move's.
-      const label = !undo ? state.headline.label : state.label === "Later" ? tr("moves.laterStatus") : state.label === "Signed off" ? tr("moves.signedOff") : state.label;
+      const label = !undo ? state.headline.label : state.label === "Later" ? tr("moves.laterStatus") : state.label === "Marked read" ? tr("moves.signedOff") : state.label;
       // The tooltip (and accessible name) says whose pill it is and what kind of ask. On phones the host shows it as the
       // sheet's title right above the popover, which carries the ask itself in full, so the title doesn't repeat it.
       const title = undo ? `Follow-up · ${state.label === "Done" ? "Done" : tr(UNDO_TITLE[recent?.kind ?? "sign_off"] ?? "moves.signedOff")}` : `Follow-up · ${state.headline.label}`;
@@ -208,7 +208,7 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps }) {
   if (state?.mode === "undo") return <View style={{ width: 380, maxWidth: "100%", gap: 10, marginTop: touch ? -12 : 0 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
       <Icon name="Check" size={14} color={c.foregroundMuted} />
-      <Text style={t.meta}>{doneWindow ? "Done. The agent hears it in a few seconds." : "Signed off. It leaves Needs you in a few seconds."}</Text>
+      <Text style={t.meta}>{doneWindow ? "Done. The agent hears it in a few seconds." : "Marked read. It leaves the list in a few seconds."}</Text>
     </View>
     <View style={{ flexDirection: "row" }}>
       <Button theme={props.theme} compact={touch} grow={touch} kind="secondary" icon="Undo2" title="Undo" accessibilityHint={doneWindow ? "Keeps the ask open; nothing is sent" : "Puts this agent back in Needs you"}
@@ -256,7 +256,7 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps }) {
 
     {/* 4. Quiet footer. */}
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 2, rowGap: 0, marginHorizontal: -6, paddingTop: 8, borderTopWidth: 1, borderTopColor: withAlpha(c.border, 0.8) }}>
-      {flagged && running && <FooterLink theme={props.theme} compact={touch} icon="BellOff" title="Sign off & mute this turn" onPress={() => done(() => void deps.inbox.signOff([agentId], { muteTurn: true }))} />}
+      {flagged && running && <FooterLink theme={props.theme} compact={touch} icon="BellOff" title="Read & mute this turn" onPress={() => done(() => void deps.inbox.signOff([agentId], { muteTurn: true }))} />}
       {row && <FooterLink theme={props.theme} compact={touch} icon={row.enable_finish_flags ? "BellMinus" : "Bell"} title={row.enable_finish_flags ? "Don't flag finishes" : "Flag finishes again"}
         hint="Permission prompts and errors still flag this agent" onPress={() => void deps.inbox.setFinishFlags(agentId, !row.enable_finish_flags)} />}
       <View style={{ flex: 1 }} />
