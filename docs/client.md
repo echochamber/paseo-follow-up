@@ -366,7 +366,7 @@ the next, so the decision reads first as it does in one column. Activity and Spe
 ## The new workspace view
 
 Since 2.7.0 the workspace view is an index and a reader (`client/view-r.tsx`; invariant 220) for everyone.
-Settings → Inbox & display → **Previous workspace view** (Display `use_previous_workspace_view`, default off) brings back
+Settings → Chats & display → **Previous workspace view** (Display `use_previous_workspace_view`, default off) brings back
 the view from before 2.7 for this one version: on, `WorkspaceView` draws as above, unchanged. The 2.7 betas' opt-in
 (`enable_new_workspace_view`) is never read, so an update gets the new view whatever it stored. By default
 `WorkspaceViewBody` returns `ViewR` with its own one-row header (`client/view-r-header.tsx`:
