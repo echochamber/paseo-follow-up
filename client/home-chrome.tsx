@@ -19,7 +19,7 @@ import type { HomeSources } from "./home-data";
 import { useMinute } from "./home-data";
 import { Spinner } from "./motion";
 import { withAlpha, type Colors } from "./theme";
-import { focusRing, text, type Theme } from "./kit";
+import { EdgeFade, focusRing, text, type Theme } from "./kit";
 import { MenuItemContent, menuGlyph, menuItemRow } from "./menu-item";
 import { useFilterStepField, useSearchFocusField } from "./search-focus";
 import { filterAgainLine, filterChipTitle, homeSearchChipTitle } from "../shared/search-key";
@@ -136,7 +136,9 @@ export function useSlashToFocus(omnibox: Omnibox, enabled = true) {
  * The one query field: Home's omnibox (SearchField) and the sidebar view's filter (FilterField) are this with
  * different words. `dense` is the phone layout: a 44px field with a rounder shape and body-size text.
  */
-export function QueryField({ theme, value, onChange, placeholder, icon, dense, inputRef, slashHint, slashTitle, onSubmit, onArrow, listKeys = false, count, autoFocus = false, onEscape, onLayoutQuery, trailing, onLayout, onFocusChange }: {
+export function QueryField({ theme, value, onChange, placeholder, icon, dense, inputRef, slashHint, slashTitle, onSubmit, onArrow, listKeys = false, count, autoFocus = false, onEscape, onLayoutQuery, trailing, onLayout, onFocusChange, box }: {
+  /** A phone field drawn shorter than 44 (the sidebar's filter): the 44 target stays, its band above and below focuses the field. */
+  box?: number;
   /** Hears the field taking and losing the caret (the sidebar filter's "again" line). */
   onFocusChange?: (focused: boolean) => void;
   /** The field's own layout (Home's search: a waiting search request tries again). */
@@ -161,7 +163,8 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
 }) {
   const c = theme.colors;
   const [focused, setFocused] = useState(false);
-  return <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: dense ? 8 : 6, height: dense ? 44 : 32, paddingHorizontal: dense ? 12 : 8, borderRadius: dense ? 12 : 6,
+  const short = dense && box !== undefined && box < 44;
+  const field = <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: dense ? 8 : 6, height: short ? box : dense ? 44 : 32, paddingHorizontal: dense ? 12 : 8, borderRadius: dense ? 12 : 6,
     borderWidth: 1, borderColor: focused ? withAlpha(c.foreground, 0.35) : c.border, backgroundColor: c.surface1 }}>
     <Icon name={icon as never} size={dense ? 16 : 13} color={c.foregroundMuted} />
     <Field ref={inputRef} onLayout={onLayout} value={value} onLayoutQuery={onLayoutQuery} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.foregroundMuted}
@@ -188,6 +191,8 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
       // React Native Web drops title props on Text; keep the existing chip's DOM title current directly.
       ref={node => { (node as unknown as { setAttribute?: (key: string, value: string) => void } | null)?.setAttribute?.("title", slashTitle ?? ""); }} style={{ color: c.foregroundMuted, fontSize: 11, paddingHorizontal: 4, borderRadius: 3, borderWidth: 1, borderColor: c.border, fontVariant: ["tabular-nums"] }}>{slashHint}</Text>}
   </View>;
+  if (!short) return field;
+  return <Pressable testID="follow-up-field-target" accessible={false} onPress={() => inputRef.current?.focus()} style={{ flex: 1, minWidth: 0, paddingVertical: (44 - box!) / 2 }}>{field}</Pressable>;
 }
 
 /** Home's search wordings, longest first: a phone's half-width field shows the longest that fits (invariant 153). */
@@ -267,10 +272,12 @@ export function FilterField({ theme, filter, dense, onEnter, step, searchKey, on
   const query = filter.query;
   useFilterStepField(step, filter.inputRef, () => query);
   const key = filterKey(dense, step, searchKey);
-  return <QueryField theme={theme} onLayoutQuery={filter.setPhysical} value={filter.query} onChange={filter.setQuery} placeholder={["Filter workspaces", "Filter"]} icon="ListFilter" dense={dense} inputRef={filter.inputRef}
+  return <QueryField theme={theme} onLayoutQuery={filter.setPhysical} value={filter.query} onChange={filter.setQuery} placeholder={["Filter workspaces", "Filter"]} icon="ListFilter" dense={dense} box={dense ? FILTER_BOX : undefined} inputRef={filter.inputRef}
     slashHint={key ?? false} slashTitle={key ? filterChipTitle(key) : undefined} onFocusChange={onFocusChange}
     onSubmit={() => { const key = filter.enterKey(); if (key) onEnter(key); }} onArrow={filter.move} listKeys={!filter.query.trim()} />;
 }
+/** The sidebar filter's drawn height on a phone, in its 44 target (2.7.0: "a tall field"). */
+export const FILTER_BOX = 40;
 /** The key the filter names: web at desktop width only, with a key set. */
 export const filterKey = (dense: boolean, step: FilterStepOwner | undefined, searchKey: string | null | undefined): string | null => !dense && Platform.OS === "web" && step ? searchKey ?? null : null;
 /** Under the sidebar's control row while the filter holds the caret: what the search key does next. */
@@ -457,35 +464,50 @@ const BADGE_LABEL: Record<HomeGroupId, string> = { needs: "Needs you", updates: 
  */
 export function StatusBadges({ theme, counts, filter, onFilter, touch }: { theme: Theme; counts: HomeCounts; filter: HomeGroupId | null; onFilter: (g: HomeGroupId | null) => void; touch: boolean }) {
   const c = theme.colors;
+  // Phones: what the sideways row shows of itself (its width, its content's, how far it's scrolled), for the edge fades.
+  const [edge, setEdge] = useState({ w: 0, content: 0, x: 0 });
   const shown = HOME_GROUPS.filter(g => counts[g] > 0 || filter === g);
   if (!shown.length) return null;
-  const size = touch ? 13 : 11;
+  const size = touch ? 12 : 11;
   type St = { hovered?: boolean; pressed?: boolean; focused?: boolean };
-  return <View testID="follow-up-status-badges" accessibilityRole="toolbar" accessibilityLabel="Filter by status"
-    // Phones: each badge sits in a 44 touch box (react-native-web ignores hitSlop), 8 apart; the boxes' padding spaces the lines.
-    style={{ flexDirection: "row", flexWrap: "wrap", columnGap: touch ? 8 : 4, rowGap: touch ? 0 : 4, paddingTop: touch ? 0 : 6 }}>
-    {shown.map(g => {
-      const n = counts[g], on = filter === g, needs = g === "needs" && n > 0;
-      const pill = (st: St) => ({ flexDirection: "row" as const, alignItems: "center" as const, gap: 4, height: touch ? 28 : 20, paddingHorizontal: touch ? 10 : 7, borderRadius: 999, borderWidth: 1,
-        // The badge on is the one filled chip (inverted), so which filter is on reads at a glance; Needs you at rest keeps
-        // only its amber number and a faint amber edge, quieter than the badge on.
-        borderColor: on ? c.foreground : needs ? withAlpha(c.statusWarning, 0.3) : c.border,
-        backgroundColor: on ? (st.hovered || st.pressed ? withAlpha(c.foreground, 0.85) : c.foreground) : st.pressed ? c.surface2 : st.hovered ? c.surface1 : "transparent",
-        ...focusRing(st.focused, c) });
-      const inner = <>
-        <Text style={{ color: on ? c.surface0 : needs ? c.statusWarning : g === "updates" ? c.foregroundMuted : c.foreground, fontSize: size, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{n}</Text>
-        <Text numberOfLines={1} style={{ color: on ? c.surface0 : c.foregroundMuted, fontSize: size, fontWeight: on ? "500" : undefined }}>{BADGE_LABEL[g]}</Text>
-        {on && <Icon name="X" size={touch ? 12 : 10} color={c.surface0} />}
-      </>;
-      return <Pressable key={g} testID={`follow-up-status-badge-${g}`} accessibilityRole="button" accessibilityState={{ selected: on }}
-        accessibilityLabel={`${n} ${BADGE_LABEL[g]}${on ? ". Showing only these; press to show all" : ". Show only these"}`}
-        onPress={() => onFilter(on ? null : g)} hitSlop={touch ? undefined : 2}
-        style={touch ? { paddingVertical: 8 } : (st: St) => pill(st)}>
-        {(st: St) => touch ? <View style={pill(st)}>{inner}</View> : inner}
-      </Pressable>;
-    })}
+  const items = shown.map(g => {
+    const n = counts[g], on = filter === g, needs = g === "needs" && n > 0;
+    const pill = (st: St) => ({ flexDirection: "row" as const, alignItems: "center" as const, gap: 4, height: touch ? BADGE_PILL : 20, paddingHorizontal: touch ? 9 : 7, borderRadius: 999, borderWidth: 1,
+      // The badge on is the one filled chip (inverted), so which filter is on reads at a glance; Needs you at rest keeps
+      // only its amber number and a faint amber edge, quieter than the badge on.
+      borderColor: on ? c.foreground : needs ? withAlpha(c.statusWarning, 0.3) : c.border,
+      backgroundColor: on ? (st.hovered || st.pressed ? withAlpha(c.foreground, 0.85) : c.foreground) : st.pressed ? c.surface2 : st.hovered ? c.surface1 : "transparent",
+      ...focusRing(st.focused, c) });
+    const inner = <>
+      <Text style={{ color: on ? c.surface0 : needs ? c.statusWarning : g === "updates" ? c.foregroundMuted : c.foreground, fontSize: size, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{n}</Text>
+      <Text numberOfLines={1} style={{ color: on ? c.surface0 : c.foregroundMuted, fontSize: size, fontWeight: on ? "500" : undefined }}>{BADGE_LABEL[g]}</Text>
+      {on && <Icon name="X" size={touch ? 11 : 10} color={c.surface0} />}
+    </>;
+    return <Pressable key={g} testID={`follow-up-status-badge-${g}`} accessibilityRole="button" accessibilityState={{ selected: on }}
+      accessibilityLabel={`${n} ${BADGE_LABEL[g]}${on ? ". Showing only these; press to show all" : ". Show only these"}`}
+      onPress={() => onFilter(on ? null : g)} hitSlop={touch ? undefined : 2}
+      // Phones: a 24 pill in a 44 touch box (react-native-web ignores hitSlop): the target grows, not the pill.
+      style={touch ? { paddingVertical: (44 - BADGE_PILL) / 2 } : (st: St) => pill(st)}>
+      {(st: St) => touch ? <View testID={`follow-up-status-badge-${g}-pill`} style={pill(st)}>{inner}</View> : inner}
+    </Pressable>;
+  });
+  if (!touch) return <View testID="follow-up-status-badges" accessibilityRole="toolbar" accessibilityLabel="Filter by status"
+    style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 4, paddingTop: 6 }}>{items}</View>;
+  // Phones: one row (2.7.0: two wrapped rows took a fifth of the screen). It runs edge to edge under the bar's 12 gutter
+  // and scrolls sideways; a fade marks each edge with more past it (nothing-hides-past-the-edge's visible sign).
+  const left = edge.w > 0 && edge.x > 1, right = edge.w > 0 && edge.content - edge.x - edge.w > 1;
+  return <View testID="follow-up-status-badges" accessibilityRole="toolbar" accessibilityLabel="Filter by status" style={{ marginHorizontal: -12, marginBottom: -BADGE_TUCK }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} scrollEventThrottle={32} contentContainerStyle={{ flexDirection: "row", columnGap: 8, paddingHorizontal: 12 }}
+      onLayout={e => { const w = e.nativeEvent.layout.width; setEdge(p => p.w === w ? p : { ...p, w }); }}
+      onContentSizeChange={(content: number) => setEdge(p => p.content === content ? p : { ...p, content })}
+      onScroll={e => { const x = e.nativeEvent.contentOffset.x; setEdge(p => p.x === x ? p : { ...p, x }); }}>{items}</ScrollView>
+    {left && <EdgeFade color={c.surface0} side="left" testID="follow-up-status-badges-fade-left" />}
+    {right && <EdgeFade color={c.surface0} testID="follow-up-status-badges-fade-right" />}
   </View>;
 }
+/** A phone badge's drawn height (beta.24: 28), and how far its touch box tucks into the bar's bottom padding. */
+const BADGE_PILL = 24;
+export const BADGE_TUCK = 4;
 
 // ---------- provider meters ----------
 
