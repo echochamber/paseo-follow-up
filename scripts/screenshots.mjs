@@ -778,13 +778,11 @@ const QN_STATES = [
       rpc("follow.ask-question", { title: QN_LONG, question: "About 30 gift-card orders a week are declined after the card was charged. Today support refunds each by hand within two days.",
         options: [{ letter: "A", label: "Back to the original card", consequence: "Takes 5 to 7 days to show; no new balance to track" }, { letter: "B", label: "Store credit", consequence: "Instant; shoppers who never come back lose it" }], recommend: "A" }),
       ask(QN_SHORT, "The subject line of the refund email: \"Your order was refunded\" or \"Your payment was returned\"?", ["Refunded", "Returned"]),
-      msg("Refunds run behind a flag. Q1 and Q2 decide what shoppers get and what the email says."),
-      rpc("follow.needs-you", { kind: "decision", ask: "Pick where declined gift-card refunds go", questions: ["Q1", "Q2"] })] },
+      msg("Refunds run behind a flag. Q1 and Q2 decide what shoppers get and what the email says.")] },
   { key: "qn-short", project: "web", title: "acme-loyalty-points", minute: 188, prompt: "ACME-523: expire unused loyalty points after a year.",
     steps: [rpc("follow.enroll", { goal: "ACME-523 Expire loyalty points after a year" }),
       ask("Warn 30 or 7 days before points expire?", "Shoppers get one email before their points expire. How early?", ["30 days", "7 days"]),
-      msg("Expiry runs nightly behind a flag. Q1 decides the warning email."),
-      rpc("follow.needs-you", { kind: "decision", ask: "Pick when the expiry warning goes out", questions: ["Q1"] })] },
+      msg("Expiry runs nightly behind a flag. Q1 decides the warning email.")] },
 ];
 
 /**
@@ -7111,8 +7109,7 @@ async function qnShots({ shoot: shootAny, call, seeded, home, cli }) {
   const scripts = JSON.parse(await fs.readFile(scriptsFile, "utf8").catch(() => "{}"));
   scripts[QN_SHOW] = [...qs.map(q => ({ item: { type: "tool_call", callId: `qn-ask-${q.id}`, name: "mcp__paseo__follow_ask_question", status: "completed", error: null,
     detail: { type: "unknown", input: { title: q.title, question: q.question }, output: JSON.stringify({ workspaceId: long.workspaceId, question: { id: q.id, title: q.title }, instruction: "Keep building with A meanwhile." }) } } })),
-    msg("Both questions are above; I keep building with A meanwhile."),
-    rpc("follow.needs-you", { kind: "decision", ask: "Pick where declined gift-card refunds go", questions: qs.map(q => q.id) })];
+    msg("Both questions are above; I keep building with A meanwhile.")];
   await fs.writeFile(scriptsFile, JSON.stringify(scripts));
   const showFile = join(home, "qn-show.txt");
   await fs.writeFile(showFile, QN_SHOW);
@@ -7134,26 +7131,41 @@ async function qnShots({ shoot: shootAny, call, seeded, home, cli }) {
     }
     await page.waitForTimeout(1200);
   };
+  // A row opens by its title text, never its middle: a phone row's middle can be an option chip, which answers.
+  const openRow = async (page, key) => { const row = await homeRow(page, spec(key).title); await row.waitFor(); await row.getByText(spec(key).title, { exact: true }).first().click(); await page.waitForTimeout(1500); };
+  // The question sheet: Home's Answer opens the card inline, so the sheet is the Follow-up tab's Activity → Questions row.
   const sheet = async (page, vp) => {
-    await openHome(page); if (vp === PHONE) await page.setViewportSize(PHONE);
-    await (await homeRow(page, spec("qn-long").title)).waitFor(); await page.waitForTimeout(600);
-    const read = visible(page.getByRole("button", { name: /^Read Q1 in full/ }));
-    if (await read.waitFor({ timeout: 5000 }).then(() => true, () => false)) await read.click();
-    else { log(`question-number sheet ${vp === PHONE ? "phone" : "desktop"}: no Read chip, opening the row`); await (await homeRow(page, spec("qn-long").title)).click(); await visible(page.getByRole("button", { name: /^Answer / })).click(); }
-    await visible(page.getByRole("dialog")).waitFor({ timeout: 20_000 }); await page.waitForTimeout(800);
+    await page.setViewportSize(DESKTOP);
+    await openChat(page, spec("qn-long").title, spec("qn-long").prompt);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    if (vp === PHONE) await page.setViewportSize(PHONE);
+    // The Activity card re-renders as it loads, so the tab is found afresh on each try (click scrolls it into view).
+    for (let i = 0; ; i++) {
+      try { await visible(page.getByRole("tab", { name: /^Questions/ })).click({ timeout: 15_000 }); break; } catch (e) { if (i >= 3) throw e; await page.waitForTimeout(1000); }
+    }
+    await page.waitForTimeout(800);
+    await visible(page.getByRole("button", { name: new RegExp(`${longRe.source}.*Open$`) })).click({ timeout: 30_000 });
+    // The sheet: a dialog on desktop, a bottom sheet on a phone (not role=dialog there), so a settle wait, not a role.
+    await page.waitForTimeout(2500); await rest(page);
   };
   const chat = async (page, vp) => {
     await openChat(page, spec("qn-long").title, spec("qn-long").prompt); if (vp === PHONE) await page.setViewportSize(PHONE);
     const card = visible(page.getByText(longRe));
-    await card.waitFor({ timeout: 60_000 }); await card.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(600);
+    // The card's header (its title) at the top of the view, and the mouse off the sidebar row's hover card.
+    await card.waitFor({ timeout: 60_000 }); await card.evaluate(el => el.scrollIntoView({ block: "start" })); await page.mouse.move(Math.round(page.viewportSize().width * 0.7), 8); await page.waitForTimeout(800);
   };
   for (const theme of ["light", "dark"]) {
     await shoot(`qn-needs-you-sidebar-desktop-${theme}`, DESKTOP, theme, async page => {
       await sidebarView(page); await openHome(page);
-      await visible(page.getByTestId("plugin-sidebar-view").getByText(longRe)).waitFor({ timeout: 60_000 }); await rest(page);
+      await visible(page.getByTestId("plugin-sidebar-view").getByText(spec("qn-long").title, { exact: true })).waitFor({ timeout: 60_000 }); await page.waitForTimeout(800); await rest(page);
     });
     await shoot(`qn-needs-you-home-desktop-${theme}`, DESKTOP, theme, async page => { await openHome(page); await (await homeRow(page, spec("qn-long").title)).waitFor(); await rest(page); await sideways(page, "needs-you-home-desktop"); });
     await shoot(`qn-needs-you-home-phone-${theme}`, PHONE, theme, async page => { await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, spec("qn-long").title)).waitFor(); await page.waitForTimeout(800); await sideways(page, "needs-you-home-phone"); });
+    // Home's detail: the workspace's Needs you list, where each question's title is drawn.
+    for (const [tag, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) await shoot(`qn-needs-you-detail-${tag}-${theme}`, vp, theme, async page => {
+      await openHome(page); if (vp === PHONE) await page.setViewportSize(PHONE); await openRow(page, "qn-long");
+      await visible(page.getByText(longRe)).waitFor({ timeout: 30_000 }); await rest(page); await sideways(page, `needs-you-detail-${tag}`);
+    });
     for (const [tag, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
       await shoot(`qn-sheet-${tag}-${theme}`, vp, theme, async page => { await sheet(page, vp); await sideways(page, `sheet-${tag}`); });
       await shoot(`qn-catch-up-${tag}-${theme}`, vp, theme, async page => { await catchUp(page, vp); await sideways(page, `catch-up-${tag}`); });
@@ -7169,17 +7181,17 @@ async function qnShots({ shoot: shootAny, call, seeded, home, cli }) {
       await page.setViewportSize(DESKTOP); await page.getByText(spec("qn-long").title, { exact: true }).first().click({ timeout: 30_000 }); await page.waitForTimeout(1500);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
       await visible(page.locator('[data-testid="follow-up-view-tab"]')).waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000);
-      await index(page).getByRole("button", { name: longRe }).first().click(); await page.waitForTimeout(1200);
+      await visible(index(page).getByText(longRe)).click(); await page.waitForTimeout(1200);
       await reader(page).getByRole("radio", { name: /^A\. / }).first().waitFor({ timeout: 20_000 }); await rest(page); await sideways(page, "view-r-desktop");
     });
     await shoot(`qn-view-r-phone-${theme}`, PHONE, theme, async page => {
-      await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, spec("qn-long").title)).click();
+      await openHome(page); await page.setViewportSize(PHONE); await openRow(page, "qn-long");
       await visible(page.locator('[data-testid="follow-up-view-home"]')).waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000); await sideways(page, "view-r-phone");
     });
     await shoot(`qn-view-r-phone-q1-${theme}`, PHONE, theme, async page => {
-      await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, spec("qn-long").title)).click();
+      await openHome(page); await page.setViewportSize(PHONE); await openRow(page, "qn-long");
       await visible(page.locator('[data-testid="follow-up-view-home"]')).waitFor({ timeout: 60_000 }); await page.waitForTimeout(1500);
-      await index(page).getByRole("button", { name: longRe }).first().click(); await page.waitForTimeout(1200);
+      await visible(index(page).getByText(longRe)).click(); await page.waitForTimeout(1200);
       await reader(page).getByRole("radio", { name: /^A\. / }).first().waitFor({ timeout: 20_000 }); await sideways(page, "view-r-phone-q1");
     });
   }
