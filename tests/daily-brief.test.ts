@@ -70,7 +70,7 @@ test("the list is Needs you in Home's order, issues nobody's on first, capped, e
   assert.deepEqual(b.today[0].open, { kind: "issue", key: "ACME-142", url: null });
   assert.deepEqual(b.today[1].open, { kind: "row", key: "agent:a" }, "a Needs-you line opens Home's own row");
   assert.equal(b.today[1].why, "Question · Retry the webhook on 5xx?");
-  assert.equal(b.today[3].tool, "sign_off");
+  assert.equal(b.today[3].tool, "read");
   assert.ok(!b.today.some(i => i.id === "agent:busy"), "only Needs you is listed");
   assert.deepEqual(b.sorted, { cleared: "2 PRs merged", away: 3, waiting: 2 }, "waiting is a count of Home's Waiting on others group, not its rows again");
   assert.deepEqual(b.today.slice(0, 3).map(i => i.section), [null, "needs", "work"], "each line names the workspace view section it is about");

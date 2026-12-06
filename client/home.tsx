@@ -910,7 +910,7 @@ export function PermissionBlock({ p, theme, compact, busy, primary, onRespond, n
 }
 
 /** The reply box. Sending is the developer writing to the agent, which clears Needs you (binding rule). */
-const REPLY_HINT = "Sending clears Needs you. Sign off & next moves on without a reply.";
+const REPLY_HINT = "Sending clears Needs you. Read & next moves on without a reply.";
 export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Answer in your own words", hint = REPLY_HINT, focus = 0, onFocusChange, docked = true, target, draft }: { theme: Theme; compact: boolean; agentName: string;
   /** `images`: the pasted images (every-agent-field-takes-images), sent with the words through Paseo's own send. */
   onSend: (text: string, images?: { data: string; mimeType: string }[]) => Promise<void>; placeholder?: string; hint?: string | null; focus?: number; onFocusChange?: (focused: boolean) => void; docked?: boolean;

@@ -109,15 +109,17 @@ test("merge uses Follow-up's merge plan: blockers mean no plan id; confirm runs 
   assert.deepEqual(calls.at(-1), ["confirm", "pr-plan", "target"]);
 });
 
-test("sign_off: an agent can't sign itself off; other agents go through the inbox's sign-off with the shown seq", async t => {
+test("read (sign_off its alias): an agent can't mark itself read; other agents go through the inbox's sign-off with the shown seq", async t => {
   const f = await fixture(t);
   f.setRows([row({ agentId: "a1", needs, seq: 4 } as any), row({ agentId: "a2" }), row({ agentId: "orchestrator", needs })]);
-  await assert.rejects(f.agent.run("orchestrator", "sign_off", { agentIds: ["a1", "orchestrator"] }), /can't sign itself off/);
+  await assert.rejects(f.agent.run("orchestrator", "sign_off", { agentIds: ["a1", "orchestrator"] }), /can't mark its own flag read/);
   await assert.rejects(f.agent.run("orchestrator", "snooze", { agentIds: ["orchestrator"], until: "1h" }), /other agents/);
-  const plan = await f.agent.run("orchestrator", "sign_off", { agentIds: ["a1", "a2"] }) as any;
-  assert.deepEqual(plan.rows.map((r: any) => r.blockers), [[], ["Nothing to sign off."]]);
+  await assert.rejects(f.agent.run("orchestrator", "read", { agentIds: ["orchestrator"] }), /can't mark its own flag read/);
+  const plan = await f.agent.run("orchestrator", "read", { agentIds: ["a1", "a2"] }) as any;
+  assert.deepEqual(plan.rows.map((r: any) => r.blockers), [[], ["Nothing to mark read."]]);
+  assert.match(plan.next, /call read with confirm=true/);
   assert.equal(f.acts.length, 0, "the dry run doesn't sign anyone off");
-  await f.agent.run("orchestrator", "sign_off", { confirm: true, planId: plan.planId });
+  await f.agent.run("orchestrator", "read", { confirm: true, planId: plan.planId });
   // The same input the pill's Sign off sends (client/inbox-store.ts).
   assert.deepEqual(f.acts, [{ action: "sign_off", agentIds: ["a1"], seqs: { a1: 4 } }]);
   assert.deepEqual(f.notes, [{ by: "agent:orchestrator", agentId: "a1", action: "sign_off" }]);
