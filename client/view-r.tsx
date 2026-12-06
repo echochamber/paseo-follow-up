@@ -43,7 +43,7 @@ import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
 import type { RowChip, RowChips } from "../shared/row-chips";
 import { CHIP_SLOP_DOWN } from "../shared/row-chips";
 import { linkedQuestion } from "../shared/task-status";
-import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, needSubs, needsHeading, isUpdateRow, readerAsks, readerPlace, updateEntry, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
+import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needWords, needsCount, needsEntries, needSubs, needsHeading, isUpdateRow, readerAsks, readerPlace, updateEntry, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
 import { ResizableSplit } from "./split";
 import { readIndexFraction, writeIndexFraction } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
@@ -70,7 +70,7 @@ import { HEADLINE_ICON, HEADLINE_WORD } from "../shared/headline";
 import { CardBoundary, orLogged } from "./card-boundary";
 
 /**
- * The new workspace view (Display `enable_new_workspace_view`, beta; invariant 220): an index and a reader. A narrow
+ * The new workspace view (the default since 2.7; Display `use_previous_workspace_view` brings back the previous one; invariant 220): an index and a reader. A narrow
  * index lists everything in the workspace as one-line rows under today's section names; the reader shows the selected
  * row whole. Off, the view draws as it always did (client/panel.tsx); nothing here runs.
  *
@@ -433,11 +433,9 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
       if (e.kind === "brief") { const [icon, color] = glyph(e); out.push({ key: "brief", section: "needs", icon, color, title: parts.brief!.title, meta: needLook(e).word.toLowerCase(), open: { kind: "brief" } }); continue; }
       const n = e.item;
       const [icon, color] = glyph(e);
-      // A send names the PRs its repairs are about, so "1 to fix" and "2 repairs" can be told apart.
-      const batch = n.kind === "send" ? w.batches.find(b => b.id === n.batchId) : null;
-      const about = batch ? [...new Set(batch.tasks.map(t => t.target.includes("#") ? `#${t.target.split("#").pop()}` : null).filter(Boolean))].join(", ") : "";
-      const title = n.kind === "send" ? `Send ${n.what}${about ? ` · ${about}` : ""}` : n.title;
-      const meta = n.kind === "question" ? (n.state === "stopped" ? "stopped" : null) : n.kind === "merge" ? (title.includes(`#${n.number}`) ? null : `#${n.number}`) : n.kind === "send" ? (w.enable_auto_sends ? "auto" : null) : null;
+      // A send names the PRs its repairs are about, so "1 to fix" and "2 repairs" can be told apart; the Done check is
+      // its own row, never a send (needWords, invariant 291).
+      const { title, meta } = needWords(n, w);
       out.push({ key: `need:${n.key}`, section: "needs", icon, color, title, ...(subs.has(n.key) ? { sub: subs.get(n.key)! } : {}), ...(n.kind === "question" ? { number: n.questionId } : {}), meta, metaColor: n.kind === "question" && n.state === "stopped" ? readable(c.statusWarning, c) : undefined, open: { kind: "need", item: n }, chips: needChips(e, w) });
     }
     // The workspace's one update (invariants 281, 282): a quiet row with Read under Needs you, never counted; none
@@ -774,14 +772,15 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
       } else if (n.kind === "send") {
         // The index row's glyph and colour (needLook): one ask wears one icon in the row and the reader.
         const l = needLook({ kind: "item", item: n });
-        body = <>{head(l.icon, headlineColor(l.tone, c), `Send ${n.what}`, n.blocker ?? (w.enable_auto_sends ? "Auto-send is on: it goes when the main agent is idle." : "Auto-send is off: it waits for your Send."))}{briefWords}
+        body = <>{head(l.icon, headlineColor(l.tone, c), `Send ${n.what}`, needWords(n, w).line ?? undefined)}{briefWords}
           <View style={{ marginHorizontal: compact ? -16 : -12 }}>{parts.messages}</View>
           {failingPrs(w).map(p => <View key={p.key} style={{ marginTop: 18, paddingTop: 16, borderTopWidth: 1, borderTopColor: c.border }}>
             <PrDetail workspace={w} prKey={p.key} intent={null} theme={theme} compact={compact} browserReady={browserReady} />
           </View>)}</>;
       } else {
         // Every other ask (a hold, a retry, a stuck run, a check…) is Needs you's own row, with its own actions.
-        body = <View style={{ marginHorizontal: compact ? -16 : -12 }}><NeedsYouList workspace={w} theme={theme} compact={compact} now={now} rows={[n]} actions={{ openAgent, openPr: key => onPick({ kind: "pr", key }), openQuestion: () => undefined }} /></View>;
+        // Flush: the reader's own measure, no first hairline (the nav's line is above it already; no empty band between them).
+        body = <NeedsYouList workspace={w} theme={theme} compact={compact} now={now} flush rows={[n]} actions={{ openAgent, openPr: key => onPick({ kind: "pr", key }), openQuestion: () => undefined }} />;
       }
       break;
     }

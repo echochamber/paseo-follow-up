@@ -106,7 +106,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
 | Feature switches: one switch per big feature (the registry, the worker's gates, the screens' hooks and the header switch) | `shared/features.mjs`, `shared/features.d.mts`, `server/features.ts`, `client/features.tsx` | [settings](docs/settings.md#feature-switches) |
-| Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
+| Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `shared/sidebar-setup.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
@@ -2792,11 +2792,16 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/harness-browser.test.ts` (the key and value Paseo reads, every context and page, and a scan for any script
    that launches Chromium itself) ([docs/testing.md](docs/testing.md#rules-for-harness-daemons)).
 
-220. **The new workspace view is opt-in and never costs more** (`new-view-is-opt-in`). The index-and-reader view
-   (`client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`; [docs/client.md](docs/client.md#the-new-workspace-view-beta))
-   draws only while the Display field `enable_new_workspace_view` is on (default off; unset or unreadable reads off,
-   invariant 7; `set_display` sets it). Off, `WorkspaceView` draws exactly what it drew before. On, opening the view and
-   a new question arriving draw no more texts or views and make no more reads than today's view on the same packed
+220. **The new workspace view is the default and never costs more** (`new-view-is-the-default`). Since 2.7.0 the
+   index-and-reader view (`client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`;
+   [docs/client.md](docs/client.md#the-new-workspace-view)) draws for everyone unless the Display field
+   `use_previous_workspace_view` is on (default off; unset or unreadable reads off, invariant 7; `set_display` sets
+   it), which brings back the previous view for one version: Settings says so, and the next version removes it. Every
+   reader asks `newViewOn` (`shared/display.ts`). The 2.7 betas' opt-in `enable_new_workspace_view` is never read
+   (zod drops it), since every install that never touched it saved false: a fresh install, an update with it stored
+   false and one with it true all get the new view (2026-12-06, Q238 = A). With the previous view on, `WorkspaceView`
+   draws exactly what it drew before. Opening the view and
+   a new question arriving draw no more texts or views and make no more reads than the previous view on the same packed
    workspace (`tests/support/view-r-cost.ts`; 2026-12-03: tab 1440 open 243 texts · 244 views · 5 reads against
    296 · 572 · 8, side panel 440 92 · 103 · 5 against 297 · 536 · 8). Every section of the index folds from its header
    (click or Enter), per device (`useFold`, invariant 132), and folded keeps its count and most urgent state in words
@@ -3371,7 +3376,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `shared/tab-showing.ts`: IntersectionObserver plus `offsetParent`, since a hidden tab or panel is `display: none`); no
    upstream API is needed. The tab lists what the panel lists while handed over (`useIndexRows` with wide), so a pick
    names the same row; the column answers no keys (the tab beside it does). Phones, Home and a panel without the tab
-   open are unchanged. Only the old view (Display `enable_new_workspace_view` off) has no column, so beside its tab the
+   open are unchanged. Only the old view (Display `use_previous_workspace_view` on) has no column, so beside its tab the
    panel still draws one line, its title and "Showing in the tab" (`ShowingInTab`); it goes with that switch.
    2026-12-06, the developer: "Showing in the tab" wasted the sidebar (reported at narrow width); the panel should show
    the view's column and drive the tab. This replaces invariant 135's one-line rule (Q198). Guarded by
@@ -3458,6 +3463,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the peek closing over its own buttons. Guarded by `tests/hover-reveal.test.ts` (every Pressable `onHoverOut` left in
    the client is listed with why nothing it takes away can be under the pointer) and `tests/view-r-tab.test.ts`.
 
+289. **The sidebar step shows only where it helps** (`the-sidebar-step-shows-only-where-it-helps`). Setup's "Use
+   Follow-up as your sidebar" group shows only on a Paseo with sidebar views (Follow-up registered its view,
+   `markSidebarViewOffered`) and only while Follow-up's view isn't on screen as the sidebar (`useSidebarViewActive`);
+   one function decides it, `sidebarSetupShown` (`shared/sidebar-setup.ts`). It is optional and names the place in
+   Paseo's own words with a picture of it: Paseo 0.19 gives plugins no way to switch the sidebar view or open Settings →
+   Sidebar (the choice is Paseo's app storage; `paseo://settings/sidebar` through `openExternalUrl` routes in-app only
+   on Paseo main after 0.19.2). 2026-12-06: a teammate didn't know Follow-up could be the sidebar; only the guide said so.
+   Guarded by `tests/sidebar-setup.test.ts`.
+
 290. **A delta feed heals itself** (`a-delta-feed-heals-itself`). What a client holds never falls behind the worker
    for good, and no surface keeps drawing a row the worker dropped. The workspaces feed sends deltas (invariant 253),
    and a delta is right only on the copy it was made from, so every diff names the revision it starts from (`since`,
@@ -3473,6 +3487,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    2026-12-06 (2.7.0-beta.19, live): the workspace view drew two "Deferred message not sent" rows, one of them a key
    neither Defer nor the worker held any more, and its Dismiss failed with nothing on screen; alert changes never moved
    `updatedAt`, so the view never read the workspace again. Guarded by `tests/feed-heals.test.ts`.
+291. **A Done check is never a send** (`a-done-check-is-never-a-send`). The Done check is its own Needs-you kind,
+   `finish` (`shared/attention.ts`), never a `send` with a flag: every surface (the new view's index row and reader,
+   Home, the sidebar, the badge, the pill, Catch up, the row menu, `workspace_status`, `inbox_list`) words it "Ready to
+   finish" with Ask to finish, and counts it once, never as "Send N tasks". A row's words come from one place,
+   `needWords` (`shared/view-r.ts`): a send's reader line is the item's own reason (its blocker first), never a line the
+   surface makes up, and no Needs-you row says "auto" (a row there waits on the developer, so nothing sends it on its
+   own). A row that waits on a closed main agent (`mainClosedSince`) says so and what its button does: Send or Ask to
+   finish opens the agent again (`MAIN_CLOSED_SEND`, `MAIN_CLOSED_FINISH`, `shared/send-decision.ts`); archiving stays
+   the developer's own action. "Closed" has one read, `mainClosed` (`shared/main-closed.ts`): the Agents section says
+   "closed" (or "main agent closed" beside contributors), never "1 idle", and the main agent's own line
+   (`agentFacts`, `shared/now.ts`) is Closed unless it runs again. 2026-12-06 (2.7.0-beta.19): a finished workspace, its main agent closed for an hour,
+   showed "Send 1 task · auto" in the new view, and its reader said "Auto-send is on: it goes when the main agent is
+   idle." with no task and no button: the new view read the item's kind and not its `finish` flag, the Messages card
+   (rightly) left the Done check out, and the Done check never auto-sends. Guarded by
+   `tests/done-check-never-a-send.test.ts` and `INVARIANTS` (`done-check-waits-on-you`).
 
 292. **A draft is not an answer** (`a-draft-is-not-an-answer`). Copy and Put in chat only move the answer's text into
    the clipboard or the agent's message box; they record nothing (`follow.answer-question` takes only `send` and
@@ -3521,6 +3550,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    maintainers' keeps its count and reads calm. 2026-12-06 review: the head and the index said "1 to fix" in red beside
    an Overview row that said the fix was queued.
    Guarded by `tests/overview-waits.test.ts` and `scripts/screenshots.mjs --only view-r --shot ^ov-`.
+
+296. **A harness run leaves no process behind** (`a-harness-run-leaves-no-process-behind`,
+   `a-test-run-never-outlives-its-launcher`). However a run ends, SIGKILL included (an agent's tool timeout,
+   `timeout -k`, the OOM killer), nothing it started keeps running. A daemon group from `spawnTracked`
+   (`scripts/harness.mjs`) is also listed with a small reaper shell in its own session that reads the group ids on a
+   pipe from the script; the kernel closes the pipe however the script ends, and the reaper sends the groups still
+   listed SIGTERM, then SIGKILL after 5 s. Under `npm test` and `tsx --test`, `tests/hermetic-env.mjs` watches the
+   run's launchers (every ancestor below the session leader, matched by start time): once one is gone the runner stops
+   through its own SIGTERM path and a test file exits. 2026-12-06 15:17Z: systemd-oomd killed all of Paseo at 28.7 GB
+   with 360 node and 259 esbuild processes alive; a killed launcher had left test runners going through every
+   remaining file and detached daemon groups running. Guarded by `tests/harness.test.ts` (SIGKILL) and
+   `tests/test-run-ends.test.ts`.
 
 ## Bugs
 

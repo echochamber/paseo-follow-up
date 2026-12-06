@@ -18,6 +18,11 @@ not a patch for one instance.
 - **A clean environment.** `npm test` preloads `tests/hermetic-env.mjs`, which clears the Follow-up and Paseo session
   variables (`FOLLOW_UP_*`, `PASEO_AGENT_ID`, `PASEO_HOME`…). A run from inside a live agent session then
   matches CI.
+- **A run ends when its tests end.** `tests/hermetic-env.mjs` ends a test file that is still running 2 min after its
+  last test (a view left mounted keeps its timers), failed, with a line saying why; `npm test` gives every test
+  `--test-timeout=180000`. So a test that fails before its cleanup or never settles fails, it doesn't hang CI.
+  (`--test-force-exit` cancels `markdown.test.ts`'s async tests, so it isn't used.) Unmount in a `finally`. A render
+  test names the workspace view it means (Display `use_previous_workspace_view`), never the default. Guarded by `tests/test-run-ends.test.ts`.
 - **Dispatches run on the real clock** (`dispatches-run-on-the-real-clock`). The harness daemon's clock crawls (1 ms a
   real second); `screenshots.mjs --only new` runs each dispatch inside `realSpeed`, the clock at rate 1 from the click
   until the record settles, then crawling again. Under the crawl Paseo 0.15.4 took 3-6 real minutes per worktree and the
@@ -103,6 +108,7 @@ not a patch for one instance.
 | `scripts/screenshots.mjs --only steps-md` | — | The Chat section with a Markdown agent reply and a developer message with inline code, in Home's pane, the side panel and a 390×844 phone, light and dark, through `harness-slot` (its default Paseo CLI). Fails if a backtick is still on screen or the page scrolls sideways. |
 | `scripts/screenshots.mjs --only spinner-phase` | — | Spinners turn in step (invariant 207) through `harness-slot` (`HARNESS_PASEO=0.16`, Paseo 0.17+ for the status badges): Home at 1440 with the sidebar view beside it; half a turn after Home's Working rows mounted, the sidebar's are filtered away and back, so they mount later. Every Follow-up spinner on the page must show one angle (within 4°) and hold its centre still at two points of its turn (0.5 px); then Home on a 390×844 phone. Light and dark, with two live frames 250 ms apart per shot (`spinner-phase-<tag>-<surface>-<scheme>-t0/t1.png`). `--before` records without failing. Writes `spinner-phase-<before\|after>.json`. |
 | `scripts/screenshots.mjs --only who-merges` | — | Who merges (invariant 201) through `harness-slot`: the fake GitHub answers `viewerPermission: READ` for `acme/plugin-registry`, so its approved PR reads "Waits on maintainers" in the workspace's Pull requests and its sheet says who it waits on with no Merge; and an `example/app` merge row with "Let the agent merge in example/app". Desktop and 390×844, light and dark. Fails on a Merge button for the registry PR or horizontal overflow; writes `who-merges.json`. |
+| `scripts/screenshots.mjs --only sidebar-setup` | — | Setup's "Use Follow-up as your sidebar" (invariant 289) through `harness-slot` (`HARNESS_PASEO=0.16`, Paseo 0.16+): the picture it shows, Paseo's Settings → Sidebar with Follow-up picked, cropped at 2x light and dark (`follow-up-sidebar-setup-<theme>.png`, copied to `docs/screenshots/` for the raw URL the step loads); the step on desktop and 390×844, light and dark, with that crop served in place of the URL; and the group gone once Follow-up is the sidebar. Fails on horizontal overflow or a group shown while chosen. |
 | `scripts/screenshots.mjs --only task-ask` | — | A task's ask is always answerable (invariant 257) through `harness-slot`: a blocked task with an ask and no card, as an older release saved it in a resting workspace (with its `blockedAt` two days back), is written into state.json while the daemon is down, so its agent comes back closed; Home at 1440 and 390×844, light and dark, and the side panel. Run on main and on a fix to compare: main draws it with only "Answer in chat", the fix as its Done card with the ask's age. Review only. |
 | `scripts/screenshots.mjs --only md-list` | — | A question whose body is a numbered list with nested bullets (`rich-text-caller-style-is-the-outer-box`), in Home's pane and the side panel at 1440 and a 390×844 phone, light and dark, through `harness-slot`. Fails if an item's words start more than 24 px after its marker or the page scrolls sideways. Review only. |
 | `scripts/screenshots.mjs --only copy-workspace` | — | Copy workspace name and Copy workspace ID in the row menu (`every-workspace-row-copies-its-name-and-id`) through `harness-slot` (`HARNESS_PASEO=0.16`), light and dark, the whole Paseo window: Home at 1440 (right-click) and 390×844 (long-press) with Copy workspace ID picked and its toast, the sidebar view (right-click), and the workspace view's ⋯ in the tab, the side panel and on a phone, with the new workspace view off and on. Fails if the clipboard doesn't hold the workspace's id or a page scrolls sideways. Review only. |
@@ -177,6 +183,10 @@ refuse to render when 600 draws no heavier than 400. `scripts/daemon-counter.mjs
 
 ## Rules for harness daemons
 
+- **Nothing outlives the run, SIGKILL included** (invariant 296). Start daemons and other long-lived children with
+  `spawnDaemon` or `spawnTracked`: their groups are killed on exit and on SIGINT, SIGTERM and SIGHUP, and a reaper
+  shell kills them when the script dies by a signal no handler sees. Test runs stop on their own once their launcher
+  is gone (`tests/hermetic-env.mjs`).
 - **Wait by deadline, scaled by load.** A harness wait polls with `waitUntil(what, check, { baseMs })` from
   `scripts/harness.mjs`, never a fixed attempt count. Its budget is `baseMs` (sized for an idle VM) times
   `loadFactor()`: the 1-minute load per core, between 1 and 6, re-read on every poll. A shared VM at load 30 on

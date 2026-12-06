@@ -51,7 +51,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "view-r-resources", "daily-brief", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "question-hover", "own-repos", "phone-answer", "attention", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open"];
+const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "view-r-resources", "daily-brief", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -133,7 +133,7 @@ if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Pase
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 /** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
 const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("needs-you-chips") ? PASEO_015_OR_LATER : only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("settings-search") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") || only.includes("one-row") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("question-answers") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("copy-workspace") || only.includes("running-needs") || only.includes("working-filter") || only.includes("config-options") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("tasks-waiting") || only.includes("question-number") || only.includes("question-layout") || only.includes("phone-answer") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") || only.includes("question-hover") || only.includes("attention") || only.includes("stale-rows") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") || only.includes("put-in-chat") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("needs-you-chips") ? PASEO_015_OR_LATER : only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("settings-search") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") || only.includes("one-row") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("sidebar-setup") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("question-answers") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("copy-workspace") || only.includes("running-needs") || only.includes("working-filter") || only.includes("config-options") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("tasks-waiting") || only.includes("question-number") || only.includes("question-layout") || only.includes("phone-answer") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") || only.includes("question-hover") || only.includes("attention") || only.includes("done-check") || only.includes("stale-rows") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") || only.includes("put-in-chat") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -309,6 +309,8 @@ function pulls() {
       842: { title: "ACME-661: Gift message field", state: "MERGED", mergedAt: "2026-03-03T16:30:00Z", author: "dana", checks: [ok("test"), ok("lint")] },
       850: { title: "ACME-670: Low-stock email to the warehouse", state: "OPEN", author: "dana", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] },
     } : {}),
+    // done-check only (a-done-check-is-never-a-send): the finished workspace's one PR, merged.
+    ...(only.includes("done-check") ? { 482: { title: "ACME-534: Loyalty points on gift card orders", state: "MERGED", author: "dana", checks: [ok("test"), ok("lint")] } } : {}),
     ...(only.includes("question-links") ? { 8811: { title: "Cap retries for forked builds", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [] } } : {}),
     ...(only.includes("pr-now") ? Object.fromEntries([8801, 8802, 8803, 8804].map(number => [number, { repo: number > 8802 ? "acme/widgets" : "example/app", title: number % 2 ? "Review the retry cap" : "Check the retry cap", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [number % 2 ? ok("test") : running("test"), ok("lint")] }])) : {}),
   };
@@ -899,6 +901,17 @@ const NEEDS_YOU_ROWS_STATES = [
       msg("Opened example/app#341; Ravi approved it and checks are green."),
       rpc("follow.needs-you", { kind: "action", ask: "Merge #341 so declined trials pause from tomorrow", links: [{ label: "PR", pr: "example/app#341" }] })] },
 
+];
+
+/**
+ * done-check only (invariant 291, a-done-check-is-never-a-send): a finished workspace, its one PR merged and Auto-send on,
+ * whose Done check waits on the developer; doneCheckShots closes its main agent (a daemon restart, as Paseo's idle
+ * cleanup does) and renders the new view's index and reader. Every name and number is invented.
+ */
+const DONE_CHECK_STATES = [
+  { key: "dc-finished", project: "app", title: "acme-loyalty-giftcards", minute: 244, prompt: "ACME-534: earn loyalty points on gift card orders.", flag: false,
+    steps: [rpc("follow.enroll", { goal: "ACME-534 Loyalty points on gift cards" }), rpc("follow.register-pr", { repo: "example/app", number: 482, stack: "Loyalty points" }),
+      msg("#482 is merged; gift card orders now earn loyalty points.")] },
 ];
 
 /**
@@ -1660,7 +1673,7 @@ const QH_STATES = [
 ];
 
 /**
- * view-r only (the new workspace view behind enable_new_workspace_view; ported from proto/view-v3-r's view-v3 seed): one
+ * view-r only (the new workspace view, the default since 2.7; ported from proto/view-v3-r's view-v3 seed): one
  * workspace with everything at once. Q1 long (paragraphs, a numbered list, inline code, three links, five options), Q2 and Q3 short; a merge
  * waiting (#2142 approved) and a repair to send (#2143's failing check, Auto-send off); six PRs in two stacks; four
  * tasks (one done); the spec and five linked items; a long chat (earlier turns) with the main agent running and two
@@ -2169,7 +2182,7 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("done-check") ? DONE_CHECK_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
   // running-needs draws its five rows alone.
   if ((only.includes("running-needs") || only.includes("working-filter"))) specs.splice(0, specs.length, ...specs.filter(w => RUNNING_NEEDS_STATES.includes(w)));
   if (only.includes("one-row")) specs.splice(0, specs.length, ...specs.filter(w => ONE_ROW_STATES.includes(w)));
@@ -4459,6 +4472,21 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("view-r")) await overviewHeldShots({ shoot, call, seeded });
   if (only.includes("view-r-panel")) await viewRPanelShots({ shoot, call, seeded, out });
   if (only.includes("view-r-resources")) await viewRResourcesShots({ shoot, call, seeded });
+  if (only.includes("done-check")) {
+    // The workspace's Done check waits on the developer; then every agent closes (a daemon restart, as Paseo's idle
+    // cleanup leaves it) and discovery records the main agent closed.
+    const dc = seeded.workspaces.find(w => w.key === "dc-finished");
+    await call("follow.control", { workspaceId: dc.workspaceId, enable_auto_sends: true });
+    const get = async () => (await call("follow.get", { workspaceId: dc.workspaceId }))?.workspace;
+    await until("acme-loyalty-giftcards' Done check", async () => { await call("follow.refresh", { workspaceId: dc.workspaceId }); return !!(await get())?.batches.some(b => b.state === "pending" && b.tasks.every(t => t.kind === "completion")); }, { tries: 120, every: 500 });
+    daemon.kill("SIGTERM");
+    for (let i = 0; i < 100 && daemon.exitCode === null; i++) await new Promise(r => setTimeout(r, 100));
+    if (daemon.exitCode === null) daemon.kill("SIGKILL");
+    await respawnDaemon();
+    for (let i = 0; ; i++) { try { await call("follow.inbox-list", {}); break; } catch { if (i > 240) throw new Error("the worker did not come back"); await new Promise(r => setTimeout(r, 250)); } }
+    await until("acme-loyalty-giftcards' main agent read closed", async () => { await call("follow.refresh", { workspaceId: dc.workspaceId }).catch(() => null); return !!(await get())?.mainClosedSince; }, { tries: 240, every: 500 });
+    await doneCheckShots({ shoot, call, dc });
+  }
   if (only.includes("chat-images")) await chatImageShots({ shoot });
   if (only.includes("own-answer")) await ownAnswerShots({ shoot });
   if (only.includes("optimistic-answers")) await optimisticAnswerShots({ shoot });
@@ -4739,7 +4767,7 @@ async function restartShots({ shoot, cli, out, billing }) {
  * the row menu, light and dark, each shot the whole Paseo window: Home (1440 right-click, 390 long-press, then Copy
  * workspace ID picked with its toast and the clipboard read back), Follow-up's sidebar view (right-click), and the
  * workspace view's ⋯ in the tab (1440), the side panel (1440) and on a phone (390), with Display
- * enable_new_workspace_view off (today's view) and on (the index and reader). Fails on sideways scroll.
+ * the previous view (Display use_previous_workspace_view on) and the new one (the index and reader). Fails on sideways scroll.
  */
 async function copyWorkspaceShots({ shoot: shootAny, call, seeded }) {
   const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { scale: 2, init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
@@ -4810,7 +4838,7 @@ async function copyWorkspaceShots({ shoot: shootAny, call, seeded }) {
     await row.waitFor({ timeout: 60_000 }); await row.click({ button: "right" });
     await shown(page, "the sidebar view's row menu");
   };
-  const setView = on => actPlanned(call, ws.agentId, "set_display", { values: { enable_new_workspace_view: on } });
+  const setView = on => actPlanned(call, ws.agentId, "set_display", { values: { use_previous_workspace_view: !on } });
   for (const setting of ["off", "on"]) {
     await setView(setting === "on");
     for (const theme of ["light", "dark"]) {
@@ -4826,7 +4854,7 @@ async function copyWorkspaceShots({ shoot: shootAny, call, seeded }) {
       if (setting === "off") await shoot(`copy-workspace-sidebar-view-${theme}`, TAB, theme, async page => { await sidebarView(page); });
     }
   }
-  await setView(false);
+  await setView(true);
 }
 
 async function archiveShots({ shoot, call }) {
@@ -8091,7 +8119,7 @@ async function qnShots({ shoot: shootAny, call, seeded, home, cli }) {
   await shoot("qn-activity-desktop-light", DESKTOP, "light", async page => { await activity(page, DESKTOP); await sideways(page, "activity-desktop"); });
   await shoot("qn-activity-phone-dark", PHONE, "dark", async page => { await activity(page, PHONE); await sideways(page, "activity-phone"); });
   // The new workspace view: the tab with Q1 in the reader beside the index, and the phone's index.
-  await actPlanned(call, long.agentId, "set_display", { values: { enable_new_workspace_view: true } });
+  await actPlanned(call, long.agentId, "set_display", { values: { use_previous_workspace_view: false } });
   const index = page => visible(page.locator('[data-testid="follow-up-index"]'));
   const reader = page => visible(page.locator('[data-testid="follow-up-reader"]'));
   for (const theme of ["light", "dark"]) {
@@ -8113,7 +8141,43 @@ async function qnShots({ shoot: shootAny, call, seeded, home, cli }) {
       await reader(page).getByRole("radio", { name: /^A\. / }).first().waitFor({ timeout: 20_000 }); await sideways(page, "view-r-phone-q1");
     });
   }
-  await actPlanned(call, long.agentId, "set_display", { values: { enable_new_workspace_view: false } });
+  await actPlanned(call, long.agentId, "set_display", { values: { use_previous_workspace_view: false } });
+}
+
+/** done-check only (invariant 291): the finished workspace in the new view, its main agent closed: index and reader, tab and phone, light and dark. */
+async function doneCheckShots({ shoot: shootAny, call, dc }) {
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  await actPlanned(call, dc.agentId, "set_display", { values: { enable_new_workspace_view: true } });
+  const TAB = { width: 1440, height: 900 };
+  const view = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true }).first();
+  const index = page => page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
+  const reader = page => page.locator('[data-testid="follow-up-reader"]').filter({ visible: true }).first();
+  const rest = async page => { await page.mouse.move(Math.round(page.viewportSize().width / 2), 8); await page.waitForTimeout(500); };
+  const check = async (page, name) => {
+    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) failures.push(`done-check: ${name} scrolls sideways`);
+    const text = await page.evaluate(() => document.body.innerText);
+    const bad = [/Send 1 task/, /goes when the main agent is idle/].filter(r => r.test(text)).map(String);
+    if (bad.length) failures.push(`done-check: ${name} shows ${bad.join(", ")}`);
+    log(`${name}: ${bad.length ? `FAILED ${bad.join(", ")}` : "ok"}; Ready to finish ${/Ready to finish/.test(text)}, closed line ${/main agent is closed/.test(text)}`);
+  };
+  const openTab = async page => {
+    await page.setViewportSize(TAB); await page.getByText(dc.title, { exact: true }).first().click({ timeout: 30_000 }); await page.waitForTimeout(1500);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    await view(page, "tab").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2500);
+  };
+  const openPhone = async page => {
+    await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, dc.title)).click();
+    await view(page, "home").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000);
+  };
+  const openFinish = async page => {
+    await index(page).getByRole("button", { name: /^Ready to finish/ }).first().click({ position: { x: 48, y: 10 } });
+    await reader(page).getByRole("button", { name: /^Ask to finish/ }).first().waitFor({ timeout: 20_000 }); await page.waitForTimeout(800);
+  };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`dc-tab-${theme}`, TAB, theme, async page => { await openTab(page); await openFinish(page); await rest(page); await check(page, `dc-tab-${theme}`); });
+    await shoot(`dc-phone-index-${theme}`, PHONE, theme, async page => { await openPhone(page); await check(page, `dc-phone-index-${theme}`); });
+    await shoot(`dc-phone-reader-${theme}`, PHONE, theme, async page => { await openPhone(page); await openFinish(page); await check(page, `dc-phone-reader-${theme}`); });
+  }
 }
 
 async function attentionShots({ shoot: shootAny, call, seeded }) {
@@ -8203,7 +8267,7 @@ async function staleRowsShots({ shoot: shootAny, call, seeded }) {
   const first = item("fx-1", "Rerun the flaky checkout tests and post…", "14:05"), second = item("fx-2", "Check the staging deploy before standup", "16:30");
   const send = async items => log(`stale-rows: set ${items.length} ${JSON.stringify(await call("follow.attention-set", { source: "paseo-defer", ttlMs: 3_600_000, items }))}`);
   const held = async n => until(`${n} paseo-defer rows on acme-order-sync`, async () => ((await call("follow.alerts", {})).workspaces.find(w => w.workspaceId === orders.workspaceId)?.alerts ?? []).filter(a => a.source === "paseo-defer").length === n, { tries: 60, every: 500 });
-  await actPlanned(call, orders.agentId, "set_display", { values: { enable_new_workspace_view: true } });
+  await actPlanned(call, orders.agentId, "set_display", { values: { use_previous_workspace_view: false } });
   const visible = l => l.filter({ visible: true }).first();
   const open = async (page, vp) => {
     await openHome(page); if (vp === PHONE) await page.setViewportSize(PHONE); else await page.setViewportSize(vp);
@@ -8403,8 +8467,8 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
       await report(page, `nr-trial-phone-390-${theme}`);
     });
   }
-  // The new workspace view (Display enable_new_workspace_view), on through set_display as an agent's would; off after.
-  const setView = on => actPlanned(call, review.agentId, "set_display", { values: { enable_new_workspace_view: on } });
+  // The new workspace view (the default; Display use_previous_workspace_view off), set through set_display as an agent's would.
+  const setView = on => actPlanned(call, review.agentId, "set_display", { values: { use_previous_workspace_view: !on } });
   // view-r's packed workspace (Retry failed card payments at checkout), set up as viewRShots does: the spec and its cards.
   const packed = seeded.workspaces.find(w => w.key === R_STATES[0].key);
   await writeCardFixtures(join(tmpdir(), "follow-up-shots-fixture", "app"));
@@ -8506,7 +8570,7 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
       await page.waitForTimeout(600); await park(page, size); await sections(page, `nr-newview-review-panel-1440-${theme}`); await report(page, `nr-newview-review-panel-1440-${theme}`);
     });
   }
-  await setView(false);
+  await setView(true);
 }
 /**
  * The Updates renders (`--only updates`, review only; invariants 281, 282): UPDATES_STATES on Home at 1440, Follow-up's
@@ -8623,7 +8687,7 @@ async function updatesShots({ shoot: shootAny, call, seeded, home, cli }) {
     log(`${name}: index ${heads.join(" | ") || "empty"}`);
   };
   const agent = ws("up-decision").agentId;
-  const setView = on => actPlanned(call, agent, "set_display", { values: { enable_new_workspace_view: on } });
+  const setView = on => actPlanned(call, agent, "set_display", { values: { use_previous_workspace_view: !on } });
   const viewTab = (key, name, theme) => shoot(name, size, theme, async page => {
     await page.setViewportSize(size); await openWorkspace(page, key);
     await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
@@ -8802,7 +8866,7 @@ async function updatesShots({ shoot: shootAny, call, seeded, home, cli }) {
       await viewPanel("up-answer", `${n("newview-answer-panel-1440")}-${theme}`, theme);
     }
     await actPlanned(call, agent, "set_display", { values: { home_view: { projects: ["app", "web"] } } });
-    await setView(false);
+    await setView(true);
   }
   await volumeShots("A", true);
 }
@@ -9010,9 +9074,9 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
       await (await homeRow(page, spec.title)).waitFor(); await page.waitForTimeout(600); await report(page, `rn-phone-390-${theme}`);
     });
   }
-  // The new workspace view (Display enable_new_workspace_view, #489) for acme-refunds: its Needs-you section and the
+  // The new workspace view (the default since 2.7, #489) for acme-refunds: its Needs-you section and the
   // Agents row's running count, as the side panel and as the tab. On through set_display, as an agent's would; off after.
-  const setView = on => actPlanned(call, busy.agentId, "set_display", { values: { enable_new_workspace_view: on } });
+  const setView = on => actPlanned(call, busy.agentId, "set_display", { values: { use_previous_workspace_view: !on } });
   await setView(true);
   const index = page => page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
   const sections = async (page, name) => {
@@ -9448,14 +9512,14 @@ async function switchesMeasure({ call, home, data, record, writeDispatch, setFea
  * shows) and Settings → Agents (Summaries with its switch and cost), all on and then off; Billing retries' chat with
  * the panel docked beside it (desktop) and alone (phone) with the pill and the chat's cards on, then Cards in chats and
  * the pill off; the panel's Spec, agent and recovery card with and without its Summary row; Home's row menu with and
- * without Rewrite summary; and the new workspace view (beta) docked beside the chat, on and off. Desktop 1440 and 390, light and dark. Each off shot fails on what the switch should remove,
+ * without Rewrite summary; and the new workspace view docked beside the chat, on and off. Desktop 1440 and 390, light and dark. Each off shot fails on what the switch should remove,
  * and every shot on sideways scroll.
  */
 async function configOptionShots({ shoot, call, seeded }) {
   const billing = seeded.workspaces.find(w => w.key === "billing");
   const spec = WORKSPACES.find(w => w.key === "billing");
   const set = values => actPlanned(call, billing.agentId, "set_display", { values });
-  const ON = { enable_summaries: true, enable_chat_cards: true, enable_composer_pill: true, enable_new_workspace_view: false };
+  const ON = { enable_summaries: true, enable_chat_cards: true, enable_composer_pill: true, use_previous_workspace_view: true };
   const OFF = { enable_summaries: false, enable_chat_cards: false, enable_composer_pill: false };
   const vis = (page, text) => page.getByText(text, { exact: true }).filter({ visible: true }).first();
   const noSideways = async (page, name) => { if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`); };
@@ -9520,8 +9584,8 @@ async function configOptionShots({ shoot, call, seeded }) {
         if (state === "on" && !summaryRow) throw new Error("cfg-panel-on: no Summary row");
         await noSideways(page, "cfg-panel");
       });
-      // The new workspace view (beta, #489) with the switches on and off: off, no pill, no chat card, no Summary.
-      await set({ ...values, enable_new_workspace_view: true });
+      // The new workspace view (#489) with the switches on and off: off, no pill, no chat card, no Summary.
+      await set({ ...values, use_previous_workspace_view: false });
       await shoot(`cfg-newview-${state}-${device}-${theme}`, size, theme, async page => {
         await page.setViewportSize(DESKTOP); await openChat(page, spec.title, spec.prompt);
         await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
@@ -9533,7 +9597,7 @@ async function configOptionShots({ shoot, call, seeded }) {
         if (await page.getByText(/^Summary$|Writing a summary/).filter({ visible: true }).count() && state === "off") throw new Error("cfg-newview-off: a Summary shows");
         await noSideways(page, "cfg-newview");
       });
-      await set({ ...values, enable_new_workspace_view: false });
+      await set({ ...values, use_previous_workspace_view: true });
       if (device === "desktop") await shoot(`cfg-menu-${state}-${theme}`, size, theme, async page => {
         await openHome(page); await page.setViewportSize(size);
         await (await homeRow(page, spec.title)).click({ button: "right", position: { x: 160, y: 18 } });
@@ -10614,11 +10678,11 @@ async function dailyBriefShots({ shoot, home, call, seeded }) {
       ...state, calendar: { day, at: new Date(now - 3 * 3600_000).toISOString(), events } }));
     await fs.writeFile(join(dir, "linear-queue.json"), JSON.stringify(briefSinceQueue()));
   };
-  // Off (today's view), then on (Display enable_new_workspace_view, set the way an agent sets it): the brief is Home's,
+  // The previous view, then the new one (Display use_previous_workspace_view, set the way an agent sets it): the brief is Home's,
   // the same either way, and with the setting on a phone's Needs you today line opens its workspace in the new view.
   const agentId = seeded.workspaces[0].agentId;
   for (const on of [false, true]) {
-    if (on) await actPlanned(call, agentId, "set_display", { values: { enable_new_workspace_view: true } });
+    await actPlanned(call, agentId, "set_display", { values: { use_previous_workspace_view: !on } });
     for (const theme of ["light", "dark"]) for (const [device, viewport] of [["desktop", DESKTOP], ["phone", PHONE]]) await briefShot(on, theme, device, viewport);
     for (const theme of ["light", "dark"]) if (on) await seed(), await shoot(`daily-brief-on-line-phone-${theme}`, PHONE, theme, async page => {
       await page.setViewportSize(PHONE);
@@ -10632,7 +10696,7 @@ async function dailyBriefShots({ shoot, home, call, seeded }) {
       await page.waitForTimeout(1500);
     });
   }
-  await actPlanned(call, agentId, "set_display", { values: { enable_new_workspace_view: false } });
+  await actPlanned(call, agentId, "set_display", { values: { use_previous_workspace_view: false } });
   async function briefShot(on, theme, device, viewport) {
     await seed();
     await shoot(`daily-brief${on ? "-on" : ""}-${device}-${theme}`, viewport, theme, async page => {
@@ -11374,7 +11438,7 @@ async function questionAnswersShots({ shoot: shootAny, call, seeded, home, cli }
     await fs.writeFile(join(home, `fixture-gate-${q.gate}`), "");
     await until(`${q.gate} answered`, async () => { const r = (await rows()).find(x => x.ask === q.ask); return r?.state === "chat" && !!r.answer; });
   }
-  await actPlanned(call, billing.agentId, "set_display", { values: { enable_new_workspace_view: true } });
+  await actPlanned(call, billing.agentId, "set_display", { values: { use_previous_workspace_view: false } });
   const TAB = { width: 1440, height: 900 };
   const visible = l => l.filter({ visible: true }).first();
   const view = (page, place) => visible(page.locator(`[data-testid="follow-up-view-${place}"]`));
@@ -13011,6 +13075,67 @@ try {
     }
     await call("follow.set-onboarding", { action: "restart" });
   }
+  // sidebar-setup (invariant 289, the-sidebar-step-shows-only-where-it-helps): setup's "Use Follow-up as your sidebar".
+  // First its picture, Paseo's Settings → Sidebar with Follow-up picked, cropped to the Sidebar view section at 2x
+  // (follow-up-sidebar-setup-<theme>.png, copied to docs/screenshots for the raw URL the step loads). Then the step
+  // with Paseo's default sidebar, desktop and 390x844, light and dark (the picture served from the fresh crop), and a
+  // check that the group is gone once Follow-up is the sidebar.
+  if (only.includes("sidebar-setup")) {
+    const { SIDEBAR_SETUP_IMAGE } = await tsImport("../shared/sidebar-setup.ts", import.meta.url);
+    const GROUP = "Use Follow-up as your sidebar";
+    const pick = async page => {
+      await page.goto(`${ORIGIN}/settings/sidebar`);
+      await page.getByText("Default view", { exact: true }).first().click();
+      await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+      await page.getByText("Follow-up: Needs you", { exact: true }).first().waitFor();
+      await page.waitForTimeout(400);
+    };
+    for (const theme of ["light", "dark"]) await shoot(`sidebar-setup-picture-${theme}`, DESKTOP, theme, async page => {
+      await pick(page);
+      // The section's heading and its card, whole: the card is the first bordered box around the "View" row.
+      const head = await page.getByText("Sidebar view", { exact: true }).first().boundingBox();
+      const card = await page.getByText("View", { exact: true }).first().evaluate(el => {
+        for (let n = el; n; n = n.parentElement) if (parseFloat(getComputedStyle(n).borderTopWidth) > 0) { const r = n.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }
+        throw new Error("no bordered card around View");
+      });
+      const pad = 16;
+      const clip = { x: Math.round(card.x - pad), y: Math.round(head.y - pad), width: Math.round(card.width + 2 * pad), height: Math.round(card.y + card.height + pad - (head.y - pad)) };
+      await page.screenshot({ clip, path: join(out, `follow-up-sidebar-setup-${theme}.png`) });
+      log(`sidebar-setup: picture ${theme} ${clip.width * 2}x${clip.height * 2} (constant ${SIDEBAR_SETUP_IMAGE.width}x${SIDEBAR_SETUP_IMAGE.height})`);
+    }, { scale: 2 });
+    const serve = async page => { for (const theme of ["light", "dark"]) await page.route(SIDEBAR_SETUP_IMAGE[theme], route => route.fulfill({ path: join(out, `follow-up-sidebar-setup-${theme}.png`), contentType: "image/png" })); };
+    const inSetup = async (page, vp) => {
+      await call("follow.set-onboarding", { action: "restart" });
+      await call("follow.set-onboarding", { action: "step", step: "setup" });
+      await openHome(page, { keepDialogs: true });
+      if (vp.width < 768) await page.setViewportSize(vp);
+      await page.getByRole("progressbar").first().waitFor();
+    };
+    for (const [device, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) for (const theme of ["light", "dark"]) {
+      await shoot(`sidebar-setup-${device}-${theme}`, vp, theme, async page => {
+        await serve(page);
+        await inSetup(page, vp);
+        const group = page.getByText(GROUP, { exact: true }).filter({ visible: true }).first();
+        await group.waitFor({ timeout: 30000 });
+        await page.waitForTimeout(800);
+        await group.evaluate(el => el.scrollIntoView({ block: "center" }));
+        await page.waitForTimeout(300);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (overflow > 0) throw new Error(`sidebar-setup: ${device} ${theme} scrolls sideways by ${overflow}px`);
+      });
+    }
+    // Follow-up as the sidebar: the group is gone.
+    await shoot("sidebar-setup-chosen-desktop-light", DESKTOP, "light", async page => {
+      await serve(page);
+      await pick(page);
+      await inSetup(page, DESKTOP);
+      await page.getByTestId("plugin-sidebar-view").first().waitFor({ timeout: 60000 });
+      await page.getByText("On the pull request", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30000 });
+      if (await page.getByText(GROUP, { exact: true }).filter({ visible: true }).count()) throw new Error("sidebar-setup: the group shows while Follow-up is the sidebar");
+      log("sidebar-setup: hidden while Follow-up is the sidebar");
+    });
+    await call("follow.set-onboarding", { action: "restart" });
+  }
   // send-setup (invariant 260, send-to-paseo-setup-says-what-is-true): Send to Paseo's card in setup's step and in
   // Settings → Chats & display → On pull requests, in each detected state: not installed, Install clicked (the real
   // one-click path, installing scripts/send-to-paseo-stub.ts through FOLLOW_UP_SEND_TO_PASEO_SOURCE), installed and not
@@ -13502,12 +13627,12 @@ async function needsYouChipShots({ shoot: shootAny, call, seeded }) {
   });
   // The short question's card too (two options: a short card, no scroll).
   if (!heldOnly) for (const [surface, { viewport, open }] of surfaces) await shoot(`nyc-${surface}-read-short-light`, viewport, "light", async page => { const scope = await open(page); await read(page, scope, surface, SHORT_READ); page.keepPointer = true; });
-  // The new workspace view (Display enable_new_workspace_view, Paseo 0.16+): the same chip line on the index's Needs-you
+  // The new workspace view (the default since 2.7, Paseo 0.16+): the same chip line on the index's Needs-you
   // question rows, in the tab at 1440, the side panel and the phone; at rest and with a pick held (no toast over the
   // list: the row's Undo is the only one). Read opens the row in the reader.
   if (paseo016) {
     const long = seeded.workspaces.find(w => w.key === "nyc-long");
-    await actPlanned(call, long.agentId, "set_display", { values: { enable_new_workspace_view: true } });
+    await actPlanned(call, long.agentId, "set_display", { values: { use_previous_workspace_view: false } });
     const TAB = { width: 1440, height: 900 };
     const view = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true }).first();
     const index = page => page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
@@ -13546,7 +13671,7 @@ async function needsYouChipShots({ shoot: shootAny, call, seeded }) {
       await visible(scope.getByRole("button", { name: LONG_READ })).click();
       await cardText(page, LONG_TEXT).waitFor({ timeout: 15_000 }); await page.waitForTimeout(500);
     });
-    await actPlanned(call, long.agentId, "set_display", { values: { enable_new_workspace_view: false } });
+    await actPlanned(call, long.agentId, "set_display", { values: { use_previous_workspace_view: false } });
   }
   await fs.writeFile(join(out, "needs-you-chips.json"), JSON.stringify(checks, null, 2));
   if (!argv.includes("--gifs")) return;
@@ -13619,7 +13744,7 @@ async function tasksWaitingShots({ shoot: shootAny, call, seeded }) {
   const ws = seeded.workspaces.find(w => w.key === "ny-tasks");
   const title = NEEDS_YOU_STATES.find(s => s.key === "ny-tasks").title;
   for (let i = 0; i < 60; i++) { const w = (await call("follow.get", { workspaceId: ws.workspaceId }))?.workspace; if ((w?.questions ?? []).some(q => q.taskId && !q.answer && !q.closed)) break; await new Promise(r => setTimeout(r, 1000)); }
-  await actPlanned(call, ws.agentId, "set_display", { values: { enable_new_workspace_view: true } });
+  await actPlanned(call, ws.agentId, "set_display", { values: { use_previous_workspace_view: false } });
   const TAB = { width: 1440, height: 900 };
   const view = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true }).first();
   const index = page => page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
@@ -13716,7 +13841,7 @@ async function viewRPanelShots({ shoot: shootAny, call, seeded, out }) {
     ["authorize-latency", "Authorize latency, last 24 h", [{ type: "chart", kind: "bars", labels: ["00", "06", "12", "18"], series: [{ name: "p95 ms", values: [180, 165, 212, 190] }] }]],
     ["decline-map", "Decline codes, old to new", [{ type: "table", columns: ["Old", "New", "Plain words"], rows: [["05", "do_not_honor", "Your bank declined it"], ["51", "insufficient_funds", "Not enough money"], ["54", "expired_card", "The card has expired"]] }]],
   ]) await call("follow.show", { agentId: big.agentId, id, title, blocks });
-  await actPlanned(call, big.agentId, "set_display", { values: { enable_new_workspace_view: true, enable_cards: true } });
+  await actPlanned(call, big.agentId, "set_display", { values: { use_previous_workspace_view: false, enable_cards: true } });
   const PANEL = { width: 1440, height: 1125 }, SHORT = { width: 1440, height: 800 };
   const fit = {};
   const view = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true }).first();
@@ -13821,7 +13946,7 @@ async function viewRResourcesShots({ shoot: shootAny, call, seeded }) {
     await call("follow.show", { agentId: ws.agentId, id, title, blocks });
   }
   await setDaemonClock(nowFake);
-  await actPlanned(call, ws.agentId, "set_display", { values: { enable_new_workspace_view: true } });
+  await actPlanned(call, ws.agentId, "set_display", { values: { use_previous_workspace_view: false } });
   const SPEC = { url: "https://docs.acme.dev/payments/checkout-retry-spec", title: "Checkout retry spec" };
   await call("follow.workspace-spec", { workspaceId: ws.workspaceId, action: "set", ...SPEC });
   // The found links come from the helper's turn: wait until discovery has read them (it reads loaded agents' timelines).
@@ -13968,7 +14093,7 @@ async function viewRResourcesShots({ shoot: shootAny, call, seeded }) {
 }
 
 /**
- * The new workspace view (`--only view-r`, Display enable_new_workspace_view, invariants 220-223) on view-v3's packed
+ * The new workspace view (`--only view-r`, the default since 2.7, invariants 220-223) on view-v3's packed
  * workspace, light and dark: the tab at 1440x900, the side panel at 1440 and the phone at 390x844, each the whole Paseo
  * window. The setting goes on through set_display, as an agent's would. Shots: the default index and reader, every
  * section but Needs you folded, the agents tree (folded, open, a subagent read), a stack and All pull requests, cards
@@ -14018,7 +14143,7 @@ async function questionLayoutShots({ shoot: shootAny, call, seeded }) {
       await a.waitFor({ timeout: 60_000 }); await a.scrollIntoViewIfNeeded(); await page.mouse.move(1400, 20); await page.waitForTimeout(800); await rowHeights(page, `q5-chat-${theme}`);
     });
   }
-  await actPlanned(call, ws.agentId, "set_display", { values: { enable_new_workspace_view: true } });
+  await actPlanned(call, ws.agentId, "set_display", { values: { use_previous_workspace_view: false } });
   const view = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true }).first();
   const index = page => page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
   const reader = page => page.locator('[data-testid="follow-up-reader"]').filter({ visible: true }).first();
@@ -14105,7 +14230,7 @@ async function phoneAnswerShots({ shoot: shootAny, call, seeded }) {
   };
   let n = 0;
   for (const nv of [true, false]) {
-    await actPlanned(call, ws.agentId, "set_display", { values: { enable_new_workspace_view: nv } });
+    await actPlanned(call, ws.agentId, "set_display", { values: { use_previous_workspace_view: !nv } });
     const tag = nv ? "new" : "old";
     for (const theme of ["light", "dark"]) {
       const k = ++n; await ask(k);
@@ -14427,8 +14552,7 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     await call("follow.show", { agentId: ws.agentId, id, title, blocks });
   }
   await setDaemonClock(nowFake);
-  const setView = on => actPlanned(call, ws.agentId, "set_display", { values: { enable_new_workspace_view: on } });
-  await setView(true);
+  const setView = on => actPlanned(call, ws.agentId, "set_display", { values: { use_previous_workspace_view: !on } });
   const TAB = { width: 1440, height: 900 };
   const view = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true }).first();
   const index = page => page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
@@ -14470,6 +14594,26 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
   const questionRow = n => new RegExp(`, Q${n}(,|$)`);
   const pickRow = async (page, name) => { await unfold(page, name); await index(page).getByRole("button", { name }).first().click({ position: { x: 48, y: 10 } }); await page.waitForTimeout(1500); };
   const into = async (page, row) => { await unfold(page, row); await index(page).getByRole("button", { name: row }).first().evaluate(el => el.scrollIntoView({ block: "center" })); };
+  // 0. After an update from a 2.7 beta (invariant 220, new-view-is-the-default): the Display document as the betas
+  // saved it, their opt-in false and no use_previous_workspace_view. Nothing touched: the tab opens on the new view.
+  {
+    const doc = await call("settings.display.read", {});
+    const { use_previous_workspace_view: _dropped, ...kept } = doc.values ?? {};
+    const wrote = await call("settings.display.write", { revision: doc.revision, values: { ...kept, enable_new_workspace_view: false } });
+    log(`view-r: simulated update ${wrote?.status}; stored ${JSON.stringify((await call("settings.display.read", {})).values)}`);
+  }
+  for (const theme of ["light", "dark"]) await shoot(`r-updated-default-tab-${theme}`, TAB, theme, async page => {
+    await openTab(page); await index(page).waitFor({ timeout: 30_000 }); await rest(page); await sideways(page, "r-updated-default-tab");
+  });
+  // Settings → Display with the way back, off (the default) and on.
+  const settingsShot = (name, theme) => shoot(name, TAB, theme, async page => {
+    await page.setViewportSize(TAB); await openSettingsAt(page, "display", TAB);
+    const r = page.getByText("Previous workspace view", { exact: true }).filter({ visible: true }).first(); await r.waitFor(); await r.evaluate(el => el.scrollIntoView({ block: "center" })); await rest(page);
+  });
+  for (const theme of ["light", "dark"]) await settingsShot(`r-default-settings-${theme}`, theme);
+  // R_ONLY=default: just step 0 and Settings (the 2.7.0 default-on check).
+  if (process.env.R_ONLY === "default") return;
+  await setView(true);
   for (const theme of ["light", "dark"]) {
     // 1. Default: the tab (Q1 open in two columns), the side panel and the phone (the index), the phone on Q1.
     await shoot(`r-default-tab-${theme}`, TAB, theme, async page => {
@@ -14854,15 +14998,14 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     // The queued repair, once the engine has built it: the shot shows the queue, not the moment before.
     await reader(page).getByText(/added by the developer/).first().waitFor({ timeout: 60_000 }); await rest(page);
   });
-  // 10. The setting off: today's view unchanged, and Settings → Display with the switch.
+  // 10. The way back (Display use_previous_workspace_view on): the previous view unchanged, and Settings → Display with
+  // the switch on. Then the default again.
   await setView(false);
   for (const theme of ["light", "dark"]) {
     await shoot(`r-off-tab-${theme}`, TAB, theme, async page => {
       await openTab(page); if (await page.locator('[data-testid="follow-up-view-r"]').filter({ visible: true }).count()) throw new Error("r-off: the new view draws with the setting off"); await rest(page);
     });
-    await shoot(`r-off-settings-${theme}`, TAB, theme, async page => {
-      await page.setViewportSize(TAB); await openSettingsAt(page, "display", TAB);
-      const r = page.getByText("New workspace view (beta)", { exact: true }).filter({ visible: true }).first(); await r.waitFor(); await r.evaluate(el => el.scrollIntoView({ block: "center" })); await rest(page);
-    });
+    await settingsShot(`r-off-settings-${theme}`, theme);
   }
+  await setView(true);
 }
