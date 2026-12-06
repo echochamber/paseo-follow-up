@@ -1,3 +1,4 @@
+import { filterWithLayouts, layoutHint } from "./layout-swap.mjs";
 import { LIMITS, LINKED_FULL, LINKED_KINDS, classifyLink, type LinkedKind, type LinkedViewItem } from "./linked";
 
 /**
@@ -76,21 +77,33 @@ export function itemMatches(i: LinkedViewItem, query: string): boolean {
  * The workspace's spec, shown as its own row above the groups (or null; or when a filter hides it). The chip doesn't
  * count it, so it sits under no head: a head always equals the rows under it.
  */
-export function linkedSpec(items: readonly LinkedViewItem[], query = ""): LinkedViewItem | null {
-  return items.find(i => i.spec && itemMatches(i, query.trim())) ?? null;
+export function linkedSpec(items: readonly LinkedViewItem[], query = "", physical?: string | null): LinkedViewItem | null {
+  return items.find(i => i.spec && linkedMatches(items, query, physical).has(i)) ?? null;
 }
+
+/**
+ * The items the filter keeps: its words as typed, or as typed on another keyboard layout (invariant 283), and the
+ * quiet "Showing results for" query when those found more.
+ */
+export function linkedFilter(items: readonly LinkedViewItem[], query: string, physical?: string | null): { matches: ReadonlySet<LinkedViewItem>; layoutHint: string | null } {
+  if (!query.trim()) return { matches: new Set(items), layoutHint: null };
+  const found = filterWithLayouts(items, (i, q) => itemMatches(i, q.trim()), query, physical);
+  return { matches: new Set(found.map(f => f.hit)), layoutHint: layoutHint(found) };
+}
+const linkedMatches = (items: readonly LinkedViewItem[], query: string, physical?: string | null) => linkedFilter(items, query, physical).matches;
 
 /**
  * The sheet's groups, in the chip's kind order, without the spec (linkedSpec). Open items first, newest first; done and
  * cancelled fold into "N done" at the end. More than FOLD_OVER open rows show FOLD_SHOW plus "Show N more" unless
  * the kind is in `expanded`. A filter shows every match unfolded.
  */
-export function linkedGroups(items: readonly LinkedViewItem[], opts: { query?: string; expanded?: ReadonlySet<LinkedKind> } = {}): LinkedGroup[] {
+export function linkedGroups(items: readonly LinkedViewItem[], opts: { query?: string; physical?: string | null; expanded?: ReadonlySet<LinkedKind> } = {}): LinkedGroup[] {
   const query = opts.query?.trim() ?? "";
   const filtering = !!query;
+  const matches = linkedMatches(items, query, opts.physical);
   const out: LinkedGroup[] = [];
   for (const kind of LINKED_KINDS) {
-    const mine = items.filter(i => i.kind === kind && !i.spec && itemMatches(i, query));
+    const mine = items.filter(i => i.kind === kind && !i.spec && matches.has(i));
     if (!mine.length) continue;
     const newest = (a: LinkedViewItem, b: LinkedViewItem) => b.firstSeen.localeCompare(a.firstSeen) || a.key.localeCompare(b.key);
     const open = mine.filter(i => filtering || !finished(i)).sort(newest);
