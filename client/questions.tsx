@@ -6,8 +6,8 @@ import { questionDraftKey, seedDraft } from "../shared/question-draft";
 // (@stevecastaneda/paseo-progress, MIT, © 2026 Steve Castaneda); see THIRD_PARTY_NOTICES.md.
 import { allQuestions, answerTextOf } from "../shared/outside-run";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Platform, View, type ViewStyle } from "react-native";
-import { Pressable, Text, copyable } from "./text";
+import { Platform, View, useWindowDimensions, type ViewStyle } from "react-native";
+import { Pressable, Text } from "./text";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, Modal, ScrollView, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,14 +23,15 @@ import { type ActivityTone } from "../shared/activity";
 import { activityPage, type ActivityTab } from "../shared/history";
 import { PAGE, pageInfo } from "../shared/paged";
 import { Pager } from "./paged-list";
-import { Button, Card, CardRow, Chip, FoldRow, IconButton, SubmitScope, errorText, focusRing, text, type Theme } from "./kit";
+import { Button, Card, CardRow, Chip, FoldRow, IconButton, SubmitScope, errorText, text, type Theme } from "./kit";
 import { Spinner } from "./motion";
 import { DictationField, useCaret, type FieldPad } from "./dictation";
 import { NoteLink } from "./brief";
 import { QuestionContextBlock } from "./question-context";
 import { MoreContextButton } from "./more-context";
 import { PRIMARY_FORM } from "./dock";
-import { mergedColor, tint, withAlpha, type Colors } from "./theme";
+import { OptionList, OptionRow } from "./option-list";
+import { mergedColor, tint, type Colors } from "./theme";
 import { activityKey, overviewKey, workspaceKey } from "./keys";
 import { RichText } from "./rich-text";
 import { notice, openQuestion, runAction } from "./toasts";
@@ -41,7 +42,7 @@ import { Marked, NoMatchRow, useSectionSearch } from "./section-search";
 import { questionStatus } from "../shared/section-search";
 import { answerImagesKey, clearPendingAnswer, confirmPendingAnswer, failPendingAnswer, markSentHere, pendingKey, retryPendingAnswer, setPendingAnswer, usePendingAnswer, usePendingAnswers, type PendingAnswer } from "./pending-answers";
 import { inFlight } from "../shared/optimistic-answers";
-import { estLines, questionLayout } from "../shared/question-layout";
+import { STACK_MAX, consequenceLines, estLines, footPin, questionLayout } from "../shared/question-layout";
 import { Field } from "./field";
 
 const who = (w: Pick<ListWorkspace, "mainAgentId">, agentId: string | null) => !agentId || agentId === w.mainAgentId ? "the main agent" : "a root session";
@@ -89,39 +90,18 @@ function deliveryLine(w: ListWorkspace, q: ListQuestion, now: number): { icon: s
 }
 
 /**
- * One option of the question block (`one-question-block`, invariant 206): its letter in a small badge (the letter is
- * also the key that picks it), the label, Recommended, and the consequence on one line until picked. Picked, the badge
- * fills, the consequence reads in full and `children` (the note, or Something else's answer) opens inside the card, so
- * the block has one text field and it sits where the choice is. Setup's Updates choice uses it with no letter.
+ * One option of the question block (`one-question-block`, invariant 206), drawn by the shared OptionRow
+ * (client/option-list.tsx) inside an OptionList: its letter, the label, Recommended, and the consequence. Picked, the
+ * row tints and `children` (the note, or Something else's answer) opens inside it, so the block has one text field
+ * and it sits where the choice is. Setup's Updates choice uses it with no letter.
  */
-export function OptionCard({ theme, letter, label, consequence, recommended, selected, disabled, onPress, compact, dense = false, own = false, clamp, ring = false, children }: { theme: Theme; letter?: string; own?: boolean;
-  /** A keyboard focus ring (the new view, where Enter moves focus to the first option). */ ring?: boolean;
-  /** Lines of the consequence while not picked (an option: 2, so a narrow panel or a phone still shows what sets it apart); picked, it reads in full. */ clamp?: number; label: string; consequence?: string; recommended: boolean; selected: boolean; disabled: boolean; onPress: () => void; compact: boolean; dense?: boolean;
-  /** Opens inside the card while it is picked: the note on a letter, the answer on Something else. */
+export function OptionCard({ theme, letter, label, consequence, recommended, selected, disabled, onPress, compact, dense = false, own = false, clamp, reader = false, children }: { theme: Theme; letter?: string; own?: boolean;
+  /** The new view's reader: every consequence reads whole (consequenceLines). */ reader?: boolean;
+  /** Lines of the consequence while not picked (an option: 2, so the pill still shows what sets it apart); picked, it reads in full. */ clamp?: number; label: string; consequence?: string; recommended: boolean; selected: boolean; disabled: boolean; onPress: () => void; compact: boolean; dense?: boolean;
+  /** Opens inside the row while it is picked: the note on a letter, the answer on Something else. */
   children?: ReactNode }) {
-  const c = theme.colors; const t = text(c);
-  const badge = 20;
-  return <View style={{ borderRadius: 8, borderWidth: 1, borderColor: selected ? c.accent : c.border, backgroundColor: selected ? withAlpha(c.accent, 0.08) : "transparent", overflow: "hidden" }}>
-    <Pressable accessibilityRole="radio" aria-checked={selected} accessibilityState={{ checked: selected, disabled }} accessibilityLabel={`${letter ? `${letter}. ` : ""}${label}${recommended ? ". Recommended" : ""}${consequence ? `. ${consequence}` : ""}`}
-      disabled={disabled} onPress={onPress}
-      style={state => ({ flexDirection: "row", gap: 10, paddingHorizontal: dense ? 8 : 10, paddingVertical: compact ? 11 : dense ? 6 : 8, minHeight: compact ? 44 : undefined,
-        backgroundColor: selected ? "transparent" : state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered && !disabled ? c.surface1 : "transparent",
-        ...(ring ? focusRing((state as { focused?: boolean }).focused, c) : null) })}>
-      {(letter || own) && <View style={{ width: badge, height: badge, borderRadius: 5, alignItems: "center", justifyContent: "center", borderWidth: 1,
-        borderColor: selected ? c.accent : c.border, backgroundColor: selected ? c.accent : c.surface1 }}>
-        {own ? <Icon name="PenLine" size={11} color={selected ? c.accentForeground : c.foregroundMuted} />
-          : <Text style={{ color: selected ? c.accentForeground : c.foreground, fontSize: 11, lineHeight: 14, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{letter}</Text>}
-      </View>}
-      <View style={{ flex: 1, minWidth: 0, gap: 1, paddingTop: 1 }}>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 2 }}>
-          <RichText linkColor={c.foreground} style={t.label}>{label}</RichText>
-          {recommended && <Text style={[t.small, { fontWeight: "600" }]}>Recommended</Text>}
-        </View>
-        {!!consequence && <RichText selectable={copyable} linkColor={c.foreground} numberOfLines={selected ? undefined : clamp ?? (letter || own ? 2 : undefined)} style={t.meta}>{consequence}</RichText>}
-      </View>
-    </Pressable>
-    {selected && children ? <View style={{ paddingHorizontal: dense ? 8 : 10, paddingBottom: dense ? 8 : 10 }}>{children}</View> : null}
-  </View>;
+  return <OptionRow c={theme.colors} letter={letter} own={own} label={label} consequence={consequence} consequenceLines={consequenceLines({ selected, reader, badge: !!(letter || own), clamp })}
+    recommended={recommended} selected={selected} disabled={disabled} onPress={onPress} compact={compact} dense={dense}>{children}</OptionRow>;
 }
 
 /**
@@ -129,6 +109,8 @@ export function OptionCard({ theme, letter, label, consequence, recommended, sel
  * react-native-web passes through), with the column's own surface behind it and a hairline above. Native draws it in
  * place: the wide tiers only occur on the web and tablets, where it reads as the end of the question.
  */
+/** What pinnedFoot adds to a height as laid out: its padding and hairline. */
+const FOOT_PAD = 10 + 12 + 1;
 const pinnedFoot = (c: Colors) => ({ position: "sticky", bottom: 0, zIndex: 2, backgroundColor: c.surface0, paddingTop: 10, paddingBottom: 12, marginBottom: -12, borderTopWidth: 1, borderTopColor: c.border } as unknown as ViewStyle);
 
 const inputStyle = (c: Colors, compact: boolean, lines: number) => ({ minHeight: compact ? 44 : 18 * lines + 16, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6, borderWidth: 1, borderColor: c.border, color: c.foreground, backgroundColor: c.surface1, fontSize: 13, lineHeight: 18, textAlignVertical: "top" as const });
@@ -253,6 +235,9 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   const [scroll, setScroll] = useState({ content: 0, view: 0, offset: 0 });
   // Split: the width the body has, measured once it lays out; it picks stacked or the newspaper (invariant 254).
   const [splitWidth, setSplitWidth] = useState(0);
+  // The narrow reader's foot: its height as laid out, less what pinning adds, so it pins whole only when it fits.
+  const [footH, setFootH] = useState(Number.POSITIVE_INFINITY);
+  const viewH = useWindowDimensions().height;
   const more = scroll.content - scroll.view - scroll.offset > 4;
   const refresh = () => { void cache.invalidateQueries({ queryKey: workspaceKey(w.id) }); void cache.invalidateQueries({ queryKey: overviewKey }); };
   const free = !q.options.length;
@@ -399,13 +384,13 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   const paper = layout?.kind === "newspaper" ? layout : null;
   // Split (the new view's wide reader): the form stands beside the text only in the newspaper (see its return below).
   const twoCols = !!paper;
-  const options = !!q.options.length && !doneOnly && <View accessibilityRole="radiogroup" accessibilityLabel={`Options for ${q.id}`} style={{ gap: dense ? 4 : 6 }}>
-    {q.options.map(o => <OptionCard key={o.letter} theme={theme} compact={compact} dense={dense || twoCols} ring={split || footSticky} letter={o.letter} label={o.label} consequence={o.consequence} recommended={q.recommend === o.letter}
+  const options = !!q.options.length && !doneOnly && <OptionList c={c} radio label={`Options for ${q.id}`}>
+    {q.options.map(o => <OptionCard key={o.letter} theme={theme} compact={compact} dense={dense || twoCols} reader={split || footSticky} letter={o.letter} label={o.label} consequence={o.consequence} recommended={q.recommend === o.letter}
       selected={(open ? choice : q.answer?.choice) === o.letter} disabled={!open || run.isPending} onPress={() => setChoice(o.letter)}>{open && draft.field === "note" ? input : null}</OptionCard>)}
     {/* Built in on every question with options, after the agent's own: the developer's own answer, written in place. */}
-    {(open || isOther(q.answer?.choice)) && <OptionCard theme={theme} compact={compact} dense={dense || twoCols} ring={split || footSticky} own label={OTHER_LABEL} recommended={false}
+    {(open || isOther(q.answer?.choice)) && <OptionCard theme={theme} compact={compact} dense={dense || twoCols} reader={split || footSticky} own label={OTHER_LABEL} recommended={false}
       selected={open ? other : isOther(q.answer?.choice)} disabled={!open || run.isPending} onPress={() => setChoice(OTHER)}>{open && draft.field === "answer" ? input : null}</OptionCard>}
-  </View>;
+  </OptionList>;
   // Context comes before the options so the developer reads why before choosing.
   const askText = (words: string, top: boolean) => {
     /* Inline: the block's header carries the title, so the question reads as body text under it. */
@@ -524,14 +509,19 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
       </View>
     </View>
   </SubmitScope>;
+  // The narrow reader (a phone, the side panel): its answers pin to the bottom only while they leave the question most
+  // of the screen; else they follow the text in the scroll and only the Send row pins (invariant 254).
+  const pin = footSticky && open && Platform.OS === "web" ? footPin(footH, viewH) : null;
+  const footLayout = (e: { nativeEvent: { layout: { height: number } } }) => { const h = Math.round(e.nativeEvent.layout.height - FOOT_PAD); if (Math.abs(h - footH) > 1) setFootH(h); };
   const stacked = <SubmitScope message compact={compact} enabled={submittable} onLetter={onLetter} onSubmit={() => doneOnly ? done() : open ? quick("send") : run.mutate("send")} style={{ gap: dense ? 10 : 12 }}>
     {body}
     {/* The field with its Send: kept on screen together while typing (a-focused-field-and-its-send-stay-in-view). */}
-    <View {...PRIMARY_FORM} style={[{ gap: dense ? 10 : 14 }, footSticky && open && Platform.OS === "web" ? pinnedFoot(c) : null]}>
+    <View {...PRIMARY_FORM} onLayout={pin ? footLayout : undefined}
+      style={[{ gap: dense ? 10 : 14 }, split ? { maxWidth: STACK_MAX } : null, pin === "form" ? pinnedFoot(c) : null]}>
       {options}
       {open && free && input}
       {after}
-      {actions}
+      {pin === "send" ? <View style={pinnedFoot(c)}>{actions}</View> : actions}
       {open && footExtra}
     </View>
     {!dense && !compact && !inline && askedLine}

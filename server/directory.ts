@@ -32,6 +32,8 @@ export const LOOKUP_MAX = 40;
 export class DaemonDirectory {
   /** Discovery metadata changed; passive consumers can retry work for agents now loaded. */
   onAgentsChanged: () => void = () => {};
+  /** A full read of Paseo's workspace list landed (started at `startedAt`): what each workspace carries now. */
+  onWorkspacesRead: (workspaces: readonly WorkspaceRow[], startedAt: number) => void = () => {};
   private rows: (DirectoryRows & { at: number; agentsAt: number; projectsAt: number }) | null = null;
   /**
    * In-flight reads, joined by every concurrent caller (concurrent-readers-share-one-request): one request per list,
@@ -109,6 +111,7 @@ export class DaemonDirectory {
       const at = this.now();
       this.rows = { ...fresh, at, agentsAt: at, projectsAt: at }; this.agentsTick = this.tick;
       this.onAgentsChanged();
+      this.onWorkspacesRead(fresh.workspaces, now);
       if (failedProjects) this.projectsStale = true;
       return this.rows;
     } catch (error) { this.dirty = true; throw error; }

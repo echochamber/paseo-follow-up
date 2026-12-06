@@ -13,7 +13,7 @@ import { promisify } from "node:util";
 import { mkdtemp, mkdir, readFile, writeFile, rm, chmod, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { createServer as createNet } from "node:net";
+import { freePort } from "./free-port.mjs";
 import { createServer } from "node:http";
 import { openSync } from "node:fs";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
@@ -34,7 +34,6 @@ const DEPLOY_MERGED = Number(arg("deploy-merged", "0"));
 const root = await mkdtemp(join(tmpdir(), "follow-poll-cost-"));
 const home = join(root, "home"); const fixture = join(root, "fixture"); const bin = join(root, "bin"); let plugin = arg("plugin", null);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const free = async () => { const s = createNet(); await new Promise(r => s.listen(0, "127.0.0.1", r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; };
 
 // The fake GitHub. One PR row per tracked PR; PENDING of them keep checks in progress.
 const repos = Array.from({ length: R }, (_, i) => `example-${i}/app`);
@@ -72,7 +71,7 @@ const answer = (method, path, body) => {
 // The production fleet: five ready services, one revision each, all serving the image whose commit is "b"×40.
 const fleet = ["backend", "etl", "interpretation", "public-api", "web"].map(role => ({ metadata: { name: `acme-service-app-${role}-x`, labels: { "cloud.googleapis.com/location": "us-central1" } }, status: { conditions: [{ type: "Ready", status: "True" }], traffic: [{ revisionName: `${role}-r1`, percent: 100 }] } }));
 const revision = { spec: { containers: [{ name: "app", image: `us-central1-docker.pkg.dev/acme-prod/acme-docker/prod-app-backend@sha256:${"1".repeat(64)}` }] }, status: { conditions: [{ type: "Ready", status: "True" }] } };
-const apiPort = await free();
+const apiPort = await freePort();
 const api = createServer((req, res) => { let body = ""; req.on("data", c => { body += c; }); req.on("end", () => {
   const url = new URL(req.url, "http://x");
   if (url.pathname === "/__spawn") { counts[url.searchParams.get("kind") === "gcloud" ? "gcloudSpawns" : "ghSpawns"]++; res.end("{}"); return; }
@@ -98,7 +97,7 @@ const shim = args => {
 };
 await new Promise(r => api.listen(apiPort, "127.0.0.1", r));
 
-const port = await free(); const url = `ws://127.0.0.1:${port}/ws`;
+const port = await freePort(); const url = `ws://127.0.0.1:${port}/ws`;
 const env = harnessEnv(root, { home, set: { PATH: `${bin}:${process.env.PATH}`, PASEO_RELAY_ENABLED: "false", GH_TOKEN: "fake-token", FOLLOW_UP_GITHUB_API: `http://127.0.0.1:${apiPort}`, FOLLOW_UP_DEPLOY_REGISTRY: `http://127.0.0.1:${apiPort}`, FOLLOW_UP_CLOUD_RUN_API: `http://127.0.0.1:${apiPort}`, POLL_COST_API: `http://127.0.0.1:${apiPort}`, ...(profileDir ? { NODE_OPTIONS: `--cpu-prof --cpu-prof-dir=${profileDir}` } : {}) } });
 const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env: { ...env, NODE_OPTIONS: "" }, timeout: 120_000, maxBuffer: 8 << 20 })).stdout);
 let daemon = null; let client = null;

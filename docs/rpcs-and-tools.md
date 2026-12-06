@@ -94,7 +94,9 @@ that role lists, or an action it can run through `run_action`.
 
 All of these go through `follow.agent-act`. The handlers are in `AgentActions` (`server/agent-actions.ts`,
 `AGENT_TOOLS`), or in `RPC_TOOLS` (`server/agent-parity.ts`) for tools that mirror one developer RPC. Planned tools
-return a dry run and run only with `confirm: true` and the plan id. `PARITY` maps every client RPC to its tools.
+return a dry run and run only with `confirm: true` and the plan id. Both stay small (invariant 264,
+`shared/plan-change.ts`): the dry run shows only the rows its change touches as they are now, and the confirm each
+changed value before → after, never the whole config. `PARITY` maps every client RPC to its tools.
 
 **Who acted** (`shared/actor.ts`): an agent tool runs the same handler as the developer's click, but it is never the
 developer's action. `AgentActions.runRpc` hands every RPC the acting agent (id and title) through the worker's RPC
@@ -125,7 +127,7 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `display_settings`, `set_display` | the host's `settings.display` document, Home's order (`home_sort`; alone it sets the sidebar's too) and the sidebar view's (`sidebar_sort`), how its list is arranged (`home_view`: grouping, title, show, filters), Home's right pane width (`home_detail_fraction`), Catch up's queue rail width (`catch_up_rail_fraction`) and the search-from-anywhere key (`search_shortcut`) among it | read / planned |
 | `follow_settings`, `set_follow_settings` | `follow.follow-settings`, `follow.set-follow-settings` | read / planned |
 | `project_settings`, `set_project_tracking` | `follow.project-settings`, `follow.set-project-tracking` | read / planned |
-| `pr_workflow`, `set_pr_workflow` | `follow.pr-workflow`, `follow.set-pr-workflow` | read / planned: each repository's workflow, merge method, review mode and `canMerge` (false: only its maintainers can merge, [who merges](prs.md#who-merges)) |
+| `pr_workflow`, `set_pr_workflow` | `follow.pr-workflow`, `follow.set-pr-workflow` | read / planned: the [workflows](prs.md#workflows) (each with its repository count), the rule for new repositories (`own`: under the developer's GitHub logins; `other`), each repository's workflow and why (`workflowFrom`), and `canMerge` (false: only its maintainers can merge, [who merges](prs.md#who-merges)); set_pr_workflow defines, edits, renames, deletes and assigns workflows and sets the rule |
 | `pr_stats` | `follow.pr-stats` | read: one repository's PR statistics for a period (people, team numbers, PRs waiting for a first review now with their urls), a person's drill-down with `person`, and `fresh: true` for one sync first ([pr-stats.md](pr-stats.md)) |
 | `pr_stats_settings`, `set_pr_stats` | `follow.pr-stats-settings`, `follow.set-pr-stats` | read / planned: Settings → Following → PR statistics; turning a repository on shows the estimate (`estimate: true`) as the dry run's `before` |
 | `reviewer_settings`, `reviewer_suggestions`, `save_reviewers` | `follow.reviewer-settings`, `follow.reviewer-suggestions`, `follow.save-reviewers` | read / planned |
@@ -140,6 +142,7 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `queue_list` | `follow.queue-list` | read: the message queue per workspace or agent (state, why it waits, next try), plus the newest sent |
 | `queue_action` | `follow.queue-action` | planned: retry a queued or failed message now, or cancel it (a card's Retry, Needs you's message row) |
 | `dismiss_item` | `follow.dismiss` | planned; the small x on any Needs-you item for the developer: `{ workspaceId, key }` (an item's key, `question:Qn` included) or `{ agentId }` for another agent's turn-end brief, or `{ issue }` for a Nobody's-on-it row (an issue with no workspace: raised to Urgent or High in the queue, or an urgent Compass ask; it takes both), or `{ compass }` for one Compass suggestion by note id. Sends no agent anything (`dismissing-anything-in-needs-you-sends-the-agent-nothing`); `undo: true` brings it back. Refused for your own brief or question, and for your own workspace's items. |
+| `alert_action` | `follow.alert-act` | planned; the one button on another plugin's Needs-you row (`{ id }` as `<plugin>/<key>`): runs the item's action on the plugin that sent it, as the row does. The dry run lists every live item (`follow.alerts`: Home-level and per workspace). `dismiss_item { alert }` removes a Home-level one, `{ workspaceId, key: "alert:<id>" }` a workspace's ([needs-you.md](needs-you.md#other-plugins)). |
 | `dismiss_question` | `follow.dismiss-question` | planned; the question-only alias of `dismiss_item` (`key: "question:Qn"`). Dismisses another agent's question for the developer and sends that agent nothing (`dismissing-a-question-sends-the-agent-nothing`); `undo: true` reopens it. Refused for a question you asked or own: that is `withdraw_question`. |
 | `answer_question` | `follow.answer-question` | planned; never your own question. The tool sends; the UI's Copy and Put in chat (`action: "copy" \| "chat"`) only move the developer's own words into their clipboard or composer, so they have no tool (`server/agent-parity.ts`). |
 | `set_workspace_spec` | `follow.workspace-spec` | planned |
@@ -170,8 +173,8 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `updates_status`, `check_updates` | `follow.updates` | read / write (no plan) |
 | `set_updates`, `install_update` | `follow.set-updates`, `follow.install-update` | planned ([updates.md](updates.md)) |
 | `retry_move` | `follow.retry-move` | planned ([updates.md](updates.md#moving-from-1x)) |
-| `report_issue` | `follow.report-issue-targets`, `follow.report-issue-send`, `follow.report-issue-link` | its own dry run and confirm (`SELF_PLANNED_TOOLS`); files a bug, feature request or feedback in Follow-up's repository after the developer's yes. `workspace_id`: a report about that workspace (its view comes back locally; the issue gets only structural rows, invariant 154). Served to contributors too. [report-issue.md](report-issue.md) |
-| `report_send` | `follow.report-issue-send` | planned; hands the developer's report to an agent, a new agent in a workspace or a new workspace, like Report an issue's Send; `workspaceId` names the workspace it's about. [report-issue.md](report-issue.md#send-to) |
+| `report_issue` | `follow.report-issue-send`, `follow.report-issue-link` | its own dry run and confirm (`SELF_PLANNED_TOOLS`); files a bug, feature request or feedback in Follow-up's repository after the developer's yes. In a report workspace it asks through the question card and `end` closes the report ([report sessions](report-issue.md#report-sessions)). `workspace_id`: a report about that workspace (its view comes back locally; the issue gets only structural rows, invariant 154). Served to contributors too. [report-issue.md](report-issue.md) |
+| `report_send` | `follow.report-issue-place` (the dry run), `follow.report-issue-send` | planned; opens a workspace for the developer's report, like Report an issue's Send: its agent asks them in Needs you and files after their yes; `fromWorkspaceId` picks the project, `workspaceId` names the workspace it's about. [report-issue.md](report-issue.md#report-workspaces) |
 | `workspace_status` | `follow.created-items` | read. The chat's created-agent / created-workspace cards: live states from the engine's cached directory rows and Follow-up's line for the workspace ([client.md](client.md#created-agent-and-workspace-cards)). |
 | `trust_bypass_status` | `follow.trust-bypass` | read |
 | `daily_brief` | `follow.daily-brief` | read. The daily brief as Home's brief pane shows it (`dailyBrief`, invariant 197): the headline, today's meetings from the morning read (`meetings` null: none read today), Needs you today with each line's target and tool, and what's already sorted ([morning-brief.md](morning-brief.md#the-daily-brief)). |
@@ -267,7 +270,11 @@ These have no tool because only another component calls them:
 | `follow.agent-act`, `follow.overseer-act` | The tool dispatchers above. |
 | `follow.activate` | The `track` tool runs the same `engine.activate`; integration scripts call the RPC to track one workspace explicitly. |
 | `follow.refine-tasks` | Integration scripts: replace a workspace's task list. |
+| `follow.client-drop` | The client (`client/drop-report.ts`), fire and forget: a part of the workspace view a boundary left out (invariant 266), appended to `client-drops.jsonl` (`server/client-drops.ts`). Code-side facts only. |
 | `follow.browser-exchange` | The Send to Paseo extension's job exchange ([prs.md](prs.md)). |
+| `follow.attention-set` | Other plugins' servers (the kit's `callPlugin`): replaces the caller's set of what it needs the developer for ([needs-you.md](needs-you.md#other-plugins)). Follow-up never names a caller. |
+| `follow.alerts` | `alert_action`'s dry run: every live item another plugin sent, Home-level and per workspace. |
+| `follow.workspace-export`, `follow.workspace-import`, `follow.workspace-moved` | Another plugin moving or copying a workspace between hosts (Transfer): the versioned bundle out of the source, into the destination with an agent map, then the source's open tasks marked moved ([workspaces.md](workspaces.md#moving-to-another-host)). |
 | `follow.pr-owner`, `follow.pr-workspaces` | Send to Paseo: who owns a PR, and the read-only browser view of it (each row's `group`, one-line `state` and its `tone`; a closed main agent reads "Needs you · Agent closed"; [prs.md](prs.md#send-to-paseo-browser-companion)). |
 
 ## Subscriptions (Paseo 0.16)
@@ -294,7 +301,7 @@ every 5 s until it works, from a 10 s cache in the worker; never on Home or a ti
 
 | Surface | RPCs |
 | --- | --- |
-| Home, the workspace view (side panel, tab), pill | `follow.agent-titles` (every agent's `[id, title, workspaceId]` for search, from the worker's directory; exempt in `PARITY`: agents list agents with Paseo's `list_agents`), `follow.list`, `follow.get`, `follow.activity` (the Activity card's pages, `shared/history.ts`), `follow.control`, `follow.send`, `follow.recover`, `follow.refresh`, `follow.answer-question`, `follow.dismiss`, `follow.workspace-spec`, `follow.set-task-trigger`, `follow.workspace-about`, `follow.rename-status`, `follow.rename-workspace`, `follow.priorities`, `follow.usage`, `follow.rank-status`, `follow.rank-now` |
+| Home, the workspace view (side panel, tab), pill | `follow.agent-titles` (every agent's `[id, title, workspaceId]` for search, from the worker's directory; exempt in `PARITY`: agents list agents with Paseo's `list_agents`), `follow.list`, `follow.get`, `follow.activity` (the Activity card's pages, `shared/history.ts`), `follow.control`, `follow.send`, `follow.recover`, `follow.refresh`, `follow.answer-question`, `follow.dismiss`, `follow.alert-act`, `follow.workspace-spec`, `follow.set-task-trigger`, `follow.workspace-about`, `follow.rename-status`, `follow.rename-workspace`, `follow.priorities`, `follow.usage`, `follow.rank-status`, `follow.rank-now` |
 | Needs-you inbox and brief card | `follow.inbox-list`, `follow.inbox-act`, `follow.inbox-brief`, `follow.brief-action` |
 | PR sheet | `follow.pr-control-status`, `follow.prepare-pr-action`, `follow.confirm-pr-action`, `follow.check-pr-action`, `follow.request-reviewers`, `follow.browser-status` |
 | Overseer card | `follow.overseer-status`, `follow.overseer-start`, `follow.overseer-restart`, `follow.overseer-ask` |
@@ -306,7 +313,7 @@ every 5 s until it works, from a 10 s cache in the worker; never on Home or a ti
 | Reply box `/` list | `follow.agent-commands` (an agent's slash commands and skills, asked of Paseo only while the agent is loaded, else its last list from `commands.json`; `server/agent-commands.ts`) |
 | The new view's Agents tree (invariant 221) | `follow.agent-tree` (an agent's live subagents by parentAgentId, from the worker's directory snapshot; exempt in `PARITY`: agents read parent links with Paseo's `list_agents`) |
 | Agent peek (panel lines, Home rows), the Chat section | `follow.agent-turn` (an unloaded agent's current turn from its saved transcript, never the daemon; a loaded agent is read through Paseo's own timeline). `turns` (the Chat section's Show earlier messages, at most 8): that many turns back, every row and full-length text |
-| Report a bug (Settings → General → Help, ⌘K, `/report-issue`, error toasts, the row menu's Report a bug…) | `follow.report-issue-targets`, `follow.report-issue-send`, `follow.report-issue-link` |
+| Report a bug (Settings → General → Help, ⌘K, `/report-issue`, error toasts, the row menu's Report a bug…) | `follow.report-issue-place`, `follow.report-issue-send`, `follow.report-issue-outcomes` (the outcome toast), `follow.report-issue-link` |
 | Release notes and updates | `follow.release-notes`, `follow.whats-new-seen`, `follow.updates`, `follow.set-updates`, `follow.install-update`, `follow.retry-move`, `follow.dismiss-update-notice` |
 
 ## Pasted images
