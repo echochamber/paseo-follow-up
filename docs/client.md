@@ -372,7 +372,7 @@ above, unchanged. On, `WorkspaceViewBody` returns `ViewR` with its own one-row h
 same sheets and actions.
 
 - **The index** (on the right of the reader, from 760; invariant 269): a divider the developer drags (← → on it, Enter
-  or a double-click resets), its share kept per device (default about 300 px at 1440, never under 240 px). One line
+  or a double-click resets), its share kept per device (default the old column, 272-320 px by the view's width; never under 240 px). One line
   per thing in the workspace, in one fixed order on every surface (`indexSections`, `shared/view-r.ts`, invariant 272):
   Needs you, the goal, Resources, Cards, then the machinery, Agents, Pull requests and Tasks, which start folded
   (`MACHINERY`, `startsOpen`). Nothing sorts them; there is one good default.
