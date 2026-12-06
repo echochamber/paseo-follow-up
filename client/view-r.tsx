@@ -400,7 +400,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   orLogged("the Needs you rows", undefined, () => {
     // One icon and colour per kind, Home's (needLook): a Review never wears a question's glyph.
     const glyph = (e: Parameters<typeof needLook>[0]): [string, string] => { const l = needLook(e); return [l.icon, l.key === "merge" ? readable(c.statusSuccess, c) : headlineColor(l.tone, c)]; };
-    // Rows that would read the same say which is which (invariant 291): a plugin's detail, or a repeated title's detail.
+    // Rows that would read the same say which is which (invariant 293): a plugin's detail, or a repeated title's detail.
     const subs = needSubs(entries.flatMap(e => e.kind === "item" ? [e.item] : []));
     for (const e of entries) {
       if (e.kind === "answer") {

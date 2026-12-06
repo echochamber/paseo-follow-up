@@ -75,7 +75,7 @@ export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | 
   /** This workspace's questions (Your questions, oldest first, as the store keeps them): the unread answers become rows. */
   answers?: readonly Pick<ContextRequest, "id" | "ask" | "state" | "readAt">[] };
 /**
- * The second line of each Needs-you row in the index (alike-rows-say-which, invariant 291): another plugin's row always
+ * The second line of each Needs-you row in the index (alike-rows-say-which, invariant 293): another plugin's row always
  * shows its detail (the plugin wrote it to be read beside its title), and any row whose title another row shares shows
  * its own, so two rows never read the same. 2026-12-06: two "Deferred message not sent" rows, nothing else on them.
  */
