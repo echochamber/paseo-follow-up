@@ -6,17 +6,19 @@ What changed in each version of Follow-up, newest first. Follow-up shows "What's
 
 The new workspace view is the default, Needs you got calmer, and lots of fixes.
 
-- **The new workspace view is the default.** Everything in the workspace in one list, what needs you on top, and the item you pick open whole beside it. The side panel and phone show Needs you under a row of tiles.
+- **The new workspace view is the default.** One list with what needs you on top, and the item you pick open whole beside it. Phones get a row of tiles.
 
 ![The new workspace view in its own tab: a question open whole with its lettered options, and beside it Needs you, Resources and Cards](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/c236809889b745a8872ed9baa5d10d1f1732be29/docs/screenshots/follow-up-notes-270-view.png#1120x650)
 
-- **Answer from Needs you.** Pick an option on the row, with a few seconds to Undo. Finished turns, merges and answers go to a quiet Updates group that doesn't count toward the badge.
+- **Answer from Needs you.** Pick an option on the row, with a few seconds to Undo. Finished turns and merges go to a quiet Updates group that doesn't count toward the badge.
 
 ![Needs you on a phone: a row of tiles for Resources, Cards, Agents, PRs and Tasks, then three questions, each with its recommended answer one tap away](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/c236809889b745a8872ed9baa5d10d1f1732be29/docs/screenshots/follow-up-notes-270-phone.png#390x690)
 - **Your other Paseo plugins** can put what they need from you in Needs you too.
-- **Dispatch is quicker.** Picking an action closes it at once and a toast follows the work, with Undo. ⌘↵ runs the green action.
+- **Dispatch is quicker:** a pick closes it at once, with Undo in a toast. ⌘↵ runs the green action.
 - **Settings has search**, even when you type on the wrong keyboard layout. Dispatch and Compass each have one switch to turn them off.
 - **Shipping PRs has Workflows**: pick the merge method, review and fixes per repo. Plus fewer tokens for agents and many smaller fixes.
+
+Tip: Follow-up can be your sidebar. In Paseo's Settings → Sidebar, set View to Follow-up: Needs you.
 
 Want the previous workspace view back? A switch in Settings → Chats & display brings it back for this version. It goes away in the next one. More in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releases/tag/v2.7.0).
 
