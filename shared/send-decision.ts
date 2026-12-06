@@ -115,6 +115,12 @@ export const MAIN_WAIT = {
   compacting: "sends when Smart Session finishes compacting the main agent",
 } as const;
 export type MainWait = keyof typeof MAIN_WAIT;
+/**
+ * The main agent is closed (Workspace.mainClosedSince) while something waits on the developer's Send (invariant 291):
+ * nothing goes out on its own, and the developer's Send opens the agent again (a send to a closed agent resumes it).
+ */
+export const MAIN_CLOSED_SEND = "The main agent is closed. Send opens it again and hands it the message.";
+export const MAIN_CLOSED_FINISH = "The main agent is closed. Ask to finish opens it again to check the work and declare Done.";
 /** Auto-send is off for the workspace: the repair waits for the developer's Send. */
 export const AUTO_OFF_REASON = "Auto-send is off here, so it waits for your Send";
 /**
