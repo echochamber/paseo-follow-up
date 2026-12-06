@@ -1,3 +1,4 @@
+import { FEATURE_IDS, type FeatureId } from "../shared/features.mjs";
 import { CARDS_NOTE, cardAsInput } from "../shared/cards";
 import { MAX_IMAGES } from "../shared/images";
 import { QUESTION_REF } from "../shared/outside-run";
@@ -79,6 +80,10 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     input: z.strictObject({ role: z.enum(AGENT_ROLES).optional(), entry: savedRoleSchema.nullable().optional(), ...confirm }) },
   { name: "set_wait_for_jobs", rpc: "follow.set-wait", kind: "planned", before: { rpc: "follow.agent-settings", input: () => ({}) },
     input: z.strictObject({ enable_wait: z.boolean().optional(), ...confirm }) },
+  // The big features' switches (shared/features.mjs, invariant 242): the same RPC Settings and the usage page call.
+  { name: "features", rpc: "follow.features", kind: "read", input: none },
+  { name: "set_feature", rpc: "follow.set-feature", kind: "planned", before: { rpc: "follow.features" },
+    input: z.strictObject({ id: z.enum(FEATURE_IDS as [FeatureId, ...FeatureId[]]).optional(), on: z.boolean().optional(), ...confirm }) },
   { name: "set_outside_runs", rpc: "follow.set-outside-runs", kind: "planned", before: { rpc: "follow.agent-settings", input: () => ({}) },
     input: z.strictObject({ progress: z.boolean().optional(), ...confirm }) },
   // Onboarding
@@ -259,8 +264,8 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.save-reviewers": { tools: ["save_reviewers"] },
   "follow.agent-settings": { tools: ["agent_settings"] },
   "follow.set-agent-setting": { tools: ["set_agent_setting"] },
-  "follow.set-wait": { tools: ["set_wait_for_jobs"] },
-  "follow.set-outside-runs": { tools: ["set_outside_runs"] },
+  "follow.features": { tools: ["features"] },
+  "follow.set-feature": { tools: ["set_feature"] },
   "follow.onboarding": { tools: ["onboarding_status"] },
   "follow.onboarding-checks": { tools: ["onboarding_checks"] },
   "follow.set-onboarding": { tools: ["set_onboarding"] },
