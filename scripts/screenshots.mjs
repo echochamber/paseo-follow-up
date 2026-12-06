@@ -8273,7 +8273,8 @@ async function activityFilterShots({ shoot: shootAny, call, seeded }) {
   // Signed-off rows sit in Quiet, folded by default (and per project in narrow lists): open them, then every list back
   // to its top, since a fold's click scrolls it into view.
   const unfoldQuiet = async page => {
-    await page.getByRole("button", { name: /^Quiet, \d+\. (Expand|Collapse)$/i }).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+    await page.getByText(/^Active in the last /).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(800);
     for (const b of await page.getByRole("button", { name: /^Quiet, \d+\. Expand$/i }).filter({ visible: true }).all()) { await b.click().catch(() => {}); await page.waitForTimeout(300); }
     for (let i = 0; i < 12; i++) {
       const b = page.getByRole("button", { name: /^(app|web|ops), \d+\. Expand$/ }).filter({ visible: true }).first();
