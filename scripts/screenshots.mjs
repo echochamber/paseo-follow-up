@@ -263,6 +263,8 @@ function pulls() {
       2160: { repo: "acme/storefront", title: "Log decline codes at info level", state: "OPEN", author: "dana", reviewers: ["ravi"], checks: [ok("test"), ok("lint"), failed("e2e (visual)")] },
     } : {}),
     ...(only.includes("view-r-panel") ? rpPrs() : {}),
+    // view-r's ov-* shots (invariant 295): OV_STATES' release workspace.
+    ...(only.includes("view-r") ? ovPulls() : {}),
     // question-links only (checks-say-what-they-are-doing): an upstream fork PR whose required checks never start.
     // one-row only (one-row-per-workspace): a conflict whose repair Auto-send queues behind the main agent's turn.
     ...(only.includes("one-row") ? {
@@ -1743,6 +1745,58 @@ const R_STATES = [
     ] },
 ];
 /**
+ * view-r's ov-* shots only (invariant 295, an-overview-row-says-what-it-waits-on): a release workspace with nothing in
+ * Needs you whose Overview would read like a raw dump. A 7-line goal; the main agent's milestone; twelve merged PRs in
+ * four finished stacks (the open-stack count read "0 of 20"); nine octo/engine PRs whose maintainers start their checks
+ * and one there in review (octo/engine is read-only: its maintainers merge); a bot's acme/shop bump with a failed check,
+ * parked by a task with a re-check date; three own drafts (one with checks running); a conflict a task rebases and merges
+ * after two of the drafts; five acme/registry PRs with checks running. The failed check and the conflict went to the
+ * agent once (ovShots' seed step), so their repairs are settled. Every name, number and title is invented.
+ */
+const OV_ENGINE = [4601, 4602, 4603, 4604, 4605, 4606, 4607, 4608, 4609];
+const OV_REGISTRY = [5901, 5902, 5903, 5904, 5905];
+const OV_MERGED = [["Changelog", [5701, 5702, 5703]], ["Release scripts", [5704, 5705, 5706]], ["Version bump", [5707, 5708, 5709]], ["Docs site", [5710, 5711, 5712]]];
+const OV_GOAL = [
+  "Ship acme/shop 2.8.0: the new checkout flow, the plugin registry listing and the engine upgrade.",
+  "The engine upgrade needs our fixes in octo/engine first; its maintainers start the checks and merge them.",
+  "List every acme/shop plugin on acme/registry with its new manifest before the release notes go out.",
+  "Keep the toolchain bump parked until the freeze lifts; nothing merges on a red build.",
+  "Draft the release notes from the merged PRs and get them reviewed by the docs team.",
+  "Cut the release branch once the engine PRs land, then tag 2.8.0 and publish the packages.",
+  "Afterwards: watch the error rate for a day and roll back if checkout errors pass 1%.",
+].join("\n");
+function ovPulls() {
+  const out = { _readOnly: ["acme/plugin-registry", "octo/engine"] };
+  const engine = ["Expose the plugin hook registry", "Stable ids for render passes", "Async loader for plugin manifests", "Typed events for cart updates", "Drop the legacy config reader", "Cache compiled templates per locale", "Configurable retry for asset fetches", "Plugin sandbox memory cap", "Deterministic build output order"];
+  OV_ENGINE.forEach((n, i) => { out[n] = { repo: "octo/engine", title: engine[i], state: "OPEN", author: "dana", reviewers: ["lin"], checks: [] }; });
+  out[4610] = { repo: "octo/engine", title: "Document the plugin hook lifecycle", state: "OPEN", author: "dana", reviewers: ["lin"], checks: [ok("test"), ok("lint")] };
+  const merged = ["Changelog generator", "Group changelog entries by area", "Link PRs in the changelog", "Release script dry run", "Sign release tarballs", "Publish packages in order", "Bump versions across packages", "Lockfile check in CI", "Version check on install", "Docs site 2.8 nav", "Migration guide for 2.8", "Docs search index"];
+  OV_MERGED.flatMap(([, ns]) => ns).forEach((n, i) => { out[n] = { repo: "acme/shop", title: merged[i], state: "MERGED", mergedAt: `2026-03-0${1 + (i % 3)}T1${i % 10}:00:00Z`, author: "dana", checks: [ok("test"), ok("lint")] }; });
+  out[5730] = { repo: "acme/shop", title: "Bump the toolchain from 4.2 to 5.0", state: "OPEN", author: "dependabot[bot]", reviewers: ["dana"], checks: [failed("test"), ok("lint")] };
+  out[5741] = { repo: "acme/shop", title: "New checkout flow behind a flag", state: "OPEN", author: "dana", draft: true, checks: [ok("test"), ok("lint")] };
+  out[5742] = { repo: "acme/shop", title: "Checkout flow analytics events", state: "OPEN", author: "dana", draft: true, checks: [ok("test"), ok("lint")] };
+  out[5743] = { repo: "acme/shop", title: "Release notes for 2.8.0", state: "OPEN", author: "dana", draft: true, checks: [running("test"), ok("lint")] };
+  out[5750] = { repo: "acme/shop", title: "Engine 3.0 adapter for plugins", state: "OPEN", author: "dana", conflict: true, reviewers: ["ravi"], checks: [ok("test"), ok("lint")] };
+  const registry = ["List the checkout plugin", "List the reviews plugin", "List the wishlist plugin", "List the gift cards plugin", "List the store locator plugin"];
+  OV_REGISTRY.forEach((n, i) => { out[n] = { repo: "acme/registry", title: registry[i], state: "OPEN", author: "dana", reviewers: ["kofi"], checks: [running("test"), ok("lint")] }; });
+  return out;
+}
+const OV_STATES = [
+  { key: "ov-release", title: "Release acme/shop 2.8.0", minute: 199, flag: false, prompt: "Get 2.8.0 out: the engine PRs, the registry listings and the notes.",
+    steps: [rpc("follow.enroll", { goal: OV_GOAL }),
+      ...OV_MERGED.flatMap(([stack, ns]) => ns.map((number, i) => rpc("follow.register-pr", { repo: "acme/shop", number, stack, ...(i ? { parentNumber: ns[i - 1] } : {}) }))),
+      ...[...OV_ENGINE, 4610].map(number => rpc("follow.register-pr", { repo: "octo/engine", number, stack: `Engine #${number}` })),
+      rpc("follow.register-pr", { repo: "acme/shop", number: 5730, stack: "Toolchain bump" }),
+      ...[5741, 5742, 5743].map(number => rpc("follow.register-pr", { repo: "acme/shop", number, stack: `Draft #${number}` })),
+      rpc("follow.register-pr", { repo: "acme/shop", number: 5750, stack: "Engine adapter" }),
+      ...OV_REGISTRY.map(number => rpc("follow.register-pr", { repo: "acme/registry", number, stack: `Registry #${number}` })),
+      rpc("follow.obligation", { title: "Merge #5730 after the toolchain freeze", status: "pending", recheck: "2026-03-13", evidence: "The freeze lifts on Mar 13; the bump's test failure is the known 5.0 break the freeze holds back." }),
+      rpc("follow.obligation", { title: "Rebase and merge #5750 last", status: "waiting", afterPrs: ["acme/shop#5741", "acme/shop#5742"], dependencyStage: "merged" }),
+      rpc("follow.sync", { summary: "Engine PRs wait on octo/engine's maintainers; registry listings in checks.", milestone: { now: "getting 2.8.0 ready for release", done: ["Changelog", "Release scripts", "Version bump", "Docs site"], next: ["Tag 2.8.0"] } }),
+      msg("The engine PRs wait on octo/engine's maintainers; the registry listings are in checks. The bump stays parked until the freeze lifts."),
+      rpc("follow.needs-you", { kind: "done", ask: "Nothing needed: the engine PRs wait on their maintainers and the bump is parked." })] },
+];
+/**
  * phone-answer only (invariant 266, one-row-never-blanks-the-view): a workspace whose main agent asks one question
  * with two lettered options, a recommendation, a linked PR and a linked task (asked in the shot, once the task's id is
  * known), answered with A on a 390x844 phone. Every name and number is invented.
@@ -2117,6 +2171,8 @@ async function seed({ call, home }) {
       { key: "smart", flag: false, project: "app", title: "Smart Session", minute: 0, prompt: "Keep the session working", steps: [rpc("follow.enroll", { goal: "Keep the session working" }), msg("Waiting for review.")] },
       { key: "invoice", flag: false, project: "app", title: "Invoice exports", minute: 1, prompt: "Export invoices", steps: [rpc("follow.enroll", { goal: "Export invoices" }), msg("Waiting for review.")] });
   }
+  // view-r's ov-* shots: the release workspace, last (its minute is the latest).
+  if (only.includes("view-r")) specs.push(...OV_STATES);
   await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(Object.fromEntries(specs.flatMap(w => [...(w.earlier ?? []).map(e => [e.prompt, e.steps]), [w.prompt, w.steps], ...(w.helpers ?? []).map(h => [h.prompt, h.steps]), ...(w.subagents ?? []).map(h => [h.prompt, h.steps])]))));
   const workspaces = [];
   const progress = only.includes("progress") ? await progressSeeder({ home, root: repos.app }) : null;
@@ -2247,6 +2303,30 @@ async function seed({ call, home }) {
     await until("ny-person sent", async () => ["sent", "sending"].includes((await call("follow.list", {})).workspaces.find(x => x.id === w.workspaceId)?.batches.find(b => b.id === batch.id)?.state), { tries: 120, every: 500 });
     await call("follow.acknowledge", { agentId: w.agentId, batchId: batch.id, outcome: "blocked", humanOnly: true,
       result: "No change on #262 since the last two messages: 0 unresolved threads. Changes requested is ravi's review from before the fix, which is already in. Needs ravi to re-review or dismiss it; nothing for an agent to fix." });
+    await call("follow.refresh", {});
+  }
+  // view-r's ov-* shots: the release workspace's failed check (#5730) and conflict (#5750) went to the agent once; it
+  // answered that tasks hold both (the freeze, merging last), so no repair waits on a Send and Needs you stays empty.
+  if (only.includes("view-r")) {
+    const w = workspaces.find(x => x.key === "ov-release");
+    const keys = ["acme/shop#5730", "acme/shop#5750"];
+    for (let round = 0; round < 3; round++) {
+      let batch = null;
+      const found = await until(`ov-release repair batch ${round}`, async () => {
+        await call("follow.refresh", {});
+        batch = (await call("follow.list", {})).workspaces.find(x => x.id === w.workspaceId)?.batches.find(b => b.state === "pending");
+        return !!batch;
+      }, { tries: round ? 40 : 240, every: 500 }).then(() => true, () => false);
+      if (!found) break;
+      log(`ov-release: repair batch ${batch.id}: ${batch.tasks.map(t => t.target).join(", ")}`);
+      scripts[`agent:${w.agentId}`] = [rpc("follow.acknowledge", { batchId: batch.id, outcome: "completed", result: "Both are held on purpose: #5730 waits for the toolchain freeze to lift (a task re-checks it), and #5750 is rebased and merged last, after #5741 and #5742." }),
+        msg("#5730 stays parked until the freeze lifts; #5750 is rebased and merged last."),
+        rpc("follow.needs-you", { kind: "done", ask: "Nothing needed: #5730 and #5750 are held by their tasks." })];
+      await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
+      await call("follow.send", { workspaceId: w.workspaceId, batchId: batch.id });
+      await until("ov-release repair settled", async () => !["pending", "sending", "sent", "uncertain"].includes((await call("follow.list", {})).workspaces.find(x => x.id === w.workspaceId)?.batches.find(b => b.id === batch.id)?.state), { tries: 240, every: 500 });
+      if (keys.every(k => batch.tasks.some(t => t.target === k))) break;
+    }
     await call("follow.refresh", {});
   }
   // One item the developer added by hand ("Added by you" in the Linked list).
@@ -4349,6 +4429,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("steps-md")) await stepsMarkdownShots({ shoot });
   if (only.includes("md-list")) await mdListShots({ shoot });
   if (only.includes("view-r")) await viewRShots({ shoot, call, seeded });
+  if (only.includes("view-r")) await overviewShots({ shoot, call, seeded });
   if (only.includes("view-r-panel")) await viewRPanelShots({ shoot, call, seeded, out });
   if (only.includes("view-r-resources")) await viewRResourcesShots({ shoot, call, seeded });
   if (only.includes("chat-images")) await chatImageShots({ shoot });
@@ -12797,7 +12878,7 @@ try {
     await fs.rename(join(bin, "gh"), join(bin, "gh-fixture"));
     await fs.writeFile(join(bin, "gh"), `#!/bin/sh\nif [ "$1" = api ] && [ "$2" = user ]; then echo '{"login":"alice-example"}'; exit 0; fi\nexec ${JSON.stringify(join(bin, "gh-fixture"))} "$@"\n`); await fs.chmod(join(bin, "gh"), 0o700);
   }
-  github = await fakeGithub({ dir: root, gh: join(bin, "gh"), ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") ? { owners: ["example", "acme"] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}) });
+  github = await fakeGithub({ dir: root, gh: join(bin, "gh"), ...(only.includes("own-repos") ? { owners: ["example", "acme", "dana-dev"], logins: ["dana-dev"] } : {}), ...(only.includes("pr-now") || only.includes("who-merges") || only.includes("view-r") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("needs-you-rows") || only.includes("updates") ? { owners: ["example", "acme", ...(only.includes("view-r") ? ["octo"] : [])] } : {}), ...(variant?.gh ? { handle: ({ path }) => path === "user" ? { status: 200, body: { login: "alice-example" } } : null } : {}) });
   if (variant?.gh) await fs.writeFile(join(root, "gh-auth"), `#!/bin/sh\n[ "$1" = auth ] && [ "$2" = token ] && echo fixture-token-example && exit 0\nexit 1\n`);
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool.
   const noMcpproxy = !!variant;
@@ -14006,6 +14087,151 @@ async function phoneAnswerShots({ shoot: shootAny, call, seeded }) {
     const k = ++n; await ask(k);
     await shoot(`pa-${tag}-home-answered-light`, PHONE, "light", async page => { await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, spec.title)).click(); await page.waitForTimeout(2000); await answer(page, k); await failed(page, `pa-${tag}-home-answered`); });
     await shoot(`pa-${tag}-tab-after-home-light`, PHONE, "light", async page => { await openTab(page); await failed(page, `pa-${tag}-tab-after-home`); });
+  }
+}
+
+/**
+ * Overview polish (`--only view-r --shot '^ov-'`, invariant 295, an-overview-row-says-what-it-waits-on): OV_STATES'
+ * release workspace with the new view on, nothing in Needs you and the reader on the Overview, light and dark: the tab
+ * at 1440 (ov-tab), its 9-PR group opened (ov-tab-group), the goal's Read all pressed (ov-tab-goal), the tab at 900
+ * (ov-head-narrow: the head shows no "0 of …"), the side panel (ov-panel) and a 390x844 phone (ov-phone). The main
+ * agent is compacting (Smart Session's queue holds a /compact for it). Each shot logs PASS/FAIL with its rows, which
+ * are red and the head's status text, and saves either way. The same code runs on older trees (the before renders):
+ * every check reads what is on screen and never throws on a missing control.
+ */
+async function overviewShots({ shoot: shootAny, call, seeded }) {
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  const spec = OV_STATES[0];
+  const ws = seeded.workspaces.find(w => w.key === spec.key);
+  if (!ws) { log("ov: FAIL no release workspace seeded"); return; }
+  // The main agent compacting: Smart Session's queue holds a pending /compact for it (server/daemon.ts compactionPending).
+  const smart = join(home, "plugin-data", "smart-session"); await fs.mkdir(smart, { recursive: true });
+  const clock = JSON.parse(await fs.readFile(clockFile, "utf8")); const nowFake = Math.round(clock.fake + (Date.now() - clock.real) * clock.rate);
+  await fs.writeFile(join(smart, "compactions.json"), JSON.stringify({ version: 1, items: [{ id: "ov-compact", agentId: ws.agentId, state: "pending", createdAt: new Date(nowFake).toISOString(), reason: "Context at 82%" }] }));
+  const get = async () => (await call("follow.get", { workspaceId: ws.workspaceId }))?.workspace;
+  for (let i = 0; i < 60; i++) { await call("follow.refresh", {}).catch(() => {}); const w = await get(); if (w?.mainBusy === "compacting") break; await new Promise(r => setTimeout(r, 1000)); }
+  { const w = await get();
+    log(`ov: seed: mainBusy ${w?.mainBusy ?? "none"}, ${w?.prs?.length ?? 0} PRs (${(w?.prs ?? []).filter(p => p.snapshot?.state === "OPEN").length} open), batches ${(w?.batches ?? []).map(b => `${b.state}:${b.tasks.map(t => t.target).join("+")}`).join(", ") || "none"}, milestone ${JSON.stringify(w?.milestones?.[w.mainAgentId]?.now ?? null)}`); }
+  await actPlanned(call, ws.agentId, "set_display", { values: { enable_new_workspace_view: true } });
+  const TAB = { width: 1440, height: 900 }, NARROW = { width: 900, height: 900 };
+  const vis = (page, sel) => page.locator(sel).filter({ visible: true });
+  const view = (page, place) => vis(page, `[data-testid="follow-up-view-${place}"]`).first();
+  const index = page => vis(page, '[data-testid="follow-up-index"]').first();
+  const reader = page => vis(page, '[data-testid="follow-up-reader"]').first();
+  const rest = async page => { await page.mouse.move(Math.round(page.viewportSize().width / 2), 8); await page.waitForTimeout(500); };
+  const wide = page => page.evaluate(() => document.documentElement.scrollWidth);
+  const openWs = async page => {
+    const name = page.getByText(spec.title, { exact: true }).filter({ visible: true }).first();
+    if (!await name.waitFor({ timeout: 5000 }).then(() => true, () => false))
+      for (const more of await page.getByText("Show more", { exact: true }).filter({ visible: true }).all()) { await more.click().catch(() => {}); if (await name.isVisible().catch(() => false)) break; }
+    await name.click({ timeout: 30_000 }); await page.waitForTimeout(1500);
+  };
+  const openTab = async page => {
+    await page.setViewportSize(TAB); await openWs(page);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    await view(page, "tab").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2500);
+  };
+  const openPanel = async page => {
+    await page.setViewportSize(TAB); await openWs(page);
+    await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+    await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+    await view(page, "panel").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2500);
+  };
+  const openPhone = async page => {
+    await openHome(page); await page.setViewportSize(PHONE);
+    let row = await homeRow(page, spec.title).catch(() => null);
+    if (!row || !await row.waitFor({ timeout: 10_000 }).then(() => true, () => false)) {
+      const quiet = page.getByRole("button", { name: /^Quiet\b/ }).filter({ visible: true }).first();
+      if (await quiet.count()) { await quiet.click().catch(() => {}); await page.waitForTimeout(800); }
+      row = await homeRow(page, spec.title);
+    }
+    await row.click(); await view(page, "home").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000);
+  };
+  // The Overview in the reader: it opens there when nothing needs you; else the index's goal row opens it.
+  const overview = async (page, name) => {
+    if (/Waiting on/.test(await reader(page).innerText({ timeout: 5000 }).catch(() => ""))) return;
+    const goal = index(page).getByRole("button", { name: /^Goal: / }).first();
+    if (await goal.waitFor({ timeout: 15_000 }).then(() => true, () => false)) { await goal.click({ position: { x: 48, y: 10 } }); await page.waitForTimeout(1500); }
+    else log(`${name}: no goal row to open the Overview`);
+  };
+  // What is on screen: the Waiting-on rows (text, red or not), the goal's lines, Now, the main agent's line, Read all,
+  // and the head's status text (the line with the PR count).
+  const state = async page => page.evaluate(() => {
+    const shown = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const red = el => [el, ...el.querySelectorAll("*")].some(e => { const m = getComputedStyle(e).color.match(/\d+/g); if (!m || !(e.textContent ?? "").trim()) return false; const [r, g, b] = m.map(Number); return r > 150 && r > 1.6 * g && r > 1.6 * b; });
+    const r = [...document.querySelectorAll('[data-testid="follow-up-reader"]')].find(shown);
+    const text = r ? r.innerText : "";
+    const rows = r ? [...r.querySelectorAll('[role="button"]')].filter(shown).map(b => ({ text: (b.innerText || b.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim(), red: red(b) }))
+      .filter(x => /^#\d+ |\bPRs? on \S+ · /.test(x.text)) : [];
+    // The head: the row holding the workspace's title in the view (its status text and stack bar beside it).
+    const title = [...document.querySelectorAll('[data-testid^="follow-up-view-"] *')].find(e => shown(e) && e.children.length === 0 && (e.textContent ?? "").trim() === "Release acme/shop 2.8.0");
+    let row = title; for (let i = 0; i < 4 && row?.parentElement && row.innerText.trim() === "Release acme/shop 2.8.0"; i++) row = row.parentElement;
+    const head = row ? [row.innerText.replace(/\s+/g, " ").trim().slice(0, 160)] : [];
+    // The goal's drawn lines (a clamped goal keeps its whole text in innerText, so measure it).
+    const g = r ? [...r.querySelectorAll("*")].find(e => shown(e) && /^Ship acme\/shop 2\.8\.0: the new checkout/.test((e.textContent ?? "").trim()) && ![...e.children].some(c => /^Ship acme/.test((c.textContent ?? "").trim()))) : null;
+    const goalLines = g ? Math.round(g.getBoundingClientRect().height / (parseFloat(getComputedStyle(g).lineHeight) || 20)) : 0;
+    const main = (text.match(/The main agent[^\n]*/) ?? [null])[0];
+    const now = (text.match(/Now: [^\n]*/) ?? [null])[0];
+    return { rows, head, main, now, readAll: /\bRead all\b/.test(text), showLess: /\bShow less\b/.test(text), goalEnd: goalLines >= 7, goalLines, waiting: /Waiting on/i.test(text), needs: (text.match(/^[^\n]*(need you|needs you)[^\n]*/m) ?? [null])[0], page: document.body.innerText };
+  });
+  const describe = (name, s) => {
+    log(`${name}: head ${JSON.stringify(s.head)}; top ${JSON.stringify(s.needs)}; ${s.now ? JSON.stringify(s.now) : "no Now line"}; main ${JSON.stringify(s.main)}; goal ${s.goalLines} line(s), Read all ${s.readAll ? "shown" : "absent"}`);
+    log(`${name}: ${s.rows.length} rows: ${s.rows.map(x => `${x.red ? "[RED] " : ""}${x.text.slice(0, 110)}`).join(" | ")}`);
+  };
+  const GROUP = /^9 PRs on octo\/engine · waiting for its maintainers to start their checks/;
+  const check = (name, s, extra = []) => {
+    const fails = [
+      ...(s.waiting ? [] : ["the reader isn't on the Overview"]),
+      ...(s.rows.some(x => GROUP.test(x.text)) ? [] : ["no \"9 PRs on octo/engine · waiting for its maintainers…\" row"]),
+      ...(s.rows.some(x => x.red) ? [`red rows: ${s.rows.filter(x => x.red).map(x => x.text.slice(0, 50)).join(", ")}`] : []),
+      ...(/\b0 of \d+|\b0 of …/.test(s.head.join(" ")) ? ["the head counts \"0 of …\""] : []),
+      ...(s.now === "Now: getting 2.8.0 ready for release" ? [] : ["no \"Now: getting 2.8.0 ready for release\""]),
+      ...(/compacting/i.test(s.main ?? "") ? [] : ["the main agent's line doesn't say compacting"]),
+      ...(/^Nothing needs you/.test(s.needs ?? "") ? [] : [`top line ${JSON.stringify(s.needs)}`]),
+      ...extra];
+    log(`${name}: ${fails.length ? `FAIL ${fails.join("; ")}` : "PASS"}`);
+  };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`ov-tab-${theme}`, TAB, theme, async page => {
+      await openTab(page); await overview(page, `ov-tab-${theme}`); await rest(page);
+      const s = await state(page); describe(`ov-tab-${theme}`, s);
+      check(`ov-tab-${theme}`, s, [...(s.readAll && !s.goalEnd ? [] : ["the goal isn't folded to two lines with Read all"]), ...(await wide(page) > TAB.width ? ["scrolls sideways"] : [])]);
+    });
+    await shoot(`ov-tab-group-${theme}`, TAB, theme, async page => {
+      await openTab(page); await overview(page, `ov-tab-group-${theme}`);
+      const g = reader(page).getByRole("button", { name: /PRs on octo\/engine/ }).first();
+      const opened = await g.count() ? await g.click({ timeout: 10_000 }).then(() => true, () => false) : false;
+      await page.waitForTimeout(800); await rest(page);
+      const s = await state(page); describe(`ov-tab-group-${theme}`, s);
+      const kids = OV_ENGINE.filter(n => s.rows.some(x => x.text.startsWith(`#${n} `)));
+      log(`ov-tab-group-${theme}: group ${opened ? "pressed" : "NOT FOUND"}, ${kids.length} of 9 engine PRs listed under it`);
+      check(`ov-tab-group-${theme}`, s, kids.length === 9 && opened ? [] : [`the group opened to ${kids.length} of 9 PRs`]);
+    });
+    await shoot(`ov-tab-goal-${theme}`, TAB, theme, async page => {
+      await openTab(page); await overview(page, `ov-tab-goal-${theme}`);
+      const more = reader(page).getByRole("button", { name: /Read the whole goal|^Read all$/ }).first();
+      const pressed = await more.count() ? await more.click({ timeout: 10_000 }).then(() => true, () => false) : false;
+      await page.waitForTimeout(800); await rest(page);
+      const s = await state(page); describe(`ov-tab-goal-${theme}`, s);
+      log(`ov-tab-goal-${theme}: Read all ${pressed ? "pressed" : "NOT FOUND"}; the goal's last line ${s.goalEnd ? "shown" : "hidden"}; Show less ${s.showLess ? "shown" : "absent"}`);
+      check(`ov-tab-goal-${theme}`, s, pressed && s.goalEnd && s.showLess ? [] : ["Read all didn't open the whole goal with Show less"]);
+    });
+    await shoot(`ov-head-narrow-${theme}`, NARROW, theme, async page => {
+      await openTab(page); await page.setViewportSize(NARROW); await page.waitForTimeout(1500); await overview(page, `ov-head-narrow-${theme}`); await rest(page);
+      const s = await state(page); describe(`ov-head-narrow-${theme}`, s);
+      const count = /\b\d+ of (\d+|…)/.exec(s.head.join(" "));
+      log(`ov-head-narrow-${theme}: head count ${count ? JSON.stringify(count[0]) : "none"}; page ${await wide(page)} px wide`);
+      log(`ov-head-narrow-${theme}: ${count && /^0 of|…/.test(count[0]) ? `FAIL the head shows ${JSON.stringify(count[0])}` : await wide(page) > NARROW.width ? "FAIL scrolls sideways" : "PASS (no \"0 of …\" in the head)"}`);
+    });
+    await shoot(`ov-panel-${theme}`, TAB, theme, async page => {
+      await openPanel(page); await overview(page, `ov-panel-${theme}`); await rest(page);
+      const s = await state(page); describe(`ov-panel-${theme}`, s); check(`ov-panel-${theme}`, s);
+    });
+    await shoot(`ov-phone-${theme}`, PHONE, theme, async page => {
+      await openPhone(page); await overview(page, `ov-phone-${theme}`);
+      const s = await state(page); describe(`ov-phone-${theme}`, s);
+      check(`ov-phone-${theme}`, s, await wide(page) > PHONE.width ? ["scrolls sideways"] : []);
+    });
   }
 }
 
