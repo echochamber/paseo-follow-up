@@ -153,6 +153,30 @@ export const CHIP_CAP = { wide: 4, touch: 3, dense: 2 } as const;
  * (32 + 3 + 6 = 41 pt each on a two-line phone row; one line keeps 44).
  */
 export const CHIP_ROW_GAP = { touch: 6, pointer: 4 } as const;
+
+/** Each layout's chip height (client/row-chips.tsx draws them). */
+export const CHIP_HEIGHT = { wide: 24, touch: 32, dense: 22 } as const;
+/** How far below the row's centre a single chip line's top edge stays (a-row-s-title-line-is-the-row-s, invariant 275). */
+export const CHIP_CENTRE_MARGIN = 3;
+/**
+ * How far a chip's target reaches down past its pill, per input. Never up: the row's title line is the row's own target.
+ * Touch reaches the 44 px a finger needs (32 px pill + 12); toward a wrapped line's other line a chip reaches half the
+ * gap instead, so targets never overlap. A row that draws a touch chip line keeps at least this much padding under it.
+ */
+export const CHIP_SLOP_DOWN = { touch: 12, pointer: 4 } as const;
+/** The smallest target a finger gets on a chip (Apple's 44 pt; Material's 48 dp is the same idea). */
+export const TOUCH_TARGET = 44;
+/**
+ * The gap above a chip line (invariant 275, the row's title line is the row's): a chip's target never reaches up into
+ * the row's text (no slop that way), and on a single chip line the line's top edge also sits CHIP_CENTRE_MARGIN below the
+ * row's centre, so a press in the middle of the row opens it. `above` is the row's text over the line at its shortest.
+ * A line wrapped onto two adds no room (an empty band under the title read as a gap), so on a wrapped row the centre can
+ * land on the first chip line; the title line still opens the row. `base` is the surface's own gap; a row with more
+ * text above keeps it. 2026-12-05: a click in the middle of a new-view index question row answered it through its chip.
+ */
+export function chipLineTop(layout: keyof typeof CHIP_HEIGHT, above: number, base = 0): number {
+  return Math.max(base, Math.ceil(CHIP_HEIGHT[layout] - above + 2 * CHIP_CENTRE_MARGIN));
+}
 export const CHIP_LABEL_MAX = { wide: 168, touch: 150, dense: 104 } as const;
 
 /** Before the line is measured: every pick up to the cap in letter order, the recommended one always among them, then Read. */
