@@ -150,10 +150,10 @@ test("questions join Needs you: stop-mode first, blocked tasks fold into their q
   assert.equal(liveLine(w, clock).text, "Main agent stopped until you answer Q3");
   developerAnswer(w, "Q3", "A", undefined, "send", clock);
   w.questions[2].answer!.delivery.state = "failed";
-  developerAnswer(w, "Q2", "A", undefined, "copy", clock);
-  developerAnswer(w, "Q1", "Internal users first", undefined, "copy", clock);
-  // an-answer-leaves-needs-you-only-when-delivered: the copied answers wait to be sent, after the one to check.
-  assert.deepEqual(needsYou(w, clock).map(i => i.key), ["answer:Q3", "answer:Q1", "answer:Q2"]);
+  assert.equal(needsYou(w, clock)[0].key, "answer:Q3", "the failed answer to check leads");
+  developerAnswer(w, "Q2", "A", undefined, "send", clock);
+  developerAnswer(w, "Q1", "Internal users first", undefined, "send", clock);
+  assert.deepEqual(needsYou(w, clock).map(i => i.key), ["answer:Q3"]);
   assert.equal(workspaceHeadline(needsYou(w, clock))?.label, "Check answer");
   for (const q of w.questions) q.answer!.delivery.state = "sent";
   assert.deepEqual(needsYou(w, clock), [], "an answered blocked-task question doesn't ask again while the agent catches up");

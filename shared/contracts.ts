@@ -234,7 +234,7 @@ export const dismissRpc = defineRpc({ name: "follow.dismiss", input: z.strictObj
   /** `owner`: an outside run's item was hidden in Follow-up only and its owner still shows it open ("Progress"). */
   output: z.object({ name: z.string(), owner: z.string().optional() }) });
 /** `questionId`: Follow-up's "Q1", or an outside run's ask, "Progress Q1" (server/outside-answers.ts). */
-export const answerQuestionRpc = defineRpc({ name: "follow.answer-question", input: z.object({ workspaceId: idSchema, questionId: z.string().regex(QUESTION_REF), choice: z.string().trim().min(1).max(200), words: z.string().trim().max(2000).optional(), action: z.enum(["send", "copy", "chat", "resend"]),
+export const answerQuestionRpc = defineRpc({ name: "follow.answer-question", input: z.object({ workspaceId: idSchema, questionId: z.string().regex(QUESTION_REF), choice: z.string().trim().min(1).max(200), words: z.string().trim().max(2000).optional(), action: z.enum(["send", "resend"]),
   /** Pasted images (shared/images.ts): they ride the answer's message, on Send only. */
   images: imageUploadsSchema.optional() }), output: z.object({ workspace: workspaceSchema, question: questionSchema }) });
 // Cards an agent shows the developer (shared/cards.ts, docs/cards.md). show is the agent's; the rest the view's, with agent parity.

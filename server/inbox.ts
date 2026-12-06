@@ -278,6 +278,11 @@ export type BriefHost = {
    * keeps the still-open ones for this turn's end check (`hook-state/replied-<agent>.json`).
    */
   replied?(agentId: string, questionIds: string[]): Promise<void>;
+  /**
+   * The developer's message that started this agent's turn (invariant 292): a question's pick it carries (Put in chat
+   * or Copy, then sent) answers that question now, not at the turn's end.
+   */
+  sentByDeveloper?(agentId: string, text: string): Promise<void>;
 };
 /** Sends one message to the brief's agent. */
 export type Send = (text: string, messageId: string) => Promise<void>;
@@ -499,6 +504,7 @@ export class Inbox {
     const brief: BriefEvent = answers ? { type: "message", text: prompt.message?.text ?? null } : { type: "turn_start" };
     // A turn runs only once Paseo has unarchived the agent, so its start reopens an archived row (shared/reopen.ts).
     await this.apply([...await this.reopening(root.rootId, true), { agentId: root.rootId, event: { type: "message", from: answers ? "tom" : "automation" }, brief: () => brief }]);
+    if (answers && prompt.message?.text) await this.o.briefs?.sentByDeveloper?.(agent.id, prompt.message.text).catch(() => undefined);
     // Invariant 280: the developer wrote while the card's stored questions are open, and the words picked nothing. Only
     // the agent can tell whether they answered; the worker notes it so this turn's end can name what is still open.
     if (answers && this.o.briefs?.replied) {

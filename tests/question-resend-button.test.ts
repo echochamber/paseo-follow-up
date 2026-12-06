@@ -29,7 +29,7 @@ test("only a delivered answer reads green: queued, retrying and failed keep the 
   const q = (delivery: Record<string, unknown>) => ({ options: [{ letter: "A", label: "An hour" }], answer: { choice: "A", by: "developer", at: "2026-11-16T09:00:00.000Z", delivery } }) as never;
   for (const state of ["queued", "sending", "retrying", "failed"]) {
     const h = answerHeading(q({ state, at: "2026-11-16T09:00:00.000Z" }))!;
-    assert.equal(h.delivered, false, state); assert.equal(h.waiting, false, state);
+    assert.equal(h.delivered, false, state);
   }
   assert.equal(answerHeading(q({ state: "sent", at: "2026-11-16T09:00:00.000Z" }))!.delivered, true);
   const source = readFileSync(new URL("../client/questions.tsx", import.meta.url), "utf8");

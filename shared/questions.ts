@@ -596,28 +596,15 @@ export function collapseDuplicateQuestions(questions: Question[], now: number): 
 }
 
 /**
- * Invariant an-answer-leaves-needs-you-only-when-delivered. A copied answer, or one put in the agent's chat (Paseo
- * 0.16), is the developer's to send: until it is, it stays in Needs you as waiting to be sent. It counts as delivered
- * when a turn of an agent in its workspace ends with a message carrying its marker in the timeline tail the worker
- * already reads at turn end (`deliveredInChat`, server/turn-events.ts), or when the developer signs that agent's row
- * off (they edited the marker away, or answered another way). 2026-11-13: Copy recorded the answer and the question left
- * Needs you at once, though nothing had been sent.
- */
-export const awaitingSend = (q: Pick<Question, "answer">) => !!answerStatus(q)?.waiting;
-
-/**
  * One answer's delivery as every surface names it: the question dialog's answer block (`answerHeading`), the chat's
- * brief card (`briefAnswerStatus`), Needs you and the Home row's headline (`awaitingSend` in shared/attention.ts). An
- * answer copied or put in the agent's chat reads "not sent yet" everywhere until it is delivered; only then "Answered".
- * Part of an-answer-leaves-needs-you-only-when-delivered: 2026-11-13, the chat card said "Answered 12:00 PM" with a
- * check while the answer sat unsent in the message box and Needs you said it wasn't sent.
+ * brief card (`briefAnswerStatus`) and Needs you. Copy and Put in chat record nothing (invariant 292), so an answer
+ * is the developer's sent one or the agent's recorded one; only a delivered one reads "Answered".
+ * 2026-11-13: the chat card said "Answered 12:00 PM" with a check while the answer sat unsent in the message box.
  */
 export type AnswerStatus = {
   /** It reached the agent (sent, or the agent recorded it from chat). */
   delivered: boolean;
-  /** The developer's to send: copied, or in the agent's message box. */
-  waiting: "in-chat" | "copied" | null;
-  /** The short state, for a card's corner: "Answered", "Copied · not sent yet"… */
+  /** The short state, for a card's corner: "Answered", "Sending", "Failed"… */
   label: string;
 };
 /** The question card's resend button for an answer: Retry once it failed, Try now while a timer waits. Null: none. */
@@ -627,12 +614,11 @@ export function resendTitle(d: { state: string; nextAt?: string | null }): "Retr
   return null;
 }
 /**
- * Whether an answered card shows its action row: whenever it has a button to offer (Retry, Try now, Send for an answer
- * that was copied or put in chat). Derived from resendTitle, so a state that gains a button can't lose its row
+ * Whether an answered card shows its action row: whenever it has a button to offer (Retry, Try now). Derived from resendTitle, so a state that gains a button can't lose its row
  * (2026-11-16: the row's own state list left out failed and retrying, so "Check the agent's chat, then Retry" had no Retry).
  */
 export function answerHasActions(d: { state: string; nextAt?: string | null }): boolean {
-  return resendTitle(d) !== null || d.state === "copied" || d.state === "in-chat" || d.state === "queued" || d.state === "unconfirmed" || d.state === "cancelled";
+  return resendTitle(d) !== null || d.state === "queued" || d.state === "unconfirmed" || d.state === "cancelled";
 }
 
 export function answerStatus(q: Pick<Question, "answer">): AnswerStatus | null {
@@ -640,53 +626,89 @@ export function answerStatus(q: Pick<Question, "answer">): AnswerStatus | null {
   if (!a) return null;
   const mine = a.by === "developer";
   switch (a.delivery.state) {
-    case "in-chat": return { delivered: false, waiting: mine ? "in-chat" : null, label: "In your message box · not sent yet" };
-    case "copied": return { delivered: false, waiting: mine ? "copied" : null, label: "Copied · not sent yet" };
+    // Stored before 2.7 only, and dropped once by the repair (invariant 292): read as not sent.
+    case "in-chat": case "copied": return { delivered: false, label: "Not sent" };
     case "sending": case "queued": case "retrying": case "failed": case "cancelled":
-      return { delivered: false, waiting: null, label: deliveryStatus({ state: a.delivery.state, reason: a.delivery.reason, nextAt: a.delivery.nextAt }).label };
-    case "unconfirmed": return { delivered: false, waiting: null, label: "Retrying" };
-    case "signed-off": return { delivered: false, waiting: null, label: "Signed off" };
-    case "sent": case "recorded": return { delivered: true, waiting: null, label: "Answered" };
+      return { delivered: false, label: deliveryStatus({ state: a.delivery.state, reason: a.delivery.reason, nextAt: a.delivery.nextAt }).label };
+    case "unconfirmed": return { delivered: false, label: "Retrying" };
+    case "signed-off": return { delivered: false, label: "Signed off" };
+    case "sent": case "recorded": return { delivered: true, label: "Answered" };
   }
 }
-/** The answer block's first line in the question dialog: "You answered B · …", or "Your answer, not sent yet: B · …". */
 /**
  * The answer block's heading. `delivered` is the only thing that turns it green: an answer still queued, retrying or
  * failed is the developer's answer (a check) but never reads as received (2026-11-16 harness renders: a Failed answer
  * sat in a green block under "Check the agent's chat, then Retry").
  */
-export function answerHeading(q: Pick<Question, "answer" | "options">): { text: string; waiting: boolean; delivered: boolean } | null {
+export function answerHeading(q: Pick<Question, "answer" | "options">): { text: string; delivered: boolean } | null {
   const a = q.answer, s = answerStatus(q);
   if (!a || !s) return null;
   const label = isOther(a.choice) ? OTHER_LABEL : answerLabel(q, a.choice);
-  if (s.waiting) return { text: `Your answer, not sent yet: ${label}`, waiting: true, delivered: false };
-  return { text: `${a.by === "agent" ? "Answered in chat: " : "You answered "}${label}`, waiting: false, delivered: s.delivered };
+  return { text: `${a.by === "agent" ? "Answered in chat: " : "You answered "}${label}`, delivered: s.delivered };
 }
 /** A brief card over questions (its decisions): the least delivered of their answers, so it never reads Answered early. */
 export function briefAnswerStatus(questionIds: readonly string[], questions: readonly Pick<Question, "id" | "answer">[]): AnswerStatus | null {
   const all = questionIds.map(id => questions.find(q => q.id === id)).map(q => q ? answerStatus(q) : null).filter((s): s is AnswerStatus => !!s);
-  return all.find(s => s.waiting) ?? all.find(s => !s.delivered) ?? all[0] ?? null;
+  return all.find(s => !s.delivered) ?? all[0] ?? null;
 }
 /** What marks a pasted or composer-sent answer in the agent's chat: answerMessage's first words. */
 export const answerMarker = (id: string) => `${ANSWER_PREFIX} ${id} (`;
 
-/** Marks each answer waiting to be sent whose marker is in one of `texts` (the developer's messages to `agentId`) as sent to it. */
-export function deliveredInChat(questions: Question[], agentId: string, texts: readonly string[], at: string): string[] {
+/**
+ * Invariant 292 (a-draft-is-not-an-answer): the pick a message the developer sent carries for `q`, or null. Put in chat
+ * and Copy only fill the composer or the clipboard (a draft, never recorded); the question settles when the message
+ * goes. It counts when a line of the message starts with `q`'s marker (`answerMarker`) and the head still names one
+ * answer: an option letter alone or with that option's own label, "Something else" with words, or a question without
+ * options' words. The developer's note is read as sent (edits included), and their own words before or after the
+ * answer don't matter. Another letter with a different option's label, an unknown letter, or no marker: null, the
+ * question stays open and the agent decides (record_answer, invariant 280).
+ */
+export function chatPick(q: Pick<Question, "id" | "options">, text: string): { choice: string; words?: string } | null {
+  const lines = text.split("\n");
+  const at = lines.findIndex(l => l.trimStart().startsWith(answerMarker(q.id)));
+  if (at < 0) return null;
+  const parsed = parseAnswerMessage(lines.slice(at).join("\n"));
+  if (!parsed || parsed.id !== q.id) return null;
+  const words = parsed.words?.trim() || undefined;
+  if (parsed.choice === OTHER_LABEL) return q.options.length && words ? { choice: OTHER, words } : null;
+  if (!q.options.length) {
+    const own = parsed.label ? `${parsed.choice} — ${parsed.label}` : parsed.choice;
+    return own.trim() ? { choice: own.trim(), ...(words ? { words } : {}) } : null;
+  }
+  const option = q.options.find(o => o.letter === parsed.choice);
+  if (!option || (parsed.label !== null && parsed.label !== option.label)) return null;
+  return { choice: option.letter, ...(words ? { words } : {}) };
+}
+
+/**
+ * Records, on each open question, the pick one of `texts` (the developer's messages to `agentId`) carries
+ * (`chatPick`), as the developer's answer delivered to that agent. Returns the ids it settled (invariant 292).
+ */
+export function answeredInChat(questions: Question[], agentId: string, texts: readonly string[], at: string): string[] {
   const done: string[] = [];
   for (const q of questions) {
-    if (!awaitingSend(q) || !texts.some(t => t.includes(answerMarker(q.id)))) continue;
-    q.answer!.delivery = { state: "sent", to: agentId, messageId: null, at, reason: null };
+    if (!isOpen(q)) continue;
+    const pick = texts.map(t => chatPick(q, t)).find(p => !!p);
+    if (!pick) continue;
+    q.answer = { choice: pick.choice, ...(pick.words ? { words: pick.words } : {}), at, by: "developer", delivery: { state: "sent", to: agentId, messageId: null, at, reason: null } };
     done.push(q.id);
   }
   return done;
 }
 
-/** The developer signed `agentId`'s row off: answers waiting to be sent to it stop waiting. */
-export function signedOffAnswers(questions: Question[], recipients: (q: Question) => readonly string[], agentId: string, at: string): string[] {
+/** Whether any of `texts` settles an open question here (`chatPick`): read on the frozen snapshot before a write. */
+export const anyAnsweredInChat = (questions: readonly Question[], texts: readonly string[]) => texts.length > 0 && questions.some(q => isOpen(q) && texts.some(t => !!chatPick(q, t)));
+
+/**
+ * The one-time repair of invariant 292: an answer stored only as copied or put in the agent's message box (before
+ * 2.7.0) was a draft, never sent. It is dropped, so its question reads open again. Returns the ids it reopened.
+ */
+export function dropUnsentAnswers(w: { questions: Question[] }): string[] {
   const done: string[] = [];
-  for (const q of questions) {
-    if (!awaitingSend(q) || !recipients(q).includes(agentId)) continue;
-    q.answer!.delivery = { state: "signed-off", to: agentId, messageId: null, at, reason: null };
+  for (const q of w.questions) {
+    const s = q.answer?.delivery.state;
+    if (q.answer?.by !== "developer" || (s !== "copied" && s !== "in-chat")) continue;
+    q.answer = null;
     done.push(q.id);
   }
   return done;
