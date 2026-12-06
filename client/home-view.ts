@@ -369,7 +369,7 @@ export function createHomeExtras(client: PluginClientContext) {
     /** Each workspace's first live Compass note as one line. */
     compass: () => compass,
     /** A dismissal on a 0.15 host (or with the feed down): read the answer once now; the feed pushes it itself. */
-    refreshQueue: () => { if (home && !homePolls) return; void client.rpc(prioritiesRpc, {}).then(a => { if (stopped) return; const q = setQueue(a.queue), al = setAlerts(a.alerts); if (q || al) emit(); }).catch(() => undefined); },
+    refreshQueue: (force = false) => { if (home && !homePolls && !force) return; void client.rpc(prioritiesRpc, {}).then(a => { if (stopped) return; const q = setQueue(a.queue), al = setAlerts(a.alerts); if (q || al) emit(); }).catch(() => undefined); },
     /** Reads the asks once (Catch up opening or moving on, so a 0.15 host or a dropped feed is never stale for long). */
     async refreshContext() { if (await readContext().catch(() => false)) emit(); },
     /** Asks the Overseer or the card's agent; the ask shows at once, its answer arrives on the feed. */

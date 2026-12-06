@@ -617,6 +617,16 @@ activity (`noteActivity`), so a permission request on an agent outside the first
 pills. Paseo's own workspace listing (`client/home-data.ts`) still pages through every workspace: each one is a Home
 row (Quiet), so there is nothing to leave out. Guarded by `tests/feed-bandwidth.test.ts`.
 
+
+**A delta feed heals itself** (invariant 290, `a-delta-feed-heals-itself`, `tests/feed-heals.test.ts`). Every diff the
+workspaces feed or `follow.list` sends names the revision it starts from (`since`). The live store applies a diff only
+on that copy: one that starts past the revision it holds (an event it never got), or arrives while it holds none, reads
+the list whole once (`resync`); one older than what it holds is skipped. On the worker, a push that didn't go out makes
+that subscriber's next push whole, and a feed's first value goes out through the same pass as every change, so it never
+lands after a newer one. `follow.get` names the list revision it was read at: the live store's `accept` ignores a read
+older than its list copy, and `useWorkspace` reads again when the list copy changed at a later revision (`revisionOf`,
+`detailBehind`), never by `updatedAt`. A press on a row that is already gone reads every list whole (`resyncLists` in
+`client/live-copies.ts`) and says so in a toast.
 ## A client restart
 
 Paseo stops and starts a plugin's client on a plugin reload and, on Paseo 0.19's web app, on every popstate

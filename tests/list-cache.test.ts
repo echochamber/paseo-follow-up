@@ -16,7 +16,9 @@ test("follow.list answers with only what changed since the client's revision", (
   const idle = cache.answer(s, first.revision);
   assert.deepEqual([idle.full, idle.workspaces.length, idle.removed.length, idle.revision], [false, 0, 0, first.revision]);
   const idleBytes = JSON.stringify(idle).length;
-  assert.ok(idleBytes < 100, `an unchanged poll is tiny (${idleBytes} B vs ${fullBytes} B)`);
+  // It names the revision it starts from (`since`, invariant 290), so a client can tell a gap.
+  assert.equal(idle.since, first.revision);
+  assert.ok(idleBytes < 140, `an unchanged poll is tiny (${idleBytes} B vs ${fullBytes} B)`);
   // A new state object with the same content (a store flush) is not a change.
   s = structuredClone(s); assert.equal(cache.answer(s, first.revision).workspaces.length, 0);
   s = state(130, i => i === 7 ? { title: "Renamed" } : {}); s.workspaces.splice(3, 1);
