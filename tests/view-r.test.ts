@@ -1,9 +1,10 @@
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { displayPreferences, DISPLAY_KEYS } from "../shared/display";
-import { foundWords, indexSections, MACHINERY, resourceRows, startsOpen, keyIntent, needsCount, needsEntries, updateEntry, queuedWords, readerFor, rowSelect, sectionSummary, stackRows } from "../shared/view-r";
+import { foundWords, indexSections, MACHINERY, resourceRows, startsOpen, keyIntent, needsCount, needsEntries, needsHeading, isUpdateRow, updateEntry, queuedWords, readerFor, rowSelect, sectionSummary, stackRows } from "../shared/view-r";
 import { headline, needsYou } from "../shared/attention";
 import { agentTree, childrenOf, descendants, type AgentInfo } from "../server/inbox";
 import { tasksFor } from "../server/tasks";
@@ -257,4 +258,17 @@ test("281/282 the view's update: a root agent's news flag (newest), a declared D
   const u = updateEntry([flag("a", "pr_merged", "2026-12-05T09:00:00Z"), flag("b", "finished", "2026-12-05T09:40:00Z", done)], [], now, false);
   assert.deepEqual(u, { kind: "agent", agentId: "b", key: "finished", line: "Moved the cron to 02:00", done: true, at: "2026-12-05T09:40:00Z" });
   assert.equal(updateEntry([flag("p", "permission", "2026-12-05T09:50:00Z")], [], now, false), null);
+});
+
+test("281 the view's heading: 'Needs you N' over asks; an update alone titles the block 'Updates', muted and uncounted, never 'Needs you 0'; both: an 'Updates' label under the asks", async () => {
+  assert.deepEqual(needsHeading(0, 1), { title: "Updates", count: null, updatesLabel: false });
+  assert.deepEqual(needsHeading(2, 1), { title: "Needs you", count: 2, updatesLabel: true });
+  assert.deepEqual(needsHeading(2, 0), { title: "Needs you", count: 2, updatesLabel: false });
+  assert.deepEqual(needsHeading(0, 0), { title: "Needs you", count: null, updatesLabel: false });
+  assert.equal(isUpdateRow({ key: "update:agent:a1" }), true); assert.equal(isUpdateRow({ key: "need:q1" }), false);
+  // Both places that head the block (the tab's index section and the side panel's fill) read the helper, and neither
+  // counts the update row as an ask.
+  const src = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
+  assert.equal(src.match(/needsHeading\(/g)?.length, 2);
+  assert.match(src, /const asks = all\.filter\(r => r\.open\.kind !== "questions" && !isUpdateRow\(r\)\)/);
 });

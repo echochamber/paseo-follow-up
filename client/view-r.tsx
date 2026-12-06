@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLineHover } from "./line-hover";
 import { Platform, View, type TextStyle } from "react-native";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
@@ -39,7 +39,7 @@ import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
 import type { RowChip, RowChips } from "../shared/row-chips";
 import { CHIP_SLOP_DOWN } from "../shared/row-chips";
 import { linkedQuestion } from "../shared/task-status";
-import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, updateEntry, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
+import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, needsHeading, isUpdateRow, updateEntry, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
 import { ResizableSplit } from "./split";
 import { readIndexFraction, writeIndexFraction } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
@@ -510,9 +510,12 @@ function IndexSectionBlockBody({ section: s, index, selected, theme, compact, on
   const rows = index.rows.filter(r => r.section === s);
   const allTop = index.all.filter(r => r.section === s && !r.depth).length;
   if (!rows.length && !allTop && s !== "needs") return null;
-  const label = SECTION_LABEL[s];
+  // Needs you's heading (needsHeading, invariant 281): "Updates" when the block holds only the workspace's update.
+  const heading = s === "needs" ? needsHeading(rows.filter(r => r.open.kind !== "questions" && !isUpdateRow(r)).length, rows.filter(isUpdateRow).length) : null;
+  const label = heading?.title ?? SECTION_LABEL[s];
   const sum = label ? index.summary(s) : null;
   const pad = compact ? 16 : 14;
+  const updatesLabel = <Text key="updates-label" accessibilityRole="header" style={[t.section, { paddingHorizontal: pad, paddingTop: compact ? 10 : 8, paddingBottom: 2 }]}>Updates</Text>;
   const head = (
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: fold.open }} aria-expanded={fold.open} accessibilityLabel={`${label}${sum ? `, ${sum.count}${sum.state ? `, ${sum.state}` : ""}` : ""}`} onPress={fold.toggle}
       style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), ...(s === "prs" ? { flex: 1, minWidth: 0 } : null), flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: pad, paddingRight: 8, minHeight: compact ? 40 : 26, borderRadius: 6,
@@ -520,7 +523,7 @@ function IndexSectionBlockBody({ section: s, index, selected, theme, compact, on
       <Icon name={fold.open ? "ChevronDown" : "ChevronRight"} size={12} color={c.foregroundMuted} />
       {/* A plain section's count reads in the label's own ink, so it is the label's text (one Text a header; invariant 220's cost). */}
       <Text accessibilityRole="header" style={t.section}>{label}{s !== "needs" && !!sum?.count && ` ${sum.count}`}</Text>
-      {s === "needs" && !!sum?.count && <Text style={[t.section, { color: readable(c.statusWarning, c) }]}>{sum.count}</Text>}
+      {s === "needs" && !!heading?.count && <Text style={[t.section, { color: readable(c.statusWarning, c) }]}>{sum?.count}</Text>}
       {/* Folded, the header still says the most urgent thing in it. */}
       {!fold.open && !!sum?.state && <Text numberOfLines={1} style={[t.small, { flexShrink: 1, color: sum.tone === "danger" ? c.statusDanger : sum.tone === "warning" ? readable(c.statusWarning, c) : c.foregroundMuted }]}>{sum.state}</Text>}
     </Pressable>
@@ -534,7 +537,7 @@ function IndexSectionBlockBody({ section: s, index, selected, theme, compact, on
     {!!label && (s === "prs" ? <View style={{ flexDirection: "row", alignItems: "center" }}>{head}{all}</View> : head)}
     {fold.open && s === "needs" && !rows.some(r => r.open.kind !== "questions") && <Text style={[t.meta, { paddingHorizontal: pad, paddingVertical: 6 }]}>Nothing needs you right now</Text>}
     {fold.open && capped(rows, s, selected, allTop).map(r => r.key === `more:${s}` ? <IndexRow key={r.key} row={r} selected={false} theme={theme} compact={compact} onPress={() => openList(s)} />
-      : <IndexRow key={r.key} row={r} selected={selected === r.key} theme={theme} compact={compact} lines={r.muted || (!wide && r.section === "needs") ? 2 : 1} onPress={() => onPick(r)} onChip={onChip} />)}
+      : <Fragment key={r.key}>{heading?.updatesLabel && isUpdateRow(r) && updatesLabel}<IndexRow row={r} selected={selected === r.key} theme={theme} compact={compact} lines={r.muted || (!wide && r.section === "needs") ? 2 : 1} onPress={() => onPick(r)} onChip={onChip} /></Fragment>)}
   </View>;
 }
 
@@ -1103,8 +1106,10 @@ function NeedsFillBody(p: PanelProps) {
   const { index, theme, compact } = p;
   const c = theme.colors; const t = text(c, compact);
   const all = index.rows.filter(r => r.section === "needs");
-  // The folded Your questions row isn't an ask: it never makes Needs you look non-empty (one-needs-you-count).
-  const asks = all.filter(r => r.open.kind !== "questions");
+  // The folded Your questions row isn't an ask: it never makes Needs you look non-empty (one-needs-you-count); nor is
+  // the workspace's update (invariant 281): alone, it titles the block "Updates" (needsHeading), never "Needs you 0".
+  const asks = all.filter(r => r.open.kind !== "questions" && !isUpdateRow(r));
+  const heading = needsHeading(asks.length, all.filter(isUpdateRow).length);
   const sum = index.summary("needs");
   const [box, setBox] = useState(0);
   const [hs, setHs] = useState<Record<string, number>>({});
@@ -1115,14 +1120,17 @@ function NeedsFillBody(p: PanelProps) {
   const more = all.length - fit;
   const moreRow: Row = { key: "more:needs", section: "needs", icon: "Ellipsis", color: c.foregroundMuted, title: `${more} more`, open: { kind: "list", section: "needs" }, a11y: `${more} more that need you, the whole list in the reader` };
   return <View style={{ flex: 1, minHeight: 0 }}>
-    {asks.length > 0 && <Text accessibilityRole="header" style={[t.section, { paddingHorizontal: compact ? 16 : 14, paddingTop: compact ? 10 : 8, paddingBottom: 4 }]}>
-      Needs you <Text style={{ color: readable(c.statusWarning, c) }}>{sum.count}</Text></Text>}
+    {(asks.length > 0 || heading.title === "Updates") && <Text accessibilityRole="header" style={[t.section, { paddingHorizontal: compact ? 16 : 14, paddingTop: compact ? 10 : 8, paddingBottom: 4 }]}>
+      {heading.title}{heading.count ? <> <Text style={{ color: readable(c.statusWarning, c) }}>{sum.count}</Text></> : null}</Text>}
     <View testID="follow-up-needs-fill" onLayout={e => setBox(Math.floor(e.nativeEvent.layout.height))} style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
-      {!asks.length && <NothingNeedsYou {...p} />}
+      {!asks.length && heading.title !== "Updates" && <NothingNeedsYou {...p} />}
       {all.map((r, i) => <View key={r.key} onLayout={e => { const h = Math.ceil(e.nativeEvent.layout.height); setHs(prev => prev[r.key] === h ? prev : { ...prev, [r.key]: h }); }}
         aria-hidden={i >= fit} pointerEvents={i >= fit ? "none" : "auto"} style={{ opacity: i >= fit ? 0 : 1 }}>
+        {heading.updatesLabel && isUpdateRow(r) && <Text accessibilityRole="header" style={[t.section, { paddingHorizontal: compact ? 16 : 14, paddingTop: compact ? 10 : 8, paddingBottom: 2 }]}>Updates</Text>}
         <PanelRow row={r} p={p} lines={2} />
       </View>)}
+      {/* Only the update: it heads the block, then what is moving, as with nothing at all. */}
+      {heading.title === "Updates" && <NothingNeedsYou {...p} />}
       {more > 0 && <View style={{ position: "absolute", left: 0, right: 0, top: y, height: moreH, justifyContent: "center", backgroundColor: c.surface0 }}>
         <PanelRow row={moreRow} p={p} />
       </View>}

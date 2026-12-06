@@ -92,6 +92,18 @@ export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): N
  * one. None while the workspace needs the developer (`asking`): its ask says more. The view draws it as a quiet row
  * under Needs you with Read, never counted.
  */
+/**
+ * The view's Needs-you block heading (invariant 281): asks lead it as "Needs you N"; with no ask and an update the
+ * block is titled "Updates", muted and uncounted like Home's group (never "Needs you 0" over news); with both, the
+ * update rows get their own "Updates" label under the asks. Neither: "Needs you" with its empty line.
+ */
+export function needsHeading(asks: number, updates: number): { title: "Needs you" | "Updates"; count: number | null; updatesLabel: boolean } {
+  if (!asks && updates) return { title: "Updates", count: null, updatesLabel: false };
+  return { title: "Needs you", count: asks || null, updatesLabel: asks > 0 && updates > 0 };
+}
+/** An index row that is the workspace's update (updateEntry), not an ask. */
+export const isUpdateRow = (r: { key: string }): boolean => r.key.startsWith("update:");
+
 export type UpdateEntry = { kind: "answer"; id: string; ask: string; at: string } | { kind: "agent"; agentId: string; key: HeadlineKey; line: string; done: boolean; at: string };
 export function updateEntry(rows: readonly InboxRow[], answers: readonly Pick<ContextRequest, "id" | "ask" | "state" | "readAt" | "settledAt" | "askedAt">[], now: number, asking: boolean): UpdateEntry | null {
   if (asking) return null;
