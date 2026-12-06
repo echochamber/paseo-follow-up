@@ -7,7 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 // One place for Follow-up's words and the one turn-end decision (shared/agent-text.mjs, shared/turn-checks.mjs).
 // scripts/build.mjs inlines both into hook-source.ts, so the copy in the data directory still imports nothing else.
 import { featuresOff, named, detachedNotice, quietInstruction, stopReason, nudgeReason, syncBookkeeping, syncCall, checksLine, pollNudge, workspaceText, demotedNotice, needsYouInstruction, actionInstruction, overseerInstruction, waitInstruction, backgroundWorkInstruction, runLineChange } from "../shared/agent-text.mjs";
-import { isAskInput, pickNudges, turnEndDecision, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS } from "../shared/turn-checks.mjs";
+import { isAskInput, READ_ONLY_TOOL, pickNudges, turnEndDecision, dueBlock, bookkeepingTurn, treeFingerprint, runStat, TREE_GIT_TIMEOUT_MS } from "../shared/turn-checks.mjs";
 import { ProgressLog, progressLines, reduceProgressRun } from "../shared/progress-run.mjs";
 
 /** Set by the worker's prelude (shared/legacy.ts withRuntimePrelude); absent when a test imports this file. */
@@ -151,17 +151,20 @@ function waitExtras() {
   return [];
 }
 /**
- * The Stop hook's facts for the one turn-end decision (shared/turn-checks.mjs turnEndDecision). The hook asks a tracked
- * agent to sync every turn it didn't (its instructions say "including when no changes are needed"), so a turn counts as
- * changed here. A root agent is one launched with FOLLOW_UP_BRIEF (a tracked main, or a root agent outside any tracked
+ * The Stop hook's facts for the one turn-end decision (shared/turn-checks.mjs turnEndDecision). A turn counts as
+ * changed when it called a tool that isn't Follow-up's, read-only (READ_ONLY_TOOL) or an ask to the developer (`workAt`, set in PostToolUse),
+ * the same rule as the turn-end event's (server/turn-end.ts changedSomething), or when the working tree moved since the
+ * turn's start (`treeMoved`: PostToolUse never sees a call that failed part way, and an unreadable tree counts as moved).
+ * A turn that only answered in words, or only did Follow-up bookkeeping, isn't asked to sync
+ * (sync-only-after-a-changing-turn: measured at two extra requests per such turn). A root agent is one launched with FOLLOW_UP_BRIEF (a tracked main, or a root agent outside any tracked
  * workspace); a turn whose start the hook never saw (no UserPromptSubmit) is not nudged.
  */
-export function stopDecision({ workspace, contributor, root, brief, agentId, turn, synced, called, settled = null, due, receipt, now, askedRun = false, bookkeeping = false }) {
+export function stopDecision({ workspace, contributor, root, brief, agentId, turn, synced, called, settled = null, due, receipt, now, askedRun = false, bookkeeping = false, treeMoved = false }) {
   const startedAt = turn?.startedAt ?? 0;
   return turnEndDecision({
     trigger: "hook", role: workspace ? (contributor ? "contributor" : "main") : null, root: root && !!startedAt && !turn?.stopped,
     nudgeOn: brief?.enable_inbox === true && brief?.enable_brief_nudge === true && !(Array.isArray(brief.pending) && brief.pending.includes(agentId)),
-    changed: true, synced: !!(turn && workspace && synced?.workspaceId === workspace.id && synced.at >= Math.max(startedAt, turn.dirtyAt ?? 0)),
+    changed: !!turn?.workAt || treeMoved, synced: !!(turn && workspace && synced?.workspaceId === workspace.id && synced.at >= Math.max(startedAt, turn.dirtyAt ?? 0)),
     // An open outside ask from this agent counts as asked on every turn (one-decision-one-card), read from the file.
     // Invariant 203: a turn that settled its batch (acknowledge_batch completed or blocked) already told the developer
     // what happened, so it draws no needs_you nudge either: no forced continuation after a repair that reported back.
@@ -193,6 +196,16 @@ export function treePrint(cwd) {
     stat: path => stat(path).then(s => ({ size: s.size, mtimeMs: s.mtimeMs }), () => null),
     git: top => new Promise(ok => execFile("git", ["status", "--porcelain=v2", "--branch"], { cwd: top, timeout: TREE_GIT_TIMEOUT_MS, maxBuffer: 4_000_000, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } }, (error, stdout) => ok(error ? null : String(stdout)))),
   });
+}
+/**
+ * Whether the working tree moved since the turn's start (sync-only-after-a-changing-turn). Unknown counts as moved
+ * (invariant 7: an unseen change is not "no change"): no print at the start (no git, a turn whose prompt the hook never
+ * saw) or none now.
+ */
+export async function treeMovedSince(turn, cwd) {
+  if (!turn?.tree) return true;
+  const now = await treePrint(cwd);
+  return !now || now !== turn.tree;
 }
 /** This agent's open asks in the run file as it is now (the worker may not have read it yet this turn). */
 export async function runAsks(file, workspaceId, agentId, main) {
@@ -298,8 +311,11 @@ async function main() {
     const tellDemoted = demoted && turn?.demotedNotice !== demoted.at;
     const line = await runSay(false);
     // The turn's start, for a bookkeeping turn at Stop: the run file and the working tree as they were.
-    const print = runFile ? { run: await runPrint(runFile), tree: await treePrint(event.cwd) } : null;
-    await save(path, { startedAt: Date.now(), dirtyAt: null, lastToolAt: null, stopped: false, quietRevision, contextHash: hash, ...(print ? { print } : {}), ...(turn?.detachedNotice ? { detachedNotice: turn.detachedNotice } : {}), ...(tellDemoted || turn?.demotedNotice ? { demotedNotice: tellDemoted ? demoted.at : turn.demotedNotice } : {}) });
+    // The working tree as it was, for a tracked agent: a turn whose tools left no trace (a call that failed part way)
+    // still counts as changed at Stop when the tree moved (sync-only-after-a-changing-turn).
+    const tree = workspace || runFile ? await treePrint(event.cwd) : null;
+    const print = runFile ? { run: await runPrint(runFile), tree } : null;
+    await save(path, { startedAt: Date.now(), dirtyAt: null, workAt: null, tree, lastToolAt: null, stopped: false, quietRevision, contextHash: hash, ...(print ? { print } : {}), ...(turn?.detachedNotice ? { detachedNotice: turn.detachedNotice } : {}), ...(tellDemoted || turn?.demotedNotice ? { demotedNotice: tellDemoted ? demoted.at : turn.demotedNotice } : {}) });
     const out = [text && shouldRepeat(env("PROVIDER"), turn, hash) ? text : null, tellDemoted ? demoted.text : null, line].filter(Boolean);
     if (out.length) { emit(out.join("\n\n")); await recordSaid(out.join("\n\n")); }
     return;
@@ -327,7 +343,7 @@ async function main() {
     // sync record the RPC handler wrote rather than tool names.
     const now = Date.now();
     const callStart = turn?.lastToolAt || turn?.startedAt || now;
-    await save(path, { ...turn, ...asked, startedAt: turn?.startedAt ?? (dirty ? callStart : 0), stopped: turn?.stopped ?? false, ...(dirty ? { dirtyAt: callStart } : {}), ...(trackedTool ? { followAt: now } : {}), quietRevision, lastToolAt: now, ...(notice ? { detachedNotice: instance.instance } : {}), ...(polling ? { pollNudged: turnId } : {}) });
+    await save(path, { ...turn, ...asked, startedAt: turn?.startedAt ?? (dirty ? callStart : 0), stopped: turn?.stopped ?? false, ...(dirty ? { dirtyAt: callStart } : {}), ...(!trackedTool && !asked.askedAt && !READ_ONLY_TOOL.test(tool) ? { workAt: now } : {}), ...(trackedTool ? { followAt: now } : {}), quietRevision, lastToolAt: now, ...(notice ? { detachedNotice: instance.instance } : {}), ...(polling ? { pollNudged: turnId } : {}) });
     const text = [upgrade ? quietInstruction : null, notice ? detachedNotice : null, polling ? say(pollNudge) : null].filter(Boolean).join("\n\n");
     if (text) emit(text);
     return;
@@ -348,7 +364,9 @@ async function main() {
       bookkeeping = bookkeepingTurn(turn.print, { run: after, tree: await treePrint(event.cwd) }, !!(turn.followAt && turn.followAt >= (turn.startedAt ?? 0)));
     }
   }
-  const decision = stopDecision({ workspace, contributor, root: !!provider, brief, agentId, turn, synced, called, settled, due: receiptPath ? due : [], receipt: receiptPath && due.length ? await json(receiptPath).catch(() => ({})) : {}, now: Date.now(), askedRun, bookkeeping });
+  // Changed: a tool that isn't Follow-up's ran, or the working tree moved; a tree that can't be read counts as moved.
+  const treeMoved = workspace && !turn?.workAt ? await treeMovedSince(turn, event.cwd) : false;
+  const decision = stopDecision({ workspace, contributor, root: !!provider, brief, agentId, turn, synced, called, settled, due: receiptPath ? due : [], receipt: receiptPath && due.length ? await json(receiptPath).catch(() => ({})) : {}, now: Date.now(), askedRun, bookkeeping, treeMoved });
   if (!decision.any) return;
   if (decision.receipt) await save(receiptPath, decision.receipt).catch(() => undefined);
   await save(path, { ...turn, startedAt: turn?.startedAt ?? Date.now(), stopped: true, ...(decision.nudge ? { nudgedAt: Date.now() } : {}) });

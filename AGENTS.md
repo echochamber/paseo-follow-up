@@ -1796,8 +1796,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    provider, no hook and no read of its own), marked "from its chat"; without that read it is "answered in its chat"
    with Open chat; a turn that only compacted (`compactionOnly`, invariant 130) settles nothing; a send that fails for
    good fails it; Withdraw settles it. Kept 30 days, at most 200 per workspace. A chat question is the agent's to record:
-   before answering it calls `note_question` with the developer's words (tool text plus one workspace-text line, ≈194
-   tokens a session, no classifier), one row per message and never a double of a delivered `/ask` (`ContextRequests.note`); its
+   just before its final reply it calls `note_question` once with the developer's words and its answer, just the answer
+   (`note-question-takes-the-answer`: one call, not `note_question` then `context_reply`; measured 2026-12-05 at two
+   model requests a question turn), answered at once (tool text plus one workspace-text line, no classifier), one row per
+   message and never a double of a delivered `/ask` (`ContextRequests.note`); called without the answer, its
    tool's reply asks for `context_reply` with just the answer before the turn ends (`noteQuestionNext`), capture
    anchors on the developer's message before that call (`capturedChatAnswer`), and its answer counts as read at once when it
    lands while that agent's chat is on screen (`landedOnScreen`, `client/chat-seen.tsx`), else when the developer writes
@@ -2046,6 +2048,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    instructions included, is in its system prompt (the hook adds none of it, and nothing after a compaction or resume);
    a changed workspace text reaches the agent once, in its next Follow-up tool result or the hook's next prompt. Rules
    that matter only when a field is set come in the reply of the call that sets it (invariant 208).
+   One rule for "changed" (`sync-only-after-a-changing-turn`): the sync check applies only after a turn that called a
+   tool that isn't Follow-up's, an ask or read-only (`READ_ONLY_TOOL`, a closed list: ToolSearch, Read, Grep and the
+   like; the event's `changedSomething`, the hook's `workAt` from PostToolUse),
+   or whose working tree moved since its start (the hook's tree print, which also catches a call that failed part way;
+   an unreadable tree counts as moved, invariant 7). A turn that only answered in words isn't asked to sync: measured
+   2026-12-05, the hook's reminder after one cost two extra model requests (the bookkeeping call and a second reply).
    Each role's injected text, per event, has a budget (`tests/tool-budget.test.ts`). 2026-11-27: the hook's nudge checked `provider === "claude"` and the event
    skipped hook providers, so a Codex root agent was never nudged to call `needs_you`; the texts lived in the hook,
    the bridge and `shared/brief.ts`, kept equal by tests and regex reads. Guarded by `tests/turn-end-decision.test.ts`

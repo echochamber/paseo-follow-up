@@ -12,6 +12,7 @@ const record = (v: unknown): v is Record<string, unknown> => typeof v === "objec
 /** Whether a tool call's input asks the developer a question with choices (shared/turn-checks.mjs, the hook's too). */
 export { isAskInput } from "./turn-checks.mjs";
 import { isAskInput, turnCalls } from "./turn-checks.mjs";
+export { READ_ONLY_TOOL } from "./turn-checks.mjs";
 
 /** Follow-up's own tool, under any spelling (native, bridge, legacy server). Its asks are its own cards already. */
 export const FOLLOW_UP_TOOL = /(^|[._/])follow_[a-z_]+$|^wait_|^(?:mcp__)?follow-up(?:__|[.:/])/;

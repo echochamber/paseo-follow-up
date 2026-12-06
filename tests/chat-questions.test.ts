@@ -191,9 +191,9 @@ test("main agents and contributors list note_question; untracked and recovery ag
   assert.ok(names(false, true, true, false, true).includes("note_question"), "contributor");
   assert.ok(!names(false, false, true, true, true).includes("note_question"), "untracked root: no board");
   assert.ok(!names(true, false, false, false, false).includes("note_question"), "recovery");
-  for (const contributor of [false, true]) assert.match(text.workspaceText({ contributor, workflow: undefined, native: true, clientEntry: "x", bridge: "y" }), /call follow_note_question first with their words/);
+  for (const contributor of [false, true]) assert.match(text.workspaceText({ contributor, workflow: undefined, native: true, clientEntry: "x", bridge: "y" }), /call follow_note_question once, just before your final reply, with their words and your answer \(just the answer, not a status report\)/);
   const tool = mcp.tools.find(t => t[0] === "note_question")!;
-  assert.match(tool[1], /reply says how to hand in the answer/);
+  assert.match(tool[1], /with their words and your answer \(just the answer, plain words\)/);
   // The harness (2026-11-28): with the rule only in the tool text, 3/3 mixed turns kept a status report as the answer.
   // The reply says it where the agent acts: just the answer, through context_reply, before the turn ends.
   assert.match(noteQuestionNext("ctx-1a2b3c4d"), /call context_reply \{requestId: "ctx-1a2b3c4d", text\} with just the answer/);
@@ -205,4 +205,22 @@ test("the panel's Chat section reads a Follow-up tool as its chat row does, neve
   assert.equal(step.icon, "MessageSquareReply", "Your questions' own icon, not the agent's question to you");
   assert.equal(stepOf({ type: "tool_call", name: "mcp__paseo__follow_note_question", status: "running" } as never).verb, "Adding to Your questions…");
   assert.match(stepOf({ type: "tool_call", name: "paseo.follow_register_pr", status: "completed", detail: { type: "unknown", input: { repo: "example/app", number: 12 } } } as never).verb, /^Registered app #12/);
+});
+
+test("note-question-takes-the-answer: the question and its answer in one call land answered, and the turn end keeps it", async t => {
+  const { store, tick } = await fixture(t);
+  const { request, already } = await store.note({ workspaceId: "w1", agentId: "a1", question: ASKED, answer: "Cut a hotfix branch from the deployed tag." });
+  assert.equal(already, false);
+  assert.equal(request.state, "answered");
+  assert.equal(request.answer, "Cut a hotfix branch from the deployed tag.");
+  assert.equal(request.via, "chat");
+  tick(1000);
+  await store.turnEnded("a1", [dev(ASKED), noted, said("Cut a hotfix branch from the deployed tag, then merge it back.")]);
+  const after = (await store.list()).find(r => r.id === request.id)!;
+  assert.equal(after.state, "answered");
+  assert.equal(after.answer, "Cut a hotfix branch from the deployed tag.", "the agent's own answer, not the captured reply");
+  // The tool lists the answer field, and the session text says to give it with the question.
+  const tool = mcp.tools.find(x => x[0] === "note_question")!;
+  assert.ok("answer" in (tool[3] as Record<string, unknown>));
+  assert.match(text.workspaceText({ native: true, clientEntry: "x", bridge: "y" }), /note_question once, just before your final reply, with their words and your answer \(just the answer/);
 });

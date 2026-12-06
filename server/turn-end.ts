@@ -5,7 +5,7 @@ import type { RunEntry } from "./scopes";
 import { providerCaps } from "../shared/provider-support";
 import { messageSender } from "../shared/message-sender";
 import { startsTurn } from "./turn-timeline";
-import { askedElsewhere, FOLLOW_UP_TOOL } from "../shared/ask-shape";
+import { askedElsewhere, FOLLOW_UP_TOOL, READ_ONLY_TOOL } from "../shared/ask-shape";
 import { compactionOnly } from "./inbox-classifier";
 
 /**
@@ -76,7 +76,8 @@ function changedSomething(items: readonly unknown[] | null): boolean {
     const item = i as { type?: string; name?: unknown };
     if (typeof item.name !== "string") return false;
     // An ask to the developer through another tool changes nothing in the work (other-ask-tool-counts-as-asked).
-    return !FOLLOW_UP_TOOL.test(item.name) && !askedElsewhere([i]);
+    // A read or a schema load changes nothing (sync-only-after-a-changing-turn, the Stop hook's rule too).
+    return !FOLLOW_UP_TOOL.test(item.name) && !READ_ONLY_TOOL.test(item.name) && !askedElsewhere([i]);
   });
 }
 
