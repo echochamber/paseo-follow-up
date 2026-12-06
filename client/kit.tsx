@@ -320,8 +320,9 @@ export const rowDomId = (key: string) => `follow-up-row-${key.replace(/[^\w-]/g,
  * The fade at a sideways scroller's cut edge, so what lies past it reads as "more this way" (nothing-hides-past-the-edge):
  * a card's wide table, the sidebar's phone status badges. A few strips of the ground colour: no gradients on native.
  */
-export function EdgeFade({ color, side = "right", testID }: { color: string; side?: "left" | "right"; testID?: string }) {
-  const steps = [0.15, 0.35, 0.55, 0.75, 0.9];
+export function EdgeFade({ color, side = "right", testID, masked = false }: { color: string; side?: "left" | "right"; testID?: string;
+  /** The scroller masks its own edge (web, an unknown ground): the fade keeps its place and test id, draws nothing. */ masked?: boolean }) {
+  const steps = masked ? [] : [0.15, 0.35, 0.55, 0.75, 0.9];
   return <View testID={testID} pointerEvents="none" style={{ position: "absolute", [side]: 0, top: 0, bottom: 0, width: 25, flexDirection: side === "right" ? "row" : "row-reverse" }}>
     {steps.map(a => <View key={a} style={{ width: 5, backgroundColor: withAlpha(color, a) }} />)}
   </View>;

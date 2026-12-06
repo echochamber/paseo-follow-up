@@ -164,7 +164,7 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
   const c = theme.colors;
   const [focused, setFocused] = useState(false);
   const short = dense && box !== undefined && box < 44;
-  const field = <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: dense ? 8 : 6, height: short ? box : dense ? 44 : 32, paddingHorizontal: dense ? 12 : 8, borderRadius: dense ? 12 : 6,
+  const field = <View style={{ ...(short ? {} : { flex: 1 }), minWidth: 0, flexDirection: "row", alignItems: "center", gap: dense ? 8 : 6, height: short ? box : dense ? 44 : 32, paddingHorizontal: dense ? 12 : 8, borderRadius: dense ? 12 : 6,
     borderWidth: 1, borderColor: focused ? withAlpha(c.foreground, 0.35) : c.border, backgroundColor: c.surface1 }}>
     <Icon name={icon as never} size={dense ? 16 : 13} color={c.foregroundMuted} />
     <Field ref={inputRef} onLayout={onLayout} value={value} onLayoutQuery={onLayoutQuery} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.foregroundMuted}
@@ -497,14 +497,21 @@ export function StatusBadges({ theme, counts, filter, onFilter, touch }: { theme
   // and scrolls sideways; a fade marks each edge with more past it (nothing-hides-past-the-edge's visible sign).
   const left = edge.w > 0 && edge.x > 1, right = edge.w > 0 && edge.content - edge.x - edge.w > 1;
   return <View testID="follow-up-status-badges" accessibilityRole="toolbar" accessibilityLabel="Filter by status" style={{ marginHorizontal: -12, marginBottom: -BADGE_TUCK }}>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} scrollEventThrottle={32} contentContainerStyle={{ flexDirection: "row", columnGap: 8, paddingHorizontal: 12 }}
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} scrollEventThrottle={32} style={Platform.OS === "web" ? edgeMask(left, right) : undefined} contentContainerStyle={{ flexDirection: "row", columnGap: 8, paddingHorizontal: 12 }}
       onLayout={e => { const w = e.nativeEvent.layout.width; setEdge(p => p.w === w ? p : { ...p, w }); }}
       onContentSizeChange={(content: number) => setEdge(p => p.content === content ? p : { ...p, content })}
       onScroll={e => { const x = e.nativeEvent.contentOffset.x; setEdge(p => p.x === x ? p : { ...p, x }); }}>{items}</ScrollView>
-    {left && <EdgeFade color={c.surface0} side="left" testID="follow-up-status-badges-fade-left" />}
-    {right && <EdgeFade color={c.surface0} testID="follow-up-status-badges-fade-right" />}
+    {/* Web masks the row's own pixels (the drawer's ground isn't a theme colour); native fades with the page ground. */}
+    {left && <EdgeFade color={c.surface0} side="left" testID="follow-up-status-badges-fade-left" masked={Platform.OS === "web"} />}
+    {right && <EdgeFade color={c.surface0} testID="follow-up-status-badges-fade-right" masked={Platform.OS === "web"} />}
   </View>;
 }
+/** Web: the badges' row fades out at each edge with more past it, whatever the ground behind it. */
+const edgeMask = (left: boolean, right: boolean): object | undefined => {
+  if (!left && !right) return undefined;
+  const g = `linear-gradient(to right, ${left ? "transparent 0, #000 28px" : "#000 0"}, ${right ? "#000 calc(100% - 28px), transparent 100%" : "#000 100%"})`;
+  return { maskImage: g, WebkitMaskImage: g };
+};
 /** A phone badge's drawn height (beta.24: 28), and how far its touch box tucks into the bar's bottom padding. */
 const BADGE_PILL = 24;
 export const BADGE_TUCK = 4;

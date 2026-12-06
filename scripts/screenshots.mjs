@@ -3606,17 +3606,29 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("phone-sidebar")) {
     const tag = argv.includes("--before") ? "before" : "after";
     const report = {};
-    const drawer = async page => {
+    // capture opens every frame at desktop width; a phone frame sets Follow-up as the sidebar view there, then narrows.
+    const drawer = async (page, vp) => {
       await page.goto(`${ORIGIN}/settings/sidebar`);
       await page.getByText("Default view", { exact: true }).first().click();
       await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
       await openHome(page);
-      if (page.viewportSize().width < 768) {
-        const open = page.getByRole("button", { name: /^(Open menu|Toggle sidebar)$/ }).filter({ visible: true }).first();
-        await open.click();
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(400);
+      if (vp.width < 768) {
+        // Paseo's phone header: Home's leading button is Back, to Paseo's root, whose leading button (a menu glyph) opens
+        // the sidebar drawer. Press the top-left button until the sidebar view shows.
+        const view = page.getByTestId("plugin-sidebar-view").filter({ visible: true }).first();
+        for (let i = 0; i < 3 && !await view.isVisible().catch(() => false); i++) {
+          const lead = await page.evaluate(() => [...document.querySelectorAll('[role="button"], button')].map(b => ({ b, r: b.getBoundingClientRect() })).filter(({ r }) => r.width && r.top < 100 && r.left < 120)
+            .map(({ b, r }) => ({ label: b.getAttribute("aria-label") || "?", x: r.left + r.width / 2, y: r.top + r.height / 2 }))[0] ?? null);
+          log(`phone-sidebar: pressing ${JSON.stringify(lead)}`);
+          if (!lead) break;
+          await page.mouse.click(lead.x, lead.y);
+          await page.waitForTimeout(1200);
+        }
       }
       const view = page.getByTestId("plugin-sidebar-view").filter({ visible: true }).first();
-      await view.getByTestId("follow-up-status-badges").waitFor({ timeout: 60000 });
+      await view.getByTestId("follow-up-status-badges").waitFor({ timeout: 30000 });
       await view.locator('[id^="follow-up-row-"]').first().waitFor({ timeout: 60000 });
       await page.waitForTimeout(500);
       return view;
@@ -3639,14 +3651,14 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     });
     for (const scheme of ["light", "dark"]) {
       await shoot(`phone-sidebar-${tag}-${scheme}`, PHONE, scheme, async page => {
-        const view = await drawer(page);
+        const view = await drawer(page, PHONE);
         report[scheme] = await measure(view);
         log(`phone-sidebar ${tag} ${scheme}: ${JSON.stringify(report[scheme])}`);
       }, { scale: 2 });
     }
     if (tag === "after") {
       await shoot("phone-sidebar-after-end-dark", PHONE, "dark", async page => {
-        const view = await drawer(page);
+        const view = await drawer(page, PHONE);
         // Scroll the badges' row to its end, as a swipe would.
         await view.getByTestId("follow-up-status-badges").evaluate(bar => { for (const n of bar.querySelectorAll("*")) if (n.scrollWidth > n.clientWidth + 1) n.scrollLeft = n.scrollWidth; });
         await page.waitForTimeout(400);
@@ -3654,8 +3666,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         log(`phone-sidebar end: ${JSON.stringify(report.end)}`);
       }, { scale: 2 });
       for (const scheme of ["light", "dark"]) await shoot(`phone-sidebar-desktop-after-${scheme}`, SIDEBAR, scheme, async page => {
-        await page.setViewportSize(SIDEBAR);
-        const view = await drawer(page);
+        const view = await drawer(page, SIDEBAR);
         report[`desktop-${scheme}`] = await measure(view);
         const b = await view.boundingBox();
         return { x: Math.max(0, b.x - 1), y: Math.max(0, b.y - 1), width: b.width + 24, height: Math.min(560, b.height) };

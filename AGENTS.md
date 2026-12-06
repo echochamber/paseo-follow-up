@@ -2011,7 +2011,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    pinned rows in their group). 2026-11-29, the developer: "show a small row above the Pinned workspaces, below the
    filter bar, of small badges for each status". On a phone the badges are one row (Needs you first, the list's order,
    zero counts hidden as before) that scrolls sideways under an edge fade on each side with more (`EdgeFade`,
-   `client/kit.tsx`), each a 24 pill in a 44 touch box; the filter draws 40 tall in its 44 target (`FILTER_BOX`) and the
+   `client/kit.tsx`; on web a mask, since the drawer's ground is no theme colour), each a 24 pill in a 44 touch box; the filter draws 40 tall in its 44 target (`FILTER_BOX`) and the
    bar's padding is 4, so the first workspace row sits 56 px higher. The desktop sidebar still wraps. 2026-12-06, the
    developer on beta.24's phone: the badges wrapped to two rows with a big gap, "vertical space is very important… make
    them fit in one row". Guarded by `tests/home-arrange.test.ts`, `tests/status-badges.test.ts` and
