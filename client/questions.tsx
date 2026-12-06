@@ -279,7 +279,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   /**
    * Put in chat and Copy (invariant 292, a-draft-is-not-an-answer): the answer goes into the asking agent's composer
    * (put-in-chat-never-rewrites-a-draft) or onto the clipboard, and nothing is recorded: the question stays open, the
-   * pick stays a draft on the card, and the message the developer sends settles it (`chatPick` on the server). When
+   * card drops its local pick (it lives in the box now), and the message the developer sends settles it (`chatPick` on the server). When
    * the composer can't be reached nothing was inserted, so it falls back to Copy.
    */
   const copyAnswer = (text: string, lead?: string) => void copyText(text).then(
@@ -291,7 +291,9 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
     if (!message) return;
     onClose?.();
     void putInChatOrCopy(composer, message, {
-      inChat: () => toast.show(`In ${who(w, q.askedBy)}'s message box, not sent. It counts as your ${q.id} answer once you send it.`, { variant: "info" }),
+      // The pick now lives in the box, not on the card: the card is plain open (no pick) with the quiet line, and once
+      // the text is deleted, plain open with nothing (2026-12-06, the reported case).
+      inChat: () => { clearDraft(draftKey); toast.show(`In ${who(w, q.askedBy)}'s message box, not sent. It counts as your ${q.id} answer once you send it.`, { variant: "info" }); },
       copy: () => copyAnswer(message, "Couldn't open the agent's chat, so your answer was copied instead."),
     });
   };

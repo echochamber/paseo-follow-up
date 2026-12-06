@@ -2712,6 +2712,11 @@ async function putInChatShots({ shoot, seeded, call, billing }) {
   // stays open with a quiet "In <agent>'s message box, not sent yet" line while the answer sits in the composer, and
   // settles as the pick only once the developer sends that message.
   const box = page => page.locator("textarea").filter({ visible: true }).last();
+  // Plain open: no recorded answer and no pick left on the card (the pick lives in the box once it is put there).
+  const plainOpen = async page => {
+    if (await page.getByText(/^Answered|In your message box · not sent yet|^Your answer$/).locator("visible=true").count()) throw new Error("a draft reads as an answer");
+    if (await page.locator('[aria-checked="true"]').filter({ visible: true }).count()) throw new Error("the card still shows a pick");
+  };
   const putInBox = size => async page => {
     await openChat(page, "Billing retries", billing.prompt);
     if (size) await page.setViewportSize(size);
@@ -2720,17 +2725,20 @@ async function putInChatShots({ shoot, seeded, call, billing }) {
     await page.waitForFunction(() => [...document.querySelectorAll("textarea")].some(t => t.offsetParent && t.value.includes("Follow-up answer Q1 (")), null, { timeout: 15000 });
     const hint = page.getByText(/^In .*'s message box, not sent yet$/).locator("visible=true").first();
     await hint.waitFor();
-    if (await page.getByText(/^Answered|In your message box · not sent yet|^Your answer$/).locator("visible=true").count()) throw new Error("a draft reads as an answer");
+    await plainOpen(page);
     await hint.evaluate(el => el.scrollIntoView({ block: "center" }));
   };
+  // The reported case, step by step: put in the box (the quiet line shows, no pick, nothing recorded), then the text
+  // deleted from the composer (the card is back to plain open: no line, no pick).
   for (const theme of ["light", "dark"]) await shoot(`pic-card-put-in-box-${theme}`, DESKTOP, theme, putInBox(null));
   await shoot("pic-card-put-in-box-phone-light", DESKTOP, "light", putInBox(PHONE));
-  // Deleting the text takes the line away; the card is the open question it always was.
-  await shoot("pic-card-put-in-box-deleted-light", DESKTOP, "light", async page => { await putInBox(null)(page);
+  const deleted = async page => { await putInBox(null)(page);
     await box(page).fill("");
-    await page.getByText(/^In .*'s message box, not sent yet$/).locator("visible=true").first().waitFor({ state: "detached" }).catch(async () => {
-      if (await page.getByText(/^In .*'s message box, not sent yet$/).locator("visible=true").count()) throw new Error("the hint outlived the text"); });
-    await page.getByRole("button", { name: /^Put your Q1 answer in the agent's chat/ }).last().waitFor(); });
+    await page.getByText(/^In .*'s message box, not sent yet$/).locator("visible=true").first().waitFor({ state: "detached", timeout: 10000 }).catch(() => undefined);
+    if (await page.getByText(/^In .*'s message box, not sent yet$/).locator("visible=true").count()) throw new Error("the line outlived the text");
+    await plainOpen(page);
+    await page.getByText("Retry card_declined once after 24 hours").locator("visible=true").last().evaluate(el => el.scrollIntoView({ block: "center" })); };
+  for (const theme of ["light", "dark"]) await shoot(`pic-card-put-in-box-deleted-${theme}`, DESKTOP, theme, deleted);
   // Sent: the developer edits the note in the box and sends it. The message carries the pick, so the card settles as
   // B with the edited note (the agent's turn start and end both read it).
   await shoot("pic-card-sent-light", DESKTOP, "light", async page => { await putInBox(null)(page);
