@@ -3,7 +3,7 @@ import type { Pr, Workspace } from "./model";
 import { agentRunning, type InboxRow } from "./inbox";
 import { rowChips, type RowChips } from "./row-chips";
 import { needsYouBlock, type BlockBrief } from "./needs-block";
-import { briefKey, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspaceHeadline, type HeadlineKey, type HeadlineTone } from "./headline";
+import { briefKey, flagHeadline, FYI_KEYS, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspaceHeadline, type HeadlineKey, type HeadlineTone } from "./headline";
 import type { BriefKind } from "./brief";
 import type { Question } from "./questions";
 import { ANSWERED_TASK } from "./task-status";
@@ -82,9 +82,27 @@ export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): N
     const item = items.find(i => i.kind === "question" && i.questionId === c.questionId);
     return item ? [{ kind: "item", item, ...(c.brief ? { withBrief: true } : {}) }] : [];
   });
-  // The same selector as Home's Answer row (unreadAnswers, one-needs-you-count).
-  const answers = unreadAnswers(extra.answers ?? []).map(r => ({ kind: "answer" as const, id: r.id, ask: r.ask }));
-  return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...asks, ...block.rows.map(item => ({ kind: "item" as const, item, ...(item.key === block.foldedInto ? { withBrief: true } : {}) })), ...answers];
+  // An unread answer is an update (updateEntry, invariant 281), never a Needs-you entry or count.
+  return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...asks, ...block.rows.map(item => ({ kind: "item" as const, item, ...(item.key === block.foldedInto ? { withBrief: true } : {}) }))];
+}
+
+/**
+ * The workspace's one update (invariants 281, 282), Home's Updates row for it: an unread answer to the developer's
+ * question, or a root agent's flag that only reports news (a turn that ended, a PR that merged or closed), the newest
+ * one. None while the workspace needs the developer (`asking`): its ask says more. The view draws it as a quiet row
+ * under Needs you with Read, never counted.
+ */
+export type UpdateEntry = { kind: "answer"; id: string; ask: string; at: string } | { kind: "agent"; agentId: string; key: HeadlineKey; line: string; done: boolean; at: string };
+export function updateEntry(rows: readonly InboxRow[], answers: readonly Pick<ContextRequest, "id" | "ask" | "state" | "readAt" | "settledAt" | "askedAt">[], now: number, asking: boolean): UpdateEntry | null {
+  if (asking) return null;
+  const out: UpdateEntry[] = unreadAnswers(answers).map(r => ({ kind: "answer" as const, id: r.id, ask: r.ask, at: r.settledAt ?? r.askedAt }));
+  for (const r of rows) {
+    const h = r.needs && !r.snooze ? flagHeadline(r, now) : null;
+    if (!h || !FYI_KEYS.has(h.key)) continue;
+    const done = h.key === "finished" && r.brief?.state === "open" && r.brief.kind === "done" && r.brief.source === "agent";
+    out.push({ kind: "agent", agentId: r.agentId, key: h.key, line: done ? r.brief!.ask.replace(/^nothing needed[.:,;\s-]*/i, "") : h.line, done, at: r.needs!.since });
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at))[0] ?? null;
 }
 export const needsCount = (items: readonly NeedItem[], extra: EntriesExtra): number => needsEntries(items, extra).length;
 

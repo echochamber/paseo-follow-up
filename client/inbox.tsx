@@ -87,9 +87,9 @@ export function useSidebarViewActive(): boolean {
 export function contributeInboxCommands(client: PluginClientContext, store: InboxStore, openNext: (from: string | null) => void) {
   // The moves' titles are in Follow-up's language (invariant 199): registered again when it changes.
   const moveItems = (t: Tr) => [
-    client.addCommandCenterItem({ id: "inbox-sign-off-next", title: t("commands.signOffNext"), icon: "ArrowRight", keywords: ["ok", "done", "ack", "needs you", "sign off", "next"], context: "agent",
+    client.addCommandCenterItem({ id: "inbox-sign-off-next", title: t("commands.signOffNext"), icon: "ArrowRight", keywords: ["ok", "done", "ack", "read", "needs you", "sign off", "next"], context: "agent",
       onSelect({ agent }) { void store.signOff([agent.id]); openNext(agent.id); } }),
-    client.addCommandCenterItem({ id: "inbox-sign-off", title: t("commands.signOff"), icon: "Check", keywords: ["ok", "done", "ack", "needs you", "sign off"], context: "agent",
+    client.addCommandCenterItem({ id: "inbox-sign-off", title: t("commands.signOff"), icon: "Check", keywords: ["ok", "done", "ack", "read", "needs you", "sign off"], context: "agent",
       onSelect({ agent }) { void store.signOff([agent.id]); } }),
     client.addCommandCenterItem({ id: "inbox-later", title: t("commands.laterTomorrow"), icon: "AlarmClock", keywords: ["ok", "snooze", "later", "needs you"], context: "agent",
       onSelect({ agent }) { void store.snooze([agent.id], snoozeUntil("tomorrow", new Date())); } }),
@@ -103,11 +103,11 @@ export function contributeInboxCommands(client: PluginClientContext, store: Inbo
     shown = next; moves = moveItems(next);
   });
   const removers = [
-    client.addCommandCenterItem({ id: "inbox-undo", title: "Follow-up: undo last sign-off or Later", icon: "Undo2", keywords: ["ok", "undo", "needs you", "sign off", "later", "snooze"], context: "global",
+    client.addCommandCenterItem({ id: "inbox-undo", title: "Follow-up: undo last Read or Later", icon: "Undo2", keywords: ["ok", "undo", "needs you", "sign off", "later", "snooze"], context: "global",
       onSelect() { void store.undo(); } }),
     client.addCommandCenterItem({ id: "inbox-next", title: "Follow-up: Next needs-you", icon: "Inbox", keywords: ["ok", "next", "needs you", "inbox"], context: "global",
       onSelect() { openNext(null); } }),
-    client.addSlashCommand({ name: "ok", description: "Sign off this agent (Needs you). /ok next opens the next one", argumentHint: "[next]", context: "agent",
+    client.addSlashCommand({ name: "ok", description: "Mark this agent read. /ok next opens the next one", argumentHint: "[next]", context: "agent",
       onSubmit({ agent, args }) { void store.signOff([agent.id]); if (/^\s*next\b/i.test(args)) openNext(agent.id); } }),
   ];
   return () => { offDisplay(); for (const r of moves) r(); for (const r of removers) r(); };

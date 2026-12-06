@@ -122,7 +122,12 @@ export type InboxEvent =
       /** F7: the agent said there is nothing for the developer (needs_you kind=done), or Paseo still shows it running. No finish flag. */
       quiet?: boolean;
       /** newest-brief-decides: the agent said so itself (needs_you kind=done), not only a still-running turn. */
-      done?: boolean }
+      done?: boolean;
+      /**
+       * news-is-not-an-ask (invariant 281): the developer's own message started this turn, so its declared Done is news
+       * for them: it flags `finished` (an update, uncounted), where an agent's own follow-up turn stays quiet.
+       */
+      asked?: boolean }
   | { type: "turn_end"; outcome: "failed"; detail: string }
   | { type: "turn_end"; outcome: "canceled"; guard: "attention" | "waiting" | null; detail: string }
   | { type: "message"; from: "tom" | "automation" }
@@ -362,7 +367,12 @@ export function reduce(prev: Entry, event: InboxEvent, now: string): Entry {
         if (e.muteTurn) { e.muteTurn = false; break; }
         // F7: "Nothing needed" and still-running turns add nothing. An older ask the developer hasn't answered stays.
         // newest-brief-decides: an older finish that asked nothing ("No ask stated") is resolved by the agent's done.
-        if (event.quiet) { if (event.done) resolveStaleFinish(e); break; }
+        if (event.quiet) {
+          if (event.done) resolveStaleFinish(e);
+          // invariant 281: a turn the developer started that the agent declared done is an update for them.
+          if (event.done && event.asked && e.enable_finish_flags && !event.delegated) flag("finished", event.detail, "finished");
+          break;
+        }
         if (!e.enable_finish_flags) break;
         if (event.delegated && !e.lastTomMessageAt) break;
         flag("finished", event.detail, "finished");

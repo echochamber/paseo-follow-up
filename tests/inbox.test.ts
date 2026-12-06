@@ -600,3 +600,17 @@ test("a-tick-copies-the-state-at-most-once: the seen-event drop never swallows a
   assert.equal(copies, 0, "the same merges on later ticks copy the inbox zero times");
   assert.deepEqual((await inbox.store.snapshot()).entries.a1?.needs?.reasons.map(r => r.reason), ["pr_merged"]);
 });
+
+test("news-is-not-an-ask (281): a turn the developer started that ends in needs_you kind=done keeps a finished flag; the agent's own turn stays quiet", () => {
+  const done: InboxEvent = { type: "turn_end", outcome: "completed", detail: "Shipped the sitemap", quiet: true, done: true };
+  const asked = run([{ type: "message", from: "tom" }, { ...done, asked: true }]);
+  assert.deepEqual(needs(asked), ["finished"], "the developer's own ask, declared done, is an update for them");
+  assert.deepEqual(needs(run([{ type: "message", from: "automation" }, done])), [], "an agent's own follow-up turn stays quiet");
+  assert.deepEqual(needs(run([{ ...done, asked: true, delegated: true }])), [], "a delegated agent reports through its parent");
+  assert.deepEqual(needs(run([{ type: "turn_end", outcome: "failed", detail: "Boom" }])), ["error"], "a failed turn stays an error");
+  const off = { ...newEntry("a1"), enable_finish_flags: false };
+  assert.deepEqual(needs(run([{ ...done, asked: true }], off)), [], "Don't flag finishes covers it too");
+  // An older finish that asked nothing is replaced by the new one, never doubled.
+  const twice = run([finished, { type: "message", from: "tom" }, { ...done, asked: true }]);
+  assert.equal(twice.needs!.reasons.filter(r => r.reason === "finished").length, 1);
+});

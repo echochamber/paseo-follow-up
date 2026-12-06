@@ -39,12 +39,13 @@ import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
 import type { RowChip, RowChips } from "../shared/row-chips";
 import { CHIP_SLOP_DOWN } from "../shared/row-chips";
 import { linkedQuestion } from "../shared/task-status";
-import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
+import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, updateEntry, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
 import { ResizableSplit } from "./split";
 import { readIndexFraction, writeIndexFraction } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
 import { takeViewAt, useViewAt } from "./view-at";
 import type { AgentTreeNode, InboxRow } from "../shared/inbox";
+import type { InboxStore } from "./inbox-store";
 import type { Pr, Workspace } from "../shared/model";
 import type { ViewPlace } from "./agent-card";
 import type { BlockBrief } from "../shared/needs-block";
@@ -54,7 +55,8 @@ import type { LinkedViewItem } from "../shared/linked";
 import { AnswerItem, YourQuestionsCard, answerMeta } from "./your-questions";
 import { useContextStore } from "./more-context";
 import type { ContextRequest } from "../shared/catch-up";
-import { answerLine, askingNow, questionLine, unreadAnswer, unreadAnswers } from "../shared/your-questions";
+import { answerLine, askingNow, questionLine, unreadAnswer } from "../shared/your-questions";
+import { HEADLINE_ICON, HEADLINE_WORD } from "../shared/headline";
 import { CardBoundary, orLogged } from "./card-boundary";
 
 /**
@@ -129,7 +131,9 @@ const samePlace = (a: Place, b: Place) => a.selKey === b.selKey && a.narrowOpen 
 const openKey = (o: Open): string => o.kind === "need" ? `need:${o.item.key}` : o.kind === "card" ? `card:${o.id}` : o.kind === "pr" ? `pr:${o.key}` : o.kind === "stack" ? `stack:${o.stack}`
   : o.kind === "task" ? `task:${o.id}` : o.kind === "link" ? `link:${o.key}` : o.kind === "answer" ? `answer:${o.id}` : o.kind === "agent" ? `agent:${o.id}` : o.kind === "subagents" ? `subagents:${o.id}${o.all ? ":all" : ""}` : o.kind;
 
-export function ViewR({ workspace: w, theme, compact, now, place, wide, width, header, top, rows, openAgent, browserReady, parts, jump }: {
+export function ViewR({ workspace: w, theme, compact, now, place, wide, width, header, top, rows, openAgent, browserReady, parts, jump, inbox }: {
+  /** The inbox store, for an update's Read (the agent's sign-off). Absent: Read on an agent's update does nothing. */
+  inbox?: InboxStore | null;
   /** The header's "5 need you" / "1 to fix", pressed: select the first ask, or the first PR to fix. */
   jump?: { to: "needs" | "fix"; at: number } | null;
   workspace: Workspace; theme: Theme; compact: boolean; now: number; place: ViewPlace; wide: boolean; width: number;
@@ -158,7 +162,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   // A chip answers in place (the row holds "Sending … Undo" for the window); Read opens the row in the reader.
   // Through a ref, so a redraw never hands every chip line a new handler.
   const pickRef = useRef<(key: string) => void>(() => undefined);
-  const onChip = useRowChipActions(null, useCallback((s: ChipRow) => pickRef.current(s.key), []));
+  const onChip = useRowChipActions(inbox ?? null, useCallback((s: ChipRow) => pickRef.current(s.key), []));
   const toggleSubs = (id: string) => setOpenSubs(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   pickRef.current = key => { const r = byKey.get(key); if (r) pick(r); };
   // One Back (invariant 270): every press is a step in one history; walking (↑/↓, j/k, Previous/Next) adds none.
@@ -368,10 +372,22 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
       const meta = n.kind === "question" ? (n.state === "stopped" ? "stopped" : null) : n.kind === "merge" ? (title.includes(`#${n.number}`) ? null : `#${n.number}`) : n.kind === "send" ? (w.enable_auto_sends ? "auto" : null) : null;
       out.push({ key: `need:${n.key}`, section: "needs", icon, color, title, ...(n.kind === "question" ? { number: n.questionId } : {}), meta, metaColor: n.kind === "question" && n.state === "stopped" ? readable(c.statusWarning, c) : undefined, open: { kind: "need", item: n }, chips: needChips(e, w) });
     }
-    // Your questions: what isn't unread folds behind one row (settled, or still asking); it opens the whole card.
-    // Everything the answer rows don't hold (unreadAnswers, the one selector): folds behind the Your questions row.
-    const unread = new Set(unreadAnswers(parts.asked).map(r => r.id));
-    const quiet = parts.asked.filter(r => !unread.has(r.id));
+    // The workspace's one update (invariants 281, 282): a quiet row with Read under Needs you, never counted; none
+    // while something here needs the developer.
+    const update = updateEntry(inboxRows.filter(r => r.workspaceId === w.id), parts.asked, now, entries.length > 0);
+    if (update?.kind === "answer") {
+      const r = parts.asked.find(x => x.id === update.id);
+      const sub = r?.answer ? answerLine(r.answer) : r?.state === "failed" ? "Couldn't ask" : "Answered in its chat";
+      out.push({ key: `update:answer:${update.id}`, section: "needs", icon: "MessageSquareReply", color: c.foregroundMuted, title: questionLine(update.ask), sub, muted: true, meta: "answer", open: { kind: "answer", id: update.id },
+        chips: { target: { kind: "answer", requestId: update.id }, chips: [{ kind: "signoff" }] }, a11y: `Update: answer to your question: ${questionLine(update.ask)}. ${sub}` });
+    } else if (update) {
+      const word = update.done ? "done" : HEADLINE_WORD[update.key].toLowerCase();
+      out.push({ key: `update:agent:${update.agentId}`, section: "needs", icon: update.done ? "CircleCheck" : HEADLINE_ICON[update.key], color: c.foregroundMuted, title: update.line || HEADLINE_WORD[update.key], muted: true, meta: word,
+        open: { kind: "agent", id: update.agentId }, chips: { target: { kind: "agent", agentId: update.agentId }, chips: [{ kind: "signoff" }] }, a11y: `Update: ${word}. ${update.line}` });
+    }
+    // Your questions: everything the update row doesn't hold folds behind one row (settled, still asking, an older
+    // unread answer); it opens the whole card.
+    const quiet = parts.asked.filter(r => !(update?.kind === "answer" && update.id === r.id));
     if (quiet.length) {
       const asking = quiet.filter(askingNow).length;
       out.push({ key: "questions", section: "needs", icon: "MessageSquareReply", color: c.foregroundMuted, title: "Your questions", muted: true, meta: asking ? `${asking} asking` : String(quiet.length),

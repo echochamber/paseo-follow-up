@@ -35,6 +35,8 @@ const state = (label: string, tone: WorkspaceStateTone): WorkspaceState => ({ v:
 export function rowState(s: Pick<Workstream, "group" | "word" | "tone" | "readyToArchive">): WorkspaceState | null {
   switch (s.group) {
     case "needs": return state(s.word ?? GROUP_TITLE.needs, TONE[s.tone]);
+    // An update (a turn that ended, a merge, an answer): news, muted, never the attention tone (invariant 281).
+    case "updates": return state(s.word ?? GROUP_TITLE.updates, "muted");
     // Older: an ask the developer let sit, demoted (the sidebar paints it at 60 %): the word, muted.
     case "older": return state(s.word ?? GROUP_TITLE.older, "muted");
     case "sending": return state(GROUP_TITLE.sending, "accent");

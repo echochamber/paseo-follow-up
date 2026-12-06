@@ -612,7 +612,7 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
     const mainBrief = rows.find(r => r.agentId === w.mainAgentId)?.brief;
     return <View testID={`follow-up-view-${place}`} onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
       <PeekHost where={place === "panel" ? "panel" : "main"} theme={theme} compact={compact} openAgent={openAgent} names={agentName} enabled={place === "panel"}>
-        {guard("view", <ViewR workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wideR} width={width} header={guard("header", rHead)} top={place === "home" ? top : undefined} jump={jump} rows={rows} openAgent={openAgent}
+        {guard("view", <ViewR inbox={inbox} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wideR} width={width} header={guard("header", rHead)} top={place === "home" ? top : undefined} jump={jump} rows={rows} openAgent={openAgent}
           browserReady={browser.data?.ready ?? false}
           parts={{ messages: guard("messages", <MessagesCard workspace={w} theme={theme} compact={compact} openAgent={openAgent} now={now} />), permissions: permissions?.node ?? null, permissionCount: permissions?.count ?? 0,
             brief: ask?.card ? { title: mainBrief?.ask || "The main agent asks", card: guard("brief", ask.card), ask: ask.brief } : null, editLinks: linkSheets.open, asked }} />)}

@@ -56,7 +56,8 @@ and answering stay yours: see [what it never does on its own](#what-it-never-doe
 ### One inbox of what needs you, ranked by AI
 
 Questions, failed checks, reviews and merges from every workspace, in one list. AI orders it by what your Linear
-issues, Slack mentions and review requests say matters most. Agents ask for decisions as cards with lettered options
+issues, Slack mentions and review requests say matters most. News sits in a quiet Updates group under it (a turn you
+asked for that finished, a merge, an answer to your question): it never counts toward the badge, and one Read clears it. Agents ask for decisions as cards with lettered options
 and a recommendation, so you answer in seconds without opening the chat or loading its context.
 
 Using the Progress plugin too? Its runs show on the agent's line, and its questions and stuck tickets land in Needs

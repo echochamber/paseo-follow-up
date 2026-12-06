@@ -20,7 +20,7 @@ import { ChipLine, heldKey, isHeld, useHeldVersion, type ChipRow } from "./row-c
 import { keepInPlace } from "../shared/keep-in-place";
 import type { RowChip } from "../shared/row-chips";
 import { walkOrder } from "../shared/list-keys";
-import { BACKLOG_KEY, BRIEF_KEY, OVERSEER_KEY, QUIET_PAGE, backlogLine, backlogTitle, listEntries, type Entry } from "../shared/list-entries";
+import { BACKLOG_KEY, BRIEF_KEY, OVERSEER_KEY, QUIET_PAGE, UPDATES_MORE, backlogLine, backlogTitle, listEntries, type Entry } from "../shared/list-entries";
 import { RowMenu, useRowMenuTrigger, type OpenRowMenu, type RowMenuOpen } from "./row-menu";
 import type { RowMenuItem, RowMenuSection } from "../shared/row-menu";
 import { homeGroupOpen, writeHomeGroupOpen } from "../shared/settings-nav";
@@ -146,7 +146,7 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
   const data = useMemo(() => {
     if (!onChip || results) return entries;
     // Only a Needs-you row draws the held line, so the same workspace in another group doesn't count as still shown.
-    const nextHeld = new Set(entries.flatMap(e => e.type === "row" && e.s.group === "needs" ? [heldKey(e.s)] : []));
+    const nextHeld = new Set(entries.flatMap(e => e.type === "row" && leads(e.s.group) ? [heldKey(e.s)] : []));
     // A row is itself in its group: the same workspace can come back in Waiting under the same key while its Needs-you
     // row still shows "Sent". The kept copy gets its own key, so the list never draws two items with one key.
     const k = (e: Entry) => e.type === "row" ? `${e.s.group}|${e.key}` : e.key;
@@ -192,7 +192,18 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
       case "ask": return <AskRow ask={item.ask} theme={theme} active={item.index === activeResult} dense={dense} touch={touch} sending={!!asking} onPress={() => onResult?.({ provider: "overseer", key: ASK_KEY, ask: item.ask })} />;
       case "brief": return <BriefRow theme={theme} line={briefLine ?? ""} selected={!touch && (selectedKey === null || selectedKey === BRIEF_KEY)} touch={touch} onSelect={onSelect} />;
       case "overseer": return overseer ? <OverseerRow theme={theme} o={overseer} pinned={!!item.pinned} selected={selectedKey === OVERSEER_KEY || (overseerActive && !touch)} touch={touch} stacked={stackOverseer} onSelect={onSelect} selectedBg={selectedKey === OVERSEER_KEY ? selectedBg : activeBg} /> : null;
-      case "header": return <GroupHeader theme={theme} title={item.title} count={item.count} open={item.open} tone={item.group === "needs" && item.count ? c.statusWarning : undefined} dense={dense} touch={touch} folds={item.group === "older" || item.group === "quiet"} onPress={() => toggle(item.group)} />;
+      case "header": {
+        const head = <GroupHeader theme={theme} title={item.title} count={item.count} open={item.open} tone={item.group === "needs" && item.count ? c.statusWarning : undefined} dense={dense} touch={touch} folds={item.group === "older" || item.group === "quiet"} onPress={() => toggle(item.group)} />;
+        const news = item.group === "updates" && onChip ? readAllChips(item.rows ?? []) : [];
+        if (news.length < 2) return head;
+        // invariant 281: one Read all clears the day's news (each row's own Read, held and undoable).
+        return <View style={{ flexDirection: "row", alignItems: "center" }}><View style={{ flex: 1 }}>{head}</View>
+          <Pressable testID="follow-up-read-all" accessibilityRole="button" accessibilityLabel={`Read all ${news.length} updates`} onPress={() => news.forEach(({ s, chip }) => onChip!(s, chip))}
+            style={state => ({ flexDirection: "row", alignItems: "center", gap: 4, marginRight: touch ? 16 : dense ? 8 : 16, marginTop: touch ? 8 : dense ? 4 : 8, height: touch ? 32 : 22, paddingHorizontal: 9, borderRadius: 999, borderWidth: 1, borderColor: c.border,
+              backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
+            <Icon name="CheckCheck" size={12} color={c.foreground} /><Text style={{ fontSize: 12, color: c.foreground, fontWeight: "500" }}>Read all</Text>
+          </Pressable></View>;
+      }
       // invariant 249: a fresh install's backlog is one Needs-you line; it opens to the workspaces, each with its own Send.
       case "backlog": return <Pressable testID="follow-up-backlog" accessibilityRole="button" aria-expanded={item.open} accessibilityState={{ expanded: item.open }}
         accessibilityLabel={`${backlogTitle(item.repairs)}. ${backlogLine(item.workspaces)}. ${item.open ? "Collapse" : "Show them"}`} onPress={() => toggleProject(BACKLOG_KEY)}
@@ -214,7 +225,7 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
       </Pressable>;
       case "more": return <Pressable accessibilityRole="button" onPress={() => setPages(p => ({ ...p, [item.project]: (p[item.project] ?? 1) + 1 }))}
         style={{ minHeight: touch ? 44 : 30, justifyContent: "center", paddingHorizontal: dense ? 30 : 42 }}>
-        <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>Show {Math.min(QUIET_PAGE, item.left)} more of {item.left}</Text>
+        <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{item.project === UPDATES_MORE ? `${item.left} more` : `Show ${Math.min(QUIET_PAGE, item.left)} more of ${item.left}`}</Text>
       </Pressable>;
       case "section": return <SectionHeader theme={theme} title={item.title} count={item.count} open={item.open} project={item.project} dense={dense} touch={touch} onPress={item.project ? () => toggle(item.key.slice(2)) : undefined} />;
       case "row": {
@@ -374,6 +385,22 @@ export function WakeTime({ until, c, size = 12 }: { until: string; c: Colors; si
 let rowDraws = 0, chipRails = 0;
 export const rowRenders = () => ({ rows: rowDraws, rails: chipRails });
 /** The right-hand time: when a Later row comes back, otherwise how long ago. */
+/**
+ * An update's Read on a one-line desktop row (invariant 281): a small pill of its own, since the chip line collapses to
+ * zero width inline. 16 tall in the row's 16 px line (20 drawn, -2 above and below), so the time beside it stays level.
+ */
+function ReadPill({ c, label, onPress }: { c: Colors; label: string; onPress: () => void }) {
+  return <Pressable testID="follow-up-read" accessibilityRole="button" accessibilityLabel={label} onPress={onPress} {...{ dataSet: { followChip: "" } }}
+    style={state => ({ flexShrink: 0, marginLeft: 8, height: 20, marginVertical: -2, paddingHorizontal: 8, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 4,
+      borderWidth: 1, borderColor: c.border, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
+    <Icon name="CheckCheck" size={11} color={c.foreground} /><Text style={{ fontSize: 11, lineHeight: 14, color: c.foreground, fontWeight: "500" }}>Read</Text>
+  </Pressable>;
+}
+
+/** Read all on the Updates header: every row's own Read (each held and undoable), counted from the group's own rows. */
+export const readAllChips = (rows: readonly Workstream[]): { s: Workstream; chip: RowChip }[] =>
+  rows.flatMap(s => { const chip = s.chips?.chips.find(x => x.kind === "signoff"); return chip ? [{ s, chip }] : []; });
+
 const RowTime = memo(function RowTime({ s, c, size, top = 0 }: { s: Workstream; c: Colors; size: number; top?: number }) {
   return <View testID="follow-up-row-time" style={{ flexShrink: 0, paddingTop: top }}>{s.group === "later" && s.wakeAt ? <WakeTime until={s.wakeAt} c={c} size={size} /> : <Age iso={s.at} c={c} size={size} />}</View>;
 }, (a, b) => a.s.sig === b.s.sig && a.c === b.c && a.size === b.size && a.top === b.top);
@@ -454,7 +481,10 @@ export function rowDetail(s: Workstream, view: HomeView, facts: HomeListProps["f
 
 /** The words a desktop row's line draws, as plain text: " · " and the lead, the line, or a search's "<Field> · excerpt". */
 const lineText = (s: Workstream, hit: RowHit | null): string => hit?.via ? `${FIELD_LABEL[hit.via.field]} · ${hit.via.text}`.slice(0, 60)
-  : [s.lead && [s.lead.text, s.lead.position].filter(Boolean).join(" "), s.word && s.group !== "needs" ? s.word : null, s.line].filter(Boolean).join(" · ") + (s.word && s.group === "needs" && s.line ? " · " : "");
+  : [s.lead && [s.lead.text, s.lead.position].filter(Boolean).join(" "), s.word && !leads(s.group) ? s.word : null, s.line].filter(Boolean).join(" · ") + (s.word && leads(s.group) && s.line ? " · " : "");
+
+/** Needs-you and Updates rows lead with their word (Permission, Merged, Done) and carry a chip line. */
+const leads = (g: Workstream["group"]): boolean => g === "needs" || g === "updates";
 
 type RowProps = { s: Workstream; sig: string; detail?: RowDetail; detailSig?: string; theme: Theme; dense: boolean; touch: boolean; selected: boolean; onSelect: (key: string) => void; onOpen?: (key: string) => void; onMenu: OpenRowMenu; menuOpen?: boolean; hit?: RowHit | null; onSendNow?: (s: Workstream) => Promise<void>; selectedBg?: string; onChip?: (s: ChipRow, chip: RowChip) => void };
 const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect, onOpen, onMenu, menuOpen = false, hit = null, onSendNow, selectedBg, detail, onChip }: RowProps) {
@@ -482,7 +512,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
     return bindRowDoubleClick(trigger.ref.current as unknown as Parameters<typeof bindRowDoubleClick>[0], () => onOpen(s.key));
   }, [touch, menuOpen, onOpen, s.key, trigger.ref]);
   // #397: a Needs-you row's one line of chips (never Older or Later, never an archived search hit).
-  const chips = !!onChip && s.group === "needs" && !!s.chips?.chips.length && !(s.icon === "Archive" && s.sig.startsWith("archived:"));
+  const chips = !!onChip && leads(s.group) && !!s.chips?.chips.length && !(s.icon === "Archive" && s.sig.startsWith("archived:"));
   // On a chip row the chips are the ask, so "Asks you" gives its room to the question line.
   const rail = railed;
   const archived = s.icon === "Archive" && s.sig.startsWith("archived:");
@@ -491,14 +521,17 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
   const older = s.group === "older";
   const color = archived ? c.foregroundMuted : older ? withAlpha(glyphColor(s, c, touch), 0.6) : glyphColor(s, c, touch);
   const blocking = blocksOn(s);
-  const muted = s.group === "quiet" || s.group === "later" || s.group === "older";
+  const muted = s.group === "quiet" || s.group === "later" || s.group === "older" || s.group === "updates";
+  // An update on a wide desktop row is one line: its Read sits at the row's right end, before the time. While that Read
+  // is held (Marking read · Undo) the row shows the usual chip line, so Undo stays one click.
+  const readChip = chips && !touch && !dense && s.group === "updates" && !isHeld(heldKey(s)) ? s.chips!.chips.find(x => x.kind === "signoff") ?? null : null;
   // Desktop rows are one line beside badges and the PR chip: the ask and the "<Field> · excerpt" line are cut around the
   // match (about 44 characters, the match near the start), so the highlight is never past the "…". Phones and the
   // sidebar view wrap to two lines and keep more.
   const shownLine = hit?.lineRanges ? (() => { const e = excerpt(s.line, hit.lineRanges, touch ? 140 : dense ? 90 : 44); return marks(e.text, e.ranges, c); })() : marks(s.line, null, c);
   // What the agent is working on (shared/now.ts) leads, in the title's colour; its place ("2 of 4") and the state stay muted.
   const lead = s.lead ? <><Text style={{ color: muted ? c.foregroundMuted : c.foreground }}>{s.lead.text}</Text>{s.lead.position ? `\u00a0${s.lead.position}` : ""}{s.line ? " · " : ""}</> : null;
-  const line: ReactNode = s.word && s.group !== "needs" ? (s.line ? <>{s.word} · {lead}{shownLine}</> : s.word) : <>{lead}{shownLine}</>;
+  const line: ReactNode = s.word && !leads(s.group) ? (s.line ? <>{s.word} · {lead}{shownLine}</> : s.word) : <>{lead}{shownLine}</>;
   const via = hit?.via ? (() => { const e = excerpt(hit.via.text, hit.via.ranges, touch ? 90 : dense ? 90 : 44); return <>{FIELD_LABEL[hit.via.field]} · {marks(e.text, e.ranges, c)}</>; })() : null;
   const titleText = s.title + (s.agent ? ` › ${s.agent}` : "");
   const title = <>{marks(s.title, hit?.titleRanges, c)}{s.agent ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{" › "}{marks(s.agent, hit?.agentRanges, c)}</Text> : null}</>;
@@ -532,7 +565,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       </View>
       {via ? <Text numberOfLines={2} style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 18 }}>{via}</Text>
         : (!!s.word || !!s.line || !!s.lead) && !generic && <Marked s={s} c={c} size={13} lineHeight={18} align="flex-end"><Text numberOfLines={2} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 13, lineHeight: 18 }}>
-        {s.word && s.group === "needs" ? <Text style={{ color, fontWeight: "600" }}>{s.word}</Text> : null}{s.word && s.group === "needs" && s.line ? " · " : ""}{line}
+        {s.word && leads(s.group) ? <Text style={{ color, fontWeight: "600" }}>{s.word}</Text> : null}{s.word && leads(s.group) && s.line ? " · " : ""}{line}
       </Text></Marked>}
       {!!why && <PriorityLine reason={why.reason} source={why.source} c={c} size={12} lines={2} />}
       {detail ? detail.meta && <MetaLine s={s} d={detail} c={c} touch dim={older} />
@@ -547,7 +580,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       </View>
       {via ? <Text numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{via}</Text>
         : (!!s.word || !!s.line || !!s.lead) && <Marked s={s} c={c} size={12} lineHeight={16} align="center"><Text ref={lineRef as never} numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>
-        {s.word && s.group === "needs" ? <Text style={{ color, fontWeight: "600" }}>{s.word}</Text> : null}{s.word && s.group === "needs" && s.line ? " · " : ""}{line}
+        {s.word && leads(s.group) ? <Text style={{ color, fontWeight: "600" }}>{s.word}</Text> : null}{s.word && leads(s.group) && s.line ? " · " : ""}{line}
       </Text></Marked>}
       {/* Three lines at most, like Paseo's rows plus Follow-up's line: the reason line stays on Home and in the workspace view. */}
       {!detail && !!why && <PriorityLine reason={why.reason} source={why.source} c={c} size={11} lines={2} />}
@@ -559,9 +592,9 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
           title never flex-shrinks (beside Send now it does): its max-width is the room the rest of the row leaves
           (titleMaxCss), since any shrink factor loses it a pixel and an ellipsis. The line (100000) gives way before the
           rail (10000), and the running mark keeps its whole width until the row lacks room (markFloorCss). */}
-      <Text numberOfLines={1} style={{ flexShrink: sendNow ? 1 : 0, minWidth: titleFloor(titleText), maxWidth: Platform.OS === "web" ? titleMaxCss(titleText, 10 + (!via && s.group === "needs" && s.word ? s.word.length * 7 + 10 : 0) + lineFloor(lineText(s, hit)) + (runningMark(s) ? runningMark(s)!.length * 7 + 31 : 0) + (railChips(rail).length > 0 ? 40 : 0) + (sendNow ? 100 : 0)) as unknown as number : "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
+      <Text numberOfLines={1} style={{ flexShrink: sendNow ? 1 : 0, minWidth: titleFloor(titleText), maxWidth: Platform.OS === "web" ? titleMaxCss(titleText, 10 + (!via && leads(s.group) && s.word ? s.word.length * 7 + 10 : 0) + lineFloor(lineText(s, hit)) + (runningMark(s) ? runningMark(s)!.length * 7 + 31 : 0) + (railChips(rail).length > 0 ? 40 : 0) + (sendNow ? 100 : 0)) as unknown as number : "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
       {/* A Needs-you row's word (Permission, Question…) is why it's there: it keeps its place, the chips yield first. */}
-      {!via && s.word && s.group === "needs" ? <Text numberOfLines={1} style={{ flexShrink: 0, color, fontSize: 12 }}>{s.word}</Text> : null}
+      {!via && s.word && leads(s.group) ? <Text numberOfLines={1} style={{ flexShrink: 0, color, fontSize: 12 }}>{s.word}</Text> : null}
       {/* -10 takes back the row gap and the separator opens with a no-break space (a leading plain space is trimmed), so
           "Permission · Accept…" reads as one line, and the dot goes with the line when there's no room for it. */}
       {/* the-line-wins-the-width: the line starts at its own width up to LINE_KEEPS (never flex: 1's 0); chips past the
@@ -571,19 +604,20 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
           beside blank line; spare room goes to the line first (flexGrow 1000). */}
       {/* Squeezed below LINE_SHOWS, the line shows nothing rather than a lone "·" or "· …": its words sit after a
           zero-width spacer in a one-line-high wrapping box, so they wrap onto the hidden second line instead. */}
-      <View testID="follow-up-row-line" style={{ flexGrow: 1000, flexShrink: 100000, flexBasis: lineBasis(lineText(s, hit)), maxWidth: lineWidth(lineText(s, hit)), minWidth: Platform.OS === "web" ? lineFloorCss(lineText(s, hit), rowReserve({ title: titleText, word: !via && s.group === "needs" ? s.word : null, mark: via ? null : runningMark(s), rail: railChips(rail).length > 0, sendNow: !!sendNow })) as unknown as number : lineFloor(lineText(s, hit)), marginLeft: !via && s.word && s.group === "needs" ? -10 : 0,
+      <View testID="follow-up-row-line" style={{ flexGrow: 1000, flexShrink: 100000, flexBasis: lineBasis(lineText(s, hit)), maxWidth: lineWidth(lineText(s, hit)), minWidth: Platform.OS === "web" ? lineFloorCss(lineText(s, hit), rowReserve({ title: titleText, word: !via && leads(s.group) ? s.word : null, mark: via ? null : runningMark(s), rail: railChips(rail).length > 0, sendNow: !!sendNow })) as unknown as number : lineFloor(lineText(s, hit)), marginLeft: !via && s.word && leads(s.group) ? -10 : 0,
         flexDirection: "row", flexWrap: "wrap", alignContent: "flex-start", height: 16, overflow: "hidden" }}>
         <View style={{ width: 0, height: 16 }} />
         <Text ref={lineRef as never} numberOfLines={1} style={{ flexGrow: 1, flexShrink: 1, flexBasis: LINE_SHOWS, minWidth: LINE_SHOWS, lineHeight: 16, color: c.foregroundMuted, fontSize: 12 }}>
-          {via ?? <>{s.word && s.group === "needs" && s.line ? "\u00a0· " : ""}{line}</>}
+          {via ?? <>{s.word && leads(s.group) && s.line ? "\u00a0· " : ""}{line}</>}
         </Text>
       </View>
-      {!via && <RunningMark s={s} c={c} size={12} lineHeight={16} tight reserve={rowReserve({ title: titleText, word: s.group === "needs" ? s.word : null, mark: null, rail: railChips(rail).length > 0, sendNow: !!sendNow })} />}
+      {!via && <RunningMark s={s} c={c} size={12} lineHeight={16} tight reserve={rowReserve({ title: titleText, word: leads(s.group) ? s.word : null, mark: null, rail: railChips(rail).length > 0, sendNow: !!sendNow })} />}
       <ChipRail s={rail} c={c} dim={older} />
       {sendNow}
+      {readChip && <ReadPill c={c} label={`Mark read: ${titleText}`} onPress={() => onChip!(s, readChip)} />}
     </View>{!!why && <View style={{ paddingRight: 40 }}><PriorityLine reason={why.reason} source={why.source} c={c} /></View>}
-      {chips && <ChipLine s={s} theme={theme} layout="wide" onChip={onChip!} anchor={anchor} top={4} above={16} hover={!touch} />}</View>}
-    {!touch && !dense && showTime && <RowTime s={s} c={c} size={12} top={chips ? 7 : 0} />}
+      {chips && !readChip && <ChipLine s={s} theme={theme} layout="wide" onChip={onChip!} anchor={anchor} top={4} above={16} hover={!touch} />}</View>}
+    {!touch && !dense && showTime && <RowTime s={s} c={c} size={12} top={chips && !readChip ? 7 : 0} />}
   </Pressable>;
 }, (a, b) => a.sig === b.sig && a.selected === b.selected && a.theme === b.theme && a.dense === b.dense && a.touch === b.touch && a.onSelect === b.onSelect && a.onOpen === b.onOpen && a.onMenu === b.onMenu && a.menuOpen === b.menuOpen && sameHit(a.hit, b.hit) && a.onSendNow === b.onSendNow && a.selectedBg === b.selectedBg && a.detailSig === b.detailSig && a.onChip === b.onChip);
 

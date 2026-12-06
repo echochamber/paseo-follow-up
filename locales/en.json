@@ -1,8 +1,8 @@
 {
   "moves": {
-    "signOff": "Sign off",
-    "signOffHint": "Clears this agent from Needs you",
-    "signOffNext": "Sign off & next",
+    "signOff": "Read",
+    "signOffHint": "Marks it read and clears this agent from the list",
+    "signOffNext": "Read & next",
     "later": "Later",
     "laterOpen": "Later…",
     "laterKey": "Later (L)",
@@ -10,7 +10,7 @@
     "laterBack": "Back in your Needs you",
     "laterUntil": "Later until {{time}}",
     "laterStatus": "Later",
-    "signedOff": "Signed off",
+    "signedOff": "Marked read",
     "movedToLater": "Moved to Later"
   },
   "laterChoices": {
@@ -21,8 +21,8 @@
     "nextEvent": "Next event"
   },
   "commands": {
-    "signOffNext": "Follow-up: Sign off & next",
-    "signOff": "Follow-up: Sign off",
+    "signOffNext": "Follow-up: Read & next",
+    "signOff": "Follow-up: Read",
     "laterTomorrow": "Follow-up: Later (tomorrow 09:00)"
   },
   "settings": {

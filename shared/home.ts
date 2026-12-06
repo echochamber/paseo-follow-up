@@ -6,7 +6,7 @@ import { sendingOf, type Sending } from "./sending";
 import { activeNeeds, liveLine, needsYou, prTone, stackOrder, workspaceSnoozed, type NeedItem, type PrTone } from "./attention";
 import { activity, type Activity } from "./activity";
 import { followUpObligations, recoveryBatch } from "./follow-up";
-import { rowLine, rowWord, flagHeadline, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
+import { rowLine, rowWord, flagHeadline, FYI_KEYS, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
 import { agentRunning, flagFate, quietFinish, rowTitle, sectionOf, type InboxRow } from "./inbox";
 import { settled, summary } from "./model";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
@@ -28,10 +28,10 @@ import { prLink } from "./presentation";
  * agent; a workspace with several flagged root agents shows one row per agent.
  */
 
-export const HOME_GROUPS = ["needs", "older", "sending", "running", "waiting", "later", "quiet"] as const;
+export const HOME_GROUPS = ["needs", "updates", "older", "sending", "running", "waiting", "later", "quiet"] as const;
 export type HomeGroupId = typeof HOME_GROUPS[number];
 export const GROUP_TITLE: Record<HomeGroupId, string> = {
-  needs: "Needs you", older: "Older", sending: "Sending", running: "Working", waiting: "Waiting on others", later: "Later", quiet: "Quiet",
+  needs: "Needs you", updates: "Updates", older: "Older", sending: "Sending", running: "Working", waiting: "Waiting on others", later: "Later", quiet: "Quiet",
 };
 
 /**
@@ -499,6 +499,8 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
       const chip = prChip(w); const line = rowLine(h, { chip: chip?.label });
       // An Older row never carries a live workspace item: with one, it stays in Needs you.
       const group = fate === "older" && !(w && needsYou(w, now).length) ? "older" : "needs";
+      // news-is-not-an-ask (invariant 281): a finished turn, a merge or a closed PR is an update, never Needs you.
+      if (group === "needs" && FYI_KEYS.has(h.key)) { out.push(updateRow(base, h, row, w, chip, line, items)); if (row.workspaceId) covered.add(row.workspaceId); continue; }
       out.push(make({ ...base, group, tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: rowWord(h),
         line: line === rowWord(h) ? "" : line, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: askedAt(h, items, w) ?? row.needs!.since,
         chips: group === "needs" ? chipsOf(h.key, row.agentId, w, w ? needsYou(w, now) : [], row.brief, chip) : null }));
@@ -569,15 +571,23 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
       const row = out[at];
       if (row.group === "needs" || row.group === "later") continue;
       const answer = q.unread[0];
-      if (answer) out[at] = make({ ...stripSig(row), group: "needs", tier: ANSWER_TIER, icon: "MessageSquareReply", tone: "warning", word: "Answer", line: questionLine(answer.ask), at: answer.settledAt ?? answer.askedAt, readyToArchive: false });
+      // An unread answer to the developer's own question is an update: Read marks it read (question_action done).
+      if (answer) out[at] = make({ ...stripSig(row), group: "updates", tier: ANSWER_TIER, icon: "MessageSquareReply", tone: "muted", word: "Answer", line: questionLine(answer.ask), at: answer.settledAt ?? answer.askedAt, readyToArchive: false,
+        chips: { target: { kind: "answer", requestId: answer.id }, chips: [{ kind: "signoff" }] } });
       else if (q.asking[0]) out[at] = make({ ...stripSig(row), line: `Asking · ${questionLine(q.asking[0].ask)}` });
     }
   }
 
-  // One row per workspace (invariant 240): a workspace in Needs you keeps its other root agents' Working rows off the
-  // list; they run, and its Needs-you row says so with its count. Sending rows stay: they say what is about to be sent.
-  const needing = new Set(out.filter(s => s.group === "needs" && s.workspaceId).map(s => s.workspaceId!));
-  const listed = needing.size ? out.filter(s => !(s.group === "running" && s.workspaceId && needing.has(s.workspaceId))) : out;
+  // one-update-per-workspace (invariant 282): a workspace keeps one update, the newest, and none while it needs the
+  // developer (its ask says more than its news).
+  const asking = new Set(out.filter(s => s.group === "needs" && s.workspaceId).map(s => s.workspaceId!));
+  const newest = new Map<string, Workstream>();
+  for (const s of out) if (s.group === "updates" && s.workspaceId && (newest.get(s.workspaceId)?.at ?? "") <= (s.at ?? "")) newest.set(s.workspaceId, s);
+  const kept = out.filter(s => s.group !== "updates" || !s.workspaceId || (!asking.has(s.workspaceId) && newest.get(s.workspaceId) === s));
+  // One row per workspace (invariant 240): a workspace in Needs you (or with an update) keeps its other root agents'
+  // Working rows off the list; they run, and its row says so with its count. Sending rows stay: they say what is about to be sent.
+  const needing = new Set(kept.filter(s => (s.group === "needs" || s.group === "updates") && s.workspaceId).map(s => s.workspaceId!));
+  const listed = needing.size ? kept.filter(s => !(s.group === "running" && s.workspaceId && needing.has(s.workspaceId))) : kept;
   const running = runningIn(rows, tracked.values());
   // The mark says an agent really runs (invariant 240, one-ask-reads-the-same-everywhere): another root agent's own row
   // counts only that agent, and a Finished row whose agent is idle carries none ("Finished · No ask stated · 1 running"
@@ -624,8 +634,31 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
   return { groups, needs: groupLines(byGroup.get("needs")!), running: new Set(finished.filter(s => s.running || s.group === "running").map(s => s.workspaceId ?? s.key)).size, byKey: new Map(finished.map(s => [s.key, s])), hold, sort, rankedAt: fresh.rankedAt, priorities: fresh.byWorkspace, ...(input.raised ? { raised: input.raised } : {}) };
 }
 
-/** One group in a sort's order. Quiet folds by project; each fold keeps the chosen order. */
+/** The words a done turn's brief opens with ("Nothing needed. Shipped the sitemap"): the row's word already says Done. */
+const DONE_PREFIX = /^nothing needed[.:,;\s-]*/i;
+/**
+ * news-is-not-an-ask (invariant 281): a flag that only reports news (FYI_KEYS: a turn that finished, a PR that merged
+ * or closed) is an Updates row: muted, uncounted, one move (Read, the agent's sign-off). A turn the developer started
+ * that the agent ended with needs_you kind=done reads "Done" and the agent's own words.
+ */
+function updateRow(base: Pick<Workstream, "key" | "agentId" | "workspaceId" | "title" | "agent" | "project" | "readyToArchive">, h: Headline, row: InboxRow, w: Workspace | undefined, chip: PrChip | null, line: string, items: NeedItem[]): Workstream {
+  const done = h.key === "finished" && row.brief?.state === "open" && row.brief.kind === "done" && row.brief.source === "agent";
+  const words = done ? row.brief!.ask.replace(DONE_PREFIX, "") : line === rowWord(h) ? "" : line;
+  return make({ ...base, group: "updates", tier: tierOf(h.key), icon: done ? "CircleCheck" : HEADLINE_ICON[h.key], tone: "muted", word: done ? "Done" : rowWord(h),
+    line: words, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: row.needs!.since,
+    chips: row.agentId ? { target: { kind: "agent", agentId: row.agentId }, chips: [{ kind: "signoff" }] } : null });
+}
+
+/**
+ * Updates read like a feed: an answer to the developer's question first, then a merge or a declared Done, then a turn
+ * that just ended; newest first in each, so the 3 shown before the fold are the ones worth reading.
+ */
+const updateRank = (s: Workstream): number => s.chips?.target.kind === "answer" ? 0 : s.word === "Done" || s.word === HEADLINE_WORD.pr_merged ? 1 : 2;
+export const compareUpdates = (a: Workstream, b: Workstream): number => updateRank(a) - updateRank(b) || (b.at ?? "").localeCompare(a.at ?? "") || a.key.localeCompare(b.key);
+
+/** One group in a sort's order. Quiet folds by project; each fold keeps the chosen order. Updates keep their feed order. */
 function sortGroup(items: Workstream[], sort: SortMode, id: HomeGroupId, priorities: Map<string, Priority>): Workstream[] {
+  if (id === "updates") return [...items].sort(compareUpdates);
   const sorted = sortItems(items, sort, id, priorities);
   return id === "quiet" ? [...sorted].sort((a, b) => (a.project ?? "￿").localeCompare(b.project ?? "￿")) : sorted;
 }
@@ -714,7 +747,7 @@ const MOVE: Partial<Record<HeadlineKey, string>> = {
   permission: "It's waiting on a permission.", error: "It stopped on an error.", paused: "It's paused until you look.", blocked: "Follow-up is blocked on it.",
   decision: "The agent is blocked on your answer.", question: "The agent is waiting on your answer.", merge: "It's approved and ready to merge.",
   reviewers: "Its PR has no reviewers yet.", repairs: "Fixes are ready to send.", finish: "Its work is in: ask the main agent to check and declare Done.", review: "It has review feedback.", action: "It needs something only you can do.",
-  finished: "It finished and is waiting for your sign-off.", pr_closed: "Its PR closed without merging.", pr_merged: "Its PR merged.",
+  finished: "It finished; read it when you like.", pr_closed: "Its PR closed without merging.", pr_merged: "Its PR merged.",
 };
 const keyOfWord = (word: string | null): HeadlineKey | null => (Object.entries(HEADLINE_WORD).find(([, w]) => w === word)?.[0] as HeadlineKey | undefined) ?? null;
 
@@ -742,7 +775,7 @@ export function briefPane(input: { model: HomeModel; rows: InboxRow[]; tracked: 
   const waitingNote = oldestWait ? `${oldestWait.title}${oldestWait.pr ? ` (${oldestWait.pr.label})` : ""}: ${oldestWait.line || "waiting"}${waiting.length > 1 ? `, and ${waiting.length - 1} more waiting on others` : ""}.` : null;
   const merged = tracked.flatMap(w => w.prs).filter(p => p.snapshot?.state === "MERGED" && p.snapshot.mergedAt && Date.parse(p.snapshot.mergedAt) >= since).length;
   const signed = rows.filter(r => r.signedOffAt && Date.parse(r.signedOffAt) >= since).length;
-  const cleared = merged || signed ? [merged ? `${plural(merged, "PR")} merged` : "", signed ? `${signed} signed off` : ""].filter(Boolean).join(", ") : null;
+  const cleared = merged || signed ? [merged ? `${plural(merged, "PR")} merged` : "", signed ? `${signed} marked read` : ""].filter(Boolean).join(", ") : null;
   const log = followUpLog(tracked, since);
   return { headline, first, waiting: waitingNote, cleared, away: { count: log.length, top: log.slice(0, 4) },
     counts: input.counts ?? homeCounts(model) };

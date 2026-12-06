@@ -37,7 +37,7 @@ test("a lookup falls back key by key to English and never shows a raw key", () =
   assert.equal(t("laterChoices.tomorrow"), "Tomorrow 09:00");
   assert.equal(translator("zz-Latn", { ...LOCALES, zz: ZZ })("moves.signOff"), "ZZ sign off", "a regional locale reads its base language");
   assert.deepEqual(localeChain("pt-BR"), ["pt-BR", "pt", "en"]);
-  assert.equal(translator("tr")("moves.signOff"), "Sign off", "a language Follow-up doesn't ship reads English");
+  assert.equal(translator("tr")("moves.signOff"), "Read", "a language Follow-up doesn't ship reads English");
   assert.equal(t("moves.nope" as never), "", "a key no locale has reads as nothing, never as its name");
   assert.equal(english("moves.laterUntil"), "Later until ", "a missing value fills empty, never {{time}}");
 });
@@ -93,7 +93,7 @@ test("the moves are translated wherever they render", async () => {
   // No move keeps a literal English label: each goes through the one layer.
   for (const file of ["client/pill.tsx", "client/home.tsx", "client/catch-up.tsx", "shared/row-menu.ts", "client/inbox.tsx"]) {
     const text = await source(file);
-    for (const literal of [/title="Sign off( & next)?"/, /title="Later…?"/, /label: "Sign off"/, /label: "Later"/, /title: "Follow-up: [Ss]ign off/, /\["hour", "In 1 hour"\]/])
+    for (const literal of [/title="Sign off( & next)?"/, /title="Read( & next)?"/, /title="Later…?"/, /label: "Sign off"/, /label: "Later"/, /title: "Follow-up: [Ss]ign off/, /\["hour", "In 1 hour"\]/])
       assert.ok(!literal.test(text), `${file}: ${literal}`);
   }
 });
@@ -113,7 +113,7 @@ test("the moves render in the chosen language, and Same as Paseo follows the app
   };
   LOCALES.zz = ZZ;
   try {
-    assert.match(await shown(), /Sign off/, "no setting, no app language (Paseo 0.15): English");
+    assert.match(await shown(), /^Read$/, "no setting, no app language (Paseo 0.15): English");
     client.translationHost.set("zz");
     assert.match(await shown(), /ZZ sign off/, "Same as Paseo follows the app's language");
     publishDisplay({ language: "en" } as never);
