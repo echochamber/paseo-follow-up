@@ -1,0 +1,1 @@
+- A question open in the new workspace view shows its Remove x again on desktop, and so do the question dialog, the pill and the peek. Before, it stayed invisible until you hovered a spot nothing pointed you to.
