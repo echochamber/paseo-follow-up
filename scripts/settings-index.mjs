@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { featureById } from "../shared/features.mjs";
 
 /**
  * Builds Settings search's index from the settings screens themselves (invariant 268,
@@ -310,6 +311,14 @@ export function buildSettingsIndex(root = ROOT) {
       }
       walkAttrs(ctx);
       for (const c of children) walk(file, c, ctx, stack);
+      return;
+    }
+    // A big feature's one switch (client/features.tsx, invariant 242): its words come from the registry, by its id.
+    if (tag === "FeatureSwitch") {
+      const id = strings(file, attr(el, "id"), ctx.env)?.[0];
+      const f = id && featureById(id);
+      if (!f) { unread.push({ at: where(file, el), what: `FeatureSwitch id={${attr(el, "id")?.getText(file.sf) ?? ""}}` }); return; }
+      add({ kind: "switch", category: ctx.category, label: strings(file, attr(el, "label"), ctx.env)?.[0] ?? f.label, hint: f.does, section: ctx.section, folds: ctx.folds, options: [] });
       return;
     }
     // A component of the plugin's own: walk what it renders, in this place.

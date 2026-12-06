@@ -1,7 +1,8 @@
 import type { DispatchRecord } from "../shared/dispatch";
 import { dispatchToast, shortTitle, type DispatchToast } from "../shared/new-view";
 import { errorText } from "../shared/errors";
-import { pushToast, updateToast, type ToastAction } from "./toast-store";
+import { featureOnNow } from "./features";
+import { dismissToast, pushToast, updateToast, type ToastAction } from "./toast-store";
 
 /**
  * The toast that follows a dispatch once Dispatch has closed (dispatch-is-quick, docs/dispatch.md): picking an
@@ -67,6 +68,8 @@ export function followDispatch(first: DispatchRecord, deps: FollowDeps): () => v
   // A fixed beat, not a chain: a read that fails or never answers mustn't end the follow. The newest answer wins.
   const timer = setInterval(() => {
     if (over) return;
+    // Dispatch turned off while it started (invariant 242): no more reads, and its toast goes.
+    if (!featureOnNow("dispatch")) { stop(); settled(); if (toast >= 0) dismissToast(toast); return; }
     if (Date.now() - since > FOLLOW_LIMIT_MS) {
       stop(); settled();
       const name = shortTitle(first);

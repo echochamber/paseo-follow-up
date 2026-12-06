@@ -130,6 +130,8 @@ export function searchSettings(query, index = SETTINGS_INDEX, limit = 50) {
     if (toggling && entry.kind === "switch") score += 30;
     const label = fields[0];
     if (label.text.toLowerCase().includes(phrase)) score += 40;
+    // The setting named exactly what was typed ("Compass": its switch) beats one whose label only contains it.
+    if (label.text.toLowerCase() === qs.join(" ")) score += 20;
     // A section ranks just above its own settings for the same words: it's where they live.
     if (entry.kind === "section") score += 5;
     const labelRanges = merge(ranges.get(label) ?? []);

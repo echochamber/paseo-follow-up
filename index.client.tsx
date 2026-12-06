@@ -1,3 +1,4 @@
+import { featureOnNow, followFeature } from "./client/features";
 import { LEGACY_SETTINGS_SCREEN } from "./shared/legacy";
 import { announceWorkspaceState } from "./client/workspace-state";
 import { openLinkQuietly, LinkBrowser } from "./client/open-link";
@@ -254,13 +255,14 @@ export default function contribute(host: PluginClientContext) {
   // ⌘K "Follow-up: New…" names New's key the same way, re-listed when it changes.
   let removeNew: (() => unknown) | null = null;
   const syncNew = () => {
-    void removeNew?.();
+    void removeNew?.(); removeNew = null;
+    // Dispatch off (invariant 242): no ⌘K item until it's on again.
+    if (!featureOnNow("dispatch")) return;
     const label = newKey.label();
     removeNew = client.addCommandCenterItem({ id: "follow-up-new", title: label ? `Follow-up: ${NEW_NAME}… (${label})` : `Follow-up: ${NEW_NAME}…`, icon: "Plus", keywords: [...OLD_NAMES, "dispatch", "start", "workspace", "issue", "linear", "task", "create"], context: "global",
       onSelect({ openScreen }) { enterNew(openScreen); } });
   };
-  syncNew();
-  removers.push(newKey.subscribe(syncNew), () => removeNew?.());
+  removers.push(followFeature("dispatch", syncNew), newKey.subscribe(syncNew), () => removeNew?.());
   // The sidebar's New row, optional (its Display switch, new-row-is-optional). Paseo also lists it under its title in Settings →
   // Sidebar → Header, beside its own "New workspace".
   removers.push(contributeNewRow(client, newKey, enterNew));

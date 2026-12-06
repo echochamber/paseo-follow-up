@@ -89,6 +89,15 @@ test("action words are optional and lift switches: 'turn off the pill' finds the
   assert.ok(searchSettings("show").length > 0);
 });
 
+test("a big feature's one switch is findable by its name (invariant 242, FeatureSwitch)", () => {
+  for (const [q, id] of [["turn off Dispatch", "new.dispatch"], ["Compass", "brief.compass"], ["disable compass", "brief.compass"], ["compass", "brief.compass"]] as const) {
+    const hit = top(q);
+    assert.equal(hit?.id, id, q); assert.equal(hit?.kind, "switch", q);
+  }
+  // Bare "Dispatch" is also Agents' Dispatch agent row: both carry the exact name, so the switch is among the first two.
+  assert.ok(searchSettings("Dispatch").slice(0, 2).some(h => h.entry.id === "new.dispatch"));
+});
+
 test("a query reaches across categories, grouped in the tabs' order with the best hit's group first", () => {
   const hits = searchSettings("auto-send");
   const cats = new Set(hits.map(h => h.entry.category));
