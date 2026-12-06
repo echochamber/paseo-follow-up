@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./support/store-temp-dir";
+import { until } from "./support/until";
 import { fileURLToPath } from "node:url";
 
 // 2026-12-06: #554 made the new workspace view the default. Three render tests still assumed the previous view, failed
@@ -39,13 +40,9 @@ test("a test run whose launcher is SIGKILLed ends within seconds, runner and tes
   const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   let pids: number[] = [];
   try {
-    for (const end = Date.now() + 30_000; !pids.length; await new Promise(r => setTimeout(r, 100))) {
-      try { pids = readFileSync(pidsFile, "utf8").split(" ").map(Number); } catch { assert.ok(Date.now() < end, "the test file started"); }
-    }
+    await until(() => { try { pids = readFileSync(pidsFile, "utf8").split(" ").map(Number); return true; } catch { return false; } }, "the test file started", 30_000);
     launcher.kill("SIGKILL");
-    const killedAt = Date.now();
-    while (pids.some(alive) && Date.now() - killedAt < 20_000) await new Promise(r => setTimeout(r, 100));
-    assert.deepEqual(pids.filter(alive), [], `the test file and its runner outlived the launcher by ${Date.now() - killedAt} ms`);
+    await until(() => !pids.some(alive), "the test file and its runner exit after their launcher is killed", 20_000);
   } finally {
     for (const pid of pids) try { process.kill(pid, "SIGKILL"); } catch { /* gone */ }
   }
