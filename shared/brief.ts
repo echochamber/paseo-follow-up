@@ -502,7 +502,7 @@ export function briefStep(prev: Brief | null, event: BriefEvent, now: string): {
       { const b = collapse(prev, "answered", "Done"); return { brief: b, appends: [b] }; }
     case "sign_off":
       if (prev?.state !== "open") return keep;
-      { const b = collapse(prev, "signed", event.dismissed ? "Dismissed" : "Signed off"); return { brief: b, appends: [b] }; }
+      { const b = collapse(prev, "signed", event.dismissed ? "Dismissed" : "Read"); return { brief: b, appends: [b] }; }
     case "undo":
       if (prev?.state !== "signed") return keep;
       { const b: Brief = { ...prev, state: "open", outcome: null, outcomeAt: null }; return { brief: b, appends: [b] }; }

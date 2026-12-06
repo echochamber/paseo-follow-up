@@ -11,12 +11,14 @@ import type { Colors } from "./theme";
  * box, so a clamp (`numberOfLines`) drops the number before any of the title, and a screen reader hears the title,
  * then the number. Search hits highlight in both (`marks`: offsets into the title and into the number).
  */
+// A no-break space before the number: a title that fills its line takes its last word down with the number, never
+// leaves "Q1" alone on a line under it.
 export function QuestionTitle({ question, colors, style, numberOfLines, plain, selectable, accessibilityRole, marks }: {
   question: { id: string; title: string }; colors: Colors; style?: StyleProp<TextStyle>; numberOfLines?: number; plain?: boolean; selectable?: boolean;
   accessibilityRole?: "header" | "text"; marks?: { title?: readonly Range[]; number?: readonly Range[] };
 }) {
   const number = <Text style={numberStyle(colors)}>
-    {" "}<RichText plain style={numberStyle(colors)} marks={marks?.number?.length ? { ranges: marks.number, colors } : undefined}>{question.id}</RichText>
+    {"\u00a0"}<RichText plain style={numberStyle(colors)} marks={marks?.number?.length ? { ranges: marks.number, colors } : undefined}>{question.id}</RichText>
   </Text>;
   return <RichText plain={plain} selectable={selectable} numberOfLines={numberOfLines} accessibilityRole={accessibilityRole} style={style}
     marks={marks?.title?.length ? { ranges: marks.title, colors } : undefined} trail={number}>{question.title}</RichText>;

@@ -397,7 +397,7 @@ export function FilterLine({ theme, view, onView, touch }: { theme: Theme; view:
 // ---------- status strip ----------
 
 const STRIP: { id: HomeGroupId; label: string }[] = [
-  { id: "needs", label: "Needs you" }, { id: "sending", label: "Sending" }, { id: "running", label: "Working" }, { id: "waiting", label: "Waiting" }, { id: "quiet", label: "Quiet" },
+  { id: "needs", label: "Needs you" }, { id: "updates", label: "Updates" }, { id: "sending", label: "Sending" }, { id: "running", label: "Working" }, { id: "waiting", label: "Waiting" }, { id: "quiet", label: "Quiet" },
 ];
 
 /**
@@ -429,7 +429,7 @@ export function StatusStrip({ theme, model, counts: given, filter, onFilter, tou
     </Pressable>;
   };
   const chips = <>
-    {STRIP.filter(s => !touch || counts[s.id] > 0 || filter === s.id).map(s => chip(s.id, s.label, counts[s.id], filter === s.id, () => onFilter(filter === s.id ? null : s.id), s.id === "needs" && counts.needs ? c.statusWarning : undefined))}
+    {STRIP.filter(s => !touch || counts[s.id] > 0 || filter === s.id).map(s => chip(s.id, s.label, counts[s.id], filter === s.id, () => onFilter(filter === s.id ? null : s.id), s.id === "needs" && counts.needs ? c.statusWarning : s.id === "updates" ? c.foregroundMuted : undefined))}
     {counts.later > 0 && chip("later", "Later", counts.later, filter === "later", () => onFilter(filter === "later" ? null : "later"))}
     {/* On a phone it sits in the chips' 44 row (a box, not a lineHeight, which a large font would scale), so a wrapped line keeps the strip's rhythm. */}
     {counts.archivable > 0 && (touch
@@ -446,7 +446,7 @@ export function StatusStrip({ theme, model, counts: given, filter, onFilter, tou
 }
 
 /** The badges' words: the strip's, plus Older (the sidebar lists every group it draws). */
-const BADGE_LABEL: Record<HomeGroupId, string> = { needs: "Needs you", older: "Older", sending: "Sending", running: "Working", waiting: "Waiting", later: "Later", quiet: "Quiet" };
+const BADGE_LABEL: Record<HomeGroupId, string> = { needs: "Needs you", updates: "Updates", older: "Older", sending: "Sending", running: "Working", waiting: "Waiting", later: "Later", quiet: "Quiet" };
 
 /**
  * The sidebar view's status badges: one small badge per status group the list holds ("12 Needs you", "4 Working"), in
@@ -473,7 +473,7 @@ export function StatusBadges({ theme, counts, filter, onFilter, touch }: { theme
         backgroundColor: on ? (st.hovered || st.pressed ? withAlpha(c.foreground, 0.85) : c.foreground) : st.pressed ? c.surface2 : st.hovered ? c.surface1 : "transparent",
         ...focusRing(st.focused, c) });
       const inner = <>
-        <Text style={{ color: on ? c.surface0 : needs ? c.statusWarning : c.foreground, fontSize: size, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{n}</Text>
+        <Text style={{ color: on ? c.surface0 : needs ? c.statusWarning : g === "updates" ? c.foregroundMuted : c.foreground, fontSize: size, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{n}</Text>
         <Text numberOfLines={1} style={{ color: on ? c.surface0 : c.foregroundMuted, fontSize: size, fontWeight: on ? "500" : undefined }}>{BADGE_LABEL[g]}</Text>
         {on && <Icon name="X" size={touch ? 12 : 10} color={c.surface0} />}
       </>;
