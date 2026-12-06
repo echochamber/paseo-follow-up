@@ -9,6 +9,7 @@ import { register } from "node:module";
 import { createElement as ce } from "react";
 import { testQueryClient } from "./support/query-client";
 import { sample } from "./support/sample-input";
+import { until } from "./support/until";
 import { workspace, pr, snapshot } from "./fixtures";
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
 
@@ -59,6 +60,9 @@ const inboxList = {
 };
 
 /** The host as the stores call it: the worker's replies for this deck; `detail` changes what `follow.get` returns. */
+/** Fake replies still on their way: a step has settled once none is and the screen stops changing. */
+let inFlight = 0;
+const track = async <T,>(f: () => T): Promise<Awaited<T>> => { inFlight++; try { return await f(); } finally { inFlight--; } };
 function fakeClient(detail: (w: ReturnType<typeof workspaces>[number]) => unknown = w => w) {
   const reply = (name: string, input: { workspaceId?: string; etag?: string; since?: number } = {}, output?: unknown) => {
     if (name === "follow.list") return input.since !== undefined ? { workspaces: [], error: null, revision: 1, since: 1, full: false, removed: [] } : { workspaces: workspaces().map(w => listEntry(w as never)), error: null, revision: 1, full: true, removed: [] };
@@ -68,10 +72,10 @@ function fakeClient(detail: (w: ReturnType<typeof workspaces>[number]) => unknow
     if (name.endsWith(".read")) return { status: "ready", revision: "r1", values: {} };
     return output ? empty(output) : {};
   };
-  native.rpc.reply = (name, input) => reply(name, input as never);
+  native.rpc.reply = (name, input) => track(() => reply(name, input as never));
   const page = async () => ({ entries: [], pageInfo: { nextCursor: null }, subscription: { release: async () => undefined } });
   return {
-    rpc: async (contract: { name: string; output?: unknown }, input?: Record<string, unknown>) => reply(contract.name, input as never, contract.output),
+    rpc: (contract: { name: string; output?: unknown }, input?: Record<string, unknown>) => track(() => reply(contract.name, input as never, contract.output)),
     paseo: { agents: { subscribe: () => () => undefined, list: page, ref: () => null, get: () => null }, workspaces: { subscribe: () => () => undefined, list: page } },
     addSidebarHeaderItem: () => () => undefined,
   } as never;
@@ -89,19 +93,27 @@ async function walkDeck(client: never, faulty?: string) {
   const inbox = createInboxStore(client), extras = createHomeExtras(client);
   setContextSource(extras);
   const sources = { inbox, live, paseo: createPaseoWorkspaces(client), extras };
-  for (let i = 0; i < 40 && !(live.all().length && inbox.rows().length); i++) await new Promise(r => setTimeout(r, 50));
+  await until(() => live.all().length > 0 && inbox.rows().length > 0, "the stores' first reads");
   const briefDeps = { signOff() {}, openNext() {}, openAgent() {}, workspace: (id: string) => live.get(id), openPanel() {}, row: () => null, noteDone() {}, endDone() {}, holdAnswered() {} };
   const cards: string[] = []; let error: unknown = null; let r: Renderer | undefined;
   const orig = console.error; const warn = console.warn;
   console.error = (...a: unknown[]) => { if (!/deprecated|not wrapped in act/.test(String(a[0]))) error ??= a[0]; }; console.warn = () => {};
   try {
     await act(async () => { r = create(createElement(QueryClientProvider, { client: testQueryClient() }, createElement(CatchUp, { theme, compact: true, deps: { sources, briefDeps, openHome() {}, openPanel() {} }, navigation: undefined, onExit() {} }))); });
-    await act(async () => { await new Promise(res => setTimeout(res, 100)); });
+    // A step has settled when no reply is on its way and the screen reads the same across one more flush.
+    let before = "";
+    const settled = (changed: (text: string) => boolean, label: string) => until(async () => {
+      await act(async () => { await new Promise(res => setTimeout(res, 0)); });
+      const now = textOf(r!); const quiet = inFlight === 0 && now === before && changed(now); before = now; return quiet;
+    }, label);
+    await settled(t => /\bof \d+\b|End of the deck/.test(t), "the first card");
     for (let i = 0; i < 10; i++) {
       cards.push(textOf(r!));
       const skip = r!.root.findAll(n => typeof n.props.accessibilityLabel === "string" && /^Skip this/.test(n.props.accessibilityLabel as string) && typeof n.props.onPress === "function")[0];
       if (!skip) break;
-      await act(async () => { (skip.props.onPress as () => void)(); await new Promise(res => setTimeout(res, 50)); });
+      const shown = cards.at(-1)!;
+      await act(async () => { (skip.props.onPress as () => void)(); });
+      await settled(t => t !== shown, "the next card after Skip");
     }
   } catch (e) { error ??= e; } finally {
     console.error = orig; console.warn = warn;
@@ -136,7 +148,7 @@ test("Catch up on a phone: a card that can't be drawn is one line with Skip, rep
 test("the inbox's rows are one list while it is off: Catch up's deck never re-deals every render", async () => {
   const client = { rpc: async () => ({ ...inboxList, enabled: false, rows: [] }), paseo: { agents: { subscribe: () => () => undefined } } } as never;
   const inbox = createInboxStore(client);
-  await new Promise(r => setTimeout(r, 20));
+  await until(() => inbox.data() !== null, "the inbox's first read");
   assert.equal(inbox.rows(), inbox.rows(), "the same empty list each read, so readers memoizing on rows see no change");
   inbox.stop();
 });
