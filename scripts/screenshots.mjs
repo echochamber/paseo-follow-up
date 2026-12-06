@@ -10443,7 +10443,8 @@ async function yourQuestionsShots({ shoot, call, seeded, home, cli }) {
   };
   for (const theme of ["light", "dark"]) {
     const each = async (name, vp, drive) => shoot(`yq-${name}-${theme}`, vp, theme, async page => { await drive(page); await noOverflow(page, name); });
-    await each("history-layout-desktop", TALL, async page => { await homeAt(page, TALL); await historyLayout(page); });
+    // The row's click can land on an agent's hover card instead of the row (2026-12-06, desktop light): Esc and try again.
+    await each("history-layout-desktop", TALL, async page => { for (let i = 0; ; i++) { try { await homeAt(page, TALL); break; } catch (error) { if (i >= 2) throw error; await page.keyboard.press("Escape"); } } await historyLayout(page); });
     await each("history-layout-phone", PHONE, async page => { await homeAt(page, PHONE); await historyLayout(page); });
   }
   if (process.env.LAYOUT_SHOTS_ONLY) return;
