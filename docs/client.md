@@ -859,7 +859,7 @@ touch. A line's card is skipped where the row already peeks (Home's question car
 every desktop row and closes the row's peek as it opens (`usePeekClose`, `client/turn-view.tsx`). The card is plain DOM on
 `document.body` (`buildCard`), since React Native Web offers no non-modal portal, a modal one traps focus, and `position:
 fixed` inside the sidebar is caught by Paseo's transformed container. A wrapped chip line's lines
-sit `CHIP_ROW_GAP` apart (`shared/row-chips.ts`). A row's middle is the row's (invariant 274): every `ChipLine` says how tall the row's content over it is
+sit `CHIP_ROW_GAP` apart (`shared/row-chips.ts`). A row's middle is the row's (invariant 275): every `ChipLine` says how tall the row's content over it is
 (`above`), and `chipLineTop` sets its gap so the line's top edge stays `CHIP_CENTRE_MARGIN` below the row's centre; a
 chip's slop reaches down only, never up toward the text, so a press in the middle of a row opens it and answering takes a
 press on a chip.

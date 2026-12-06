@@ -3239,7 +3239,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    199 · 255 · 5; side panel 440 56 · 86 · 5 against 58 · 86 · 5; the row pin added nothing: tab 172 · 286 · 5 and
    panel 56 · 88 · 5 before and after). Guarded by `tests/view-r.test.ts`, `tests/view-r-tab.test.ts` (the row's
    Unpin on hover and in the phone's sheet), `tests/view-r-panel.test.ts` and `INVARIANTS`.
-274. **A row's middle is the row's** (`a-row-s-middle-is-the-row-s`). On every row that opens when pressed and carries
+275. **A row's middle is the row's** (`a-row-s-middle-is-the-row-s`). On every row that opens when pressed and carries
    a line of answer chips (Home's rows in every layout, the new view's index question rows on desktop and phone), a
    press in the middle of the row opens the row; answering takes a press on a chip. `ChipLine` (`client/row-chips.tsx`)
    takes `above`, the height of the row's content over the line at its shortest, and sets its gap with `chipLineTop`

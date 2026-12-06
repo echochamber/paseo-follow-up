@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { CHIP_CENTRE_MARGIN, CHIP_HEIGHT, chipLineTop } from "../shared/row-chips";
 
 /**
- * a-row-s-middle-is-the-row-s (invariant 274): on a row that opens when pressed and carries a line of answer chips,
+ * a-row-s-middle-is-the-row-s (invariant 275): on a row that opens when pressed and carries a line of answer chips,
  * the row's middle is the row's own target, never a chip. 2026-12-05: a click in the middle of a new-view index
  * question row answered it through its "B" chip, because the chip line sat right under a one-line title and its
  * target (the pill plus 4 px of slop toward the title) reached the row's centre: 18 px title + 5 px gap over a 22 px
@@ -21,13 +21,13 @@ const centreHitsChip = (above: number, gap: number, chip: number, slopUp: number
   return centre > target - CHIP_CENTRE_MARGIN;
 };
 
-test("274: the old geometry put the row's centre on a chip (the bug, pinned)", () => {
+test("275: the old geometry put the row's centre on a chip (the bug, pinned)", () => {
   assert.equal(centreHitsChip(18, 5, 22, 4), true, "the desktop index question row");
   assert.equal(centreHitsChip(20, 8, 32, 6), true, "a phone index question row");
   assert.equal(centreHitsChip(16, 4, 24, 4), true, "Home's wide row");
 });
 
-test("274: chipLineTop keeps the row's middle the row's, for every layout and any text above", () => {
+test("275: chipLineTop keeps the row's middle the row's, for every layout and any text above", () => {
   for (const layout of ["wide", "dense", "touch"] as const) {
     for (let above = 12; above <= 80; above++) {
       for (const base of [0, 4, 5, 8]) {
@@ -42,7 +42,7 @@ test("274: chipLineTop keeps the row's middle the row's, for every layout and an
   assert.equal(chipLineTop("touch", 40, 8), 8);
 });
 
-test("274: every chip line says what sits above it, and no chip reaches toward the row's text", async () => {
+test("275: every chip line says what sits above it, and no chip reaches toward the row's text", async () => {
   const src = await readFile(join(root, "client/row-chips.tsx"), "utf8");
   assert.match(src, /chipLineTop\(layout, above, base\)/, "ChipLine derives its gap from what is above it");
   assert.doesNotMatch(src, /const slop = touch \? \{ top: 6/, "no slop up toward the row's text");

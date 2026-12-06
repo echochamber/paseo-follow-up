@@ -138,7 +138,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   top?: number;
   /**
    * How tall the row's content over the line is at its shortest (one line of title, plus any line always under it):
-   * the gap grows until the row's middle is the row's own target, never a chip (invariant 274, chipLineTop).
+   * the gap grows until the row's middle is the row's own target, never a chip (invariant 275, chipLineTop).
    */
   above: number }) {
   const c = theme.colors;
@@ -150,7 +150,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   const r = s.chips as RowChips;
   const touch = layout === "touch"; const dense = layout === "dense";
   const { height, size, gap } = SIZES[layout];
-  // a-row-s-middle-is-the-row-s (invariant 274): the line sits clear of the row's centre, and a chip's target never
+  // a-row-s-middle-is-the-row-s (invariant 275): the line sits clear of the row's centre, and a chip's target never
   // reaches up toward the row's text (its slop is downward only), so a press in the middle of the row opens the row.
   const top = chipLineTop(layout, above, base);
   const slop = touch ? { top: 0, bottom: 6, left: 0, right: 0 } : { top: 0, bottom: 4, left: 0, right: 0 };

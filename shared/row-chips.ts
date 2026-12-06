@@ -156,10 +156,10 @@ export const CHIP_ROW_GAP = { touch: 6, pointer: 4 } as const;
 
 /** Each layout's chip height (client/row-chips.tsx draws them). */
 export const CHIP_HEIGHT = { wide: 24, touch: 32, dense: 22 } as const;
-/** How far below the row's centre a chip line's top edge stays (a-row-s-middle-is-the-row-s, invariant 274). */
+/** How far below the row's centre a chip line's top edge stays (a-row-s-middle-is-the-row-s, invariant 275). */
 export const CHIP_CENTRE_MARGIN = 3;
 /**
- * The gap above a chip line so the row's middle is the row's own target (invariant 274): with `above` px of the row's
+ * The gap above a chip line so the row's middle is the row's own target (invariant 275): with `above` px of the row's
  * text over the line, the line's top edge sits CHIP_CENTRE_MARGIN below the row's centre, never on it, so a press in the
  * middle of a row opens the row and answering takes a press on a chip. A chip's target never reaches up toward the
  * text (no slop that way), so the drawn edge is the target's edge. `base` is the surface's own gap; a row with more
