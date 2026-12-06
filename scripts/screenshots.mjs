@@ -14326,11 +14326,25 @@ async function overviewShots({ shoot: shootAny, call, seeded }) {
     const goalLines = g ? Math.round(g.getBoundingClientRect().height / (parseFloat(getComputedStyle(g).lineHeight) || 20)) : 0;
     const main = (text.match(/The main agent[^\n]*/) ?? [null])[0];
     const now = (text.match(/Now: [^\n]*/) ?? [null])[0];
-    return { rows, head, main, now, readAll: /\bRead all\b/.test(text), showLess: /\bShow less\b/.test(text), goalEnd: goalLines >= 7, goalLines, waiting: /Waiting on/i.test(text), needs: (text.match(/^[^\n]*(need you|needs you)[^\n]*/m) ?? [null])[0], page: document.body.innerText };
+    // Every red thing in the view (head, stack bar, index, reader): text, fill, border, icon stroke.
+    const v = [...document.querySelectorAll('[data-testid^="follow-up-view-"]')].find(shown);
+    const isRedStr = str => { const m = (str || "").match(/[\d.]+/g); if (!m || m.length < 3) return false; const [R, G, B, A = 1] = m.map(Number); return A >= 0.5 && R > 140 && G < 0.6 * R && B < 0.6 * R && Math.abs(G - B) < 0.3 * R; };
+    const label = e => { let p = e; while (p && !(p.innerText ?? p.textContent ?? "").trim() && p.parentElement) p = p.parentElement; return ((p?.innerText ?? p?.textContent) || "").replace(/\s+/g, " ").trim().slice(0, 60); };
+    const reds = [];
+    for (const e of v ? [v, ...v.querySelectorAll("*")] : []) {
+      if (!shown(e)) continue; const cs = getComputedStyle(e); const props = [];
+      if ([...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && isRedStr(cs.color)) props.push("text");
+      if (isRedStr(cs.backgroundColor)) props.push("fill");
+      if (["Top", "Right", "Bottom", "Left"].some(k => parseFloat(cs[`border${k}Width`]) > 0 && isRedStr(cs[`border${k}Color`]))) props.push("border");
+      if (e instanceof SVGElement && (isRedStr(e.getAttribute("stroke")) || isRedStr(cs.stroke) && cs.stroke !== "none")) props.push("icon");
+      if (props.length) reds.push(`${props.join("+")}: ${label(e)}`);
+    }
+    return { reds: [...new Set(reds)], rows, head, main, now, readAll: /\bRead all\b/.test(text), showLess: /\bShow less\b/.test(text), goalEnd: goalLines >= 7, goalLines, waiting: /Waiting on/i.test(text), needs: (text.match(/^[^\n]*(need you|needs you)[^\n]*/m) ?? [null])[0], page: document.body.innerText };
   });
   const describe = (name, s) => {
     log(`${name}: head ${JSON.stringify(s.head)}; top ${JSON.stringify(s.needs)}; ${s.now ? JSON.stringify(s.now) : "no Now line"}; main ${JSON.stringify(s.main)}; goal ${s.goalLines} line(s), Read all ${s.readAll ? "shown" : "absent"}`);
     log(`${name}: ${s.rows.length} rows: ${s.rows.map(x => `${x.red ? "[RED] " : ""}${x.text.slice(0, 110)}`).join(" | ")}`);
+    log(`${name}: red in the view: ${s.reds.length ? s.reds.join(" | ") : "none"}`);
   };
   const GROUP = /^9 PRs on octo\/engine · waiting for its maintainers to start their checks/;
   const check = (name, s, extra = []) => {
@@ -14338,6 +14352,8 @@ async function overviewShots({ shoot: shootAny, call, seeded }) {
       ...(s.waiting ? [] : ["the reader isn't on the Overview"]),
       ...(s.rows.some(x => GROUP.test(x.text)) ? [] : ["no \"9 PRs on octo/engine · waiting for its maintainers…\" row"]),
       ...(s.rows.some(x => x.red) ? [`red rows: ${s.rows.filter(x => x.red).map(x => x.text.slice(0, 50)).join(", ")}`] : []),
+      // Red only when unhandled: every open PR here is held (a task, maintainers, checks, drafts), so nothing is red.
+      ...(s.reds.length ? [`red in the view: ${s.reds.join(" | ")}`] : []),
       ...(/\b0 of \d+|\b0 of …/.test(s.head.join(" ")) ? ["the head counts \"0 of …\""] : []),
       ...(s.now === "Now: getting 2.8.0 ready for release" ? [] : ["no \"Now: getting 2.8.0 ready for release\""]),
       ...(/compacting/i.test(s.main ?? "") ? [] : ["the main agent's line doesn't say compacting"]),
@@ -14485,6 +14501,26 @@ async function overviewHeldShots({ shoot: shootAny, call, seeded }) {
       sendNow: !!r && [...r.querySelectorAll('[role="button"]')].some(b => shown(b) && /^Send now$/.test((b.innerText || "").trim())),
       waiting: /Waiting on/i.test(readerText),
       title: (readerText.split("\n").find(l => l.trim()) ?? "").trim().slice(0, 80),
+      // The queued line: once in the head, once on #6320's row; no separate "1 repair queued ·" line in the reader.
+      headQueuedCount: (headText.match(/repairs? queued · /g) ?? []).length,
+      readerQueuedLines: readerText.split("\n").filter(l => /^\d+ repairs? queued · /.test(l.trim())).map(l => l.trim()),
+      // Send now inside the hold box: the nearest ancestor of Send now that holds the hold text is a small box.
+      sendInBox: !!r && [...r.querySelectorAll('[role="button"]')].filter(b => shown(b) && /^Send now$/.test((b.innerText || "").trim())).some(b => { for (let p = b.parentElement; p && p !== r; p = p.parentElement) if (/Auto-sends are paused on this machine/.test(p.innerText)) return p.innerText.length < 400; return false; }),
+      // Every red thing in the view (head, stack bar, index, reader): text, fill, border, icon stroke.
+      reds: (() => {
+        const red = str => { const m = (str || "").match(/[\d.]+/g); if (!m || m.length < 3) return false; const [R, G, B, A = 1] = m.map(Number); return A >= 0.5 && R > 140 && G < 0.6 * R && B < 0.6 * R && Math.abs(G - B) < 0.3 * R; };
+        const label = e => { let p = e; while (p && !(p.innerText ?? p.textContent ?? "").trim() && p.parentElement) p = p.parentElement; return ((p?.innerText ?? p?.textContent) || "").replace(/\s+/g, " ").trim().slice(0, 60); };
+        const out = [];
+        for (const e of v ? [v, ...v.querySelectorAll("*")] : []) {
+          if (!shown(e)) continue; const cs = getComputedStyle(e); const props = [];
+          if ([...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && red(cs.color)) props.push("text");
+          if (red(cs.backgroundColor)) props.push("fill");
+          if (["Top", "Right", "Bottom", "Left"].some(k => parseFloat(cs[`border${k}Width`]) > 0 && red(cs[`border${k}Color`]))) props.push("border");
+          if (e instanceof SVGElement && (red(e.getAttribute("stroke")) || red(cs.stroke) && cs.stroke !== "none")) props.push("icon");
+          if (props.length) out.push(`${props.join("+")}: ${label(e)}`);
+        }
+        return [...new Set(out)];
+      })(),
     };
   });
   const HEAD = /^1 repair queued · next when auto-sends resume$/;
@@ -14493,14 +14529,19 @@ async function overviewHeldShots({ shoot: shootAny, call, seeded }) {
     log(`${name}: head ${JSON.stringify(s.headStatus)}`);
     log(`${name}: head queued line ${JSON.stringify(s.queuedHead)}; reader "${s.title}": hold ${JSON.stringify(s.hold)}; queued ${JSON.stringify(s.queuedReader)}; Send now ${s.sendNow ? "shown" : "absent"}`);
     log(`${name}: ${s.rows.length} #6320/queued rows: ${s.rows.map(x => `${x.red ? "[RED] " : ""}${x.text.slice(0, 140)}`).join(" | ") || "none"}`);
+    log(`${name}: queued line ${s.headQueuedCount}x in the head, reader's own queued lines ${JSON.stringify(s.readerQueuedLines)}; Send now ${s.sendInBox ? "inside the hold box" : s.sendNow ? "OUTSIDE the hold box" : "absent"}; red in the view: ${s.reds.length ? s.reds.join(" | ") : "none"}`);
   };
   const verdict = (name, fails) => log(`${name}: ${fails.length ? `FAIL ${fails.join("; ")}` : "PASS"}`);
-  const headFails = s => HEAD.test((s.queuedHead ?? "").trim()) ? [] : [`no "1 repair queued · next when auto-sends resume" in the head (${JSON.stringify(s.queuedHead)})`];
+  // Red only when unhandled: #6320's fix is queued, so nothing in the view is red (head, stack bar, index, ladder, rows).
+  const headFails = s => [...(HEAD.test((s.queuedHead ?? "").trim()) ? [] : [`no "1 repair queued · next when auto-sends resume" in the head (${JSON.stringify(s.queuedHead)})`]),
+    ...(s.headQueuedCount === 1 ? [] : [`the head says the queued line ${s.headQueuedCount}x`]),
+    ...(s.reds.length ? [`red: ${s.reds.join(" | ")}`] : [])];
   const overviewFails = s => [
     ...(s.waiting ? [] : ["the reader isn't on the Overview"]),
     ...(HOLD.test(s.hold ?? "") ? [] : ["no hold line \"Auto-sends are paused on this machine · the machine's CPU is under sustained load…\""]),
-    ...(s.rows.some(x => /^#6320\b.* repair queued, next when auto-sends resume/.test(x.text)) ? [] : ["no \"#6320 … repair queued, next when auto-sends resume\" row"]),
-    ...(s.rows.some(x => x.red) ? [`red: ${s.rows.filter(x => x.red).map(x => x.text.slice(0, 60)).join(", ")}`] : [])];
+    ...(s.rows.filter(x => /^#6320\b.* repair queued, next when auto-sends resume/.test(x.text)).length === 1 ? [] : ["not exactly one \"#6320 … repair queued, next when auto-sends resume\" row"]),
+    ...(s.readerQueuedLines.length ? [`a separate queued line in the reader: ${JSON.stringify(s.readerQueuedLines)}`] : []),
+    ...(s.sendInBox ? [] : [s.sendNow ? "Send now isn't inside the hold box" : "no Send now"])];
   try {
     for (const theme of ["light", "dark"]) {
       await shoot(`ov-held-tab-${theme}`, TAB, theme, async page => {
