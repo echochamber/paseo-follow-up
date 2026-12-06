@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeFilterPatch, activeWindows, arrangeHome, DEFAULT_HOME_VIEW, newestActivity, type ActiveWindow } from "../shared/home-arrange";
+import { activeFilterPatch, activeWindows, arrangeHome, DEFAULT_HOME_VIEW, newestActivity, type ActiveWindow, type AgentActivityFacts } from "../shared/home-arrange";
 import { displayPreferences } from "../shared/display";
 import { buildHome, GROUP_TITLE, HOME_GROUPS, type HomeModel, type PaseoWorkspaceLite, type Workstream } from "../shared/home";
 
@@ -64,10 +64,11 @@ test("a signed-off workspace counts its agents' activity: no Needs-you row and n
     { id: "ws-stale", name: "acme-old-docs", project: "acme", activityAt: null },
   ] as PaseoWorkspaceLite[];
   const agentActivity = newestActivity([
-    { workspaceId: "ws-recent", lastActivityAt: ago(0.2) }, { workspaceId: "ws-recent", lastActivityAt: ago(12) },
-    { workspaceId: "ws-stale", lastActivityAt: ago(20), updatedAt: ago(0.1) },
+    { workspaceId: "ws-recent", lastUserMessageAt: ago(0.25), attentionTimestamp: ago(0.2) }, { workspaceId: "ws-recent", lastUserMessageAt: ago(12) },
+    // A sign-off, rename or label moves Paseo's updatedAt to now: it is not activity (Paseo 0.19's payload has no lastActivityAt).
+    { workspaceId: "ws-stale", lastUserMessageAt: ago(20), updatedAt: ago(0.01) } as AgentActivityFacts,
   ]);
-  assert.deepEqual(agentActivity, { "ws-recent": ago(0.2), "ws-stale": ago(20) }, "the newest per workspace, lastActivityAt over updatedAt");
+  assert.deepEqual(agentActivity, { "ws-recent": ago(0.2), "ws-stale": ago(20) }, "the newest prompt or finished turn per workspace, never updatedAt");
   const m = buildHome({ rows: [], tracked: [], paseo, now: NOW, agentActivity });
   const byId = new Map(paseo.map(p => [p.id, p]));
   const a = arrangeHome(m, DEFAULT_HOME_VIEW, id => byId.get(id), { within: "7", now: NOW });

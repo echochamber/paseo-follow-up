@@ -3695,7 +3695,7 @@ reconstruction is trusted only for verified append/backspace edits; paste, selec
    Older, Sending, Working, Later (snoozed) and pinned rows always show (`keepsAnyway`, `shared/home-arrange.ts`), so
    no badge or phone count moves and an old unanswered question never disappears. Active means the newest agent turn,
    message to an agent or Paseo workspace activity (`Workstream.activeAt`), never Follow-up's own `updatedAt`, which its
-   PR polls move. A workspace with no Needs-you row still has its agents' own `lastActivityAt` (`newestActivity`: the
+   PR polls move. A workspace with no Needs-you row still has its agents' own activity (`newestActivity`: the newest last prompt, last turn needing attention or `lastActivityAt`, never Paseo's `updatedAt`, which a sign-off, rename or label moves; the
    worker's `follow.agent-titles` read, then Paseo's agent stream, re-rendering only when it moves an hour), since Paseo
    0.19's workspace descriptor sends no `activityAt`; 2026-12-06 renders: without it every signed-off workspace hid. A filtered list says what it hides in one line ("Active in the last week · 19 hidden", Show all);
    search ignores it. 2026-12-06, the developer (Q239): "give the option to change the filter for both the sidebar and

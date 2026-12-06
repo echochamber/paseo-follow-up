@@ -55,7 +55,7 @@ const storage = {
   set(key: string, value: string) { try { (globalThis as { localStorage?: Storage }).localStorage?.setItem(key, value); } catch { /* memory only */ } },
 };
 
-type AgentEntry = { agent?: { id?: string; title?: string | null; workspaceId?: string | null; archivedAt?: string | null; lastActivityAt?: string | null; updatedAt?: string | null } };
+type AgentEntry = { agent?: { id?: string; title?: string | null; workspaceId?: string | null; archivedAt?: string | null; lastActivityAt?: string | null; lastUserMessageAt?: string | null; attentionTimestamp?: string | null } };
 /** Display's Active filter counts days, so a workspace's activity re-renders Home only when it moves this much. */
 export const ACTIVITY_STEP_MS = 3_600_000;
 

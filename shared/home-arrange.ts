@@ -38,14 +38,18 @@ export const activeWindows = (values: { home_active?: unknown; sidebar_active?: 
   ({ home: isActiveWindow(values.home_active) ? values.home_active : "any", sidebar: isActiveWindow(values.sidebar_active) ? values.sidebar_active : "any" });
 /** The patch one surface's Active choice writes: only its own key, never the other surface's. */
 /**
- * Each workspace's newest agent activity, for Display's Active filter (invariant 294): Paseo's own `lastActivityAt`
- * per agent (its `updatedAt` when absent), the newest per workspace. A signed-off workspace has no Needs-you row, and
- * Paseo's workspace descriptor sends no `activityAt`, so without this every quiet workspace read as never active.
+ * Each workspace's newest agent activity, for Display's Active filter (invariant 294): per agent the newest of its
+ * last prompt (`lastUserMessageAt`, which starts every turn), its last turn needing attention (`attentionTimestamp`)
+ * and `lastActivityAt` (sent by hosts that carry it; Paseo 0.19's live payload doesn't), the newest per workspace.
+ * Never `updatedAt`: Paseo moves it on a rename, a label, marking read and clearing attention, so a sign-off made every
+ * workspace read active (2026-12-06 renders). A signed-off workspace has no Needs-you row and Paseo's workspace
+ * descriptor sends no `activityAt`, so without this every quiet workspace read as never active.
  */
-export function newestActivity(agents: Iterable<{ workspaceId?: string | null; lastActivityAt?: string | null; updatedAt?: string | null }>): Record<string, string> {
+export type AgentActivityFacts = { workspaceId?: string | null; lastActivityAt?: string | null; lastUserMessageAt?: string | null; attentionTimestamp?: string | null };
+export function newestActivity(agents: Iterable<AgentActivityFacts>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const a of agents) {
-    const at = a.lastActivityAt || a.updatedAt;
+    const at = [a.lastActivityAt, a.lastUserMessageAt, a.attentionTimestamp].filter((x): x is string => !!x).sort().at(-1);
     if (a.workspaceId && at && !(out[a.workspaceId] >= at)) out[a.workspaceId] = at;
   }
   return out;
