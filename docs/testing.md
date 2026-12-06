@@ -200,7 +200,7 @@ refuse to render when 600 draws no heavier than 400. `scripts/daemon-counter.mjs
 - **No real external tools.** `harnessEnv` also puts failing stubs (exit 127) for `mcpproxy`, `gh`, `gt`, `gcloud`,
   `claude` and `codex` on `PATH`, after any entries inside the root (a script's own fake `gh` or `mcpproxy` still
   wins) and before the host's. A realistic scale run's ranker once ran the host's real `mcpproxy` (Linear and Slack
-  reads as the developer). The Paseo CLI stays real. Only `check-wait`, the opt-in live-model check, keeps the real
+  reads as the developer). The Paseo CLI stays real. Only the opt-in live-model checks keep the real
   `claude` (`real: REAL`, one constant for its env and its config); `tests/harness-env.test.ts` fails on any other
   opt-out or a tool that resolves outside the root.
 - **One config.json, `harnessConfig`.** Every harness daemon's `config.json` comes from
@@ -219,6 +219,32 @@ refuse to render when 600 draws no heavier than 400. `scripts/daemon-counter.mjs
   into the isolated PATH) records invocations and rejects app-server JSON-RPC requests while keeping stdin open;
   a stray probe fails the check without racing a write to a closed pipe. Other Codex commands still exit 127.
   `tests/harness-env.test.ts` covers the provider allowlist, both in-process call sites, and repeated stub requests.
+- **Real agents run on harness-only logins** (`harness-never-uses-a-live-login`). The real-agent checks
+  (`check-agent-guidance`, `check-progress-proof`, `check-tool-text`, `check-wait`, `check-wait-for-checks`) take their
+  login from `scripts/harness-agents.mjs`: `~/paseo-harness/logins/claude` as the Claude agent's `CLAUDE_CONFIG_DIR`
+  (and its `CLAUDE_SECURESTORAGE_CONFIG_DIR`, where claude keeps the login when that is set: a seat shell sets it, so
+  pinning only the config dir still read the seat's login, 2026-12-05; `harnessEnv` strips and isolates it too)
+  and `~/paseo-harness/logins/codex` as the Codex agent's `CODEX_HOME`, each made once by
+  `~/paseo-harness/tools/harness-<provider>-login.sh` and used in place (`HARNESS_CLAUDE_LOGIN`, `HARNESS_CODEX_LOGIN`
+  move them). Never the live `~/.claude` or `~/.codex`, a copy of either or its token in env: 2026-12-05 the checks ran
+  Claude on the live config dir (harness-slot unsets `CLAUDE_CONFIG_DIR`, so it fell back to `~/.claude`) and every run
+  wrote its transcripts into the live `projects/`; `check-wait --codex` copied the live `auth.json`; and two config dirs
+  sharing one login race on its single-use refresh token (a live session was signed out that way, 2026-11-17). Without
+  the login a check stops at once with "no harness Claude login: … Run …harness-claude-login.sh once" (`check-wait`
+  and `check-wait-for-checks` print it as their SKIP, and `--live` makes it a FAIL); an `ANTHROPIC_API_KEY` (CI's
+  secret) needs no login dir. Transcripts move from the login's `projects/` into the run's evidence.
+  `tests/harness-agents.test.ts` fails on a script that reads a live dir.
+- **Timelines read through `timelineReader`** (`timeline-reads-await`). Paseo 0.19 made `AgentManager.getTimeline`
+  async: a synchronous `.slice`/`.some` on the Promise threw inside every wait, so each turn timed out though the agent
+  had finished in seconds (check-agent-guidance in #495, then the other four). `timelineReader` in
+  `scripts/harness-agents.mjs` awaits either kind (`refresh`) and keeps the last read (`items`);
+  `tests/harness-agents.test.ts` fails on a script that calls `getTimeline` itself.
+- **A refused agent MCP fails fast** (`a-protocol-mismatch-fails-fast`). When the agent CLI asks the harness daemon
+  for an MCP protocol it doesn't speak, the agent gets no Paseo tools. 2026-11-27 (#358): the pinned claude 2.1.300
+  asked Paseo 0.15.4 for 2026-07-28 (it supports through 2025-11-25) and `check-wait` waited out 180 s at "adoption
+  wait starts". Every real-agent check's waits run `agentMcpGuard` over its `daemon.log` and fail at once with
+  `AgentMcpMismatch`, naming both CLIs and both protocol versions. No pair is both CI's pin and speaks 0.15's protocol,
+  so `check-wait`'s job cases need a claude CLI that speaks 2025-11-25 on 0.15.x; Wait itself stays.
 - **A crashed worker fails the run.** `screenshots.mjs` checks the daemon's log after every shot (`daemonCrashes`:
   "Uncaught exception", a worker restart) and fails at that shot with the log line, not with timeouts after it.
 - **A fictional host name, `dev-box`.** Paseo labels its host with `os.hostname()` (the phone header, `server_info`)

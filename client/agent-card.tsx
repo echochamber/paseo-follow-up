@@ -19,7 +19,7 @@ import { raised, runningColor, type Colors } from "./theme";
 import type { Theme } from "./kit";
 import type { Workspace } from "../shared/model";
 import type { InboxRow } from "../shared/inbox";
-import { MAX_TURNS, turnSource, type Turn } from "../shared/turn";
+import { MAX_TURNS, NO_SAVED_TURN, turnPhase, turnSource, type Turn } from "../shared/turn";
 import { useChatBeside } from "./composers";
 import { IconButton } from "./kit";
 
@@ -154,9 +154,11 @@ function ChatBody({ chat, agentId, name, theme, compact, steps, reply, prs = [],
   chat: ChatState; agentId: string | null; name: string; theme: Theme; compact: boolean; steps: number; reply: boolean; prs?: Workspace["prs"]; onSent?: () => void; empty?: string;
 }) {
   const paseo = usePaseo();
+  // a-read-with-nothing-saved-says-so: a finished read with no saved transcript says so, never a spinner.
+  const phase = turnPhase(chat.turn);
   return <>
     <View style={{ paddingHorizontal: compact ? 14 : 12, paddingBottom: reply ? 0 : 12 }}>
-      <StepsBody key={agentId ?? ""} height={stepsHeight(steps, compact)} theme={theme} compact={compact} turn={chat.turn.turn} error={chat.turn.turn ? null : chat.turn.error} waiting={!!agentId && !chat.turn.turn && !chat.turn.error}
+      <StepsBody key={agentId ?? ""} height={stepsHeight(steps, compact)} theme={theme} compact={compact} turn={chat.turn.turn} error={chat.turn.turn ? null : chat.turn.error} waiting={!!agentId && phase === "reading"} none={phase === "none"}
         empty={empty ?? (reply ? "No messages yet. Write to the agent below, or open its chat." : "No messages yet. Open its chat to write to it.")}
         prs={prs} turns={chat.turns} onEarlier={chat.earlier} />
     </View>
@@ -211,8 +213,10 @@ const SPINNER_DELAY_MS = 300;
  * down. Show earlier messages at the top reads one more turn back (saved transcript or live tail, never waking), and
  * keeps what was on screen where it was.
  */
-function StepsBody({ height, theme, compact, turn, error, waiting, empty, prs, turns, onEarlier }: {
+function StepsBody({ height, theme, compact, turn, error, waiting, none = false, empty, prs, turns, onEarlier }: {
   height: number; theme: Theme; compact: boolean; turn: Turn | null; error: string | null; waiting: boolean; empty: string;
+  /** The read is done and there is no saved transcript (turnPhase `none`). */
+  none?: boolean;
   prs: Workspace["prs"]; turns: number; onEarlier: () => void;
 }) {
   const c = theme.colors;
@@ -245,6 +249,7 @@ function StepsBody({ height, theme, compact, turn, error, waiting, empty, prs, t
   const earlier = () => { m.current.anchor = { content: m.current.content, y: m.current.y }; m.current.pinned = false; setAsked(turn); onEarlier(); };
   const note = (text: string) => <View style={{ height, justifyContent: "center" }}><Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{text}</Text></View>;
   if (error) return note(`Couldn't read the steps: ${error}`);
+  if (!turn && none) return note(NO_SAVED_TURN);
   if (!turn) return <View style={{ height, justifyContent: "center", alignItems: "flex-start" }}>{spin && <Spinner color={c.foregroundMuted} size={12} label="Reading the agent's steps" />}</View>;
   if (turn.empty) return note(empty);
   const more = !!turn.older && turns < MAX_TURNS;

@@ -51,8 +51,8 @@ export const HARNESS_DEFAULTS = { PASEO_DICTATION_ENABLED: "false", PASEO_VOICE_
 export const HARNESS_HOST = "dev-box";
 const HOSTNAME_PRELOAD = join(dirname(fileURLToPath(import.meta.url)), "harness-hostname.cjs");
 const CODEX_STUB = join(dirname(fileURLToPath(import.meta.url)), "harness-codex-stub.cjs");
-export const SESSION_KEYS = new RegExp(`^(PASEO_|CODEX_|${ENV_PREFIX}|${LEGACY_ENV_PREFIX})|^CLAUDE_(CONFIG_DIR|SESSION_ID|PROJECT_DIR|CODE_ENTRYPOINT|CODE_SSE_PORT)$|^CLAUDECODE$`);
-const ISOLATED = ["HOME", "XDG_CONFIG_HOME", "PASEO_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME"];
+export const SESSION_KEYS = new RegExp(`^(PASEO_|CODEX_|${ENV_PREFIX}|${LEGACY_ENV_PREFIX})|^CLAUDE_(CONFIG_DIR|SECURESTORAGE_CONFIG_DIR|SESSION_ID|PROJECT_DIR|CODE_ENTRYPOINT|CODE_SSE_PORT)$|^CLAUDECODE$`);
+const ISOLATED = ["HOME", "XDG_CONFIG_HOME", "PASEO_HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR", "CODEX_HOME"];
 /**
  * The caller's GitHub sign-in never reaches a harness (`harness-never-sees-real-gh`): these are dropped unless the run
  * keeps gh real (`real: ["gh"]`) or a script sets one itself, gh's config dir is the temp home's, and the worker's token
@@ -65,7 +65,7 @@ export function harnessEnv(root, { home = join(root, "home"), paseoHome = home, 
   const env = {};
   const realGh = real.includes("gh");
   for (const [key, value] of Object.entries(base)) if (value !== undefined && !SESSION_KEYS.test(key) && !strip.includes(key) && (realGh || !GITHUB_AUTH_KEYS.includes(key))) env[key] = value;
-  Object.assign(env, { HOME: home, XDG_CONFIG_HOME: join(home, ".config"), PASEO_HOME: paseoHome, CLAUDE_CONFIG_DIR: join(home, ".claude"), CODEX_HOME: join(home, ".codex") }, realGh ? {} : { GH_CONFIG_DIR: join(home, ".config", "gh") }, HARNESS_DEFAULTS, set);
+  Object.assign(env, { HOME: home, XDG_CONFIG_HOME: join(home, ".config"), PASEO_HOME: paseoHome, CLAUDE_CONFIG_DIR: join(home, ".claude"), CLAUDE_SECURESTORAGE_CONFIG_DIR: join(home, ".claude"), CODEX_HOME: join(home, ".codex") }, realGh ? {} : { GH_CONFIG_DIR: join(home, ".config", "gh") }, HARNESS_DEFAULTS, set);
   for (const key of strip) delete env[key];
   Object.assign(env, { HOSTNAME: HARNESS_HOST, HARNESS_HOSTNAME: HARNESS_HOST });
   env.NODE_OPTIONS = [`--require "${HOSTNAME_PRELOAD}"`, env.NODE_OPTIONS].filter(Boolean).join(" ");

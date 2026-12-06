@@ -1,6 +1,6 @@
 // Renders Home's "Chat" for a synthetic agent whose timeline holds one message from every sender kind: the
 // developer, another agent (raw envelope and Paseo's projected agent_message), a child's finish notification, a
-// Follow-up batch, a Follow-up answer and an Overseer forward. Fails if a raw <paseo-system envelope is on screen or if
+// Follow-up batch, a Follow-up answer and an Overseer forward. Fails if a raw <paseo-system or <paseo-message envelope is on screen or if
 // anything but the developer's message reads "You". Screenshots desktop and phone, dark and light.
 // Usage: node scripts/check-sender-steps.mjs [--pack <paseo-follow-up.tgz>] [--out <dir>]
 // Needs PLAYWRIGHT_CORE (a playwright-core directory) and CHROMIUM (a Chromium/headless-shell binary).
@@ -87,7 +87,7 @@ try {
     await page.screenshot({ path: join(out, `${form}-${scheme}-steps.png`) });
     const facts = await page.evaluate(() => {
       const leaves = [...document.querySelectorAll("body *")].filter(n => n.children.length === 0).map(n => n.textContent ?? "");
-      return { raw: document.body.innerText.includes("<paseo-system"), bookkeeping: /sidebar sync is done|sidebar bookkeeping/.test(document.body.innerText), you: leaves.filter(t => t === "You").length, labels: leaves.filter(t => /^(From |You, via|Follow-up (batch|answer)|Answer from |.+ finished$)/.test(t)), overflow: document.documentElement.scrollWidth > innerWidth };
+      return { raw: /<paseo-(?:system|message)\b/.test(document.body.innerText), bookkeeping: /sidebar sync is done|sidebar bookkeeping/.test(document.body.innerText), you: leaves.filter(t => t === "You").length, labels: leaves.filter(t => /^(From |You, via|Follow-up (batch|answer)|Answer from |.+ finished$)/.test(t)), overflow: document.documentElement.scrollWidth > innerWidth };
     });
     report.push({ form, scheme, ...facts, errors, consoleErrors: consoleErrors.slice(0, 8) });
     await context.close(); context = null;

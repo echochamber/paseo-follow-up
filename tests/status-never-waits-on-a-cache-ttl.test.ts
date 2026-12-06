@@ -33,14 +33,15 @@ async function inboxWithLiveStatus(t: { after(fn: () => unknown): void }) {
     async clearAttention() {},
   };
   const none: Sources = { ledger: async () => [], defer: async () => false, session: async () => false, schedule: async () => false };
-  // A pinned clock: nothing below waits out LIST_FRESH_MS.
-  const inbox = testStore(Inbox, dir, { enabled: async () => ({ enable_inbox: true, enable_inbox_pr_closed: true }), directory, sources: none, guard: async () => null, graceMs: 5, now: () => Date.parse(T0) + 60_000 });
+  // A hand-moved clock that never waits out LIST_FRESH_MS (3 s): the note's turn starts 1 s after the last one ended.
+  const clock = { at: Date.parse(T0) + 60_000 };
+  const inbox = testStore(Inbox, dir, { enabled: async () => ({ enable_inbox: true, enable_inbox_pr_closed: true }), directory, sources: none, guard: async () => null, graceMs: 5, now: () => clock.at });
   await inbox.store.mutate(st => { st.importedAt = T0; st.lastSeen = T0; st.primedAt = T0; st.notifiedAt = T0; });
-  return { inbox, s };
+  return { inbox, s, clock };
 }
 
 test("status-never-waits-on-a-cache-ttl: a busy main agent reads busy in inbox_list after another agent's note, inside the list's copy window", async t => {
-  const { inbox, s } = await inboxWithLiveStatus(t);
+  const { inbox, s, clock } = await inboxWithLiveStatus(t);
   await inbox.turnEnded({ id: "a1", workspaceId: "w1" }, { kind: "completed" }, "t1");
   const listed = await inbox.list(); const before = listed.rows.find(r => r.agentId === "a1")!;
   assert.ok(before, JSON.stringify({ rows: listed.rows.map(r => [r.agentId, r.status]), unsorted: listed.unsorted?.map(r => r.agentId) }));
@@ -49,13 +50,16 @@ test("status-never-waits-on-a-cache-ttl: a busy main agent reads busy in inbox_l
 
   // The note's turn starts: Paseo raises agent.turn_started and the directory row reads running. The list's copy of
   // the agent list is still the idle one, and the clock hasn't moved past its freshness window.
+  // The turn starts after the finish it outlives (a pinned clock gave both one instant, and a same-instant finish
+  // isn't outlived); the note is another agent's, so only the newer turn retires the finish (a-running-agent-is-not-finished).
+  clock.at += 1000;
   s.live = "running";
   await inbox.turnStarted({ id: "a1", workspaceId: "w1" }, "t2");
   const row = (await inbox.list()).rows.find(r => r.agentId === "a1")!;
   assert.ok(row, "the working agent keeps its row (2026-12-05: it dropped out, read idle from the copy)");
   assert.equal(row.status, "running", "inbox_list (and the panel, Home and the pill, which draw its rows) reads the live status");
   assert.equal(row.needs, null, "a running agent is not 'Finished'");
-  assert.equal(sectionOf(row, Date.parse(T0) + 60_000), "running");
+  assert.equal(sectionOf(row, clock.at), "running");
   assert.deepEqual(runningFinishViolations([row]), []);
 
   // The agent tree under it reads the same live status.

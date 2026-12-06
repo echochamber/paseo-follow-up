@@ -1124,7 +1124,7 @@ export function briefViolations(current: Pick<Brief, "id" | "state" | "outcome" 
  * tests/message-sender.test.ts.
  */
 export function senderViolations(texts: readonly string[]): { id: string; detail: string }[] {
-  return texts.filter(t => typeof t === "string" && t.includes("<paseo-system")).map(t => ({ id: "no-raw-paseo-envelope", detail: t.slice(0, 80) }));
+  return texts.filter(t => typeof t === "string" && /<paseo-(?:system|message)\b/.test(t)).map(t => ({ id: "no-raw-paseo-envelope", detail: t.slice(0, 80) }));
 }
 
 /**
