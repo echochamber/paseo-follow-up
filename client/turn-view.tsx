@@ -20,7 +20,7 @@ import { CLAMP, overflows } from "../shared/turn-clamp";
 import { PEEK_CLOSED, peekStep, peekWait, pointerWhere, questionOfPeek, questionPeekAllowed, timelineOnScreen, type PeekEvent } from "../shared/peek";
 import { QuestionBody } from "./questions";
 import type { ListQuestion, ListWorkspace } from "../shared/list";
-import { QuestionNumber, QuestionTitle } from "./question-title";
+import { QuestionTitle } from "./question-title";
 
 /**
  * The agent's current turn, drawn the way its chat draws it (Chat Polish's look; shared/turn.ts says what is copied).
@@ -359,7 +359,7 @@ export function usePeekOpen(): ((id: string, node: () => unknown) => void) | nul
 }
 
 /** A question in the peek or the sheet: its id and title, then the card itself (the same QuestionBody as everywhere). */
-function QuestionPeek({ id, theme, compact, questions, onGone, header = true }: { id: string; theme: Theme; compact: boolean; questions: PeekQuestion; onGone: () => void; header?: boolean }) {
+function QuestionPeek({ id, theme, compact, questions, onGone }: { id: string; theme: Theme; compact: boolean; questions: PeekQuestion; onGone: () => void }) {
   const c = theme.colors;
   const at = questionOfPeek(id);
   const found = at ? questions(at.workspaceId, at.questionId) : null;
@@ -369,8 +369,7 @@ function QuestionPeek({ id, theme, compact, questions, onGone, header = true }: 
   if (!found || gone) return null;
   const { workspace, question } = found;
   return <View style={{ gap: 10 }}>
-    {header && <QuestionTitle accessibilityRole="header" question={question} colors={c} style={{ color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }} />}
-    {!header && <QuestionNumber id={question.id} colors={c} />}
+    <QuestionTitle accessibilityRole="header" question={question} colors={c} style={{ color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }} />
     <QuestionBody workspace={workspace} question={question} theme={theme} compact={compact} dismissAt="foot" onClose={onGone} />
   </View>;
 }
@@ -549,7 +548,7 @@ export function PeekHost({ where, theme, compact, openAgent, names, chatBeside =
       {sheet && questions && questionOfPeek(sheet) && <Modal title={(() => { const at = questionOfPeek(sheet)!; const f = questions(at.workspaceId, at.questionId); return f ? f.question.title : "Question"; })()}
         open onOpenChange={o => { if (!o) setSheet(null); }}>
         <Modal.Content contentContainerStyle={{ padding: compact ? 16 : 20 }}>
-          <QuestionPeek key={sheet} id={sheet} theme={theme} compact questions={questions} header={false} onGone={closeSheet} />
+          <QuestionPeek key={sheet} id={sheet} theme={theme} compact questions={questions} onGone={closeSheet} />
         </Modal.Content>
       </Modal>}
       {compact && sheet && !questionOfPeek(sheet) && <Modal title={names?.(sheet) ?? "Agent"} open onOpenChange={o => { if (!o) setSheet(null); }}>

@@ -24,8 +24,3 @@ export function QuestionTitle({ question, colors, style, numberOfLines, plain, s
 
 /** The number's look: the meta line's size and colour, regular weight, digits aligned. */
 export const numberStyle = (c: Colors): TextStyle => ({ color: c.foregroundMuted, fontSize: 12, fontWeight: "400", fontVariant: ["tabular-nums"] });
-
-/** The number alone, muted, where a title can't carry it (the question sheet's title bar takes only a string). */
-export function QuestionNumber({ id, colors }: { id: string; colors: Colors }) {
-  return <Text accessibilityLabel={`Question ${id}`} style={[numberStyle(colors), { lineHeight: 17, marginBottom: -8 }]}>{id}</Text>;
-}
