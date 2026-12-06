@@ -247,7 +247,7 @@ export interface Directory {
   agent(id: string): Promise<AgentInfo | null>;
   /**
    * The agent's status as the shared directory holds it now, patched by lifecycle events; null when it holds no row.
-   * A map read, no request (invariant 274, status-never-waits-on-a-cache-ttl).
+   * A map read, no request (invariant 276, status-never-waits-on-a-cache-ttl).
    */
   status?(id: string): string | null;
   /** Recent timeline items, oldest first. */
@@ -457,7 +457,7 @@ export class Inbox {
   /** Paseo 0.16 background agents are another plugin's helpers: their turns never raise rows (background-agents.ts). */
   private backgroundAgents = new BackgroundAgents();
   /**
-   * Invariant 274 (status-never-waits-on-a-cache-ttl): the list's copy of Paseo's agents is kept LIST_FRESH_MS, but an
+   * Invariant 276 (status-never-waits-on-a-cache-ttl): the list's copy of Paseo's agents is kept LIST_FRESH_MS, but an
    * agent's running or idle is read live from the shared directory, which lifecycle events patch at once: one map read
    * per row, and a new object only for a row whose status moved. 2026-12-05 (#506's running-needs render): another
    * agent's note waits ~2 s in Paseo's queue, the copy was taken in that gap, and the working agent read idle and

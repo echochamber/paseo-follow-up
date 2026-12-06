@@ -9,7 +9,7 @@ import { daemonDirectory } from "../server/inbox-directory";
 import { runningFinishViolations } from "../shared/status-invariants";
 
 /**
- * Invariant 274 (status-never-waits-on-a-cache-ttl). 2026-12-05 (#506's running-needs render): another agent's note,
+ * Invariant 276 (status-never-waits-on-a-cache-ttl). 2026-12-05 (#506's running-needs render): another agent's note,
  * sent with sourceAgentId, waits in Paseo's queue about 2 s before its turn starts. follow.inbox-list copied the agent
  * list during that gap and kept the copy for LIST_FRESH_MS, so the busy main agent read idle and "finished" after
  * agent.turn_started had already patched the shared directory to running.

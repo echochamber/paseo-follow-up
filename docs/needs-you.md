@@ -121,7 +121,7 @@
 - **Daemon view.** `server/inbox-directory.ts` gives the inbox the shared `DaemonDirectory`. The inbox never lists
   agents itself and never wakes one. The list keeps a copy of the agents for `LIST_FRESH_MS`, but each row's running or
   idle comes live from the directory (`Directory.status`, `withLiveStatus`), so a turn that just started never reads
-  idle or Finished from the copy (invariant 274).
+  idle or Finished from the copy (invariant 276).
 - **First run and restart checks** read only Paseo's agent list. Activity is unread time or the developer's last
   message, never `updatedAt`, and they never fetch timelines. Closed and archived agents are never imported.
 - **Signing off** also clears Paseo's own unread dot.

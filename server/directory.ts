@@ -193,7 +193,7 @@ export class DaemonDirectory {
     void this.connect(async client => { for (const id of missing) await this.live(client, id).catch(() => null); }).catch(() => undefined);
   }
   /**
-   * One map read (invariant 274, status-never-waits-on-a-cache-ttl): every list that serves an agent's status reads
+   * One map read (invariant 276, status-never-waits-on-a-cache-ttl): every list that serves an agent's status reads
    * it here, where lifecycle events patch it, so a copy kept for a few seconds never decides running or idle. The index
    * is built once per agent list and dropped wherever the list changes (`reindex`); a patch edits the indexed object.
    */
