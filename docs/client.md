@@ -430,7 +430,10 @@ same sheets and actions.
   the overview (the goal, what the work waits on, the main agent's last messages) at any time; it is also what the
   reader shows when nothing waits. Its "Waiting on" rows come from `overviewWaits` (`shared/overview-waits.ts`,
   invariant 295): each PR says what it waits on and who moves it, alike rows grouped with a count, red only when
-  nobody handles it; the goal folds to two lines with Read all, with the main agent's milestone under it.
+  nobody handles it; the goal folds to two lines with Read all, with the main agent's milestone under it. A queued fix
+  says why it waits on the head, the Overview and the PR rows, in Home's Sending words (`queuedFix`): while the resource
+  governor holds auto-sends, Home's hold line shows once on the Overview with Send now. `useAutoSendHold`
+  (`client/send-hold.ts`) reads the hold through Home's shared `follow.usage` read, only while a fix is queued.
 - **Keys** (invariant 223, `keyIntent`): j/k and ↑/↓ walk the index, Enter or → move into the reader, a-e pick an
   option, ⌘↵ sends, Esc or ← go back. The header's "5 need you" and "1 to fix" select the first ask and the first PR to
   fix.

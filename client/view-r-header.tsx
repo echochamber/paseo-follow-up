@@ -11,6 +11,8 @@ import { IconButton, Switch, text, type Theme } from "./kit";
 import { RowMenu, type DomNode, type RowMenuOpen } from "./row-menu";
 import { useUpdates, VersionMark } from "./updates";
 import { StackBar, STALE_MS } from "./header";
+import { queuedFix } from "../shared/overview-waits";
+import { useAutoSendHold } from "./send-hold";
 
 /**
  * The new workspace view's one header (client/view-r.tsx, invariant 220). The Follow-up bar (Home, version, settings) and the workspace head
@@ -45,6 +47,9 @@ export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, on
   needs?: number;
 }) {
   const c = theme.colors; const t = text(c, compact);
+  // A queued fix and why it waits (invariant 295): Home's Sending words, the governor's hold included, under the status.
+  const hold = useAutoSendHold(!!queuedFix(w, now, null));
+  const queued = queuedFix(w, now, hold);
   const parts = headline(w, now, needs).filter(p => p.landed === undefined || p.landed > 0 && (!wide || width >= HEAD_COUNT_MIN));
   const checked = w.prs.map(p => p.snapshot?.observedAt).filter((v): v is string => !!v).sort().at(-1);
   const stale = !!checked && w.prs.some(p => p.snapshot?.state === "OPEN") && now - Date.parse(checked) > STALE_MS;
@@ -81,6 +86,10 @@ export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, on
     {notice && <View accessibilityRole="alert" style={{ flexDirection: "row", gap: 6, paddingHorizontal: wide ? 0 : 4 }}>
       <View style={{ paddingTop: 3 }}><Icon name="TriangleAlert" size={12} color={c.statusWarning} /></View>
       <Text style={[t.meta, { flex: 1, color: c.statusWarning }]}>{notice}</Text>
+    </View>}
+    {queued && <View accessibilityLabel={queued.hold ? `${queued.line}. ${queued.hold}` : queued.line} style={{ flexDirection: "row", gap: 6, paddingHorizontal: wide ? 0 : 4 }}>
+      <View style={{ paddingTop: 3 }}><Icon name={queued.hold ? "CirclePause" : "Clock"} size={12} color={queued.hold ? c.statusWarning : c.foregroundMuted} /></View>
+      <Text style={[t.meta, { flex: 1 }]}>{queued.line}</Text>
     </View>}
     {moves}
   </>;

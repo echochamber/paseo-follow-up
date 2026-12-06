@@ -5,12 +5,13 @@ import { whoMerges } from "./pr-workflow";
 import { taskSchedule } from "./task-trigger";
 import { finishedTask } from "./finished";
 import { lowerLead } from "./now";
+import { HELD_REASON, sendingOf } from "./sending";
 
 /**
  * an-overview-row-says-what-it-waits-on (invariant 295): the Overview's "Waiting on" rows, the one source of their words
  * on every surface (the tab, the side panel, a phone). Each open PR that isn't approved says what it waits on and who
  * moves it, from what Follow-up already holds, first match wins:
- *   a repair the agent has (sent, or queued for the Send) › an open task that names it (its timing: a re-check date,
+ *   a repair the agent has (sent, or queued: why it waits, from Home's Sending answer, the governor's hold included) › an open task that names it (its timing: a re-check date,
  *   a time, the PRs it waits for) › its repository's maintainers (they start checks or merge) › running checks ›
  *   an unhandled conflict or failed check (the only red) › review threads › a draft › reviewers › checks not started.
  * Rows that wait on the same thing in the same repository collapse to one row with a count once there are GROUP_MIN.
@@ -25,10 +26,29 @@ const LIVE = new Set(["pending", "sending", "sent", "uncertain"]);
 // "#512" as a whole reference: never "#5120", never inside another word.
 const names = (title: string, n: number) => new RegExp(`(^|[^\\w/])#${n}(?!\\d)`).test(title);
 
-function why(p: Pr, w: Workspace, now: number): Why {
+/** What a workspace's queued fix waits on: the hold (or not) and Send now, from what Home's Sending group reads. */
+export type QueuedFix = { batchId: string; line: string; why: string; what: string; hold: string | null; canSendNow: boolean };
+
+/**
+ * The workspace's queued repairs, said as Home's Sending row says them (sendingOf): "1 repair queued · next when
+ * auto-sends resume". `hold` is the machine-wide hold line (shared/sending.ts autoSendHold) or null; it is kept only
+ * when it is what this send waits for. Null when nothing is queued to go out on its own (a send that waits on the
+ * developer is a Needs-you item with its own Send).
+ */
+export function queuedFix(w: Workspace, now: number, hold: string | null): QueuedFix | null {
+  const s = sendingOf(w, now, { held: !!hold });
+  if (!s || s.state !== "queued") return null;
+  return { batchId: s.batchId, line: s.line, why: s.why, what: s.what, hold: hold && s.why === HELD_REASON ? hold : null, canSendNow: s.canSendNow };
+}
+
+function why(p: Pr, w: Workspace, now: number, hold: string | null): Why {
   const s = p.snapshot!;
   const batch = w.batches.find(b => LIVE.has(b.state) && b.tasks.some(x => x.target === p.key));
-  if (batch) return batch.state === "sent" ? { code: "agent", words: "the agent is fixing it" } : { code: "queued", words: "queued, goes with your Send" };
+  if (batch?.state === "sent") return { code: "agent", words: "the agent is fixing it" };
+  if (batch) {
+    const fix = queuedFix(w, now, hold);
+    return { code: "queued", words: fix?.batchId === batch.id ? `repair queued, ${fix.why}` : "queued, goes with your Send" };
+  }
   const task = w.obligations.find(o => !finishedTask(o) && names(o.title, p.number));
   if (task) return { code: "task", words: `held by a task: ${lowerLead(taskSchedule(task, w, now).label)}` };
   const checks = checksState(s);
@@ -44,8 +64,8 @@ function why(p: Pr, w: Workspace, now: number): Why {
 }
 
 /** One PR's row: its state in the index's words, then what it waits on. Red only for what nobody handles. */
-export function prWait(p: Pr, w: Workspace, now: number): PrWait {
-  const y = why(p, w, now);
+export function prWait(p: Pr, w: Workspace, now: number, o: { hold?: string | null } = {}): PrWait {
+  const y = why(p, w, now, o.hold ?? null);
   const raw = prTone(p);
   const state = compactPrStatus(p).label;
   const word = ({ Conflicts: "conflict", "Checks failed": "check failed", Checking: "checks running", "Checks not started": "checks not started" } as Record<string, string>)[state] ?? state.toLowerCase();
@@ -63,8 +83,8 @@ const GROUP_WORDS: Partial<Record<Why["code"], string>> = {
 const RANK: Record<Why["code"], number> = { fix: 0, threads: 1, queued: 2, agent: 3, running: 4, draft: 5, task: 6, reviewers: 7, "not-started": 8, maintainers: 9, "maintainers-checks": 10 };
 
 /** The Overview's PR rows: open and not approved, alike ones grouped, what needs action first. */
-export function overviewWaits(w: Workspace, now: number): WaitRow[] {
-  const waits = w.prs.filter(p => p.snapshot?.state === "OPEN" && prTone(p) !== "approved").map(p => prWait(p, w, now));
+export function overviewWaits(w: Workspace, now: number, o: { hold?: string | null } = {}): WaitRow[] {
+  const waits = w.prs.filter(p => p.snapshot?.state === "OPEN" && prTone(p) !== "approved").map(p => prWait(p, w, now, o));
   const byParty = new Map<string, PrWait[]>();
   for (const x of waits) { const k = `${x.repo}|${x.why.code}|${x.words}`; byParty.set(k, [...byParty.get(k) ?? [], x]); }
   const rows: WaitRow[] = [];

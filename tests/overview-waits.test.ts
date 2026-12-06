@@ -93,7 +93,7 @@ test("295: merged and approved PRs wait on nothing here", () => {
 test("295: one source: the Overview draws overviewWaits, never its own PR words", async () => {
   const view = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
   const ov = view.slice(view.indexOf('case "overview": {'), view.indexOf("return <View style={{ flex: 1, minHeight: 0 }}>\n    {nav"));
-  assert.match(ov, /overviewWaits\(w, now\)/);
+  assert.match(ov, /overviewWaits\(w, now, \{ hold \}\)/);
   assert.doesNotMatch(ov, /prWord\(compactPrStatus/, "no second wording of a PR's wait");
   assert.match(ov, /numberOfLines=\{goalOpen \? undefined : 2\}/, "the goal: two lines, then Read all");
 });
@@ -106,4 +106,47 @@ test("295: the head's PR count is whole or left out: never '0 of …', never cut
   const head = await readFile(new URL("../client/view-r-header.tsx", import.meta.url), "utf8");
   assert.match(head, /p\.landed === undefined \|\| p\.landed > 0 && \(!wide \|\| width >= HEAD_COUNT_MIN\)/, "nothing landed, or no room: no count");
   assert.match(head, /\{status\(0\)\}/, "the wide status never shrinks into an ellipsis");
+});
+
+// A queued fix held by the resource governor (shared/sending.ts autoSendHold, the words Home's Sending group shows): every
+// surface of the new view says a fix is queued and why it waits, from the same answer Home reads (sendingOf), never a
+// string of its own. Fictional: a conflict on acme/shop, auto-sends on, the machine's CPU under load.
+const CPU = { level: "constrained", at: new Date(clock).toISOString(), memoryPct: 40, memoryPressure: 0 } as never;
+const heldCase = () => {
+  const p = own(220, { conflict: true });
+  const batch = { id: "b-held", state: "pending", createdAt: new Date(clock - 600_000).toISOString(), tasks: [{ key: "k", kind: "conflict", target: p.key, title: "Resolve conflicts", fingerprint: "f" }] };
+  return { p, w: workspace({ repo: "acme/shop", prs: [p], batches: [batch as never], enable_auto_sends: true } as never) };
+};
+
+test("295: a fix the governor holds says it is queued and why, in Home's words", async () => {
+  const { queuedFix } = await import("../shared/overview-waits");
+  const { autoSendHold, HELD_REASON } = await import("../shared/sending");
+  const { p, w } = heldCase();
+  const hold = autoSendHold(CPU, clock);
+  const fix = queuedFix(w, clock, hold);
+  assert.ok(fix);
+  assert.equal(fix.line, `1 repair queued · ${HELD_REASON}`);
+  assert.equal(fix.hold, hold, "the machine-wide reason, said as Home says it");
+  assert.equal(fix.canSendNow, true, "Send now still sends");
+  const r = prWait(p, w, clock, { hold });
+  assert.equal(r.words, `conflict · repair queued, ${HELD_REASON}`);
+  assert.notEqual(r.tone, "danger", "a fix on its way isn't unhandled");
+  // Not held: the send decision's own reason, and no hold line.
+  const free = queuedFix(w, clock, null);
+  assert.equal(free?.hold, null);
+  assert.match(prWait(p, w, clock).words, /^conflict · repair queued, /);
+  assert.doesNotMatch(prWait(p, w, clock).words, /auto-sends resume/);
+});
+
+test("295: the head, the PR rows and the overview draw the queued fix from one source", async () => {
+  const src = async (f: string) => readFile(new URL(`../${f}`, import.meta.url), "utf8");
+  const [view, head, hook] = await Promise.all([src("client/view-r.tsx"), src("client/view-r-header.tsx"), src("client/send-hold.ts")]);
+  assert.match(hook, /autoSendHold\(/, "the hold's words come from shared/sending.ts");
+  assert.match(hook, /sharedRead\("follow\.usage"/, "one shared read with Home's meters, never a second poll of its own");
+  assert.match(head, /queuedFix\(w, now, hold\)/, "the head (tab, side panel, phone) reads the same answer");
+  assert.match(head, /queued\.line/, "the head says the fix is queued and why");
+  assert.match(view, /queuedFix\(w, now, hold\)/, "the overview and the PR rows read the same answer");
+  assert.match(view, /overviewWaits\(w, now, \{ hold \}\)/);
+  assert.match(view, /fix\.hold/, "the machine-wide reason, once");
+  assert.match(view, /SendFixNow/, "Send now where the server would take it");
 });
