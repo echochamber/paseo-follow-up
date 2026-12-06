@@ -1,1 +1,1 @@
-- Follow-up starts with less memory and spends less time checking a busy workspace after each change.
+- After each change, Follow-up checks a busy workspace in milliseconds instead of most of a second.
