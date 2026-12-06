@@ -138,6 +138,20 @@ test("news-is-not-an-ask (281) and one-update-per-workspace (282): updates group
   assert.equal(counts.needs, 1); assert.equal(counts.updates, 3, "the Updates chip has its own number");
 });
 
+test("news-is-not-an-ask (281): a workspace with a live Needs-you item is never an update, on any surface", () => {
+  // 2026-12-06 render: the main agent's turn finished while Defer held two items about the workspace; Home showed it
+  // under Updates with "0 Needs you" while the workspace view said "2 need you" (invariant 262: the item is the
+  // workspace's Needs-you item, counted everywhere).
+  const alert = (key: string) => ({ source: "acme-queue", key, workspaceId: "q", agentId: null, title: "Queued message not sent", detail: null, severity: "warning" as const, action: null, since: at(20), expiresAt: at(-600), failed: null });
+  const tracked = [ws("q", { alerts: [alert("msg:a"), alert("msg:b")] } as Partial<Workspace>), ws("r", { mainAgentId: "agent-r", alerts: [alert("msg:c")] } as Partial<Workspace>)];
+  const rows = [flagged("agent-q", "finished", 10, { workspaceId: "q" }), flagged("helper-r", "finished", 10, { workspaceId: "r" })];
+  const model = buildHome({ now: NOW, rows, tracked, paseo: [] });
+  assert.equal(groupOf(model, "agent:agent-q"), "needs", "the main agent's finished turn stays with the workspace's items in Needs you");
+  assert.ok(model.groups.find(g => g.id === "needs")!.items.some(s => s.workspaceId === "r"), "another agent's finish never hides the workspace's items");
+  assert.ok(!model.groups.find(g => g.id === "updates")?.items.some(s => s.workspaceId === "q" || s.workspaceId === "r"), "no update beside an ask (282)");
+  assert.equal(homeCounts(model).needs, 2, "Home counts both workspaces, as the view and the sidebar do");
+});
+
 test("the brief pane names the first move and what Follow-up did since the last workday", () => {
   const tracked = [ws("f", { batches: [batch({ state: "completed", sentAt: at(600), settledAt: at(500), result: "Lint fixed" })] })];
   const rows = [flagged("perm", "permission", 3, { workspaceTitle: "Vendor risk export" }), row("s", { signedOffAt: at(30) })];

@@ -6,7 +6,7 @@ import { sendingOf, type Sending } from "./sending";
 import { activeNeeds, liveLine, needsYou, prTone, stackOrder, workspaceSnoozed, type NeedItem, type PrTone } from "./attention";
 import { activity, type Activity } from "./activity";
 import { followUpObligations, recoveryBatch } from "./follow-up";
-import { rowLine, rowWord, flagHeadline, FYI_KEYS, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
+import { rowLine, rowWord, flagHeadline, FYI_KEYS, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
 import { agentRunning, flagFate, quietFinish, rowTitle, sectionOf, type InboxRow } from "./inbox";
 import { settled, summary } from "./model";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
@@ -500,7 +500,10 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
       // An Older row never carries a live workspace item: with one, it stays in Needs you.
       const group = fate === "older" && !(w && needsYou(w, now).length) ? "older" : "needs";
       // news-is-not-an-ask (invariant 281): a finished turn, a merge or a closed PR is an update, never Needs you.
-      if (group === "needs" && FYI_KEYS.has(h.key)) { out.push(updateRow(base, h, row, w, chip, line, items)); if (row.workspaceId) covered.add(row.workspaceId); continue; }
+      // A live item about the workspace (another plugin's row among them) keeps it in Needs you (isNewsOnly). Another
+      // root agent's finish is still its own update, but leaves the workspace's row to carry what the workspace needs.
+      const wsItems = w ? needsYou(w, now) : [];
+      if (group === "needs" && isNewsOnly(h, items)) { out.push(updateRow(base, h, row, w, chip, line, items)); if (row.workspaceId && !wsItems.length) covered.add(row.workspaceId); continue; }
       out.push(make({ ...base, group, tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: rowWord(h),
         line: line === rowWord(h) ? "" : line, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: askedAt(h, items, w) ?? row.needs!.since,
         chips: group === "needs" ? chipsOf(h.key, row.agentId, w, w ? needsYou(w, now) : [], row.brief, chip) : null }));
