@@ -17,6 +17,10 @@ import { NEW_NAME } from "../shared/new-name";
 import { isLanguageChoice, languageOptions, languageRowShown, localesNow, SAME_AS_PASEO } from "../shared/i18n";
 import { useAppLocale, useText } from "./i18n";
 import { recallLastKnown, registerLastKnown } from "./last-known";
+import { ACTIVE_LABEL, ACTIVE_WINDOWS, activeWindows, type ActiveWindow } from "../shared/home-arrange";
+
+/** Settings' Active rows say what Display → Active says on each list. */
+const ACTIVE_HINT = "Also in each list's Display menu, each list its own. Workspaces that need you, are working or sending, snoozed or pinned always show.";
 
 type Display = import("zod").infer<typeof displayPreferences.schema>;
 const listeners = new Set<(values: Display) => void>();
@@ -175,6 +179,11 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
           value={settings.values.open_workspace_on ?? DEFAULT_OPEN_WORKSPACE_ON} options={[{ value: "view", label: "Workspace view" }, { value: "chat", label: "Main agent's chat" }]} disabled={settings.saving}
           onValueChange={(open_workspace_on: OpenWorkspaceOn) => save({ open_workspace_on })} />
         <SettingsSwitch label="Show Follow-up beside the chat" hint="Opening a chat from Follow-up also opens its workspace view in the side panel. Off: just the chat." value={settings.values.enable_dock_beside_chat} disabled={settings.saving} onValueChange={(enable_dock_beside_chat) => save({ enable_dock_beside_chat })} />
+        {/* Display → Active on each list (invariant 294): the same two settings, here so Settings search finds them. */}
+        <SettingsSelect label="Home shows workspaces active" hint={ACTIVE_HINT} value={activeWindows(settings.values).home}
+          options={ACTIVE_WINDOWS.map(w => ({ value: w, label: ACTIVE_LABEL[w] }))} disabled={settings.saving} onValueChange={(home_active: ActiveWindow) => save({ home_active })} />
+        <SettingsSelect label="Sidebar list shows workspaces active" hint={ACTIVE_HINT} value={activeWindows(settings.values).sidebar}
+          options={ACTIVE_WINDOWS.map(w => ({ value: w, label: ACTIVE_LABEL[w] }))} disabled={settings.saving} onValueChange={(sidebar_active: ActiveWindow) => save({ sidebar_active })} />
         <SettingsSwitch label="New workspace view (beta)" hint="Everything in the workspace as a list on the left, the item you pick read whole on the right. Off: the view you have today." value={settings.values.enable_new_workspace_view} disabled={settings.saving} onValueChange={(enable_new_workspace_view) => save({ enable_new_workspace_view })} />
       </SettingsCard>
       {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}

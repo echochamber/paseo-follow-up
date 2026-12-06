@@ -20,6 +20,29 @@ export const SHOW_LABEL: Record<ShowItem, string> = { branch: "Branch", project:
 /** Paseo's defaults: branch and project off, the rest on. */
 export const DEFAULT_SHOW: Record<ShowItem, boolean> = { branch: false, project: false, pr: true, labels: true, time: true };
 
+/**
+ * Display's Active filter (invariant 294, `each-surface-keeps-its-own-active-filter`): how recently a workspace must
+ * have been active to show, in days, or "any" (the default: an upgrade changes nothing). Per surface like Sort: Home's
+ * is the Display field `home_active`, the sidebar view's `sidebar_active`. It thins only rows that ask nothing (Waiting,
+ * Quiet); Needs you, Older, Sending, Working, Later and pinned rows always show (`keepsAnyway`).
+ */
+export const ACTIVE_WINDOWS = ["any", "1", "7", "30"] as const;
+export type ActiveWindow = typeof ACTIVE_WINDOWS[number];
+export const ACTIVE_LABEL: Record<ActiveWindow, string> = { any: "Any time", "1": "Last day", "7": "Last week", "30": "Last month" };
+/** The line's words: "Active in the last week". */
+export const ACTIVE_SHORT: Record<ActiveWindow, string> = { any: "any time", "1": "the last day", "7": "the last week", "30": "the last month" };
+export const isActiveWindow = (v: unknown): v is ActiveWindow => typeof v === "string" && (ACTIVE_WINDOWS as readonly string[]).includes(v);
+export type Surface = "home" | "sidebar";
+/** Each surface's Active window from the Display values; unset or unreadable reads Any time (invariant 7). */
+export const activeWindows = (values: { home_active?: unknown; sidebar_active?: unknown }): Record<Surface, ActiveWindow> =>
+  ({ home: isActiveWindow(values.home_active) ? values.home_active : "any", sidebar: isActiveWindow(values.sidebar_active) ? values.sidebar_active : "any" });
+/** The patch one surface's Active choice writes: only its own key, never the other surface's. */
+export const activeFilterPatch = (surface: Surface, next: ActiveWindow): { home_active: ActiveWindow } | { sidebar_active: ActiveWindow } =>
+  surface === "home" ? { home_active: next } : { sidebar_active: next };
+const ALWAYS_SHOWN = new Set<HomeGroupId>(["needs", "older", "sending", "running", "later"]);
+/** A row Active never hides: it asks something of the developer, runs, sends, was snoozed, or is pinned. */
+export const keepsAnyway = (s: Workstream, pinned: boolean) => pinned || ALWAYS_SHOWN.has(s.group) || !!s.running;
+
 export const homeViewSchema = z.object({
   grouping: z.enum(GROUPINGS).default("status"),
   title: z.enum(TITLE_SOURCES).default("title"),
@@ -47,6 +70,8 @@ export type ArrangedHome = {
   projects: string[]; labels: string[];
   /** Rows the filters hid, so an empty list can say why. */
   hidden: number;
+  /** Of those, rows only the Active filter hid (the line's count). */
+  inactive: number;
   /**
    * Every status group's rows the filters kept, pinned ones included, in Home's group order: what a status filter
    * (the sidebar's status badges, Home's strip) lists and counts, so a count is always the rows it shows.
@@ -62,10 +87,11 @@ type Facts = Pick<PaseoWorkspaceLite, "pinnedAt" | "labels" | "background" | "br
  * status (Home's groups), by project, or not at all. Each group's order is the sort's (buildHome); Project keeps it,
  * so a project's most urgent row leads, and projects follow their first row.
  */
-export function arrangeHome(model: HomeModel, view: HomeView, workspaces: (id: string) => Facts | undefined): ArrangedHome {
+export function arrangeHome(model: HomeModel, view: HomeView, workspaces: (id: string) => Facts | undefined, active: { within: ActiveWindow; now: number } = { within: "any", now: 0 }): ArrangedHome {
   const facts = (s: Workstream) => s.workspaceId ? workspaces(s.workspaceId) : undefined;
   const projects = new Set<string>(), labels = new Set<string>();
-  let hidden = 0;
+  let hidden = 0, inactive = 0;
+  const cutoff = active.within === "any" ? null : new Date(active.now - Number(active.within) * 86_400_000).toISOString();
   const keep = (s: Workstream) => {
     const f = facts(s);
     if (s.project) projects.add(s.project);
@@ -73,8 +99,9 @@ export function arrangeHome(model: HomeModel, view: HomeView, workspaces: (id: s
     const ok = (view.show_background || !f?.background)
       && (!view.projects.length || (!!s.project && view.projects.includes(s.project)))
       && (!view.labels.length || (f?.labels ?? []).some(l => view.labels.includes(l)));
-    if (!ok) hidden++;
-    return ok;
+    if (!ok) { hidden++; return false; }
+    if (cutoff && !keepsAnyway(s, !!f?.pinnedAt) && (s.activeAt ?? "") < cutoff) { hidden++; inactive++; return false; }
+    return true;
   };
   const groups = model.groups.map(g => ({ ...g, items: g.items.filter(keep) }));
   const hostHasPins = [...model.byKey.values()].some(s => facts(s)?.pinnedAt !== undefined);
@@ -103,7 +130,7 @@ export function arrangeHome(model: HomeModel, view: HomeView, workspaces: (id: s
     .concat(groups.some(g => g.id === "running") || !working.length ? [] : [{ id: "running" as const, title: GROUP_TITLE.running, items: working }])
     .filter(g => g.items.length).sort((a, b) => HOME_GROUPS.indexOf(a.id) - HOME_GROUPS.indexOf(b.id))
     .map(g => ({ id: g.id, title: g.title, items: g.items }));
-  return { byGroup, pinned, sections, projects: [...projects].sort((a, b) => a.localeCompare(b)), labels: [...labels].sort((a, b) => a.localeCompare(b)), hidden };
+  return { byGroup, pinned, sections, projects: [...projects].sort((a, b) => a.localeCompare(b)), labels: [...labels].sort((a, b) => a.localeCompare(b)), hidden, inactive };
 }
 
 /** The title a row shows: the workspace's title, or its branch under Title › Branch name (the title when it has none). */

@@ -2,7 +2,7 @@ import { autoSendHold } from "../shared/sending";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { buildHome, type HomeCounts, type HomeModel, type PaseoWorkspaceLite } from "../shared/home";
-import { arrangeHome, arrangedCounts, type ArrangedHome, type HomeView } from "../shared/home-arrange";
+import { arrangeHome, arrangedCounts, type ActiveWindow, type ArrangedHome, type HomeView, type Surface } from "../shared/home-arrange";
 import type { ArchiveFacts } from "../shared/row-menu";
 import type { InboxStore } from "./inbox-store";
 import type { LiveStore } from "./live";
@@ -118,10 +118,10 @@ export function useHomeModel(sources: HomeSources): HomeModel {
  * "Nobody's on it" rows in Needs you (arrangedCounts). Home's strip and group header, its brief line, the sidebar view's
  * badges, the sidebar item's badge and "Done while you were away" all read this, so every Needs-you number is one.
  */
-export function useHomeCounts(sources: HomeSources, model?: HomeModel): HomeCounts {
+export function useHomeCounts(sources: HomeSources, model?: HomeModel, surface: Surface = "home"): HomeCounts {
   const own = useHomeModel(sources);
   const m = model ?? own;
-  const { arranged } = useArranged(sources, m);
+  const { arranged } = useArranged(sources, m, surface);
   return useMemo(() => arrangedCounts(m, arranged), [m, arranged]);
 }
 
@@ -129,14 +129,17 @@ export function useHomeCounts(sources: HomeSources, model?: HomeModel): HomeCoun
  * The Display arrangement over a model (shared/home-arrange.ts): Home and the sidebar view call this with the model
  * they draw, so both show the same Pinned, grouping and filters. `facts` reads Paseo's descriptor (pins, labels).
  */
-export function useArranged(sources: HomeSources, model: HomeModel): { arranged: ArrangedHome; view: HomeView; facts: (id: string) => PaseoWorkspaceLite | undefined } {
+export function useArranged(sources: HomeSources, model: HomeModel, surface: Surface = "home"): { arranged: ArrangedHome; view: HomeView; facts: (id: string) => PaseoWorkspaceLite | undefined; within: ActiveWindow } {
   const { paseo, extras } = sources;
   const view = useSyncExternalStore(extras.subscribe, extras.view, extras.view);
   const c = useSyncExternalStore(paseo.subscribe, paseo.version, paseo.version);
-  // Shared like the model (one-home-model-per-change): Home and the sidebar view arrange the same model once.
-  const deps = [model, view, paseo, c];
-  const { facts, arranged } = useMemo(() => sharedArrangement(deps, () => { const facts = (id: string) => paseo.get(id); return { facts, arranged: arrangeHome(model, view, facts) }; }), deps);
-  return { arranged, view, facts };
+  // Each surface reads its own Active window (invariant 294); the minute clock matters only while one is set.
+  const within = useSyncExternalStore(extras.subscribe, () => extras.active?.()[surface] ?? "any", () => "any" as ActiveWindow);
+  const now = useMinute();
+  // Shared like the model (one-home-model-per-change): every consumer of one surface arranges the same model once.
+  const deps = [model, view, paseo, c, within, within === "any" ? 0 : now];
+  const { facts, arranged } = useMemo(() => arrangementFor(within)(deps, () => { const facts = (id: string) => paseo.get(id); return { facts, arranged: arrangeHome(model, view, facts, { within, now: Date.now() }) }; }), deps);
+  return { arranged, view, facts, within };
 }
 
 /**
@@ -156,10 +159,16 @@ function sharedOne<T>() {
   return Object.assign(get, { builds: () => builds });
 }
 export const sharedHome = sharedOne<HomeModel>();
-const sharedArrangement = sharedOne<{ facts: (id: string) => PaseoWorkspaceLite | undefined; arranged: ArrangedHome }>();
+type Arrangement = { facts: (id: string) => PaseoWorkspaceLite | undefined; arranged: ArrangedHome };
+/**
+ * One kept arrangement per Active window: surfaces on the same window share it (arranged once), and Home and the
+ * sidebar view on different windows (invariant 294) never evict each other.
+ */
+const sharedArrangement = new Map<ActiveWindow, ReturnType<typeof sharedOne<Arrangement>>>();
+const arrangementFor = (w: ActiveWindow) => { let one = sharedArrangement.get(w); if (!one) sharedArrangement.set(w, one = sharedOne<Arrangement>()); return one; };
 /** How many times Home's model and its arrangement were built (tests/one-home-model.test.ts). */
 export const homeBuilds = () => sharedHome.builds();
-export const arrangeBuilds = () => sharedArrangement.builds();
+export const arrangeBuilds = () => [...sharedArrangement.values()].reduce((n, one) => n + one.builds(), 0);
 
 /** Rebuilds a value at most every `ms` while mounted (used for the brief pane's source ages). */
 export function useTick(ms: number): number {

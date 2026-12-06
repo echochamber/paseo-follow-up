@@ -132,6 +132,11 @@ export type Workstream = {
   backlog?: number;
   /** Latest activity anywhere on the workstream, for the Recent sort. */
   activityAt?: string | null;
+  /**
+   * The newest thing a person or an agent did here (an agent's turn, a message to it, Paseo's own workspace activity),
+   * without Follow-up's own bookkeeping (a PR poll moves `updatedAt`): what Display's Active filter reads (invariant 294).
+   */
+  activeAt?: string | null;
   /** Existing importance data: a big open question. */
   urgent?: boolean;
   /** The nearest task deadline, when a scheduled task has one. */
@@ -602,6 +607,8 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
   const bump = (key: string | null, at: string | null | undefined) => { if (key && at && (!lastActivity.has(key) || lastActivity.get(key)! < at)) lastActivity.set(key, at); };
   for (const r of rows) { bump(r.workspaceId, r.lastActivityAt); bump(`agent:${r.agentId}`, r.lastActivityAt); }
   for (const p of paseo.values()) bump(p.id, p.activityAt);
+  // Display's Active filter reads the same facts without `updatedAt`, which Follow-up's own polls move (invariant 294).
+  const lastActive = new Map(lastActivity);
   for (const w of tracked.values()) bump(w.id, w.updatedAt);
   // A priority is per workspace, its reason about one row: only that row shows it (`row-lines-own-row`).
   const rowsOf = new Map<string, Workstream[]>();
@@ -613,6 +620,7 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     const w = s.workspaceId ? tracked.get(s.workspaceId) : undefined;
     const p = s.workspaceId && owner.get(s.workspaceId) === s.key ? fresh.byWorkspace.get(s.workspaceId) : undefined;
     const activityAt = [s.at, lastActivity.get(s.key) ?? null, s.workspaceId ? lastActivity.get(s.workspaceId) ?? null : null].filter((x): x is string => !!x).sort().at(-1) ?? null;
+    const activeAt = [lastActive.get(s.key) ?? null, s.workspaceId ? lastActive.get(s.workspaceId) ?? null : null].filter((x): x is string => !!x).sort().at(-1) ?? null;
     const urgent = !!w?.questions.some(q => questionOpen(q) && !!q.big);
     const due = w ? followUpObligations(w).filter(o => !finishedTask(o)).map(o => taskSchedule(o, w, now).dueAt).filter((x): x is string => !!x).sort()[0] ?? null : null;
     const priority = p ? { score: p.score, reason: p.reason, source: p.sources[0] ? { kind: p.sources[0].kind, label: p.sources[0].label } : null } : null;
@@ -621,7 +629,7 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     const badges = w && recentMainChange(w, now) ? [...s.badges, { text: "Main agent changed", tone: "muted" as const }].slice(0, 2) : s.badges;
     const compass = s.workspaceId && noteOwner.get(s.workspaceId) === s.key ? input.compass![s.workspaceId] : null;
     const n = runningMarkOf(s, w);
-    return make({ ...stripSig(s), badges, activityAt, urgent, due, priority, compass, ...(n ? { running: n } : {}) });
+    return make({ ...stripSig(s), badges, activityAt, activeAt, urgent, due, priority, compass, ...(n ? { running: n } : {}) });
   });
   const byGroup = new Map<HomeGroupId, Workstream[]>(HOME_GROUPS.map(g => [g, []]));
   for (const s of finished) byGroup.get(s.group)!.push(s);

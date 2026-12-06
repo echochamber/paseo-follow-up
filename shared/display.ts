@@ -1,7 +1,7 @@
 import { defineSettings, settingsRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { DEFAULT_SORT, isSortMode, SORT_MODES, type SortMode } from "./sort";
-import { homeViewSchema, parseHomeView, type HomeView } from "./home-arrange";
+import { ACTIVE_WINDOWS, activeWindows, homeViewSchema, parseHomeView, type ActiveWindow, type HomeView, type Surface } from "./home-arrange";
 import { DEFAULT_SEARCH_SHORTCUT, NEW_SHORTCUTS, SEARCH_SHORTCUTS } from "./search-key";
 
 /** Home's right pane as a share of Home's width: the default and the range set_display and the divider accept. */
@@ -91,6 +91,10 @@ export const displayPreferences = defineSettings({
     // first client reads it: that read copies home_sort into it once (`homeSortSync`), so nothing changes until the
     // developer changes one. Each surface's sort control writes only its own key.
     sidebar_sort: z.enum(SORT_MODES).optional(),
+    // 2.7 (invariant 294): Display's Active filter, per surface like the sort: Home's (`home_active`) and the sidebar
+    // view's (`sidebar_active`), each written only by its own surface's menu. Absent reads Any time on both.
+    home_active: z.enum(ACTIVE_WINDOWS).optional(),
+    sidebar_active: z.enum(ACTIVE_WINDOWS).optional(),
     // 2.6: one-time notices closed with Got it, once per host (Home's notice slot, shared/outside-run.ts runNotice):
     // notice key → when. set_display merges it, so an agent's Got it keeps the others.
     notices_seen: z.record(z.string().min(1).max(60), z.string().max(40)).optional(),
@@ -204,7 +208,7 @@ type SortSlot = { current: () => SortMode; adopt: (sort: SortMode) => void };
  * (2.6: nothing changes until the developer changes one). `write` saves Home's order, `writeSidebar` the sidebar's,
  * each re-reading once when another write got there first.
  */
-export function homeSortSync(client: DisplayClient, current: () => SortMode, adopt: (sort: SortMode) => void, view?: { current: () => HomeView; adopt: (v: HomeView) => void }, sidebar?: SortSlot) {
+export function homeSortSync(client: DisplayClient, current: () => SortMode, adopt: (sort: SortMode) => void, view?: { current: () => HomeView; adopt: (v: HomeView) => void }, sidebar?: SortSlot, active?: { current: () => Record<Surface, ActiveWindow>; adopt: (w: Record<Surface, ActiveWindow>) => void }) {
   const call = (contract: unknown, input: unknown) => client.rpc(contract as never, input as never);
   const shown = () => ({ home: current(), sidebar: sidebar?.current() ?? current() });
   const write = async (next: SortMode) => { await writeDisplay(client, sortPatch("home", next, shown())); };
@@ -219,6 +223,8 @@ export function homeSortSync(client: DisplayClient, current: () => SortMode, ado
     const legacy = legacyProjectSort(values);
     if (legacy) { stored = legacy.home_sort; storedSidebar = legacy.sidebar_sort ?? storedSidebar; storedView = legacy.home_view; await writeDisplay(client, legacy); }
     let changed = false;
+    // Each surface's Active filter (invariant 294): adopted as stored; neither is seeded from the other.
+    if (active) { const stored = activeWindows(values as Record<string, unknown>), was = active.current(); if (stored.home !== was.home || stored.sidebar !== was.sidebar) { active.adopt(stored); changed = true; } }
     if (view && storedView && JSON.stringify(storedView) !== JSON.stringify(view.current())) { view.adopt(storedView); changed = true; }
     if (!isSortMode(stored)) {
       if (current() !== DEFAULT_SORT) await writeDisplay(client, { home_sort: current(), sidebar_sort: current() });

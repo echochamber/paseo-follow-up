@@ -3647,3 +3647,14 @@ Search finds what you meant on either keyboard layout. Every workspace text filt
 uses shared/search.ts: direct hits rank before converted hits within the live/archived groups, archived rows stay
 last under their heading, and the typed query is never rewritten. Physical-key
 reconstruction is trusted only for verified append/backspace edits; paste, selection edits and IME discard it.
+294. **Each surface keeps its own Active filter** (`each-surface-keeps-its-own-active-filter`). Display's Active filter
+   (Any time, Last day, Last week, Last month) is per surface like the sort: Home's is the Display field `home_active`,
+   the sidebar view's `sidebar_active`. Each surface's Display menu (and its Settings → Chats & display row) writes only
+   its own key (`activeFilterPatch`), neither is seeded from the other, and unset or unreadable reads Any time
+   (`activeWindows`, invariant 7), so an upgrade shows everything. It thins only rows that ask nothing: Needs you,
+   Older, Sending, Working, Later (snoozed) and pinned rows always show (`keepsAnyway`, `shared/home-arrange.ts`), so
+   no badge or phone count moves and an old unanswered question never disappears. Active means the newest agent turn,
+   message to an agent or Paseo workspace activity (`Workstream.activeAt`), never Follow-up's own `updatedAt`, which its
+   PR polls move. A filtered list says what it hides in one line ("Active in the last week · 19 hidden", Show all);
+   search ignores it. 2026-12-06, the developer (Q239): "give the option to change the filter for both the sidebar and
+   homepage, and don't sync them, like the sorting." Guarded by `tests/active-filter.test.ts`.

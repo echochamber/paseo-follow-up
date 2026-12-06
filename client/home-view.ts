@@ -10,7 +10,7 @@ import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 import type { Priority } from "../shared/priorities";
 import { DEFAULT_SORT, isSortMode, type SortMode } from "../shared/sort";
 import { displayRpc, homeSortSync, writeDisplay } from "../shared/display";
-import { DEFAULT_HOME_VIEW, parseHomeView, type HomeView } from "../shared/home-arrange";
+import { activeFilterPatch, activeWindows, DEFAULT_HOME_VIEW, parseHomeView, type ActiveWindow, type HomeView, type Surface } from "../shared/home-arrange";
 import type { AgentLite } from "../shared/search";
 import { NO_USAGE, USAGE_POLL_MS, type Usage } from "../shared/usage";
 import type { z } from "zod";
@@ -41,6 +41,8 @@ const SORT_KEY = "follow-up.home.sort";
 const SIDEBAR_SORT_KEY = "follow-up.sidebar.sort";
 /** This device's copy of the Display setting `home_view`, so the list opens arranged before the setting arrives. */
 const VIEW_KEY = "follow-up.home.view";
+/** This device's copy of each surface's Active filter (`home_active`, `sidebar_active`). */
+const ACTIVE_KEY = "follow-up.active";
 const PRIORITY_POLL_MS = 60_000;
 /** Home opens Paseo's agent subscription with this one-agent page (invariant 253); updates arrive for every agent. */
 export const AGENT_FIRST_PAGE = 1;
@@ -62,8 +64,11 @@ export function createHomeExtras(client: PluginClientContext) {
   const keepView = (next: HomeView) => { view = next; storage.set(VIEW_KEY, JSON.stringify(next)); };
   const savedSidebar = storage.get(SIDEBAR_SORT_KEY);
   let sidebarSort: SortMode = isSortMode(savedSidebar) ? savedSidebar : sort;
+  // Each surface's Active filter (`home_active`, `sidebar_active`, invariant 294), cached on this device like the sorts.
+  let active: Record<Surface, ActiveWindow> = (() => { try { return activeWindows(JSON.parse(storage.get(ACTIVE_KEY) ?? "{}")); } catch { return activeWindows({}); } })();
+  const keepActive = (next: Record<Surface, ActiveWindow>) => { active = next; storage.set(ACTIVE_KEY, JSON.stringify({ home_active: next.home, sidebar_active: next.sidebar })); };
   const sync = homeSortSync(client, () => sort, next => { sort = next; storage.set(SORT_KEY, next); }, { current: () => view, adopt: keepView },
-    { current: () => sidebarSort, adopt: next => { sidebarSort = next; storage.set(SIDEBAR_SORT_KEY, next); } });
+    { current: () => sidebarSort, adopt: next => { sidebarSort = next; storage.set(SIDEBAR_SORT_KEY, next); } }, { current: () => active, adopt: keepActive });
   // The order's read joins the other modules' Display read at mount (sharedRead); a write never goes through it.
   const writeSort = sync.write, readSort = () => sharedRead("settings.display.read", () => client.rpc(displayRpc.read, {})).then(doc => sync.apply(doc as { status: string; values?: unknown }));
   // Ranker runs this client started ("Re-rank now"), resolved when the feed says the run is over.
@@ -307,6 +312,10 @@ export function createHomeExtras(client: PluginClientContext) {
     sidebarSort: () => sidebarSort,
     /** The sidebar view's order: shown at once, saved as the Display setting `sidebar_sort`. Home's stays as it is. */
     setSidebarSort(next: SortMode) { if (next === sidebarSort) return; sidebarSort = next; storage.set(SIDEBAR_SORT_KEY, next); emit(); void sync.writeSidebar(next).catch(() => undefined); },
+    /** Each surface's Active filter (invariant 294): Home's and the sidebar view's, never synced. */
+    active: () => active,
+    /** One surface's Active: shown at once, saved as its own Display field; the other surface's stays as it is. */
+    setActive(surface: Surface, next: ActiveWindow) { if (active[surface] === next) return; keepActive({ ...active, [surface]: next }); emit(); void writeDisplay(client, activeFilterPatch(surface, next)).catch(() => undefined); },
     /** Grouping, Title, Show, the filters and Show background (shared/home-arrange.ts), for Home and the sidebar view. */
     view: () => view,
     /** Shown at once, saved as the Display setting `home_view`. */
