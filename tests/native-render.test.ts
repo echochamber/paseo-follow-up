@@ -325,5 +325,5 @@ test("another plugin's run on a phone renders under the phone's rules: the notic
   assert.ok(open, "the stuck item's Open chat");
   await act(async () => { (open.props.onPress as () => void)(); });
   assert.equal(opened, "main-agent", "opens the run's agent");
-  assert.ok(r!.root.findAll(n => n.props.accessibilityLabel === "Answer Progress Q1 · Coupon stacking").length, "the Progress question's Answer");
+  assert.ok(r!.root.findAll(n => n.props.accessibilityLabel === "Answer Coupon stacking, Progress Q1").length, "the Progress question's Answer");
 });

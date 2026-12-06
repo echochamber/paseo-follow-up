@@ -119,7 +119,9 @@
     never the developer.
   - Every reader is read-only and fails open.
 - **Daemon view.** `server/inbox-directory.ts` gives the inbox the shared `DaemonDirectory`. The inbox never lists
-  agents itself and never wakes one.
+  agents itself and never wakes one. The list keeps a copy of the agents for `LIST_FRESH_MS`, but each row's running or
+  idle comes live from the directory (`Directory.status`, `withLiveStatus`), so a turn that just started never reads
+  idle or Finished from the copy (invariant 276).
 - **First run and restart checks** read only Paseo's agent list. Activity is unread time or the developer's last
   message, never `updatedAt`, and they never fetch timelines. Closed and archived agents are never imported.
 - **Signing off** also clears Paseo's own unread dot.
@@ -542,7 +544,7 @@ card beside a question list.
   row (`needsYouBlock`), so the PR asks once and counts 1; a reviewers brief for a PR without a row keeps its card
   (`reviewersBriefViolations` in `shared/status-invariants.ts`, `tests/fold-reviewers.test.ts`).
 - **Asks first.** The agent's open brief that points at open questions (`questionIds`) becomes the first of those
-  questions' cards: the question's title, its Q chip and asked age, the brief's context, the options with Send, and
+  questions' cards: the question's title with its number muted after it (invariant 274) and asked age, the brief's context, the options with Send, and
   what the agent does meanwhile as the footer. A brief that points at no open question keeps its own card, drawn bare
   as the block's first section (unless every question it points at is settled: it is resolving).
   A `needs_you` that reports a blocked task points at that task's card even when the agent didn't name it: cards it

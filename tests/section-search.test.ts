@@ -69,8 +69,9 @@ test("Activity searches the timeline's text and detail, and the questions' ref, 
   const q = questionSchema.parse({ id: "Q2", title: "Page size for invoices", question: "A4 or Letter?", askedBy: null, askedAt: "2026-11-15T10:00:00.000Z", mode: "stop",
     options: [{ letter: "A", label: "A4" }, { letter: "B", label: "Letter" }], answer: { choice: "A", at: "2026-11-15T10:05:00.000Z", by: "developer", delivery: { state: "sent", to: "agent-a", messageId: null, at: "2026-11-15T10:05:00.000Z" } } });
   const fields = questionFields(q);
-  assert.equal(fields[0].text, "Q2 · Page size for invoices");
-  assert.match(fields[1].text, /A4/);
+  assert.equal(fields[0].text, "Page size for invoices");
+  assert.equal(fields[1].text, "Q2");
+  assert.match(fields[2].text, /A4/);
   assert.equal(filterItems([q], questionFields, "q2")!.length, 1);
   assert.equal(filterItems([q], questionFields, "a4")!.length, 1);
 });

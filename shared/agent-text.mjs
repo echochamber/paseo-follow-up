@@ -87,7 +87,7 @@ export const communicationNote = "Reply: read the thread first. Without the deve
 export function fieldNotes(input) {
   return [input?.trigger ? triggerNote : null, input?.communication ? communicationNote : null].filter(Boolean);
 }
-export const linkInstruction = "Link the Linear issue, Slack thread or doc this work starts from or opens with link_item.";
+export const linkInstruction = "Pin what this work turns on with link_item: the spec, a doc or site it follows, an artifact you publish for the developer, the issue or thread it starts from. Not things you only mention.";
 const atQuote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 /**
  * The tracked workspace's instructions, for the agent's role (main or contributor), its PR workflow and its tool names.
