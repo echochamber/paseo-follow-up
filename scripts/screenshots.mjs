@@ -164,8 +164,19 @@ const hidden = path => { if (typeof path !== "string") return false; const leaf 
 // show the auto-send hold on cue; every other shot keeps it unreadable.
 const fakeCgroup = path => { const f = process.env.FOLLOW_SHOTS_CGROUP; if (!f || typeof path !== "string" || !path.startsWith("/sys/fs/cgroup/")) return null;
   let v; try { v = JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; }
-  const leaf = path.split("/").pop(); return leaf === "memory.high" ? String(v.high) : leaf === "memory.current" ? String(v.current) : leaf === "memory.stat" ? "" : null; };
-fsp.readFile = function (path, ...rest) { const fake = fakeCgroup(path); if (fake !== null) return Promise.resolve(fake); return hidden(path) ? Promise.reject(Object.assign(new Error("ENOENT: hidden by scripts/screenshots.mjs"), { code: "ENOENT" })) : readFile.call(this, path, ...rest); };
+  const leaf = path.split("/").pop(); if (leaf === "memory.high") return String(v.high); if (v.on === false) return null;
+  return leaf === "memory.current" ? String(v.current) : leaf === "memory.stat" ? "" : null; };
+// view-r's ov-held-* shots also fake the host's CPU (the same file's on, cpuPressure and cpuPct): sustained pressure
+// ("some avg60") and a /proc/stat whose counters climb at cpuPct busy, so the governor holds auto-sends on CPU alone.
+// "on": false keeps every reading but memory.high unreadable until the shots turn it on (the governor finds its cgroup
+// once, at the first sample).
+const fakeHost = path => { const f = process.env.FOLLOW_SHOTS_CGROUP; if (!f || (path !== "/proc/pressure/cpu" && path !== "/proc/stat")) return null;
+  let v; try { v = JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; }
+  if (v.on === false) return null;
+  if (path === "/proc/pressure/cpu") return v.cpuPressure == null ? null : \`some avg10=\${v.cpuPressure.toFixed(2)} avg60=\${v.cpuPressure.toFixed(2)} avg300=\${v.cpuPressure.toFixed(2)} total=1\\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\\n\`;
+  if (v.cpuPct == null) return null; const t = Math.round(performance.now()); const busy = Math.round(t * v.cpuPct / 100);
+  return \`cpu  \${busy} 0 0 \${t - busy} 0 0 0 0 0 0\\n\`; };
+fsp.readFile = function (path, ...rest) { const fake = fakeCgroup(path) ?? fakeHost(path); if (fake !== null) return Promise.resolve(fake); return hidden(path) ? Promise.reject(Object.assign(new Error("ENOENT: hidden by scripts/screenshots.mjs"), { code: "ENOENT" })) : readFile.call(this, path, ...rest); };
 // Paseo colours a project's avatar from a hash of its server id and project id. The server id is fixed through
 // PASEO_SERVER_ID; project and workspace ids come from a counter here, so the avatar is the same colour every run.
 const crypto = require("node:crypto"); const randomBytes = crypto.randomBytes; let idCount = 0;
@@ -1779,8 +1790,23 @@ function ovPulls() {
   out[5750] = { repo: "acme/shop", title: "Engine 3.0 adapter for plugins", state: "OPEN", author: "dana", conflict: true, reviewers: ["ravi"], checks: [ok("test"), ok("lint")] };
   const registry = ["List the checkout plugin", "List the reviews plugin", "List the wishlist plugin", "List the gift cards plugin", "List the store locator plugin"];
   OV_REGISTRY.forEach((n, i) => { out[n] = { repo: "acme/registry", title: registry[i], state: "OPEN", author: "dana", reviewers: ["kofi"], checks: [running("test"), ok("lint")] }; });
+  // OV_HELD's PRs on acme/ledger: #6318 merged alone; the Rate table stack, #6319 in review under #6320, which conflicts
+  // once Auto-send's baseline has read it.
+  out[6318] = { repo: "acme/ledger", title: "Rate table schema", state: "MERGED", mergedAt: "2026-03-04T10:00:00Z", author: "dana", checks: [ok("test"), ok("lint")] };
+  out[6319] = { repo: "acme/ledger", title: "Backfill rates from the old store", state: "OPEN", author: "dana", reviewers: ["mira"], checks: [ok("test"), ok("lint")] };
+  out[6320] = { repo: "acme/ledger", title: "Read rates from the new table", state: "OPEN", author: "dana", reviewers: ["mira"], checks: [ok("test"), ok("lint")] };
   return out;
 }
+/** ov-held-*: a workspace with Auto-send on whose conflict fix is queued while the governor holds auto-sends (CPU). */
+const OV_HELD = { key: "ov-held", title: "Move rates to the new table", minute: 188, flag: false, prompt: "Move the rate lookups onto the new rate table, as a stack on acme/ledger.",
+  steps: [rpc("follow.enroll", { goal: "Move every rate lookup in acme/ledger onto the new rate table, then drop the old store." }),
+    // #6318 merged on its own (a stacked child of a merged parent would add a restack repair beside the conflict's).
+    rpc("follow.register-pr", { repo: "acme/ledger", number: 6318, stack: "Rate table schema" }),
+    rpc("follow.register-pr", { repo: "acme/ledger", number: 6319, stack: "Rate table" }),
+    rpc("follow.register-pr", { repo: "acme/ledger", number: 6320, stack: "Rate table", parentNumber: 6319 }),
+    rpc("follow.sync", { summary: "The rate table stack is up; #6320 reads from the new table.", milestone: { now: "moving the rate lookups to the new table", done: ["Rate table schema"], next: ["Drop the old store"] } }),
+    msg("The rate table stack is up: #6319 backfills, #6320 reads from the new table."),
+    rpc("follow.needs-you", { kind: "done", ask: "Nothing needed: the stack is in review." })] };
 const OV_STATES = [
   { key: "ov-release", title: "Release acme/shop 2.8.0", minute: 199, flag: false, prompt: "Get 2.8.0 out: the engine PRs, the registry listings and the notes.",
     steps: [rpc("follow.enroll", { goal: OV_GOAL }),
@@ -2172,7 +2198,7 @@ async function seed({ call, home }) {
       { key: "invoice", flag: false, project: "app", title: "Invoice exports", minute: 1, prompt: "Export invoices", steps: [rpc("follow.enroll", { goal: "Export invoices" }), msg("Waiting for review.")] });
   }
   // view-r's ov-* shots: the release workspace, last (its minute is the latest).
-  if (only.includes("view-r")) specs.push(...OV_STATES);
+  if (only.includes("view-r")) specs.push(...OV_STATES, OV_HELD);
   await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(Object.fromEntries(specs.flatMap(w => [...(w.earlier ?? []).map(e => [e.prompt, e.steps]), [w.prompt, w.steps], ...(w.helpers ?? []).map(h => [h.prompt, h.steps]), ...(w.subagents ?? []).map(h => [h.prompt, h.steps])]))));
   const workspaces = [];
   const progress = only.includes("progress") ? await progressSeeder({ home, root: repos.app }) : null;
@@ -4430,6 +4456,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("md-list")) await mdListShots({ shoot });
   if (only.includes("view-r")) await viewRShots({ shoot, call, seeded });
   if (only.includes("view-r")) await overviewShots({ shoot, call, seeded });
+  if (only.includes("view-r")) await overviewHeldShots({ shoot, call, seeded });
   if (only.includes("view-r-panel")) await viewRPanelShots({ shoot, call, seeded, out });
   if (only.includes("view-r-resources")) await viewRResourcesShots({ shoot, call, seeded });
   if (only.includes("chat-images")) await chatImageShots({ shoot });
@@ -12904,6 +12931,8 @@ try {
   await fs.writeFile(clockFile, JSON.stringify({ fake: at(-10), real: Date.now(), rate: 1 }));
   // sending only: a fake cgroup at 10% of memory.high from the start (the governor finds its cgroup once), raised later.
   if (only.includes("sending") || only.includes("pr-stats-settings")) { process.env.FOLLOW_SHOTS_CGROUP = join(root, "cgroup.json"); await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 100 })); }
+  // view-r: the same file, off (no meter, nothing held) until the ov-held-* shots put the host's CPU under load.
+  if (only.includes("view-r") && !process.env.FOLLOW_SHOTS_CGROUP) { process.env.FOLLOW_SHOTS_CGROUP = join(root, "cgroup.json"); await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 220, on: false })); }
 
   const env = harnessEnv(root, { home, strip: github.strip, set: { ...github.env, FOLLOW_UP_HOOKED_PROVIDERS: FIXTURE_PROVIDER, ...(process.env.FOLLOW_SHOTS_CGROUP ? { FOLLOW_SHOTS_CGROUP: process.env.FOLLOW_SHOTS_CGROUP } : {}), ...(argv.includes("--overseer-review") || PASTE_LIKE(only) || only.includes("overseer-pane") || only.includes("gallery") || only.includes("frames") ? { FOLLOW_UP_OVERSEER_PROVIDER: "followup-fixture/fixture" } : {}), ...(PASTE_LIKE(only) || only.includes("your-questions") ? { FOLLOW_UP_HARNESS_IMAGE_PROVIDERS: "followup-fixture" } : {}), ...(only.includes("whats-new") ? { FOLLOW_UP_UPDATES_DEMO: "1" } : {}), ...(only.includes("send-setup") ? { FOLLOW_UP_SEND_TO_PASEO_SOURCE: join(root, "send-to-paseo-stub") } : {}), PASEO_DAEMON_URL: url, PASEO_SERVER_ID: "srv_followupshots", FIXTURE_MODEL_LABEL: "Agent", PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true", PATH: `${bin}:${process.env.PATH}`, ...(variant && !variant.gh ? { FOLLOW_UP_GH_BIN: join(root, "no-such-dir", "gh") } : {}), FOLLOW_SHOTS_CLOCK: clockFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${join(root, "clock.cjs")}`.trim(), TZ: "UTC" } });
   // No gh at all: harnessEnv stubs it with an exit-127 script, and a stranger's host has none.
@@ -14232,6 +14261,152 @@ async function overviewShots({ shoot: shootAny, call, seeded }) {
       const s = await state(page); describe(`ov-phone-${theme}`, s);
       check(`ov-phone-${theme}`, s, await wide(page) > PHONE.width ? ["scrolls sideways"] : []);
     });
+  }
+}
+
+/**
+ * Overview polish, the governor's hold (`--only view-r --shot '^ov-held'`, invariant 295, a-queued-fix-says-why-it-waits):
+ * OV_HELD's workspace with Auto-send on, a conflict on #6320 that appears after Auto-send's baseline read it (so it is
+ * new work, not backlog), its repair queued to go out now, and the host's CPU under sustained load (the preload's fake
+ * /proc/pressure/cpu, memory at 22%), so the governor holds auto-sends. Light and dark: the tab at 1440 on the Overview
+ * (ov-held-tab), the stack's ladder (ov-held-prs) and a 390x844 phone (ov-held-phone). Each shot logs PASS/FAIL with the
+ * head's queued line, the Overview's hold line and the #6320 rows. Runs on older trees too (the before renders).
+ */
+async function overviewHeldShots({ shoot: shootAny, call, seeded }) {
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  const spec = OV_HELD;
+  const ws = seeded.workspaces.find(w => w.key === spec.key);
+  if (!ws) { log("ov-held: FAIL no workspace seeded"); return; }
+  const get = async () => (await call("follow.get", { workspaceId: ws.workspaceId }))?.workspace;
+  const cgroup = process.env.FOLLOW_SHOTS_CGROUP;
+  // 1. Auto-send on; once its baseline has read #6320 (no conflict yet), the conflict appears: new work.
+  await call("follow.control", { workspaceId: ws.workspaceId, enable_auto_sends: true });
+  let seen = null;
+  await until(() => `ov-held: Auto-send's baseline to read #6320 (${JSON.stringify(seen)})`, async () => {
+    await call("follow.refresh", { workspaceId: ws.workspaceId });
+    const w = await get(); seen = w?.autoSendsBaseline ?? null;
+    return !!w?.enable_auto_sends && Array.isArray(seen?.keys) && (seen.prs ?? []).some(k => k.endsWith("#6320"));
+  }, { tries: 240, every: 500 });
+  const fixture = join(home, "gh-fixture.json");
+  { const d = JSON.parse(await fs.readFile(fixture, "utf8")); d[6320] = { ...d[6320], conflict: true }; await fs.writeFile(fixture, JSON.stringify(d)); }
+  // 2. The repair is queued (it would go out after the settle minute), then the host's CPU comes under load.
+  let batch = null;
+  await until("ov-held: the conflict repair is queued", async () => {
+    await call("follow.refresh", { workspaceId: ws.workspaceId });
+    batch = (await get())?.batches.find(b => b.state === "pending" && b.tasks.some(t => t.target === "acme/ledger#6320")) ?? null;
+    return !!batch;
+  }, { tries: 240, every: 500 });
+  await fs.writeFile(cgroup, JSON.stringify({ high: 1000, current: 220, cpuPressure: 72, cpuPct: 91, on: true }));
+  await until("ov-held: the governor holds auto-sends", async () => (await call("follow.usage", {})).resources?.level === "constrained", { tries: 120, every: 500 });
+  { const w = await get(); const r = (await call("follow.usage", {})).resources;
+    const b = w?.batches.find(x => x.id === batch.id);
+    log(`ov-held: seed: auto-sends ${w?.enable_auto_sends ? "on" : "off"}, batch ${batch.id} ${b?.state} (${b?.tasks.map(t => `${t.kind}:${t.target}`).join(", ")}), automatic ${!!b?.automatic}; governor ${r?.level} (memory ${r?.memoryPct}%, CPU ${r?.cpuPct}%, cpu pressure ${r?.cpuPressure}, memory pressure ${r?.memoryPressure})`); }
+  await actPlanned(call, ws.agentId, "set_display", { values: { enable_new_workspace_view: true } });
+  const TAB = { width: 1440, height: 900 };
+  const vis = (page, sel) => page.locator(sel).filter({ visible: true });
+  const view = (page, place) => vis(page, `[data-testid="follow-up-view-${place}"]`).first();
+  const index = page => vis(page, '[data-testid="follow-up-index"]').first();
+  const reader = page => vis(page, '[data-testid="follow-up-reader"]').first();
+  const rest = async page => { await page.mouse.move(Math.round(page.viewportSize().width / 2), 8); await page.waitForTimeout(500); };
+  const wide = page => page.evaluate(() => document.documentElement.scrollWidth);
+  const openWs = async page => {
+    const name = page.getByText(spec.title, { exact: true }).filter({ visible: true }).first();
+    if (!await name.waitFor({ timeout: 5000 }).then(() => true, () => false))
+      for (const more of await page.getByText("Show more", { exact: true }).filter({ visible: true }).all()) { await more.click().catch(() => {}); if (await name.isVisible().catch(() => false)) break; }
+    await name.click({ timeout: 30_000 }); await page.waitForTimeout(1500);
+  };
+  const openTab = async page => {
+    await page.setViewportSize(TAB); await openWs(page);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    await view(page, "tab").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2500);
+  };
+  const openPhone = async page => {
+    await openHome(page); await page.setViewportSize(PHONE);
+    let row = await homeRow(page, spec.title).catch(() => null);
+    if (!row || !await row.waitFor({ timeout: 10_000 }).then(() => true, () => false)) {
+      const quiet = page.getByRole("button", { name: /^Quiet\b/ }).filter({ visible: true }).first();
+      if (await quiet.count()) { await quiet.click().catch(() => {}); await page.waitForTimeout(800); }
+      row = await homeRow(page, spec.title);
+    }
+    await row.click(); await view(page, "home").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000);
+  };
+  const overview = async (page, name) => {
+    if (/Waiting on/i.test(await reader(page).innerText({ timeout: 5000 }).catch(() => ""))) return;
+    const goal = index(page).getByRole("button", { name: /^Goal: / }).first();
+    if (await goal.waitFor({ timeout: 15_000 }).then(() => true, () => false)) { await goal.click({ position: { x: 48, y: 10 } }); await page.waitForTimeout(1500); }
+    else log(`${name}: no goal row to open the Overview`);
+  };
+  // What is on screen: the head's lines (the view's text above the index and reader), the reader's lines about #6320,
+  // the queued line and the hold line, which of them are red, and whether Send now shows.
+  const state = async page => page.evaluate(() => {
+    const shown = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const isRed = e => { const m = getComputedStyle(e).color.match(/\d+/g); if (!m) return false; const [r, g, b] = m.map(Number); return r > 150 && r > 1.6 * g && r > 1.6 * b; };
+    const leaves = root => root ? [...root.querySelectorAll("*")].filter(e => shown(e) && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) : [];
+    const v = [...document.querySelectorAll('[data-testid^="follow-up-view-"]')].find(shown);
+    const r = [...document.querySelectorAll('[data-testid="follow-up-reader"]')].find(shown);
+    const head = [...document.querySelectorAll('[data-testid="follow-up-head-wide"]')].find(shown);
+    const lineOf = (root, re) => { const hit = leaves(root).filter(e => re.test(e.textContent)); return hit.map(e => { let p = e; while (p.parentElement && p.parentElement !== root && p.parentElement.innerText.length < 260) p = p.parentElement; return { text: p.innerText.replace(/\s+/g, " ").trim(), red: [p, ...p.querySelectorAll("*")].some(x => (x.textContent ?? "").trim() && isRed(x)) }; }); };
+    const uniq = xs => xs.filter((x, i) => xs.findIndex(y => y.text === x.text) === i);
+    const readerText = r ? r.innerText : "";
+    const viewText = v ? v.innerText : "";
+    // The head: the wide head when drawn, else the view's text before the reader (phone, panel).
+    const headText = head ? head.innerText : r && v ? viewText.slice(0, Math.max(0, viewText.indexOf(readerText.slice(0, 40)))) : viewText.slice(0, 600);
+    return {
+      queuedHead: (headText.match(/[^\n]*repairs? queued[^\n]*/) ?? [null])[0],
+      headStatus: headText.replace(/\s+/g, " ").trim().slice(0, 220),
+      hold: (readerText.match(/Auto-sends are paused on this machine[^\n]*/) ?? [null])[0],
+      queuedReader: (readerText.match(/^[^\n]*repairs? queued · [^\n]*/m) ?? [null])[0],
+      rows: uniq(lineOf(r, /#6320\b|fix queued|repair queued/i)),
+      sendNow: !!r && [...r.querySelectorAll('[role="button"]')].some(b => shown(b) && /^Send now$/.test((b.innerText || "").trim())),
+      waiting: /Waiting on/i.test(readerText),
+      title: (readerText.split("\n").find(l => l.trim()) ?? "").trim().slice(0, 80),
+    };
+  });
+  const HEAD = /^1 repair queued · next when auto-sends resume$/;
+  const HOLD = /^Auto-sends are paused on this machine · the machine's CPU is under sustained load\./;
+  const describe = (name, s) => {
+    log(`${name}: head ${JSON.stringify(s.headStatus)}`);
+    log(`${name}: head queued line ${JSON.stringify(s.queuedHead)}; reader "${s.title}": hold ${JSON.stringify(s.hold)}; queued ${JSON.stringify(s.queuedReader)}; Send now ${s.sendNow ? "shown" : "absent"}`);
+    log(`${name}: ${s.rows.length} #6320/queued rows: ${s.rows.map(x => `${x.red ? "[RED] " : ""}${x.text.slice(0, 140)}`).join(" | ") || "none"}`);
+  };
+  const verdict = (name, fails) => log(`${name}: ${fails.length ? `FAIL ${fails.join("; ")}` : "PASS"}`);
+  const headFails = s => HEAD.test((s.queuedHead ?? "").trim()) ? [] : [`no "1 repair queued · next when auto-sends resume" in the head (${JSON.stringify(s.queuedHead)})`];
+  const overviewFails = s => [
+    ...(s.waiting ? [] : ["the reader isn't on the Overview"]),
+    ...(HOLD.test(s.hold ?? "") ? [] : ["no hold line \"Auto-sends are paused on this machine · the machine's CPU is under sustained load…\""]),
+    ...(s.rows.some(x => /^#6320\b.* repair queued, next when auto-sends resume/.test(x.text)) ? [] : ["no \"#6320 … repair queued, next when auto-sends resume\" row"]),
+    ...(s.rows.some(x => x.red) ? [`red: ${s.rows.filter(x => x.red).map(x => x.text.slice(0, 60)).join(", ")}`] : [])];
+  try {
+    for (const theme of ["light", "dark"]) {
+      await shoot(`ov-held-tab-${theme}`, TAB, theme, async page => {
+        await openTab(page); await overview(page, `ov-held-tab-${theme}`); await rest(page);
+        const s = await state(page); describe(`ov-held-tab-${theme}`, s);
+        verdict(`ov-held-tab-${theme}`, [...headFails(s), ...overviewFails(s), ...(await wide(page) > TAB.width ? ["scrolls sideways"] : [])]);
+      });
+      await shoot(`ov-held-prs-${theme}`, TAB, theme, async page => {
+        await openTab(page);
+        // The index folds Pull requests: open it, then its Rate table stack.
+        const section = index(page).getByRole("button", { name: /^Pull requests\b/i }).first();
+        if (await section.count() && await section.getAttribute("aria-expanded") === "false") { await section.click().catch(() => {}); await page.waitForTimeout(800); }
+        const stack = index(page).getByRole("button", { name: /^Stack Rate table\b/ }).first();
+        const opened = await stack.waitFor({ timeout: 15_000 }).then(() => stack.click().then(() => true), () => false);
+        await page.waitForTimeout(1500); await rest(page);
+        const s = await state(page); describe(`ov-held-prs-${theme}`, s);
+        const ladder = s.rows.find(x => /^#6320\b/.test(x.text) || /fix queued/i.test(x.text));
+        log(`ov-held-prs-${theme}: stack ${opened ? "opened" : "NOT FOUND"}; #6320's ladder row ${JSON.stringify(ladder?.text ?? null)}`);
+        verdict(`ov-held-prs-${theme}`, [...(opened ? [] : ["no Rate table stack in the index"]), ...headFails(s),
+          ...(s.rows.some(x => /Conflict fix queued · next when auto-sends resume/.test(x.text)) ? [] : ["no \"Conflict fix queued · next when auto-sends resume\" row"])]);
+      });
+      await shoot(`ov-held-phone-${theme}`, PHONE, theme, async page => {
+        await openPhone(page); await overview(page, `ov-held-phone-${theme}`);
+        const s = await state(page); describe(`ov-held-phone-${theme}`, s);
+        verdict(`ov-held-phone-${theme}`, [...headFails(s), ...overviewFails(s), ...(await wide(page) > PHONE.width ? ["scrolls sideways"] : [])]);
+      });
+    }
+  } finally {
+    // Auto-send off first, so the repair doesn't go out when the load lifts; then the host reads as before (unknown).
+    await call("follow.control", { workspaceId: ws.workspaceId, enable_auto_sends: false }).catch(() => {});
+    await fs.writeFile(cgroup, JSON.stringify({ high: 1000, current: 220, on: false }));
   }
 }
 
