@@ -68,7 +68,7 @@ import { ViewSync } from "./view-store";
 import { RichText } from "./rich-text";
 import { ToastHost, useQuestionOpener } from "./toasts";
 import { useShownCards } from "./shown-cards";
-import { useReportTabShowing, useTabShowing } from "./tab-showing";
+import { useReportTabShowing, useTabReading, useTabShowing } from "./tab-showing";
 import { RaiseSlot } from "./float-over";
 
 export { overviewKey, workspaceKey };
@@ -101,6 +101,7 @@ export function PanelBody(props: PanelProps) {
   const query = useWorkspace(props.live, props.workspaceId);
   const tabShowing = useTabShowing(props.workspaceId);
   const newView = useNewView();
+  const tabReading = useTabReading(props.workspaceId, props.place === "panel");
   const c = props.theme.colors;
   const base = { flex: 1, backgroundColor: c.surface0 };
   if (query.pending) return <PanelSkeleton theme={props.theme} compact={props.layout.compact} />;
@@ -114,10 +115,11 @@ export function PanelBody(props: PanelProps) {
   </View>;
   if (!query.shown) return <NothingYet {...props} loadError={query.loadError} />;
   // panel-drives-tab (invariant 278): beside the workspace's tab the side panel draws the new view's column, which
-  // drives the tab's reader. The old view has no column, so there it still says where the view is; hidden or unknown,
-  // the full view.
-  const beside = props.place === "panel" && !props.layout.compact && tabShowing;
-  if (beside && !newView) return <ShowingInTab theme={props.theme} title={query.shown.title} />;
+  // drives the tab's reader. Only while the tab draws its reader: a narrow tab draws just its index, and the old view
+  // has no column, so both still say where the view is (never two copies). Hidden or unknown, the full view.
+  const besideTab = props.place === "panel" && !props.layout.compact && tabShowing;
+  const beside = besideTab && newView && tabReading;
+  if (besideTab && !beside) return <ShowingInTab theme={props.theme} title={query.shown.title} />;
   // the-view-draws-before-its-read: the list copy draws the whole view at once; detail fills in place when the read
   // lands. A failed read keeps what is drawn and says so (the header's notice and its Refresh), never a blank view.
   const failed = query.error ? query.partial ? `Couldn't read this workspace's details: ${errorText(query.error)}` : "Refresh failed. Showing the last saved state." : null;

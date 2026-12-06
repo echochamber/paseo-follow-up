@@ -3351,8 +3351,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `shared/tab-showing.ts`: IntersectionObserver plus `offsetParent`, since a hidden tab or panel is `display: none`); no
    upstream API is needed. The column lists what the wide tab lists (`useIndexRows` with wide), so a pick names the
    same row; it answers no keys (the tab beside it does). Phones, Home and a panel without the tab open are unchanged.
-   The old view (Display `enable_new_workspace_view` off) has no column, so beside its tab the panel still draws one
-   line, its title and "Showing in the tab" (`ShowingInTab`). 2026-12-06, the developer: "Showing in the tab" wasted
+   The panel draws the column only while the tab draws its reader (`tabLink.reading`: a wide tab publishes); a narrow
+   tab draws just its index, so beside it, and beside the old view's tab (Display `enable_new_workspace_view` off, no
+   column), the panel still draws one line, its title and "Showing in the tab" (`ShowingInTab`): never two copies. 2026-12-06, the developer: "Showing in the tab" wasted
    the sidebar; the panel should show the view's column and drive the tab. This replaces invariant 135's one-line rule
    (Q198). Guarded by `tests/panel-drives-tab.test.ts`, `tests/side-panel-one-line.test.ts` and
    `scripts/screenshots.mjs --only view-r --shot ^pd-`.

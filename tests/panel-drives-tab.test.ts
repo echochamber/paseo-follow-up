@@ -17,7 +17,9 @@ test("278: the tab publishes what it shows; the panel's pick waits until a tab t
   const link = new TabLink<{ kind: string }>();
   let heard = 0; const off = link.subscribe(() => heard++);
   assert.equal(link.shows("ws-a"), null, "nothing published: nothing highlighted");
+  assert.equal(link.reading("ws-a"), false, "no wide tab: the panel keeps its one line");
   link.publish("ws-a", "need:q1");
+  assert.equal(link.reading("ws-a"), true, "a wide tab draws its reader");
   assert.equal(link.shows("ws-a"), "need:q1");
   assert.equal(link.shows("ws-b"), null, "per workspace");
   const before = heard; link.publish("ws-a", "need:q1");
@@ -34,6 +36,7 @@ test("278: the tab publishes what it shows; the panel's pick waits until a tab t
   assert.equal(link.pending("ws-a"), null, "taken once");
   link.forget("ws-a");
   assert.equal(link.shows("ws-a"), null, "a closed tab highlights nothing");
+  assert.equal(link.reading("ws-a"), false, "a tab gone narrow or closed: no column in the panel");
   off();
 });
 
@@ -57,5 +60,8 @@ test("278: the tab drops its column only while the panel's column is on screen, 
   assert.match(view, /if \(tab\) tabLink\.publish\(w\.id, shownKey\)/, "the tab says which row its reader shows");
   assert.match(view, /tabLink\.take\(w\.id, tabPick\)/, "the tab takes the panel's pick");
   const panel = await src("client/panel.tsx");
-  assert.match(panel, /const beside = props\.place === "panel" && !props\.layout\.compact && tabShowing;/, "phones and a panel without the tab: unchanged");
+  assert.match(panel, /const besideTab = props\.place === "panel" && !props\.layout\.compact && tabShowing;/, "phones and a panel without the tab: unchanged");
+  assert.match(panel, /const beside = besideTab && newView && tabReading;/, "the column only while the tab draws its reader");
+  assert.match(panel, /if \(besideTab && !beside\) return <ShowingInTab /, "a narrow tab draws only its index: never a second one in the panel");
+  assert.match(panel, /useTabReading\(props\.workspaceId, props\.place === "panel"\)/, "only the panel listens; the tab never redraws on its own publish");
 });

@@ -69,6 +69,8 @@ export class TabLink<O> {
   /** The row the tab's reader shows; null when it shows none (the overview, a list). */
   shows(workspaceId: string): string | null { return this.selected.get(workspaceId) ?? null; }
   publish(workspaceId: string, key: string | null): void { if (this.selected.get(workspaceId) === key && this.selected.has(workspaceId)) return; this.selected.set(workspaceId, key); this.notify(); }
+  /** Whether a tab draws its reader with the index beside it (wide); a narrow tab draws only its index and never publishes. */
+  reading(workspaceId: string): boolean { return this.selected.has(workspaceId); }
   forget(workspaceId: string): void { if (this.selected.delete(workspaceId)) this.notify(); }
   /** A press in the panel's column: the row, or a page with no row (all pull requests, a section's list). */
   pick(workspaceId: string, key: string | null, open: O | null = null): void { this.picks.set(workspaceId, { key, open, n: ++this.n }); this.notify(); }
