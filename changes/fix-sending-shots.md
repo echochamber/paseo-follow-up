@@ -1,0 +1,1 @@
+- A workspace's Chat section no longer spins forever for a closed agent with no saved chat; it says there is none.

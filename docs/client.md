@@ -439,7 +439,8 @@ The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-
 - **A steady height.** The steps sit in one scroll of a fixed height from the layout tier's row count (`stepsHeight`:
   50 px a row, 260 to 460, at least 300 on a phone), the same for a live turn, a saved one, an empty one and the first
   read, so nothing below it moves as steps arrive or a refresh lands. A first read with nothing kept shows a spinner
-  only after 300 ms.
+  only after 300 ms. A finished read with no saved transcript says "No saved chat for this agent." (`turnPhase`
+  `none`, `a-read-with-nothing-saved-says-so`), as the peek and the Overseer's pane do; it never spins.
 - **Kept per agent.** `useTurn` (`client/turn-view.tsx`) keeps the last read per agent for the app session (the newest
   24, `TURN_CACHE`): a fold, an unfold, a remount (the agent card moves column when Needs you appears or goes) or a
   switch back paints it at once and refreshes it in place. Folded, it reads nothing. A refresh that fails keeps the
@@ -859,7 +860,12 @@ touch. A line's card is skipped where the row already peeks (Home's question car
 every desktop row and closes the row's peek as it opens (`usePeekClose`, `client/turn-view.tsx`). The card is plain DOM on
 `document.body` (`buildCard`), since React Native Web offers no non-modal portal, a modal one traps focus, and `position:
 fixed` inside the sidebar is caught by Paseo's transformed container. A wrapped chip line's lines
-sit `CHIP_ROW_GAP` apart (`shared/row-chips.ts`).
+sit `CHIP_ROW_GAP` apart (`shared/row-chips.ts`). A row's title line is the row's (invariant 275): every `ChipLine` says how tall the row's content over it is
+(`above`); a chip's slop reaches down only (`CHIP_SLOP_DOWN`: 12 px on touch, so a phone chip is 44 px), never up into
+the text, and `chipLineTop` keeps a single chip line `CHIP_CENTRE_MARGIN` below the row's centre. A wrapped line adds no
+room, so on a wrapped row a centre press can land on a chip; the title line opens the row. Every hook in a component runs before its first early return (invariant 277; `tests/hooks-before-return.test.ts` sweeps
+`client/`; no lint runs here): ChipLine's held-pick branch once returned before two `useRef` calls and blanked Home
+(React #300) when an option was picked.
 
 ## Agent peek
 

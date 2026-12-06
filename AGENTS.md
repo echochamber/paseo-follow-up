@@ -295,6 +295,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      bound is safe: the loop waits `TICK_MS` after a tick ends, GitHub reads follow a tick's daemon calls, and a paused
      tick calls the daemon not at all (2.0.1-beta.7 live: a tick-plus-10 s idle close still reconnected every 80-130 s).
      Guarded by `tests/daemon-connection.test.ts` (the real loop with slow reads and paused ticks opens one).
+   - **One connection try per probe while Paseo is down** (`one-connect-per-probe-while-paseo-is-down`): a failed
+     open holds every new one for `REOPEN_GAP_MS` (a little under the queue's `PROBE_MS`, scaled with it in a
+     harness), so the tick, the outage probe and every RPC together try about one connection per 15 s, and a call in
+     between fails at once as its own try would have. 2026-12-05 (check-message-queue): the tick and the probe each
+     opened one every 15 s, offset by 6 s, 7 tries in 43 s. Guarded by `tests/daemon-connection.test.ts`.
    - **A worker builds one daemon client** (`a-worker-builds-one-daemon-client`): every daemon call the worker makes
      (`withDaemon`: turn-end and inbox reads, usage meters, permission events, server info) runs on that shared
      connection; `openDaemon` in `server/daemon.ts` is the only place a `DaemonClient` is built. 2026-11-13 live copy
@@ -645,7 +650,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    repairs, Done checks, recovery, Overseer forwards) is a `queue.json` item before anything
    talks to Paseo (`server/message-queue.ts`). Everything due for one agent goes as one message, a part per item, each
    with its own header, separated by a line holding only `---`; answers first, and repairs only to an idle agent. The action
-   replies once it is saved, never after a Paseo call. The sender waits for the write that marks it `sending`, then
+   replies once it is saved, never after a Paseo call, and so does Retry or Try now on a queued item: a channel's
+   projection writes the record and anything that reaches Paseo (the brief's chat card) runs after the reply. The sender waits for the write that marks it `sending`, then
    sends. A send that never left (Paseo unreachable, no agent, a permission prompt, Session Guard) never fails: it
    retries 15 s, 1 min, then every 5 min (Paseo unreachable: a connect-only probe every 15 s, so it goes out within
    about 15 s of Paseo coming back), and at once on worker start and whenever the worker's connection reopens. Paseo does not refuse a
@@ -655,6 +661,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Failed (invariant 44). The
    recipient is resolved when it goes out. Every card words it one way (`deliveryStatus`, `shared/queue.ts`).
    2026-11-16: an unconfirmed Q answer was never retried, and a card answer that timed out but arrived went out twice.
+   2026-12-05: a turn-end check queued when the turn ended went out ahead of the developer's answer (now items sorted by
+   age); `envelopeRank` (`shared/queue.ts`) puts answers first, then other now items, then repairs. The same day, Try now on a queued card awaited the card's chat update (a fresh agent read, then the append), so it
+   replied after the daemon client's 10 s timeout while Paseo was slow.
    Guarded by `tests/message-queue.test.ts`, `tests/answer-ack.test.ts` and `INVARIANTS`
    ([docs/workspaces.md](docs/workspaces.md#the-message-queue)).
 37. **A new worker starts once the old one exits** (`a-new-worker-starts-once-the-old-one-exits`). A worker that
@@ -2299,7 +2308,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    stays pinned there unless the developer scrolled up (then Latest takes them down). What it read is kept per agent
    for the app session (`useTurn`, `TURN_CACHE`), so a fold, an unfold, a remount (the agent card moving column when
    Needs you appears) or a switch back paints at once and refreshes in place, never passing through a spinner; a first
-   read shows one only after 300 ms, and a failed refresh keeps the rows. Show earlier messages reads one more turn back
+   read shows one only after 300 ms, and a failed refresh keeps the rows. **A read with nothing saved says so**
+   (`a-read-with-nothing-saved-says-so`): an unloaded agent with no saved transcript (`follow.agent-turn` answers
+   `turn: null`) is a finished read, never a spinner; one function decides where a read stands (`turnPhase`,
+   `shared/turn.ts`) for every surface that draws one (the Chat section, the peek, the Overseer's pane), each saying
+   `NO_SAVED_TURN`. 2026-12-05 (the sending renders): the Chat section spun for good on a closed agent with no
+   transcript while its peek said there was none; guarded by `tests/no-saved-turn.test.ts`. Show earlier messages reads one more turn back
    (`follow.agent-turn` `turns`, at most `MAX_TURNS`, never waking the agent, invariant 1) and keeps the view where it
    was. Every message reads in full: Show more opens a long one in place, never a dead "…". Its header (in the agent card, the selected agent's row: one header line, never a second) has one button that opens the agent's own
    chat tab through the surface's `openAgent` (never a second way to navigate). **Beside that same agent's chat it isn't
@@ -3284,6 +3298,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    built the title as `${q.id} · ${q.title}`. Guarded by `tests/question-number-quiet.test.ts` (a scan of `client/` and
    `shared/` for that shape, the Needs you items, search, the rendered `QuestionTitle`) and the status invariant of the
    same id.
+275. **A row's title line is the row's** (`a-row-s-title-line-is-the-row-s`). On every row that opens when pressed and
+   carries a line of answer chips (Home's rows in every layout, the new view's index question rows on desktop and phone),
+   a press on the row's title line opens the row; answering takes a press on a chip. A chip's target never reaches up
+   into the row's text (its slop is downward only, `CHIP_SLOP_DOWN`), so the drawn edge is the target's top edge.
+   `ChipLine` (`client/row-chips.tsx`) takes `above`, the height of the row's content over the line at its shortest, and
+   sets its gap with `chipLineTop` (`shared/row-chips.ts`): a single chip line's top edge also sits `CHIP_CENTRE_MARGIN`
+   below the row's centre, so a press in the middle of such a row opens it. A line wrapped onto two adds no room, so on a
+   wrapped row a centre press can land on the first chip line; its title line still opens it. A row with more text above
+   keeps its own gap. On a phone a chip's target reaches `TOUCH_TARGET` (44 px: 32 px pill plus 12 down; toward a
+   wrapped line's other line only half `CHIP_ROW_GAP`, so targets never overlap), and a phone row keeps that much
+   padding under its chips. 2026-12-05: a click in the middle of a new-view index question row answered Q1 through its
+   "B" chip: under a one-line title the chip line's target (pill plus 4 px of slop up) reached the row's centre (18 px
+   title and a 5 px gap over a 22 px chip; 20 and 8 over 32 on a phone; 16 and 4 over 24 on Home's wide row).
+   2026-12-06: clearing the centre for a wrapped line too left a ~50 px empty band under Home's title; the title line is
+   what is kept. Guarded by `tests/row-middle.test.ts` and `INVARIANTS`.
 276. **Status never waits on a cache TTL** (`status-never-waits-on-a-cache-ttl`). Wherever Follow-up serves an agent's
    running or idle from a copy it keeps (the inbox list's copy of Paseo's agents, `LIST_FRESH_MS`), it reads the status
    live from the shared directory (`DaemonDirectory`, `server/directory.ts`), which lifecycle events patch at once:
@@ -3296,6 +3325,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `agent.turn_started` had already patched the directory to running (the harness slows Follow-up's clock 1000×, so
    there the window outlived the whole render).
    Guarded by `tests/status-never-waits-on-a-cache-ttl.test.ts` and `INVARIANTS`.
+
+277. **Hooks run before any return** (`hooks-run-before-any-return`). In every client component and hook, each hook call
+   comes before the function's first early return, so every render calls the same hooks in the same order. No lint
+   runs in this repo, so `tests/hooks-before-return.test.ts` parses every file in `client/` and `index.client.tsx` with
+   `@babel/parser` (TypeScript here is 7.0, the native build, with no JS API) and fails on a hook in a statement after
+   one that can return; a hook inside a nested callback is that callback's, not the render's. 2026-12-06, the
+   view-r-misclick renders: answering a question from its chip on Home blanked Follow-up ("Minified React error #300",
+   fewer hooks than expected), because `ChipLine`'s held-pick branch returned before two `useRef` calls; `HomeBody`
+   returned for its catch-up, stats, queue and log views before a `useState`. Guarded by `tests/hooks-before-return.test.ts`.
 
 ## Bugs
 

@@ -793,7 +793,7 @@ export class Inbox {
     if (!agent || agent.archivedAt) return { cancel: "The agent was archived, so the answer wasn't sent." };
     return { target: { workspaceId: null, recipients: [item.ref.agentId!] } };
   }
-  /** The card's mirror of its queue item: null once sent, else the queue's state; the chat row is updated with it. */
+  /** The card's mirror of its queue item: null once sent, else the queue's state; the chat row is updated after it. */
   private async projectBrief(item: QueueItem): Promise<void> {
     const { agentId, briefId, answerId } = item.ref as { agentId: string; briefId: string; answerId: string };
     const state = deliveryOf(item);
@@ -805,7 +805,10 @@ export class Inbox {
       if (own?.id === briefId && own.answerId === answerId) own.delivery = next;
     });
     const brief = (await this.store.snapshot()).entries[agentId]?.brief;
-    if (brief?.id === briefId) await this.o.briefs?.sink(agentId, brief).catch(() => undefined);
+    // The chat card's update reaches Paseo (BriefTimeline reads the agent, then appends): it runs after, so a queue
+    // projection never holds an RPC's reply (a-message-is-saved-before-sent-and-arrives-once; Try now waited 10 s).
+    const sink = this.o.briefs?.sink;
+    if (brief?.id === briefId && sink) this.after(() => sink(agentId, brief));
   }
   /**
    * Once, on the upgrade from 2.0's per-answer outbox: its entries move into queue.json (a sending one is `uncertain`,

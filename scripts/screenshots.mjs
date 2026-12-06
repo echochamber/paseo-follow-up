@@ -117,6 +117,17 @@ const paseoVersion = await exec("paseo", ["--version"], { timeout: 30000 }).then
 // The sidebar shot and --sidebar-review need sidebar views, which arrive in Paseo 0.16 (HARNESS_PASEO=0.16 runs the
 // global CLI, 0.16 or later); every other shot stays on 0.15.x.
 const paseo016 = /(^|\D)0\.1[6-9]\.\d+/.test(paseoVersion ?? "");
+/**
+ * Another agent's note to a fixture agent, delivered the way the host delivers one (`fixtures-never-hand-write-a-paseo-envelope`).
+ * Paseo 0.18.1+ marks the body itself from `sourceAgentId` (a trailing `<paseo-message kind="agent-message" …/>`) and
+ * draws it as that agent's message; a hand-written `<paseo-system>` envelope sent there is the person's own text, so
+ * 2026-12-05's renders showed it as a user bubble with the envelope in it. Earlier hosts take no source, so there the
+ * text envelope stands in for theirs. tests/harness-agents.test.ts fails on an envelope written outside this.
+ */
+const PASEO_MARKS = (() => { const m = /(\d+)\.(\d+)\.(\d+)/.exec(paseoVersion ?? ""); if (!m) return false; const [a, b, c] = m.slice(1).map(Number); return a > 0 || b > 18 || (b === 18 && c >= 1); })();
+const sendAgentNote = (client, agentId, helper, body, messageId) => PASEO_MARKS
+  ? client.sendMessage(agentId, body, { messageId, sourceAgentId: helper.agentId })
+  : client.sendMessage(agentId, `<paseo-system kind="agent-message" source-agent-id="${helper.agentId}" source-agent-title="${helper.title}">\n${body}\n</paseo-system>`, { messageId });
 if (only.includes("sidebar") && only.some(n => n !== "sidebar")) fail("shoot --only sidebar on its own, with HARNESS_PASEO=0.16");
 if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Paseo CLI 0.16.x (found ${paseoVersion ?? "none"}); run with HARNESS_PASEO=0.16`);
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
@@ -1819,6 +1830,23 @@ const DONE_BRIEF = [
 ];
 
 /** A fixture agent in workspace `w`. The client's socket can be between reconnects (the crawling clock): that one error is retried for up to 20 s. */
+/**
+ * A main agent's own title, as Paseo would name it from its first prompt, never the workspace's
+ * (`a-fixture-agent-has-its-own-title`). 2026-12-05: every fixture main agent took its workspace's title, so a row or
+ * header that names the agent beside its workspace read "Billing retries › Billing retries" in renders, or hid the
+ * agent line as a repeat, which a real workspace never does. A spec's `agentTitle` wins; otherwise the prompt's first
+ * clause without its issue key, at most six words, ending on a content word.
+ */
+const SOFT_END = new Set(["a", "an", "the", "to", "for", "with", "and", "or", "of", "in", "on", "new", "as", "at", "by"]);
+function agentTitleFor(spec) {
+  if (spec.agentTitle) return spec.agentTitle;
+  const clause = String(spec.prompt ?? "").replace(/^[A-Z][A-Z0-9]+-\d+:\s*/, "").split(/[.,;:!?]|\s(?:then|and then|so)\s/)[0].trim();
+  const words = clause.split(/\s+/).filter(Boolean).slice(0, 6);
+  while (words.length > 2 && SOFT_END.has(words.at(-1).toLowerCase())) words.pop();
+  const title = words.join(" ");
+  const named = title ? title[0].toUpperCase() + title.slice(1) : "";
+  return named && named.toLowerCase() !== String(spec.title).toLowerCase() ? named : `${spec.title} work`;
+}
 async function createFixtureAgent(w, title) {
   for (let tries = 0; ; tries++) {
     try { return await w.agents.create({ config: { provider: "followup-fixture/fixture", model: "fixture", modeId: "default" }, title }); }
@@ -1844,7 +1872,7 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("running-needs") ? RUNNING_NEEDS_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("running-needs") ? RUNNING_NEEDS_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : [])];
   // running-needs draws its five rows alone.
   if (only.includes("running-needs")) specs.splice(0, specs.length, ...specs.filter(w => RUNNING_NEEDS_STATES.includes(w)));
   // needs-you-rows too: its own workspaces only.
@@ -1874,7 +1902,7 @@ async function seed({ call, home }) {
   for (const spec of specs) {
     await setDaemonClock(at(spec.minute));
     const w = await api.workspaces.create({ title: spec.title, source: { kind: "directory", path: repos[spec.project ?? "app"] } });
-    const agent = await createFixtureAgent(w, spec.agentTitle ?? spec.title);
+    const agent = await createFixtureAgent(w, agentTitleFor(spec));
     // Discovery can miss an agent created a moment ago on a loaded machine: retry that one error for up to 20 s.
     for (let tries = 0; ; tries++) {
       try { await call("follow.activate", { workspaceId: w.id }); break; }
@@ -1886,6 +1914,9 @@ async function seed({ call, home }) {
     const helpers = [];
     for (const [n, h] of (spec.helpers ?? []).entries()) {
       const helper = await createFixtureAgent(w, h.title);
+      // A helper joins the workspace's contributors on the engine's next discovery pass; a turn that calls Follow-up
+      // before then (r-packed's follow.sync) is refused as "expected main agent" (2026-12-05, a seed race).
+      await until(`${spec.key} helper ${n} joins as a contributor`, async () => (await call("follow.get", { workspaceId: w.id })).workspace?.contributorAgentIds?.includes(helper.id));
       await client.sendMessage(helper.id, h.prompt, { messageId: `shots-${spec.key}-helper-${n}` });
       const said = [...h.steps].reverse().find(s => s.item?.type === "assistant_message")?.item.text;
       await until(`${spec.key} helper ${n} turn`, async () => {
@@ -6433,19 +6464,23 @@ async function sendingShots({ shoot, seeded, call, home }) {
   };
   await shoot("sending-home-light", DESKTOP, "light", shown([busyLine, "2 repairs ready · auto-send is off here"]));
   await shoot("sending-home-phone-light", PHONE, "light", shown([busyLine], true));
-  // The phone strip on its own row, scrolled to its end: every chip reachable, nothing over it (the version moved to
-  // the end of the list).
+  // The phone strip on its own row: every chip reachable, nothing over it (the version moved to the end of the list).
+  // Since invariant 155 (nothing hides past the edge) the strip wraps instead of scrolling, so there is no end to
+  // scroll to: the shot checks every chip lies inside the viewport and nothing in the strip scrolls out of sight.
   await shoot("sending-strip-phone-light", PHONE, "light", async page => {
     await openHome(page); await page.setViewportSize(PHONE);
-    // The strip re-renders after the resize, so scroll it in the page (no stale handle): the toolbar or its
-    // scrolling ancestor goes to its end, where "Later" sits.
     await page.getByRole("toolbar", { name: "Status" }).first().getByText("Later").first().waitFor();
-    await until("the strip scrolls to its end", () => page.evaluate(() => {
-      const bar = document.querySelector('[role="toolbar"][aria-label="Status"]');
-      for (let el = bar; el; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 1) { el.scrollLeft = el.scrollWidth; return el.scrollLeft > 0; }
-      return false;
-    }), { tries: 40, every: 250 });
-    await page.waitForTimeout(300);
+    let hidden = null;
+    await until(() => `every strip chip on screen (${hidden})`, async () => {
+      hidden = await page.evaluate(() => {
+        const bar = document.querySelector('[role="toolbar"][aria-label="Status"]');
+        if (!bar) return "no strip";
+        for (let el = bar; el && el !== document.body; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "visible") return "the strip scrolls sideways";
+        const out = [...bar.querySelectorAll('[role="button"], button')].filter(b => { const r = b.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 0.5); });
+        return out.length ? `${out.length} chip(s) past the edge` : null;
+      });
+      return hidden === null;
+    }, { tries: 40, every: 250 });
   });
   // Q96 = A: a waiting repair says what it waits for, the same words on Home's detail, the panel and a phone, light and
   // dark: the main agent's turn, its permission prompt, Auto-send off (Needs you's Send), and a message out (sent).
@@ -6459,26 +6494,44 @@ async function sendingShots({ shoot, seeded, call, home }) {
     // Home and a phone show the permission itself (Needs you) for this row; the panel's Tasks strip says the repair waits on it.
     ["permission", SENDING_STATES[1], /main agent's permission prompt is answered/, /Run the refund backfill on staging/],
     ["auto-off", WORKSPACES.find(w => w.key === "email"), /auto-send is off here/],
-    ["sent", WORKSPACES.find(w => w.key === "views"), /is working on \d+ repairs?/],
+    // A message out: the Messages strip says it, on every surface. The header's "Main agent is working on 2 repairs"
+    // gave way to the agent line ("Repairing #205", client/header.tsx agentLines), so only Home's list row still says it.
+    ["sent", WORKSPACES.find(w => w.key === "views"), /waiting for it to report back/],
   ];
-  const see = async (page, words) => { const el = page.getByText(words).filter({ visible: true }).first(); await el.waitFor({ timeout: 90000 }); await el.scrollIntoViewIfNeeded(); };
-  // Every surface that shows the main agent's wait offers Send now (a-repair-goes-to-a-free-main-agent).
-  const sendNowShown = page => page.getByRole("button", { name: /^Send 2 repairs to Checkout copy now$/ }).filter({ visible: true }).first().waitFor({ timeout: 30000 });
+  // The panel re-renders its rows on every list read, so an element found can be replaced before it scrolls ("Element
+  // is not attached to the DOM"): scroll the locator again until one stays put. On a phone the workspace view's reply
+  // box is docked over the bottom of the page, so the element goes to the middle, clear of it.
+  const bring = async (page, el, what) => {
+    await el.waitFor({ timeout: 90000 });
+    const phone = (page.viewportSize()?.width ?? DESKTOP.width) < 768;
+    let last = null;
+    await until(() => `${what} to scroll into view (${last})`, () => (phone ? el.evaluate(e => e.scrollIntoView({ block: "center" }), undefined, { timeout: 10000 }) : el.scrollIntoViewIfNeeded({ timeout: 10000 }))
+      .then(() => true, e => { last = e.message.split("\n")[0]; if (/not attached|detached/i.test(e.message)) return false; throw e; }), { tries: 20, every: 250 });
+    await page.waitForTimeout(200);
+  };
+  const see = (page, words) => bring(page, page.getByText(words).filter({ visible: true }).first(), String(words));
+  // Every surface that shows the main agent's wait offers Send now (a-repair-goes-to-a-free-main-agent): Home's row and
+  // detail name the workspace, the Messages strip (the panel, a phone's workspace view) names the agent it goes to.
+  const sendNowShown = page => bring(page, page.getByRole("button", { name: /^Send 2 repairs to (Checkout copy|Tighten the checkout button copy) now$/ }).filter({ visible: true }).first(), "Send now");
   const TALL_PANEL = { width: 1440, height: 1100 };
   for (const theme of ["light", "dark"]) for (const [state, spec, words, onHome = words] of mainWaits) {
-    await shoot(`mw-${state}-home-${theme}`, DESKTOP, theme, async page => { await openHome(page); await (await homeRow(page, spec.title)).click(); await see(page, onHome); if (state === "busy") await sendNowShown(page); });
+    // Onboarding email's agent is closed: its Chat section reads it live when Paseo has it, else its saved transcript,
+    // which the fixture doesn't write ("No saved chat", a-read-with-nothing-saved-says-so). Wait for either, not a spinner.
+    const settled = page => state === "auto-off" ? page.getByText(/with the welcome template|^No saved chat for this agent\.$/).filter({ visible: true }).first().waitFor({ timeout: 90000 }) : undefined;
+    await shoot(`mw-${state}-home-${theme}`, DESKTOP, theme, async page => { await openHome(page); await (await homeRow(page, spec.title)).click(); await settled(page); await see(page, onHome); if (state === "busy") await sendNowShown(page); });
     await shoot(`mw-${state}-panel-${theme}`, TALL_PANEL, theme, async page => { await page.setViewportSize(TALL_PANEL); await openChat(page, spec.title, spec.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); await see(page, words); if (state === "busy") await sendNowShown(page); });
     await shoot(`mw-${state}-phone-${theme}`, PHONE, theme, async page => { await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, spec.title)).click(); await see(page, onHome); if (state === "busy") await sendNowShown(page); });
   }
   // 2. The machine-wide hold: Paseo's (fake) cgroup at 78% of memory.high pauses auto-sends; one hold line at the top
-  //    of Sending, the same words on both widths. Onboarding email is signed off and its Auto turned on: its agent is
-  //    idle (the fixture's isn't loaded), so its Send stays in Needs you, said once ("The agent is idle; …").
+  //    of Sending, the same words on both widths. Onboarding email is signed off and its Auto turned on: its repairs
+  //    were there when Auto-send turned on (invariant 203's baseline), so its Send stays in Needs you, said once, behind
+  //    the backlog line (invariant 249).
   await fs.writeFile(process.env.FOLLOW_SHOTS_CGROUP, JSON.stringify({ high: 1000, current: 780 }));
   await until("the governor holds auto-sends", async () => (await call("follow.usage", {})).resources?.level === "constrained", { tries: 120, every: 500 });
   await call("follow.inbox-act", { action: "sign_off", agentIds: [ws("email").agentId] });
   await call("follow.control", { workspaceId: ws("email").workspaceId, enable_auto_sends: true });
   const held = [/^Auto-sends are paused on this machine/, busyLine];
-  await shoot("sending-hold-home-light", DESKTOP, "light", shown([...held, "You haven't messaged this agent lately, so it waits for you"]));
+  await shoot("sending-hold-home-light", DESKTOP, "light", shown([...held, /^2 repairs waiting for your OK$/]));
   await shoot("sending-hold-home-phone-light", PHONE, "light", shown(held, true));
   // Onboarding email's Auto goes back off first, so its repair doesn't take the one turn step 3 stages.
   await call("follow.control", { workspaceId: ws("email").workspaceId, enable_auto_sends: false });
@@ -6493,7 +6546,24 @@ async function sendingShots({ shoot, seeded, call, home }) {
   scripts[`agent:${holder.agentId}`] = [think("Rebase on main, then move the rate lookup to the new table."), { hold: true }];
   await fs.writeFile(scriptsFile, JSON.stringify(scripts));
   const record = async w => (await call("follow.list", {})).workspaces.find(x => x.id === w.workspaceId);
+  // Invariant 203: a repair that was there when Auto-send turned on waits for the developer's Send. Both PRs conflict
+  // from the start, so once each baseline has read its PR, a review thread appears on it: a new condition, so the
+  // batch is no longer only backlog and Auto-send acts on it.
+  const fixture = join(home, "gh-fixture.json");
+  const newThreadAfterBaseline = async (w, number) => {
+    let seen = null;
+    await until(() => `${w.key}'s Auto-send baseline to read #${number} (${JSON.stringify(seen)})`, async () => {
+      // The workspace's own Refresh reads its PRs fresh; the baseline closes on a complete read of every PR.
+      await call("follow.refresh", { workspaceId: w.workspaceId });
+      const full = (await call("follow.get", { workspaceId: w.workspaceId })).workspace;
+      seen = full?.autoSendsBaseline ?? null;
+      return !!full?.enable_auto_sends && Array.isArray(seen?.keys) && (seen.prs ?? []).some(k => k.endsWith(`#${number}`));
+    }, { tries: 240, every: 500 });
+    const d = JSON.parse(await fs.readFile(fixture, "utf8")); d[number] = { ...d[number], threads: 1 }; await fs.writeFile(fixture, JSON.stringify(d));
+    await call("follow.refresh", { workspaceId: w.workspaceId });
+  };
   await call("follow.control", { workspaceId: holder.workspaceId, enable_auto_sends: true });
+  await newThreadAfterBaseline(holder, 244);
   // The clock crawls in the harness, so step it past the queue's quiet window once the repair is queued.
   const stepClock = async ms => { const c = JSON.parse(await fs.readFile(clockFile, "utf8")); await setDaemonClock(Math.round(c.fake + (Date.now() - c.real) * c.rate) + ms); };
   await until("Tax rates' repair is queued on its own", async () => { await call("follow.refresh", {}); return (await record(holder))?.batches.some(b => b.automatic); }, { tries: 240, every: 500 });
@@ -6502,6 +6572,7 @@ async function sendingShots({ shoot, seeded, call, home }) {
   // Its turn ended without an ask, so it would sit in Needs you; signed off, its row shows in Sending.
   await call("follow.inbox-act", { action: "sign_off", agentIds: [queued.agentId] });
   await call("follow.control", { workspaceId: queued.workspaceId, enable_auto_sends: true });
+  await newThreadAfterBaseline(queued, 245);
   await until("Coupon codes waits for a free turn", async () => { await call("follow.refresh", {}); return (await record(queued))?.sendWait === "limit"; }, { tries: 240, every: 500 });
   const limitLine = /waits until another workspace's repair finishes/;
   const limitSpec = SENDING_STATES.find(w => w.key === "sd-limit");
@@ -7151,8 +7222,10 @@ const cardSpecs = () => {
  * its edge (a table's own scroller aside), every folded card fits its height budget. Writes cards.json.
  */
 async function cardsShots({ shoot, call, seeded }) {
-  const checkout = seeded.workspaces.find(w => w.key === "cards-checkout");
-  const live = seeded.workspaces.find(w => w.key === "cards-live");
+  // `--only cards` seeds every CARD_STATES workspace (others take only the first): name a missing one, never a TypeError.
+  const seededCard = key => seeded.workspaces.find(w => w.key === key) ?? (() => { throw new Error(`cards: the seed has no ${key} workspace`); })();
+  const checkout = seededCard("cards-checkout");
+  const live = seededCard("cards-live");
   const spec = CARD_STATES[0];
   await writeCardFixtures(join(tmpdir(), "follow-up-shots-fixture", "app"));
   // The old card first, nine days back (it starts folded with its date); then every other card now.
@@ -7167,8 +7240,19 @@ async function cardsShots({ shoot, call, seeded }) {
   await call("follow.show", { agentId: live.agentId, id: "matrix", title: matrix.title, blocks: matrix.blocks });
   await call("follow.show", { agentId: live.agentId, id: "matrix", blocks: [{ ...matrix.blocks[0], id: matrix.blocks[0].id ?? "b1" }] }).catch(() => undefined);
   const results = [];
+  // The guard judges settled layout only (`cards-guard-measures-settled-layout`): every visible card has run its own
+  // layout pass (data-laid-out) and two reads 300 ms apart agree. 2026-12-05 (Paseo 0.19.1): a fixed 600 ms caught
+  // tab-1440-dark mid-layout, the queue card "laid out for 0px", while its light twin passed with settled sizes.
+  const settledCards = page => page.evaluate(() => [...document.querySelectorAll("[data-shown-card]")].filter(c => c.getClientRects().length && c.checkVisibility())
+    .map(c => `${c.dataset.shownCard}:${c.dataset.folded === "1" ? "f" : Number(c.dataset.laidOut) || 0}:${Math.round(c.getBoundingClientRect().width)}x${Math.round(c.getBoundingClientRect().height)}`).join("|"));
   const guard = name => async page => {
     await page.waitForTimeout(600);
+    let last = null;
+    for (let i = 0; i < 40; i++) {
+      const now = await settledCards(page);
+      if (now === last && !now.split("|").some(c => c.split(":")[1] === "0")) break;
+      last = now; await page.waitForTimeout(300);
+    }
     const g = await page.evaluate(() => {
       const vw = document.documentElement.clientWidth;
       const cards = [];
@@ -7797,11 +7881,11 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
     const out = w?.batches.filter(b => b.tasks.some(t => t.kind === "completion")).at(-1);
     return !w?.doneCheckResult && ["sending", "sent"].includes(out?.state);
   }, { tries: 120, every: 500 });
-  // 5. Another agent's note to acme-invoice-pdf's main agent (Paseo's envelope), which works on while its review ask stays open.
+  // 5. Another agent's note to acme-invoice-pdf's main agent (from that agent, as the host delivers it), which works on while its review ask stays open.
   const review = ws("nr-review");
   const helper = review.helpers[0];
   await setScript(review.agentId, [think("Swap the logo in the PDF template for the exported files."), bash("pnpm test invoices/pdf", "pass 14"), { hold: true }]);
-  await client.sendMessage(review.agentId, `<paseo-system kind="agent-message" source-agent-id="${helper.agentId}" source-agent-title="${helper.title}">\nThe logo is exported as logo.svg and logo@2x.png in assets/brand; the PDF can use the SVG.\n</paseo-system>`, { messageId: "shots-nr-review-helper-note" });
+  await sendAgentNote(client, review.agentId, helper, "The logo is exported as logo.svg and logo@2x.png in assets/brand; the PDF can use the SVG.", "shots-nr-review-helper-note");
   await until("acme-invoice-pdf working on the note", async () => ["running", "initializing"].includes((await client.fetchAgent(review.agentId)).agent?.status), { tries: 120, every: 500 });
   // 3. The fresh-install backlog: each workspace's conflict repair is already waiting when Auto-send comes on.
   for (const [i] of NEEDS_YOU_ROWS_BACKLOG.entries()) {
@@ -7851,15 +7935,15 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
       log(`${name} check ${okay ? "ok" : "FAILED"}: ${what} ${JSON.stringify({ rows: rows.length, sidebarRows: sidebar, rails: rows.filter(r => r.total).length, running: rows.filter(r => r.running).length, more: rows.filter(r => r.moreBox).length, bad })}`);
     }
   };
-  // A workspace opens on whichever agent tab Paseo picks; the main agent's tab holds its prompt.
+  // A workspace opens on whichever agent tab Paseo picks; the main agent's tab (titled agentTitleFor, not the
+  // workspace's name) holds its prompt. Found in Paseo's tab row, never by position: a tab label's top sits on the
+  // header's edge, so a y window missed it.
   const openWorkspace = async (page, key) => {
     const s = spec(key);
     await page.getByText(s.title, { exact: true }).first().click({ timeout: 30_000 });
     const prompt = page.getByText(s.prompt).filter({ visible: true }).first();
     if (!await prompt.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
-      for (const el of await page.getByText(s.title, { exact: true }).filter({ visible: true }).all()) {
-        const b = await el.boundingBox(); if (b && b.x > 400 && b.y > 46 && b.y < 95) { await el.click(); break; }
-      }
+      await page.getByTestId("workspace-tabs-row").getByText(agentTitleFor(s), { exact: true }).filter({ visible: true }).first().click({ timeout: 10_000 });
       // A long chat (acme-invoice-pdf's, after the other agent's note) scrolls its first prompt out of view.
       await prompt.waitFor({ timeout: 8000 }).catch(() => page.waitForTimeout(1500));
     }
@@ -8033,12 +8117,12 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
   const busy = seeded.workspaces.find(w => w.key === "rn-busy");
   const spec = RUNNING_NEEDS_STATES.find(w => w.key === "rn-busy");
   // The second agent messages the main agent, which works again while its review ask stays open: another agent's
-  // message (Paseo's envelope) never clears a flag, as the developer's own message would.
+  // message (from that agent, as the host delivers it) never clears a flag, as the developer's own message would.
   const helper = busy.helpers[0];
   const scripts = JSON.parse(await fs.readFile(join(home, "fixture-scripts.json"), "utf8"));
   scripts[`agent:${busy.agentId}`] = [think("Wire the refund ledger entry while the reason list is reviewed."), bash("pnpm test refunds/ledger", "pass 12"), { hold: true }];
   await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(scripts));
-  await client.sendMessage(busy.agentId, `<paseo-system kind="agent-message" source-agent-id="${helper.agentId}" source-agent-title="${helper.title}">\nThe refund email template is in; it reads the reason from the ledger entry, so that can go next.\n</paseo-system>`, { messageId: "shots-rn-busy-helper-note" });
+  await sendAgentNote(client, busy.agentId, helper, "The refund email template is in; it reads the reason from the ledger entry, so that can go next.", "shots-rn-busy-helper-note");
   let seen = null;
   await until(() => `acme-refunds' ask on its running row (last: ${JSON.stringify(seen)})`, async () => {
     const r = (await call("follow.inbox-list", {})).rows.find(x => x.agentId === busy.agentId);
@@ -8060,9 +8144,7 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
     await page.getByText(spec.title, { exact: true }).first().click({ timeout: 30_000 });
     const prompt = page.getByText(spec.prompt).filter({ visible: true }).first();
     if (!await prompt.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
-      for (const el of await page.getByText(spec.title, { exact: true }).filter({ visible: true }).all()) {
-        const b = await el.boundingBox(); if (b && b.x > 400 && b.y > 46 && b.y < 95) { await el.click(); break; }
-      }
+      await page.getByTestId("workspace-tabs-row").getByText(agentTitleFor(spec), { exact: true }).filter({ visible: true }).first().click({ timeout: 10_000 });
       await prompt.waitFor({ timeout: 30_000 });
     }
   };
@@ -13141,6 +13223,111 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
       log(`rt-agents-${theme}: ${spinning} Spinner(s) in the index`);
       if (!spinning) miss("rt-agents: no working agent's Spinner in the index");
       await rest(page);
+    });
+    // mc: a row's title line is the row's (invariant 275). A press at a question row's centre (Playwright's element click)
+    // opens the row and never answers it; the side panel's PRs list ends with "See all pull requests".
+    // RT_BEFORE=1: a missed check is logged and the shot still saves (the before render shows the bug).
+    const openQs = async (w = ws) => ((await call("follow.get", { workspaceId: w.workspaceId }))?.workspace?.questions ?? []).filter(q => !q.answer && !q.closed);
+    // A question the click answered is asked again (same words), so the next shot still has it to click.
+    const reask = async (q, w = ws) => { await call("follow.ask-question", { agentId: w.agentId, title: q.title, question: q.question, options: q.options.map(o => ({ letter: o.letter, label: o.label, ...(o.consequence ? { consequence: o.consequence } : {}) })), recommend: q.recommend ?? undefined }); await new Promise(r => setTimeout(r, 2000)); };
+    const MC_Q = /Show the retry banner to guest shoppers too\?/;
+    /** Clicks `target`'s centre, then checks nothing answered: no Sending/Sent on it, and every open question still open. */
+    // `w`: the workspace whose questions the row carries; `pageWord`: also look for Sending/Sent anywhere on the page
+    // (off on Home, whose status strip and Sending group always say it).
+    // `at`: click this element's centre instead of the row's (Home: the title line, invariant 275).
+    const centreCheck = async (page, name, target, opened, { w = ws, pageWord = true, at = null } = {}) => {
+      const before = await openQs(w); const box = await target.boundingBox();
+      const hit = at ? await at.boundingBox() : box;
+      log(`${name}: clicking ${at ? "the title line's centre" : "the row's centre"} at (${Math.round(hit.x + hit.width / 2)}, ${Math.round(hit.y + hit.height / 2)}), row ${Math.round(box.width)}x${Math.round(box.height)}`);
+      await (at ?? target).click(); await page.waitForTimeout(900);
+      const held = (await target.innerText().catch(() => "")).match(/\b(Sending|Sent|Signing off)\b/)?.[0];
+      const pageHeld = pageWord ? (await page.evaluate(() => document.body.innerText)).match(/\b(Sending|Sent)\b/)?.[0] : undefined;
+      // The moment after the click (a chip answer shows "Sending" while it holds), then the record once any hold is over.
+      await page.screenshot({ path: join(out, `follow-up-${name}-moment.png`), animations: "disabled", caret: "hide" });
+      const crash = (await page.evaluate(() => document.body.innerText)).match(/Plugin failed[^\n]*/)?.[0];
+      let openErr = null; if (opened) try { await opened(); } catch (e) { openErr = e; }
+      await page.waitForTimeout(7000);
+      const after = await openQs(w); const gone = before.filter(q => !after.some(a => a.id === q.id));
+      const ok = !held && !pageHeld && !gone.length && !crash;
+      log(`${name}: check ${ok ? "PASS" : "FAIL"}: row ${Math.round(box.height)} px, row word ${held ?? "none"}, page word ${pageHeld ?? "none"}, answered ${gone.map(q => `"${q.title}"`).join(", ") || "none"}, ${crash ? `blanked: ${crash.slice(0, 100)}` : "no Plugin failed"}`);
+      for (const q of gone) await reask(q, w);
+      if (!ok) miss(`${name}: ${crash ? `the click blanked the surface (${crash.slice(0, 100)})` : `a press at the row's centre answered (${held ?? pageHeld ?? "answer recorded"})`}`);
+      if (openErr) throw openErr;
+    };
+    const mcShoot = (name, vp, drive) => shoot(name, vp, theme, async page => { await drive(page); await rest(page); });
+    // 1. The index in the tab: Needs you's question rows with their chips.
+    await mcShoot(`mc-index-${theme}`, TAB, async page => {
+      await openTab(page); await resetSplit(page);
+      const rows = await index(page).getByRole("button", { name: /\bQ\d+\b/ }).count();
+      log(`mc-index-${theme}: ${rows} question row(s) in the index`); await sideways(page, "mc-index");
+    });
+    // 2. The centre of an index question row that isn't selected (Q1 is): the question opens in the reader, unanswered.
+    await mcShoot(`mc-index-click-${theme}`, TAB, async page => {
+      await openTab(page); await resetSplit(page);
+      const row = index(page).getByRole("button", { name: MC_Q }).first();
+      await row.waitFor({ timeout: 20_000 });
+      if (await row.getAttribute("aria-selected") === "true") throw new Error("mc-index-click: the row is selected before the click");
+      await centreCheck(page, `mc-index-click-${theme}`, row, async () => {
+        const shown = await reader(page).getByText(MC_Q).first().isVisible().catch(() => false);
+        if (!shown) miss(`mc-index-click-${theme}: the reader didn't open the question`); else log(`mc-index-click-${theme}: the reader shows the question`);
+      });
+    });
+    // 3. The phone (390x844): the index's question rows with chips, a centre tap on one.
+    await mcShoot(`mc-phone-${theme}`, PHONE, async page => {
+      await openPhone(page);
+      const row = page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first().getByRole("button", { name: MC_Q }).first();
+      await row.waitFor({ timeout: 20_000 }); await row.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400);
+      await centreCheck(page, `mc-phone-${theme}`, row, async () => {
+        const shown = await reader(page).getByText(MC_Q).first().isVisible().catch(() => false);
+        if (!shown) miss(`mc-phone-${theme}: the tap didn't open the question`); else log(`mc-phone-${theme}: the reader shows the question`);
+      });
+      await sideways(page, "mc-phone");
+    });
+    // 3b. The phone with a one-line title (Q3 "Alert threshold for retry spikes?"): the chip line right under one line.
+    const MC_SHORT = /Alert threshold for retry spikes\?/;
+    await mcShoot(`mc-phone-short-${theme}`, PHONE, async page => {
+      await openPhone(page);
+      const row = page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first().getByRole("button", { name: MC_SHORT }).first();
+      await row.waitFor({ timeout: 20_000 }); await row.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400);
+      await centreCheck(page, `mc-phone-short-${theme}`, row, async () => {
+        const shown = await reader(page).getByText(MC_SHORT).first().isVisible().catch(() => false);
+        if (!shown) miss(`mc-phone-short-${theme}: the tap didn't open the question`); else log(`mc-phone-short-${theme}: the reader shows the question`);
+      });
+      await sideways(page, "mc-phone-short");
+    });
+    // 4. Desktop Home: a Needs-you question row in the wide layout (Billing retries: a one-line title over its chip
+    // line), a centre click on it. The view-r workspace's own Home row is a repairs row with no chips.
+    const billing = seeded.workspaces.find(w => w.key === "billing");
+    await mcShoot(`mc-home-${theme}`, TAB, async page => {
+      // Fresh state: the seeded card_declined question is open (asked again if an earlier click answered it).
+      const qs = await openQs(billing); const q = qs.find(x => /card_declined/.test(x.question ?? x.title));
+      if (q) billing.mcQ ??= q; else if (billing.mcQ) { log(`mc-home-${theme}: asking the Billing retries question again`); await reask(billing.mcQ, billing); await new Promise(r => setTimeout(r, 3000)); }
+      else throw new Error("mc-home: Billing retries has no card_declined question to click");
+      await openHome(page); await page.setViewportSize(TAB); await page.waitForTimeout(1500);
+      const row = await homeRow(page, billing.title);
+      log(`mc-home-${theme}: row text ${JSON.stringify((await row.innerText()).replace(/\s+/g, " ").slice(0, 220))}`);
+      // What sits at the row's centre (no click there): a wrapped chip line may reach it (invariant 275).
+      const rb = await row.boundingBox();
+      const atCentre = await page.evaluate(([x, y]) => {
+        const el = document.elementFromPoint(x, y); if (!el) return "nothing";
+        const btn = el.closest('[role="button"],button'); const label = btn?.getAttribute("aria-label") ?? "";
+        return `<${el.tagName.toLowerCase()}> "${(el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60)}" in ${btn ? `button "${label.slice(0, 80)}"` : "no button"}`;
+      }, [rb.x + rb.width / 2, rb.y + rb.height / 2]);
+      log(`mc-home-${theme}: row ${Math.round(rb.height)} px; at its centre (${Math.round(rb.x + rb.width / 2)}, ${Math.round(rb.y + rb.height / 2)}): ${atCentre}`);
+      const title = row.getByText(billing.title, { exact: true }).first();
+      await centreCheck(page, `mc-home-${theme}`, row, async () => {
+        const selected = await row.getAttribute("aria-selected", { timeout: 3000 }).catch(() => "gone");
+        log(`mc-home-${theme}: the row is ${selected === "true" ? "selected (its pane open)" : `not selected (aria-selected ${selected})`}`);
+      }, { w: billing, pageWord: false, at: title });
+    });
+    // 5. The side panel's PRs tile list, ending with the link to every PR.
+    await mcShoot(`mc-prs-link-${theme}`, TAB, async page => {
+      await openPanel(page); await rest(page); await tile(page, "PRs").click({ timeout: 15_000 }); await page.waitForTimeout(1200);
+      const link = page.getByText("See all pull requests", { exact: true }).filter({ visible: true });
+      const old = await page.getByText("All pull requests, base to top", { exact: true }).filter({ visible: true }).count();
+      log(`mc-prs-link-${theme}: "See all pull requests" ${await link.count()}, "All pull requests, base to top" ${old}`);
+      if (!await link.count()) miss(`mc-prs-link-${theme}: no "See all pull requests" link under the PRs list`);
+      else await link.first().evaluate(el => el.scrollIntoView({ block: "center" }));
     });
   }
 

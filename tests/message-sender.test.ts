@@ -27,16 +27,30 @@ const SCHEDULE = "<paseo-system>\nScheduled check-in: yes, go ahead\n</paseo-sys
 const BATCH = "Follow-up batch b-1\n\n- Fix CI on acme/app#12";
 const ANSWER = "Follow-up answer D1 (Which agent?): C — New workspace\nContinue with this choice.";
 const FORWARD_LEGACY = "From Tom via Overseer: use option B";
+/** Paseo 0.18.1+'s form (agent-messages/envelope.js formatAgentMessage): the body, then a marker claiming its length. */
+const mark = (text: string, attrs: Record<string, string>) => `${text}\n\n<paseo-message${Object.entries({ ...attrs, length: String(text.length) }).map(([k, v]) => ` ${k}="${v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}"`).join("")}/>`;
+const MARKED_MESSAGE = mark("Please start a new workspace for ACME-1500 and go ahead", { kind: "agent-message", "message-id": "m3", "source-agent-id": "52063653-85d5", "source-agent-title": "Release captain" });
+const MARKED_NOTIFICATION = mark("Agent c1 (Test runner) finished.\n\n<agent-response>\nyes, all 42 tests pass\n</agent-response>", { kind: "agent-notification", "message-id": "m4", "source-agent-id": "c1", "source-agent-title": "Test runner", event: "finished" });
+const MARKED_BATCH = `${MARKED_MESSAGE}\n\n${mark("And keep the old filter as a fallback", { kind: "agent-message", "message-id": "m5", "source-agent-id": "52063653-85d5", "source-agent-title": "Release captain" })}`;
 const FORWARD = "From the developer via Overseer: use option B";
 const HARNESS = "<system-reminder>\nyes go ahead\n</system-reminder>";
 
-const NOT_DEVELOPER = { AGENT_MESSAGE, AGENT_NOTIFICATION, SCHEDULE, BATCH, ANSWER, FORWARD_LEGACY, FORWARD, HARNESS };
+const NOT_DEVELOPER = { AGENT_MESSAGE, AGENT_NOTIFICATION, MARKED_MESSAGE, MARKED_NOTIFICATION, MARKED_BATCH, SCHEDULE, BATCH, ANSWER, FORWARD_LEGACY, FORWARD, HARNESS };
 const ALL = { DEVELOPER, ...NOT_DEVELOPER };
 
 test("classifier: one category per sender", () => {
   assert.deepEqual(messageSender(DEVELOPER), { kind: "developer", text: DEVELOPER });
   assert.deepEqual(messageSender(AGENT_MESSAGE), { kind: "agent", event: "message", agentId: "52063653-85d5", title: "Release captain", text: "Please start a new workspace for ACME-1500 and go ahead" });
   assert.deepEqual(messageSender(AGENT_NOTIFICATION), { kind: "agent", event: "finished", agentId: "c1", title: "Test runner", text: "yes, all 42 tests pass" });
+  // Paseo 0.18.1+: the same senders as trailing markers, a batch of two kept as one sender row with both bodies.
+  assert.deepEqual(messageSender(MARKED_MESSAGE), messageSender(AGENT_MESSAGE));
+  assert.deepEqual(messageSender(MARKED_NOTIFICATION), messageSender(AGENT_NOTIFICATION));
+  assert.deepEqual(messageSender(MARKED_BATCH), { kind: "agent", event: "message", agentId: "52063653-85d5", title: "Release captain", text: "Please start a new workspace for ACME-1500 and go ahead\n\nAnd keep the old filter as a fallback" });
+  // The human send path marks a person's text that holds the syntax as kind="user-message": still the developer.
+  assert.deepEqual(messageSender(mark("see <paseo-message/>", { kind: "user-message", "message-id": "u2" })), { kind: "developer", text: "see <paseo-message/>" });
+  // Prose that only mentions a marker, or a marker whose length doesn't fit, stays the developer's.
+  assert.equal(messageSender('why does <paseo-message kind="agent-message"/> show?').kind, "developer");
+  assert.equal(messageSender('hi\n\n<paseo-message kind="agent-message" message-id="x" source-agent-id="a" length="99"/>').kind, "developer");
   assert.equal(messageSender(SCHEDULE).kind, "system");
   assert.deepEqual(messageSender(BATCH), { kind: "follow-up", what: "batch", text: BATCH });
   assert.equal(messageSender(ANSWER).kind, "follow-up");
