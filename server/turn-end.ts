@@ -150,7 +150,10 @@ export type TurnEndDeps = {
  * renders drew "Follow-up turn-end check: ..." as the developer's own message.
  */
 export function hookStandIn(provider: string, env: Record<string, string | undefined> = process.env): boolean {
-  return (env.FOLLOW_UP_HOOKED_PROVIDERS ?? "").split(",").map(p => p.trim()).filter(Boolean).includes(provider);
+  // Compared by provider id: an agent reports "followup-fixture" though it was created as "followup-fixture/fixture"
+  // (2026-12-06: listing the "provider/model" form matched no agent, and the bubble stayed).
+  const id = (p: string) => p.trim().split("/")[0];
+  return !!id(provider) && (env.FOLLOW_UP_HOOKED_PROVIDERS ?? "").split(",").map(id).filter(Boolean).includes(id(provider));
 }
 
 /** The worker's side: when turns start, which turn a check's own message started, and the send. */
