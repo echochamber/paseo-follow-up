@@ -29,8 +29,9 @@ not a patch for one instance.
   query and mutation, over a call's own option. A plain client's gc timer (`useWorkspace` sets 30 minutes) held a
   file's process open after a late unsubscribe: an unmount outside `act` lands after `test.after` cleared the
   client. 2026-12-01: `source-line-says-something` and `disclosure-beside-itself` passed, then hung when run alone;
-  the full suite hid the tail. Guarded by `tests/query-client-timers.test.ts` (the race, and a scan for `new
-  QueryClient(` in tests).
+  the full suite hid the tail. TanStack Query 5.108.4 fixed that removed-entry race (upstream #12683,
+  `89bb082`); cached queries and mutations still schedule timers, so the helper stays. Guarded by
+  `tests/query-client-timers.test.ts` (the race, cached-entry timers, and a scan for `new QueryClient(` in tests).
 - **Tests that guard a whole class of bug:**
   - `tests/never-wake.test.ts` and `tests/daemon-load.test.ts`: no wake-ups, bounded reads.
   - `tests/status-invariants.test.ts`: every invariant in `shared/status-invariants.ts` holds over a grid and the

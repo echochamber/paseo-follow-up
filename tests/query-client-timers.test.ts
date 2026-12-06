@@ -3,7 +3,8 @@
 // alone. Each unmounted its card outside act; the card's query unsubscribed after the file's test.after had already
 // cleared the QueryClient, so the detached query scheduled TanStack Query's gc timer, which nothing could
 // clear and which held the process open: client code sets its own gcTime (useWorkspace: DETAIL_KEEP_MS, 30 minutes).
-// In the full suite the tail never showed. Every test builds its client through testQueryClient, which forces
+// TanStack Query 5.108.4 fixed that detached-query race (upstream #12683, commit 89bb082). Cached entries still
+// schedule real timers until cleared. Every test builds its client through testQueryClient, which forces
 // gcTime Infinity on every query and mutation, the call's own option included: no gc timer at all.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -28,10 +29,25 @@ async function lateUnsubscribe(client: QueryClient): Promise<{ left: number; que
   return { left: timeouts() - before, query: query as unknown as Query };
 }
 
-test("a plain QueryClient leaves a gc timer when an observer leaves after clear (the bug this guards)", async () => {
+test("a plain QueryClient leaves no gc timer when an observer leaves after clear (upstream #12683)", async () => {
   const { left, query } = await lateUnsubscribe(new QueryClient());
-  try { assert.equal(left, 1, "the detached query scheduled its gc timer"); }
+  try { assert.equal(left, 0, "a removed query must not schedule another gc timer"); }
   finally { query.destroy(); }
+});
+
+test("a plain QueryClient still schedules timers for cached queries and mutations", async () => {
+  const client = new QueryClient();
+  try {
+    const beforeQuery = timeouts();
+    const observer = new QueryObserver(client, { queryKey: ["cached"], queryFn: async () => 1, gcTime: 60_000 });
+    const stop = observer.subscribe(() => {});
+    await observer.refetch();
+    stop();
+    assert.equal(timeouts() - beforeQuery, 1, "a cached query still needs the helper's timer suppression");
+    const beforeMutation = timeouts();
+    await client.getMutationCache().build(client, { mutationFn: async () => 1, gcTime: 60_000 }).execute(undefined);
+    assert.equal(timeouts() - beforeMutation, 1, "a cached mutation still needs timer suppression");
+  } finally { client.clear(); }
 });
 
 test("testQueryClient leaves no timer behind: not after a late unsubscribe, not after a mutation", async () => {
@@ -59,5 +75,5 @@ test("every test builds its QueryClient through tests/support/query-client.ts", 
   };
   walk(root);
   const direct = files.filter(f => f !== helper && f !== fileURLToPath(import.meta.url) && /new QueryClient\s*\(/.test(readFileSync(f, "utf8")));
-  assert.deepEqual(direct.map(f => relative(root, f)), [], "use testQueryClient() from ./support/query-client: a plain QueryClient's gc timer can hold the test process open for gcTime (30 minutes for useWorkspace)");
+  assert.deepEqual(direct.map(f => relative(root, f)), [], "use testQueryClient() from ./support/query-client: a cached query or mutation's gc timer can hold the test process open for gcTime (30 minutes for useWorkspace)");
 });
