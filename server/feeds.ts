@@ -24,14 +24,18 @@ export class ValueFeed<E> {
   get size() { return this.subs.size; }
   private key(value: E) { return this.o.key ? this.o.key(value) : JSON.stringify(value); }
 
-  /** Serves one subscriber: the current value at once, then each change, until `signal` aborts. Never throws. */
+  /**
+   * Serves one subscriber: the current value at once, then each change, until `signal` aborts. Never throws. The first
+   * value goes out through the same pass as every change (a-delta-feed-heals-itself, invariant 290): a first read of
+   * its own could resolve after a change's newer read and land last, leaving the subscriber on the older value.
+   */
   serve(push: Push<E>, signal: AbortSignal): void {
     if (signal.aborted) return;
     const sub = { push, key: null as string | null };
     this.subs.add(sub);
     if (this.subs.size === 1) this.o.onFirst?.();
     signal.addEventListener("abort", () => { if (this.subs.delete(sub) && !this.subs.size) this.o.onLast?.(); }, { once: true });
-    void this.o.read().then(value => { if (!this.subs.has(sub)) return; sub.key = this.key(value); return push(value); }).catch(() => undefined);
+    void this.changed();
   }
 
   /** Something the value is made of may have changed. Calls during a read coalesce into one more read. */
@@ -46,7 +50,8 @@ export class ValueFeed<E> {
         await Promise.all([...this.subs].map(sub => {
           if (sub.key === key) return undefined;
           sub.key = key;
-          return sub.push(value).catch(() => undefined);
+          // A push that didn't go out isn't held: the next change pushes again, even an unchanged value.
+          return sub.push(value).catch(() => { sub.key = null; });
         }));
       } while (this.again && this.subs.size);
     })().catch(() => undefined).finally(() => { this.reading = null; });
@@ -54,7 +59,7 @@ export class ValueFeed<E> {
   }
 }
 
-export type WorkspacesEvent = { revision: number; full: boolean; workspaces: ListEntry[]; patches?: EntryPatch[]; removed: string[]; reads: Record<string, ReadStamps>; error: string | null };
+export type WorkspacesEvent = { revision: number; since?: number; full: boolean; workspaces: ListEntry[]; patches?: EntryPatch[]; removed: string[]; reads: Record<string, ReadStamps>; error: string | null };
 
 /**
  * follow.list as a feed: each subscriber holds a revision, and a change sends it only the workspaces changed since,
@@ -69,7 +74,7 @@ export type WorkspacesEvent = { revision: number; full: boolean; workspaces: Lis
  * of the workspace (invariant 150).
  */
 export class WorkspacesFeed {
-  private subs = new Set<{ push: Push<WorkspacesEvent>; revision: number | undefined; error: string | null; readsAt: number; patch: boolean }>();
+  private subs = new Set<{ push: Push<WorkspacesEvent>; revision: number | undefined; error: string | null; readsAt: number; patch: boolean; first: boolean }>();
   private reading: Promise<void> | null = null;
   private again = false;
   /** The next pass sends held read stamps at once: a read the developer asked for (follow.refresh) shows when it lands. */
@@ -77,18 +82,17 @@ export class WorkspacesFeed {
   constructor(private cache: ListCache, private state: () => Promise<State>, private error: () => string | null, private now: () => number = Date.now) {}
   get size() { return this.subs.size; }
 
-  /** `patch`: the client applies changes inside an entry (invariant 253); an older client gets whole entries. */
+  /**
+   * `patch`: the client applies changes inside an entry (invariant 253); an older client gets whole entries. The first
+   * answer goes out through the one pass, like every change (a-delta-feed-heals-itself, invariant 290), so it never
+   * lands after a newer one.
+   */
   serve(since: number | undefined, push: Push<WorkspacesEvent>, signal: AbortSignal, opts: { patch?: boolean } = {}): void {
     if (signal.aborted) return;
-    const sub = { push, revision: since, error: null as string | null, readsAt: this.now(), patch: !!opts.patch };
+    const sub = { push, revision: since, error: null as string | null, readsAt: this.now(), patch: !!opts.patch, first: true };
     this.subs.add(sub);
     signal.addEventListener("abort", () => { this.subs.delete(sub); }, { once: true });
-    void this.state().then(state => {
-      if (!this.subs.has(sub)) return;
-      const { stampsOnly: _s, ...answer } = this.cache.answer(state, sub.revision, { patch: sub.patch });
-      sub.revision = answer.revision; sub.error = this.error();
-      return push({ ...answer, error: sub.error });
-    }).catch(() => undefined);
+    void this.changed();
   }
 
   changed(opts: { readsNow?: boolean } = {}): Promise<void> {
@@ -106,14 +110,17 @@ export class WorkspacesFeed {
           const key = `${sub.revision}:${sub.patch}`;
           let answer = answers.get(key);
           if (!answer) { answer = this.cache.answer(state, sub.revision, { patch: sub.patch }); answers.set(key, answer); }
+          const first = sub.first; sub.first = false;
           const empty = !answer.full && !answer.workspaces.length && !answer.patches?.length && !answer.removed.length && !Object.keys(answer.reads).length;
-          if (empty && sub.error === error) { sub.revision = answer.revision; return undefined; }
+          if (!first && empty && sub.error === error) { sub.revision = answer.revision; return undefined; }
           // Only read stamps moved: hold them (keeping the revision) until the window is up.
-          if (answer.stampsOnly && !readsNow && sub.error === error && this.now() - sub.readsAt < READS_PUSH_MS) return undefined;
+          if (!first && answer.stampsOnly && !readsNow && sub.error === error && this.now() - sub.readsAt < READS_PUSH_MS) return undefined;
           sub.revision = answer.revision; sub.error = error;
           if (Object.keys(answer.reads).length) sub.readsAt = this.now();
           const { stampsOnly: _s, ...event } = answer;
-          return sub.push({ ...event, error }).catch(() => undefined);
+          // A push that didn't go out: the subscriber holds an older copy than its revision says, so the next push is
+          // whole (a-delta-feed-heals-itself). The client checks `since` too, for an event lost after it left.
+          return sub.push({ ...event, error }).catch(() => { sub.revision = undefined; });
         }));
       } while (this.again && this.subs.size);
     })().catch(() => undefined).finally(() => { this.reading = null; });
