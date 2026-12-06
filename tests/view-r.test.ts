@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { displayPreferences, DISPLAY_KEYS, newViewOn } from "../shared/display";
 import { readFileSync } from "node:fs";
-import { foundWords, indexSections, MACHINERY, resourceRows, startsOpen, keyIntent, needsCount, needsEntries, needsHeading, isUpdateRow, updateEntry, queuedWords, readerFor, rowSelect, sectionSummary, stackRows } from "../shared/view-r";
+import { foundWords, indexSections, MACHINERY, resourceRows, startsOpen, keyIntent, needsCount, needsEntries, needsHeading, isUpdateRow, readerAsks, readerPlace, updateEntry, queuedWords, readerFor, rowSelect, sectionSummary, stackRows } from "../shared/view-r";
 import { headline, needsYou } from "../shared/attention";
 import { agentTree, childrenOf, descendants, type AgentInfo } from "../server/inbox";
 import { tasksFor } from "../server/tasks";
@@ -238,7 +238,7 @@ test("224 one-needs-you-count, 281: an unread answer to your own question is Hom
   const both = (requests: ContextRequest[]) => {
     const home = buildHome({ rows: [], tracked: [w], paseo: [], now, questions: requests }).groups.flatMap(g => g.items.map(s => ({ ...s, group: g.id }))).find(s => s.workspaceId === w.id);
     const entries = needsEntries(needsYou(w, now), { permissions: 0, brief: null, answers: requests });
-    const u = updateEntry([], requests, now, entries.length > 0);
+    const u = updateEntry([], requests, now, entries);
     return { home: home?.group === "updates" ? home.word : null, view: u?.kind === "answer" ? [u.id] : [], count: needsCount(needsYou(w, now), { permissions: 0, brief: null, answers: requests }), selector: unreadAnswers(requests, w.id).map(r => r.id) };
   };
   assert.deepEqual(both([request(null)]), { home: "Answer", view: ["ctx-7f3e"], count: 0, selector: ["ctx-7f3e"] }, "unread: Home's Updates row and the view's update both have it; neither counts");
@@ -277,9 +277,9 @@ test("281/282 the view's update: a root agent's news flag (newest), a declared D
   const now = Date.parse("2026-12-05T10:00:00Z");
   const flag = (agentId: string, reason: "finished" | "pr_merged" | "permission", at: string, brief: unknown = null) => ({ agentId, workspaceId: "w", needs: { reasons: [{ reason, at, detail: reason === "pr_merged" ? "#4 merged" : "Done", dedupeKey: reason }], since: at }, snooze: null, brief }) as never;
   const done = { kind: "done", source: "agent", state: "open", ask: "Nothing needed. Moved the cron to 02:00" };
-  const u = updateEntry([flag("a", "pr_merged", "2026-12-05T09:00:00Z"), flag("b", "finished", "2026-12-05T09:40:00Z", done)], [], now, false);
+  const u = updateEntry([flag("a", "pr_merged", "2026-12-05T09:00:00Z"), flag("b", "finished", "2026-12-05T09:40:00Z", done)], [], now, []);
   assert.deepEqual(u, { kind: "agent", agentId: "b", key: "finished", line: "Moved the cron to 02:00", done: true, at: "2026-12-05T09:40:00Z" });
-  assert.equal(updateEntry([flag("p", "permission", "2026-12-05T09:50:00Z")], [], now, false), null);
+  assert.equal(updateEntry([flag("p", "permission", "2026-12-05T09:50:00Z")], [], now, []), null);
 });
 
 test("281 the view's heading: 'Needs you N' over asks; an update alone titles the block 'Updates', muted and uncounted, never 'Needs you 0'; both: an 'Updates' label under the asks", async () => {
@@ -293,4 +293,15 @@ test("281 the view's heading: 'Needs you N' over asks; an update alone titles th
   const src = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
   assert.equal(src.match(/needsHeading\(/g)?.length, 2);
   assert.match(src, /const asks = all\.filter\(r => r\.open\.kind !== "questions" && !isUpdateRow\(r\)\)/);
+});
+
+test("news-is-not-an-ask (281): the reader walks the asks and counts an update apart", () => {
+  // 2026-12-06 render: the one ask left (already gone); the reader stepped onto the workspace's update and its bar
+  // read "Needs you · 1 of 1" over a block titled Updates.
+  const r = (key: string, kind = "need") => ({ key, section: "needs", open: { kind } });
+  const ask = r("need:alert:a"), update = r("update:agent:main", "agent");
+  assert.deepEqual(readerAsks([ask, update]).map(x => x.key), ["need:alert:a"]);
+  assert.deepEqual(readerAsks([update]), [], "with no ask left, nothing takes the gone one's place");
+  assert.deepEqual(readerPlace(update, [update]), { updates: true, at: 1, of: 1 }, "the update reads Updates · 1 of 1");
+  assert.deepEqual(readerPlace(ask, [ask, update]), { updates: false, at: 1, of: 1 }, "the ask isn't counted with the update");
 });
