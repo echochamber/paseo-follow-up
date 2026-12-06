@@ -51,7 +51,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "view-r-resources", "daily-brief", "copy-workspace", "running-needs", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "question-hover", "own-repos", "phone-answer", "attention", "tasks-waiting"];
+const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "view-r-resources", "daily-brief", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "question-hover", "own-repos", "phone-answer", "attention", "tasks-waiting"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -133,7 +133,7 @@ if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Pase
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 /** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
 const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("needs-you-chips") ? PASEO_015_OR_LATER : only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("settings-search") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") || argv.includes("--focus-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("question-answers") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("copy-workspace") || only.includes("running-needs") || only.includes("config-options") || only.includes("needs-you-rows") || only.includes("tasks-waiting") || only.includes("question-number") || only.includes("question-layout") || only.includes("phone-answer") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") || only.includes("question-hover") || only.includes("attention") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("needs-you-chips") ? PASEO_015_OR_LATER : only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("settings-search") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") || argv.includes("--focus-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") || only.includes("one-row") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("question-answers") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("copy-workspace") || only.includes("running-needs") || only.includes("config-options") || only.includes("needs-you-rows") || only.includes("tasks-waiting") || only.includes("question-number") || only.includes("question-layout") || only.includes("phone-answer") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") || only.includes("question-hover") || only.includes("attention") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -264,6 +264,10 @@ function pulls() {
     } : {}),
     ...(only.includes("view-r-panel") ? rpPrs() : {}),
     // question-links only (checks-say-what-they-are-doing): an upstream fork PR whose required checks never start.
+    // one-row only (one-row-per-workspace): a conflict whose repair Auto-send queues behind the main agent's turn.
+    ...(only.includes("one-row") ? {
+      612: { title: "ACME-602: Sample kite telemetry at the edge", state: "OPEN", author: "dana", conflict: true, reviewers: ["ravi"], checks: [ok("test"), ok("lint")] },
+    } : {}),
     // running-needs only (running-and-needs-you-are-separate): a PR ready to merge while its agent works, and one in review.
     ...(only.includes("running-needs") ? {
       377: { title: "ACME-418: Partial refunds on split invoices", state: "OPEN", author: "dana", approved: true, reviewed: ["ravi"], checks: [ok("test"), ok("lint")] },
@@ -787,6 +791,21 @@ const RUNNING_NEEDS_STATES = [
   { key: "rn-waiting", project: "app", title: "acme-webhooks", minute: 174, prompt: "ACME-431: retry failed webhook deliveries with jitter.", after: "signoff",
     steps: [rpc("follow.enroll", { goal: "ACME-431 Webhook retries with jitter" }), rpc("follow.register-pr", { repo: "example/app", number: 383, stack: "Webhook retries" }),
       bash("pnpm test webhooks", "pass 19"), msg("Opened example/app#383; it waits on Ravi's review.")] },
+];
+
+/**
+ * one-row only (invariant 279, one-row-per-workspace): the developer's 2026-12-06 screenshot, in fictional data. One
+ * workspace whose main agent asked a question, then works on (its turn held open) while Auto-send queues a repair for
+ * its PR's conflict behind that turn: before the fix Pinned showed it twice (a Sending row and a Needs-you row). A
+ * second, plain workspace is pinned too, so Pinned has a neighbour.
+ */
+const ONE_ROW_STATES = [
+  { key: "or-kite", project: "app", title: "acme-kite-telemetry", minute: 150, prompt: "ACME-602: sample kite telemetry at the edge before upload.", waitFor: "running", flag: false,
+    steps: [rpc("follow.enroll", { goal: "ACME-602 Edge sampling for kite telemetry" }), rpc("follow.register-pr", { repo: "example/app", number: 612, stack: "Kite telemetry" }),
+      ask("Sampling rate", "Sample the beta at 1 in 10 or 1 in 50?", ["1 in 10", "1 in 50"]),
+      think("Q1 decides the rate; the buffer works either way."), bash("pnpm test telemetry/buffer", "pass 23"), { hold: true }] },
+  { key: "or-plain", project: "web", title: "acme-wind-alerts", minute: 156, prompt: "ACME-608: alert when gusts pass the safe limit.", waitFor: "running", flag: false,
+    steps: [rpc("follow.enroll", { goal: "ACME-608 Gust alerts" }), think("Thresholds per kite size."), bash("pnpm test alerts", "pass 9"), { hold: true }] },
 ];
 
 /**
@@ -1875,9 +1894,10 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("running-needs") ? RUNNING_NEEDS_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("running-needs") ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : [])];
   // running-needs draws its five rows alone.
   if (only.includes("running-needs")) specs.splice(0, specs.length, ...specs.filter(w => RUNNING_NEEDS_STATES.includes(w)));
+  if (only.includes("one-row")) specs.splice(0, specs.length, ...specs.filter(w => ONE_ROW_STATES.includes(w)));
   // needs-you-rows too: its own workspaces only.
   // (and view-r's packed workspace, first: its minute is the earliest)
   if (only.includes("needs-you-rows")) specs.splice(0, specs.length, ...specs.filter(w => w === R_STATES[0] || NEEDS_YOU_ROWS_STATES.includes(w)));
@@ -2066,6 +2086,8 @@ const INIT = ({ seen }) => {
   try {
     localStorage.setItem("@paseo:onboarding", JSON.stringify({ completedAt: "2026-03-04T09:00:00.000Z" }));
     if (seen) localStorage.setItem("follow-up.whats-new.seen", seen);
+    // Paseo 0.19 asks "Allow plugin in this app?" before any plugin runs; the harness trusts it (older Paseo ignores it).
+    localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true");
   } catch {}
 };
 
@@ -4024,6 +4046,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("own-repos")) await ownReposShots({ shoot, call });
   if (only.includes("who-merges")) await whoMergesShots({ shoot });
   if (only.includes("running-needs")) await runningNeedsShots({ shoot, call, seeded, home });
+  if (only.includes("one-row")) await oneRowShots({ shoot, call, seeded });
   if (only.includes("needs-you-rows")) await needsYouRowsShots({ shoot, call, seeded, home });
   if (only.includes("attention")) await attentionShots({ shoot, call, seeded });
   if (only.includes("tasks-waiting")) await tasksWaitingShots({ shoot, call, seeded });
@@ -4232,6 +4255,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("cards")) await cardsShots({ shoot, call, seeded });
   if (only.includes("side-panel")) await sidePanelShots({ shoot, call, seeded });
   if (only.includes("feature-switches")) await featureSwitchShots({ shoot, call, seeded });
+  if (only.includes("switches")) await switchesShots({ shoot, call, seeded, home });
   if (only.includes("config-options")) await configOptionShots({ shoot, call, seeded });
   if (only.includes("agent-card")) await agentCardShots({ shoot, call, seeded, restart: async () => {
     // A daemon restart closes every agent: each card then reads its agent asleep, from what was saved.
@@ -8213,6 +8237,70 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
   await setView(false);
 }
 /**
+ * One row per workspace (`--only one-row`, invariant 279): acme-kite-telemetry asks Q1 while its main agent works and
+ * Auto-send queues the conflict's repair behind that turn. Both workspaces are pinned (Paseo's pin, from Follow-up's row
+ * menu), then the sidebar view's Pinned and Home's Pinned at 1440, light and dark, in the full Paseo window. Logs every
+ * row of the pinned workspace and fails when it shows more than once, so the same shot on main records the bug.
+ * Needs Paseo 0.17+ for pins (HARNESS_PASEO=0.16 runs the ~/.local CLI).
+ */
+async function oneRowShots({ shoot: shootAny, call, seeded }) {
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  const kite = seeded.workspaces.find(w => w.key === "or-kite");
+  const title = ONE_ROW_STATES[0].title;
+  await call("follow.control", { workspaceId: kite.workspaceId, enable_auto_sends: true });
+  await until("acme-kite-telemetry's repair queued behind its turn, Q1 open", async () => {
+    await call("follow.refresh", {});
+    const w = (await call("follow.list", {})).workspaces.find(x => x.id === kite.workspaceId);
+    return !!w?.batches.some(b => b.state === "pending") && !!w?.questions.some(q => !q.answer && !q.closed);
+  }, { tries: 120, every: 500 });
+  await inboxTicks(null, 1);
+  const size = { ...DESKTOP, height: 1000 };
+  const park = async (page, vp) => { page.keepPointer = true; await page.mouse.move(Math.round(vp.width / 2), 6); await page.waitForTimeout(500); };
+  let pinned = false;
+  const pinBoth = async (page, list) => {
+    if (pinned) return;
+    for (const t of [ONE_ROW_STATES[1].title, title]) {
+      await list.getByRole("button", { name: new RegExp(`^${t}`) }).first().click({ button: "right", position: { x: 60, y: 12 } });
+      await page.getByRole("menu", { name: `Actions for ${t}` }).getByRole("menuitem", { name: "Pin to top" }).click();
+      await list.getByText("Pinned", { exact: true }).first().waitFor({ timeout: 30000 });
+    }
+    pinned = true;
+  };
+  // Every visible row naming the workspace, on the surface given: one is the fix; two is the screenshot's bug.
+  const rowsOf = async (page, where, name) => {
+    await page.waitForTimeout(800);
+    const labels = await page.evaluate(([w, t]) => {
+      const rows = w === "sidebar" ? [...document.querySelectorAll('[data-testid="plugin-sidebar-view"] [role="button"]')]
+        : [...document.querySelectorAll('[id^="follow-up-row-"]')].filter(el => !el.closest('[data-testid="plugin-sidebar-view"]'));
+      return rows.filter(el => el.getClientRects().length).map(el => el.getAttribute("aria-label") ?? "").filter(l => l.startsWith(t));
+    }, [where, title]);
+    log(`${name}: ${labels.length} row(s): ${labels.map(l => l.slice(0, 160)).join(" | ")}`);
+    if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`);
+    if (labels.length !== 1) throw new Error(`${name}: ${title} shows ${labels.length} times`);
+  };
+  const sidebarView = async page => {
+    await page.goto(`${ORIGIN}/settings/sidebar`);
+    await page.getByText("Default view", { exact: true }).first().click();
+    await page.getByText("Follow-up: Needs you", { exact: true }).last().click();
+  };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`or-sidebar-1440-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await sidebarView(page); await openHome(page);
+      const view = page.getByTestId("plugin-sidebar-view");
+      await view.getByRole("button", { name: new RegExp(`^${title}`) }).first().waitFor({ timeout: 60_000 });
+      await pinBoth(page, view);
+      await park(page, size); await rowsOf(page, "sidebar", `or-sidebar-1440-${theme}`);
+    });
+    await shoot(`or-home-1440-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await openHome(page);
+      await (await homeRow(page, title)).waitFor();
+      await page.getByText("Pinned", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      await park(page, size); await rowsOf(page, "home", `or-home-1440-${theme}`);
+    });
+  }
+}
+
+/**
  * Running and needs you at once (`--only running-needs`, invariant 240 running-and-needs-you-are-separate), review only:
  * acme-refunds asks for a review while its main agent and a second root agent run, so its Needs-you row says
  * "· 2 running" and the second agent's Working row folds into it; acme-invoices' PR is ready to merge while its agent
@@ -8504,6 +8592,225 @@ async function featureSwitchShots({ shoot, call, seeded }) {
     });
   }
   await set({ open_workspace_on: "view", enable_dock_beside_chat: true, enable_cards: true, enable_chat_questions: true });
+}
+/**
+ * One switch per big feature (`--only switches`, invariant 242, docs/settings.md#feature-switches). Settings → Dispatch
+ * and Settings → Compass with the switch on, then pressed off in the same page (the rest muted under it), and Settings →
+ * Agents' job rows, desktop and 390×844, light and dark. Home with Dispatch on (a failed dispatch row, + Dispatch, the
+ * sidebar row) and Compass on (Nobody's-on-it rows, a Compass reason line, the Since block, Why it matters), each then
+ * turned off through `follow.set-feature` under the open page, desktop light and phone dark: the off frame is the same
+ * page, so the shots also prove the switch is live. Each off frame fails on what the switch should have removed, and
+ * every shot on sideways scroll. Then `--switches-measure` (on by default here; `--no-switches-measure` skips it) counts
+ * mcpproxy runs, Linear reads, AI jobs and dispatch attempts over a few minutes of the worker's loop with both off, then
+ * with both on, on a fresh workday past the sweep time with Home open, and writes switches-measure.json. Fictional only:
+ * acme, example/app, Dana.
+ */
+async function switchesShots({ shoot, call, seeded, home }) {
+  const data = join(home, "plugin-data", "follow-up");
+  const now = BASE + VIEW;
+  const iso = t => new Date(t).toISOString();
+  const day = t => new Intl.DateTimeFormat("en-CA", { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
+  const billing = seeded.workspaces.find(w => w.key === "billing");
+  const setFeature = (id, on) => call("follow.set-feature", { id, on });
+  const vis = (page, text) => page.getByText(text, { exact: true }).filter({ visible: true }).first();
+  const noSideways = async (page, name) => { if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width + 1) throw new Error(`${name} scrolls sideways`); };
+  const gone = async (locator, what, timeout = 20_000) => {
+    const end = Date.now() + timeout;
+    while (await locator.filter({ visible: true }).count()) { if (Date.now() > end) throw new Error(`${what} is still drawn with the switch off`); await new Promise(r => setTimeout(r, 250)); }
+  };
+  // Compass: Dana's DM as a source, her notes (one on Billing retries for Why it matters), the Linear queue for
+  // Nobody's-on-it rows and the Since block (readDay today: no read replaces them), and a priorities write naming Compass.
+  await fs.writeFile(join(home, "sources-fixture.json"), JSON.stringify({ compass: true }));
+  await call("follow.brief-sources", { check: true });
+  const view = await call("follow.set-compass", { source: { label: "Dana · product", who: { kind: "person", person: { id: "UDANA00001", name: "Dana" } }, places: [{ kind: "conversation", sub: "dm", id: "UDANA00001", name: "Dana" }], roles: ["priorities"] } });
+  const src = view.settings.sources[0].id;
+  await new Promise(r => setTimeout(r, 1500));
+  const at = iso(now - 3600_000);
+  const n = (id, over) => ({ id, source: src, place: "conversation:UDANA00001", role: "priorities", by: { id: "UDANA00001", name: "Dana" }, at, link: "https://chat.example/archives/D1/p1", quote: null, what: "", keys: [], kind: "issue",
+    strength: "normal", until: null, untilWords: null, state: "live", endedAt: null, supersededBy: null, match: { score: 0, how: "none" }, restatedAt: at, ...over });
+  const notes = [
+    n("n-renewal", { what: "acme renewal call", keys: ["ACME-177"], quote: "ACME-177 has to be fixed before the acme renewal call on Friday", strength: "high", until: day(now + 2 * 86_400_000), untilWords: "Friday", match: { issue: "ACME-177", score: 1, how: "key" } }),
+    n("n-rotate", { what: "before the audit", keys: ["OPS-12"], quote: "OPS-12 should happen before the audit", match: { issue: "OPS-12", score: 1, how: "key" } }),
+    n("n-billing", { kind: "workspace", what: "retries for the client call", quote: "the retry work is really important for the client call", strength: "high", until: day(now + 86_400_000), untilWords: "tomorrow", match: { workspace: billing.workspaceId, score: 0.7, how: "title" } }),
+  ];
+  const compassFile = { version: 1, cursors: {}, notes, day: null, readDay: day(now), lastRead: { at, trigger: "morning", ok: true, notes: 3, error: null }, refused: [], removed: [], dayReadAt: iso(now) };
+  // Dispatch: one dispatch that didn't start ten minutes ago (Home shows it for an hour, with Try again).
+  const record = (id, over) => ({ id, at: iso(now - 10 * 60_000), by: "developer", source: { kind: "linear", key: "ACME-151", title: "Export the audit log as CSV from the admin page", url: "https://linear.example/acme/issue/ACME-151" },
+    actionId: "start", actionName: "Start", projectId: "proj-example-app", projectName: "app", workspace: "worktree", base: "main", branch: null, prNumber: null, title: "Export the audit log as CSV",
+    agentLabel: "Agent", agent: null, promptHash: "0000000000000000", prompt: null, state: "failed", step: "Creating the worktree from main", workspaceId: null, agentId: null,
+    error: "The base branch main wasn't found in example/app.", leftBehind: "Nothing was created.", attempts: 1, nextTryAt: null, undoUntil: null, ...over });
+  const writeDispatch = async records => {
+    let file = null; try { file = JSON.parse(await fs.readFile(join(data, "dispatch.json"), "utf8")); } catch { /* none yet */ }
+    file ??= { version: 1, actions: null, rules: {}, bases: {}, noTeam: "last", lastProjectId: null, records: {} };
+    file.records = { ...file.records, ...Object.fromEntries(records.map(r => [r.id, r])) };
+    await fs.writeFile(join(data, "dispatch.json"), JSON.stringify(file));
+  };
+  const seed = async () => {
+    await fs.writeFile(join(data, "linear-queue.json"), JSON.stringify(briefSinceQueue()));
+    await fs.writeFile(join(data, "compass.json"), JSON.stringify(compassFile));
+    await writeDispatch([record("d-switches-failed")]);
+    // A seed is read on the next read of each store; poke the home feed's answer so the push carries it.
+    await call("follow.priorities", {}).catch(() => undefined);
+    await call("follow.dispatch-records", {}).catch(() => undefined);
+  };
+  await actPlanned(call, billing.agentId, "set_display", { values: { home_sort: "priority" } });
+  await actPlanned(call, billing.agentId, "set_priorities", { priorities: [{ workspace: billing.workspaceId, score: 96, reason: "Dana: acme demo Thu, APP-142 first", sources: [{ kind: "compass", label: "Dana · product" }] }], replace: false });
+  await seed();
+
+  // ---- Settings: the switch on, pressed off in the same page, the rest muted under it.
+  const FOUR = [["desktop", DESKTOP, "light"], ["desktop", DESKTOP, "dark"], ["phone", PHONE, "light"], ["phone", PHONE, "dark"]];
+  const TWO = [["desktop", DESKTOP, "light"], ["phone", PHONE, "dark"]];
+  for (const [id, category, label] of [["dispatch", "new", "Dispatch"], ["compass", "brief", "Compass"]]) {
+    for (const [device, size, theme] of FOUR) {
+      await setFeature(id, true);
+      await shoot(`sw-settings-${id}-off-${device}-${theme}`, size, theme, async page => {
+        await page.setViewportSize(size); await openSettingsAt(page, category, size);
+        const card = page.getByTestId(`feature-switch-${id}`).filter({ visible: true }).first();
+        const sw = card.getByRole("switch").first();
+        await sw.waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+        if (await sw.getAttribute("aria-checked") !== "true") throw new Error(`sw-settings-${id}: the switch isn't on`);
+        if (await page.getByTestId(`feature-body-${id}`).first().evaluate(e => getComputedStyle(e).opacity) !== "1") throw new Error(`sw-settings-${id}: the body is muted while on`);
+        await noSideways(page, `sw-settings-${id}-on`);
+        await shoot.now(`sw-settings-${id}-on-${device}-${theme}`, page, theme);
+        await sw.click();
+        await page.waitForFunction(i => document.querySelector(`[data-testid="feature-switch-${i}"] [role="switch"]`)?.getAttribute("aria-checked") === "false", id, { timeout: 20_000 });
+        await page.waitForFunction(i => getComputedStyle(document.querySelector(`[data-testid="feature-body-${i}"]`)).opacity === "0.5", id, { timeout: 20_000 });
+        const state = (await call("follow.features", {})).features.find(f => f.id === id);
+        if (state?.on !== false) throw new Error(`sw-settings-${id}: follow.features still reads ${label} on after the switch`);
+        await page.waitForTimeout(600); await noSideways(page, `sw-settings-${id}-off`);
+      });
+    }
+    await setFeature(id, true);
+  }
+  for (const [device, size, theme] of FOUR) {
+    await shoot(`sw-settings-agents-${device}-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await openSettingsAt(page, "agents", size);
+      const row = vis(page, "Overseer");
+      await row.waitFor({ timeout: 60_000 });
+      await row.evaluate(el => el.scrollIntoView({ block: "start" }));
+      await page.waitForTimeout(800); await noSideways(page, "sw-settings-agents");
+    });
+  }
+
+  // ---- Home: on, then the switch turned off under the open page (no reload).
+  const dispatchButton = page => page.getByRole("button", { name: /^Dispatch( \(.+\))?$/ });
+  const dispatchRow = page => page.getByText("Export the audit log as CSV", { exact: true });
+  for (const [device, size, theme] of TWO) {
+    await setFeature("dispatch", true); await seed();
+    await shoot(`sw-home-dispatch-off-${device}-${theme}`, size, theme, async page => {
+      await openHome(page); await page.setViewportSize(size);
+      await dispatchRow(page).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      await dispatchButton(page).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      if (device === "desktop") await vis(page, "Dispatch").waitFor({ timeout: 30_000 });
+      await page.waitForTimeout(600);
+      await shoot.now(`sw-home-dispatch-on-${device}-${theme}`, page, theme);
+      await setFeature("dispatch", false);
+      await gone(dispatchRow(page), "Home's dispatch row");
+      await gone(dispatchButton(page), "+ Dispatch");
+      // The sidebar's Dispatch row (and any other "Dispatch" on the page).
+      await gone(page.getByText("Dispatch", { exact: true }), "the sidebar's Dispatch row");
+      await page.waitForTimeout(600); await noSideways(page, "sw-home-dispatch-off");
+    });
+  }
+  await setFeature("dispatch", true);
+  const nobody = page => page.getByLabel(/^Needs you: ACME-177, nobody's on it/);
+  const reason = page => page.getByText("Dana: acme demo Thu, APP-142 first");
+  for (const [device, size, theme] of TWO) {
+    await setFeature("compass", true); await seed();
+    await shoot(`sw-home-compass-off-${device}-${theme}`, size, theme, async page => {
+      await openHome(page); await page.setViewportSize(size);
+      await nobody(page).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      await reason(page).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      if (device === "desktop") await page.getByText(/your Linear queue$/i).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      await page.waitForTimeout(600);
+      await shoot.now(`sw-home-compass-on-${device}-${theme}`, page, theme);
+      await setFeature("compass", false);
+      await gone(nobody(page), "a Nobody's-on-it row");
+      await gone(page.getByText(/nobody's on it/i), "Nobody's on it");
+      // A saved priority's Compass reason and the brief pane's Since block go too (shownPriorities, invariant 242).
+      await gone(reason(page), "AI priority's Compass reason line");
+      await gone(page.getByText(/your Linear queue$/i), "the brief pane's Since block");
+      await page.waitForTimeout(600); await noSideways(page, "sw-home-compass-off");
+    });
+  }
+  // Why it matters, in Home's detail pane on Billing retries (desktop and phone alike).
+  const why = page => page.getByText("Why it matters", { exact: true });
+  for (const [device, size, theme] of TWO) {
+    await setFeature("compass", true); await seed();
+    await shoot(`sw-why-compass-off-${device}-${theme}`, size, theme, async page => {
+      // Desktop: the panel beside Billing retries' chat (Home's rows move under a click); phone: Home's detail.
+      if (device === "desktop") { await openChat(page, "Billing retries", WORKSPACES.find(w => w.key === "billing").prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); }
+      else { await openHome(page); await page.setViewportSize(size); await (await homeRow(page, "Billing retries")).click(); }
+      await why(page).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      await why(page).filter({ visible: true }).first().evaluate(e => { e.scrollIntoView({ block: "start" }); for (let n = e.parentElement; n; n = n.parentElement) if (n.scrollHeight > n.clientHeight && getComputedStyle(n).overflowY !== "visible") { n.scrollTop = Math.max(0, n.scrollTop - 24); break; } });
+      await page.waitForTimeout(600);
+      await shoot.now(`sw-why-compass-on-${device}-${theme}`, page, theme);
+      await setFeature("compass", false);
+      await gone(why(page), "Why it matters");
+      await gone(page.getByText("retries for the client call"), "Dana's note on Billing retries");
+      await page.waitForTimeout(600); await noSideways(page, "sw-why-compass-off");
+    });
+  }
+  await setFeature("compass", true);
+  if (!argv.includes("--no-switches-measure")) await switchesMeasure({ call, home, data, record, writeDispatch, setFeature });
+}
+
+/**
+ * Off means off, counted: both switches off, then both on, each for a window of the worker's 15 s loop on a fresh
+ * workday (the day after the shots, 09:30, past the 07:00 sweep; the clock at real speed) with Home open in a browser
+ * (an open app is what the daytime reads wait for). Counts every mcpproxy run (the fake's call log; server/source-tools.ts
+ * is the one call site), the Linear reads among them (the issue tracker's tools), AI jobs (usage.jsonl rows: every job
+ * server/ai-jobs.ts runs lands there, refused ones too) and claude runs, and a queued dispatch's attempts. Writes
+ * switches-measure.json. `--switches-window <s>` sets the window (default 180).
+ */
+async function switchesMeasure({ call, home, data, record, writeDispatch, setFeature }) {
+  const windowS = Number(arg("--switches-window", "180"));
+  // One run per line that starts with its time (a claude prompt in the arguments spans lines).
+  const lines = async file => (await fs.readFile(file, "utf8").catch(() => "")).split("\n").filter(l => /^\d{13} /.test(l));
+  const snapshot = async () => ({ mcpproxy: await lines(join(home, "calls-mcpproxy.log")), claude: await lines(join(home, "calls-claude.log")), usage: (await lines(join(data, "usage.jsonl"))).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) });
+  const queued = async () => { try { return JSON.parse(await fs.readFile(join(data, "dispatch.json"), "utf8")).records["d-switches-queued"] ?? null; } catch { return null; } };
+  const count = (a, b) => {
+    const mcp = b.mcpproxy.slice(a.mcpproxy.length);
+    // By caller: the queue sweep reads an issue with its fields; Linked items (server/linked.ts) with the key alone.
+    const caller = l => { const m = /--tool-name=(\S+)/.exec(l); if (!m) return l.split(" ").slice(1, 3).join(" "); return m[1] === "issues:get_issue" ? (/"fields"/.test(l) ? "issues:get_issue (queue sweep)" : "issues:get_issue (Linked items)") : m[1] === "issues:list_teams" ? "issues:list_teams (Linked items)" : m[1]; };
+    const by = {}; for (const l of mcp) { const k = caller(l); by[k] = (by[k] ?? 0) + 1; }
+    const jobs = b.usage.slice(a.usage.length).filter(r => r.kind === "job");
+    const jobBy = {}; for (const j of jobs) jobBy[j.name] = (jobBy[j.name] ?? 0) + 1;
+    // Each claude run by its arguments' start (an agent's turn, a model call), so a run is never counted unexplained.
+    const claudeBy = {}; for (const l of b.claude.slice(a.claude.length)) { const k = l.split(" ").slice(1, 5).join(" ").slice(0, 80); claudeBy[k] = (claudeBy[k] ?? 0) + 1; }
+    return { mcpproxy: mcp.length, linearReads: mcp.filter(l => /--tool-name=issues:/.test(l)).length, mcpproxyBy: by, aiJobs: jobs.length, aiJobsBy: jobBy, claudeRuns: b.claude.length - a.claude.length, claudeBy };
+  };
+  const nextDay = Date.parse("2026-03-05T09:30:00.000Z");
+  // Compass reads only on a provider Follow-up keeps read-only (Summaries' pick): the fake claude, so a read is a model call.
+  await call("follow.set-agent-setting", { role: "about", entry: { provider: "claude", model: "haiku" } });
+  const results = {};
+  const context = await browser.newContext({ viewport: DESKTOP, reducedMotion: "reduce", timezoneId: "UTC", locale: "en-US" });
+  try {
+    await context.addInitScript(INIT, { seen: null });
+    const page = await context.newPage();
+    await page.goto(ORIGIN);
+    await page.getByText("Follow-up", { exact: true }).first().waitFor();
+    await openHome(page);
+    for (const state of ["off", "on"]) {
+      const on = state === "on";
+      if (!on) {
+        // Off first: the off window can't use up the day's morning read the on window then skips.
+        await setFeature("dispatch", false); await setFeature("compass", false);
+        await setDaemonClock(nextDay, 1);
+        // A dispatch waiting on Paseo, due now: off, it waits as it is.
+        await writeDispatch([record("d-switches-queued", { at: new Date(nextDay - 60_000).toISOString(), state: "queued", step: "Waiting for Paseo", error: "Paseo didn't answer.", leftBehind: null, attempts: 1, nextTryAt: new Date(nextDay - 30_000).toISOString(), prompt: "Export the audit log as CSV." })]);
+      }
+      const before = await snapshot(); const q0 = await queued();
+      const started = Date.now();
+      if (on) { await setFeature("dispatch", true); await setFeature("compass", true); }
+      else await call("follow.priorities", {}).catch(() => undefined);
+      await new Promise(r => setTimeout(r, windowS * 1000 - (Date.now() - started)));
+      const after = await snapshot(); const q1 = await queued();
+      results[state] = { seconds: windowS, ...count(before, after), dispatch: { attemptsBefore: q0?.attempts ?? null, attemptsAfter: q1?.attempts ?? null, stateAfter: q1?.state ?? null } };
+      log(`switches-measure ${state}: ${JSON.stringify(results[state])}`);
+    }
+  } finally { await context.close(); }
+  await fs.writeFile(join(out, "switches-measure.json"), JSON.stringify(results, null, 2));
 }
 /**
  * More config options (`--only config-options`, off-means-fully-off): Settings → Chats & display (In your chats, Where it
@@ -11946,7 +12253,7 @@ try {
   // No mcpproxy for a stranger: harnessEnv's stub, which exits like a missing tool.
   const noMcpproxy = !!variant;
   await fs.writeFile(join(home, "linear-fixture.json"), JSON.stringify(linearIssues()));
-  await fs.writeFile(join(home, "linear-list.json"), JSON.stringify(only.includes("new") || only.includes("compass-suggest") || only.includes("gallery") || only.includes("frames") ? newIssues() : []));
+  await fs.writeFile(join(home, "linear-list.json"), JSON.stringify(only.includes("new") || only.includes("compass-suggest") || only.includes("switches") || only.includes("gallery") || only.includes("frames") ? newIssues() : []));
   if (!noMcpproxy) {
     await fs.writeFile(join(bin, "mcpproxy"), fakeMcpproxy(join(home, "linear-fixture.json"), join(home, "linear-list.json"))); await fs.chmod(join(bin, "mcpproxy"), 0o700);
     // A slip in the fake's template (an escape that lands as a real newline) fails every tool call as "couldn't run the
@@ -11955,7 +12262,13 @@ try {
   }
   if (argv.includes("--rename-review")) { await fs.writeFile(join(bin, "claude"), fakeClaude(join(home, "claude-mode"))); await fs.chmod(join(bin, "claude"), 0o700); }
   else if (only.includes("morning-brief")) { await fs.writeFile(join(bin, "claude"), fakeAskClaude()); await fs.chmod(join(bin, "claude"), 0o700); }
-  else if (only.includes("compass") || only.includes("compass-suggest") || only.includes("compass-readers")) { await fs.writeFile(join(bin, "claude"), fakeCompassClaude()); await fs.chmod(join(bin, "claude"), 0o700); }
+  else if (only.includes("compass") || only.includes("compass-suggest") || only.includes("compass-readers") || only.includes("switches")) { await fs.writeFile(join(bin, "claude"), fakeCompassClaude()); await fs.chmod(join(bin, "claude"), 0o700); }
+  // switches only: every mcpproxy and claude run is logged (real ms, its arguments), for the off-means-off count.
+  if (only.includes("switches")) for (const name of ["mcpproxy", "claude"]) {
+    await fs.rename(join(bin, name), join(bin, `${name}-logged`));
+    await fs.writeFile(join(bin, name), `#!/bin/sh\nprintf '%s %s\\n' "$(date +%s%3N)" "$(printf '%s ' "$@" | cut -c1-240)" >> ${JSON.stringify(join(home, `calls-${name}.log`))}\nexec ${JSON.stringify(join(bin, `${name}-logged`))} "$@"\n`);
+    await fs.chmod(join(bin, name), 0o700);
+  }
   // Real speed while the daemon starts and the plugin installs; seeding and shooting crawl (setDaemonClock).
   // It starts ten minutes before BASE, so the clock only ever moves forward.
   await fs.writeFile(clockFile, JSON.stringify({ fake: at(-10), real: Date.now(), rate: 1 }));
@@ -13440,6 +13753,116 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
       log(`mc-prs-link-${theme}: "See all pull requests" ${await link.count()}, "All pull requests, base to top" ${old}`);
       if (!await link.count()) miss(`mc-prs-link-${theme}: no "See all pull requests" link under the PRs list`);
       else await link.first().evaluate(el => el.scrollIntoView({ block: "center" }));
+    });
+    // pd: the side panel drives the tab (invariant 278). With the new view on, beside the workspace's Follow-up tab the
+    // sidebar's panel draws the view's column; a press there opens the row in the tab's reader, the tab's row is
+    // highlighted there, and the tab drops its own column while the panel's is on screen. Each check logs PASS/FAIL and
+    // the shot still saves.
+    const pdCheck = (name, ok, detail) => log(`${name}: ${ok ? "PASS" : "FAIL"} ${detail}`);
+    const vis = (page, id) => page.locator(`[data-testid="${id}"]`).filter({ visible: true });
+    const column = page => vis(page, "follow-up-panel-column").first();
+    const splitShown = async page => (await vis(page, "follow-up-index-split").count()) > 0;
+    const readerHead = async page => ((await reader(page).innerText().catch(() => "")) || "").replace(/\s+/g, " ").trim().slice(0, 90);
+    const colSelected = async page => { const b = column(page).locator('[aria-selected="true"]').first(); return await b.count() ? ((await b.getAttribute("aria-label")) || (await b.innerText())).replace(/\s+/g, " ").slice(0, 70) : null; };
+    const tabAndPanel = async (page, vp = TAB) => {
+      await openTab(page); await page.setViewportSize(vp); await page.waitForTimeout(800);
+      await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+      await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+      await column(page).waitFor({ timeout: 30_000 }).catch(() => undefined); await page.waitForTimeout(1500);
+    };
+    const pdState = async (page, name) => {
+      const st = { column: await column(page).count() > 0, split: await splitShown(page), reader: await readerHead(page), highlighted: await colSelected(page) };
+      log(`${name}: panel column ${st.column ? "on screen" : "absent"}, tab's own column ${st.split ? "shown" : "dropped"}, reader "${st.reader}", panel highlight ${st.highlighted ? `"${st.highlighted}"` : "none"}`);
+      return st;
+    };
+    await shoot(`pd-both-${theme}`, TAB, theme, async page => {
+      await tabAndPanel(page); const st = await pdState(page, `pd-both-${theme}`);
+      pdCheck(`pd-both-${theme}`, st.column && !st.split && !!st.highlighted, "(column on screen, tab reader full width, the tab's row highlighted)");
+      await rest(page); await sideways(page, "pd-both").catch(e => log(`pd-both-${theme}: FAIL ${e.message}`));
+    });
+    await shoot(`pd-click-${theme}`, TAB, theme, async page => {
+      await tabAndPanel(page); const before = await pdState(page, `pd-click-${theme} before`);
+      const target = column(page).getByRole("button", { name: /^Payments data model/ }).first();
+      await target.click({ timeout: 15_000 }).catch(e => log(`pd-click-${theme}: FAIL no "Payments data model" row in the panel column (${e.message.split("\n")[0]})`));
+      await page.waitForTimeout(1500);
+      const after = await pdState(page, `pd-click-${theme} after`);
+      pdCheck(`pd-click-${theme}`, after.reader !== before.reader && /Payments data model/.test(after.reader) && /Payments data model/.test(after.highlighted ?? "") && !after.split,
+        `(reader "${before.reader.slice(0, 40)}" -> "${after.reader.slice(0, 40)}", highlight "${before.highlighted}" -> "${after.highlighted}")`);
+      await rest(page);
+    });
+    await shoot(`pd-files-${theme}`, TAB, theme, async page => {
+      await tabAndPanel(page);
+      const files = page.getByRole("tab", { name: /^Files/ }).or(page.getByRole("button", { name: /^Files$/ })).or(page.getByText("Files", { exact: true })).filter({ visible: true }).last();
+      await files.click({ timeout: 15_000 }); await page.waitForTimeout(1500);
+      const st = await pdState(page, `pd-files-${theme}`);
+      pdCheck(`pd-files-${theme}`, !st.column && st.split, "(sidebar on Files: the tab's own column is back)");
+      await rest(page);
+    });
+    await shoot(`pd-closed-${theme}`, TAB, theme, async page => {
+      await tabAndPanel(page);
+      await vis(page, "workspace-explorer-toggle").first().click({ timeout: 15_000 }); await page.waitForTimeout(1500);
+      const st = await pdState(page, `pd-closed-${theme}`);
+      pdCheck(`pd-closed-${theme}`, !st.column && st.split, "(sidebar closed: the tab's own column is back)");
+      const q1 = await page.evaluate(() => {
+        const r = [...document.querySelectorAll('[data-testid="follow-up-reader"]')].find(e => e.getBoundingClientRect().width > 0); if (!r) return "no reader";
+        const q = [...r.querySelectorAll("*")].find(e => e.children.length === 0 && e.textContent.trim() === "Q1"); if (!q) return "no Q1 element";
+        const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode()) && !/Where should retry state live/.test(n.textContent));
+        if (!n) return "no title text"; const rg = document.createRange(); rg.selectNodeContents(n); const rs = [...rg.getClientRects()]; const last = rs[rs.length - 1];
+        const qb = q.getBoundingClientRect(); return `${Math.abs(qb.top + qb.height / 2 - (last.top + last.height / 2)) < last.height / 2 ? "on the title's last line" : "on its own line"} (title ${rs.length} line rect(s), last mid ${Math.round(last.top + last.height / 2)}, Q1 mid ${Math.round(qb.top + qb.height / 2)})`;
+      });
+      log(`pd-closed-${theme}: Q1 ${q1}`);
+      await rest(page);
+    });
+    const NARROW = { width: 1000, height: 800 };
+    const Q1 = /Where should retry state live/;
+    // The tab's state at any width: its own index (the narrow tab's follow-up-index; the panel's column carries its own
+    // testID), the reader and its width against the tab's view, Back, "Showing in the tab" anywhere, sideways scroll.
+    const tabState = async (page, name) => {
+      const st = await pdState(page, name);
+      st.tabIndex = await vis(page, "follow-up-index").count() > 0;
+      st.readerOn = await vis(page, "follow-up-reader").count() > 0;
+      st.readerShare = await page.evaluate(() => {
+        const r = [...document.querySelectorAll('[data-testid="follow-up-reader"]')].find(e => e.getBoundingClientRect().width > 0);
+        const v = r?.closest('[data-testid="follow-up-view-r"]'); return r && v ? Math.round(100 * r.getBoundingClientRect().width / v.getBoundingClientRect().width) : 0;
+      });
+      st.back = await vis(page, "follow-up-back").count() > 0;
+      st.showing = /Showing in the tab/.test(await page.evaluate(() => document.body.innerText));
+      st.wide = await page.evaluate(() => document.documentElement.scrollWidth);
+      log(`${name}: tab index ${st.tabIndex ? "shown" : "absent"}, reader ${st.readerOn ? `on (${st.readerShare}% of the tab's view)` : "absent"}, Back ${st.back ? "shown" : "absent"}, "Showing in the tab" ${st.showing ? "PRESENT" : "absent"}, page ${st.wide} px wide`);
+      return st;
+    };
+    const filesTab = page => page.getByRole("tab", { name: /^Files/ }).or(page.getByRole("button", { name: /^Files$/ })).or(page.getByText("Files", { exact: true })).filter({ visible: true }).last();
+    const pressPdm = async (page, name) => {
+      await column(page).getByRole("button", { name: /^Payments data model/ }).first().click({ timeout: 15_000 })
+        .catch(e => log(`${name}: FAIL no "Payments data model" row in the panel column (${e.message.split("\n")[0]})`));
+      await page.waitForTimeout(1500);
+    };
+    await shoot(`pd-narrow-${theme}`, NARROW, theme, async page => {
+      await tabAndPanel(page, NARROW); const st = await tabState(page, `pd-narrow-${theme}`);
+      const ok = !st.tabIndex && st.readerOn && st.readerShare >= 95 && Q1.test(st.reader) && /\bQ1\b/.test(st.reader) && st.column && Q1.test(st.highlighted ?? "") && !st.showing && st.wide <= NARROW.width;
+      pdCheck(`pd-narrow-${theme}`, ok, `(1000 px: no tab index, reader full width showing Q1, panel column with Q1 highlighted ("${st.highlighted}"), no "Showing in the tab", page ${st.wide} px)`);
+      await rest(page);
+    });
+    await shoot(`pd-narrow-click-${theme}`, NARROW, theme, async page => {
+      await tabAndPanel(page, NARROW); const before = await tabState(page, `pd-narrow-click-${theme} before`);
+      await pressPdm(page, `pd-narrow-click-${theme}`);
+      const after = await tabState(page, `pd-narrow-click-${theme} after`);
+      pdCheck(`pd-narrow-click-${theme}`, after.reader !== before.reader && /Payments data model/.test(after.reader) && /Payments data model/.test(after.highlighted ?? "") && !after.tabIndex && after.wide <= NARROW.width,
+        `(reader "${before.reader.slice(0, 40)}" -> "${after.reader.slice(0, 40)}", highlight "${before.highlighted}" -> "${after.highlighted}")`);
+      await rest(page);
+    });
+    await shoot(`pd-narrow-hidden-index-${theme}`, NARROW, theme, async page => {
+      await tabAndPanel(page, NARROW); await pressPdm(page, `pd-narrow-hidden-${theme}`);
+      await filesTab(page).click({ timeout: 15_000 }); await page.waitForTimeout(1500);
+      const r = await tabState(page, `pd-narrow-hidden-reader-${theme}`);
+      await page.screenshot({ path: join(out, `follow-up-pd-narrow-hidden-reader-${theme}.png`), animations: "disabled", caret: "hide" });
+      pdCheck(`pd-narrow-hidden-reader-${theme}`, !r.column && r.readerOn && r.back && /Payments data model/.test(r.reader) && !r.tabIndex && r.wide <= NARROW.width,
+        `(sidebar on Files: reader keeps "${r.reader.slice(0, 40)}" with Back ${r.back ? "shown" : "absent"})`);
+      await vis(page, "follow-up-back").first().click({ timeout: 15_000 }).catch(e => log(`pd-narrow-hidden-${theme}: FAIL no Back (${e.message.split("\n")[0]})`));
+      await page.waitForTimeout(1500);
+      const i = await tabState(page, `pd-narrow-hidden-index-${theme}`);
+      pdCheck(`pd-narrow-hidden-index-${theme}`, i.tabIndex && !i.column && i.wide <= NARROW.width, "(after Back: the tab's own index is there)");
+      await rest(page);
     });
   }
 

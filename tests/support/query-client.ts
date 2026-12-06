@@ -7,6 +7,8 @@ import { QueryClient, type QueryClientConfig } from "@tanstack/react-query";
  * outside `act` unsubscribes late, after a `test.after` that cleared the client, so the detached query scheduled a
  * fresh 30-minute timer nothing could clear, and the file sat idle after its last test (2026-12-01:
  * source-line-says-something and disclosure-beside-itself "hung" run alone; the full suite never showed it).
+ * TanStack Query 5.108.4 fixed timers after removal (upstream #12683), but cached queries and mutations still
+ * schedule them. Keep this helper so tests need no timer cleanup even before clear() runs.
  * This client forces `gcTime: Infinity` on every query and mutation, over the defaults and over each call's own
  * option, so no gc timer is ever set; nothing else changes.
  */

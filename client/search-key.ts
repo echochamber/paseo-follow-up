@@ -1,3 +1,4 @@
+import { featureOnNow } from "./features";
 import { Platform } from "react-native";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { isDesktopApp, isMac, matchesShortcut, newShortcutPreset, searchShortcutOf, shortcutLabel, type KeyEventLike, type NewShortcut, type SearchShortcut } from "../shared/search-key";
@@ -64,8 +65,10 @@ export function installSearchShortcut(client: PluginClientContext, key: SearchKe
   let live = true;
   // The Display store's copy (client/display.tsx: the feed, or its poll on 0.15), never a read of its own
   // (one-read-per-key-at-mount): the values it already has, then every change.
-  const now = displayValues(); if (now) { key.set(now.search_shortcut); extra?.key.set(now.new_shortcut); }
-  const offDisplay = subscribeDisplay(values => { key.set(values.search_shortcut); extra?.key.set(values.new_shortcut); });
+  // Dispatch off (invariant 242): its key is None, so the press reaches Paseo and ⌘K names no key.
+  const newShortcut = (values: { new_shortcut?: NewShortcut }) => featureOnNow("dispatch") ? values.new_shortcut : "none";
+  const now = displayValues(); if (now) { key.set(now.search_shortcut); extra?.key.set(newShortcut(now)); }
+  const offDisplay = subscribeDisplay(values => { key.set(values.search_shortcut); extra?.key.set(newShortcut(values)); });
   const onKey = (e: DomKey) => {
     // New from anywhere shares this one listener (every-shortcut-is-configurable-and-never-paseo-s).
     if (extra && matchesShortcut(e, extra.key.preset(), mac) && !e.target?.closest?.(EDITOR_SELECTOR)) { e.preventDefault(); e.stopPropagation(); extra.open(); return; }
