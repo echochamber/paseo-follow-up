@@ -12,9 +12,9 @@ The new workspace view is the default, Needs you got calmer, and lots of fixes.
 - **Your other Paseo plugins** can put what they need from you in Needs you too.
 - **Dispatch is quicker.** Picking an action closes it at once and a toast follows the work, with Undo. ⌘↵ runs the green action.
 - **Settings has search**, even when you type on the wrong keyboard layout. Dispatch and Compass each have one switch to turn them off.
-- **Shipping PRs has Workflows**: pick the merge method, review and fixes per repo. Plus fewer tokens, less data on slow connections and many smaller fixes.
+- **Shipping PRs has Workflows**: pick the merge method, review and fixes per repo. Plus fewer tokens for agents and many smaller fixes.
 
-Want the previous workspace view back? A switch in Display brings it back for this version. It goes away in the next one. More in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releases/tag/v2.7.0).
+Want the previous workspace view back? A switch in Settings → Chats & display brings it back for this version. It goes away in the next one. More in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releases/tag/v2.7.0).
 
 <details><summary>Full changelog since 2.6.1</summary>
 
