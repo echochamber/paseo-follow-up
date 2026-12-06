@@ -1,3 +1,4 @@
+import { useFeatureOn } from "./features";
 import { useEffect, useState } from "react";
 import { usePagedList } from "./paged-list";
 import { PAGE } from "../shared/paged";
@@ -248,6 +249,7 @@ function useSummaries(): Partial<Record<SettingsCategory, string | null>> {
   const agents = useQuery({ queryKey: agentSettingsKey, queryFn: skipToken }).data as AgentSettingsView | undefined;
   const changed = agents?.roles.filter(r => !r.isDefault).length ?? 0;
   // General's line reads the updates view (local files, no npm request), so the phone list shows it before a drill-in.
+  const compassOn = useFeatureOn("compass");
   const updates = useUpdates().data;
   const brief = useQuery({ queryKey: briefSettingsKey, queryFn: skipToken }).data as BriefSettingsView | undefined;
   const sources = useQuery({ queryKey: briefSourcesKey, queryFn: skipToken }).data as SourcesView | undefined;
@@ -258,7 +260,8 @@ function useSummaries(): Partial<Record<SettingsCategory, string | null>> {
     following: follow ? followingSummary(follow) : null,
     reviewers: reviewers ? reviewersSummary(reviewers.config) : null,
     agents: agents ? agentsSummary(agents, changed) : null,
-    brief: brief ? briefSummary(brief, Date.now(), sources?.line) : null,
+    // Compass off: the line says so, not when it would sweep.
+    brief: !compassOn ? "Off" : brief ? briefSummary(brief, Date.now(), sources?.line) : null,
     new: newWorkSummary(newActions?.actions ?? null, newSettings ?? null),
   };
 }

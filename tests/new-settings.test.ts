@@ -78,7 +78,7 @@ test("the screen on a phone: reads New's own settings only, and Hide, Move and A
     await act(async () => { r = create(createElement(QueryClientProvider, { client: testQueryClient() }, createElement(NewWorkCategory, { theme, compact: true }))); });
     await tick();
   } finally { console.error = orig; }
-  assert.deepEqual([...new Set(rpcCalls.map(c => c.name))].sort(), ["follow.dispatch-actions", "follow.dispatch-settings"], "opening reads New's settings, never Linear");
+  assert.deepEqual([...new Set(rpcCalls.map(c => c.name))].sort(), ["follow.dispatch-actions", "follow.dispatch-settings", "follow.features"], "opening reads New's settings and its switch, never Linear");
   rpcCalls.length = 0;
   const show = byLabel(r, "Show Plan as artifact in Dispatch")[0];
   await act(async () => { (show.props.onValueChange as ((v: boolean) => void) | undefined)?.(false) ?? (show.props.onPress as () => void)(); }); await tick();
