@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { GROUP_TITLE, groupLines, homeCounts, type HomeCounts, type HomeGroup, type HomeGroupId, type HomeModel, type PaseoWorkspaceLite, type Workstream } from "./home";
+import { GROUP_TITLE, HOME_GROUPS, groupLines, homeCounts, type HomeCounts, type HomeGroup, type HomeGroupId, type HomeModel, type PaseoWorkspaceLite, type Workstream } from "./home";
 
 /**
  * How Home's list and the sidebar view arrange their rows: one model for both, saved in Settings → Display
@@ -96,7 +96,13 @@ export function arrangeHome(model: HomeModel, view: HomeView, workspaces: (id: s
       sections = [...by.entries()].map(([p, items]) => ({ key: `project:${p}`, kind: "project", group: null, title: p, items, count: items.length }));
     }
   }
-  const byGroup = groups.filter(g => g.items.length).map(g => ({ id: g.id, title: g.title, items: g.items }));
+  // Working lists every workspace with a running agent (invariant 240, working-lists-every-running-workspace): a row in
+  // another group (Needs you with "· N running", Sending) joins Working's filter and count, still one row in the list.
+  const working = groups.flatMap(g => g.id === "running" ? g.items : g.items.filter(s => s.running));
+  const byGroup = groups.map(g => g.id === "running" ? { ...g, items: working } : g)
+    .concat(groups.some(g => g.id === "running") || !working.length ? [] : [{ id: "running" as const, title: GROUP_TITLE.running, items: working }])
+    .filter(g => g.items.length).sort((a, b) => HOME_GROUPS.indexOf(a.id) - HOME_GROUPS.indexOf(b.id))
+    .map(g => ({ id: g.id, title: g.title, items: g.items }));
   return { byGroup, pinned, sections, projects: [...projects].sort((a, b) => a.localeCompare(b)), labels: [...labels].sort((a, b) => a.localeCompare(b)), hidden };
 }
 
