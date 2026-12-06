@@ -5,7 +5,7 @@
 // A feature is one row here: its id, what the developer sees it called, where its switch is stored (an existing
 // field: no second switch for the same thing), its default, the agent tools it takes away while off, and its gates.
 // A gate is one kind of work or one surface that asks the switch before it runs or draws (`gate("compass:read")` on
-// the worker, `useFeatureOn("dispatch")` / `featureOn(...)` on a screen). tests/feature-registry.test.ts holds every
+// the worker, `useFeatureOn("dispatch")` / `featureOn(...)` on a screen). tests/off-means-fully-off.test.ts holds every
 // gate to its call site and every guarded call (`guards`) to a gate, so a new background job or surface that skips
 // its switch fails there. Off keeps every setting and every saved record; on again picks up where it was.
 

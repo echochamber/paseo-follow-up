@@ -151,7 +151,7 @@ follow the Display feed, so a switch flipped anywhere takes effect live without 
 - **Not a big feature:** PR statistics is off until a repository is turned on (per repository, nothing runs before),
   and the daily brief is Home's own pane (its Compass parts go quiet with Compass). Small switches (cards, chat
   questions, the pill) stay where they are (invariant 242).
-- Guarded by `tests/feature-registry.test.ts`: each gate is called where the registry says, each guarded call
+- Guarded by `tests/off-means-fully-off.test.ts`: each gate is called where the registry says, each guarded call
   (`compass.tick()`, `linearQueue.tick()`, `briefSources!.set(`, the dispatch retry's kick…) has its gate in the 8
   lines above it, no unregistered gate is called, off refuses and on resumes.
 
