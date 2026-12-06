@@ -8,12 +8,18 @@ import { forwardRef, useCallback, useRef, useState } from "react";
 import { Platform, StyleSheet, useWindowDimensions, type LayoutChangeEvent, type TextInput as NativeTextInput, type TextInputProps } from "react-native";
 import { TextInput } from "@getpaseo/plugin/client/ui";
 import { useFieldRoom, type FocusedField } from "./keyboard";
+import { useLayoutCapture } from "./layout-capture";
 import { drawnFontSize, estimateTextWidth, fitPlaceholder, fullPlaceholder, textRoom, type Placeholder } from "../shared/placeholder-fit";
 
 export type FieldRef = NativeTextInput;
 export type FieldProps = Omit<TextInputProps, "placeholder"> & {
   /** The hint, or its wordings preferred first ("Search or ask the Overseer", "Search or ask", "Search"). */
   placeholder?: Placeholder;
+  /**
+   * A search box: receives the query rebuilt from the physical keys pressed (web), or null when it can't be trusted,
+   * before each onChangeText (invariant 283, client/layout-capture.ts).
+   */
+  onLayoutQuery?: (physical: string | null, value: string) => void;
 };
 
 /** Android's EditText pads its text where the style sets no horizontal padding (Material: about 12 dp a side). */
@@ -35,8 +41,9 @@ function webMeasure(node: unknown): ((text: string) => number) | null {
   return text => ctx.measureText(text).width + spacing * [...text].length + 1;
 }
 
-export const Field = forwardRef<NativeTextInput, FieldProps>(function Field({ onFocus, onBlur, onLayout, placeholder, accessibilityLabel, ...props }, ref) {
+export const Field = forwardRef<NativeTextInput, FieldProps>(function Field({ onFocus, onBlur, onLayout, placeholder, accessibilityLabel, onLayoutQuery, onChangeText, ...props }, ref) {
   const own = useRef<NativeTextInput | null>(null);
+  const layoutChange = useLayoutCapture(own, onLayoutQuery);
   const { room, scroll } = useFieldRoom();
   const me = useRef<FocusedField | null>(null);
   const [width, setWidth] = useState<number | null>(null);
@@ -78,6 +85,7 @@ export const Field = forwardRef<NativeTextInput, FieldProps>(function Field({ on
   }
   // A one-line field is named by its full wording whatever the width shows, so a screen reader hears one name.
   const label = accessibilityLabel ?? (fits ? full : undefined);
-  return <TextInput {...props} placeholder={shown} accessibilityLabel={label} numberOfLines={props.multiline ? props.numberOfLines : 1}
+  const change = onLayoutQuery ? (value: string) => { layoutChange(value); onChangeText?.(value); } : onChangeText;
+  return <TextInput {...props} onChangeText={change} placeholder={shown} accessibilityLabel={label} numberOfLines={props.multiline ? props.numberOfLines : 1}
     ref={setRef} onFocus={focus} onBlur={blur} onLayout={fits || onLayout ? layout : undefined} />;
 });
