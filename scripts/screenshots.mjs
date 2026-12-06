@@ -13329,6 +13329,69 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
       if (!await link.count()) miss(`mc-prs-link-${theme}: no "See all pull requests" link under the PRs list`);
       else await link.first().evaluate(el => el.scrollIntoView({ block: "center" }));
     });
+    // pd: the side panel drives the tab (invariant 278). With the new view on, beside the workspace's Follow-up tab the
+    // sidebar's panel draws the view's column; a press there opens the row in the tab's reader, the tab's row is
+    // highlighted there, and the tab drops its own column while the panel's is on screen. Each check logs PASS/FAIL and
+    // the shot still saves.
+    const pdCheck = (name, ok, detail) => log(`${name}: ${ok ? "PASS" : "FAIL"} ${detail}`);
+    const vis = (page, id) => page.locator(`[data-testid="${id}"]`).filter({ visible: true });
+    const column = page => vis(page, "follow-up-panel-column").first();
+    const splitShown = async page => (await vis(page, "follow-up-index-split").count()) > 0;
+    const readerHead = async page => ((await reader(page).innerText().catch(() => "")) || "").replace(/\s+/g, " ").trim().slice(0, 90);
+    const colSelected = async page => { const b = column(page).locator('[aria-selected="true"]').first(); return await b.count() ? ((await b.getAttribute("aria-label")) || (await b.innerText())).replace(/\s+/g, " ").slice(0, 70) : null; };
+    const tabAndPanel = async (page, vp = TAB) => {
+      await openTab(page); await page.setViewportSize(vp); await page.waitForTimeout(800);
+      await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+      await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+      await column(page).waitFor({ timeout: 30_000 }).catch(() => undefined); await page.waitForTimeout(1500);
+    };
+    const pdState = async (page, name) => {
+      const st = { column: await column(page).count() > 0, split: await splitShown(page), reader: await readerHead(page), highlighted: await colSelected(page) };
+      log(`${name}: panel column ${st.column ? "on screen" : "absent"}, tab's own column ${st.split ? "shown" : "dropped"}, reader "${st.reader}", panel highlight ${st.highlighted ? `"${st.highlighted}"` : "none"}`);
+      return st;
+    };
+    await shoot(`pd-both-${theme}`, TAB, theme, async page => {
+      await tabAndPanel(page); const st = await pdState(page, `pd-both-${theme}`);
+      pdCheck(`pd-both-${theme}`, st.column && !st.split && !!st.highlighted, "(column on screen, tab reader full width, the tab's row highlighted)");
+      await rest(page); await sideways(page, "pd-both").catch(e => log(`pd-both-${theme}: FAIL ${e.message}`));
+    });
+    await shoot(`pd-click-${theme}`, TAB, theme, async page => {
+      await tabAndPanel(page); const before = await pdState(page, `pd-click-${theme} before`);
+      const target = column(page).getByRole("button", { name: /^Payments data model/ }).first();
+      await target.click({ timeout: 15_000 }).catch(e => log(`pd-click-${theme}: FAIL no "Payments data model" row in the panel column (${e.message.split("\n")[0]})`));
+      await page.waitForTimeout(1500);
+      const after = await pdState(page, `pd-click-${theme} after`);
+      pdCheck(`pd-click-${theme}`, after.reader !== before.reader && /Payments data model/.test(after.reader) && /Payments data model/.test(after.highlighted ?? "") && !after.split,
+        `(reader "${before.reader.slice(0, 40)}" -> "${after.reader.slice(0, 40)}", highlight "${before.highlighted}" -> "${after.highlighted}")`);
+      await rest(page);
+    });
+    await shoot(`pd-files-${theme}`, TAB, theme, async page => {
+      await tabAndPanel(page);
+      const files = page.getByRole("tab", { name: /^Files/ }).or(page.getByRole("button", { name: /^Files$/ })).or(page.getByText("Files", { exact: true })).filter({ visible: true }).last();
+      await files.click({ timeout: 15_000 }); await page.waitForTimeout(1500);
+      const st = await pdState(page, `pd-files-${theme}`);
+      pdCheck(`pd-files-${theme}`, !st.column && st.split, "(sidebar on Files: the tab's own column is back)");
+      await rest(page);
+    });
+    await shoot(`pd-closed-${theme}`, TAB, theme, async page => {
+      await tabAndPanel(page);
+      await vis(page, "workspace-explorer-toggle").first().click({ timeout: 15_000 }); await page.waitForTimeout(1500);
+      const st = await pdState(page, `pd-closed-${theme}`);
+      pdCheck(`pd-closed-${theme}`, !st.column && st.split, "(sidebar closed: the tab's own column is back)");
+      await rest(page);
+    });
+    const NARROW = { width: 1000, height: 800 };
+    await shoot(`pd-narrow-${theme}`, NARROW, theme, async page => {
+      await tabAndPanel(page, NARROW); const st = await pdState(page, `pd-narrow-${theme}`);
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+      // The tab's own index outside the panel (a compact tab draws its index alone, with no reader beside it).
+      const tabIndex = await page.locator('[data-testid="follow-up-view-tab"] [data-testid="follow-up-index"], [data-testid="follow-up-view-tab"] [data-testid="follow-up-view-r"]').filter({ visible: true }).count() > 0 && !await vis(page, "follow-up-reader").count();
+      const twice = st.column && tabIndex;
+      // Beside a narrow tab the panel falls back to its one line: title plus "Showing in the tab".
+      const oneLine = await page.locator('[data-testid="follow-up-view-panel-in-tab"]').filter({ visible: true }).getByText("Showing in the tab").filter({ visible: true }).count() > 0;
+      pdCheck(`pd-narrow-${theme}`, wide <= NARROW.width && tabIndex && !st.column && oneLine, `(1000 px: page ${wide} px wide; panel column ${st.column ? "shown" : "absent"}; panel one line ${oneLine ? "shown" : "absent"}; tab ${tabIndex ? "draws its own index with no reader" : "shows a reader"}${twice ? ": the index twice side by side" : ""})`);
+      await rest(page);
+    });
   }
 
   // 9. A PR with a failing optional check: Add to repairs beside it (both themes first), then after the click.
