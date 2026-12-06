@@ -13,6 +13,7 @@ import { liveBriefKey, overviewKey, workspaceKey } from "./keys";
 import { hasToastHost, pushToast, runAction } from "./toast-store";
 import type { InboxStore } from "./inbox-store";
 import { confirmRemoval, dropRemoval, hideNow, restoreNow } from "./pending-removals";
+import { resyncLists } from "./live-copies";
 import { ALERTS, ISSUES, type Restore } from "../shared/optimistic-removals";
 
 /**
@@ -58,6 +59,9 @@ export function disarmDismiss(): void { setArmed(null); }
 export type DismissTarget = { workspaceId: string; key: string } | { agentId: string } | { issue: string } | { alert: string };
 const targetKey = (t: DismissTarget) => "agentId" in t ? `agent:${t.agentId}` : "issue" in t ? `issue:${t.issue}` : "alert" in t ? `alert:${t.alert}` : `${t.workspaceId}:${t.key}`;
 
+/** What a Remove on an item that already left Needs you says. */
+export const ALREADY_GONE = "It was already gone from Needs you. The list is up to date now.";
+
 /** The inbox store, bound once by the client entry, so dismissing a brief updates the rows at once. */
 let inbox: InboxStore | null = null;
 export function bindDismissInbox(store: InboxStore | null): void { inbox = store; }
@@ -92,8 +96,9 @@ export function useDismiss(after?: () => void): (target: DismissTarget, options?
     options.onDismissed?.();
     void runAction({ label: "Remove", toast, run: () => { hide(t); return call(t, false); }, onSuccess: () => { settled(t); refresh(t); }, failure: "Couldn't remove it",
       onError: () => back(t),
-      // Already gone (merged, answered, sent elsewhere): nothing to say, the surface shows what happened.
-      reconcile: () => { settled(t); refresh(t); },
+      // Already gone (merged, answered, sent elsewhere, its plugin cleared it): the screen was behind, so every list reads
+      // whole and the toast says so; never silent (a-delta-feed-heals-itself, invariant 290).
+      reconcile: () => { settled(t); refresh(t); resyncLists(); if (hasToastHost()) pushToast("info", ALREADY_GONE); else toast.show(ALREADY_GONE, { variant: "info" }); },
       success: r => {
         const message = removedMessage(r.name, "owner" in r ? r.owner : undefined);
         if (!hasToastHost()) return message;
