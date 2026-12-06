@@ -2861,8 +2861,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 240. **Running and needs you are separate** (`running-and-needs-you-are-separate`). Whether a workspace's agents run
    and what it needs from the developer are two facts, worked out once in `buildHome` (`shared/home.ts`): the group
    places a row by what it needs, and `runningIn` counts its running root agents (at least one while it reads busy),
-   stamped on every row as `running`. One row per workspace: a workspace in Needs you keeps its other root agents'
-   Working rows off the list, and its row says "· 2 running" after its line, with Working's spinner (`runningMark`,
+   stamped on every row as `running`. One row per workspace (invariant 279): a workspace in Needs you keeps its other root agents'
+   Working and Sending rows off the list, and its row says "· 2 running" after its line, with Working's spinner (`runningMark`,
    `RunningMark` in `client/home-list.tsx`, on Home, the sidebar view and phones); the order inside Needs you doesn't
    move. A group counts its own rows; a summary's "N running" counts every workspace with a running agent
    (`HomeModel.running`), whichever group it's in. Whether one agent runs is one rule, `agentRunning`
@@ -3347,6 +3347,19 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    view-r-misclick renders: answering a question from its chip on Home blanked Follow-up ("Minified React error #300",
    fewer hooks than expected), because `ChipLine`'s held-pick branch returned before two `useRef` calls; `HomeBody`
    returned for its catch-up, stats, queue and log views before a `useState`. Guarded by `tests/hooks-before-return.test.ts`.
+279. **One row per workspace** (`one-row-per-workspace`). Home, the sidebar view and phones list a workspace once,
+   whatever groups its root agents' rows would fall into: `oneRowPerWorkspace` (`shared/home.ts`), the last step of
+   `buildHome` before the sort, keeps the row in the first group of `SPEAKS` (Needs you, Sending, Working, Waiting, Later,
+   Older, Quiet; in one group the workspace's own row, then its main agent's) and folds the rest into it, so Pinned
+   (which lifts every pinned row from every group), each group, the badge, the strip and Needs you list and count it
+   once. The one exception is another agent's own ask (invariant 250): Needs-you rows of different agents each stay,
+   since folding one would hide an ask. A folded row's news rides on the row that stays only where that row can't say
+   it: a Sending row becomes a quiet badge ("1 repair queued", "1 repair sent"); running agents are already its
+   "· N running" (invariant 240). 2026-12-06, the developer's screenshot: a pinned workspace showed twice in the sidebar
+   view's Pinned, its main agent's Sending row ("1 repair queued · sends when the main agent's …") beside its Needs-you
+   row ("Question · … · 1 running"), because invariant 240's fold dropped only Working rows. Guarded by
+   `tests/one-row-per-workspace.test.ts` (the screenshot's case, and every pair of groups two root agents can land in,
+   through `arrangeHome`'s Pinned and counts).
 
 ## Bugs
 
