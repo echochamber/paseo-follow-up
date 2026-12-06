@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { hoverWithinProps } from "./hover-within";
 import { Platform, View } from "react-native";
 import { usePaseo, useRpc } from "@getpaseo/plugin/client";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
@@ -545,11 +546,12 @@ export function PeekHost({ where, theme, compact, openAgent, names, chatBeside =
       {open && anchor && !covers && <FloatingSurface modal={false} anchor={{ x: anchor.x, y: anchor.y }} width={anchor.width} onClose={closeAndReturn} role="region" label={asked ? "Question" : `${names?.(open) ?? "Agent"}: current turn`} contentRef={peekRef} onSize={sz => setHeight(h => Math.abs(h - sz.height) > 1 ? sz.height : h)}
         dataSet={{ followPeek: open }}
         style={{ backgroundColor: isLight(c) ? c.surface0 : c.surface1, borderRadius: 10, maxHeight: asked ? sideRoom ?? Math.max(320, vh - 32) : 520, ...raised(c), ...(Platform.OS === "web" ? { boxShadow: `${(raised(c) as { boxShadow: string }).boxShadow}, 0px 8px 24px rgba(0, 0, 0, ${isLight(c) ? 0.12 : 0.4})` } as object : {}) }}>
-        <Pressable accessible={false} focusable={false} onHoverIn={() => dispatch({ type: "peekEnter", t: clock() })} onHoverOut={() => dispatch({ type: "peekLeave", t: clock() })}
-          onFocus={() => dispatch({ type: "peekEnter", t: clock() })} onBlur={() => dispatch({ type: "peekLeave", t: clock() })} style={{ padding: 12 }}>
+        {/* The peek's DOM hover (invariant 287): a Pressable's hover here ended as the pointer reached a button inside
+            (Open chat, an option), and the peek started closing under it. */}
+        <View {...(hoverWithinProps(inside => dispatch({ type: inside ? "peekEnter" : "peekLeave", t: clock() })) as object)} style={{ padding: 12 }}>
           {asked && questions ? <QuestionPeek key={open} id={open} theme={theme} compact={false} questions={questions} onGone={closeAndReturn} />
             : <PeekBody key={open} agentId={open} theme={theme} compact={false} onAsking={onAsking} footer={(s, startedAt, asking) => <DesktopFooter s={s} startedAt={startedAt} asking={asking} theme={theme} onOpen={openChat(open)} />} />}
-        </Pressable>
+        </View>
       </FloatingSurface>}
       {sheet && questions && questionOfPeek(sheet) && <Modal title={(() => { const at = questionOfPeek(sheet)!; const f = questions(at.workspaceId, at.questionId); return f ? f.question.title : "Question"; })()}
         open onOpenChange={o => { if (!o) setSheet(null); }}>

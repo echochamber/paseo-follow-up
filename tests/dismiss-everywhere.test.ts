@@ -51,8 +51,8 @@ const KINDS: { kind: NeedItem["kind"]; make: () => Workspace; change: (w: Worksp
   { kind: "message", make: () => workspace({ undelivered: [{ id: "q1", agentId: "helper", agentTitle: null, state: "queued", reason: null, since: iso() }] }),
     change: w => { w.undelivered = [{ ...w.undelivered![0], state: "failed", reason: "Gone" }]; } },
   { kind: "answer", make: () => workspace({ questions: [{ id: "Q1", title: "Retry window", question: "How long?", options: [], recommend: null, big: null, background: null, links: [], prKey: null, taskId: null, taskRevision: null, askedBy: "main-agent", askedAt: iso(), mode: "work-around", closed: null,
-    answer: { choice: "other", words: "A day", at: iso(), by: "developer", delivery: { state: "copied", at: iso(), reason: null } } } as never] }),
-    change: w => { w.questions = [{ ...w.questions[0], answer: { ...w.questions[0].answer!, delivery: { state: "in-chat", at: iso(), reason: null } } } as never]; } },
+    answer: { choice: "other", words: "A day", at: iso(), by: "developer", delivery: { state: "failed", at: iso(), reason: "Agent gone" } } } as never] }),
+    change: w => { w.questions = [{ ...w.questions[0], answer: { ...w.questions[0].answer!, at: new Date(clock + 60_000).toISOString(), delivery: { state: "failed", at: iso(), reason: "Agent gone" } } } as never]; } },
 ];
 
 for (const k of KINDS) test(`${k.kind}: dismiss hides it and every count drops; undo restores it; a change brings it back`, t => {
@@ -191,7 +191,7 @@ test("the row: every kind draws the x top right, and it sends only follow.dismis
     assert.equal(labels.length, items.length, `${k.kind}: one x per row`);
     rpcCalls.length = 0;
     // Two clicks in place (dismiss-takes-two-clicks-in-place): the first arms the x and sends nothing.
-    const name = String(xs[0].props.accessibilityLabel).split(": ")[0];
+    const name = String(xs[0].props.accessibilityLabel).replace(/: it no longer needs you, and the agent isn't messaged$/, "");
     await act(async () => { xs[0].props.onPress(); await new Promise(res => setTimeout(res, 20)); });
     assert.equal(rpcCalls.length, 0, `${k.kind}: one click sends nothing`);
     const armed = r.root.findAll(n => typeof n.props.onPress === "function" && n.props.accessibilityLabel === name);

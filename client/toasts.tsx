@@ -4,6 +4,7 @@ import { Pressable, Text } from "./text";
 import { Component, type ReactNode } from "react";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import type { Theme } from "./kit";
+import { useHoverWithin } from "./hover-within";
 
 /**
  * Follow-up's one toast system. Paseo's toast API (`useToast`) shows one message at a time, with no buttons and no
@@ -156,10 +157,12 @@ function ToastView({ item, theme, compact }: { item: ToastItem; theme: Theme; co
   const icon = item.tone === "error" ? "CircleAlert" : item.tone === "warning" ? "TriangleAlert" : item.tone === "success" ? "CircleCheck" : "Info";
   // pointerEvents="auto": the web layer and the stack are pointer-transparent (pointer-events is inherited), so the
   // toast itself must take clicks back, or Undo, Retry and Open can't be pressed.
-  return <Pressable pointerEvents="auto" accessibilityRole="alert" accessibilityLiveRegion={item.tone === "error" ? "assertive" : "polite"} focusable={false}
-    // Never steals focus: no autoFocus, and the alert role announces it. Hover or focus inside holds its timer.
-    onHoverIn={() => holdToast(item.id, true)} onHoverOut={() => holdToast(item.id, false)}
-    onFocus={() => holdToast(item.id, true)} onBlur={() => holdToast(item.id, false)}
+  // Never steals focus: no autoFocus, and the alert role announces it. Hover or focus inside holds its timer, the
+  // pointer on Undo included: the toast's DOM hover (invariant 287), never a Pressable's, which ended as the pointer
+  // reached Undo and let the toast run out under it.
+  const hover = useHoverWithin();
+  useEffect(() => { holdToast(item.id, hover.shown); }, [item.id, hover.shown]);
+  return <View pointerEvents="auto" accessibilityRole="alert" accessibilityLiveRegion={item.tone === "error" ? "assertive" : "polite"} {...(hover.props as object)}
     style={{ width: "92%", maxWidth: 480, alignItems: "center" }}>
     <View style={{ alignSelf: "center", maxWidth: "100%", flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, paddingHorizontal: 12,
       borderRadius: 16, borderWidth: 1, borderColor: item.tone === "error" ? tone : c.border, backgroundColor: c.surface0,
@@ -180,6 +183,6 @@ function ToastView({ item, theme, compact }: { item: ToastItem; theme: Theme; co
         <Icon name="X" size={14} color={c.foregroundMuted} />
       </Pressable>}
     </View>
-  </Pressable>;
+  </View>;
 }
 

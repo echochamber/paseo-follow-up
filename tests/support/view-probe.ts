@@ -47,7 +47,7 @@ const pass = p => R.createElement(R.Fragment, null, typeof p.children === "funct
 const statics = new Set(["prototype", "$$typeof", "defaultProps", "displayName", "contextType", "contextTypes", "childContextTypes", "getDerivedStateFromProps", "propTypes", "compare", "render", "type", "then"]);
 const deep = new Proxy(function Stub() {}, { get: (_t, k) => typeof k === "symbol" || statics.has(k) ? undefined : deep, construct: () => deep,
   apply: (_t, _self, args) => args[0] && typeof args[0] === "object" && !Array.isArray(args[0]) && args.length <= 2 ? pass(args[0]) : deep });
-const View = R.forwardRef((p, _ref) => { probe().views++; if (p.onLayout) probe().layouts.push({ testID: p.testID, onLayout: p.onLayout }); return pass(p); });
+const View = R.forwardRef((p, _ref) => { probe().views++; if (p.onLayout) probe().layouts.push({ testID: p.testID, onLayout: p.onLayout }); if (p.onMouseEnter && probe().hovers) probe().hovers.push({ testID: p.testID, onMouseEnter: p.onMouseEnter, onMouseLeave: p.onMouseLeave }); return pass(p); });
 const Text = p => { probe().texts++; return pass(p); };
 const TextInput = R.forwardRef((p, _ref) => { probe().inputs.push({ label: p.accessibilityLabel ?? p.placeholder, onChangeText: p.onChangeText }); return null; });
 const FlatList = p => R.createElement(R.Fragment, null, ...(p.data ?? []).map((item, index) => R.createElement(R.Fragment, { key: p.keyExtractor ? p.keyExtractor(item, index) : index }, p.renderItem({ item, index }))));

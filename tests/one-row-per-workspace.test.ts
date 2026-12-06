@@ -82,8 +82,10 @@ test("whatever groups a workspace's agents fall into, it is one row, unless two 
     const arranged = arrangeHome(model, DEFAULT_HOME_VIEW, id => paseo.find(p => p.id === id) as never);
     assert.equal(arranged.pinned!.length, rows.length, `${label}: Pinned shows what the groups list`);
     const counts = arrangedCounts(model, arranged);
-    for (const g of ["sending", "running", "waiting", "later", "quiet"] as const)
+    for (const g of ["sending", "waiting", "later", "quiet"] as const)
       assert.equal(counts[g], rows.filter(s => s.group === g).length, `${label}: ${g} counts only the rows it lists`);
+    // Working counts every row with a running agent, whichever group it's in (working-lists-every-running-workspace).
+    assert.equal(counts.running, rows.filter(s => s.group === "running" || !!s.running).length, `${label}: Working counts the running workspace once`);
   }
 });
 

@@ -415,6 +415,10 @@ export type BriefEvent =
   | { type: "create"; id: string; turnId: string | null; content: BriefContent; flagged: boolean; seq: number; questionIds?: string[]; workspaceId?: string | null }
   | { type: "turn_start" }
   | { type: "message"; text: string | null }
+  /** The developer's Retry on a failed turn's card. */
+  | { type: "retry" }
+  /** Invariant 280: the card's Reply sent, or the agent's record_answer saying the developer's chat message answered it. */
+  | { type: "reply" }
   | { type: "option"; decisionId: string; choice: string; words?: string }
   /** Several decisions answered together (1.4.0): every pick at once; the rest were skipped on purpose. */
   | { type: "options"; picks: { decisionId: string; choice: string; words?: string }[] }
@@ -475,12 +479,25 @@ export function briefStep(prev: Brief | null, event: BriefEvent, now: string): {
     case "message": {
       // A done brief asked nothing, so a message doesn't answer it (a-done-card-is-never-answered).
       if (prev?.state !== "open" || prev.kind === "done") return keep;
-      const picked = matchOption(prev, event.text);
-      const b = picked
-        ? { ...collapse(prev, "answered", `You picked ${picked.letter} · ${picked.decision.options.find(o => o.letter === picked.letter)!.label}`), decisions: prev.decisions.map(d => d.id === picked.decision.id ? { ...d, chosen: picked.letter } : d) }
-        : collapse(prev, "answered", "You replied");
-      return { brief: b, appends: [b] };
+      // A card that only reported the last turn's failure or pause is history once the developer starts a new turn,
+      // as with any turn start (above).
+      if ((prev.kind === "error" || prev.kind === "paused") && !prev.questionIds.length) {
+        const b = collapse(prev, "superseded", "The agent started a new turn");
+        return { brief: b, appends: [b] };
+      }
+      // Invariant 280 (a-card-never-says-answered-while-its-question-is-open): a message never settles a card by itself,
+      // whatever its kind (Action, Review, decision, question), not even a bare option letter. A card settles only on
+      // its Done, its Reply sent, a pick on the card, or the agent recording that the message answered it
+      // (record_answer: a question's id, or "card"); the turn-end check names a card left open after free text.
+      return keep;
     }
+    case "reply":
+      if (prev?.state !== "open" || prev.kind === "done" || prev.questionIds.length) return keep;
+      { const b = collapse(prev, "answered", "You replied"); return { brief: b, appends: [b] }; }
+    case "retry":
+      // The developer's Retry on a failed turn's card (briefAction): it sends the retry, so the card is answered.
+      if (prev?.state !== "open" || prev.kind !== "error") return keep;
+      { const b = collapse(prev, "answered", "You replied"); return { brief: b, appends: [b] }; }
     case "option": {
       if (prev?.state !== "open") return keep;
       const d = prev.decisions.find(d => d.id === event.decisionId);
@@ -597,14 +614,16 @@ export function nothingNeededLine(ask: string): string {
 export const developerClosed = (b: Pick<Brief, "state" | "outcome">) => b.state === "signed" || b.state === "answered" && /^You (replied|picked)\b/.test(b.outcome ?? "");
 /**
  * Whether an agent's current brief (the newest) must be shown open: it links questions that are still open on the
- * server, and nothing the developer did closed it. Before 1.4.0-beta.25 a turn started by another agent (or Follow-up,
- * a continuation, a schedule) superseded it, or answered it with the developer's previous message.
- * `trustReplies: false` (the one-time repair) also reopens "You replied" cards, since those can't be told apart.
+ * server, and nothing the developer did on the card closed it. Before 1.4.0-beta.25 a turn started by another agent (or
+ * Follow-up, a continuation, a schedule) superseded it, or answered it with the developer's previous message.
+ * "You replied" is never a close for such a card (invariant 280): before 2.7 any message collapsed it, related or
+ * not, while its question stayed open on the server. A pick ("You picked …", partial picks included), Done and a
+ * sign-off are the developer's own clicks and stand.
  */
-export function shouldReopen(b: Pick<Brief, "state" | "outcome" | "questionIds">, openQuestionIds: ReadonlySet<string>, trustReplies = true): boolean {
+export function shouldReopen(b: Pick<Brief, "state" | "outcome" | "questionIds">, openQuestionIds: ReadonlySet<string>): boolean {
   if (b.state === "open" || !b.questionIds.some(id => openQuestionIds.has(id))) return false;
   if (b.state === "superseded") return true;
-  return !trustReplies && b.state === "answered" && b.outcome === "You replied";
+  return b.state === "answered" && b.outcome === "You replied";
 }
 
 /** An answer's id, made once per Send (no crypto needed: phones run Hermes). */
@@ -620,7 +639,7 @@ export const newAnswerId = (): string => `a${Date.now().toString(36)}-${Math.ran
  *  - every question it points at is answered: answered, even if the stored brief hasn't caught up.
  * Decisions backed by a stored question show that question's live, full text and its recorded answer.
  */
-export function shownBrief(row: Brief, live: { brief: Brief | null } | undefined, questions: readonly Pick<Question, "id" | "question" | "options" | "answer">[] = []): { brief: Brief; actionable: boolean } {
+export function shownBrief(row: Brief, live: { brief: Brief | null } | undefined, questions: readonly (Pick<Question, "id" | "question" | "options" | "answer"> & { closed?: Question["closed"] })[] = []): { brief: Brief; actionable: boolean } {
   const mine = wholeBrief(live?.brief?.id === row.id ? live.brief! : row);
   const byId = new Map(questions.map(q => [q.id, q]));
   const decisions = mine.decisions.map(d => {
@@ -631,6 +650,10 @@ export function shownBrief(row: Brief, live: { brief: Brief | null } | undefined
     return { ...d, question: q.question, options, chosen, words: d.words ?? (chosen ? q.answer?.words ?? null : null) };
   });
   let brief: Brief = { ...mine, decisions };
+  // Invariant 280: a card stored as "You replied" while a question it links is still open reads open (the one-time
+  // repair reopens it on the server too); it is actionable only once the live brief is open again.
+  const openLinked = new Set(brief.questionIds.filter(id => { const q = byId.get(id); return !!q && !q.answer && !q.closed; }));
+  if (brief.state === "answered" && shouldReopen(brief, openLinked)) brief = { ...brief, state: "open", outcome: null, outcomeAt: null };
   if (brief.state === "open") {
     const linked = brief.questionIds.filter(id => byId.has(id));
     const allAnswered = linked.length > 0 && linked.length === brief.questionIds.length && linked.every(id => byId.get(id)!.answer);
@@ -638,7 +661,7 @@ export function shownBrief(row: Brief, live: { brief: Brief | null } | undefined
     if (allAnswered) brief = { ...brief, state: "answered", outcome: answeredOutcome(decisions), outcomeAt: brief.outcomeAt ?? null };
     else if (elsewhere) brief = { ...brief, state: "superseded", outcome: live!.brief ? RESOLVED.replaced : RESOLVED.movedOn, outcomeAt: brief.outcomeAt ?? null };
   }
-  return { brief, actionable: !!live && live.brief?.id === row.id && brief.state === "open" };
+  return { brief, actionable: !!live && live.brief?.id === row.id && live.brief.state === "open" && brief.state === "open" };
 }
 
 /**
@@ -658,6 +681,12 @@ export function briefQuestionsEvent(b: Brief, questions: readonly Question[]): E
     else return null;
   }
   return { type: "questions", answers, ...(dismissed && Object.values(answers).some(a => a === null) ? { dismissed: true } : {}) };
+}
+
+/** The card's Reply (invariant 280): the developer's words, tied to the card they answer. */
+export function briefReply(ask: string, words: string): string {
+  const about = ask.trim().replace(/\s+/g, " ");
+  return `Reply to your card "${about.length > 160 ? `${about.slice(0, 159)}…` : about}":\n${words.trim()}`;
 }
 
 /** The developer's option click, in the existing answer format so Follow-up's answer card renders it. */
@@ -709,6 +738,18 @@ export const notedCount = (picks: Record<string, string>, notes: Record<string, 
  */
 export function briefAsks<B extends Pick<Brief, "state" | "kind" | "source">>(brief: B | null | undefined, row: { needs?: unknown } | null | undefined): brief is B {
   return !!row?.needs && !!liveBrief(brief) && brief!.source !== "none" && brief!.kind !== "done";
+}
+
+/**
+ * Invariant 280: whether the agent's open card keeps its Needs-you row through a developer message. A card that asks
+ * (an agent's decision, action or review, or Follow-up's own card) settles only on Done, its Reply or record_answer,
+ * so a chat message never clears its row on Home, the side panel, the sidebar or the badge; while the agent works on
+ * that message the row stays, with its running mark. A failed or paused turn's card, a permission (Paseo's prompt is
+ * the control), a done card and the honest fallback ("No ask stated") don't hold it.
+ */
+export function cardHoldsRow<B extends Pick<Brief, "state" | "kind" | "source">>(brief: B | null | undefined): boolean {
+  const b = liveBrief(brief);
+  return !!b && b.source !== "none" && b.source !== "permission" && !["done", "unknown", "error", "paused", "permission"].includes(b.kind);
 }
 
 /**

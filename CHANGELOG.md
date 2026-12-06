@@ -51,6 +51,7 @@ Want the previous workspace view back? A switch in Settings → Chats & display 
 - Beside a workspace's Follow-up tab, the side panel shows the view's list (Needs you, Resources, Cards, Agents, PRs, Tasks) instead of "Showing in the tab"; a click opens the item in the tab, whose reader takes the full width.
 - News has its own quiet Updates group under Needs you: finished turns you asked for, merges and answers to your questions. Only Needs you counts toward the badge, and Read (or Read all) clears an update. Sign off is now Read.
 - Search in Settings, a workspace's sections, your question history and Linked now finds what you meant when you typed on the wrong keyboard layout, like Home's search.
+- Rows that would read the same in the workspace view show which is which, a workspace with another plugin's item stays in Needs you after a turn ends, and Read shows only where it clears something.
 
 ### Questions and answers
 
@@ -86,6 +87,7 @@ Want the previous workspace view back? A switch in Settings → Chats & display 
 
 - The workspace view's list sits on the right and resizes, one plain Back follows history, lists show only unsettled items with "Show all N", and working agents spin.
 - Every "working" spinner now turns in step, at the same angle as the others, instead of each at its own point in the turn.
+- The Working filter shows every workspace with an agent at work, including ones that also need you; its count matches. Each workspace is still one row in the list.
 
 ### Fixes
 
@@ -107,6 +109,9 @@ Want the previous workspace view back? A switch in Settings → Chats & display 
 - In the workspace view, the "N subagents" row only folds and unfolds the tree. It no longer opens the main agent's chat in the reader; the agent row above it does that. A click on it leaves the highlight on the row the reader shows.
 - Home and the sidebar view list a workspace once: a pinned workspace with a queued repair and a question no longer shows as two rows; its one row says "1 repair queued".
 - Needs you no longer keeps showing a row that's already gone, such as a Deferred message not sent after Defer cleared it, and pressing a row that's gone now says so and refreshes the list instead of doing nothing.
+- Put in the message box and Copy no longer mark a question answered. It stays open until you send the message, then counts as your pick.
+- A chat message no longer marks an agent's card answered or done. Every card (questions, Actions, Reviews) has Reply, and settles only on Done, your Reply, or the agent recording that your message answered it.
+- A resource row in the workspace view opens the resource; Details, Copy link and Unpin sit in one … at its end. Controls shown on hover no longer vanish under the pointer (that Unpin, a toast's Undo, the agent peek).
 
 </details>
 

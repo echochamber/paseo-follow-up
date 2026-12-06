@@ -117,10 +117,11 @@ test("invariant: every brief surface goes through shownBrief, and the server thr
 test("invariant: every answer path resolves a brief whose questions are all settled, on the server", async () => {
   const { briefQuestionsEvent } = await import("../shared/brief");
   const { developerAnswer, recordAnswer, withdrawQuestion } = await import("../server/questions");
+  const { answeredInChat, answerMessage } = await import("../shared/questions");
   const { workspace } = await import("./fixtures");
   const paths: [string, (w: ReturnType<typeof workspace>) => void, "answered" | "superseded"][] = [
     ["the question card (and follow_answer_question for another agent): send", w => { developerAnswer(w, "Q35", "B", undefined, "send", Date.parse(T0)); }, "answered"],
-    ["the question card: copy", w => { developerAnswer(w, "Q35", "B", undefined, "copy", Date.parse(T0)); }, "answered"],
+    ["a message the developer sent carrying the pick (Put in chat or Copy, then sent; invariant 292)", w => { answeredInChat(w.questions, "main-agent", [answerMessage(w.questions[0], "B")], T0); }, "answered"],
     ["follow_record_answer (answered in chat)", w => { recordAnswer(w, "main-agent", "Q35", "B", undefined, Date.parse(T0)); }, "answered"],
     ["follow_withdraw_question", w => { withdrawQuestion(w, "main-agent", "Q35", "No longer needed", Date.parse(T0)); }, "superseded"],
   ];
