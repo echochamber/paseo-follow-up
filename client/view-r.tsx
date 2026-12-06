@@ -16,6 +16,10 @@ import { useCards, type ViewCard } from "./card-data";
 import { useCardsOn } from "./display";
 import { useFold } from "./fold";
 import { useLinked, usePinResource, LinkedGlyph } from "./linked";
+import { linkedRow } from "../shared/linked-display";
+
+/** A resource's name, the Linked sheet's (`linkedRow`): "Slack thread", a doc's host and page, never a raw key. */
+const resName = (i: LinkedViewItem, mainAgentId: string | null) => linkedRow(i, mainAgentId).title;
 import { openLinkQuietly } from "./open-link";
 import { QuestionBody } from "./questions";
 import { PrDetail } from "./pr-sheet";
@@ -251,14 +255,15 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const advance = () => { const i = needs.findIndex(r => r.key === sel?.key); const next = needs[i + 1] ?? needs[i - 1] ?? null; lastNeed.current = Math.max(0, i); if (next) pick(next, undefined, "step"); else { setSelKey(null); setOpened({ kind: "overview" }); } };
   // The one Back: the narrow reader's bar, else the tab's reader once there is somewhere to go back to.
   const readerBack = !wide || hist.length > 0 || open.kind !== "overview" ? back : null;
-  const sectionRows = sel ? index.rows.filter(r => r.section === sel!.section) : [];
+  // The found row is no resource: it isn't counted in "Resources · 2 of 3" and its page reads "Resources · found".
+  const sectionRows = sel ? index.rows.filter(r => r.section === sel!.section && r.open.kind !== "found") : [];
   // Its own boundary (invariant 266): a page that throws draws one line, under the one Back on a narrow view.
   const readerBody = <CardBoundary key={sel?.key ?? openKey(open)} theme={theme} compact={compact} name={`reader:${sel?.key ?? openKey(open)}`} report={{ part: "reader", section: sel?.section ?? open.kind }}
       after={!wide ? <BackButton theme={theme} compact={compact} onPress={back} /> : null}>
     <Reader open={open} listRows={sec => listRows(index, w, theme, sec)} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wide} rows={rows} cards={index.cards} linked={index.linked} res={index.res}
       openAgent={openAgent} browserReady={browserReady} parts={parts} onAnswered={advance} onPick={(o) => { const r = index.rows.find(x => openKey(x.open) === openKey(o)) ?? null; pick(r, o); }}
       back={readerBack}
-      nav={!wide ? { prev: at > 0 ? () => step(-1) : null, next: at < index.rows.length - 1 ? () => step(1) : null, where: sel && SECTION_LABEL[sel.section] ? `${SECTION_LABEL[sel.section]} · ${sectionRows.indexOf(sel) + 1} of ${sectionRows.length}` : open.kind === "list" ? `${SECTION_LABEL[open.section]} · all` : open.kind === "prs-all" ? "Pull requests · all" : "Overview" } : null}
+      nav={!wide ? { prev: at > 0 ? () => step(-1) : null, next: at < index.rows.length - 1 ? () => step(1) : null, where: sel?.open.kind === "found" ? `${SECTION_LABEL.resources} · found` : sel && SECTION_LABEL[sel.section] ? `${SECTION_LABEL[sel.section]} · ${sectionRows.indexOf(sel) + 1} of ${sectionRows.length}` : open.kind === "list" ? `${SECTION_LABEL[open.section]} · all` : open.kind === "prs-all" ? "Pull requests · all" : "Overview" } : null}
       position={sel?.section === "needs" && needs.length > 1 && needs.includes(sel) ? { at: needs.indexOf(sel) + 1, of: needs.length, prev: needs.indexOf(sel) > 0 ? () => pick(needs[needs.indexOf(sel!) - 1]!, undefined, "step") : null, next: needs.indexOf(sel) < needs.length - 1 ? () => pick(needs[needs.indexOf(sel!) + 1]!, undefined, "step") : null } : null} />
     </CardBoundary>;
   const reader = <View testID="follow-up-reader" style={{ flex: 1, minWidth: 0, minHeight: 0, backgroundColor: c.surface0 }}>{readerBody}</View>;
@@ -416,7 +421,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   // (finishedLink) is settled. What was only found sits behind one "N more found" row.
   const items = linked.data?.items ?? specOnly(w);
   const res = resourceRows(items, w.spec?.source);
-  for (const i of res.pinned) out.push({ key: `link:${i.key}`, section: "resources", icon: i.spec ? "FileText" : `kind:${i.kind}`, color: i.spec ? c.foreground : c.foregroundMuted, title: i.title ?? i.key,
+  for (const i of res.pinned) out.push({ key: `link:${i.key}`, section: "resources", icon: i.spec ? "FileText" : `kind:${i.kind}`, color: i.spec ? c.foreground : c.foregroundMuted, title: resName(i, w.mainAgentId),
     meta: finishedLink(i) ? i.status?.toLowerCase() ?? null : i.spec ? "spec" : null, open: { kind: "link", key: i.key }, ...(finishedLink(i) ? { settled: true } : {}),
     pin: i === res.detectedSpec ? { label: "Pin", act: () => pinner.pin(i) } : { label: "Unpin", act: () => pinner.unpin(i) } });
   if (res.found.length) out.push({ key: "found", section: "resources", icon: "ChevronRight", color: c.foregroundMuted, title: foundWords(res.found.length, res.pinned.length), muted: true, open: { kind: "found" },
@@ -736,18 +741,18 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
       // seen in the work and not pinned, each with Pin.
       const i = open.kind === "link" ? linked.find(x => x.key === open.key) : null;
       const pinned = !!i && res.pinned.includes(i) && i !== res.detectedSpec;
-      body = open.kind === "link" ? <>{head(i?.spec ? "FileText" : "Link", c.foreground, i?.title ?? i?.key ?? "Resource", i ? resourceWho(i, pinned, w.mainAgentId) : null)}
+      body = open.kind === "link" ? <>{head(i?.spec ? "FileText" : "Link", c.foreground, (i ? resName(i, w.mainAgentId) : "Resource"), i ? resourceWho(i, pinned, w.mainAgentId) : null)}
         {!!i?.why && <RichText selectable style={[t.body, { color: c.foregroundMuted, marginBottom: 8 }]}>{i.why}</RichText>}
-        {i && <LinkLine theme={theme} compact={compact} glyph={i.spec ? "FileText" : `kind:${i.kind}`} title={i.title ?? i.key} url={i.url ?? i.key} onPress={() => i.url && openLinkQuietly(i.url, { workspaceId: w.id })} />}
+        {i && <LinkLine theme={theme} compact={compact} glyph={i.spec ? "FileText" : `kind:${i.kind}`} title={resName(i, w.mainAgentId)} url={i.url ?? i.key} onPress={() => i.url && openLinkQuietly(i.url, { workspaceId: w.id })} />}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-          {i && (pinned ? <Button theme={theme} compact={compact} kind="secondary" icon="PinOff" title="Unpin" accessibilityLabel={`Unpin ${i.title ?? i.key}`} onPress={() => pin.unpin(i)} />
-            : <Button theme={theme} compact={compact} kind="secondary" icon="Pin" title="Pin" accessibilityLabel={`Pin ${i.title ?? i.key}`} onPress={() => pin.pin(i)} />)}
+          {i && (pinned ? <Button theme={theme} compact={compact} kind="secondary" icon="PinOff" title="Unpin" accessibilityLabel={`Unpin ${resName(i, w.mainAgentId)}`} onPress={() => pin.unpin(i)} />
+            : <Button theme={theme} compact={compact} kind="secondary" icon="Pin" title="Pin" accessibilityLabel={`Pin ${resName(i, w.mainAgentId)}`} onPress={() => pin.pin(i)} />)}
           <Button theme={theme} compact={compact} kind="ghost" icon="Pencil" title="Edit resources" onPress={parts.editLinks} />
         </View></>
       : <>{head("Search", c.foreground, "Found", "Links seen in the work. Pin the ones that matter.")}
         {res.found.map(x => <View key={x.key} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <View style={{ flex: 1, minWidth: 0 }}><LinkLine theme={theme} compact={compact} glyph={x.spec ? "FileText" : `kind:${x.kind}`} title={x.title ?? x.key} url={x.url ?? x.key} onPress={() => x.url && openLinkQuietly(x.url, { workspaceId: w.id })} /></View>
-          <IconButton icon="Pin" label={`Pin ${x.title ?? x.key}`} tooltip onPress={() => pin.pin(x)} theme={theme} compact={compact} />
+          <View style={{ flex: 1, minWidth: 0 }}><LinkLine theme={theme} compact={compact} glyph={x.spec ? "FileText" : `kind:${x.kind}`} title={resName(x, w.mainAgentId)} url={x.url ?? x.key} onPress={() => x.url && openLinkQuietly(x.url, { workspaceId: w.id })} /></View>
+          <IconButton icon="Pin" label={`Pin ${resName(x, w.mainAgentId)}`} tooltip onPress={() => pin.pin(x)} theme={theme} compact={compact} />
         </View>)}</>;
       break;
     }
@@ -1152,7 +1157,7 @@ function PaneListBody(p: PanelProps & { section: PaneKey }) {
   return <View style={{ flex: 1, minHeight: 0 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, minHeight: compact ? 48 : 36, borderBottomWidth: 1, borderBottomColor: c.border }}>
       <BackButton theme={theme} compact={compact} onPress={back} />
-      <Text numberOfLines={1} style={[t.label, { flex: 1, textAlign: "right", marginRight: 6, fontWeight: "600" }]}>{label} <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{sum.count}</Text>
+      <Text numberOfLines={1} style={[t.label, { flex: 1, textAlign: "right", marginRight: 6, fontWeight: "600" }]}>{label}{!!sum.count && <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` ${sum.count}`}</Text>}
         {!!sum.state && sum.tone !== "plain" && <Text style={{ color: sum.tone === "danger" ? c.statusDanger : readable(c.statusWarning, c), fontWeight: "400" }}>{` · ${sum.state}`}</Text>}</Text>
     </View>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 6, paddingBottom: 16 }}>

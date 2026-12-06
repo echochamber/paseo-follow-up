@@ -70,14 +70,14 @@ test("270: history order is card -> the question that opened it -> overview; ste
 type Probe = { texts: number; views: number; rpcs: Record<string, number>; layouts: { testID?: string; onLayout: (e: unknown) => void }[]; inputs: unknown[]; presses: { label?: string; onPress?: () => void; onLongPress?: () => void; onHoverIn?: () => void }[]; icons: string[]; spinners: number };
 type Listener = (e: unknown) => void;
 
-async function renderView(width: number, place: "tab" | "panel", tag: string, patch: (w: ReturnType<typeof import("./support/view-r-cost").packed>) => unknown = w => w, compact = false) {
+async function renderView(width: number, place: "tab" | "panel", tag: string, patch: (w: ReturnType<typeof import("./support/view-r-cost").packed>) => unknown = w => w, compact = false, linkedPatch: (l: ReturnType<typeof import("./support/view-r-cost").linked>) => unknown = l => l) {
   const { bundleView, newProbe } = await import("./support/view-probe");
   const { viewCards, linked, packed } = await import("./support/view-r-cost");
   const { testQueryClient } = await import("./support/query-client");
   const { create } = await import("react-test-renderer" as string) as { create: (el: unknown) => { toJSON(): unknown; unmount(): void } };
   const probe = { ...newProbe(), presses: [], icons: [], spinners: 0 } as Probe;
   (globalThis as { __viewProbe?: unknown }).__viewProbe = probe;
-  (globalThis as { __viewProbeRpc?: unknown }).__viewProbeRpc = { "follow.cards": () => ({ cards: viewCards(), removed: [] }), "follow.linked-items": () => linked(), "follow.updates": () => ({ version: "2.6.0", phase: { kind: "current" } }),
+  (globalThis as { __viewProbeRpc?: unknown }).__viewProbeRpc = { "follow.cards": () => ({ cards: viewCards(), removed: [] }), "follow.linked-items": () => linkedPatch(linked()), "follow.updates": () => ({ version: "2.6.0", phase: { kind: "current" } }),
     "follow.reviewer-settings": () => ({ config: { defaults: [], repos: {} }, noReviewRepos: [] }) };
   // The keys' document: the view's listeners, latest render's, so Esc can be pressed.
   const listeners = new Map<string, Listener>();
@@ -276,5 +276,23 @@ test("273: a resource row's own Unpin, on hover in the tab and in the long-press
       await p.press(/^Unpin Payments data model$/);
       assert.equal((p.probe.rpcs["follow.set-linked-items"] ?? 0) - before, 1, "sheet Unpin: the same remove");
     } finally { restore(); }
+  } finally { await p.done(); }
+});
+
+test("273: a found link reads as the Linked sheet names it, never its raw key; a phone's found page isn't counted as a resource", async () => {
+  // Two links only seen in the work (extracted, no title): a Slack thread and an artifact.
+  const found = (l: ReturnType<typeof import("./support/view-r-cost").linked>) => ({ ...l, items: [...l.items, ...[["slack:C0RISK/1772618400.000300", "slack", "https://example.slack.com/archives/C0RISK/p1772618400000300"], ["https://claude.ai/artifact/acme-decline-table", "artifact", "https://claude.ai/artifact/acme-decline-table"]]
+    .map(([key, kind, url]) => ({ ...l.items[0]!, key: key!, kind: kind!, url: url!, title: null, why: null, origin: "extracted", by: null }))] });
+  const v = await renderView(1440, "tab", "view-r-tab-found-titles", w => w, false, found);
+  try {
+    await v.press(/more found/);
+    assert.doesNotMatch(v.words(), /"slack:C0RISK/, "a Slack thread's key is never its title");
+    assert.match(v.words(), /Slack thread/, "the Linked sheet's name for it");
+  } finally { await v.done(); }
+  const p = await renderView(390, "panel", "view-r-tab-found-phone", w => w, true, found);
+  try {
+    await p.press(/^Resources /);
+    await p.press(/more found/);
+    assert.doesNotMatch(p.words(), /Resources · \d+ of \d+/, "the found row is no resource in the step-through");
   } finally { await p.done(); }
 });
