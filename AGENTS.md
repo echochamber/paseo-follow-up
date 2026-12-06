@@ -103,6 +103,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision; whether Codex runs the hooks | `server/agent-hooks.ts`, `server/codex-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
+| Feature switches: one switch per big feature (the registry, the worker's gates, the screens' hooks and the header switch) | `shared/features.mjs`, `shared/features.d.mts`, `server/features.ts`, `client/features.tsx` | [settings](docs/settings.md#feature-switches) |
 | Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
@@ -2856,8 +2857,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 240. **Running and needs you are separate** (`running-and-needs-you-are-separate`). Whether a workspace's agents run
    and what it needs from the developer are two facts, worked out once in `buildHome` (`shared/home.ts`): the group
    places a row by what it needs, and `runningIn` counts its running root agents (at least one while it reads busy),
-   stamped on every row as `running`. One row per workspace: a workspace in Needs you keeps its other root agents'
-   Working rows off the list, and its row says "· 2 running" after its line, with Working's spinner (`runningMark`,
+   stamped on every row as `running`. One row per workspace (invariant 279): a workspace in Needs you keeps its other root agents'
+   Working and Sending rows off the list, and its row says "· 2 running" after its line, with Working's spinner (`runningMark`,
    `RunningMark` in `client/home-list.tsx`, on Home, the sidebar view and phones); the order inside Needs you doesn't
    move. A group counts its own rows; a summary's "N running" counts every workspace with a running agent
    (`HomeModel.running`), whichever group it's in. Whether one agent runs is one rule, `agentRunning`
@@ -2879,13 +2880,24 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Questions you ask in chat), Where it shows (sidebar item, header button, Needs-you inbox), and Settings → Agents for
    jobs that spend model usage on their own, each with its cost in plain words (`ROLE_COST`). Every one is a Display
    field, so agents set it with `set_display`, and every field defaults on, so upgrades keep today's behaviour.
-   2026-12-03: a user asked how to switch Summaries off, and neither the Summary nor the chat's brief card had a switch. Guarded by `tests/off-means-fully-off.test.ts`, `tests/about.test.ts` and `tests/brief-timeline.test.ts`.
+   - **One switch per big feature** (`one-switch-per-big-feature`): how off is reached for a big feature. Each big
+     feature (Dispatch, Compass, the Overseer, AI priority, Summaries, Progress runs, Wait for background jobs) has one
+     switch, in the registry `shared/features.mjs`, stored in the field it always had (two new Display fields,
+     `enable_dispatch` and `enable_compass`; never a second switch for one feature). Its settings and records are kept
+     and on again restores them. Every gate asks the switch through the registry (`gate("<feature>:<what>")` on the
+     worker, `useFeatureOn` on a screen), live without a reload. Settings (the first card of the feature's section, the
+     rest muted under it), the usage page and the agent action `set_feature` (planned and confirmed) write through one
+     RPC, `follow.set-feature`. 2026-12-05, the developer: "make it easier to turn off and on completely big features in
+     follow-up, like dispatch and compass - I imagine a single toggle at their sections in the settings turning them on
+     and off completely" ([docs/settings.md](docs/settings.md#feature-switches)).
+   2026-12-03: a user asked how to switch Summaries off, and neither the Summary nor the chat's brief card had a switch. Guarded by `tests/off-means-fully-off.test.ts` (the registry covers every gate, off stops work and surfaces, on restores), `tests/about.test.ts` and `tests/brief-timeline.test.ts`.
 
 243. **Setup asks only what must be chosen** (`setup-asks-only-what-must-be-chosen`). First-run setup is the welcome page
    and one step (`ONBOARDING_STEPS`): what Follow-up needs to work (the checks: GitHub signed in, optional; a provider;
    tools), then the choices that change the developer's chats (Cards in chats, the composer pill, Ask agents to state
    what they need, Trust bypass agents), then the ones that spend their model usage without a click (Follow every
-   workspace, Auto-send repairs, and the Summaries and AI priority job rows, `SETUP_JOBS`, each saying its cost). Every
+   workspace, Auto-send repairs, and the Summaries and AI priority job rows, `SETUP_JOBS`, each saying its cost), with the
+   Features group above them: Dispatch, Compass and the Overseer's one switch each (`SETUP_FEATURES`, invariant 242). Every
    choice writes what Settings writes (`CHOICE_WRITES`), and the step ends with where everything else is: shipping and
    reviewers in Following, models and the Overseer in Agents, updates (installed on their own after a fresh install's
    setup, `updatesConsent`) in General, where it shows in Chats & display. Nothing else is asked up front. Auto-send
@@ -3342,6 +3354,19 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    view-r-misclick renders: answering a question from its chip on Home blanked Follow-up ("Minified React error #300",
    fewer hooks than expected), because `ChipLine`'s held-pick branch returned before two `useRef` calls; `HomeBody`
    returned for its catch-up, stats, queue and log views before a `useState`. Guarded by `tests/hooks-before-return.test.ts`.
+279. **One row per workspace** (`one-row-per-workspace`). Home, the sidebar view and phones list a workspace once,
+   whatever groups its root agents' rows would fall into: `oneRowPerWorkspace` (`shared/home.ts`), the last step of
+   `buildHome` before the sort, keeps the row in the first group of `SPEAKS` (Needs you, Sending, Working, Waiting, Later,
+   Older, Quiet; in one group the workspace's own row, then its main agent's) and folds the rest into it, so Pinned
+   (which lifts every pinned row from every group), each group, the badge, the strip and Needs you list and count it
+   once. The one exception is another agent's own ask (invariant 250): Needs-you rows of different agents each stay,
+   since folding one would hide an ask. A folded row's news rides on the row that stays only where that row can't say
+   it: a Sending row becomes a quiet badge ("1 repair queued", "1 repair sent"); running agents are already its
+   "· N running" (invariant 240). 2026-12-06, the developer's screenshot: a pinned workspace showed twice in the sidebar
+   view's Pinned, its main agent's Sending row ("1 repair queued · sends when the main agent's …") beside its Needs-you
+   row ("Question · … · 1 running"), because invariant 240's fold dropped only Working rows. Guarded by
+   `tests/one-row-per-workspace.test.ts` (the screenshot's case, and every pair of groups two root agents can land in,
+   through `arrangeHome`'s Pinned and counts).
 
 283. **Every search forgives the keyboard layout** (`every-search-forgives-the-keyboard-layout`). Every human search box
    finds what was meant when the words were typed on the wrong keyboard layout, through one fallback
