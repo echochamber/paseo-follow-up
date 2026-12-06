@@ -13142,7 +13142,7 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
       if (!spinning) miss("rt-agents: no working agent's Spinner in the index");
       await rest(page);
     });
-    // mc: a row's middle is the row's (invariant 275). A press at a question row's centre (Playwright's element click)
+    // mc: a row's title line is the row's (invariant 275). A press at a question row's centre (Playwright's element click)
     // opens the row and never answers it; the side panel's PRs list ends with "See all pull requests".
     // RT_BEFORE=1: a missed check is logged and the shot still saves (the before render shows the bug).
     const openQs = async (w = ws) => ((await call("follow.get", { workspaceId: w.workspaceId }))?.workspace?.questions ?? []).filter(q => !q.answer && !q.closed);
@@ -13152,10 +13152,12 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     /** Clicks `target`'s centre, then checks nothing answered: no Sending/Sent on it, and every open question still open. */
     // `w`: the workspace whose questions the row carries; `pageWord`: also look for Sending/Sent anywhere on the page
     // (off on Home, whose status strip and Sending group always say it).
-    const centreCheck = async (page, name, target, opened, { w = ws, pageWord = true } = {}) => {
+    // `at`: click this element's centre instead of the row's (Home: the title line, invariant 275).
+    const centreCheck = async (page, name, target, opened, { w = ws, pageWord = true, at = null } = {}) => {
       const before = await openQs(w); const box = await target.boundingBox();
-      log(`${name}: clicking the row's centre at (${Math.round(box.x + box.width / 2)}, ${Math.round(box.y + box.height / 2)}), row ${Math.round(box.width)}x${Math.round(box.height)}`);
-      await target.click(); await page.waitForTimeout(900);
+      const hit = at ? await at.boundingBox() : box;
+      log(`${name}: clicking ${at ? "the title line's centre" : "the row's centre"} at (${Math.round(hit.x + hit.width / 2)}, ${Math.round(hit.y + hit.height / 2)}), row ${Math.round(box.width)}x${Math.round(box.height)}`);
+      await (at ?? target).click(); await page.waitForTimeout(900);
       const held = (await target.innerText().catch(() => "")).match(/\b(Sending|Sent|Signing off)\b/)?.[0];
       const pageHeld = pageWord ? (await page.evaluate(() => document.body.innerText)).match(/\b(Sending|Sent)\b/)?.[0] : undefined;
       // The moment after the click (a chip answer shows "Sending" while it holds), then the record once any hold is over.
@@ -13174,13 +13176,13 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     // 1. The index in the tab: Needs you's question rows with their chips.
     await mcShoot(`mc-index-${theme}`, TAB, async page => {
       await openTab(page); await resetSplit(page);
-      const rows = await index(page).getByRole("button", { name: /^Q\d+ · / }).count();
+      const rows = await index(page).getByRole("button", { name: /\bQ\d+\b/ }).count();
       log(`mc-index-${theme}: ${rows} question row(s) in the index`); await sideways(page, "mc-index");
     });
     // 2. The centre of an index question row that isn't selected (Q1 is): the question opens in the reader, unanswered.
     await mcShoot(`mc-index-click-${theme}`, TAB, async page => {
       await openTab(page); await resetSplit(page);
-      const row = index(page).getByRole("button", { name: new RegExp(`^Q\\d+ · ${MC_Q.source}`) }).first();
+      const row = index(page).getByRole("button", { name: MC_Q }).first();
       await row.waitFor({ timeout: 20_000 });
       if (await row.getAttribute("aria-selected") === "true") throw new Error("mc-index-click: the row is selected before the click");
       await centreCheck(page, `mc-index-click-${theme}`, row, async () => {
@@ -13191,7 +13193,7 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     // 3. The phone (390x844): the index's question rows with chips, a centre tap on one.
     await mcShoot(`mc-phone-${theme}`, PHONE, async page => {
       await openPhone(page);
-      const row = page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first().getByRole("button", { name: new RegExp(`^Q\\d+ · ${MC_Q.source}`) }).first();
+      const row = page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first().getByRole("button", { name: MC_Q }).first();
       await row.waitFor({ timeout: 20_000 }); await row.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400);
       await centreCheck(page, `mc-phone-${theme}`, row, async () => {
         const shown = await reader(page).getByText(MC_Q).first().isVisible().catch(() => false);
@@ -13203,7 +13205,7 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     const MC_SHORT = /Alert threshold for retry spikes\?/;
     await mcShoot(`mc-phone-short-${theme}`, PHONE, async page => {
       await openPhone(page);
-      const row = page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first().getByRole("button", { name: new RegExp(`^Q\\d+ · ${MC_SHORT.source}`) }).first();
+      const row = page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first().getByRole("button", { name: MC_SHORT }).first();
       await row.waitFor({ timeout: 20_000 }); await row.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400);
       await centreCheck(page, `mc-phone-short-${theme}`, row, async () => {
         const shown = await reader(page).getByText(MC_SHORT).first().isVisible().catch(() => false);
@@ -13222,10 +13224,19 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
       await openHome(page); await page.setViewportSize(TAB); await page.waitForTimeout(1500);
       const row = await homeRow(page, billing.title);
       log(`mc-home-${theme}: row text ${JSON.stringify((await row.innerText()).replace(/\s+/g, " ").slice(0, 220))}`);
+      // What sits at the row's centre (no click there): a wrapped chip line may reach it (invariant 275).
+      const rb = await row.boundingBox();
+      const atCentre = await page.evaluate(([x, y]) => {
+        const el = document.elementFromPoint(x, y); if (!el) return "nothing";
+        const btn = el.closest('[role="button"],button'); const label = btn?.getAttribute("aria-label") ?? "";
+        return `<${el.tagName.toLowerCase()}> "${(el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60)}" in ${btn ? `button "${label.slice(0, 80)}"` : "no button"}`;
+      }, [rb.x + rb.width / 2, rb.y + rb.height / 2]);
+      log(`mc-home-${theme}: row ${Math.round(rb.height)} px; at its centre (${Math.round(rb.x + rb.width / 2)}, ${Math.round(rb.y + rb.height / 2)}): ${atCentre}`);
+      const title = row.getByText(billing.title, { exact: true }).first();
       await centreCheck(page, `mc-home-${theme}`, row, async () => {
         const selected = await row.getAttribute("aria-selected", { timeout: 3000 }).catch(() => "gone");
         log(`mc-home-${theme}: the row is ${selected === "true" ? "selected (its pane open)" : `not selected (aria-selected ${selected})`}`);
-      }, { w: billing, pageWord: false });
+      }, { w: billing, pageWord: false, at: title });
     });
     // 5. The side panel's PRs tile list, ending with the link to every PR.
     await mcShoot(`mc-prs-link-${theme}`, TAB, async page => {
