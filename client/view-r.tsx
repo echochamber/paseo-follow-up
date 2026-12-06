@@ -1,9 +1,12 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLineHover } from "./line-hover";
 import { Platform, View, type TextStyle } from "react-native";
-import { Icon, Modal } from "@getpaseo/plugin/client/ui";
-import { MenuItemContent, menuItemRow } from "./menu-item";
-import { sheetArmed } from "../shared/row-menu";
+import { Icon, copyText } from "@getpaseo/plugin/client/ui";
+import type { RowMenuItem } from "../shared/row-menu";
+import type { Workstream } from "../shared/home";
+import { RowMenu, useRowMenuTrigger, type DomNode, type MenuAnchor, type RowMenuOpen } from "./row-menu";
+import { runResourceAction } from "./row-actions";
+import { useHoverWithin } from "./hover-within";
 import { usePaseo, useRpc } from "@getpaseo/plugin/client";
 import { Pressable, Text } from "./text";
 import { ScrollView } from "./keyboard";
@@ -102,8 +105,12 @@ type Row = { key: string; section: IndexSection; icon: string; color: string; ti
   chips?: RowChips | null;
   /** A second line under the title: an answer's first line under its question (invariant 259). */
   sub?: string | null;
-  /** A resource row's own Pin or Unpin (invariant 273): on hover on a desktop, in the long-press sheet on a phone. */
-  pin?: { label: "Pin" | "Unpin"; act: () => void; /** useKept key of its long-press sheet. */ kept: string } };
+  /**
+   * A resource row (invariant 273, 287): a press opens the resource itself (its link; one without a link opens its
+   * page), and one … button at the row's end holds the rest (Details, Copy link, Pin or Unpin). The … shows on the
+   * row's hover or focus (client/hover-within.ts), always on touch; right-click and long-press open the same menu.
+   */
+  res?: { url: string | null; workspaceId: string; pinned: boolean; pin: () => void; unpin: () => void; /** useKept key of its menu sheet on a phone. */ kept: string } };
 type OnChip = (s: ChipRow, chip: RowChip) => void;
 
 /** What the view's Needs-you list is built from: the permissions, the brief (folding into its question) and the questions. */
@@ -494,7 +501,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   const res = resourceRows(items, w.spec?.source);
   for (const i of res.pinned) out.push({ key: `link:${i.key}`, section: "resources", icon: i.spec ? "FileText" : `kind:${i.kind}`, color: i.spec ? c.foreground : c.foregroundMuted, title: resName(i, w.mainAgentId),
     meta: finishedLink(i) ? i.status?.toLowerCase() ?? null : i.spec ? "spec" : null, open: { kind: "link", key: i.key }, ...(finishedLink(i) ? { settled: true } : {}),
-    pin: { ...(i === res.detectedSpec ? { label: "Pin" as const, act: () => pinner.pin(i) } : { label: "Unpin" as const, act: () => pinner.unpin(i) }), kept: `view-r:${place}:${w.id}:pin:${i.key}` } });
+    res: { url: i.url ?? null, workspaceId: w.id, pinned: i !== res.detectedSpec, pin: () => pinner.pin(i), unpin: () => pinner.unpin(i), kept: `view-r:${place}:${w.id}:menu:${i.key}` } });
   if (res.found.length) out.push({ key: "found", section: "resources", icon: "ChevronRight", color: c.foregroundMuted, title: foundWords(res.found.length, res.pinned.length), muted: true, open: { kind: "found" },
     a11y: `${foundWords(res.found.length, res.pinned.length)}: links seen in the work, not pinned` });
   // Tasks: a row each; done and waived ones are settled.
@@ -617,20 +624,28 @@ function IndexRowBody({ row: r, selected, theme, compact, lines = 1, onPress, on
   const hovers = !compact && r.section === "needs";
   useLineHover({ on: hovers, row: rowRef, text: textRef, skip: "[data-follow-chip]", line: r.title, color: r.color, theme });
   const anchor = useCallback(() => rowRef.current, []);
-  // A resource row's Pin or Unpin (invariant 273): drawn only while the pointer is on the row (desktop), or in a
-  // sheet a long-press opens (touch), so the index costs nothing more at rest.
-  // The sheet is kept (useKept): a view rebuild (crossing 768 px) leaves it open.
-  const pin = r.pin;
-  const [hot, setHot] = useState(false); const [sheet, setSheet] = useKept(pin?.kept ?? null, false);
-  const pinHere = !!pin && !compact && hot;
+  // A resource row's … (invariant 287): on a desktop drawn only while the pointer or focus is anywhere on the row,
+  // the … included, so the index costs nothing more at rest; always on touch. The row's DOM hover decides it, never the
+  // row Pressable's own hover: react-native-web ends that the moment the pointer enters the … (client/hover-within.ts).
+  // The phone's sheet is kept (useKept): a view rebuild (crossing 768 px) leaves it open.
+  const res = r.res;
+  const hover = useHoverWithin(!!res && !compact);
+  const [sheet, setSheet] = useKept(res?.kept ?? null, false);
+  const [pop, setPop] = useState<MenuAnchor>(null);
+  const dots = useRef<View>(null);
+  const menuOpen = sheet || !!pop;
+  const showDots = !!res && (compact || hover.shown || menuOpen);
+  const openMenu = useCallback((anchor: MenuAnchor) => { if (anchor && !compact) setPop(anchor); else setSheet(true); }, [compact, setSheet]);
+  const onMenu = useMemo(() => res ? (_s: Workstream, anchor: MenuAnchor) => openMenu(anchor) : undefined, [!!res, openMenu]); // eslint-disable-line react-hooks/exhaustive-deps
+  const trigger = useRowMenuTrigger(res ? { key: r.key, title: r.title } as unknown as Workstream : undefined, onMenu, compact);
+  const go = res ? () => { if (res.url) openLinkQuietly(res.url, { workspaceId: res.workspaceId }); else onPress(); } : onPress;
   // A question's row: the title, then its number muted after it (QuestionTitle, invariant 274).
   const rowTitle = (style: TextStyle, n: number) => r.number ? <QuestionTitle plain numberOfLines={n} question={{ id: r.number, title: r.title }} colors={c} style={style} />
     : <RichText plain numberOfLines={n} style={style}>{r.title}</RichText>;
-  return <><Pressable ref={rowRef as never} accessibilityRole="button"
-    onHoverIn={pin && !compact ? () => setHot(true) : undefined} onHoverOut={pin && !compact ? () => setHot(false) : undefined}
-    onLongPress={pin && compact ? () => setSheet(true) : undefined} delayLongPress={pin && compact ? 450 : undefined} accessibilityState={{ selected, ...(r.expanded !== undefined ? { expanded: r.expanded } : {}) }} aria-selected={selected} accessibilityLabel={r.a11y ?? [r.number ? questionSpoken({ id: r.number, title: r.title }) : r.title, r.meta].filter(Boolean).join(", ")} onPress={onPress}
-    style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: shownLines > 1 ? "flex-start" : "center", gap: 9, marginHorizontal: compact ? 8 : 6, paddingLeft: 8 + indent, paddingRight: 8,
-      paddingVertical: shownLines > 1 ? (compact ? (chipRow ? CHIP_SLOP_DOWN.touch : 10) : 6) : 0, minHeight: compact ? 44 : 30, borderRadius: 6, backgroundColor: selected ? c.surface2 : state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
+  const row = <Pressable ref={rowRef as never} accessibilityRole={res?.url ? "link" : "button"} accessibilityHint={res?.url ? "Opens the resource" : undefined}
+    onLongPress={trigger.onLongPress} delayLongPress={trigger.onLongPress ? 450 : undefined} accessibilityState={{ selected, ...(r.expanded !== undefined ? { expanded: r.expanded } : {}) }} aria-selected={selected} accessibilityLabel={r.a11y ?? [r.number ? questionSpoken({ id: r.number, title: r.title }) : r.title, r.meta].filter(Boolean).join(", ")} onPress={go}
+    style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: shownLines > 1 ? "flex-start" : "center", gap: 9, marginHorizontal: res ? 0 : compact ? 8 : 6, paddingLeft: 8 + indent, paddingRight: res && showDots ? (compact ? 48 : 34) : 8,
+      paddingVertical: shownLines > 1 ? (compact ? (chipRow ? CHIP_SLOP_DOWN.touch : 10) : 6) : 0, minHeight: compact ? 44 : 30, borderRadius: 6, backgroundColor: selected ? c.surface2 : state.pressed ? c.surface2 : (res ? hover.hovered || menuOpen : (state as { hovered?: boolean }).hovered) ? c.surface1 : "transparent" })}>
     {/* A subagent's tree line: a thin rule down the left, so the nesting reads without a box. */}
     {!!r.depth && <View style={{ position: "absolute", left: 8 + indent - 8, top: 0, bottom: 0, width: 1, backgroundColor: c.border }} />}
     <View style={{ width: 16, alignItems: "center", paddingTop: shownLines > 1 ? (compact ? 3 : 2) : 0 }}><RowGlyph icon={r.icon} color={r.color} size={14} theme={theme} /></View>
@@ -643,38 +658,31 @@ function IndexRowBody({ row: r, selected, theme, compact, lines = 1, onPress, on
       <RichText plain numberOfLines={compact ? 2 : 1} style={{ color: c.foregroundMuted, fontSize: compact ? 14 : 12, lineHeight: compact ? 19 : 16 }}>{r.sub}</RichText>
     </View>
     : <View ref={textRef as never} style={{ flex: 1, minWidth: 0 }}>{rowTitle({ minWidth: 0, color: r.muted || r.open.kind === "subagents" ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }, lines)}</View>}
-    {pinHere ? <View style={{ marginVertical: -4, marginRight: -6 }}><IconButton icon={pin!.label === "Pin" ? "Pin" : "PinOff"} label={`${pin!.label} ${r.title}`} tooltip onPress={pin!.act} theme={theme} compact={compact} /></View>
-      : !!r.meta && <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "46%", color: r.metaColor ?? c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{r.meta}</Text>}
-  </Pressable>
-  {sheet && pin && <RowPinSheet title={r.title} pin={pin} theme={theme} onOpen={onPress} onClose={() => setSheet(false)} />}</>;
+    {!!r.meta && <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "46%", color: r.metaColor ?? c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{r.meta}</Text>}
+  </Pressable>;
+  if (!res) return row;
+  // The … sits beside the row, never inside it (a button never holds another), over the row's end; the row and the …
+  // share the View whose DOM hover shows it, so moving from one to the other keeps it.
+  const items = resourceMenu(res, !!res.url);
+  const menu: RowMenuOpen | null = menuOpen ? { s: { key: r.key, title: r.title } as unknown as Workstream, anchor: pop, sections: [{ key: "resource", items }], returnTo: dots.current as unknown as DomNode | null } : null;
+  const pick = (item: RowMenuItem) => { void runResourceAction(item, { title: r.title, details: onPress, copy: () => copyText(res.url ?? ""), pin: res.pin, unpin: res.unpin }); };
+  const dotsAt = () => { const b = (dots.current as unknown as DomNode | null)?.getBoundingClientRect?.() as { right?: number; left: number; bottom: number } | undefined; return b ? { x: b.right ?? b.left, y: b.bottom + 4 } : null; };
+  return <View ref={trigger.ref} collapsable={false} testID={`follow-up-resource-${r.key}`} {...(hover.props as object)} style={{ marginHorizontal: compact ? 8 : 6 }}>
+    {row}
+    {showDots && <View ref={dots} collapsable={false} style={{ position: "absolute", right: compact ? 0 : 1, top: 0, bottom: 0, justifyContent: "center" }}>
+      <IconButton icon="Ellipsis" label={`Actions for ${r.title}`} tooltip onPress={() => openMenu(compact ? null : dotsAt())} theme={theme} compact={compact} />
+    </View>}
+    {menu && <RowMenu menu={menu} theme={theme} onClose={() => { setPop(null); setSheet(false); }} onPick={pick} />}
+  </View>;
 }
 
-/** A resource row's long-press sheet on touch (invariant 273): Pin or Unpin, and Open, the row's own press. */
-function RowPinSheet({ title, pin, theme, onOpen, onClose }: { title: string; pin: NonNullable<Row["pin"]>; theme: Theme; onOpen: () => void; onClose: () => void }) {
-  const c = theme.colors;
-  // The long-press that opened the sheet must not also pick the item that slid up under the finger (sheetArmed, the
-  // row menu's guard): no pick until that touch is released, plus a short tail.
-  const released = useRef<number | null>(Platform.OS === "web" ? null : 0);
-  useEffect(() => {
-    const d = (globalThis as { document?: { addEventListener(t: string, f: () => void, c?: boolean): void; removeEventListener(t: string, f: () => void, c?: boolean): void } }).document;
-    if (Platform.OS !== "web" || !d) return;
-    const lift = () => { if (released.current === null) released.current = Date.now(); };
-    d.addEventListener("touchend", lift, true); d.addEventListener("pointerup", lift, true);
-    return () => { d.removeEventListener("touchend", lift, true); d.removeEventListener("pointerup", lift, true); };
-  }, []);
-  const pick = (f: () => void) => () => { if (!sheetArmed(released.current, Date.now())) return; onClose(); f(); };
-  const item = (key: string, glyph: string, label: string, f: () => void) => <Pressable key={key} accessibilityRole="menuitem" accessibilityLabel={`${label} ${title}`} onPress={pick(f)}
-    style={s => ({ ...menuItemRow(true), minHeight: 48, paddingHorizontal: 16, backgroundColor: s.pressed ? c.surface2 : "transparent" })}>
-    <MenuItemContent theme={theme} touch glyph={glyph} label={label} quietGlyph />
-  </Pressable>;
-  return <Modal title={title} open onOpenChange={o => { if (!o) onClose(); }}>
-    <Modal.Content contentContainerStyle={{ paddingVertical: 8, paddingHorizontal: 0, gap: 0 }}>
-      <View role="menu" aria-label={`Actions for ${title}`}>
-        {item("pin", pin.label === "Pin" ? "Pin" : "PinOff", pin.label, pin.act)}
-        {item("open", "ArrowUpRight", "Open", onOpen)}
-      </View>
-    </Modal.Content>
-  </Modal>;
+/** A resource's … menu: its page, its link, and Pin or Unpin (each the page's own path; ROW_ACTIONS names the tools). */
+function resourceMenu(res: NonNullable<Row["res"]>, hasUrl: boolean): RowMenuItem[] {
+  return [
+    { key: "details", action: "resource_details", label: "Details", icon: "Info", hint: "Who pinned it and why" },
+    ...(hasUrl ? [{ key: "copy", action: "resource_copy" as const, label: "Copy link", icon: "Copy" }] : []),
+    res.pinned ? { key: "unpin", action: "resource_unpin", label: "Unpin", icon: "PinOff" } : { key: "pin", action: "resource_pin", label: "Pin", icon: "Pin" },
+  ];
 }
 
 function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide, rows, cards, linked, res, openAgent, browserReady, parts, onAnswered, onPick, back, nav, position }: {

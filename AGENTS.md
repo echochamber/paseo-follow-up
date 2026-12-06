@@ -112,7 +112,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
-| UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
+| UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
@@ -3408,6 +3408,32 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 282. **One update per workspace** (`one-update-per-workspace`). A workspace keeps one update, the newest; while it
    needs the developer, its ask speaks and its news isn't also an update. Home (`buildHome`) and the workspace view
    (`updateEntry`) apply the same rule. Guarded by `tests/home.test.ts` and `tests/view-r.test.ts`.
+
+283. **Every search forgives the keyboard layout** (`every-search-forgives-the-keyboard-layout`). Every human search box
+   finds what was meant when the words were typed on the wrong keyboard layout, through one fallback
+   (`withLayouts`, `filterWithLayouts` and `layoutHint` in `shared/layout-swap.mjs`, plain JS so the bridge inlines
+   it): Home's search and the sidebar filter (`search`), Settings search and `find_action` (`searchSettings`), the
+   panel's section search (`filterItems`, Activity's worker search included), Your questions' history
+   (`searchQuestionHistory`) and the Linked sheet (`linkedFilter`). Home's rules everywhere: typed matches first and
+   converted ones after (a section filter keeps its list's order), a match is never shown twice, and the quiet
+   "Showing results for" line (`LayoutNotice`) shows only when a converted query finds more. On web every such box's
+   `Field` takes `onLayoutQuery`, the physical keys rebuilt as US QWERTY (`client/layout-capture.ts`); elsewhere the
+   Hebrew SI-1452 and Russian tables. No box copies the conversion or the merge. 2026-12-06, the developer: Settings
+   search should work like the workspace filter, so גשט on a Hebrew layout searches as "day". Guarded by
+   `tests/layout-everywhere.test.ts` (each box with a Hebrew and a Russian query, the order, the hint, and a scan that
+   every search box's field takes the physical keys) and `tests/layout-search.test.ts`.
+
+287. **A control shown on hover stays while the pointer or focus is on it** (`a-hover-control-stays-under-the-pointer`).
+   A control drawn only on hover (a resource row's …, a toast held while hovered, the agent peek) reveals through
+   `useHoverWithin` or `hoverWithinProps` (`client/hover-within.ts`) on a View that holds both the row and the control,
+   never through a Pressable's own `onHoverIn`/`onHoverOut`: React Native Web's Pressable hover is contained, so the
+   pointer entering a Pressable inside or over the hovered one runs the outer one's `onHoverOut`. A resource row's
+   press opens the resource; its one … (Details, Copy link, Pin or Unpin, `ROW_ACTIONS` `resource_*`) shows on hover or
+   focus, always on touch, and right-click and long-press open the same menu. 2026-12-06, the developer on a resource
+   row's Unpin: "when I put my mouse on it it disappears"; the same fault let a toast run out under its Undo and started
+   the peek closing over its own buttons. Guarded by `tests/hover-reveal.test.ts` (every Pressable `onHoverOut` left in
+   the client is listed with why nothing it takes away can be under the pointer) and `tests/view-r-tab.test.ts`.
+
 290. **A delta feed heals itself** (`a-delta-feed-heals-itself`). What a client holds never falls behind the worker
    for good, and no surface keeps drawing a row the worker dropped. The workspaces feed sends deltas (invariant 253),
    and a delta is right only on the copy it was made from, so every diff names the revision it starts from (`since`,
@@ -3423,20 +3449,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    2026-12-06 (2.7.0-beta.19, live): the workspace view drew two "Deferred message not sent" rows, one of them a key
    neither Defer nor the worker held any more, and its Dismiss failed with nothing on screen; alert changes never moved
    `updatedAt`, so the view never read the workspace again. Guarded by `tests/feed-heals.test.ts`.
-
-283. **Every search forgives the keyboard layout** (`every-search-forgives-the-keyboard-layout`). Every human search box
-   finds what was meant when the words were typed on the wrong keyboard layout, through one fallback
-   (`withLayouts`, `filterWithLayouts` and `layoutHint` in `shared/layout-swap.mjs`, plain JS so the bridge inlines
-   it): Home's search and the sidebar filter (`search`), Settings search and `find_action` (`searchSettings`), the
-   panel's section search (`filterItems`, Activity's worker search included), Your questions' history
-   (`searchQuestionHistory`) and the Linked sheet (`linkedFilter`). Home's rules everywhere: typed matches first and
-   converted ones after (a section filter keeps its list's order), a match is never shown twice, and the quiet
-   "Showing results for" line (`LayoutNotice`) shows only when a converted query finds more. On web every such box's
-   `Field` takes `onLayoutQuery`, the physical keys rebuilt as US QWERTY (`client/layout-capture.ts`); elsewhere the
-   Hebrew SI-1452 and Russian tables. No box copies the conversion or the merge. 2026-12-06, the developer: Settings
-   search should work like the workspace filter, so גשט on a Hebrew layout searches as "day". Guarded by
-   `tests/layout-everywhere.test.ts` (each box with a Hebrew and a Russian query, the order, the hint, and a scan that
-   every search box's field takes the physical keys) and `tests/layout-search.test.ts`.
 
 ## Bugs
 
