@@ -111,6 +111,7 @@ Want the previous workspace view back? A switch in Settings → Chats & display 
 - A click on a question row's title opens it instead of answering it, phone options are easier to tap, and picking an option no longer blanks Home. "All pull requests, base to top" now reads "See all pull requests".
 - Answer options are one compact list everywhere, tightest on phones, with every consequence whole in the new view. On a phone, long answer lists no longer pin over the question; only Send stays pinned. Wide stacked answers stop at 720 px.
 - New workspace view (beta): the "N subagents" row only folds and unfolds the tree. It no longer opens the main agent's chat in the reader; the agent row above it does that. A click on it leaves the highlight on the row the reader shows.
+- Home and the sidebar view list a workspace once: a pinned workspace with a queued repair and a question no longer shows as two rows; its one row says "1 repair queued".
 
 </details>
 
