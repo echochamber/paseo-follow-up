@@ -184,6 +184,10 @@ refuse to render when 600 draws no heavier than 400. `scripts/daemon-counter.mjs
 
 ## Rules for harness daemons
 
+- **Nothing outlives the run, SIGKILL included** (invariant 296). Start daemons and other long-lived children with
+  `spawnDaemon` or `spawnTracked`: their groups are killed on exit and on SIGINT, SIGTERM and SIGHUP, and a reaper
+  shell kills them when the script dies by a signal no handler sees. Test runs stop on their own once their launcher
+  is gone (`tests/hermetic-env.mjs`).
 - **Wait by deadline, scaled by load.** A harness wait polls with `waitUntil(what, check, { baseMs })` from
   `scripts/harness.mjs`, never a fixed attempt count. Its budget is `baseMs` (sized for an idle VM) times
   `loadFactor()`: the 1-minute load per core, between 1 and 6, re-read on every poll. A shared VM at load 30 on

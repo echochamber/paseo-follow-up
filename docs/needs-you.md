@@ -643,7 +643,9 @@ tokens). The toast says "Removed <what>. The agent wasn't messaged." with Undo f
 click the same way, and a refused Undo removes it again with the reason. Home's "Nobody's on it" rows (no workspace)
 leave and come back on the click too, through the home store's queue (`withPendingIssues`). On a phone the x is always
 there, muted, with a 44 px hit area (a real box: react-native-web ignores hitSlop); on desktop it shows while the pointer is over the card or focus is
-inside it (`RevealScope`), and always on the selected card (Catch up's card, Home's detail pane: `DismissReveal`).
+inside it (`RevealScope`), and always on the selected card (Catch up's card, Home's detail pane, the new view's reader:
+`DismissReveal`). Outside any RevealScope (the question dialog, the pill, a peek) it always shows, since nothing there
+would reveal it (`every-dismiss-can-be-seen`).
 It takes two clicks in place (`dismiss-takes-two-clicks-in-place`, `armed-dismiss-shows-remove-and-keep`): the first
 click, tap, Enter or Space arms the x into two small buttons on the same spot, a quiet "Keep" (the card's ground, a
 hairline, body ink; first in reading order) and "Remove" (a danger tint at rest, solid red under the pointer); a

@@ -99,7 +99,7 @@ test("never on yourself: an agent can't answer its own brief or act on its own i
 
 test("set_display: trust bypass and the other Display switches, planned, merged into the current document", async () => {
   const f = rpcFixture();
-  assert.deepEqual((await f.agent.run("a", "display_settings", {}) as { values: unknown }).values, { home_sort: "priority", sidebar_sort: "priority", home_view: DEFAULT_HOME_VIEW, home_detail_fraction: 0.42, catch_up_rail_fraction: 0.28, search_shortcut: "mod-shift-k", open_workspace_on: "view", language: "app", enable_trust_bypass: true, enable_inbox: true, enable_ranker: true });
+  assert.deepEqual((await f.agent.run("a", "display_settings", {}) as { values: unknown }).values, { home_sort: "priority", sidebar_sort: "priority", home_view: DEFAULT_HOME_VIEW, home_active: "any", sidebar_active: "any", home_detail_fraction: 0.42, catch_up_rail_fraction: 0.28, search_shortcut: "mod-shift-k", open_workspace_on: "view", language: "app", enable_trust_bypass: true, enable_inbox: true, enable_ranker: true });
   await assert.rejects(f.agent.run("a", "set_display", { values: { enable_everything: true } }), /unknown setting/);
   const same = await f.agent.run("a", "set_display", { values: { enable_inbox: true } }) as { planId: string | null };
   assert.equal(same.planId, null, "nothing changes, nothing to confirm");
@@ -155,6 +155,16 @@ test("sidebar_sort: an agent sets one surface's order without moving the other",
   const values = (await f.agent.run("a", "display_settings", {}) as { values: { home_sort: string; sidebar_sort: string } }).values;
   assert.deepEqual([values.home_sort, values.sidebar_sort], ["name", "recent"]);
   await assert.rejects(f.agent.run("a", "set_display", { values: { sidebar_sort: "loudest" } }), /sidebar_sort/);
+});
+
+test("sidebar_active and home_active (invariant 294): an agent sets one surface's Active filter, the other stays", async () => {
+  const f = rpcFixture();
+  const sidebar = await f.agent.run("a", "set_display", { values: { sidebar_active: "7" } }) as { planId: string; changes: unknown };
+  assert.deepEqual(sidebar.changes, [{ key: "sidebar_active", from: "any", to: "7" }]);
+  await f.agent.run("a", "set_display", { confirm: true, planId: sidebar.planId });
+  const values = (await f.agent.run("a", "display_settings", {}) as { values: { home_active: string; sidebar_active: string } }).values;
+  assert.deepEqual([values.home_active, values.sidebar_active], ["any", "7"]);
+  await assert.rejects(f.agent.run("a", "set_display", { values: { home_active: "3" } }), /home_active/);
 });
 
 /**

@@ -563,7 +563,9 @@ export const createdItemsRpc = defineRpc({ name: "follow.created-items",
 export const agentTitlesRpc = defineRpc({ name: "follow.agent-titles", input: z.object({}),
   output: z.object({ agents: z.array(z.tuple([z.string(), z.string().nullable(), z.string().nullable()])),
     /** False before the worker's first directory read (it answers from that cache, never waiting on Paseo): ask again soon. */
-    ready: z.boolean() }) });
+    ready: z.boolean(),
+    /** Each workspace's newest agent activity (Paseo's `lastActivityAt`), for Display's Active filter (invariant 294). Absent from older workers. */
+    active: z.record(z.string(), z.string()).optional() }) });
 
 /**
  * Other plugins' asks (shared/alerts.ts, invariant 262). `follow.attention-set` is called by other plugins' servers

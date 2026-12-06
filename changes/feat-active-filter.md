@@ -1,0 +1,1 @@
+- Home and the sidebar list can each show only workspaces active in the last day, week or month (Display → Active), set separately like the sort. Anything that needs you, is working, snoozed or pinned still shows.
