@@ -92,6 +92,7 @@ import { openRowCopy, useDetailGate, useWorkspace } from "./workspace-data";
 import type { ListWorkspace } from "../shared/list";
 import { NEW_NAME } from "../shared/new-name";
 import { Field } from "./field";
+import { onDispatchSettled } from "./dispatch-toast";
 
 /** Home without a search key (tests, older wiring): no subscription, no label. */
 const noSubscribe = () => () => undefined;
@@ -267,6 +268,9 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const newOpen = useNewOpen();
   const wasOpen = useRef(newOpen);
   useEffect(() => { if (wasOpen.current && !newOpen) deps.sources.extras.refreshDispatches(); wasOpen.current = newOpen; }, [newOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  // dispatch-is-quick: Dispatch closes before its dispatch finishes, so the row also re-reads once the toast's follow
+  // settles it (a no-op where the home feed pushes dispatches).
+  useEffect(() => onDispatchSettled(() => deps.sources.extras.refreshDispatches()), []); // eslint-disable-line react-hooks/exhaustive-deps
   const dispatchRows = <DispatchRows records={dispatches} theme={theme} compact={compact} navigation={navigation} />;
   const newHost = <NewHost theme={theme} layout={layout} navigation={navigation} openSettings={() => deps.openSettings()} />;
   const [replyFocus, setReplyFocus] = useState(0);

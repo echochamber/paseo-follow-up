@@ -86,3 +86,41 @@ test("a-check-costs-linear-in-its-workspace: an all-ready stack's Merge check re
   assert.ok(reads > 0);
   assert.ok(reads <= READY_PARENT_READS_PER_PR * READY_STACK, `${reads} parent reads for ${READY_STACK} PRs (${(reads / READY_STACK).toFixed(1)} each, bound ${READY_PARENT_READS_PER_PR})`);
 });
+
+// 2026-12-06 (test:scale's judged peak at the budget's edge on main): a-change-sends-only-what-changed sliced only four
+// of the entry's lists and compared entries by a key-sorted stringify, so one check of a workspace with 300 excluded
+// stacks stringified 242 MB, and the cold-start tick's checks of 140 workspaces allocated ~190 MB more than beta.0's.
+// Its JSON work now depends only on its sample (CHANGE_SAMPLE items of every list), never on the workspace's size.
+test("a-check-costs-linear-in-its-workspace: the change-patch check stringifies the same bytes for any workspace size", async () => {
+  const { INVARIANTS, CHANGE_SAMPLE } = await import("../shared/status-invariants");
+  const inv = INVARIANTS.find(i => i.id === "a-change-sends-only-what-changed")!;
+  const note = "Synthetic review note for the cost check. ".repeat(100);
+  const sized = (n: number) => workspace({
+    title: "Billing retries",
+    prs: Array.from({ length: n }, (_, i) => pr({ key: `example/app#${i + 1}`, number: i + 1, snapshot: snapshot({ title: `Step ${i + 1}` }) })),
+    obligations: Array.from({ length: n }, (_, i) => ({ id: `t${i}`, title: `Check ${i}`, status: "waiting", afterPrs: [], evidence: note, enable_follow_up: false, revision: 1 })) as never,
+    excludedStacks: Array.from({ length: n }, (_, i) => ({ name: `Stack ${i}`, reason: note, excludedAt: new Date(clock).toISOString(), prs: [], obligations: [] })),
+  });
+  const stringified = (w: ReturnType<typeof workspace>) => {
+    const original = JSON.stringify; let bytes = 0;
+    JSON.stringify = function (this: JSON, ...args: Parameters<typeof JSON.stringify>) { const s = original.apply(this, args); bytes += s?.length ?? 0; return s; } as typeof JSON.stringify;
+    try { assert.equal(inv.check(w as never, clock), null); } finally { JSON.stringify = original; }
+    return bytes;
+  };
+  const small = stringified(sized(CHANGE_SAMPLE)), big = stringified(sized(300));
+  assert.ok(small > 0, "the check diffs its sample");
+  assert.equal(big, small, `a 300-item workspace stringified ${big} bytes against ${small} for ${CHANGE_SAMPLE} items`);
+});
+
+test("sameJson: JSON equality with key order ignored, as the change-patch check compares entries", async () => {
+  const { sameJson } = await import("../shared/list");
+  const pairs: [unknown, unknown][] = [
+    [{ a: 1, b: { c: [1, 2] } }, { b: { c: [1, 2] }, a: 1 }],
+    [{ a: 1, gone: undefined }, { a: 1 }],
+    [[1, undefined], [1, null]],
+    [{ a: [] }, { a: [] }],
+    [{ a: 1 }, { a: 2 }], [{ a: 1 }, { a: 1, b: 0 }], [[1, 2], [2, 1]], [{ a: null }, { a: undefined }], [[], {}], ["1", 1], [{ a: {} }, { a: null }],
+  ];
+  for (const [a, b] of pairs) assert.equal(sameJson(a, b), JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b)), `${JSON.stringify(a)} vs ${JSON.stringify(b)}`);
+});
+const sortKeys = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (_k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x));

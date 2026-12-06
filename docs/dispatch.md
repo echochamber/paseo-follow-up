@@ -11,12 +11,13 @@ to do. Phase 1 shipped in three PRs: the core and the agent tools, the dialog an
 | `shared/dispatch.ts` | Pure rules: actions as data and the built-ins, `renderAction` (placeholders, the 4 KB `{body}` clip, the developer's note), `parseSource`, titles and branches, `resolveWhere` (which project, and why), the record and `dispatch.json` schemas, and the RPC input schemas. Safe on the phone (no Node APIs). |
 | `shared/linear-issues.ts` | One typed Linear issue record (`LinearIssue`) and the parsers for `list_issues` and `get_issue` replies, a cut-off reply included (`salvageArray`). The Morning brief reuses it. |
 | `server/linear-issues.ts` | `LinearIssues`: the reader, through mcpproxy like the Summary. `list` walks every page up to its limit and is shared for `LIST_TTL_MS` (60 s); `get` reads one issue with its description; `search` runs only on an explicit press. A missing mcpproxy or Linear server reads as `missing`, not as an error. |
-| `shared/new-view.ts` | The dialog as pure data: the left list (`newRows`: My issues, a pasted source, "Start from your words", "Search all of Linear"), what a row sends to the preview, the action bar (`actionBar`: ↵ the first action, ⌥↵ the second, the rest under More, Open it when the source has a workspace), the four steps of a dispatch, Home's row (`homeRecords`, `recordLine`) and the keys (`newKey`). |
+| `shared/new-view.ts` | The dialog as pure data: the left list (`newRows`: My issues, a pasted source, "Start from your words", "Search all of Linear"), what a row sends to the preview, the action bar (`actionBar`: ⌘↵ the first action, ⌥↵ the second, the rest under More with ⌥⇧↵ the third, Open it when the source has a workspace), the toast that follows a dispatch (`dispatchToast`), Home's row (`homeRecords`, `recordLine`) and the keys (`newKey`). |
+| `client/dispatch-toast.ts` | The toast that follows a dispatch once Dispatch has closed (`followDispatch`): Starting, Started with Open workspace and Undo, or the failure with its remedy. |
 | `client/new.tsx` | The dialog (`NewDialog`), its host on Home (`NewHost`: a dialog over everything on desktop web, a full screen on a phone), `openNew`, and Home's dispatch rows with Undo (`DispatchRows`). |
-| `client/action-row.tsx` | The action row (`ActionRow`): ↵ the first action, ⌥↵ the second, More, or Open it. It starts nothing itself (the caller's `onAction`), so any surface can mount it (the Morning brief's queue). |
+| `client/action-row.tsx` | The action row (`ActionRow`): ⌘↵ the first action, ⌥↵ the second, More (⌥⇧↵ its first), or Open it. It starts nothing itself (the caller's `onAction`), so any surface can mount it (the Morning brief's queue). |
 | `client/new-entry.tsx` | The sidebar's Dispatch row (`addSidebarHeaderItem`, id `new`), registered only while its Display switch is on (`contributeNewRow`), and that switch's one hook for Settings and setup (`useNewRowSetting`). |
 | `shared/new-name.ts` | What the developer sees Dispatch called (`NEW_NAME`, `NEW_OF`, `NEW_WORK`) and the row switch's copy (`NEW_ROW`). See [The name](#the-name). |
-| `shared/new-settings.ts` | Settings → Dispatch as pure data: each action row (its ↵/⌥↵ key, PRs only, Edited, Added by an agent, Reset and Delete), the learned teams offered as rules, the category's line. |
+| `shared/new-settings.ts` | Settings → Dispatch as pure data: each action row (its ⌘↵/⌥↵/⌥⇧↵ key, PRs only, Edited, Added by an agent, Reset and Delete), the learned teams offered as rules, the category's line. |
 | `client/new-settings.tsx` | Settings → Dispatch (`NewWorkCategory`): Actions, Where work goes, Bases. |
 | `server/dispatch.ts` | `DispatchStore` (`dispatch.json`) and `DispatchService`: sources, preview, dispatch, the background create, retries, cancel, Undo, and the action and settings edits. Every outside effect is an injected dependency, so tests run it on a fake Paseo. |
 
@@ -73,7 +74,8 @@ The base is the project's saved base, else the repository's default branch (`ori
 ## A dispatch
 
 `follow.dispatch` checks the preview's blockers, writes a `queued` record and replies. The create runs after the reply,
-so the dialog never waits on Paseo:
+so the dialog never waits on Paseo. Dispatch closes on that reply (`dispatch-is-quick`, invariant 265) and a toast
+follows the record:
 
 - **creating**: `workspaces.create` with a branch-off worktree, a PR checkout (`action: "checkout"`, `githubPrNumber`
   and `checkoutSource`, as Send to Paseo does), or the project folder for Just open.
@@ -117,11 +119,22 @@ screen (a chat in front, or only a Home Paseo keeps mounted behind) the request 
 (`client/host-slot.tsx`, invariant 96 `new-opens-where-you-are`): the one showing it keeps it, else the newest host on
 screen, never a hidden one; Report an issue and Rename title with AI use the same slot.
 
+- **Quick:** picking an action closes Dispatch at once. One toast follows the dispatch, updated in place
+  (`followDispatch`, `client/dispatch-toast.ts`): "Starting <short title>…" (the source's key, else its title cut at a word
+  within 40 characters), then "Started" with **Open workspace** and **Undo** for its window, or "<short title> didn't start:
+  <why>" with the failure's remedy. There is no result screen and no Start another; reopening Dispatch is the same.
+  The toast reads the one record a second while it starts and stops once it settles; a dispatch queued because Paseo
+  can't be reached says so and hands over to Home's row, as does one still starting after three minutes.
 - **Desktop:** the sources on the left (the field, focused, then My issues: only issues you could start, the first
   preselected; each row says where it would go, or a muted "→ which project?" when Dispatch would ask), everything about the selected
   source on the right (Project, From, Workspace, Branch, Title, Agent, Show instructions, a note), and the action bar
-  across the bottom. ↵ runs the first action, ⌥↵ the second, ⇧↵ starts a new line, ↑↓ move the list (the caret once
-  the task has more than one line), ↵ on "Search all of Linear" searches, ⌘I shows the instructions, Esc closes. Once created: ⌘↵ opens the workspace, ⌘Z undoes.
+  across the bottom. ⌘↵ (Ctrl+↵ off a Mac) runs the first, green action from anywhere in the sheet, the note
+  included (Open it on a source with a workspace); ⌥↵ the second and ⌥⇧↵ the third (More's first), likewise. Plain ↵
+  also runs the first, but only when no other control has focus: in the note or an edit field it types, and on a focused
+  button (the second action, More, a row, a chip) it runs that button, native activation first (`keyTarget`); ⇧↵ starts a new line, ↑↓ move the list (the caret once the task
+  has more than one line), ↵ on "Search all of Linear" searches, ⌘I shows the instructions, Esc closes. Each button,
+  and More's list, shows its chord. A fourth action has none: Paseo binds every Cmd/Ctrl/Alt digit chord at window
+  capture, before Dispatch sees it, so the map stays on Enter.
 - **Phone:** the list with the bar pinned at the bottom, then a preview screen for any other row; on both, the bar's
   line names the target, its base, the agent and its mode before the click. While the project is unknown the list
   screen's bar asks instead ("Which project for ACME?" and the same chips as the preview's card), so the disabled
@@ -143,17 +156,20 @@ screen, never a hidden one; Report an issue and Rename title with AI use the sam
   active. The worker builds it once per read from state it holds (`issueHolders`, `takenIssues` in `index.server.ts`)
   for Dispatch's list (`taken` in `follow.dispatch-sources` and `dispatch_sources`, with each one's `routes[key].existing`),
   dispatch's `existing` (paste, preview and the `dispatch` dry run) and the Morning brief's queue.
-- **Failures:** the remedy leads: Change agent when the agent didn't start (the workspace was archived again), Change
-  base when a new worktree couldn't be made; Try again otherwise. Home's row for a failure says why first and offers
-  Try again (Dispatch, on that source).
+- **Failures:** the toast's button is the remedy: Change agent when the agent didn't start (the workspace was archived
+  again), Change base when a new worktree couldn't be made; Try again otherwise. Each reopens Dispatch on that source,
+  the remedy's field open. Home's row for a failure (kept for the hour) says why first and offers Try again (Dispatch,
+  on that source).
 - **Agent:** the chip picks the provider, model and mode for this dispatch only (`agent` on the input, kept on the
   record so a retry starts the same agent).
 - **Home's row:** dispatches in progress, failed in the last hour, or still undoable come on the home feed
-  (`dispatches`), so Home reads nothing of its own; on a Paseo without feeds (0.15) Home reads them once on start and
-  once each time Dispatch closes, never on a timer. One that finishes while Dispatch is closed says so in a toast with Undo.
+  (`dispatches`), so Home reads nothing of its own; on a Paseo without feeds (0.15) Home reads them once on start,
+  once each time Dispatch closes and once when a dispatch the toast follows settles (`onDispatchSettled`), never on a
+  timer. One that finishes while Dispatch is closed says so in a toast with
+  Undo, unless the toast that followed it from Dispatch already did (an agent's or the Overseer's dispatch).
 
-`new-reads-nothing-while-closed`: closed, Dispatch makes no request (no feed, no timer). Open, it reads the list once, a
-preview per selection, and one record a second only while a dispatch is starting.
+`new-reads-nothing-while-closed`: closed, Dispatch makes no request (no feed, no timer) beyond the toast following a
+dispatch just picked, one record a second while it starts. Open, it reads the list once and a preview per selection.
 
 The task field is the dialog's main element (`TaskField`): multi-line, growing with the words (96 to 176 px on
 desktop, 88 to 160 on a phone, then it scrolls). On desktop it sits across the top, centred and at most 760 px wide,
