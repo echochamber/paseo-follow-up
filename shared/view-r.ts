@@ -6,11 +6,12 @@ import { needsYouBlock, type BlockBrief } from "./needs-block";
 import { briefKey, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspaceHeadline, type HeadlineKey, type HeadlineTone } from "./headline";
 import type { BriefKind } from "./brief";
 import type { Question } from "./questions";
+import { ANSWERED_TASK } from "./task-status";
 import { finishedAgent, finishedPr, finishedTask } from "./finished";
 import type { LinkedViewItem } from "./linked";
 import type { SpecSource } from "./spec";
 import type { ContextRequest } from "./catch-up";
-import { unreadAnswer } from "./your-questions";
+import { unreadAnswers } from "./your-questions";
 
 /**
  * The new workspace view's pure parts (client/view-r.tsx, invariants 220-223): the index's section order, what a
@@ -70,7 +71,7 @@ export type NeedEntry = { kind: "permissions"; count: number } | { kind: "brief"
   | { kind: "item"; item: NeedItem; /** This row carries the brief's context: the question it points at, or the Send or reviewers row it folded into. */ withBrief?: boolean }
   /** An answer to the developer's own question they haven't opened (Your questions; Home's ANSWER_TIER row): last, never a blocker. */
   | { kind: "answer"; id: string; ask: string };
-export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | null; questions?: readonly Pick<Question, "id" | "answer" | "closed">[];
+export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | null; questions?: readonly (Pick<Question, "id" | "answer" | "closed"> & { taskId?: string | null })[];
   /** This workspace's questions (Your questions, oldest first, as the store keeps them): the unread answers become rows. */
   answers?: readonly Pick<ContextRequest, "id" | "ask" | "state" | "readAt">[] };
 export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): NeedEntry[] {
@@ -81,7 +82,8 @@ export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): N
     const item = items.find(i => i.kind === "question" && i.questionId === c.questionId);
     return item ? [{ kind: "item", item, ...(c.brief ? { withBrief: true } : {}) }] : [];
   });
-  const answers = (extra.answers ?? []).filter(unreadAnswer).reverse().map(r => ({ kind: "answer" as const, id: r.id, ask: r.ask }));
+  // The same selector as Home's Answer row (unreadAnswers, one-needs-you-count).
+  const answers = unreadAnswers(extra.answers ?? []).map(r => ({ kind: "answer" as const, id: r.id, ask: r.ask }));
   return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...asks, ...block.rows.map(item => ({ kind: "item" as const, item, ...(item.key === block.foldedInto ? { withBrief: true } : {}) })), ...answers];
 }
 export const needsCount = (items: readonly NeedItem[], extra: EntriesExtra): number => needsEntries(items, extra).length;
@@ -118,9 +120,32 @@ export function needChips(e: NeedEntry, w: Pick<Workspace, "id" | "questions">):
   return q ? rowChips({ key: "question", agentId: null, workspaceId: w.id, questions: [q] }) : null;
 }
 
+/**
+ * Whether a task waits on you (one-needs-you-count): Needs you lists its ask, as its question (the one that covers
+ * it, or the card made from it; a task's ask always has one) or that question's unsent answer. Every "waiting on you" about a task (the
+ * Tasks header and tile, a task row and its reader) reads this, so none names a task Needs you doesn't list. A blocked
+ * task whose question is answered is the agent's turn: it reads "Answered · waits on the agent" until the agent moves it.
+ */
+export type TaskRef = { id: string; coveredBy?: string };
+export type TaskQuestion = { id: string; taskId?: string | null };
+export function taskWaitsOnYou(o: TaskRef, entries: readonly NeedEntry[], questions: readonly TaskQuestion[]): boolean {
+  return entries.some(e => {
+    if (e.kind !== "item") return false;
+    const i = e.item;
+    if (!("questionId" in i)) return false;
+    return i.questionId === o.coveredBy || questions.some(q => q.id === i.questionId && q.taskId === o.id);
+  });
+}
+/** A task's status word in the new view: "Waiting on you" only through taskWaitsOnYou. */
+export function taskWord(status: string, waiting: boolean, answered: boolean): string {
+  if (waiting) return "Waiting on you";
+  if (status === "blocked") return answered ? ANSWERED_TASK : "Blocked";
+  return status === "waiting" ? "Waiting" : status === "pending" ? "Not started" : status === "working" ? "In progress" : status === "done" ? "Done" : status === "waived" ? "Waived" : status;
+}
+
 export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "mainAgentId" | "contributorAgentIds"> & { obligations?: Workspace["obligations"] }, now: number, ctx: {
   rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; resources?: number; resourcesAll?: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"]; answers?: EntriesExtra["answers"];
-  tasks?: readonly { status: string }[];
+  tasks?: readonly (TaskRef & { status: string })[];
 }): SectionSummary {
   void now;
   switch (s) {
@@ -154,8 +179,9 @@ export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "main
     case "tasks": {
       const tasks = ctx.tasks ?? w.obligations ?? [];
       const open = tasks.filter(t => !finishedTask(t));
-      const blocked = open.filter(t => t.status === "blocked").length;
-      return { count: open.length, state: blocked ? `${blocked} waiting on you` : open.length ? null : tasks.length ? "all done" : null, tone: blocked ? "warning" : "plain", ...(tasks.length > open.length ? { all: tasks.length } : {}) };
+      const entries = needsEntries(ctx.needs, { permissions: ctx.permissions, brief: ctx.brief, questions: ctx.questions });
+      const waiting = open.filter(t => taskWaitsOnYou(t, entries, ctx.questions ?? [])).length;
+      return { count: open.length, state: waiting ? `${waiting} waiting on you` : open.length ? null : tasks.length ? "all done" : null, tone: waiting ? "warning" : "plain", ...(tasks.length > open.length ? { all: tasks.length } : {}) };
     }
     case "cards": {
       const live = ctx.cards.filter(c => c.freshness.kind === "live").length;
