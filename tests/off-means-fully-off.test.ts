@@ -290,3 +290,23 @@ test("setup asks the big features that spend model usage, through the same switc
   assert.match(setup, /const f = useFeature\(id\);[\s\S]{0,200}onChange=\{v => f\.set\(v\)\}/, "each row writes through follow.set-feature");
 });
 
+
+test("Dispatch off while a dispatch starts: its toast stops reading and goes (dispatch:toast)", async () => {
+  const { followDispatch, FOLLOW_BEAT_MS } = await import("../client/dispatch-toast");
+  const { toastsNow, dismissToast } = await import("../client/toast-store");
+  display.publishDisplay(values({ enable_dispatch: true }));
+  const rec = { id: "d-off-1", at: new Date().toISOString(), by: "developer", source: { kind: "linear", key: "ACME-301", title: "Trim the export header", url: null }, actionId: "pr", actionName: "Create PR", projectId: "web", projectName: "acme/web", workspace: "worktree", base: "main", branch: "acme-301", prNumber: null, title: "ACME-301 Trim the export header", agentLabel: "Claude", agent: null, promptHash: "h", prompt: null, state: "creating", step: "Creating the worktree from main", workspaceId: null, agentId: null, error: null, leftBehind: null, attempts: 0, nextTryAt: null, undoUntil: null } as never;
+  let reads = 0;
+  const stop = followDispatch(rec, { read: async () => { reads++; return { records: [rec] }; }, undo: async () => rec, retry: () => {} });
+  try {
+    assert.ok(toastsNow().some(t => /ACME-301/.test(t.message)), "the toast follows while Dispatch is on");
+    await new Promise(r => setTimeout(r, FOLLOW_BEAT_MS + 200));
+    assert.ok(reads >= 1, "on: the toast reads its record");
+    display.publishDisplay(values({ enable_dispatch: false }));
+    await new Promise(r => setTimeout(r, FOLLOW_BEAT_MS + 200));
+    const after = reads;
+    await new Promise(r => setTimeout(r, FOLLOW_BEAT_MS * 2 + 200));
+    assert.equal(reads, after, "off: no more reads");
+    assert.ok(!toastsNow().some(t => /ACME-301/.test(t.message)), "off: the toast is gone");
+  } finally { stop(); for (const t of [...toastsNow()]) dismissToast(t.id); display.publishDisplay(values({})); }
+});

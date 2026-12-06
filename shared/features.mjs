@@ -29,6 +29,7 @@ export const FEATURES = [
       { id: "dispatch:button", kind: "surface", where: "client/home.tsx", what: "Home's + Dispatch and the dialog's host" },
       { id: "dispatch:open", kind: "surface", where: "client/new.tsx", what: "openNew, the one path into the dialog" },
       { id: "dispatch:start", kind: "surface", where: "client/brief-since.tsx", what: "Start… and the actions on suggestions, Nobody's-on-it rows, the queue and the Since lines" },
+      { id: "dispatch:toast", kind: "surface", where: "client/dispatch-toast.ts", what: "the toast that follows a dispatch while it starts, and its reads" },
       { id: "dispatch:today", kind: "surface", where: "client/daily-brief.tsx", what: "an issue's line in Needs you today opening Dispatch" },
     ],
   },

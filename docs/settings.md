@@ -131,7 +131,7 @@ follow the Display feed, so a switch flipped anywhere takes effect live without 
 
 | Feature | Switch | Off stops |
 | --- | --- | --- |
-| Dispatch | Display `enable_dispatch`, top of Settings → Dispatch | `dispatch:run` (start, preview, sources; a queued dispatch waits and goes once it's on), `dispatch:home` (Home's rows), ⌘K's item, its key, the sidebar row, Home's + Dispatch and the dialog's host, `openNew`, Start… on suggestions, the queue and the Since lines; tools `dispatch`, `dispatch_sources` |
+| Dispatch | Display `enable_dispatch`, top of Settings → Dispatch | `dispatch:run` (start, preview, sources; a queued dispatch waits and goes once it's on), `dispatch:home` (Home's rows), ⌘K's item, its key, the sidebar row, Home's + Dispatch and the dialog's host, `openNew`, the toast following a dispatch (`dispatch:toast`: it stops reading and goes), Start… on suggestions, the queue and the Since lines; tools `dispatch`, `dispatch_sources` |
 | Compass | Display `enable_compass`, top of Settings → Compass | `compass:read` (the morning and daytime reads, the queue sweep, the inputs' daily check, Read now, the plan's read, Retry/Check/Preview, Settings asking mcpproxy on open), `compass:inputs` (every input AI priority reads), `compass:show` (notes, suggestions, Nobody's-on-it rows, reason lines, the Since block, the Overseer's Compass block), `compass:note`, the panel's Why it matters; tools `compass_find`, `read_compass`, `compass_note`, `why_suggested`, `brief_chat_search`, `sweep_queue` |
 | Overseer | Display `enable_overseer`, its row in Settings → Agents | `overseer:run` |
 | AI priority | Display `enable_ranker` (unset: the install's default) | `ranker:run` |
@@ -146,6 +146,7 @@ follow the Display feed, so a switch flipped anywhere takes effect live without 
   (`set_display`'s fields, `set_wait_for_jobs`, `set_outside_runs`) still work and land in the same field.
 - **Off keeps everything.** Settings, sources, notes, actions, rules and queued dispatches are kept; on again picks
   up where it was. The settings under a switch that's off stay editable, so a feature can be set up first.
+- **Findable.** Settings search indexes each `FeatureSwitch` by its registry label and what it does (`scripts/settings-index.mjs`), so "Compass" or "turn off Dispatch" lands on the switch.
 - **Settings stay reachable to agents.** Off takes only the tools that do the feature's work; reading and changing its
   settings (`compass`, `set_compass`, `dispatch_actions`, `set_dispatch_settings`…) still work.
 - **Not a big feature:** PR statistics is off until a repository is turned on (per repository, nothing runs before),
