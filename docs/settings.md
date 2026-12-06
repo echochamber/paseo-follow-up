@@ -52,9 +52,11 @@
   screens. Settings → General → Language picks it, a row shown only once Follow-up ships a second language (with
   English alone a picker has one real choice; `languageRowShown`); `display_settings` lists the choices as `languages` and
   `set_display` sets it with `{ values: { language: "en" } }`, refusing a language Follow-up doesn't ship.
-- **New workspace view (beta)** is the Display field `enable_new_workspace_view` (default off): the workspace view as
-  an index and a reader ([client](client.md#the-new-workspace-view-beta), invariant 220). Off draws today's view
-  unchanged. Settings → Inbox & display → Opening from the sidebar and Home; `set_display` sets it.
+- **Previous workspace view** is the Display field `use_previous_workspace_view` (default off). Since 2.7.0 the
+  workspace view is an index and a reader for everyone ([client](client.md#the-new-workspace-view), invariant 220);
+  on brings back the view from before 2.7, unchanged, for this one version (the switch goes away in the next).
+  Settings → Chats & display → Opening from the sidebar and Home; `set_display` sets it. The 2.7 betas'
+  `enable_new_workspace_view` is never read: stored false or true, an update gets the new view.
 - **Show Follow-up beside the chat** is the Display field `enable_dock_beside_chat` (default on): every chat Follow-up
   opens (a sidebar row on the chat setting, Home's Enter and Open, Open chat in the workspace view's More and its tab)
   docks the workspace view in the side panel beside it; off opens the chat alone (`rowOpenSteps`' `dock`,
@@ -245,11 +247,13 @@ First, pick where it lives:
   - Paseo's `config.json`;
   - the count of `hook-state/native-*.json`.
 - **The one step** (`setup-asks-only-what-must-be-chosen`, invariant 243, `SetupStep` in `client/onboarding.tsx`) has
-  four parts: What Follow-up needs (the checks), In your chats (Cards in chats, Composer pill, Ask agents to state what
+  five parts: What Follow-up needs (the checks), In your chats (Cards in chats, Composer pill, Ask agents to state what
   they need, Trust bypass agents), On its own, with your model usage (Follow every workspace, Auto-send repairs, then
   the Summaries and AI priority job rows, `SETUP_JOBS`, each with its cost, `ROLE_COST`; AI priority starts off on a
   fresh install, `rankerEnabled`), On the pull request (optional: Send to Paseo's card, the same one Settings →
-  Chats & display shows, [prs.md](prs.md#setting-it-up)), and one line per Settings
+  Chats & display shows, [prs.md](prs.md#setting-it-up)), Use Follow-up as your sidebar (optional, invariant 289: a
+  picture of Paseo's Settings → Sidebar and the place to pick, only on a Paseo with sidebar views and only while
+  Follow-up isn't the sidebar; Paseo gives plugins no way to switch it), and one line per Settings
   category saying what's there (Following, Agents, General with "updates install on their own", Chats & display).
   Shipping, reviewers, the update mode, the other agents' models and the sidebar's Dispatch row are Settings only.
 - **Choices** write through the same RPCs and settings document the Settings screen uses (`CHOICE_WRITES`).

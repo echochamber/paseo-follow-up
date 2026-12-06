@@ -3,6 +3,7 @@ import { LEGACY_SETTINGS_SCREEN } from "./shared/legacy";
 import { announceWorkspaceState } from "./client/workspace-state";
 import { openLinkQuietly, LinkBrowser } from "./client/open-link";
 import { contributeDisplay, displayValues } from "./client/display";
+import { newViewOn } from "./shared/display";
 import { createNewKey, createSearchKey, installSearchShortcut } from "./client/search-key";
 import { requestSearch } from "./client/search-focus";
 import { contributeNewRow } from "./client/new-entry";
@@ -32,7 +33,7 @@ import { LargeRedirect, LARGE_SCREEN } from "./client/large";
 import { bindDismissInbox } from "./client/dismiss";
 import { createInboxStore } from "./client/inbox-store";
 import { keepLastKnown, noteLastKnownHost, startLastKnownClient } from "./client/last-known";
-import { contributeInboxCommands } from "./client/inbox";
+import { contributeInboxCommands, markSidebarViewOffered } from "./client/inbox";
 import { setAppLocaleSource } from "./client/i18n";
 import type { BriefDeps } from "./client/brief";
 import { inboxSidebarView, sidebarViewHost } from "./client/sidebar-view";
@@ -217,10 +218,10 @@ export default function contribute(host: PluginClientContext) {
     contributeCreated(client, { watchAgent: hasFeeds(client) ? extras.watchAgent : null, openAgent: briefDeps.openAgent, openWorkspace: workspaceId => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), openWorkspace: workspaceId } }) }),
     // A card shown, a question asked, a question asked in chat: a card that opens it (client/moments.tsx). The view
     // opens docked beside the chat unless Display enable_dock_beside_chat is off or it's a phone (no side panel), else
-    // the tab. Display enable_new_workspace_view on: the reader at the question's or card's row (client/view-at.ts).
+    // the tab. The new workspace view (unless Display use_previous_workspace_view): the reader at the question's or card's row (client/view-at.ts).
     // Off: a card scrolls into view where it shows, else opens large; a question scrolls into Needs you.
     contributeMoments(client, { store, open: (workspaceId, target, compact) => {
-      const newView = displayValues()?.enable_new_workspace_view === true;
+      const newView = newViewOn(displayValues());
       if (target.kind === "card" && !newView) { goToCard(workspaceId, target.id, compact); return; }
       if (newView && target.kind !== "questions") openViewAt(workspaceId, target);
       if (!compact && dockBesideChat() !== false) dockSide(workspaceId); else openPanel(workspaceId);
@@ -268,7 +269,8 @@ export default function contribute(host: PluginClientContext) {
   removers.push(searchKey.subscribe(syncSearch), () => removeSearch?.(), installSearchShortcut(client, searchKey, { screenId: OVERVIEW, focus: extras.searchFocus, filter: extras.filterStep }, { key: newKey, open: openNewAnywhere }));
   // Phase 2: only on hosts with the sidebar-view API (Paseo main after 2026-11-07).
   const views = sidebarViewHost(host);
-  if (views) removers.push(views.addSidebarView({ id: "needs-you", title: "Follow-up: Needs you", description: "Agents that need you until you sign them off, then your workspaces.", Component: inboxSidebarView(sources, () => client.openScreen({ screenId: OVERVIEW, params: { item: OVERSEER_KEY, at: String(Date.now()) } }), openPanel, dockSide, searchKey) }));
+  // Setup offers "Use Follow-up as your sidebar" only once the view is registered (invariant 289).
+  if (views) { markSidebarViewOffered(); removers.push(views.addSidebarView({ id: "needs-you", title: "Follow-up: Needs you", description: "Agents that need you until you sign them off, then your workspaces.", Component: inboxSidebarView(sources, () => client.openScreen({ screenId: OVERVIEW, params: { item: OVERSEER_KEY, at: String(Date.now()) } }), openPanel, dockSide, searchKey) })); }
 
   const offPageHide = onPageHide(() => keepLastKnown());
 

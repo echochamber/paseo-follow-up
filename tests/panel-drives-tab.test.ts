@@ -55,7 +55,7 @@ test("278: the tab drops its column only while the panel's column is on screen, 
   assert.match(view, /const full = wide \|\| columnShown;/, "a narrow tab beside the column reads like a wide one");
   assert.match(view, /const tab = place === "tab" && full;/, "a narrow tab beside the column publishes and takes picks too");
   assert.match(view, /useIndexRows\(w, theme, now, rows, full \|\| column,/, "the tab's rows match the panel's, so a pick names the same row");
-  assert.match(view, /if \(gone \|\| \(!selKey && full && needs\.length && !opened\)\)/, "handed over, a narrow tab opens Needs you's first item (or the last opened)");
+  assert.match(view, /else if \(!selKey && full && needs\.length && !opened\)/, "handed over, a narrow tab opens Needs you's first item (or the last opened)");
   assert.match(view, /if \(columnShown\) return [^\n]*\n[^\n]*\{top\}\n[^\n]*\{header\}\n[^\n]*\{reader\}/, "the reader alone at any width");
   assert.match(view, /narrowOpen: wide \? narrowOpen : true/, "a pick on a narrow tab opens its reader, so the panel hiding leaves the reader with its Back to the index");
   assert.match(view, /if \(tab\) tabLink\.publish\(w\.id, shownKey\)/, "the tab says which row its reader shows");

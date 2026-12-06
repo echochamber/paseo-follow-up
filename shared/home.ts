@@ -6,7 +6,7 @@ import { sendingOf, type Sending } from "./sending";
 import { activeNeeds, liveLine, needsYou, prTone, stackOrder, workspaceSnoozed, type NeedItem, type PrTone } from "./attention";
 import { activity, type Activity } from "./activity";
 import { followUpObligations, recoveryBatch } from "./follow-up";
-import { rowLine, rowWord, flagHeadline, FYI_KEYS, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
+import { rowLine, rowWord, flagHeadline, FYI_KEYS, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
 import { agentRunning, flagFate, quietFinish, rowTitle, sectionOf, type InboxRow } from "./inbox";
 import { settled, summary } from "./model";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
@@ -388,7 +388,7 @@ function chipsOf(key: HeadlineKey, agentId: string | null, w: Workspace | undefi
   const order = items.filter((i): i is Extract<NeedItem, { kind: "question" }> => i.kind === "question").map(i => i.questionId);
   const qs = (w?.questions ?? []).filter(q => questionOpen(q));
   const questions = [...order.map(id => qs.find(q => q.id === id)).filter(<T,>(q: T | undefined): q is T => !!q), ...qs.filter(q => !order.includes(q.id))];
-  return rowChips({ key, agentId, workspaceId: w?.id ?? null, brief: brief ?? null, questions: questions as never, pr: pr ? { label: pr.label, url: chipPrUrl(w, pr) } : null });
+  return rowChips({ key, agentId, workspaceId: w?.id ?? null, brief: brief ?? null, questions: questions as never, liveItems: items, pr: pr ? { label: pr.label, url: chipPrUrl(w, pr) } : null });
 }
 const make = (s: Omit<Workstream, "sig">): Workstream => ({ ...s, sig: sigOf(s) });
 const stripSig = ({ sig: _sig, ...s }: Workstream): Omit<Workstream, "sig"> => s;
@@ -505,7 +505,11 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
       // An Older row never carries a live workspace item: with one, it stays in Needs you.
       const group = fate === "older" && !(w && needsYou(w, now).length) ? "older" : "needs";
       // news-is-not-an-ask (invariant 281): a finished turn, a merge or a closed PR is an update, never Needs you.
-      if (group === "needs" && FYI_KEYS.has(h.key)) { out.push(updateRow(base, h, row, w, chip, line, items)); if (row.workspaceId) covered.add(row.workspaceId); continue; }
+      // A live item about the workspace (another plugin's row among them) keeps it in Needs you (isNewsOnly). Another
+      // root agent's finish is still its own update, but leaves the workspace's row to carry what the workspace needs.
+      // Live means not put off: a workspace's own Later (activeNeeds) leaves its news an update.
+      const wsItems = w ? activeNeeds(w, now) : [];
+      if (group === "needs" && isNewsOnly(h, wsItems.length ? items : [])) { out.push(updateRow(base, h, row, w, chip, line, items)); if (row.workspaceId && !wsItems.length) covered.add(row.workspaceId); continue; }
       out.push(make({ ...base, group, tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: rowWord(h),
         line: line === rowWord(h) ? "" : line, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: askedAt(h, items, w) ?? row.needs!.since,
         chips: group === "needs" ? chipsOf(h.key, row.agentId, w, w ? needsYou(w, now) : [], row.brief, chip) : null }));
@@ -894,6 +898,10 @@ export type PaneInput = {
   /** The workspace's own items (merge, reviewers, send, hold…). */
   items: NeedItem["kind"][];
   flagged: boolean;
+  /** The flag only reports news (a finished turn, a merge): Read and Read & next only while it is all there is (isNewsOnly). */
+  news?: boolean;
+  /** The workspace's live items (not put off by its Later, activeNeeds); defaults to `items`. */
+  liveItems?: number;
   hasAgent: boolean;
 };
 export type PaneButton = "allow" | "deny" | "sign_off" | "sign_off_next" | "later" | "open_full" | "reply";
@@ -905,13 +913,16 @@ export type PaneButton = "allow" | "deny" | "sign_off" | "sign_off_next" | "late
 export function paneButtons(p: PaneInput): { buttons: PaneButton[]; primary: PaneButton | "item" | null } {
   const buttons: PaneButton[] = [];
   if (p.permissions) buttons.push("deny", "allow");
-  if (p.flagged) buttons.push("sign_off", "sign_off_next", "later");
+  // Read on news beside a live item would clear nothing visible: the row stays in Needs you for the item (isNewsOnly).
+  const read = p.flagged && !(p.news && (p.liveItems ?? p.items.length));
+  if (read) buttons.push("sign_off", "sign_off_next");
+  if (p.flagged) buttons.push("later");
   buttons.push("open_full");
   if (p.hasAgent) buttons.push("reply");
   const primary = p.permissions ? "allow"
-    : p.items.some(k => k === "hold" || k === "send") ? "item"
+    : p.items.some(k => k === "hold" || k === "send" || k === "finish") ? "item"
     : p.decisions ? null
-    : p.flagged ? "sign_off" : null;
+    : read ? "sign_off" : null;
   return { buttons, primary };
 }
 

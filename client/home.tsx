@@ -22,6 +22,7 @@ import { useQuery } from "@tanstack/react-query";
 import { browserStatusRpc, controlRpc, inboxBriefRpc, sendRpc } from "../shared/contracts";
 import { needsYou, workspaceSnoozed } from "../shared/attention";
 import { briefAsks, briefCardShown, liveBrief } from "../shared/brief";
+import { flagHeadline, FYI_KEYS } from "../shared/headline";
 import { HOME_GROUPS, briefPane, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, prChipSpoken, sameText, sinceLabel, type HomeGroupId, type HomeModel, type LogLine, type Workstream } from "../shared/home";
 import { age, backLabel, snoozeUntil, type InboxRow } from "../shared/inbox";
 import { errorText } from "../shared/errors";
@@ -578,7 +579,9 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   // A bare Action brief (no task card) has the card's own Done now too (invariant 249), so it counts.
   const actionOpen = !!w && asks.some(i => i.kind === "question" && allQuestions(w).some(q => q.id === i.questionId && isDoneOnly(q))) || (!!b && b.kind === "action" && briefAsks(b, row));
   const signOffIcon = actionOpen ? "X" : "Check";
-  const planned = paneButtons({ permissions: agent.permissions.length, decisions: !!b?.decisions.some(d => d.options.length), items, flagged, hasAgent: !!s.agentId });
+  // The flag only reports news (a finished turn, a merge): beside a live item its Read would leave the row in place.
+  const flagKey = row?.needs ? flagHeadline(row, Date.now())?.key : undefined;
+  const planned = paneButtons({ permissions: agent.permissions.length, decisions: !!b?.decisions.some(d => d.options.length), items, flagged, news: !!flagKey && FYI_KEYS.has(flagKey), liveItems: w && workspaceSnoozed(w as never, asks, Date.now()) ? 0 : asks.length, hasAgent: !!s.agentId });
   const plan = actionOpen && planned.primary === "sign_off" ? { ...planned, primary: "item" as const } : planned;
   const run = async (key: string, work: () => Promise<unknown>, done?: string) => {
     if (busy) return; setBusy(key);
@@ -637,12 +640,16 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   </View>;
 
   const canMove = plan.buttons.includes("sign_off") || plan.buttons.includes("later");
+  // Read and Read & next only where they clear something (paneButtons, isNewsOnly); Later takes the pane's focus then.
+  const canRead = plan.buttons.includes("sign_off");
   const actionBar = !compact && (plan.buttons.includes("sign_off") || plan.buttons.includes("later")) && <View style={{ gap: 8 }}>
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      {canRead && <>
       <Button nativeID={PANE_PRIMARY} theme={theme} compact={compact} kind={plan.primary === "sign_off" ? "primary" : "secondary"} icon={signOffIcon} testID={MOVE_TEST_IDS.signOff} title={tr("moves.signOff")} loading={busy === "sign_off"}
         onPress={() => void run("sign_off", () => inbox.signOff([s.agentId!]))} />
       <Button theme={theme} compact={compact} icon="ArrowRight" testID={MOVE_TEST_IDS.signOffNext} title={tr("moves.signOffNext")} onPress={() => signOffNext(s)} />
-      <Button theme={theme} compact={compact} icon="AlarmClock" testID={MOVE_TEST_IDS.later} title={tr("moves.laterOpen")} onPress={() => setLaterOpen(v => !v)} />
+      </>}
+      <Button nativeID={canRead ? undefined : PANE_PRIMARY} theme={theme} compact={compact} icon="AlarmClock" testID={MOVE_TEST_IDS.later} title={tr("moves.laterOpen")} onPress={() => setLaterOpen(v => !v)} />
     </View>
     {laterOpen && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
       {laterChoices(new Date(), tr).map(([k, label]) =>
@@ -673,10 +680,10 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   const narrow = useWindowDimensions().width < 380;
   // The dock's extras step aside while a field in the pane has focus (DockedPane, a-focused-field-and-its-send-stay-in-view).
   const moves = compact && canMove && <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingTop: 10 }}>
-    <View style={{ flex: 1 }}><Button nativeID={PANE_PRIMARY} theme={theme} compact grow kind={plan.primary === "sign_off" && !itemFirst ? "primary" : "secondary"} icon={narrow ? undefined : signOffIcon} testID={MOVE_TEST_IDS.signOff} title={tr("moves.signOff")} loading={busy === "sign_off"}
-      onPress={() => void run("sign_off", () => inbox.signOff([s.agentId!]))} /></View>
-    <View style={{ flex: 1.3 }}><Button theme={theme} compact grow icon={narrow ? undefined : "ArrowRight"} testID={MOVE_TEST_IDS.signOffNext} title={tr("moves.signOffNext")} onPress={() => signOffNext(s)} /></View>
-    <Button theme={theme} compact icon={narrow ? undefined : "AlarmClock"} testID={MOVE_TEST_IDS.later} title={tr("moves.later")} accessibilityLabel={tr("moves.laterOpen")} onPress={() => setLaterSheet(true)} />
+    {canRead && <View style={{ flex: 1 }}><Button nativeID={PANE_PRIMARY} theme={theme} compact grow kind={plan.primary === "sign_off" && !itemFirst ? "primary" : "secondary"} icon={narrow ? undefined : signOffIcon} testID={MOVE_TEST_IDS.signOff} title={tr("moves.signOff")} loading={busy === "sign_off"}
+      onPress={() => void run("sign_off", () => inbox.signOff([s.agentId!]))} /></View>}
+    {canRead && <View style={{ flex: 1.3 }}><Button theme={theme} compact grow icon={narrow ? undefined : "ArrowRight"} testID={MOVE_TEST_IDS.signOffNext} title={tr("moves.signOffNext")} onPress={() => signOffNext(s)} /></View>}
+    <Button nativeID={canRead ? undefined : PANE_PRIMARY} theme={theme} compact icon={narrow ? undefined : "AlarmClock"} testID={MOVE_TEST_IDS.later} title={tr("moves.later")} accessibilityLabel={tr("moves.laterOpen")} onPress={() => setLaterSheet(true)} />
   </View>;
   const laterModal = compact && <Modal title={tr("moves.laterSheet")} open={laterSheet} onOpenChange={setLaterSheet}>
     <Modal.Content contentContainerStyle={{ paddingVertical: 8 }}>
@@ -724,11 +731,13 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
       moves={() => compact ? null : <View style={{ gap: 8, marginTop: 4 }}>
         {(!row?.needs && s.sendNow) ? <DetailSendNow s={s} theme={theme} compact={compact} deps={deps} /> : null}
         {canMove && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {canRead && <>
           <Button nativeID={PANE_PRIMARY} theme={theme} compact={compact} kind={plan.primary === "sign_off" && !asks.length && !agent.permissions.length ? "primary" : "secondary"} icon={signOffIcon} testID={MOVE_TEST_IDS.signOff} title={tr("moves.signOff")} loading={busy === "sign_off"}
             onPress={() => void run("sign_off", () => inbox.signOff([s.agentId!]))} />
           {/* P2-8: named at every width (the row wraps when the pane is narrow), never a bare → and alarm. */}
           <Button theme={theme} compact={compact} icon="ArrowRight" testID={MOVE_TEST_IDS.signOffNext} title={tr("moves.signOffNext")} onPress={() => signOffNext(s)} />
-          <Button theme={theme} compact={compact} icon="AlarmClock" testID={MOVE_TEST_IDS.later} title={tr("moves.laterOpen")} onPress={() => setLaterOpen(v => !v)} />
+          </>}
+          <Button nativeID={canRead ? undefined : PANE_PRIMARY} theme={theme} compact={compact} icon="AlarmClock" testID={MOVE_TEST_IDS.later} title={tr("moves.laterOpen")} onPress={() => setLaterOpen(v => !v)} />
         </View>}
         {laterOpen && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
           {laterChoices(new Date(), tr).map(([k, label]) =>

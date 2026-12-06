@@ -321,6 +321,10 @@ line with Back. Every part a boundary leaves out is also reported to the daemon,
 `client-drops.jsonl` keeps the part, its section, the error, its first stack lines, the version and the platform.
 Briefs are read through `wholeBrief` (`shared/brief.ts`), so a brief missing a list draws it as empty.
 
+In the index, Needs-you rows that would read the same say which is which (invariant 293, `alike-rows-say-which`):
+another plugin's row always carries its detail as its second line, and so does any row whose title another row shares
+(`needSubs`, `shared/view-r.ts`).
+
 ### Opening it: drawn at once, detail fills in place
 
 The view never waits on `follow.get` to draw (invariant 180, `the-view-draws-before-its-read`). `useWorkspace`
@@ -363,11 +367,13 @@ the next, so the decision reads first as it does in one column. Activity and Spe
   every layout; the others follow Your questions in one column and take their own slots in the pool with more.
 - **Amber is Needs you's alone**: stale tasks and Your questions' unread chip are neutral.
 
-## The new workspace view (beta)
+## The new workspace view
 
-Settings → Inbox & display → **New workspace view (beta)** (Display `enable_new_workspace_view`, default off;
-invariant 220) draws the workspace view as an index and a reader (`client/view-r.tsx`). Off, `WorkspaceView` draws as
-above, unchanged. On, `WorkspaceViewBody` returns `ViewR` with its own one-row header (`client/view-r-header.tsx`:
+Since 2.7.0 the workspace view is an index and a reader (`client/view-r.tsx`; invariant 220) for everyone.
+Settings → Chats & display → **Previous workspace view** (Display `use_previous_workspace_view`, default off) brings back
+the view from before 2.7 for this one version: on, `WorkspaceView` draws as above, unchanged. The 2.7 betas' opt-in
+(`enable_new_workspace_view`) is never read, so an update gets the new view whatever it stored. By default
+`WorkspaceViewBody` returns `ViewR` with its own one-row header (`client/view-r-header.tsx`:
 ⌂ Home, the title, the status, the stack bar, Checked and ↻, Auto-send, ⋯ with Settings and the version), and keeps the
 same sheets and actions.
 
@@ -703,7 +709,7 @@ both), parsed by `followChatItem` (`shared/moments.ts`) and drawn by `client/mom
 
 - **One target:** every tap goes through `open(workspaceId, target, compact)` (`client/moments.tsx`, wired in
   `index.client.tsx`), the target a card, a question or Your questions.
-- **The new workspace view** (Display `enable_new_workspace_view` on): the tap opens the view as above and sets the
+- **The new workspace view** (the default; Display `use_previous_workspace_view` off): the tap opens the view as above and sets the
   target in `client/view-at.ts` (`openViewAt`); the reader (`client/view-r.tsx`) picks the question's Needs-you row
   (its ask, else its answer still to send) or the card's row (`viewAtRow`, `shared/view-r.ts`), and an Earlier card
   opens alone in the reader. A view that opens late still takes the target for 10 s. That view has no Your questions,

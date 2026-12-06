@@ -141,7 +141,7 @@ test("the client wires it: one transform, the live stores, the off switches at r
   assert.equal((view.match(/deps\.open\(/g) ?? []).length, 1, "Follow-up opens through one target");
   assert.match(view, /const newView = useNewView\(\);[\s\S]*if \(\(card\.kind/, "the card reads the view setting live, before any early return");
   const index = await readFile(new URL("../index.client.tsx", import.meta.url), "utf8");
-  assert.match(index, /enable_new_workspace_view[\s\S]{0,400}openViewAt\(/, "setting on: the reader at the thing");
+  assert.match(index, /newViewOn\(displayValues\(\)\)[\s\S]{0,400}openViewAt\(/, "setting on: the reader at the thing");
   assert.match(index, /revealQuestion\(/); assert.match(index, /goToCard\(/);
   const reader = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
   assert.match(reader, /useViewAt\(w\.id\)/, "the reader takes the chat card's target");

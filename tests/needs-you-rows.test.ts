@@ -167,7 +167,7 @@ test("1: an Action beside Ready to finish: the view's header, its Needs you sect
     createdAt: new Date(clock - 30_000).toISOString(), sentAt: null, settledAt: null, messageId: "fin-message", attempts: 0, result: "", recipientAgentId: null });
   const w = workspace({ prs: [], batches: [finish] });
   const items = needsYou(w, clock);
-  assert.ok(items.some(i => i.kind === "send" && i.finish), "Ready to finish waits on you");
+  assert.ok(items.some(i => i.kind === "finish"), "Ready to finish waits on you");
   const extra = { permissions: 0, brief: mergeAsk as never, questions: w.questions };
   const header = needsCount(items, extra);
   const section = sectionSummary("needs", w, clock, { rows: [], cards: [], needs: items, ...extra }).count;
@@ -188,7 +188,7 @@ test("1: an Action beside Ready to finish: the view's header, its Needs you sect
     moves: [{ kind: "open_pr", label: "Open PR", prKey: "acme/storefront#2152", url: "https://example.test/2152", agentId: null }] };
   const wc = workspace({ prs: [], batches: [repairs] });
   const cItems = needsYou(wc, clock);
-  assert.ok(cItems.some(i => i.kind === "send" && !i.finish), "the repairs wait for Send");
+  assert.ok(cItems.some(i => i.kind === "send"), "the repairs wait for Send");
   const cExtra = { permissions: 0, brief: conflictBrief as never, questions: [] };
   assert.equal(needsCount(cItems, cExtra), 1, "the conflict counts once, in its Send row");
   assert.equal(sectionSummary("needs", wc, clock, { rows: [], cards: [], needs: cItems, ...cExtra }).count, 1);

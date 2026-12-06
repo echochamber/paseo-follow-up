@@ -63,7 +63,7 @@ export function rowCards(s: Workstream, { rows, items, answers }: Source): DeckC
     const pointsAtQuestion = !!brief?.questionIds?.some(id => asks.some(i => i.kind === "question" && i.questionId === id));
     // Follow-up's own PR-event brief folds into the Send row that holds its repair (shared/needs-block.ts): no card of its own.
     const repair = brief ? repairBriefPrs(brief as never) : null;
-    const folded = !!repair && asks.some(i => i.kind === "send" && !i.finish && (i.prKeys ?? []).some(repair));
+    const folded = !!repair && asks.some(i => i.kind === "send" && (i.prKeys ?? []).some(repair));
     if (brief && !pointsAtQuestion && !folded && BRIEF_CARD_KINDS.includes(brief.kind ?? "")) out.push({ key: `${s.key}|brief`, kind: "brief", s });
     for (const item of asks) {
       if (item.kind === "question") out.push({ key: `${s.key}|${item.questionId}`, kind: "question", s, questionId: item.questionId, item });

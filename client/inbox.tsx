@@ -79,6 +79,10 @@ export function useSidebarViewMounted() {
     return () => { sidebarViews.mounted -= 1; sidebarViews.listeners.forEach(fn => fn()); };
   }, []);
 }
+/** Whether this Paseo has sidebar views and Follow-up registered its own (setup's sidebar group, invariant 289). */
+let sidebarViewOffered = false;
+export function markSidebarViewOffered() { sidebarViewOffered = true; }
+export function useSidebarViewOffered(): boolean { return sidebarViewOffered; }
 export function useSidebarViewActive(): boolean {
   return useSyncExternalStore(subscribeSidebarViews, () => sidebarViews.mounted > 0, () => false);
 }
