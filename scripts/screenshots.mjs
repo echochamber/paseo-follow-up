@@ -2701,18 +2701,24 @@ async function putInChatShots({ shoot, seeded, call, billing }) {
     await (await homeRow(page, "Billing retries")).click();
     await page.getByText("Retry card_declined once after 24 hours").first().waitFor();
   };
+  // Put in chat and Copy sit behind the card's "More ways to answer" (…), quiet ways out beside Send.
+  const PUT = /^Put your Q1 answer in the agent's chat/;
+  const revealPut = async page => {
+    const put = page.getByRole("button", { name: PUT }).locator("visible=true").last();
+    if (!await put.isVisible().catch(() => false)) await page.getByRole("button", { name: "More ways to answer" }).locator("visible=true").last().click();
+    await put.waitFor();
+    return put;
+  };
   const actionsRow = async page => {
-    await page.getByRole("button", { name: /^Put your Q1 answer in the agent's chat/ }).last().waitFor();
-    if (!await page.locator('[title="Copy answer"]').count()) throw new Error("the Copy icon has no hover title");
+    await revealPut(page);
+    await page.getByRole("button", { name: "Copy your Q1 answer instead of sending it" }).locator("visible=true").last().waitFor();
   };
   for (const theme of ["light", "dark"]) {
-    await shoot(`pic-dialog-${theme}`, DESKTOP, theme, async page => { await dialog(page); await pickAnswer(page); await actionsRow(page);
-      await page.getByText("Send delivers it now, even mid-turn. Put in chat adds it to your message box to edit first.").last().waitFor(); });
+    await shoot(`pic-dialog-${theme}`, DESKTOP, theme, async page => { await dialog(page); await pickAnswer(page); await actionsRow(page); });
     await shoot(`pic-phone-${theme}`, PHONE, theme, async page => { await phone(page); await pickAnswer(page);
-      const put = page.getByRole("button", { name: /^Put your Q1 answer in the agent's chat/ }).last();
+      const put = await revealPut(page);
       await put.evaluate(el => el.scrollIntoView({ block: "center" }));
-      if (await page.evaluate(() => document.documentElement.scrollWidth) > PHONE.width) throw new Error("scrolls sideways");
-      await page.getByText("Send delivers it now, even mid-turn. Put in chat adds it to your message box to edit first.").locator("visible=true").first().waitFor(); });
+      if (await page.evaluate(() => document.documentElement.scrollWidth) > PHONE.width) throw new Error("scrolls sideways"); });
     await shoot(`pic-pill-${theme}`, DESKTOP, theme, async page => { await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: /^Follow-up · / }).last().click();
       // The pill's row has one action, Answer, which opens the same dialog: same buttons.
@@ -2732,7 +2738,7 @@ async function putInChatShots({ shoot, seeded, call, billing }) {
     await openChat(page, "Billing retries", billing.prompt);
     if (size) await page.setViewportSize(size);
     await pickAnswer(page);
-    await page.getByRole("button", { name: /^Put your Q1 answer in the agent's chat/ }).last().click();
+    await (await revealPut(page)).click();
     await page.waitForFunction(() => [...document.querySelectorAll("textarea")].some(t => t.offsetParent && t.value.includes("Follow-up answer Q1 (")), null, { timeout: 15000 });
     const hint = page.getByText(/^In .*'s message box, not sent yet$/).locator("visible=true").first();
     await hint.waitFor();
@@ -2750,12 +2756,10 @@ async function putInChatShots({ shoot, seeded, call, billing }) {
     await plainOpen(page);
     await page.getByText("Retry card_declined once after 24 hours").locator("visible=true").last().evaluate(el => el.scrollIntoView({ block: "center" })); };
   for (const theme of ["light", "dark"]) await shoot(`pic-card-put-in-box-deleted-${theme}`, DESKTOP, theme, deleted);
-  // Sent: the developer edits the note in the box and sends it. The message carries the pick, so the card settles as
-  // B with the edited note (the agent's turn start and end both read it).
+  // Sent: the developer sends the message from the box. It carries the pick, so the card settles as B (the agent's
+  // turn start and end both read it).
   await shoot("pic-card-sent-light", DESKTOP, "light", async page => { await putInBox(null)(page);
-    const field = box(page);
-    await field.fill((await field.inputValue()).replace("Hard declines still go straight to dunning.", "Hard declines still go straight to dunning, and log them."));
-    await field.press("Enter");
+    await box(page).press("Enter");
     await page.getByText(/^Ran \d+ commands?$/).locator("visible=true").first().click({ timeout: 20000 }).catch(() => undefined);
     const answered = page.getByText(/^Answered/).locator("visible=true").first();
     await answered.waitFor({ timeout: 90000 });
