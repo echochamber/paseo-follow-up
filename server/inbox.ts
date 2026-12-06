@@ -421,7 +421,8 @@ export class Inbox {
   }
 
   /** The current turn per agent, from turn starts, so a needs_you call is matched to the turn it was made in. */
-  private turns = new Map<string, { turnId: string | null; at: number }>();
+  /** Each running root turn: its id, when it started, and `asked`: the developer's own message started it (invariant 281). */
+  private turns = new Map<string, { turnId: string | null; at: number; asked?: boolean }>();
   private async previousBriefAt(agentId: string): Promise<number | null> {
     const at = (await this.store.snapshot()).entries[agentId]?.brief?.at;
     const ms = at ? Date.parse(at) : NaN;
@@ -496,6 +497,7 @@ export class Inbox {
     // continuation after compaction or a schedule start a turn but leave the card open: its questions still are.
     // A developer's /compact asks for a compaction, not an answer: the ask stays open (a-compaction-is-not-a-finish).
     const answers = sender === "tom" && !isCompactCommand(prompt.message?.text);
+    if (answers) this.turns.set(agent.id, { turnId: turnId ?? null, at, asked: true });
     const brief: BriefEvent = answers ? { type: "message", text: prompt.message?.text ?? null } : { type: "turn_start" };
     // A turn runs only once Paseo has unarchived the agent, so its start reopens an archived row (shared/reopen.ts).
     await this.apply([...await this.reopening(root.rootId, true), { agentId: root.rootId, event: { type: "message", from: answers ? "tom" : "automation" }, brief: () => brief }]);
@@ -527,6 +529,9 @@ export class Inbox {
     }
     // After a plugin reload mid-turn the turn start is lost; anything stated since the previous brief belongs to this turn.
     const turnAt = this.turns.get(agent.id)?.at ?? null;
+    // A turn the developer started (their own message): its declared Done is an update, not silence (invariant 281).
+    // Unknown after a reload, so it stays quiet: an agent's own follow-up turns never raise one.
+    const asked = !!this.turns.get(agent.id)?.asked;
     const since = turnAt ?? await this.previousBriefAt(root.rootId);
     this.turns.delete(agent.id);
     const stated = await this.sources(agent.id, since, turnId);
@@ -544,7 +549,7 @@ export class Inbox {
       const quiet = finishIsQuiet(stated.agent?.kind ?? null, status);
       // The ask replaces the reply's last line as the reason's detail (§4); the fallback keeps the old detail.
       const brief = await this.creator(root.rootId, turnId, "", "finished", stated, !quiet || stated.agent?.kind === "done", quiet);
-      await this.apply([{ agentId: root.rootId, event: { type: "turn_end", outcome: "completed", detail: reply?.text ? lastLine(reply.text) : "", delegated: root.delegated, quiet, ...(stated.agent?.kind === "done" ? { done: true } : {}) }, brief }]);
+      await this.apply([{ agentId: root.rootId, event: { type: "turn_end", outcome: "completed", detail: reply?.text ? lastLine(reply.text) : "", delegated: root.delegated, quiet, ...(stated.agent?.kind === "done" ? { done: true, ...(asked ? { asked: true } : {}) } : {}) }, brief }]);
     } else if (outcome.kind === "failed") {
       const message = outcome.error.message || "Turn failed";
       await this.apply([{ agentId: root.rootId, event: { type: "turn_end", outcome: "failed", detail: one(message) }, brief: await this.creator(root.rootId, turnId, "", "error", { ...stated, error: { message } }) }]);

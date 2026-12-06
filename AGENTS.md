@@ -3398,13 +3398,30 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `reopen-collapsed-briefs-2`). After free text leaves a card open, that turn's end check names it (`stillOpenLine`,
    from `hook-state/replied-<agent>.json`, `server/replied-open.ts`), and only then (about 18 tokens on such a turn
    end). Recording the developer's chat reply on its own card is the one thing an agent does to its own brief
-   (invariant 4); Done and sign-off stay the developer's. The row goes with the card: a developer message keeps an open
+   (invariant 4); Done and Read stay the developer's. The row goes with the card: a developer message keeps an open
    asking card's Needs-you row on Home, the side panel, the sidebar and the badge (`cardHoldsRow`, read by the
    reducer's rule #11; only run-state flags go), shown with its running mark while the agent works, until Done, the
    card's Reply or `record_answer` settles it. The Working count is separate. 2026-12-06: an agent's card pointed at an open question, the
    developer wrote the agent about something else, and the chat card collapsed to "Answered · You replied" while the
    question stayed open in Needs you; the developer saw the same on Action cards. Guarded by
    `tests/replied-keeps-question-open.test.ts`, `tests/brief.test.ts`, `tests/status-invariants.test.ts` and `INVARIANTS`.
+
+281. **News is not an ask** (`news-is-not-an-ask`). Needs you holds only what the developer has to move, and only it
+   counts: the sidebar badge, Home's brief line, the panel header, the workspace view's Needs-you number. A turn the
+   developer started that ended (including one the agent declared done with `needs_you kind=done`), a PR that merged
+   or closed, and an unread answer to the developer's own question are **Updates**: a status group under Needs you
+   (its strip chip and badge show a muted number that never counts toward a badge), 3 shown then "N more", one Read
+   per row and Read all on its header. Read is the inbox's sign-off (agent tool `read`, `sign_off` its alias for one
+   release) or an answer's Done; Sign off is gone from every surface, and a question's chip that opens the card reads
+   Open. A failed turn stays an error in Needs you; an agent's own follow-up turns never raise an update.
+   2026-12-06 (Updates decision, direction A): 18 Needs you on a busy day, 12 of them news settled one Sign off at a
+   time, and a declared Done showed nowhere because Paseo keeps no inbox record for it. Guarded by
+   `tests/home.test.ts`, `tests/inbox.test.ts`, `tests/compaction-turn.test.ts`, `tests/list-keys.test.ts` and
+   `tests/view-r.test.ts`.
+
+282. **One update per workspace** (`one-update-per-workspace`). A workspace keeps one update, the newest; while it
+   needs the developer, its ask speaks and its news isn't also an update. Home (`buildHome`) and the workspace view
+   (`updateEntry`) apply the same rule. Guarded by `tests/home.test.ts` and `tests/view-r.test.ts`.
 
 ## Bugs
 

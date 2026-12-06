@@ -79,7 +79,7 @@ test("pill state machine: flagged → popover; sign off → undo window → gone
   // Sign off: the row clears and the store records the recent sign-off.
   const signed = row({ signedOffAt: new Date(NOW).toISOString(), undoable: true });
   const recent = { agentIds: ["a1"], at: NOW };
-  assert.deepEqual(pillState({ row: signed, items: [], recent, now: NOW + 1_000 }), { mode: "undo", label: "Signed off" });
+  assert.deepEqual(pillState({ row: signed, items: [], recent, now: NOW + 1_000 }), { mode: "undo", label: "Marked read" });
   assert.equal(pillState({ row: signed, items: [], recent, now: NOW + UNDO_MS + 1 }), null, "gone after 6 s");
   // Later from the pill: the pill says Later, not Signed off (bug: every recent move read "Signed off").
   const later = row({ needs: { reasons: [], since: new Date(NOW).toISOString() }, snooze: { until: "next-event", at: new Date(NOW).toISOString() } });

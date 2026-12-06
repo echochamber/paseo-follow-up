@@ -137,3 +137,21 @@ test("a provider without hooks gets no turn-end check for a turn that only compa
   turnEnd.turnStarted("a-pi");
   assert.ok(await turnEnd.turnEnded({ id: "a-pi", provider: "pi", parentAgentId: null }, { kind: "completed" }, "t2", earlier), "a turn with a reply is still checked");
 });
+
+test("news-is-not-an-ask (281): the developer's own turn declared done is kept as an update; a compaction after it changes nothing", async () => {
+  const s = await service();
+  await s.turn("t1", [earlier[0]], doneCall); // the developer's message is the newest item when the turn starts
+  const e = await s.entry();
+  assert.deepEqual(e.needs?.reasons.map(r => r.reason), ["finished"], "Paseo keeps no record of a quiet Done; Follow-up does, as an update");
+  assert.equal(e.brief?.kind, "done");
+  await s.turn("t2", typedCompact, null);
+  assert.deepEqual((await s.entry()).needs?.reasons.map(r => r.reason), ["finished"], "a compaction is not a finish (invariant 130)");
+  await s.done();
+});
+
+test("news-is-not-an-ask (281): a done turn nobody asked for (Follow-up's or a schedule's) stays quiet", async () => {
+  const s = await service({ session: true });
+  await s.turn("t1", [earlier[0]], doneCall);
+  assert.equal((await s.entry()).needs, null);
+  await s.done();
+});

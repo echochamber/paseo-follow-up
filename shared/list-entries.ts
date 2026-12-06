@@ -7,12 +7,17 @@ import { rowHit, type OmniboxItem, type RowHit, type SearchHit, type WorkspaceIt
  * walk's order (walkOrder, shared/list-keys.ts) is testable: it is exactly the rows drawn.
  */
 export const QUIET_PAGE = 20;
+/** Updates show this many rows, then "N more" (invariant 281): a day of news costs three rows, not twelve. */
+export const UPDATES_SHOWN = 3;
+/** The pages key that unfolds the Updates group. */
+export const UPDATES_MORE = "__updates__";
 export const BRIEF_KEY = "brief";
 export const OVERSEER_KEY = "overseer";
 export type Entry =
   | { type: "brief"; key: string }
   | { type: "overseer"; key: string; pinned?: boolean }
-  | { type: "header"; key: string; group: HomeGroupId; title: string; count: number; open: boolean }
+  /** `rows`: the Updates header's rows, for its Read all (each row's own Read). */
+  | { type: "header"; key: string; group: HomeGroupId; title: string; count: number; open: boolean; rows?: readonly Workstream[] }
   /** Pinned, or a project under Grouping › Project: a quiet header like Paseo's sidebar sections. */
   | { type: "section"; key: string; title: string; count: number | null; open: boolean; project: string | null }
   | { type: "row"; key: string; s: Workstream; hit?: RowHit | null }
@@ -112,7 +117,7 @@ export function listEntries({ model, closed, openProjects, pages, briefLine, res
     const open = !!filter || !!hits || !closed.has(g.id);
     const extra = g.id === "needs" && !hits ? raised : 0;
     // Phones with one group filtered: the chip above already says "N Needs you ×"; no header repeating it.
-    if (!(touch && filter)) out.push({ type: "header", key: `h:${g.id}`, group: g.id, title: g.title, count: g.count + extra, open });
+    if (!(touch && filter)) out.push({ type: "header", key: `h:${g.id}`, group: g.id, title: g.title, count: g.count + extra, open, ...(g.id === "updates" ? { rows: g.items } : {}) });
     if (!open) { if (g.id === "needs" && afterNeeds && !filter) out.push({ type: "slot", key: "s:afterNeeds" }); continue; }
     if (extra) out.push({ type: "raised", key: "s:raised" });
     // One hold line per machine, once, at the top of Sending (the model has it only while Sending has rows).
@@ -122,7 +127,11 @@ export function listEntries({ model, closed, openProjects, pages, briefLine, res
     if (g.id !== "quiet") {
       // A search shows its hits as rows; otherwise a fresh install's backlog is one line, its rows under it when open.
       const backlog = hits ? [] : g.items.filter(s => s.backlog);
-      for (const s of g.items) if (!backlog.includes(s)) out.push({ type: "row", key: s.key, s, hit: hitOf(s) });
+      const rows = g.items.filter(s => !backlog.includes(s));
+      // Updates fold after UPDATES_SHOWN ("N more") in the whole list; their own filter and a search list them all.
+      const cap = g.id === "updates" && !filter && !hits && !pages[UPDATES_MORE] ? UPDATES_SHOWN : Infinity;
+      for (const s of rows.slice(0, cap)) out.push({ type: "row", key: s.key, s, hit: hitOf(s) });
+      if (rows.length > cap) out.push({ type: "more", key: "m:updates", project: UPDATES_MORE, left: rows.length - cap });
       if (backlog.length) {
         const bopen = openProjects.has(BACKLOG_KEY);
         out.push({ type: "backlog", key: "b:backlog", repairs: backlog.reduce((n, s) => n + (s.backlog ?? 0), 0), workspaces: backlog.length, open: bopen });
