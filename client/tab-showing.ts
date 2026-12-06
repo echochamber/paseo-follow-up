@@ -27,7 +27,8 @@ export function useReportTabShowing(workspaceId: string, root: RefObject<unknown
 export function useColumnShowing(workspaceId: string): boolean { return useShowing(columns, workspaceId); }
 export function useReportColumnShowing(workspaceId: string, root: RefObject<unknown>, enabled: boolean): void { useReport(columns, workspaceId, root, enabled); }
 
-/** The row the tab's reader shows, for the panel's highlight. */
-export function useTabShows(workspaceId: string): string | null { return useSyncExternalStore(l => tabLink.subscribe(l), () => tabLink.shows(workspaceId), () => null); }
-/** A pick the panel sent, until a tab takes it. */
-export function useTabPick(workspaceId: string): { key: string | null; open: unknown; n: number } | null { return useSyncExternalStore(l => tabLink.subscribe(l), () => tabLink.pending(workspaceId), () => null); }
+const quiet = () => () => undefined;
+/** The row the tab's reader shows, for the panel's highlight; only the panel's column listens (the tab never redraws on its own publish). */
+export function useTabShows(workspaceId: string, enabled: boolean): string | null { return useSyncExternalStore(enabled ? l => tabLink.subscribe(l) : quiet, () => enabled ? tabLink.shows(workspaceId) : null, () => null); }
+/** A pick the panel sent, until a tab takes it; only a tab listens. */
+export function useTabPick(workspaceId: string, enabled: boolean): { key: string | null; open: unknown; n: number } | null { return useSyncExternalStore(enabled ? l => tabLink.subscribe(l) : quiet, () => enabled ? tabLink.pending(workspaceId) : null, () => null); }

@@ -150,8 +150,8 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   // panel-drives-tab (invariant 278): the tab reads whether the panel's column is on screen, and takes its picks.
   const tab = place === "tab" && wide;
   const columnShown = useColumnShowing(w.id) && tab;
-  const tabShows = useTabShows(w.id);
-  const tabPick = useTabPick(w.id);
+  const tabShows = useTabShows(w.id, column);
+  const tabPick = useTabPick(w.id, tab);
   const columnRoot = useRef<View>(null);
   useReportColumnShowing(w.id, columnRoot, column);
   const needs = index.rows.filter(r => r.section === "needs" && r.open.kind !== "overview" && r.open.kind !== "questions");
