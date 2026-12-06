@@ -1,3 +1,4 @@
+import { FEATURE_IDS, type FeatureId } from "./features.mjs";
 import { workspaceBundleSchema } from "./workspace-transfer";
 import { queueViewSchema } from "./queue";
 import { QUESTION_REF } from "./outside-run";
@@ -409,6 +410,14 @@ export const setAgentSettingRpc = defineRpc({ name: "follow.set-agent-setting", 
 export const setWaitRpc = defineRpc({ name: "follow.set-wait", input: z.strictObject({ enable_wait: z.boolean() }), output: agentSettingsViewSchema });
 /** Settings → Agents → "Show Progress runs" (agents.json `enable_outside_runs`, docs/outside-runs.md). */
 export const setOutsideRunsRpc = defineRpc({ name: "follow.set-outside-runs", input: z.strictObject({ progress: z.boolean() }), output: agentSettingsViewSchema });
+/**
+ * The big features' one switch each (shared/features.mjs, invariant 242): Settings, the usage page and the agent action
+ * `set_feature` read and write them here, and nowhere else. The switch lives in the field it always had.
+ */
+export const featureStateSchema = z.object({ id: z.enum(FEATURE_IDS as [FeatureId, ...FeatureId[]]), label: z.string(), category: z.enum(["new", "brief", "agents"]), on: z.boolean(), does: z.string(), off: z.string() });
+export const featuresViewSchema = z.object({ features: z.array(featureStateSchema) });
+export const featuresRpc = defineRpc({ name: "follow.features", input: z.object({}), output: featuresViewSchema });
+export const setFeatureRpc = defineRpc({ name: "follow.set-feature", input: z.strictObject({ id: z.enum(FEATURE_IDS as [FeatureId, ...FeatureId[]]), on: z.boolean() }), output: featuresViewSchema });
 
 // Getting started (1.4.0-beta.10): the setup flow's progress and its readiness checks. Choices write through the
 // Settings screen's own RPCs and settings documents; these only hold where the flow is.

@@ -66,5 +66,5 @@ test("Compass runs without the Overseer, and the Overseer never reads a source",
   assert.match(overseer, /compass\?: \(\) => Promise<string\[\]>/, "one read-only hook: the block's lines");
   // The worker builds the block from Compass's own notes, only when the digest is built.
   const worker = await readFile(new URL("../index.server.ts", import.meta.url), "utf8");
-  assert.match(worker, /compass: async \(\) => \{\n\s+const notes = await compass\?\.digest\(\) \?\? \[\];/);
+  assert.match(worker, /compass: async \(\) => \{\n\s+const notes = await gate\("compass:show"\) \? await compass\?\.digest\(\) \?\? \[\] : \[\];/);
 });
