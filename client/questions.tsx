@@ -84,9 +84,9 @@ function deliveryLine(w: ListWorkspace, q: ListQuestion, now: number): { icon: s
       return { icon: s.tone === "spinner" ? "" : d.state === "queued" ? "Clock" : d.state === "retrying" ? "RotateCcw" : d.state === "cancelled" ? "CircleSlash" : "TriangleAlert", tone: s.tone === "danger" ? "warning" : s.tone, text: s.detail };
     }
     case "unconfirmed": return { icon: "RotateCcw", tone: "muted", text: RETRYING_DETAIL };
-    case "copied": return { icon: "Copy", tone: "muted", text: `Copied ${ago(d.at, now)}. Paste it into the agent's chat, or send it from here.` };
     case "signed-off": return { icon: "Check", tone: "muted", text: `You signed it off ${ago(d.at, now)}; Follow-up didn't see it in the chat.` };
-    case "in-chat": return { icon: "MessageSquareText", tone: "muted", text: `Put in ${who(w, d.to)}'s chat ${ago(d.at, now)}. Send it there, or send it from here.` };
+    // Stored before 2.7 only; the one-time repair drops them (invariant 292).
+    case "copied": case "in-chat": return { icon: "MessageSquareText", tone: "muted", text: "Not sent." };
     case "recorded": return { icon: "MessageSquare", tone: "muted", text: `You answered in chat; the agent recorded it ${ago(d.at, now)}.` };
   }
 }

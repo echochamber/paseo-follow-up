@@ -76,7 +76,7 @@ export const rowWord = (h: Pick<Headline, "key" | "word">) => h.word ?? HEADLINE
 
 /** Flags that report news rather than ask anything: any ask the agent or its workspace has outranks them. */
 export const FYI_KEYS: ReadonlySet<HeadlineKey> = new Set(["finished", "pr_merged", "pr_closed"]);
-/** Workspace items that are an ask of the developer: a question, a decision, an answer not sent yet. */
+/** Workspace items that are an ask of the developer: an open question. */
 export const isAsk = (i: NeedItem) => i.kind === "question";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -105,7 +105,7 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
   if (key === "pr_closed" && / merged$/.test(top.detail)) key = "pr_merged";
   if (brief && (top.reason === "finished" || briefKey(brief.kind) === key)) key = briefKey(brief.kind);
   // an-ask-outranks-a-pr-flag: a merged or closed PR is news, not an ask. The agent's own ask (an asking brief) or the
-  // workspace's (an open question, a decision, an answer not sent yet) headlines over it, so the row's word, the pill
+  // workspace's (an open question, a decision) headlines over it, so the row's word, the pill
   // and the popover lead with what the developer has to do (2026-11-29 audit: "Merged 34m" over an open Q1).
   if (FYI_KEYS.has(key) && brief && briefAsks(brief, row)) key = briefKey(brief.kind);
   const since = age(row.needs.since, now);
