@@ -45,7 +45,7 @@ chat with a reply box. In the side panel and on a phone, Needs you sits under a 
 Dispatch starts new work from a Linear issue, a link or a sentence: Follow-up makes the workspace, starts the agent and
 tracks it. Pick an action and Dispatch closes at once, with a toast to open the workspace or undo.
 
-<img alt="The workspace view: the workspace's PRs and their progress, a question waiting in Needs you, and the main agent's chat" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-260-view.png">
+<img alt="The workspace view: a question open whole with its lettered options, and beside it Needs you, Resources and Cards" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-270-view.png">
 
 ### Automatic follow-ups, through merge, deploy and after
 

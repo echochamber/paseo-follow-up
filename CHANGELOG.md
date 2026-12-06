@@ -8,7 +8,11 @@ The new workspace view is the default, Needs you got calmer, and lots of fixes.
 
 - **The new workspace view is the default.** Everything in the workspace in one list, what needs you on top, and the item you pick open whole beside it. The side panel and phone show Needs you under a row of tiles.
 
+![The new workspace view in its own tab: a question open whole with its lettered options, and beside it Needs you, Resources and Cards](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/c236809889b745a8872ed9baa5d10d1f1732be29/docs/screenshots/follow-up-notes-270-view.png#1120x650)
+
 - **Answer from Needs you.** Pick an option on the row, with a few seconds to Undo. Finished turns, merges and answers go to a quiet Updates group that doesn't count toward the badge.
+
+![Needs you on a phone: a row of tiles for Resources, Cards, Agents, PRs and Tasks, then three questions, each with its recommended answer one tap away](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/c236809889b745a8872ed9baa5d10d1f1732be29/docs/screenshots/follow-up-notes-270-phone.png#390x690)
 - **Your other Paseo plugins** can put what they need from you in Needs you too.
 - **Dispatch is quicker.** Picking an action closes it at once and a toast follows the work, with Undo. ⌘↵ runs the green action.
 - **Settings has search**, even when you type on the wrong keyboard layout. Dispatch and Compass each have one switch to turn them off.
