@@ -25,10 +25,13 @@ export type SettingHit = {
   order: number;
   labelRanges: Range[];
   via: { field: string; label: string; text: string; ranges: Range[] } | null;
+  /** The query as typed on another keyboard layout that found it; absent on typed matches. */
+  layoutQuery?: string;
 };
 export const SYNONYMS: Record<string, string>;
 export function settingsCategoryTitle(id: string): string;
-export function searchSettings(query: string, index?: readonly SettingEntry[], limit?: number): SettingHit[];
+export function searchSettings(query: string, index?: readonly SettingEntry[], limit?: number, physical?: string | null): SettingHit[];
+export function layoutHint(hits: readonly { layoutQuery?: string | null }[]): string | null;
 export function groupSettingHits(hits: readonly SettingHit[]): { category: string; title: string; hits: SettingHit[] }[];
 export function closestCategory(query: string, index?: readonly SettingEntry[]): { category: string; title: string } | null;
 export function settingPath(entry: SettingEntry): string;

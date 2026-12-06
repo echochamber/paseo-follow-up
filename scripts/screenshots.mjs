@@ -9637,6 +9637,16 @@ async function settingsSearchShots({ shoot, out }) {
     if (query) await field(page).pressSequentially(query, { delay: 15 });
     await page.waitForTimeout(400);
   };
+  // Typed on the wrong keyboard layout (invariant 283): גשט is "day" on the Hebrew layout; the quiet line says so.
+  // LAYOUT_SHOTS_ONLY=1 shoots only these (and the history's) for a quick look.
+  for (const theme of ["light", "dark"]) for (const [size, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) await shoot(`ss-layout-${size}-${theme}`, vp, theme, async page => {
+    await search(page, "general", vp, "גשט");
+    check(`${size} ${theme} גשט says it searched as day`, await page.getByText("Showing results for “\u2068day\u2069”").filter({ visible: true }).count() > 0);
+    check(`${size} ${theme} גשט finds a day setting`, await page.getByRole("button", { name: /\bday\b/i }).filter({ visible: true }).count() > 0);
+    check(`${size} ${theme} layout: no horizontal page scroll`, !await overflow(page));
+    return clip(page, vp);
+  });
+  if (process.env.LAYOUT_SHOTS_ONLY) { await fs.writeFile(join(out, "settings-search.json"), JSON.stringify(checks, null, 2)); return; }
   for (const theme of ["light", "dark"]) for (const [size, vp] of [["desktop", DESKTOP], ["phone", PHONE]]) {
     await shoot(`ss-empty-${size}-${theme}`, vp, theme, async page => {
       await page.setViewportSize(vp);
@@ -10115,6 +10125,21 @@ async function yourQuestionsShots({ shoot, call, seeded, home, cli }) {
   };
   // The question's message stays Paseo's own user row, so it starts its own turn and shows under "Collapse turns".
   const chat = async (page, vp) => { await openChat(page, spec.title, spec.prompt); if (vp === PHONE) await page.setViewportSize(PHONE); const msg = visible(page.getByText(/^Your question \(ctx-[0-9a-f]{8}\) · answer with context_reply:/)); await msg.waitFor({ timeout: 60_000 }); await msg.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400); };
+  // The history's search typed on the Hebrew layout (invariant 283): רקארט is "retry".
+  const historyLayout = async page => {
+    await history(page);
+    const field = visible(page.getByLabel("Search questions and answers"));
+    await field.click(); await field.pressSequentially("רקארט", { delay: 15 }); await page.waitForTimeout(500);
+    if (!await visible(page.getByText("Showing results for “\u2068retry\u2069”")).isVisible()) throw new Error("your-questions: no Showing results for retry");
+    if (await page.getByText("No question or answer has those words.").filter({ visible: true }).count()) throw new Error("your-questions: רקארט found nothing");
+    await field.evaluate(el => el.scrollIntoView({ block: "start" })); await page.waitForTimeout(300);
+  };
+  for (const theme of ["light", "dark"]) {
+    const each = async (name, vp, drive) => shoot(`yq-${name}-${theme}`, vp, theme, async page => { await drive(page); await noOverflow(page, name); });
+    await each("history-layout-desktop", TALL, async page => { await panel(page); await historyLayout(page); });
+    await each("history-layout-phone", PHONE, async page => { await homeAt(page, PHONE); await historyLayout(page); });
+  }
+  if (process.env.LAYOUT_SHOTS_ONLY) return;
   for (const theme of ["light", "dark"]) {
     const each = async (name, vp, drive) => shoot(`yq-${name}-${theme}`, vp, theme, async page => { await drive(page); await noOverflow(page, name); });
     await each("panel-desktop", TALL, panel);

@@ -4,12 +4,14 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { Field, type FieldRef } from "./field";
 import { Marked } from "./section-search";
+import { LayoutNotice } from "./home-chrome";
+import { usePhysicalQuery } from "./layout-capture";
 import { openFold } from "./fold";
 import { useKept } from "./kept";
 import { text, type Theme } from "./kit";
 import { SETTINGS_CATEGORIES, type SettingsCategory } from "../shared/settings-nav";
 import { ROOT_ID, clearPending, pendingFor, pickSetting, revealPending, type Doc } from "./settings-reveal";
-import { closestCategory, groupSettingHits, searchSettings, type SettingEntry, type SettingHit } from "../shared/settings-search.mjs";
+import { closestCategory, groupSettingHits, layoutHint, searchSettings, type SettingEntry, type SettingHit } from "../shared/settings-search.mjs";
 import { excerpt } from "../shared/search";
 
 /**
@@ -47,7 +49,10 @@ export function SettingsSearch({ theme, compact, category, open, children }: {
   const [active, setActive] = useState(0);
   const [tick, setTick] = useState(0);
   const field = useRef<FieldRef>(null);
-  const hits = useMemo(() => searchSettings(query), [query]);
+  // Typed on the wrong keyboard layout still finds it (invariant 283): typed matches first, then the converted ones.
+  const [physical, onLayoutQuery] = usePhysicalQuery(query);
+  const hits = useMemo(() => searchSettings(query, undefined, 50, physical), [query, physical]);
+  const hint = useMemo(() => layoutHint(hits), [hits]);
   const groups = useMemo(() => groupSettingHits(hits), [hits]);
   // Rows in the order drawn, so the arrows walk what's on screen.
   const flat = useMemo(() => groups.flatMap(g => g.hits), [groups]);
@@ -94,7 +99,7 @@ export function SettingsSearch({ theme, compact, category, open, children }: {
   return <View style={{ gap: 12 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: height, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
       <Icon name="Search" size={compact ? 16 : 14} color={c.foregroundMuted} />
-      <Field ref={field} accessibilityLabel="Search all settings" value={query} onChangeText={setQuery}
+      <Field ref={field} accessibilityLabel="Search all settings" value={query} onChangeText={setQuery} onLayoutQuery={onLayoutQuery}
         placeholder={compact ? ["Search all settings", "Search settings"] : ["Search all settings  /", "Search all settings", "Search settings"]}
         placeholderTextColor={c.foregroundMuted} autoCapitalize="none" autoCorrect={false} returnKeyType="go" blurOnSubmit={false}
         onSubmitEditing={() => pick(flat[active])} onKeyPress={onFieldKey as never}
@@ -104,6 +109,7 @@ export function SettingsSearch({ theme, compact, category, open, children }: {
         <Icon name="X" size={14} color={c.foregroundMuted} />
       </Pressable>}
     </View>
+    {searching && <LayoutNotice theme={theme} query={hint} dense={compact} />}
     {searching && <View accessibilityRole="list" accessibilityLabel={hits.length ? `${hits.length} matching settings` : "No settings match"} style={{ gap: 14 }}>
       {hits.length ? groups.map(g => <View key={g.category} style={{ gap: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 4 }}>

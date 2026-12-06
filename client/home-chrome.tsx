@@ -8,7 +8,6 @@ import { Pressable, Text } from "./text";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { HOME_GROUPS, type HomeCounts, type HomeGroupId, type HomeModel } from "../shared/home";
 import { filterStop, layoutHint, homeSearchDocs, homeSearchResults, indexDocs, defaultActive, type OmniboxItem, type OmniboxProvider } from "../shared/search";
-import { LayoutCapture, type LayoutKey } from "../shared/layout-swap";
 import { fullPlaceholder, type Placeholder } from "../shared/placeholder-fit";
 import { DEFAULT_SORT, isMenuSort, MENU_SORTS, SORT_HINT, SORT_LABEL, type SortMode } from "../shared/sort";
 import { GROUPING_LABEL, GROUPINGS, homeViewFiltered, SHOW_ITEMS, SHOW_LABEL, TITLE_LABEL, TITLE_SOURCES, type HomeView } from "../shared/home-arrange";
@@ -146,7 +145,7 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
   trailing?: ReactNode;
   /** Its arrows step into the list below (client/list-keys.ts): the sidebar filter, and Home's search while empty. */
   listKeys?: boolean;
-  onLayoutQuery?: (q: string | null) => void;
+  onLayoutQuery?: (q: string | null, value: string) => void;
   /** "2 of 12" at the field's end (a panel section's search), in place of the field's own ✕: the section has its own. */
   count?: string;
   autoFocus?: boolean;
@@ -162,31 +161,10 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
 }) {
   const c = theme.colors;
   const [focused, setFocused] = useState(false);
-  const capture = useRef(new LayoutCapture());
-  const layoutCallback = useRef(onLayoutQuery); layoutCallback.current = onLayoutQuery;
-  useEffect(() => {
-    if (Platform.OS !== "web" || !onLayoutQuery) return;
-    type Input = { value: string; selectionStart: number | null; selectionEnd: number | null };
-    type InputEvent = LayoutKey & { target: unknown };
-    type Listen = (name: string, listener: (e: InputEvent) => void, capture: boolean) => void;
-    const doc = (globalThis as unknown as { document?: { addEventListener: Listen; removeEventListener: Listen } }).document;
-    if (!doc) return;
-    const belongs = (e: InputEvent) => e.target === inputRef.current;
-    const key = (e: InputEvent) => {
-      if (!belongs(e)) return;
-      const input = e.target as Input;
-      capture.current.key(e, input.value, input.selectionStart, input.selectionEnd);
-    };
-    const reset = (e: InputEvent) => { if (belongs(e)) { capture.current.reset(); layoutCallback.current?.(null); } };
-    doc.addEventListener("keydown", key, true);
-    const resets = ["paste", "cut", "drop", "compositionstart", "compositionend", "select"];
-    for (const event of resets) doc.addEventListener(event, reset, true);
-    return () => { doc.removeEventListener("keydown", key, true); for (const event of resets) doc.removeEventListener(event, reset, true); };
-  }, [inputRef, !!onLayoutQuery]);
   return <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: dense ? 8 : 6, height: dense ? 44 : 32, paddingHorizontal: dense ? 12 : 8, borderRadius: dense ? 12 : 6,
     borderWidth: 1, borderColor: focused ? withAlpha(c.foreground, 0.35) : c.border, backgroundColor: c.surface1 }}>
     <Icon name={icon as never} size={dense ? 16 : 13} color={c.foregroundMuted} />
-    <Field ref={inputRef} onLayout={onLayout} value={value} onChangeText={q => { onLayoutQuery?.(capture.current.change(q)); onChange(q); }} placeholder={placeholder} placeholderTextColor={c.foregroundMuted}
+    <Field ref={inputRef} onLayout={onLayout} value={value} onLayoutQuery={onLayoutQuery} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.foregroundMuted}
       accessibilityLabel={fullPlaceholder(placeholder)} autoFocus={autoFocus} autoCorrect={false} autoCapitalize="none" spellCheck={false} returnKeyType="go"
       {...(listKeys || onLayout ? { dataSet: { ...(listKeys ? { listKeys: "1" } : {}), ...(onLayout ? { followUpSearch: "1" } : {}) } } as object : {})}
       onFocus={() => { setFocused(true); onFocusChange?.(true); }} onBlur={() => { setFocused(false); onFocusChange?.(false); }}

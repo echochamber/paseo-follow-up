@@ -1,3 +1,4 @@
+import { layoutHint, withLayouts } from "./layout-swap.mjs";
 import { queryTokens, tokenize, tokenMatch } from "./match.mjs";
 import { SETTINGS_INDEX, SETTINGS_INDEX_CATEGORIES } from "./settings-index.mjs";
 
@@ -92,12 +93,22 @@ const merge = ranges => {
 };
 
 /**
- * The settings matching every word of `query`, best first. An empty query matches nothing.
+ * The settings matching every word of `query`, best first, then what the query typed on another keyboard layout finds
+ * (`layoutQuery` on those; invariant 283): גשט finds "day". `physical`: the query rebuilt from the keys pressed (web).
+ * An empty query matches nothing.
  * @param {string} query
  * @param {readonly import("./settings-search.d.mts").SettingEntry[]} [index]
+ * @param {string | null} [physical]
  * @returns {import("./settings-search.d.mts").SettingHit[]}
  */
-export function searchSettings(query, index = SETTINGS_INDEX, limit = 50) {
+export function searchSettings(query, index = SETTINGS_INDEX, limit = 50, physical = null) {
+  return withLayouts(query, q => searchTyped(q, index), { keyOf: h => h.entry.id, physical })
+    .map(r => r.layoutQuery ? { ...r.hit, layoutQuery: r.layoutQuery } : r.hit).slice(0, limit);
+}
+export { layoutHint };
+
+/** @param {string} query @param {readonly import("./settings-search.d.mts").SettingEntry[]} index */
+function searchTyped(query, index) {
   const all = queryTokens(query);
   if (!all.length) return [];
   // "turn off Compass", "enable the pill": the verb says what to do with a switch, not which setting it is. Such words
@@ -143,7 +154,7 @@ export function searchSettings(query, index = SETTINGS_INDEX, limit = 50) {
     hits.push({ entry, score, rank: { tier, strength }, order, labelRanges, via });
   }
   hits.sort((a, b) => a.rank.tier - b.rank.tier || b.rank.strength - a.rank.strength || b.score - a.score || a.order - b.order);
-  return hits.slice(0, limit);
+  return hits;
 }
 
 /**
