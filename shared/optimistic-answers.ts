@@ -1,6 +1,6 @@
 /**
  * Answering is optimistic (invariant 138, `answering-is-optimistic`). The moment the developer answers a question
- * (Send, Done, a lettered tap, Copy, Put in chat), the client holds the answer as in flight (client/pending-answers.ts)
+ * (Send, Done, a lettered tap), the client holds the answer as in flight (client/pending-answers.ts)
  * and every surface reads its workspaces through `withPendingAnswers`: the question already carries the answer the
  * server will record (`developerAnswer`, server/questions.ts, the same delivery state), so Needs you, every count,
  * the pill, Catch up and the chat card agree at once, from one rule, and nothing moves when the server's copy lands.
@@ -8,23 +8,25 @@
  */
 import type { Question } from "./questions";
 
-/** What the developer did with the answer: Send (and Done), Copy, or Put in chat. */
-export type AnswerHow = "send" | "copy" | "chat";
-/** An answer on its way: no error yet. `action` is absent on entries kept before 2.6 (they were all sends). */
-export type InFlightAnswer = { choice: string; words?: string; at: number; error?: string; action?: AnswerHow };
+/** What the developer did with the answer: Send (and Done). Copy and Put in chat are drafts, never held (invariant 292). */
+export type AnswerHow = "send";
+/**
+ * An answer on its way: no error yet. `action` is absent on new entries; "copy" or "chat" only on ones kept before 2.7,
+ * which are drafts and never draw as answered (invariant 292).
+ */
+export type InFlightAnswer = { choice: string; words?: string; at: number; error?: string; action?: string };
 
 type Q = Pick<Question, "id" | "answer" | "closed">;
 
 /** The answer the server records for this action (`developerAnswer`'s delivery states), drawn until it does. */
-export function optimisticAnswer(p: InFlightAnswer, to: string | null): NonNullable<Question["answer"]> {
+export function optimisticAnswer(p: InFlightAnswer): NonNullable<Question["answer"]> {
   const at = new Date(p.at).toISOString();
-  const how = p.action ?? "send";
   return { choice: p.choice, ...(p.words?.trim() ? { words: p.words.trim() } : {}), at, by: "developer",
-    delivery: { state: how === "copy" ? "copied" : how === "chat" ? "in-chat" : "sending", to: how === "chat" ? to : null, messageId: null, at, reason: null } };
+    delivery: { state: "sending", to: null, messageId: null, at, reason: null } };
 }
 
 /** Whether an entry is still on its way (a failed one has its error and shows the question open again). */
-export const inFlight = (p: InFlightAnswer | undefined): p is InFlightAnswer => !!p && !p.error;
+export const inFlight = (p: InFlightAnswer | undefined): p is InFlightAnswer => !!p && !p.error && (!p.action || p.action === "send");
 
 /**
  * The workspace as the developer's answers make it: every open question with an answer in flight reads as answered.
@@ -36,11 +38,9 @@ export function withPendingAnswers<W extends { id: string; mainAgentId?: string 
   let changed = false;
   const questions = w.questions.map(q => {
     const p = pending[key(w.id, q.id)];
-    if (!inFlight(p) || q.closed || (q.answer && !(waitingToSend(q) && (p.action ?? "send") === "send"))) return q;
+    if (!inFlight(p) || q.closed || q.answer) return q;
     changed = true;
-    // Send on an answer that was copied or put in chat sends the recorded one: it reads as on its way, as the server records it.
-    if (q.answer) return { ...q, answer: { ...q.answer, delivery: { ...q.answer.delivery, state: "sending" as const, at: new Date(p.at).toISOString() } } };
-    return { ...q, answer: optimisticAnswer(p, (q as { askedBy?: string | null }).askedBy ?? w.mainAgentId ?? null) };
+    return { ...q, answer: optimisticAnswer(p) };
   });
   return changed ? { ...w, questions } : w;
 }
@@ -50,14 +50,12 @@ export function withPendingAnswers<W extends { id: string; mainAgentId?: string 
  * or it was answered or withdrawn elsewhere meanwhile). Read from the server's copy, never the overlaid one.
  */
 export function settledAnswers(w: { id: string; questions: readonly Q[] }, pending: Readonly<Record<string, InFlightAnswer>>, key: (workspaceId: string, questionId: string) => string): string[] {
-  return (w.questions ?? []).filter(q => { const p = pending[key(w.id, q.id)]; return !!p && (!!q.closed || !!q.answer && !((p.action ?? "send") === "send" && waitingToSend(q))); }).map(q => key(w.id, q.id));
+  return (w.questions ?? []).filter(q => { const p = pending[key(w.id, q.id)]; return !!p && (!!q.closed || !!q.answer || !!p.action && p.action !== "send" && !p.error); }).map(q => key(w.id, q.id));
 }
-/** Recorded but not sent: copied, or put in the agent's chat (invariant 20). Send sends it. */
-const waitingToSend = (q: Q) => q.answer?.delivery.state === "copied" || q.answer?.delivery.state === "in-chat";
 
 /**
  * An inbox row as the server makes it once every question its open brief points at is answered or closed
- * (`questionsChanged`, server/inbox.ts): the brief resolves. An answer that was sent (not copied or put in chat)
+ * (`questionsChanged`, server/inbox.ts): the brief resolves. An answer that was sent
  * reaches the agent as the developer's message, which clears the row's flag (shared/inbox.ts, rule #11), so the row
  * stops asking too. Read against the overlaid workspace, so a row whose ask was a question leaves Needs you, the pill
  * and every count with the question, before the worker's next inbox push.
@@ -74,6 +72,6 @@ export function withSettledBrief<R extends { agentId?: string; brief?: { state: 
   if (b?.state !== "open" || !b.questionIds?.length) return cleared;
   const asked = b.questionIds.map(id => w.questions.find(x => x.id === id));
   if (!asked.every(q => !!q && (!!q.answer || !!q.closed))) return cleared;
-  const sent = asked.some(q => !!q?.answer && !waitingToSend(q));
+  const sent = asked.some(q => !!q?.answer);
   return { ...cleared, brief: { ...b, state: "answered" }, ...(sent ? { needs: null, snooze: null } : {}) };
 }

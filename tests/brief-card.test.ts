@@ -16,9 +16,10 @@ import { clock, workspace } from "./fixtures";
 const flagged = { needs: { since: new Date(clock).toISOString(), reasons: [] } };
 const brief = (kind: BriefKind, source: "agent" | "none") => ({ kind, source, state: "open" as const });
 
-test("the reported case: a copied answer waiting in Needs you hides the No ask stated card", () => {
+test("the reported case: an answer to check in Needs you hides the No ask stated card", () => {
   const w = workspace({ questions: [questionSchema.parse({ id: "Q1", title: "Duplicate contacts?", question: "Update or skip?", askedBy: "main-agent", askedAt: new Date(clock).toISOString(), mode: "stop", options: [{ letter: "A", label: "Update" }] })] });
-  developerAnswer(w, "Q1", "A", undefined, "copy", clock);
+  developerAnswer(w, "Q1", "A", undefined, "send", clock);
+  w.questions[0].answer!.delivery.state = "failed";
   const drawn = needsYou(w, clock).length;
   assert.ok(drawn >= 1);
   assert.equal(briefCardShown(brief("done", "none"), flagged, drawn), false);

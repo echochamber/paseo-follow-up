@@ -75,7 +75,7 @@ export function activity(w: Workspace): Activity[] {
     const number = q.need === "action" ? {} : { number: q.id };
     rows.push({ key: `asked:${q.id}`, at: q.askedAt, icon: q.need === "action" ? "Hand" : "MessageCircleQuestion", tone: "warning", text: ref, ...number, detail: q.need === "action" ? "Requested" : "Asked", took: null });
     if (q.answer) {
-      // "Answered" only once it reached the agent; until then the shared state ("Copied · not sent yet"…), answerStatus.
+      // "Answered" only once it reached the agent; until then the shared state ("Sending", "Failed"…), answerStatus.
       const s = answerStatus(q)!;
       // an-answer-in-flight-reads-as-a-state (2026-11-29): until it reached the agent, the row is "<state> · <answer>":
       // the state as a word (no "Sending…:" ellipsis and colon) and no "took", since nothing is done yet.
