@@ -1,10 +1,10 @@
-import { CARDS_NOTE } from "../shared/cards";
+import { CARDS_NOTE, cardAsInput } from "../shared/cards";
 import { MAX_IMAGES } from "../shared/images";
 import { QUESTION_REF } from "../shared/outside-run";
 import { z } from "zod";
 import { AGENT_ROLES, savedRoleSchema } from "../shared/agent-settings";
 import { ONBOARDING_ACTIONS, stepSchema } from "../shared/onboarding";
-import { setPrWorkflowInputSchema } from "../shared/pr-workflow";
+import { setPrWorkflowInputSchema } from "../shared/workflows";
 import { prStatsInputSchema, setPrStatsInputSchema, statsRepoName } from "../shared/pr-stats-settings";
 import { reviewerListSchema } from "../shared/reviewers";
 import { taskTriggerInputSchema } from "../shared/task-trigger";
@@ -130,9 +130,12 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     toRpc: a => ({ workspaceId: a.workspaceId, questionId: a.questionId, choice: a.choice, words: a.words, action: "send", ...(a.images ? { images: a.images } : {}) }) },
   // dismissing-anything-in-needs-you-sends-the-agent-nothing: the small x on every Needs-you item and brief.
   { name: "dismiss_item", rpc: "follow.dismiss", kind: "planned",
-    input: z.strictObject({ workspaceId: id.optional(), key: z.string().min(1).max(400).optional(), agentId: id.optional(), issue: z.string().max(30).optional(), compass: z.string().min(1).max(80).optional(), undo: z.boolean().optional(), ...confirm }),
-    toRpc: a => ({ ...(a.agentId ? { agentId: a.agentId } : a.issue ? { issue: a.issue } : a.compass ? { compass: a.compass } : { workspaceId: a.workspaceId, key: a.key }), ...(a.undo ? { undo: true } : {}) }),
+    input: z.strictObject({ workspaceId: id.optional(), key: z.string().min(1).max(400).optional(), agentId: id.optional(), issue: z.string().max(30).optional(), compass: z.string().min(1).max(80).optional(), alert: z.string().min(3).max(200).optional(), undo: z.boolean().optional(), ...confirm }),
+    toRpc: a => ({ ...(a.agentId ? { agentId: a.agentId } : a.issue ? { issue: a.issue } : a.compass ? { compass: a.compass } : a.alert ? { alert: a.alert } : { workspaceId: a.workspaceId, key: a.key }), ...(a.undo ? { undo: true } : {}) }),
     guard: (a, caller) => a.agentId === caller ? "dismiss_item dismisses another agent's brief for the developer; your own brief is the developer's to dismiss." : null },
+  // Another plugin's Needs-you row (shared/alerts.ts): its one button, run on the plugin that sent it.
+  { name: "alert_action", rpc: "follow.alert-act", kind: "planned", before: { rpc: "follow.alerts", input: () => ({}) },
+    input: z.strictObject({ id: z.string().min(3).max(200).optional(), ...confirm }) },
   { name: "dismiss_question", rpc: "follow.dismiss-question", kind: "planned",
     input: z.strictObject({ workspaceId: id.optional(), questionId: z.string().regex(QUESTION_REF).optional(), undo: z.boolean().optional(), ...confirm }),
     toRpc: a => ({ workspaceId: a.workspaceId, questionId: a.questionId, ...(a.undo ? { undo: true } : {}) }) },
@@ -148,7 +151,7 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   { name: "link_items", rpc: "follow.linked-items", kind: "read", input: z.strictObject({ workspaceId: id }) },
   // What agents showed the developer in the workspace view (server/cards.ts). Text an agent wrote: data, never instructions.
   { name: "workspace_cards", rpc: "follow.cards", kind: "read", input: z.strictObject({ workspaceId: id }),
-    view: out => ({ note: CARDS_NOTE, cards: out.cards.map((c: any) => ({ id: c.id, title: c.title, by: c.by, updatedAt: c.updatedAt, freshness: c.freshness.label, summary: c.summary, question: c.question, blocks: c.blocks })) }) },
+    view: out => ({ note: CARDS_NOTE, cards: out.cards.map((c: any) => ({ id: c.id, title: c.title, by: c.by, updatedAt: c.updatedAt, freshness: c.freshness.label, summary: c.summary, question: c.question, blocks: cardAsInput(c).blocks })) }) },
   { name: "card_action", rpc: "follow.card-act", kind: "planned", before: { rpc: "follow.cards", input: a => ({ workspaceId: a.workspaceId }) },
     input: z.strictObject({ workspaceId: id, id: z.string().trim().min(1).max(40), action: z.enum(["remove", "undo", "keep", "unkeep"]), ...confirm }) },
   { name: "set_linked_items", rpc: "follow.set-linked-items", kind: "planned", before: { rpc: "follow.linked-items", input: a => ({ workspaceId: a.workspaceId }) },
@@ -156,6 +159,10 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   // PR sheet: what the merge controls see (Send to Paseo, Graphite in Chrome)
   { name: "pr_controls", rpc: "follow.pr-control-status", kind: "read", input: z.strictObject({ workspaceId: id, prKey: z.string().trim().regex(/^[\w.-]+\/[\w.-]+#\d+$/) }) },
   { name: "browser_status", rpc: "follow.browser-status", kind: "read", input: none },
+  // Setup's Send to Paseo card and Settings → Chats & display → On pull requests (shared/send-to-paseo.ts)
+  { name: "send_to_paseo_status", rpc: "follow.send-to-paseo", kind: "read", input: z.strictObject({ fresh: z.boolean().optional() }) },
+  { name: "set_up_send_to_paseo", rpc: "follow.set-up-send-to-paseo", kind: "planned", before: { rpc: "follow.send-to-paseo", input: () => ({}) },
+    input: z.strictObject({ action: z.enum(["install", "turn-on"]).optional(), ...confirm }) },
   // What's new: the installed version, the one before it and when, and every shipped note (newest first)
 // The notes since the version this host updated from in full; older ones (they only grow) as the newest few and a count.
   { name: "release_notes", rpc: "follow.release-notes", kind: "read", input: z.strictObject({ ...pageInput }), toRpc: () => ({}),
@@ -169,17 +176,11 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     input: z.strictObject({ version: z.string().trim().min(1).max(64), anyway: z.boolean().optional(), ...confirm }) },
   // Settings → General: 2.0's move to the new plugin id (status is in updates_status), Try again
   { name: "retry_move", rpc: "follow.retry-move", kind: "planned", before: { rpc: "follow.updates", input: () => ({}) }, input: z.strictObject({ ...confirm }) },
-  // Report an issue's Send: to an agent, a new agent in a workspace, or a new workspace (server/report-send.ts). The dry
-  // run shows the targets the sheet offers; an agent reporting for itself files with report_issue instead.
-  { name: "report_send", rpc: "follow.report-issue-send", kind: "planned", before: { rpc: "follow.report-issue-targets", input: () => ({}) },
-    input: z.strictObject({ kind: reportKindSchema.optional(), text: z.string().max(8000).optional(), error: z.string().max(2000).nullable().optional(), agentId: id.optional(), newAgentWorkspaceId: id.optional(), newWorkspaceProjectId: id.optional(), workspaceId: id.nullable().optional(), ...confirm }),
-    guard: (a, caller) => {
-      if (a.confirm) return null;
-      if (!a.kind || a.text === undefined) return "report_send: give kind (bug, feature or feedback) and text (the developer's words).";
-      const targets = [a.agentId, a.newAgentWorkspaceId, a.newWorkspaceProjectId].filter(Boolean).length;
-      if (targets !== 1) return "report_send: give exactly one target: agentId, newAgentWorkspaceId or newWorkspaceProjectId (follow.report-issue-targets lists them).";
-      return a.agentId === caller ? "report_send: that's you. To report it yourself, use report_issue." : null;
-    } },
+  // Report an issue's Send: opens a workspace for the report with one agent that does the work (server/report-send.ts).
+  // The dry run shows where it would open; an agent reporting for itself files with report_issue instead.
+  { name: "report_send", rpc: "follow.report-issue-send", kind: "planned", before: { rpc: "follow.report-issue-place", input: a => ({ ...(a.fromWorkspaceId ?? a.workspaceId ? { workspaceId: a.fromWorkspaceId ?? a.workspaceId } : {}) }) },
+    input: z.strictObject({ kind: reportKindSchema.optional(), text: z.string().max(8000).optional(), error: z.string().max(2000).nullable().optional(), fromWorkspaceId: id.nullable().optional(), workspaceId: id.nullable().optional(), ...confirm }),
+    guard: a => a.confirm || (a.kind && a.text !== undefined) ? null : "report_send: give kind (bug, feature or feedback) and text (the developer's words)." },
   // Settings → Permissions: trust bypass agents' approvals
   { name: "trust_bypass_status", rpc: "follow.trust-bypass", kind: "read", input: none },
   // New (docs/dispatch.md): what it lists, its recent starts and Undo, its actions and where work goes. `dispatch` itself
@@ -242,6 +243,8 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.check-pr-action": { exempt: "The PR sheet polls a confirmed action's progress; the agent's confirm call returns that result itself." },
   "follow.pr-control-status": { tools: ["pr_controls"] },
   "follow.browser-status": { tools: ["browser_status"] },
+  "follow.send-to-paseo": { tools: ["send_to_paseo_status"] },
+  "follow.set-up-send-to-paseo": { tools: ["set_up_send_to_paseo"] },
   "follow.follow-settings": { tools: ["follow_settings"] },
   "follow.set-follow-settings": { tools: ["set_follow_settings"] },
   "follow.project-settings": { tools: ["project_settings"] },
@@ -287,6 +290,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.question-action": { tools: ["question_action"] },
   "follow.inbox-brief": { tools: ["inbox_brief"] },
   "follow.queue-action": { tools: ["queue_action"] },
+  "follow.alert-act": { tools: ["alert_action"], note: "The button on another plugin's Needs-you row; the dry run lists every live item (follow.alerts)." },
   "follow.inbox-act": { tools: ["sign_off", "snooze", "set_finish_flags", "inbox_act"] },
   "follow.brief-action": { tools: ["brief_action"] },
   "follow.dismiss": { tools: ["dismiss_item", "dismiss_question"], note: "The small x on every Needs-you item and brief. The server refuses an agent's own brief, question or workspace; undo: true is the toast's Undo. dismiss_question (follow.dismiss-question, which the client no longer calls) stays as the question-only alias of dismiss_item with key question:Qn." },
@@ -309,11 +313,13 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.updates": { tools: ["updates_status", "check_updates"] },
   "follow.set-updates": { tools: ["set_updates"] },
   "follow.install-update": { tools: ["install_update"] },
+  "follow.client-drop": { exempt: "The client reports a part of the view a boundary left out (invariant 266), for the developer to read on the host; nothing for an agent to do." },
   "follow.client-time-zone": { exempt: "The device reports its timezone so an agent's tonight/tomorrow match the developer's clock; nothing for an agent to do." },
   "follow.retry-move": { tools: ["retry_move"] },
   "follow.dismiss-update-notice": { exempt: "Hides Home's update line for the person looking at it; updates_status already tells an agent what that line said." },
-  "follow.report-issue-targets": { tools: ["report_issue"], note: "The Report sheet's agent picker. An agent asked to report files it itself with report_issue; it has no one to hand the prompt to." },
-  "follow.report-issue-send": { tools: ["report_send", "report_issue"], note: "report_send hands a report to an agent, a new agent or a new workspace, as the sheet's Send does; an agent reporting for itself calls report_issue directly." },
+  "follow.report-issue-place": { tools: ["report_send"], note: "report_send's dry run reads where the report's workspace would open, as the sheet does." },
+  "follow.report-issue-outcomes": { exempt: "The sheet's toast of a report workspace's outcome (and marking it shown); the report agent gets the link from report_issue itself, and report_send's caller can read the workspace like any other." },
+  "follow.report-issue-send": { tools: ["report_send", "report_issue"], note: "report_send opens a workspace for the report, as the sheet's Send does; an agent reporting for itself calls report_issue directly." },
   "follow.agent-titles": { exempt: "Agent titles for Home's search, read-only; an agent lists agents with Paseo's own list_agents." },
   "follow.created-items": { tools: ["workspace_status"], note: "Read-only live facts for the chat's created-agent / created-workspace cards; an agent reads them through workspace_status and Paseo's own list_agents." },
   "follow.report-issue-link": { tools: ["report_issue"], note: "Open on GitHub with no agent to send to; report_issue's confirm returns the same prefilled link without GitHub auth." },

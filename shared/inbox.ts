@@ -303,6 +303,16 @@ function withoutReasons(needs: Needs | null, drop: readonly Reason[]): Needs | n
   return reasons.length ? { reasons, since: reasons.map(r => r.at).sort()[0] } : null;
 }
 /** Drop the run-state flags a newer turn has outlived (all of them without `before`); null when nothing is left. */
+/**
+ * Follow-up's own inference that steps aside for another plugin's word (invariant 262): `paused`, read from a guard's
+ * state. While a live alert names the agent (`follow.attention-set` with its agentId), the plugin that owns the hold
+ * already says what it needs, so the row and the card say it once, in the alert's words: the paused reason and an open
+ * paused brief are left out. Read-time only: the stored flag stays, and applies again once the alert is gone.
+ */
+export const ALERT_OWNED_REASONS: readonly Reason[] = ["paused"];
+export function besideAlert<B extends { kind: string; state: string }>(live: { needs: Needs | null; brief: B | null }): { needs: Needs | null; brief: B | null } {
+  return { needs: withoutReasons(live.needs, ALERT_OWNED_REASONS), brief: live.brief && live.brief.state === "open" && ALERT_OWNED_REASONS.includes(live.brief.kind as Reason) ? null : live.brief };
+}
 export function withoutRunState(needs: Needs | null, before?: string): Needs | null {
   if (!needs) return null;
   const reasons = needs.reasons.filter(r => !RUN_STATE_REASONS.includes(r.reason) || (before !== undefined && r.at >= before));
@@ -617,8 +627,13 @@ export const inboxRowSchema = z.object({
     /** An add-reviewers brief's PR, so the client withdraws it with the PR's reviewers flag (`withoutWithdrawnAsks`). */ prKey: z.string().optional() }).nullable().optional(),
   /** When the agent's current turn started, if the worker saw it start (status invariant running-is-not-stale). */
   turnStartedAt: z.string().nullable().optional(),
-  /** Its live subagents by Paseo's parentAgentId, any depth (invariant 221); absent means none. follow.agent-tree lists them. */
+  /**
+   * Its unsettled subagents by Paseo's parentAgentId, any depth (invariant 221): not closed (Paseo's idle unload ends a
+   * finished subagent, never archives it; invariant 271); absent means none. follow.agent-tree lists them.
+   */
   subagents: z.number().int().positive().optional(),
+  /** Every live (not archived) subagent, closed ones included: the "Show all N" count; absent means none. */
+  subagentsAll: z.number().int().positive().optional(),
   /** Paseo 0.16: the agent's live background work (shells, tasks); absent means none or a 0.15 host. */
   backgroundWork: z.number().int().positive().optional(),
 });

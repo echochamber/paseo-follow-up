@@ -86,6 +86,17 @@ export function readOpen(id: string, fallback: boolean, store: KeyValue = device
 }
 export const writeOpen = (id: string, open: boolean, store: KeyValue = deviceStorage) => store.set(collapseKey(id), open ? "1" : "0");
 /**
+ * The new workspace view's index column share of the width (the tab and Home's pane; invariant 269,
+ * the-index-is-on-the-right-and-resizable): view state, so per device, never a host setting. Unset or unreadable reads
+ * undefined (the default share).
+ */
+export const INDEX_FRACTION_KEY = "follow-up.view-r.index-fraction";
+export function readIndexFraction(range: readonly [number, number], store: KeyValue = deviceStorage): number | undefined {
+  const v = Number(store.get(INDEX_FRACTION_KEY));
+  return store.get(INDEX_FRACTION_KEY) != null && Number.isFinite(v) && v >= range[0] && v <= range[1] ? v : undefined;
+}
+export const writeIndexFraction = (fraction: number, store: KeyValue = deviceStorage) => store.set(INDEX_FRACTION_KEY, String(fraction));
+/**
  * The workspace panel's sections, each with its own fold id (client/fold.tsx, invariant 132, panel-sections-fold): the
  * same id in every workspace, so a fold is the developer's choice for that section on this device. A new section
  * joins this list (tests/panel-folds.test.ts).
@@ -118,7 +129,7 @@ export const homeGroupOpen = (group: string, store: KeyValue = deviceStorage): b
 export const writeHomeGroupOpen = (group: string, open: boolean, store: KeyValue = deviceStorage) => { if (group !== "needs") store.set(homeFoldKey(group), open ? "1" : "0"); };
 /** Every key that is view state: what a device copies into its document the first time (never home_sort). */
 // Setup's Close (shared/setup-popup.ts) is this device's: a put-away popup stays away after a reload.
-export const isViewKey = (key: string) => key === CATEGORY_KEY || key.startsWith("follow-up.settings.fold.") || (key.startsWith("follow-up.home.fold.") && key !== homeFoldKey("needs")) || key === "follow-up.whats-new.seen" || key === SETUP_CLOSED_KEY;
+export const isViewKey = (key: string) => key === CATEGORY_KEY || key.startsWith("follow-up.settings.fold.") || (key.startsWith("follow-up.home.fold.") && key !== homeFoldKey("needs")) || key === "follow-up.whats-new.seen" || key === SETUP_CLOSED_KEY || key === INDEX_FRACTION_KEY;
 
 const names = (list: readonly ReviewerEntry[], max = 3) => list.length <= max ? list.map(reviewerLabel).join(", ") : `${list.slice(0, max).map(reviewerLabel).join(", ")} +${list.length - max}`;
 /** Anything saved: then Reviewers starts collapsed, since it's set up. */

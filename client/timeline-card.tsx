@@ -10,7 +10,7 @@ import { RichText } from "./rich-text";
  * a 28 px tile, the title with its status word and a chevron when it opens, one muted meta line, then anything else.
  * A card that opens is a link with a hover fill; one that doesn't is plain words with the same label.
  */
-export function TimelineCard({ theme, compact, glyph, dot = null, title, titleRich = false, strong, word = "", wordColor, link = null, meta = "", metaLines = 1, onPress, label, hint, edge = null, children }: {
+export function TimelineCard({ theme, compact, glyph, dot = null, title, titleRich = false, strong, word = "", wordColor, link = null, meta = "", metaLines = 1, onPress, label, hint, edge = null, expanded, after = null, children }: {
   theme: PluginTimelineItemProps["theme"]; compact: boolean; glyph: ReactNode;
   /** The tile's corner dot: a colour (filled) or "closed" (hollow); null draws none. */
   dot?: string | "closed" | null;
@@ -22,6 +22,10 @@ export function TimelineCard({ theme, compact, glyph, dot = null, title, titleRi
   onPress: (() => void) | null; label: string; hint?: string;
   /** The border's colour when the card needs the developer (amber, as the Needs you card); null: the hairline. */
   edge?: string | null;
+  /** Set: the tap opens and closes `after` in place (a button with a down/up chevron), never a link elsewhere. */
+  expanded?: boolean;
+  /** Under the tap target, inside the frame: what an expanded card shows, so its links stay links. */
+  after?: ReactNode;
   children?: ReactNode;
 }) {
   const c = theme.colors;
@@ -38,17 +42,26 @@ export function TimelineCard({ theme, compact, glyph, dot = null, title, titleRi
         {titleRich ? <RichText plain numberOfLines={1} style={titleStyle}>{title}</RichText> : <Text numberOfLines={1} style={titleStyle}>{title}</Text>}
         {!!word && <Text style={{ color: wordColor ?? c.foregroundMuted, fontSize: 12, lineHeight: 17 }}>{word}{link ? <Text style={{ color: c.foregroundMuted }}> · </Text> : null}{link ? <Text style={{ color: c.foreground, fontWeight: "500" }}>{link}</Text> : null}</Text>}
         {/* No chevron: its width stays, so status words line up down the chat. */}
-        {onPress ? <Icon name="ChevronRight" size={14} color={c.foregroundMuted} /> : !!word && <View style={{ width: 14 }} />}
+        {onPress ? <Icon name={expanded === undefined ? "ChevronRight" : expanded ? "ChevronUp" : "ChevronDown"} size={14} color={c.foregroundMuted} /> : !!word && <View style={{ width: 14 }} />}
       </View>
       {!!meta && <Text numberOfLines={metaLines} style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 17, marginTop: 1 }}>{meta}</Text>}
       {children}
     </View>
   </>;
   const frame = { flexDirection: "row" as const, gap: 10, alignItems: "flex-start" as const, borderRadius: 10, borderWidth: 1, borderColor: edge ?? c.border, paddingHorizontal: compact ? 14 : 12, paddingVertical: compact ? 12 : 10, minHeight: compact ? 56 : undefined };
+  const fill = (state: { pressed: boolean }) => state.pressed || (state as { hovered?: boolean }).hovered ? c.surface2 : c.surface1;
+  const toggles = expanded !== undefined;
+  const role = toggles ? { accessibilityRole: "button" as const, accessibilityState: { expanded }, "aria-expanded": expanded } : { accessibilityRole: "link" as const };
+  // With something under the tap target, the frame holds both: the target fills on hover, `after` stays plain words.
+  if (after && onPress) return <View style={{ width: "100%", maxWidth: compact ? undefined : 560, borderRadius: 10, borderWidth: 1, borderColor: edge ?? c.border, backgroundColor: c.surface1, overflow: "hidden" }}>
+    <Pressable {...role} accessibilityLabel={label} accessibilityHint={hint} onPress={onPress}
+      style={state => ({ ...frame, borderWidth: 0, borderRadius: 0, backgroundColor: fill(state) })}>{body}</Pressable>
+    <View style={{ paddingLeft: (compact ? 14 : 12) + tile + 10, paddingRight: compact ? 14 : 12, paddingBottom: compact ? 12 : 10 }}>{after}</View>
+  </View>;
   return <View style={{ width: "100%", maxWidth: compact ? undefined : 560 }}>
     {onPress
-      ? <Pressable accessibilityRole="link" accessibilityLabel={label} accessibilityHint={hint} onPress={onPress}
-          style={state => ({ ...frame, backgroundColor: state.pressed || (state as { hovered?: boolean }).hovered ? c.surface2 : c.surface1 })}>{body}</Pressable>
+      ? <Pressable {...role} accessibilityLabel={label} accessibilityHint={hint} onPress={onPress}
+          style={state => ({ ...frame, backgroundColor: fill(state) })}>{body}</Pressable>
       : <View accessible accessibilityLabel={label} style={{ ...frame, backgroundColor: c.surface1 }}>{body}</View>}
   </View>;
 }

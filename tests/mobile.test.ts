@@ -57,7 +57,7 @@ test("the pill's title names the kind of ask, so the phone sheet doesn't repeat 
 test("a Needs-you row doesn't repeat its question as its detail", async () => {
   const needs = await source("client/needs-you.tsx");
   const guarded = [...needs.matchAll(/!!item\.detail && !sameText\(item\.detail, item\.title\)/g)].length;
-  assert.equal(guarded, 2, "both row layouts skip a detail that only repeats the title (a question's title carries no number, invariant 254)");
+  assert.equal(guarded, 2, "both row layouts skip a detail that only repeats the title (a question's title carries no number, invariant 274)");
 });
 
 test("phones: the state word lifts dark success green to text contrast; light and passing hues are untouched", async () => {

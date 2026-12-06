@@ -1,4 +1,4 @@
-// Invariant 254, a-question-number-stays-quiet. 2026-12-05, the developer, about a Needs you heading that read
+// Invariant 274, a-question-number-stays-quiet. 2026-12-05, the developer, about a Needs you heading that read
 // "Q232 · Make Needs you the one inbox for your other plugins?" in bold: the number is nice for reference, but it isn't
 // the most important thing. Root cause: about a dozen surfaces each built the title as `${q.id} · ${q.title}`. One piece
 // now draws a question's title (QuestionTitle, client/question-title.tsx): the title leads, the number follows it small

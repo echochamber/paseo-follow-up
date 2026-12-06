@@ -10,7 +10,7 @@ import { runActivity } from "./outside-run";
 
 export type ActivityTone = "merged" | "success" | "warning" | "danger" | "muted";
 export type Activity = { key: string; at: string; icon: string; tone: ActivityTone; text: string; detail: string | null; took: string | null;
-  /** A question's number: its row's text is the title, and the number is drawn muted after it (QuestionTitle, invariant 254). */
+  /** A question's number: its row's text is the title, and the number is drawn muted after it (QuestionTitle, invariant 274). */
   number?: string };
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -70,7 +70,7 @@ export function activity(w: Workspace): Activity[] {
   }
   for (const q of w.questions ?? []) {
     // An action card ("tell me when you've done it") never shows a question id, so its rows don't either. A question's
-    // row reads its title; its number rides beside it, drawn muted after the title (invariant 254).
+    // row reads its title; its number rides beside it, drawn muted after the title (invariant 274).
     const ref = q.need === "action" ? `Action · ${q.title}` : q.title;
     const number = q.need === "action" ? {} : { number: q.id };
     rows.push({ key: `asked:${q.id}`, at: q.askedAt, icon: q.need === "action" ? "Hand" : "MessageCircleQuestion", tone: "warning", text: ref, ...number, detail: q.need === "action" ? "Requested" : "Asked", took: null });

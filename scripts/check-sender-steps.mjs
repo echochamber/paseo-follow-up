@@ -11,7 +11,7 @@ import { openSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { createServer } from "node:net";
+import { freePort } from "./free-port.mjs";
 import { createRequire } from "node:module";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { createPaseoApi } from "@getpaseo/client";
@@ -25,7 +25,7 @@ const out = resolve(arg("--out", "docs/evidence/sender-steps"));
 const root = await fs.mkdtemp(join(tmpdir(), "follow-sender-steps-"));
 const home = join(root, "home"); const plugin = join(root, "plugin"); const fixture = join(root, "fixture");
 await Promise.all([home, plugin, fixture, out].map(p => fs.mkdir(p, { recursive: true })));
-const net = createServer(); await new Promise(r => net.listen(0, "127.0.0.1", r)); const port = net.address().port; await new Promise(r => net.close(r));
+const port = await freePort();
 const url = `ws://127.0.0.1:${port}/ws`;
 let daemon; let client; let context;
 try {

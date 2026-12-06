@@ -19,7 +19,8 @@ import { isLight, raised, tint, withAlpha } from "./theme";
  */
 
 export const SETUP_TITLE = "Set up Follow-up";
-const WIDTH = 640; const HEIGHT = 560; const INSET = 32;
+/** Tall enough that the one step reads in two or three screens, not five; a short window still fits (win.height - 48). */
+const WIDTH = 640; const HEIGHT = 760; const INSET = 32;
 
 /** The mark without its end dot: the tile paints that dot in the brand violet itself. */
 const TILE_GLYPH = { svg: FOLLOW_UP_ICON.svg.replace(/<circle cx="20\.01"[^>]*\/>/, "") };

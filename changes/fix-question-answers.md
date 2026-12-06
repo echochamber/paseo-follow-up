@@ -1,0 +1,1 @@
+- Your questions: the chat card shows the answer's first line and opens the whole answer in place; the new workspace view lists unread answers in Needs you, the rest behind one Your questions row.

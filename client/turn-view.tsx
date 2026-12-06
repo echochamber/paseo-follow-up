@@ -358,6 +358,12 @@ export function usePeekOpen(): ((id: string, node: () => unknown) => void) | nul
   }, [host]);
 }
 
+/** Closes this host's peek (a cut option's hover card opens beside the row, where the peek would sit). Null without a host. */
+export function usePeekClose(): (() => void) | null {
+  const host = useContext(PeekContext);
+  return useMemo(() => host ? () => host.api.event({ type: "close" }) : null, [host]);
+}
+
 /** A question in the peek or the sheet: its id and title, then the card itself (the same QuestionBody as everywhere). */
 function QuestionPeek({ id, theme, compact, questions, onGone }: { id: string; theme: Theme; compact: boolean; questions: PeekQuestion; onGone: () => void }) {
   const c = theme.colors;

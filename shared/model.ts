@@ -2,6 +2,7 @@ import { finishedPr, finishedTask } from "./finished";
 import { sendItems } from "./send-words";
 import { GITHUB_OFF } from "./github-setup";
 import { z } from "zod";
+import { ALERT_ITEMS_MAX, ALERT_SOURCES_MAX, alertSchema } from "./alerts";
 import { OUTSIDE_ASKS_MAX, outsideAnswerSchema, outsideRunSchema } from "./outside-run";
 import { deliveryReceiptSchema } from "./queue";
 import { OBSERVATION_FRESH_MS } from "./poll";
@@ -130,8 +131,16 @@ export const obligationSchema = z.object({
    * earliest a PR-made due fact nudges it again. ISO time.
    */
   recheckAt: z.string().optional(),
+  /**
+   * While blocked on the developer: when it became blocked with its current ask (ISO). Its card takes this as its asked
+   * time, so a card made later (a-task-ask-is-always-answerable: at load, for a resting workspace) keeps the ask's age.
+   * Tasks saved before 2.7.0 have none; their card is asked at the time it is made.
+   */
+  blockedAt: z.string().optional(),
   /** When it was done or waived (ISO). Finished tasks are pruned 30 days later (shared/task-due.ts pruneFinished). */
   finishedAt: z.string().optional(),
+  /** Moved with its workspace to another host (`follow.workspace-moved`): finished here, live there (shared/workspace-transfer.ts). */
+  movedTo: z.object({ host: z.string().trim().min(1).max(120), at: z.string() }).optional(),
   /**
    * The turn-end nudges about this task's current due fact (`key`), as the agent hook recorded them: how many, the last
    * one, and the task's revision then. Two with no change since make the task stale (shared/task-due.ts).
@@ -271,6 +280,11 @@ export const workspaceSchema = z.object({
    * only, never the plugin's log. Absent or null: none, or "Show Progress runs" is off.
    */
   outsideRun: outsideRunSchema.nullable().optional(),
+  /**
+   * What other plugins need the developer for in this workspace (shared/alerts.ts, `follow.attention-set`), kept by the
+   * worker's Alerts (server/alerts.ts): each source's live set, expired ones read as gone (`liveAlerts`).
+   */
+  alerts: z.array(alertSchema).max(ALERT_SOURCES_MAX * ALERT_ITEMS_MAX).optional(),
   /** The developer's answers to the run's asks sent from Follow-up, until the owner's file stops showing the ask open. */
   outsideAnswers: z.array(outsideAnswerSchema).max(OUTSIDE_ASKS_MAX).optional(),
   // Added with spec links; older saved states parse with none.

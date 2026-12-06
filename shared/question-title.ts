@@ -1,5 +1,5 @@
 /**
- * How a question's title reads (invariant 254, `a-question-number-stays-quiet`). The title is the heading; the
+ * How a question's title reads (invariant 274, `a-question-number-stays-quiet`). The title is the heading; the
  * number (Q232) is only a reference, so people see it after the title in small muted text (client/question-title.tsx
  * `QuestionTitle`), or at the start of a row's meta line. A surface never builds "Q232 · title" for people to read.
  */

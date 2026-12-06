@@ -7,7 +7,8 @@ import { answerStatus, type Question } from "./questions";
  * is the completion gate's, never history's.
  */
 export const finishedPr = (p: { snapshot?: { state: string } | null }): boolean => p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED";
-export const finishedTask = (o: { status: string }): boolean => o.status === "done" || o.status === "waived";
+/** Done, waived, or moved with its workspace to another host (`movedTo`): live there, finished here. */
+export const finishedTask = (o: { status: string; movedTo?: unknown }): boolean => o.status === "done" || o.status === "waived" || !!o.movedTo;
 export function finishedQuestion(q: Pick<Question, "id" | "answer" | "closed">, covers: ReadonlySet<string> = new Set()): boolean {
   if (q.closed) return true;
   if (covers.has(q.id)) return false;
@@ -19,3 +20,5 @@ export const finishedBatch = (b: { settledAt: string | null; state: string; move
 export const finishedPrAction = (a: { state: string }): boolean => a.state !== "sending";
 /** An agent that is archived or closed is history: a count, never a row (a report's local view, invariant 154). */
 export const finishedAgent = (a: { status: string; archived?: boolean | null }): boolean => !!a.archived || a.status === "closed";
+/** A linked item whose own status says it ended (a Linear issue done or cancelled): settled in the view's lists (invariant 271). */
+export const finishedLink = (i: { statusTone?: string | null }): boolean => i.statusTone === "done" || i.statusTone === "cancelled";

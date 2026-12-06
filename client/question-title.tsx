@@ -5,7 +5,7 @@ import type { Range } from "../shared/search";
 import type { Colors } from "./theme";
 
 /**
- * A question's title with its number after it, small and muted (invariant 254, `a-question-number-stays-quiet`): the
+ * A question's title with its number after it, small and muted (invariant 274, `a-question-number-stays-quiet`): the
  * one way a surface draws a question's title. The title keeps the surface's own style (bold where it is a heading);
  * the number is a reference, so it never leads and never takes the title's weight. It sits in the title's own line
  * box, so a clamp (`numberOfLines`) drops the number before any of the title, and a screen reader hears the title,
