@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { mock } from "node:test";
-import { sharedDaemon, SHARED_CLIENT_MAX_MS } from "../server/daemon";
+import { sharedDaemon, SHARED_CLIENT_MAX_MS, REOPEN_GAP_MS } from "../server/daemon";
+import { PROBE_MS } from "../shared/queue";
 import { TICK_MS } from "../shared/poll";
 
 // Invariant a-running-worker-holds-one-daemon-connection. 2026-11-13 live (2.0.1-beta.4): the worker said hello to the
@@ -70,4 +71,28 @@ test("a-worker-builds-one-daemon-client: every worker daemon call shares the one
   // server/*-source.ts copies run in other processes.
   const files = ["index.server.ts", ...(await readdir("server")).filter(f => f.endsWith(".ts") && f !== "daemon.ts" && !f.endsWith("-source.ts")).map(f => `server/${f}`)];
   for (const f of files) assert.doesNotMatch(await readFile(f, "utf8"), /new [\w.]*DaemonClient\(/, `${f} builds its own DaemonClient`);
+});
+
+test("one-connect-per-probe-while-paseo-is-down: the tick, the probe and every call together try about one connection per PROBE_MS", async () => {
+  // 2026-12-05 check-message-queue back-within-20s: with Paseo down, the engine's tick (every TICK_MS) and the queue's
+  // outage probe (every PROBE_MS) each opened a connection, 7 tries in 43 s, offset by 6 s. A failed open now holds
+  // every new one for REOPEN_GAP_MS; the calls in between fail at once, as they would have, without a socket.
+  let now = 0, opened = 0, up = false;
+  const live = { close: async () => undefined, connectionState: { status: "connected" } };
+  const connect = sharedDaemon(async () => { opened++; if (!up) throw new Error("connect ECONNRESET"); return live as never; }, { now: () => now, log: () => undefined });
+  const attempt = () => connect(async () => true).catch(() => false);
+  // Down for 45 s: the probe at 0, 15, 30, 45 s; the tick 6 s after each; an RPC now and then.
+  for (let t = 0; t <= 45_000; t += 1_000) {
+    now = t;
+    if (t % PROBE_MS === 0) assert.equal(await attempt(), false);
+    if (t % TICK_MS === 6_000) assert.equal(await attempt(), false);
+    if (t % 10_000 === 3_000) assert.equal(await attempt(), false);
+  }
+  assert.equal(opened, 4, `45 s down opened ${opened} connections`);
+  // Back: the next probe connects, at most about PROBE_MS after the last failed try.
+  up = true; now = 47_000;
+  assert.equal(await attempt(), false, "inside the gap nothing connects yet");
+  now = 45_000 + REOPEN_GAP_MS;
+  assert.equal(await attempt(), true);
+  assert.ok(REOPEN_GAP_MS < PROBE_MS && REOPEN_GAP_MS >= PROBE_MS - 2_000, "the gap is a little under the probe, so every probe after one gets through");
 });

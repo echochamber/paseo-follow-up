@@ -192,15 +192,21 @@ function nextFrame(buf) {
 const proxy = new Proxy(proxyPort, port);
 let daemon; let client; let failed = false; let github = null;
 const bin = join(root, "bin");
-/** Fixture `gh`: GraphQL reads answer every requested example/app PR as open and conflicting; everything else `[]`. */
+/**
+ * Fixture `gh`: GraphQL reads answer every requested example/app PR as open and conflicting, except the numbers listed in
+ * gh-clean.json (open and mergeable, so a conflict can appear later); everything else `[]`.
+ */
+const ghCleanPath = join(root, "gh-clean.json");
 const FAKE_GH = `#!/usr/bin/env node
 if (process.env.GH_REPO !== "example/app") throw new Error("Missing repository authentication context");
 if (process.argv[3] !== "graphql") { console.log("[]"); process.exit(0); }
 const query = process.argv.find(a => a.startsWith("query=")) || "";
+let clean = [];
+try { clean = JSON.parse(require("node:fs").readFileSync(${JSON.stringify(ghCleanPath)}, "utf8")); } catch {}
 const repository = { defaultBranchRef: { name: "main" } };
 for (const m of query.matchAll(/(p\\d+):pullRequest\\(number:(\\d+)\\)/g)) {
-  const n = Number(m[2]);
-  repository[m[1]] = { number: n, title: "Export change " + n, url: "https://github.com/example/app/pull/" + n, state: "OPEN", headRefName: "export-" + n, headRefOid: "fixture-head-" + n, baseRefName: "main", isDraft: false, mergeable: "CONFLICTING", mergeStateStatus: "DIRTY", reviewDecision: "APPROVED", baseRef: null, reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } }, commits: { nodes: [] } };
+  const n = Number(m[2]); const ok = clean.includes(n);
+  repository[m[1]] = { number: n, title: "Export change " + n, url: "https://github.com/example/app/pull/" + n, state: "OPEN", headRefName: "export-" + n, headRefOid: "fixture-head-" + n, baseRefName: "main", isDraft: false, mergeable: ok ? "MERGEABLE" : "CONFLICTING", mergeStateStatus: ok ? "CLEAN" : "DIRTY", reviewDecision: "APPROVED", baseRef: null, reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } }, commits: { nodes: [] } };
 }
 console.log(JSON.stringify({ data: { repository } }));
 `; let browser = null;
@@ -208,8 +214,11 @@ const queuePath = join(home, "plugin-data/follow-up/queue.json");
 const readQueue = async () => JSON.parse(await fs.readFile(queuePath, "utf8").catch(() => '{"items":[],"recent":[]}'));
 const promptText = r => r.input?.type === "message" ? (r.input.content ?? []).filter(c => c.type === "text").map(c => c.text).join("\n") : "";
 /** What the fixture provider was actually prompted with: a resend Paseo would hide from the timeline still shows here. */
-const receipts = async (agentId, prefix) => (await fs.readFile(join(home, "fixture-receipts.jsonl"), "utf8").catch(() => "")).split("\n").filter(Boolean).map(l => JSON.parse(l)).filter(r => r.agentId === agentId && promptText(r).startsWith(prefix));
-const timelineRows = async (agentId, prefix) => (await client.fetchAgentTimeline(agentId, { projection: "canonical", limit: 200 })).entries.map(e => e.item).filter(i => i.type === "user_message" && String(i.text ?? "").startsWith(prefix)).length;
+// A combined message (one per agent, invariant 36) counts for each of its parts: two answers due together, or an answer
+// with a turn-end check, go as one prompt whose parts are split by a line holding only ---.
+const promptParts = r => promptText(r).split(/\n---\n/).map(p => p.trim());
+const receipts = async (agentId, prefix) => (await fs.readFile(join(home, "fixture-receipts.jsonl"), "utf8").catch(() => "")).split("\n").filter(Boolean).map(l => JSON.parse(l)).filter(r => r.agentId === agentId && promptParts(r).some(p => p.startsWith(prefix)));
+const timelineRows = async (agentId, prefix) => (await client.fetchAgentTimeline(agentId, { projection: "canonical", limit: 200 })).entries.map(e => e.item).filter(i => i.type === "user_message" && String(i.text ?? "").split(/\n---\n/).some(p => p.trim().startsWith(prefix))).length;
 const copies = async (agentId, prefix) => ({ provider: (await receipts(agentId, prefix)).length, timeline: await timelineRows(agentId, prefix) });
 const rpc = (method, input = {}) => client.invokePluginRpc("follow-up", method, input);
 async function timed(method, input) {
@@ -263,10 +272,27 @@ async function exactlyOnce(name, agentId, prefix, extra = {}) {
 
 let prNumber = 100;
 /** Registers a fresh example/app PR (conflicting on the fake GitHub) and waits for its repair batch to be pending. */
-async function pendingRepair(w) {
+/**
+ * A registered example/app PR whose conflict makes a pending repair. `afterBaseline`: the PR reads clean until Auto-send's
+ * baseline (invariant 203) has been taken, then turns conflicting, so the repair is a new condition Auto-send acts on
+ * rather than backlog that waits for the developer's Send.
+ */
+async function pendingRepair(w, { afterBaseline = false } = {}) {
   const number = ++prNumber;
+  const clean = async on => { const list = JSON.parse(await fs.readFile(ghCleanPath, "utf8").catch(() => "[]")).filter(n => n !== number); await fs.writeFile(ghCleanPath, JSON.stringify(on ? [...list, number] : list)); };
+  if (afterBaseline) await clean(true);
   await rpc("follow.register-pr", { agentId: w.agentId, repo: "example/app", number, stack: `Export ${number}` });
   await rpc("follow.refresh", { workspaceId: w.workspaceId }).catch(() => undefined);
+  if (afterBaseline) {
+    await waitUntil(`Auto-send's baseline for example/app#${number}`, async () => {
+      const ws = (await rpc("follow.get", { workspaceId: w.workspaceId })).workspace;
+      return ws?.enable_auto_sends && Array.isArray(ws.autoSendsBaseline?.keys) && ws.prs?.some(p => p.number === number && p.snapshot?.complete);
+    }, { baseMs: 90_000, everyMs: 1000 });
+    // The tick that read it clean has folded it into the baseline (with no repair) before the conflict shows.
+    await sleep(2_000);
+    await clean(false);
+    await rpc("follow.refresh", { workspaceId: w.workspaceId }).catch(() => undefined);
+  }
   const batch = await waitUntil(`a pending repair for example/app#${number}`, async () => (await rpc("follow.get", { workspaceId: w.workspaceId })).workspace?.batches.find(b => b.state === "pending" && b.tasks.some(t => t.kind === "conflict")) ?? null, { baseMs: 90_000, everyMs: 1000 });
   return { number, batchId: batch.id };
 }
@@ -686,7 +712,8 @@ const cases = {
     // A fresh install holds every auto-send until setup is done ("sends once setup finishes"), so skip setup first.
     await rpc("follow.set-onboarding", { action: "skip" });
     const qid = await ask(w.agentId, "Export format with a repair due");
-    const { batchId } = await pendingRepair(w);
+    // A conflict that appears after Auto-send's baseline (invariant 203): a backlog repair would wait for Send instead.
+    const { batchId } = await pendingRepair(w, { afterBaseline: true });
     const before = (await rpc("follow.get", { workspaceId: w.workspaceId })).workspace;
     r.autoOn = before?.enable_auto_sends;
     // What sendDecision reads, for when the repair doesn't ride along.
@@ -721,8 +748,10 @@ const cases = {
     await forward(o.agentId, w.agentId, "Please also export the archive table.").catch(e => { r.forwardError = e.message; });
     await forward(o.agentId, w.agentId, "And keep the old column names.").catch(e => { r.forwardError = e.message; });
     let queued = [];
+    // The two forwards by their words: the agent's turn-end check is a message item too, and may wait beside them.
+    const forwards = ["export the archive table", "keep the old column names"];
     if (baseline) await sleep(20_000);
-    else queued = (await waitUntil("two forwards wait as queued", async () => { const m = await messageItems(w.agentId); return m.items.filter(i => i.state === "queued" && i.attempts > 0).length >= 2 ? m.items : null; }, { baseMs: 30_000 })).map(i => i.id);
+    else queued = await waitUntil("two forwards wait as queued", async () => { const m = await messageItems(w.agentId); const ids = forwards.map(words => m.items.find(i => i.state === "queued" && i.attempts > 0 && i.text.includes(words))?.id); return ids.every(Boolean) ? ids : null; }, { baseMs: 30_000 });
     await proxy.delay(RESUME_MS);
     const rows = [];
     const time = async (action, method, input) => { const t = await timed(method, input); rows.push({ action, method, ms: t.ms, ok: t.ok, ...(t.ok ? {} : { error: t.error }) }); console.log(`  ${action}: ${t.ms} ms${t.ok ? "" : ` (${t.error})`}`); return t; };
@@ -891,7 +920,8 @@ try {
   const file = socketMode ? "message-queue-socket.json" : renders ? (rendersOnly ? `message-queue-renders-${rendersOnly}.json` : "message-queue-renders.json") : scaled ? "message-queue-stuck.json" : baseline ? "message-queue-main.json" : "message-queue.json";
   await fs.writeFile(join(out, file), JSON.stringify(report, null, 2) + "\n");
   console.log(`${report.result.toUpperCase()}: ${report.checks.filter(c => c.ok).length}/${report.checks.length} checks; wrote ${join(out, file)}`);
-  await fs.rm(root, { recursive: true, force: true });
+  // --keep leaves the run's directory (daemon.log, the worker's data) for a failure to be read.
+  if (process.argv.includes("--keep")) console.log(`kept ${root}`); else await fs.rm(root, { recursive: true, force: true });
   if (socketDir) await fs.rm(socketDir, { recursive: true, force: true });
 }
 process.exit(failed && !baseline ? 1 : 0);

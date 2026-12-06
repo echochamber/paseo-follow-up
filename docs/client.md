@@ -439,7 +439,8 @@ The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-
 - **A steady height.** The steps sit in one scroll of a fixed height from the layout tier's row count (`stepsHeight`:
   50 px a row, 260 to 460, at least 300 on a phone), the same for a live turn, a saved one, an empty one and the first
   read, so nothing below it moves as steps arrive or a refresh lands. A first read with nothing kept shows a spinner
-  only after 300 ms.
+  only after 300 ms. A finished read with no saved transcript says "No saved chat for this agent." (`turnPhase`
+  `none`, `a-read-with-nothing-saved-says-so`), as the peek and the Overseer's pane do; it never spins.
 - **Kept per agent.** `useTurn` (`client/turn-view.tsx`) keeps the last read per agent for the app session (the newest
   24, `TURN_CACHE`): a fold, an unfold, a remount (the agent card moves column when Needs you appears or goes) or a
   switch back paints it at once and refreshes it in place. Folded, it reads nothing. A refresh that fails keeps the

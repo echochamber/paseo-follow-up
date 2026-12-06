@@ -13,9 +13,10 @@
 //   4. control   a turn that edits a tracked file and moves a ticket: the Stop hook's sync reminder still comes.
 // Also records the run line the hook said (`runOpenLine`, said only when it changes).
 //
-// Claude runs as check-agent-guidance's does: the real claude CLI reading the developer's credentials from their
-// config dir in place, read-only (the provider's env, never a copy, symlink or env token), settingSources [] and only
-// the installed hooks, Follow-up's each through a logging shim. Its transcripts move out of that config dir afterwards.
+// Claude runs as check-agent-guidance's does: the real claude CLI on the harness-only Claude login
+// (~/paseo-harness/logins/claude, in place as its CLAUDE_CONFIG_DIR; never the live ~/.claude, a copy or an env token;
+// scripts/harness-agents.mjs), settingSources [] and only the installed hooks, Follow-up's each through a logging shim.
+// Without that login it fails at once with "no harness Claude login". Its transcripts move out of that dir afterwards.
 //
 //   HARNESS_PASEO=system ~/paseo-harness/tools/harness-slot node scripts/check-progress-proof.mjs \
 //     --progress <unpacked Progress package, 1.17.1 or later> [--model haiku] [--out <dir>]
@@ -32,16 +33,16 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { freePort } from "./free-port.mjs";
 import { harness, onShutdown, waitUntil } from "./harness.mjs";
 import { harnessEnv, applyEnv, harnessConfig, harnessDaemonProviders, assertProviderStubsUnused } from "./harness-env.mjs";
+import { claudeLoginOrExit, claudeDirFor, claudeProjectDir, timelineReader, agentMcpGuard, agentVersions, claudeEnv, PROVIDER_REFRESH_MS } from "./harness-agents.mjs";
 
 const exec = promisify(execFile);
 const source = fileURLToPath(new URL("../", import.meta.url));
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
 const model = arg("--model", "haiku");
 const progressPackage = arg("--progress");
-const liveClaude = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
 const exists = path => access(path).then(() => true, () => false);
 if (!progressPackage || !await exists(join(progressPackage, "paseo-plugin.json"))) { console.error("FAIL check-progress-proof: --progress <unpacked Progress package> is required"); process.exit(1); }
-if (!await exists(join(liveClaude, ".credentials.json")) && !process.env.ANTHROPIC_API_KEY) { console.error(`FAIL check-progress-proof: no Claude credentials in ${liveClaude}`); process.exit(1); }
+const claudeDir = claudeDirFor(claudeLoginOrExit("check-progress-proof"));
 
 await harness();
 let cli;
@@ -88,10 +89,12 @@ child.on("close", code => { let e = {}; try { e = JSON.parse(input); } catch {}
   process.stdout.write(output); process.exit(code ?? 0); });
 `);
 
-const items = agentId => daemon.agentManager.getTimeline(agentId) ?? [];
+// A refused agent MCP fails every wait at once with its name (a-protocol-mismatch-fails-fast).
+const { items, refresh } = timelineReader(() => daemon.agentManager, { guard: agentMcpGuard(join(root, "daemon.log"), agentVersions(paseoVersion)) });
 const settled = async (agentId, from, label) => {
   let quietSince = 0;
-  await waitUntil(`${label}: the turn ends`, () => {
+  await waitUntil(`${label}: the turn ends`, async () => {
+    await refresh(agentId);
     const agent = daemon.agentManager.getAgent(agentId);
     if (agent?.lastError) throw new Error(`${label}: ${agent.lastError}`);
     const done = agent?.lifecycle !== "running" && items(agentId).length > from;
@@ -102,7 +105,7 @@ const settled = async (agentId, from, label) => {
   const slice = items(agentId).slice(from);
   return { from, reply: slice.filter(i => i.type === "assistant_message").map(i => i.text).join("\n"), calls: slice.filter(i => i.type === "tool_call").map(i => i.name), users: slice.filter(i => i.type === "user_message").map(i => i.text) };
 };
-async function turn(agentId, text, label) { const from = items(agentId).length; await client.sendMessage(agentId, text); return settled(agentId, from, label); }
+async function turn(agentId, text, label) { const from = (await refresh(agentId)).length; await client.sendMessage(agentId, text); return settled(agentId, from, label); }
 const hooks = async () => (await readFile(hookLog, "utf8").catch(() => "")).split("\n").filter(Boolean).map(l => JSON.parse(l));
 const stopBlocks = async (agentId, since) => (await hooks()).filter(h => h.agentId === agentId && h.event === "Stop" && h.at >= since && h.output.trim()).map(h => stopSaid(JSON.parse(h.output)));
 /** A Stop output's words, either way it continues the turn: a block (`reason`, shown as an error on Claude Code) or Claude's `additionalContext` (invariant 246). */
@@ -149,13 +152,13 @@ async function prove() {
   if (report.items.ask.verdict !== "PASS") return;
 
   // 2. Answer from Follow-up; the agent records it in Progress.
-  const answerAt = Date.now(); const from = items(agent.id).length;
+  const answerAt = Date.now(); const from = (await refresh(agent.id)).length;
   await rpc("follow.answer-question", { workspaceId, questionId: "Progress Q1", choice: "A", action: "send" });
   // The delivery while it's in flight: once the agent records the answer, the ask leaves the run and Follow-up drops the
   // record (server/outside-answers.ts), so it's watched from the Send on.
   const states = []; let watching = true;
   const watch = (async () => { while (watching) { const a = (await rpc("follow.get", { workspaceId }).catch(() => null))?.workspace?.outsideAnswers?.find(x => x.questionId === "Progress Q1"); const st = a?.answer?.delivery?.state; if (st && states.at(-1) !== st) states.push(st); await new Promise(r => setTimeout(r, 250)); } })();
-  await waitUntil("the answer reaches the agent", () => items(agent.id).length > from, { baseMs: 120_000 });
+  await waitUntil("the answer reaches the agent", async () => (await refresh(agent.id)).length > from, { baseMs: 120_000 });
   const answered = await settled(agent.id, from, "answer");
   const answerLines = (await runLines()).filter(e => e.type === "question.answer");
   watching = false; await watch;
@@ -188,8 +191,8 @@ async function prove() {
   const lineEvents = (await hooks()).filter(h => h.agentId === agent.id && h.output.includes(runOpenLine.slice(0, 40))).map(h => ({ event: h.event, at: h.at }));
   report.runLine = { said: lineEvents, text: runOpenLine };
 
-  // Keep the transcript with the evidence; it lives in the developer's config dir, so it moves out of it.
-  const projectDir = join(liveClaude, "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"));
+  // Keep the transcript with the evidence; it lives in the harness login's config dir, so it moves out of it.
+  const projectDir = claudeProjectDir(claudeDir(), cwd);
   await mkdir(join(out, "transcripts-claude"), { recursive: true });
   for (const e of await readdir(projectDir, { withFileTypes: true }).catch(() => [])) if (e.isFile() && e.name.endsWith(".jsonl")) await copyFile(join(projectDir, e.name), join(out, "transcripts-claude", e.name));
   await rm(projectDir, { recursive: true, force: true });
@@ -205,7 +208,7 @@ try {
   const settingsFile = join(process.env.CLAUDE_CONFIG_DIR, "settings.json");
   const shim = hooks => { const shimmed = {}; for (const [event, groups] of Object.entries(hooks ?? {})) shimmed[event] = groups.map(g => ({ ...g, hooks: g.hooks.map(h => { const script = h.command?.match(/node '([^']+agent-hook\.mjs)'/)?.[1]; return script ? { ...h, command: `node '${join(bin, "hook-shim.mjs")}' '${script}'` } : h; }) })); return shimmed; };
   const installedHooks = async () => shim(JSON.parse(await readFile(settingsFile, "utf8")).hooks);
-  const providerConfig = harnessDaemonProviders({ builtinProviderIds: BUILTIN_PROVIDER_IDS, real: REAL, settings: { claude: { env: { CLAUDE_CONFIG_DIR: liveClaude } } } });
+  const providerConfig = harnessDaemonProviders({ builtinProviderIds: BUILTIN_PROVIDER_IDS, real: REAL, settings: { claude: { env: claudeEnv(claudeDir()) } } });
   let hooksNow = {};
   const claude = new ClaudeAgentClient({ logger, runtimeSettings: providerConfig.agentProviderSettings.claude, queryFactory(input) {
     const preset = input.options.systemPrompt && typeof input.options.systemPrompt === "object" ? input.options.systemPrompt : { type: "preset", preset: "claude_code" };
@@ -213,7 +216,7 @@ try {
     return query({ ...input, options: { ...input.options, settingSources: [], strictMcpConfig: true, hooks: undefined, settings: { hooks: hooksNow },
       systemPrompt: { ...preset, append: [preset.append, note].filter(Boolean).join("\n\n") } } });
   } });
-  daemon = await createPaseoDaemon({ ...providerConfig, listen: `127.0.0.1:${port}`, paseoHome: home, daemonVersion: paseoVersion.replace(/^\D+/, ""), corsAllowedOrigins: [], hostnames: true, mcpEnabled: true, mcpInjectIntoAgents: true, browserToolsEnabled: false, relayEnabled: false, staticDir: root, mcpDebug: false, agentStoragePath: join(home, "agents"), agentClients: { claude }, providerCatalogRefreshTimeoutMs: 5000, metadataGeneration: { providers: [] }, pluginsEnabled: true, plugins }, logger);
+  daemon = await createPaseoDaemon({ ...providerConfig, listen: `127.0.0.1:${port}`, paseoHome: home, daemonVersion: paseoVersion.replace(/^\D+/, ""), corsAllowedOrigins: [], hostnames: true, mcpEnabled: true, mcpInjectIntoAgents: true, browserToolsEnabled: false, relayEnabled: false, staticDir: root, mcpDebug: false, agentStoragePath: join(home, "agents"), agentClients: { claude }, providerCatalogRefreshTimeoutMs: PROVIDER_REFRESH_MS, metadataGeneration: { providers: [] }, pluginsEnabled: true, plugins }, logger);
   await daemon.start();
   client = new DaemonClient({ url, clientId: "follow-progress-proof", clientType: "cli", appVersion: paseoVersion, reconnect: { enabled: false } });
   await client.connect(); await client.fetchAgents({ subscribe: {} });

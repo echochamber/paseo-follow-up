@@ -90,6 +90,9 @@ test("rpc ack: every RPC the client calls replies within ACK_MS while Paseo, the
   t.after(() => host.close());
   await seed(host.directory);
   const { default: contribute } = await import("../index.server");
+  // A daemon call inside the reopen gap fails at once with the last connect's failure: a shared wait that gave up.
+  const { daemonGate } = await import("../server/daemon");
+  const giveUps = () => host.giveUps() + daemonGate.refused;
   const { server, handlers } = fakeServer();
   const stop = contribute(server as never) as unknown as () => Promise<void>;
   t.after(() => stop());
@@ -105,7 +108,7 @@ test("rpc ack: every RPC the client calls replies within ACK_MS while Paseo, the
   assert.ok(names.length >= 40, `found only ${names.length} client RPCs registered; the scan or the harness is broken`);
   for (const name of names) {
     const h = handlers.get(name)!;
-    const r = await timeAck(run(h, INPUT[name] ?? sample(h.input)), ACK_MS, host.giveUps);
+    const r = await timeAck(run(h, INPUT[name] ?? sample(h.input)), ACK_MS, giveUps);
     timings.push(`${name} ${r.verdict === "late" ? `>${ACK_MS} ms` : `${Math.round(r.ms)} ms${r.verdict === "tainted" ? " (a slow wait gave up meanwhile)" : ""}${r.error ? ` (${r.error.slice(0, 60)})` : ""}`}${r.runs > 1 ? `, ${r.runs} runs` : ""}`);
     if (MUST_SUCCEED.has(name) && r.verdict !== "late" && r.error) failed.push(`${name}: ${r.error}`);
     if (r.verdict === "late" && !EXEMPT[name]) late.push(name);

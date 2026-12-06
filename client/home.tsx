@@ -49,7 +49,7 @@ import { isDoneOnly } from "../shared/questions";
 import { DismissReveal } from "./dismiss";
 import { Age, BadgeView, BRIEF_KEY, glyphColor, HomeList, OVERSEER_KEY, PrChipView, PrSummaryText, type OverseerRowState } from "./home-list";
 import { overseerRowState } from "../shared/overseer";
-import { echoed, turnSource } from "../shared/turn";
+import { echoed, NO_SAVED_TURN, turnPhase, turnSource } from "../shared/turn";
 import type { OmniboxItem } from "../shared/search";
 import { DisplayMenu, FilterLine, LayoutNotice, ListTop, SearchField, StatusStrip, UsageMeters, useOmnibox, useSlashToFocus } from "./home-chrome";
 import { homeViewFiltered } from "../shared/home-arrange";
@@ -853,6 +853,8 @@ function OverseerPane({ theme, compact, o, focus = 0, pending = null, agentId, m
         <Text style={t.meta} accessibilityLabel={`Couldn't read the conversation: ${turn.error}`}>Couldn't read the conversation.</Text>
         <Button theme={theme} compact={compact} icon="RefreshCw" title="Try again" onPress={() => setRetry(n => n + 1)} />
       </View>
+        // a-read-with-nothing-saved-says-so: a finished read with no saved transcript says so, never a spinner.
+        : !shown && turnPhase(turn) === "none" ? <Text style={t.meta}>{NO_SAVED_TURN}</Text>
         : !shown ? <Spinner color={c.foregroundMuted} size={12} label="Reading the conversation" />
         : shown.empty ? <Text style={t.meta}>Nothing yet. Ask it what needs you, or give it a task for one of your agents.</Text>
         // An ask just sent from the omnibox shows as the last "You" row until the conversation has it.

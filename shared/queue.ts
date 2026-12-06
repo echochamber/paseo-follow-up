@@ -109,6 +109,13 @@ export const ENVELOPE_SEPARATOR = "\n\n---\n\n";
 /** The headers a part starts with, any version's spelling (shared/legacy.ts keeps 1.x's). */
 export const PART_HEADERS: readonly string[] = ["Follow-up answer ", ...BATCH_PREFIXES.map(p => `${p} `), ...RECOVERY_TITLES.map(t => `${t} `), "From the developer via Overseer:"];
 export const envelopeText = (parts: readonly string[]) => parts.join(ENVELOPE_SEPARATOR);
+/**
+ * An item's place in its envelope (invariant 36, answers first): the developer's answers (Q and brief answers), then
+ * every other message that goes now (forwards, reports, turn-end checks), then repairs. Ties go oldest first. A
+ * turn-end check is older than the answer that resolves its turn, so age alone put it first (2026-12-05).
+ */
+export const envelopeRank = (item: { kind: string; priority: "now" | "idle" }) =>
+  item.priority === "idle" ? 2 : item.kind === "answer" || item.kind === "brief" ? 0 : 1;
 /** A message's parts: split only where `---` is followed by a part header, so a part's own `---` stays in it. */
 export function envelopeParts(text: string): string[] {
   const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

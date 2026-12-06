@@ -252,3 +252,18 @@ export function turnSource(state: { source: TurnSource | null; at: string | null
   const when = ago(state.at, now);
   return when ? `Saved chat · last active ${when}` : "Saved chat";
 }
+
+/**
+ * Where a useTurn read stands (a-read-with-nothing-saved-says-so): `reading` until a read lands, `turn` once it has rows
+ * (a failed refresh keeps them), `error` for a failed first read, and `none` for an unloaded agent whose saved
+ * transcript isn't there (follow.agent-turn's `turn: null`), which is finished, never a spinner. Every surface that
+ * draws a read asks this, so none spins on an empty answer (2026-12-05: the Chat section spun for good on one).
+ */
+export type TurnPhase = "reading" | "turn" | "error" | "none";
+export function turnPhase(s: { turn: unknown; source: TurnSource | null; error: string | null }): TurnPhase {
+  if (s.turn) return "turn";
+  if (s.error) return "error";
+  return s.source === "saved" ? "none" : "reading";
+}
+/** What every surface says for `none`: the read is done and there is no saved chat to show. */
+export const NO_SAVED_TURN = "No saved chat for this agent.";
