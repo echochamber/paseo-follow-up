@@ -28,7 +28,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm, cp, readdir } from "node:fs/pr
 import { existsSync, openSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createServer as createHttp } from "node:http";
-import { createServer } from "node:net";
+import { freePort } from "./free-port.mjs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { tmpdir, homedir } from "node:os";
@@ -57,7 +57,6 @@ const root = await mkdtemp(join(tmpdir(), "follow-move-"));
 const home = join(root, "home"), fixture = join(root, "fixture"), build = join(root, "build");
 const shots = arg("shots", join(root, "shots"));
 const oldDir = join(home, "plugin-data", LEGACY_DATA_DIR), newDir = join(home, "plugin-data", DATA_DIR);
-const free = async () => { const s = createServer(); await new Promise(r => s.listen(0, "127.0.0.1", r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; };
 
 // ── Tarballs ───────────────────────────────────────────────────────────────────────────────────────────────────────
 const tarballs = new Map(); // version -> { bytes, integrity, shasum }
@@ -116,8 +115,8 @@ const registry = createHttp((req, res) => {
 
 // ── Daemon ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 let daemon = null, client = null, browser = null;
-const port = await free(); const url = `ws://127.0.0.1:${port}/ws`;
-const regPort = await free(); registryUrl = `http://127.0.0.1:${regPort}/`;
+const port = await freePort(); const url = `ws://127.0.0.1:${port}/ws`;
+const regPort = await freePort(); registryUrl = `http://127.0.0.1:${regPort}/`;
 const providers = "claude,codex,followup-fixture";
 const env = harnessEnv(root, { home, set: { PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false", PASEO_WEB_UI_ENABLED: "true",
   npm_config_registry: registryUrl, npm_config_cache: join(root, "npm-cache"), npm_config_prefer_online: "true", npm_config_audit: "false", npm_config_fund: "false", npm_config_update_notifier: "false",

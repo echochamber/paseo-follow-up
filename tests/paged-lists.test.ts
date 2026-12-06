@@ -118,7 +118,7 @@ async function card(w = big()) {
   await render();
   console.error = orig;
   const text = (n: Node): string => n.children.map(ch => typeof ch === "string" ? ch : text(ch as Node)).join("");
-  const rows = () => r!.root.findAll(n => n.type === "Text" && typeof n.props.style === "object" && n.children.some(ch => typeof ch === "string" && /^(Sent|Main agent|Q\d+ ·)/.test(ch as string))).length;
+  const rows = () => r!.root.findAll(n => n.type === "Text" && typeof n.props.style === "object" && n.children.some(ch => typeof ch === "string" && /^(Sent|Main agent|Q\d+$)/.test(ch as string))).length;
   const press = async (label: string) => { const b = r!.root.findAll(n => n.props.accessibilityLabel === label && typeof n.props.onPress === "function")[0]; assert.ok(b, `a "${label}" button`); await act(async () => { (b.props.onPress as () => void)(); }); await render(); };
   const labels = () => r!.root.findAll(n => typeof n.props.accessibilityLabel === "string").map(n => n.props.accessibilityLabel as string);
   const texts = () => r!.root.findAll(n => n.type === "Text").map(text);

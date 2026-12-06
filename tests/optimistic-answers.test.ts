@@ -119,7 +119,7 @@ test("a sent answer clears its agent's flag even when no brief named the questio
 });
 
 test("Activity reads the answer in flight too: the timeline gains the answer row, as the server's page will", () => {
-  const rows = (w: Workspace) => activity(w).filter(r => r.text.startsWith("Q5")).map(r => r.key);
+  const rows = (w: Workspace) => activity(w).filter(r => r.number === "Q5").map(r => r.key);
   assert.deepEqual(rows(ws()), ["asked:Q5"]);
   const live = withPendingAnswers(ws(), entry(), key);
   assert.deepEqual(rows(live), rows(recorded("send")), "the same rows the worker's copy will draw");

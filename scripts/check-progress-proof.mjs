@@ -29,7 +29,7 @@ import { access, mkdtemp, mkdir, writeFile, readFile, readdir, rm, realpath, cop
 import { join, dirname, delimiter, resolve } from "node:path";
 import { tmpdir, homedir } from "node:os";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { createServer } from "node:net";
+import { freePort } from "./free-port.mjs";
 import { harness, onShutdown, waitUntil } from "./harness.mjs";
 import { harnessEnv, applyEnv, harnessConfig, harnessDaemonProviders, assertProviderStubsUnused } from "./harness-env.mjs";
 
@@ -68,7 +68,7 @@ await cp(progressPackage, progressDirectory, { recursive: true });
 const progressVersion = JSON.parse(await readFile(join(progressDirectory, "package.json"), "utf8")).version;
 const hookLog = join(out, "hooks.jsonl");
 const original = { ...process.env };
-const reservation = createServer(); await new Promise(r => reservation.listen(0, "127.0.0.1", r)); const port = reservation.address().port; await new Promise(r => reservation.close(r));
+const port = await freePort();
 const url = `ws://127.0.0.1:${port}/ws`;
 const pluginId = "follow-up";
 const REAL = ["claude"];
