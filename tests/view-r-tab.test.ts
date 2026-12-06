@@ -209,7 +209,7 @@ test("271: section counts are what isn't settled; 'Show all N' counts everything
   const w = workspace({ prs: [pr({ key: "example/app#1", number: 1, snapshot: snapshot({ state: "MERGED" }) }), pr({ key: "example/app#2", number: 2, snapshot: snapshot({ state: "OPEN" }) }),
     pr({ key: "example/app#3", number: 3, snapshot: snapshot({ state: "CLOSED" }) })] });
   const ctx = { rows: [{ agentId: w.mainAgentId, status: "running", subagents: 4 }, { agentId: "helper", status: "closed" }], needs: [], cards: [], resources: 2, resourcesAll: 5, permissions: 0, brief: null,
-    tasks: [{ status: "done" }, { status: "waiting" }, { status: "waived" }] };
+    tasks: [{ id: "t1", status: "done" }, { id: "t2", status: "waiting" }, { id: "t3", status: "waived" }] };
   const prs = sectionSummary("prs", w, 0, ctx);
   assert.equal(prs.count, 1, "open PRs only"); assert.equal(prs.all, 3);
   const agents = sectionSummary("agents", { ...w, contributorAgentIds: ["helper"] }, 0, ctx);

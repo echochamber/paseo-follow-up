@@ -168,7 +168,8 @@ and at most `TURN_READ_CAP` entries, and the engine's and the inbox's handlers s
   choice helpers (`chooseMainAgent`, `successorMainAgent`, `handBackMainAgent`).
 - `server/directory.ts` (`DaemonDirectory`) is the one in-memory copy of Paseo's agent, workspace and project lists.
   Discovery, runtime checks, the inbox, the Overseer and every client RPC share it.
-  - Lifecycle events patch it.
+  - Lifecycle events patch it. `cached(id)` is a map read (indexed once per agent list), so a list that serves an
+    agent's status reads it here, never from a copy of its own (invariant 276).
   - A dirty directory re-reads at most once a minute; a clean one, every 10 minutes.
   - Before anything that could load an agent, re-read that one agent.
 - **Per-tick I/O** (2026-11-12: a live worker read ~49 MB/min, ~38 MB of it two other plugins' files re-read per

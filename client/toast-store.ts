@@ -65,6 +65,21 @@ export function pushToast(tone: ToastTone, message: string, actions: ToastAction
   return id;
 }
 
+/**
+ * Changes a toast in place (a dispatch's "Starting…" becoming "Started"): its tone, words and buttons, and a fresh
+ * timer from `options`. False when it is gone (dismissed or dropped), so the caller can say it anew.
+ */
+export function updateToast(id: number, tone: ToastTone, message: string, actions: ToastAction[] = [], options: ToastOptions = {}): boolean {
+  const at = items.findIndex(x => x.id === id);
+  if (at < 0) return false;
+  const old = timers.get(id); if (old?.handle) clearTimeout(old.handle); timers.delete(id);
+  const sticky = tone === "error";
+  items = items.map(x => x.id === id ? { id, tone, message, actions, sticky, ...(options.keep ? { keep: true } : {}), ...(x.hidden ? { hidden: true } : {}) } : x);
+  emit();
+  if (!sticky) { const t: Timer = { handle: null, left: options.durationMs ?? DURATION_MS, since: 0, onExpire: options.onExpire }; timers.set(id, t); arm(id, t); }
+  return true;
+}
+
 /** While the pointer rests on a toast or focus is in it, its time stops: an Undo you're reaching for never runs out. */
 export function holdToast(id: number, held: boolean) {
   const t = timers.get(id); if (!t) return;

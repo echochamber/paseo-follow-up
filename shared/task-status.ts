@@ -5,6 +5,7 @@ import { taskSchedule } from "./task-trigger";
 import { dueLabel } from "./task-due";
 import { isLive } from "./agent-load";
 import { obligationDelivery } from "./task-rows";
+import { taskQuestion } from "./questions";
 
 /**
  * A task's status line, shared by the task row and the Task sheet (invariant `a-task-only-says-working-when-its-agent-is`).
@@ -45,8 +46,7 @@ export { finishedTask } from "./finished";
  */
 export const linkedQuestion = (o: Obligation, w: Workspace) => {
   if (o.status !== "blocked") return null;
-  const questions = w.questions ?? [];
-  return (o.coveredBy ? questions.find(q => q.id === o.coveredBy) : undefined) ?? [...questions].reverse().find(q => q.taskId === o.id && q.taskRevision !== null) ?? null;
+  return taskQuestion(o, w.questions ?? []) ?? null;
 };
 
 const name = (live: TaskAgentLive) => live.title?.trim() || "Agent";
