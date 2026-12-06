@@ -18,6 +18,7 @@ import { alertLive, alertNeedKey } from "./alerts";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from "./home";
 import { INDEX_SPLIT, indexDefaultFraction, navBack, navGo, needsEntries, sectionSummary } from "./view-r";
 import { sideWidth } from "./split";
+import { withLiveStatus } from "./agent-load";
 import { finishedPr } from "./finished";
 import { freshPriorities, type Priority } from "./priorities";
 import { agentCard, automaticHold, batchView, finishLine, holdSuperseded } from "./status";
@@ -59,6 +60,21 @@ const lines = (w: Workspace, now: number) => [liveLine(w, now).text, agentCard(w
 const keptList = z.array(listEntrySchema);
 
 export const INVARIANTS: Invariant[] = [
+  {
+    id: "status-never-waits-on-a-cache-ttl",
+    why: "2026-12-05 (#506's running-needs render): another agent's note waits ~2 s in Paseo's queue before its turn starts; follow.inbox-list copied the agent list in that gap and kept the copy for its freshness window, so the working main agent read idle and Finished after agent.turn_started had already patched the directory to running.",
+    check() {
+      const statuses = ["running", "initializing", "idle", "closed", "error"];
+      for (const listed of statuses) for (const live of [...statuses, null]) {
+        const row = { id: "a1", status: listed };
+        const out = withLiveStatus(row, live);
+        if (live && out.status !== live) return `listed ${listed}, live ${live}: the row read ${out.status}`;
+        if (!live && out.status !== listed) return `listed ${listed} with no live answer: the row read ${out.status}`;
+        if ((!live || live === listed) && out !== row) return `listed ${listed}, live ${live}: a row whose status didn't move was copied`;
+      }
+      return null;
+    },
+  },
   {
     id: "the-index-is-on-the-right-and-resizable",
     why: "2026-12-05, the developer, on the new view in a tab: its column of Needs you, Agents, PRs, Spec and linked and Tasks sat on the left, so it read as Paseo's sidebar and then a second sidebar, and its width was fixed. The index is the right side of a ResizableSplit, its share kept per device inside INDEX_SPLIT's bounds.",

@@ -3213,6 +3213,17 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    531" (every PR the workspace ever tracked) and "531 subagents"; live, that main agent had 555 live descendants, 528
    of them closed, because Paseo closes a finished subagent (idle unload) and never archives it, so the old count only
    grew. Guarded by `tests/view-r-tab.test.ts` and `INVARIANTS`.
+274. **Status never waits on a cache TTL** (`status-never-waits-on-a-cache-ttl`). Wherever Follow-up serves an agent's
+   running or idle from a copy it keeps (the inbox list's copy of Paseo's agents, `LIST_FRESH_MS`), it reads the status
+   live from the shared directory (`DaemonDirectory`, `server/directory.ts`), which lifecycle events patch at once:
+   `withLiveStatus` (`shared/agent-load.ts`) over `Directory.status` (`server/inbox-directory.ts`), one map read per
+   row (`cached` is indexed once per agent list) and a new object only for a row whose status moved, never a rebuild
+   of the copy on every change. So `inbox_list`, Home, the panel, the pill and the agent tree say running the moment
+   Paseo's turn starts, on any clock. 2026-12-05 (#506's running-needs render): another agent's note, sent with
+   `sourceAgentId`, waits about 2 s in Paseo's queue before its turn starts; the list copied the agents in that gap and
+   kept the copy, so the working main agent read idle and "Finished" after `agent.turn_started` had already patched the
+   directory to running (the harness slows Follow-up's clock 1000×, so there the copy outlived the whole render).
+   Guarded by `tests/status-never-waits-on-a-cache-ttl.test.ts` and `INVARIANTS`.
 ## Bugs
 
 Every bug is fixed for its whole class:

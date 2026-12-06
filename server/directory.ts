@@ -192,7 +192,20 @@ export class DaemonDirectory {
     for (const id of missing) this.looked.add(id);
     void this.connect(async client => { for (const id of missing) await this.live(client, id).catch(() => null); }).catch(() => undefined);
   }
-  cached(id: string): Agent | undefined { return this.rows?.agents.find(row => row.agent.id === id)?.agent; }
+  /**
+   * One map read (invariant 274, status-never-waits-on-a-cache-ttl): every list that serves an agent's status reads
+   * it here, where lifecycle events patch it, so a copy kept for a few seconds never decides running or idle. The index
+   * is built once per agent list and dropped wherever the list changes (`reindex`); a patch edits the indexed object.
+   */
+  cached(id: string): Agent | undefined {
+    const agents = this.rows?.agents;
+    if (!agents) return undefined;
+    if (this.indexed !== agents) { this.byId = new Map(agents.map(row => [row.agent.id, row.agent])); this.indexed = agents; }
+    return this.byId.get(id);
+  }
+  private byId = new Map<string, Agent>();
+  private indexed: unknown = null;
+  private reindex(): void { this.indexed = null; }
 
   /**
    * One agent as Paseo has it now (a single fetch_agent), patched into the directory. Call before anything that
@@ -207,6 +220,7 @@ export class DaemonDirectory {
     if (agent && this.rows) {
       const i = this.rows.agents.findIndex(row => row.agent.id === id);
       if (i >= 0) this.rows.agents[i] = { agent }; else this.rows.agents.push({ agent });
+      this.reindex();
     }
     this.onAgentsChanged();
     return agent;
