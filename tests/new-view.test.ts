@@ -151,7 +151,11 @@ test("the dispatch toast: Starting while it runs, Started with Open workspace an
   assert.deepEqual(t({ state: "queued", error: "Paseo can't be reached.", attempts: 1 }), { tone: "info", message: "ACME-142 is queued: Paseo can't be reached. Follow-up retries and Home shows it.", actions: [], done: true });
   // Words have no key: the title, cut short.
   const words = dispatchToast(record({ source: { kind: "text", key: null, title: "Make the invoice export stream rows instead of building the whole file", url: null }, title: "Make the invoice export stream rows instead of building the whole file" }), NOW);
-  assert.equal(words.message, "Starting Make the invoice export stream rows inst…");
+  assert.equal(words.message, "Starting Make the invoice export stream rows…", "cut at a word, never mid-word");
+  // A cut never ends on an opening bracket or punctuation: "…audit log page (…" read as broken in the renders.
+  const numbered = dispatchToast(record({ state: "created", workspaceId: "ws-1", source: { kind: "text", key: null, title: "x", url: null }, title: "Add a CSV export to the audit log page (12)" }), NOW);
+  assert.equal(numbered.message, "Started Add a CSV export to the audit log page…");
+  assert.equal(dispatchToast(record({ source: { kind: "text", key: null, title: "x", url: null }, title: "Short words (3)" }), NOW).message, "Starting Short words (3)…");
 });
 
 test("ages and routes", () => {

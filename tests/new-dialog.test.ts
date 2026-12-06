@@ -77,6 +77,7 @@ test("open on a phone: the list screen with its bar, then the preview, under the
 });
 
 const { toastsNow, dismissToast } = await import("../client/toast-store");
+const { onDispatchSettled } = await import("../client/dispatch-toast");
 /** Lets the follow's beat and React run; `ms` is the window when time itself is the point (a read that must not end it). */
 const settle = async (ms = 0) => { await act(async () => { await new Promise(res => setTimeout(res, ms)); }); };
 const clearToasts = () => { for (const t of [...toastsNow()]) dismissToast(t.id); };
@@ -87,6 +88,7 @@ for (const layout of [{ name: "phone", l: phone }, { name: "desktop", l: { compa
   test(`${layout.name}: picking an action closes Dispatch at once; a toast follows it from Starting to Started (Open workspace, Undo)`, async () => {
     clearToasts(); records = [record({ state: "creating" })];
     let closed = 0; const opened: string[] = [];
+    let settledCalls = 0; const off = onDispatchSettled(() => { settledCalls++; });
     const { r, error } = await render(createElement(NewDialog, { request: {}, theme, layout: layout.l, onClose: () => { closed++; }, navigation: { openWorkspace: (i: { workspaceId: string }) => opened.push(i.workspaceId) } }));
     assert.equal(error, null, `${layout.name}: ${(error as Error)?.message}`);
     await press(byLabel(r, /^Create PR/)[0]);
@@ -96,9 +98,10 @@ for (const layout of [{ name: "phone", l: phone }, { name: "desktop", l: { compa
     records = [created()];
     await until(async () => { await settle(); return toastsNow().some(t => t.tone === "success"); }, "Started");
     assert.deepEqual(toastText(), [["success", "Started ACME-142", ["Open workspace", "Undo"]]], "one toast, updated in place");
+    assert.equal(settledCalls, 1, "Home hears once that the dispatch settled (its row re-reads on a Paseo without feeds)");
     toastsNow()[0].actions[0].onPress();
     assert.deepEqual(opened, ["ws-1"]);
-    clearToasts();
+    off(); clearToasts();
   });
 }
 

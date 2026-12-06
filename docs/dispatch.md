@@ -120,8 +120,8 @@ screen (a chat in front, or only a Home Paseo keeps mounted behind) the request 
 screen, never a hidden one; Report an issue and Rename title with AI use the same slot.
 
 - **Quick:** picking an action closes Dispatch at once. One toast follows the dispatch, updated in place
-  (`followDispatch`, `client/dispatch-toast.ts`): "Starting <short title>…" (the source's key, else its title cut to 40
-  characters), then "Started" with **Open workspace** and **Undo** for its window, or "<short title> didn't start:
+  (`followDispatch`, `client/dispatch-toast.ts`): "Starting <short title>…" (the source's key, else its title cut at a word
+  within 40 characters), then "Started" with **Open workspace** and **Undo** for its window, or "<short title> didn't start:
   <why>" with the failure's remedy. There is no result screen and no Start another; reopening Dispatch is the same.
   The toast reads the one record a second while it starts and stops once it settles; a dispatch queued because Paseo
   can't be reached says so and hands over to Home's row, as does one still starting after three minutes.
@@ -163,8 +163,9 @@ screen, never a hidden one; Report an issue and Rename title with AI use the sam
 - **Agent:** the chip picks the provider, model and mode for this dispatch only (`agent` on the input, kept on the
   record so a retry starts the same agent).
 - **Home's row:** dispatches in progress, failed in the last hour, or still undoable come on the home feed
-  (`dispatches`), so Home reads nothing of its own; on a Paseo without feeds (0.15) Home reads them once on start and
-  once each time Dispatch closes, never on a timer. One that finishes while Dispatch is closed says so in a toast with
+  (`dispatches`), so Home reads nothing of its own; on a Paseo without feeds (0.15) Home reads them once on start,
+  once each time Dispatch closes and once when a dispatch the toast follows settles (`onDispatchSettled`), never on a
+  timer. One that finishes while Dispatch is closed says so in a toast with
   Undo, unless the toast that followed it from Dispatch already did (an agent's or the Overseer's dispatch).
 
 `new-reads-nothing-while-closed`: closed, Dispatch makes no request (no feed, no timer) beyond the toast following a

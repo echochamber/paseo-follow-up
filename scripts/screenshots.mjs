@@ -5322,6 +5322,9 @@ async function newShots({ shoot, call, out, home, billing }) {
         await toastLine(page, /^Started Add a CSV export/).waitFor({ timeout: DISPATCH_WAIT });
       });
       check(`${device} ${theme}: the started toast offers Open workspace and Undo`, await toastButton(page, /^Open workspace/).count() > 0 && await toastButton(page, /^Undo/).count() > 0);
+      // Home's row catches up once the follow settles (a Paseo without the home feed re-reads then, onDispatchSettled).
+      const caught = await page.getByText(/ · started · Undo for \d+ min$/).filter({ visible: true }).first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+      check(`${device} ${theme}: Home's row says started, not still creating`, caught);
     });
     await shoot(name("fail-worktree"), vp, theme, async page => {
       const action = await startWords(page, vp, `Fix the export button's spacing (${++n}).`);

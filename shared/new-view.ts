@@ -232,11 +232,17 @@ export type DispatchToast = { tone: "info" | "success" | "warning"; message: str
   /** A failure's button: its remedy (failureRemedy) or Try again, both reopening Dispatch on the source. */
   retry?: { label: string; field: "agent" | "base" | null } };
 
-/** The toast's short name for a dispatch: the source's key, else its title cut to 40 characters. */
+/**
+ * The toast's short name for a dispatch: the source's key, else its title cut to 40 characters at a word, with no
+ * bracket or punctuation left dangling before the "…" ("…audit log page (…" read as broken).
+ */
 export function shortTitle(r: Pick<DispatchRecord, "source" | "title">): string {
   if (r.source.key) return r.source.key;
   const t = r.title.trim();
-  return t.length > 40 ? `${t.slice(0, 40).trimEnd()}…` : t;
+  if (t.length <= 40) return t;
+  const cut = t.slice(0, 41);
+  const atWord = cut.lastIndexOf(" ") > 20 ? cut.slice(0, cut.lastIndexOf(" ")) : t.slice(0, 40);
+  return `${atWord.replace(/[\s([{"'“‘,.;:·–-]+$/u, "")}…`;
 }
 
 /**

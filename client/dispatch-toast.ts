@@ -25,6 +25,14 @@ export const FOLLOW_LIMIT_MS = 3 * 60_000;
 const STARTED_MS = 10_000;
 const FAILED_MS = 15_000;
 
+/**
+ * Who hears that a followed dispatch settled: Home, whose row re-reads then on a Paseo without feeds (it read when
+ * Dispatch closed, which is now before the dispatch finished). One call per dispatch, never a timer.
+ */
+const settledListeners = new Set<() => void>();
+export function onDispatchSettled(listener: () => void): () => void { settledListeners.add(listener); return () => { settledListeners.delete(listener); }; }
+const settled = () => { for (const l of [...settledListeners]) { try { l(); } catch { /* a listener's error is its own */ } } };
+
 /** Dispatches a toast follows now or did: Home's row doesn't say them again. */
 const followed = new Set<string>();
 export const isFollowed = (dispatchId: string) => followed.has(dispatchId);
@@ -53,14 +61,14 @@ export function followDispatch(first: DispatchRecord, deps: FollowDeps): () => v
     if (toast < 0 || !updateToast(toast, v.tone, v.message, acts, opts)) toast = pushToast(v.tone, v.message, acts, opts);
     return v.done;
   };
-  if (say(first)) return () => {};
+  if (say(first)) { settled(); return () => {}; }
   const since = Date.now();
   let asked = 0, shown = 0, over = false;
   // A fixed beat, not a chain: a read that fails or never answers mustn't end the follow. The newest answer wins.
   const timer = setInterval(() => {
     if (over) return;
     if (Date.now() - since > FOLLOW_LIMIT_MS) {
-      stop();
+      stop(); settled();
       const name = shortTitle(first);
       if (!updateToast(toast, "info", `${name} is still starting; Home shows it.`)) pushToast("info", `${name} is still starting; Home shows it.`);
       return;
@@ -71,7 +79,7 @@ export function followDispatch(first: DispatchRecord, deps: FollowDeps): () => v
       const r = res.records.find(x => x.id === first.id);
       if (!r) return;
       shown = n;
-      if (say(r)) stop();
+      if (say(r)) { stop(); settled(); }
     }).catch(() => undefined);
   }, FOLLOW_BEAT_MS);
   const stop = () => { over = true; clearInterval(timer); };
