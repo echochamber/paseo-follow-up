@@ -1,5 +1,5 @@
 import { builtinAction, type DispatchAction } from "./dispatch";
-import { actionIcon } from "./new-view";
+import { ACTION_KEYS, actionIcon, type ActionKey } from "./new-view";
 
 /**
  * Settings → New work (client/new-settings.tsx): what each row says, kept pure so the screen and its tests agree.
@@ -12,8 +12,8 @@ export type ActionRowModel = {
   description: string;
   icon: string;
   hidden: boolean;
-  /** "↵" / "⌥↵": the first two shown for an issue, the keys New gives them. */
-  key: "↵" | "⌥↵" | null;
+  /** "⌘↵" / "⌥↵" / "⌥⇧↵": the first three shown for an issue, the chords Dispatch gives them. */
+  key: ActionKey | null;
   /** Where it shows besides issues, links and words: "PRs only" or "Issues and PRs". */
   scope: string | null;
   /** "Edited", "Added by an agent", "Added": null for an untouched built-in. */
@@ -33,11 +33,11 @@ export function isEdited(a: DispatchAction): boolean {
 }
 
 export function actionRows(actions: readonly DispatchAction[]): ActionRowModel[] {
-  // The keys follow New's own order: the first two shown for an issue.
+  // The keys follow Dispatch's own order: the first three shown for an issue.
   const issueShown = actions.filter(a => !a.hidden && a.appliesTo.includes("issue")).map(a => a.id);
   return actions.map((a, i) => ({
     id: a.id, name: a.name, description: a.description, icon: actionIcon(a.icon), hidden: a.hidden,
-    key: issueShown[0] === a.id ? "↵" : issueShown[1] === a.id ? "⌥↵" : null,
+    key: ACTION_KEYS[issueShown.indexOf(a.id)] ?? null,
     scope: a.appliesTo.includes("pr") ? a.appliesTo.includes("issue") ? "Issues and PRs" : "PRs only" : null,
     origin: a.builtin ? isEdited(a) ? "Edited" : null : a.by?.startsWith("agent:") ? "Added by an agent" : "Added",
     canReset: !!a.builtin && isEdited(a), canDelete: !a.builtin,

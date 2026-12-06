@@ -1,5 +1,5 @@
 // New's dialog (client/new.tsx) under the strict native stand-in (client-renders-under-native-rules): the phone's list
-// screen and preview, a dispatch in progress, created and failed; and new-reads-nothing-while-closed (a closed New
+// screen and preview, the sheet closing on a pick with a toast that follows the dispatch (starting, started, failed); and new-reads-nothing-while-closed (a closed New
 // makes no request). Fixtures are fictional (ACME, acme/web).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +10,7 @@ const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(
 
 register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, unknown> };
-const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void }; act: (f: () => Promise<void>) => Promise<void> };
+const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void; update(el: unknown): void }; act: (f: () => Promise<void>) => Promise<void> };
 const { rpcCalls, rpc } = await import("./support/native/plugin-client.mjs" as string) as { rpcCalls: { name: string; input: Record<string, unknown> }[]; rpc: { reply: (name: string, input: unknown) => unknown } };
 const { NewHost, NewDialog, DispatchRows, openNew, closeNew } = await import("../client/new");
 
@@ -76,32 +76,76 @@ test("open on a phone: the list screen with its bar, then the preview, under the
   assert.ok(byLabel(r, /^Agent Claude · bypassPermissions/).length, "the agent and its mode are on screen before the click");
 });
 
-test("a dispatch on a phone: starting, created (Open workspace, Undo) and failed render under the phone's rules", async () => {
-  for (const [state, over, expect] of [
-    ["starting", { state: "starting", workspaceId: "ws-1" }, "Close"],
-    ["created", { state: "created", workspaceId: "ws-1", agentId: "a-1", undoUntil: new Date(Date.now() + 600_000).toISOString() }, "Undo"],
-    ["failed", { state: "failed", error: "Provider claude isn't available.", leftBehind: "The workspace was archived again; nothing is left behind." }, "Try again"],
-  ] as const) {
-    records = [record(over)];
-    const { r, error } = await render(createElement(NewDialog, { request: {}, theme, layout: phone, onClose: () => {} }));
-    assert.equal(error, null, `${state}: ${(error as Error)?.message}`);
-    await press(byLabel(r, "Create PR")[0]);
-    await until(async () => { await act(async () => { await new Promise(res => setTimeout(res, 0)); }); return byLabel(r, expect).length > 0; }, `${state}: ${expect} offered`);
-    assert.ok(byLabel(r, expect).length, `${state}: ${expect} is offered`);
-    r.unmount();
-  }
-});
+const { toastsNow, dismissToast } = await import("../client/toast-store");
+const { onDispatchSettled } = await import("../client/dispatch-toast");
+/** Lets the follow's beat and React run; `ms` is the window when time itself is the point (a read that must not end it). */
+const settle = async (ms = 0) => { await act(async () => { await new Promise(res => setTimeout(res, ms)); }); };
+const clearToasts = () => { for (const t of [...toastsNow()]) dismissToast(t.id); };
+const toastText = () => toastsNow().map(t => [t.tone, t.message, t.actions.map(x => x.label)]);
+const created = () => record({ state: "created", workspaceId: "ws-1", agentId: "a-1", undoUntil: new Date(Date.now() + 600_000).toISOString() });
 
-test("a failed, hung or unchanged record read doesn't end the polling: the dialog still reaches created", async () => {
-  records = [record({ state: "creating" })]; recordsHang = 1; recordsFail = 1;
+for (const layout of [{ name: "phone", l: phone }, { name: "desktop", l: { compact: false } as never }]) {
+  test(`${layout.name}: picking an action closes Dispatch at once; a toast follows it from Starting to Started (Open workspace, Undo)`, async () => {
+    clearToasts(); records = [record({ state: "creating" })];
+    let closed = 0; const opened: string[] = [];
+    let settledCalls = 0; const off = onDispatchSettled(() => { settledCalls++; });
+    const { r, error } = await render(createElement(NewDialog, { request: {}, theme, layout: layout.l, onClose: () => { closed++; }, navigation: { openWorkspace: (i: { workspaceId: string }) => opened.push(i.workspaceId) } }));
+    assert.equal(error, null, `${layout.name}: ${(error as Error)?.message}`);
+    await press(byLabel(r, /^Create PR/)[0]);
+    assert.equal(closed, 1, "the sheet closes as soon as the dispatch is accepted, before it finishes");
+    r.unmount();
+    assert.deepEqual(toastText(), [["info", "Starting ACME-142…", []]]);
+    records = [created()];
+    await until(async () => { await settle(); return toastsNow().some(t => t.tone === "success"); }, "Started");
+    assert.deepEqual(toastText(), [["success", "Started ACME-142", ["Open workspace", "Undo"]]], "one toast, updated in place");
+    assert.equal(settledCalls, 1, "Home hears once that the dispatch settled (its row re-reads on a Paseo without feeds)");
+    toastsNow()[0].actions[0].onPress();
+    assert.deepEqual(opened, ["ws-1"]);
+    off(); clearToasts();
+  });
+}
+
+test("a failed dispatch's toast says why with its remedy, which reopens Dispatch on the source with that field open", async () => {
+  clearToasts(); closeNew(); records = [record({ state: "starting", workspaceId: "ws-1" })];
   const { r } = await render(createElement(NewDialog, { request: {}, theme, layout: phone, onClose: () => {} }));
   await press(byLabel(r, "Create PR")[0]);
-  await act(async () => { await new Promise(res => setTimeout(res, 3200)); });
-  assert.equal(byLabel(r, "Undo").length, 0, "still starting after a hung, a failed and an unchanged read");
-  records = [record({ state: "created", workspaceId: "ws-1", agentId: "a-1", undoUntil: new Date(Date.now() + 600_000).toISOString() })];
-  await until(async () => { await act(async () => { await new Promise(res => setTimeout(res, 0)); }); return byLabel(r, "Undo").length > 0; }, "Undo once created");
-  assert.ok(byLabel(r, "Undo").length, "created once the record says so");
   r.unmount();
+  records = [record({ state: "failed", error: "Provider claude isn't available.", leftBehind: "The workspace was archived again; nothing is left behind." })];
+  await until(async () => { await settle(); return toastsNow().some(t => t.tone === "warning"); }, "the failure toast");
+  assert.deepEqual(toastText(), [["warning", "ACME-142 didn't start: Provider claude isn't available.", ["Change agent"]]]);
+  const { newRequestNow } = await import("../client/new");
+  toastsNow()[0].actions[0].onPress();
+  assert.deepEqual([newRequestNow()?.source, newRequestNow()?.reopen], ["ACME-142", "agent"]);
+  closeNew(); clearToasts();
+});
+
+test("a failed, hung or unchanged record read doesn't end the toast's polling: it still reaches Started; then nothing reads", async () => {
+  clearToasts(); records = [record({ state: "creating" })]; recordsHang = 1; recordsFail = 1;
+  const { r } = await render(createElement(NewDialog, { request: {}, theme, layout: phone, onClose: () => {} }));
+  await press(byLabel(r, "Create PR")[0]);
+  r.unmount();
+  await settle(3200);
+  assert.deepEqual(toastText(), [["info", "Starting ACME-142…", []]], "still starting after a hung, a failed and an unchanged read");
+  records = [created()];
+  await until(async () => { await settle(); return toastsNow().some(t => t.tone === "success"); }, "Started");
+  rpcCalls.length = 0;
+  await settle(2200);
+  assert.deepEqual(rpcCalls, [], "new-reads-nothing-while-closed: once the dispatch has settled, nothing reads");
+  clearToasts();
+});
+
+test("Home's row never toasts a dispatch the toast already follows", async () => {
+  clearToasts(); records = [record({ state: "creating" })];
+  const d = await render(createElement(NewDialog, { request: {}, theme, layout: phone, onClose: () => {} }));
+  await press(byLabel(d.r, "Create PR")[0]);
+  d.r.unmount();
+  const rows = await render(createElement(DispatchRows, { theme, compact: true, records: [record({ state: "creating" })] }));
+  records = [created()];
+  await act(async () => { rows.r.update(createElement(DispatchRows, { theme, compact: true, records: [created()] })); });
+  await until(async () => { await settle(); return toastsNow().some(t => t.tone === "success"); }, "Started");
+  await settle(50);
+  assert.equal(toastsNow().filter(t => /Started/.test(t.message)).length, 1, "one Started toast, not two");
+  rows.r.unmount(); clearToasts();
 });
 
 test("Home's dispatch rows render under the phone's rules and offer Undo only inside the window", async () => {

@@ -87,7 +87,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
 | Needs-you inbox, brief, Home | `server/inbox.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit) | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
-| Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
+| Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
 | The daily brief: the day's headline, today's meetings on a line, Needs you today (Home's brief pane, `daily_brief`) | `shared/daily-brief.ts`, `client/daily-brief.tsx` | [morning-brief](docs/morning-brief.md#the-daily-brief) |
 | Settings → Compass (was Morning brief): this week's plan (from Compass, a link, off; the one-time import and the move into Compass), the queue's settings and the brief's When | `shared/morning-brief.ts`, `server/morning-brief.ts`, `client/morning-brief-settings.tsx` | [morning-brief](docs/morning-brief.md#settings) |
@@ -1394,9 +1394,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    again blind. Guarded by `tests/dispatch-flow.test.ts`.
 94. **New reads nothing while closed** (`new-reads-nothing-while-closed`). Closed, New makes no request: no feed, no
    timer, no mcpproxy call. Open, it reads the Linear list once (shared for 60 s), one issue per paste, and a search
-   only on an explicit press. Home reads dispatches from its own feed (on Paseo 0.15, once at start and when New
-   closes). Settings → New work reads New's own settings once when the tab opens, never Linear. The only timer is a
-   queued dispatch's retry. Guarded by `tests/new-dialog.test.ts` and `tests/new-settings.test.ts`.
+   only on an explicit press. Home reads dispatches from its own feed (on Paseo 0.15, once at start, when New
+   closes and once when a dispatch its toast follows settles, `onDispatchSettled`). Settings → New work reads New's own settings once when the tab opens, never Linear. The only timers are a
+   queued dispatch's retry and the toast that follows a dispatch just picked (invariant 265), which reads that one
+   record a second only while it starts and stops once it settles, is queued for Paseo, or after three minutes.
+   Guarded by `tests/new-dialog.test.ts` and `tests/new-settings.test.ts`.
 95. **A taken issue is not a suggestion** (`a-taken-issue-is-not-a-suggestion`). One predicate decides whether an issue
    already has a workspace, `issueWorkspaces` (`shared/issue-workspace.ts`): a live (unarchived) workspace that links it,
    or one tracking a PR whose branch or title names its key as a whole token, the PR's workspace first, then the most
@@ -3159,6 +3161,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    echoed the whole Shipping PRs config (every repository) twice per change; on 24 repositories a set_pr_workflow
    assign's dry run is now about 1,000 characters and its confirm about 500, against 11,800 each. Guarded by
    `tests/plan-change.test.ts`.
+
+265. **Dispatch is quick** (`dispatch-is-quick`). Picking an action closes Dispatch as soon as `follow.dispatch`
+   accepts it; nothing waits on Paseo with the sheet open, and there is no result screen (no step list, no Start
+   another: reopening Dispatch is the same). One toast follows the dispatch, updated in place
+   (`followDispatch`, `client/dispatch-toast.ts`; its words are `dispatchToast`, `shared/new-view.ts`): "Starting
+   <short title>…", then "Started" with Open workspace and Undo (inside the Undo window), or "<short title> didn't
+   start: <why>" with the failure's remedy (Change agent, Change base, else Try again), which reopens Dispatch on the
+   source with that field open. A failure also stays on Home's dispatch row for the hour, so a missed toast loses
+   nothing, and Home's row never toasts a dispatch the toast follows; on a Paseo without the home feed the row re-reads
+   once when the toast's follow settles (it read on close, before the dispatch finished). Keys run actions from anywhere in the sheet:
+   ⌘↵ (Ctrl+↵ off a Mac) the first, green action (Open it on a source with a workspace), ⌥↵ the second, ⌥⇧↵ the
+   third; plain ↵ also runs the first, but only when no other control has focus: in the note or an edit field it types, and on a focused button (the second action, More, a row) it runs that button (`keyTarget`). Each button and More's list show their chord
+   on desktop web. No digit chords: Paseo binds every Cmd/Ctrl/Alt digit at window capture. 2.7.0-beta.7, the
+   developer: "I want the dispatch feature to be quick". Guarded by `tests/new-dialog.test.ts`,
+   `tests/new-view.test.ts` and `tests/new-settings.test.ts`.
 
 266. **One row never blanks the view** (`one-row-never-blanks-the-view`). The new workspace view
    (`client/view-r.tsx`) draws each index row, section, the dock and the side panel's lists inside `CardBoundary` with
