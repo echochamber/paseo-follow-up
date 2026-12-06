@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLineHover } from "./line-hover";
 import { Platform, View } from "react-native";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Icon, Modal } from "@getpaseo/plugin/client/ui";
+import { MenuItemContent, menuItemRow } from "./menu-item";
+import { sheetArmed } from "../shared/row-menu";
 import { usePaseo, useRpc } from "@getpaseo/plugin/client";
 import { Pressable, Text } from "./text";
 import { ScrollView } from "./keyboard";
@@ -13,7 +15,12 @@ import { CardOpenContext, ShownCard } from "./shown-cards";
 import { useCards, type ViewCard } from "./card-data";
 import { useCardsOn } from "./display";
 import { useFold } from "./fold";
-import { useLinked, LinkedGlyph } from "./linked";
+import { useKept } from "./kept";
+import { useLinked, usePinResource, LinkedGlyph } from "./linked";
+import { linkedRow } from "../shared/linked-display";
+
+/** A resource's name, the Linked sheet's (`linkedRow`): "Slack thread", a doc's host and page, never a raw key. */
+const resName = (i: LinkedViewItem, mainAgentId: string | null) => linkedRow(i, mainAgentId).title;
 import { openLinkQuietly } from "./open-link";
 import { QuestionBody } from "./questions";
 import { PrDetail } from "./pr-sheet";
@@ -28,7 +35,7 @@ import { followUpObligations } from "../shared/follow-up";
 import { workspaceNow, lowerLead } from "../shared/now";
 import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
 import type { RowChip, RowChips } from "../shared/row-chips";
-import { capRows, unsettledRows, showAllWords, dockTiles, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow } from "../shared/view-r";
+import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow } from "../shared/view-r";
 import { ResizableSplit } from "./split";
 import { readIndexFraction, writeIndexFraction } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
@@ -39,6 +46,7 @@ import type { ViewPlace } from "./agent-card";
 import type { BlockBrief } from "../shared/needs-block";
 import { allQuestions } from "../shared/outside-run";
 import { finishedAgent, finishedLink, finishedPr, finishedTask } from "../shared/finished";
+import type { LinkedViewItem } from "../shared/linked";
 import { AnswerItem, YourQuestionsCard, answerMeta } from "./your-questions";
 import { useContextStore } from "./more-context";
 import type { ContextRequest } from "../shared/catch-up";
@@ -50,10 +58,12 @@ import { CardBoundary, orLogged } from "./card-boundary";
  * index lists everything in the workspace as one-line rows under today's section names; the reader shows the selected
  * row whole. Off, the view draws as it always did (client/panel.tsx); nothing here runs.
  *
- * - Index order (shared/view-r.ts `indexSections`): the goal, Needs you, Agents, Pull requests, Spec and linked,
- *   Tasks, Cards. On narrow surfaces (the side panel, a phone) the goal sits below Needs you. Every section folds from
+ * - Index order (shared/view-r.ts `indexSections`, invariant 272): Needs you, the goal, Resources, Cards, then the
+ *   machinery: Agents, Pull requests, Tasks, which start folded. One order on every surface. Every section folds from
  *   its header (click or Enter); folded, the header keeps its count and its most urgent state in words. Folds are
- *   remembered per device (`useFold`); Needs you starts open.
+ *   remembered per device (`useFold`).
+ * - Resources (invariant 273): what was pinned, a row each with its kind's icon; what was only found behind one
+ *   "N more found" row. A resource's page in the reader opens it and has Pin or Unpin.
  * - Agents are a tree: an agent with subagents (Paseo's parentAgentId, the inbox row's `subagents`) has a folded
  *   "N subagents" row; opening it reads follow.agent-tree (the worker's directory snapshot, never a wake) and shows
  *   them nested, each with its state; any opens in the reader. That row only folds: the reader keeps what it shows.
@@ -74,7 +84,7 @@ type Open =
   | { kind: "card"; id: string; from?: Open } | { kind: "earlier" }
   | { kind: "pr"; key: string } | { kind: "stack"; stack: string } | { kind: "prs-all" }
   | { kind: "task"; id: string } | { kind: "tasks-done" }
-  | { kind: "spec" } | { kind: "link"; key: string } | { kind: "links-all" }
+  | { kind: "link"; key: string } | { kind: "found" }
   | { kind: "agent"; id: string; node?: AgentTreeNode } | { kind: "subagents"; id: string; all?: boolean }
   | { kind: "answer"; id: string } | { kind: "questions" }
   | { kind: "overview" } | { kind: "list"; section: IndexSection };
@@ -84,13 +94,15 @@ type Row = { key: string; section: IndexSection; icon: string; color: string; ti
   /** A Needs-you question's one-click chips (invariant 200, needChips): answer from the index; Read opens it in the reader. */
   chips?: RowChips | null;
   /** A second line under the title: an answer's first line under its question (invariant 259). */
-  sub?: string | null };
+  sub?: string | null;
+  /** A resource row's own Pin or Unpin (invariant 273): on hover on a desktop, in the long-press sheet on a phone. */
+  pin?: { label: "Pin" | "Unpin"; act: () => void; /** useKept key of its long-press sheet. */ kept: string } };
 type OnChip = (s: ChipRow, chip: RowChip) => void;
 
 /** What the view's Needs-you list is built from: the permissions, the brief (folding into its question) and the questions. */
 export const needsExtra = (w: Workspace, parts: Pick<ReaderParts, "permissionCount" | "brief" | "asked">) => ({ permissions: parts.permissionCount, brief: parts.brief?.ask ?? null, questions: allQuestions(w), answers: parts.asked });
 
-const SECTION_LABEL: Record<IndexSection, string> = { goal: "", needs: "Needs you", prs: "Pull requests", cards: "Cards", tasks: "Tasks", links: "Spec and linked", agents: "Agents" };
+const SECTION_LABEL: Record<IndexSection, string> = { goal: "", needs: "Needs you", prs: "Pull requests", cards: "Cards", tasks: "Tasks", resources: "Resources", agents: "Agents" };
 
 export type ReaderParts = {
   /** The send queue and its repairs (MessagesCard). */
@@ -100,7 +112,7 @@ export type ReaderParts = {
   permissionCount: number;
   /** The main agent's open brief and its card; `ask` is what folds it into its question (shared/needs-block.ts). */
   brief: { title: string; card: ReactNode; ask: BlockBrief } | null;
-  /** Spec and linked's sheet (edit the spec link and the linked items). */
+  /** The Linked sheet: add a link by hand, remove one, undo a removal, edit the spec link. */
   editLinks: () => void;
   /** This workspace's questions (Your questions, the client's one store): unread answers are Needs-you rows. */
   asked: readonly ContextRequest[];
@@ -123,7 +135,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const [openSubs, setOpenSubs] = useState<readonly string[]>([]);
   // Agents whose closed subagents show too ("Show all N", invariant 271).
   const [allSubs, setAllSubs] = useState<readonly string[]>([]);
-  const index = useIndexRows(w, theme, now, rows, wide, parts, openSubs, allSubs);
+  const index = useIndexRows(w, theme, now, rows, wide, parts, openSubs, allSubs, place);
   const needs = index.rows.filter(r => r.section === "needs" && r.open.kind !== "overview" && r.open.kind !== "questions");
   const [selKey, setSelKey] = useState<string | null>(null);
   const [opened, setOpened] = useState<Open | null>(null);
@@ -244,14 +256,15 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const advance = () => { const i = needs.findIndex(r => r.key === sel?.key); const next = needs[i + 1] ?? needs[i - 1] ?? null; lastNeed.current = Math.max(0, i); if (next) pick(next, undefined, "step"); else { setSelKey(null); setOpened({ kind: "overview" }); } };
   // The one Back: the narrow reader's bar, else the tab's reader once there is somewhere to go back to.
   const readerBack = !wide || hist.length > 0 || open.kind !== "overview" ? back : null;
-  const sectionRows = sel ? index.rows.filter(r => r.section === sel!.section) : [];
+  // The found row is no resource: it isn't counted in "Resources · 2 of 3" and its page reads "Resources · found".
+  const sectionRows = sel ? index.rows.filter(r => r.section === sel!.section && r.open.kind !== "found") : [];
   // Its own boundary (invariant 266): a page that throws draws one line, under the one Back on a narrow view.
   const readerBody = <CardBoundary key={sel?.key ?? openKey(open)} theme={theme} compact={compact} name={`reader:${sel?.key ?? openKey(open)}`} report={{ part: "reader", section: sel?.section ?? open.kind }}
       after={!wide ? <BackButton theme={theme} compact={compact} onPress={back} /> : null}>
-    <Reader open={open} listRows={sec => listRows(index, w, theme, sec)} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wide} rows={rows} cards={index.cards} linked={index.linked}
+    <Reader open={open} listRows={sec => listRows(index, w, theme, sec)} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wide} rows={rows} cards={index.cards} linked={index.linked} res={index.res}
       openAgent={openAgent} browserReady={browserReady} parts={parts} onAnswered={advance} onPick={(o) => { const r = index.rows.find(x => openKey(x.open) === openKey(o)) ?? null; pick(r, o); }}
       back={readerBack}
-      nav={!wide ? { prev: at > 0 ? () => step(-1) : null, next: at < index.rows.length - 1 ? () => step(1) : null, where: sel && SECTION_LABEL[sel.section] ? `${SECTION_LABEL[sel.section]} · ${sectionRows.indexOf(sel) + 1} of ${sectionRows.length}` : open.kind === "list" ? `${SECTION_LABEL[open.section]} · all` : open.kind === "prs-all" ? "Pull requests · all" : "Overview" } : null}
+      nav={!wide ? { prev: at > 0 ? () => step(-1) : null, next: at < index.rows.length - 1 ? () => step(1) : null, where: sel?.open.kind === "found" ? `${SECTION_LABEL.resources} · found` : sel && SECTION_LABEL[sel.section] ? `${SECTION_LABEL[sel.section]} · ${sectionRows.indexOf(sel) + 1} of ${sectionRows.length}` : open.kind === "list" ? `${SECTION_LABEL[open.section]} · all` : open.kind === "prs-all" ? "Pull requests · all" : "Overview" } : null}
       position={sel?.section === "needs" && needs.length > 1 && needs.includes(sel) ? { at: needs.indexOf(sel) + 1, of: needs.length, prev: needs.indexOf(sel) > 0 ? () => pick(needs[needs.indexOf(sel!) - 1]!, undefined, "step") : null, next: needs.indexOf(sel) < needs.length - 1 ? () => pick(needs[needs.indexOf(sel!) + 1]!, undefined, "step") : null } : null} />
     </CardBoundary>;
   const reader = <View testID="follow-up-reader" style={{ flex: 1, minWidth: 0, minHeight: 0, backgroundColor: c.surface0 }}>{readerBody}</View>;
@@ -267,7 +280,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
     {(!compact || place !== "panel") && top}
     {narrowOpen ? <View style={{ flex: 1, minHeight: 0 }}>{header}{reader}</View>
       : <View style={{ flex: 1, minHeight: 0 }}>{header}<View testID="follow-up-index" style={{ flex: 1, minHeight: 0 }}>
-        <PanelBody index={index} w={w} theme={theme} compact={compact} selected={sel?.key ?? null} pane={pane} setPane={openPane} back={back} onChip={onChip}
+        <PanelBody index={index} w={w} theme={theme} compact={compact} selected={sel?.key ?? null} pane={pane} setPane={openPane} back={back} onChip={onChip} editLinks={parts.editLinks}
           onPick={r => pick(r)} openOpen={o => pick(null, o)} openAgent={openAgent} />
       </View></View>}
   </View>;
@@ -313,11 +326,12 @@ function useAgentTrees(ids: readonly string[], all: readonly string[]) {
 }
 
 /** Every row of the index, in the fixed section order. */
-function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readonly InboxRow[], wide: boolean, parts: ReaderParts, openSubs: readonly string[], allSubs: readonly string[]) {
+function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readonly InboxRow[], wide: boolean, parts: ReaderParts, openSubs: readonly string[], allSubs: readonly string[], place: ViewPlace) {
   const c = theme.colors;
   const on = useCardsOn();
   const data = useCards(w.id, on ? w.shownCards : undefined, on);
   const linked = useLinked(w.id);
+  const pinner = usePinResource(w.id);
   const treeOf = useAgentTrees(openSubs, allSubs);
   const order = useRef<string[] | null>(null);
   const asked = useMemo(() => pointedCards(w.questions), [w.questions]);
@@ -404,10 +418,15 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
       }
     }
   }, "prs");
-  // Spec and linked: the spec, then every linked item; one whose own status ended (finishedLink) is settled.
-  if (w.spec?.url) out.push({ key: "spec", section: "links", icon: "FileText", color: c.foreground, title: w.spec.title || "Spec", meta: "spec", open: { kind: "spec" } });
-  const items = (linked.data?.items ?? []).filter(i => !(w.spec?.url && i.url === w.spec.url) && i.origin !== "spec");
-  for (const i of items) out.push({ key: `link:${i.key}`, section: "links", icon: `kind:${i.kind}`, color: c.foregroundMuted, title: i.title ?? i.key, meta: finishedLink(i) ? i.status?.toLowerCase() ?? null : null, open: { kind: "link", key: i.key }, ...(finishedLink(i) ? { settled: true } : {}) });
+  // Resources (invariant 273): what was pinned, a row each, icon by kind (the spec its own); one whose own status ended
+  // (finishedLink) is settled. What was only found sits behind one "N more found" row.
+  const items = linked.data?.items ?? specOnly(w);
+  const res = resourceRows(items, w.spec?.source);
+  for (const i of res.pinned) out.push({ key: `link:${i.key}`, section: "resources", icon: i.spec ? "FileText" : `kind:${i.kind}`, color: i.spec ? c.foreground : c.foregroundMuted, title: resName(i, w.mainAgentId),
+    meta: finishedLink(i) ? i.status?.toLowerCase() ?? null : i.spec ? "spec" : null, open: { kind: "link", key: i.key }, ...(finishedLink(i) ? { settled: true } : {}),
+    pin: { ...(i === res.detectedSpec ? { label: "Pin" as const, act: () => pinner.pin(i) } : { label: "Unpin" as const, act: () => pinner.unpin(i) }), kept: `view-r:${place}:${w.id}:pin:${i.key}` } });
+  if (res.found.length) out.push({ key: "found", section: "resources", icon: "ChevronRight", color: c.foregroundMuted, title: foundWords(res.found.length, res.pinned.length), muted: true, open: { kind: "found" },
+    a11y: `${foundWords(res.found.length, res.pinned.length)}: links seen in the work, not pinned` });
   // Tasks: a row each; done and waived ones are settled.
   const tasks = followUpObligations(w);
   orLogged("the task rows", undefined, () => {
@@ -430,7 +449,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
       meta: card.freshness.kind === "live" ? "live" : freshLabel(card.freshness.kind, card.freshness.label, card.updatedAt, now).replace(/^Updated /, ""), metaColor: card.freshness.kind === "live" ? readable(c.statusSuccess, c) : undefined, open: { kind: "card", id: card.id } });
     if (cards.earlier.length) out.push({ key: "earlier", section: "cards", icon: "History", color: c.foregroundMuted, title: "Earlier", meta: String(cards.earlier.length), open: { kind: "earlier" } });
   }
-  const sections = indexSections(wide);
+  const sections = indexSections();
   const rank = (r: Row) => sections.indexOf(r.section);
   const sorted = out.map((r, i) => [r, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
   // The workspace's latest activity, for "Nothing needs you · last activity 2h ago" (invariant 225).
@@ -439,11 +458,17 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   const lastAt = [...inboxRows.filter(r => r.workspaceId === w.id || mine.has(r.agentId)).map(r => r.lastActivityAt ?? ""),
     ...w.prs.map(x => x.snapshot?.mergedAt ?? ""), ...w.questions.map(q => q.askedAt ?? "")].sort().pop() || null;
   // Unsettled rows by default (invariant 271); `all` keeps the settled ones for "Show all N".
-  const links = items.filter(i => !finishedLink(i)).length + (w.spec?.url ? 1 : 0);
-  return { now, lastAt, all: sorted, rows: sorted.filter(r => !r.settled), cards, linked: items, sections, summary: (s: IndexSection) => sectionSummary(s, w, now, { rows: inboxRows, cards: cards.current, links, linksAll: items.length + (w.spec?.url ? 1 : 0), needs: needsYou(w, now), ...needsExtra(w, parts), tasks }) };
+  const resources = res.pinned.filter(i => !finishedLink(i)).length;
+  return { now, lastAt, all: sorted, rows: sorted.filter(r => !r.settled), cards, linked: items, res, sections, summary: (s: IndexSection) => sectionSummary(s, w, now, { rows: inboxRows, cards: cards.current, resources, resourcesAll: res.pinned.length, needs: needsYou(w, now), ...needsExtra(w, parts), tasks }) };
 }
 
 type Index = ReturnType<typeof useIndexRows>;
+
+/** Before the linked view loads: the spec alone, so its row doesn't wait on a read. */
+function specOnly(w: Workspace): LinkedViewItem[] {
+  if (!w.spec?.url) return [];
+  return [{ key: w.spec.url, kind: "artifact", url: w.spec.url, title: w.spec.title, status: null, statusTone: null, origin: "spec", by: w.spec.by, why: null, firstSeen: w.spec.at, lastSeen: w.spec.at, checkedAt: null, spec: true }];
+}
 
 /** The index: the sections in order, each folding from its header; a folded one is left out of j/k too. */
 function IndexList({ index, selected, theme, compact, onPick, wide, openAll, onChip, openList }: { index: Index; selected: string | null; theme: Theme; compact: boolean; onPick: (r: Row) => void; wide: boolean; openAll: () => void; onChip: OnChip; openList: (s: IndexSection) => void }) {
@@ -455,7 +480,8 @@ function IndexList({ index, selected, theme, compact, onPick, wide, openAll, onC
 function IndexSectionBlockBody({ section: s, index, selected, theme, compact, onPick, wide, openAll, onChip, openList }: { section: IndexSection; index: Index; selected: string | null; theme: Theme; compact: boolean; onPick: (r: Row) => void; wide: boolean; openAll: () => void; onChip: OnChip; openList: (s: IndexSection) => void }) {
   const c = theme.colors; const t = text(c, compact);
   // Remembered per device (invariant 132's one fold); Needs you starts open, as every section does.
-  const fold = useFold(`view-r.${s}`, true);
+  // The machinery (Agents, Pull requests, Tasks) starts folded; its header keeps the count and the urgent state.
+  const fold = useFold(`view-r.${s}`, startsOpen(s));
   const rows = index.rows.filter(r => r.section === s);
   const allTop = index.all.filter(r => r.section === s && !r.depth).length;
   if (!rows.length && !allTop && s !== "needs") return null;
@@ -489,6 +515,16 @@ function IndexSectionBlockBody({ section: s, index, selected, theme, compact, on
 
 /** A working agent's glyph: the shared Spinner (it turns in step and holds still under reduced motion; invariant 207). */
 const SPIN = "spinner";
+
+/** Who put a resource here, in a few words: the spec, pinned by you or an agent, or found in the work. */
+function resourceWho(i: LinkedViewItem, pinned: boolean, mainId: string | null): string {
+  const kind = i.spec ? "Spec" : KIND_WORD[i.kind];
+  if (!pinned) return `${kind} · found in the work`;
+  if (i.origin === "manual") return `${kind} · pinned by you`;
+  const by = i.by && i.by !== "developer" ? (i.by === mainId ? "the main agent" : "an agent") : "you";
+  return `${kind} · pinned by ${by}`;
+}
+const KIND_WORD: Record<LinkedViewItem["kind"], string> = { linear: "Linear issue", slack: "Slack thread", artifact: "Artifact", doc: "Doc", issue: "GitHub issue", link: "Site" };
 function RowGlyph({ icon, color, size, theme }: { icon: string; color: string; size: number; theme: Theme }) {
   if (icon === SPIN) return <Spinner color={color} size={size} />;
   if (icon.startsWith("kind:")) return <LinkedGlyph glyph={{ type: "kind", kind: icon.slice(5) as never }} colors={theme.colors} size={size} />;
@@ -506,7 +542,15 @@ function IndexRowBody({ row: r, selected, theme, compact, lines = 1, onPress, on
   const hovers = !compact && r.section === "needs";
   useLineHover({ on: hovers, row: rowRef, text: textRef, skip: "[data-follow-chip]", line: r.title, color: r.color, theme });
   const anchor = useCallback(() => rowRef.current, []);
-  return <Pressable ref={rowRef as never} accessibilityRole="button" accessibilityState={{ selected, ...(r.expanded !== undefined ? { expanded: r.expanded } : {}) }} aria-selected={selected} accessibilityLabel={r.a11y ?? [r.title, r.meta].filter(Boolean).join(", ")} onPress={onPress}
+  // A resource row's Pin or Unpin (invariant 273): drawn only while the pointer is on the row (desktop), or in a
+  // sheet a long-press opens (touch), so the index costs nothing more at rest.
+  // The sheet is kept (useKept): a view rebuild (crossing 768 px) leaves it open.
+  const pin = r.pin;
+  const [hot, setHot] = useState(false); const [sheet, setSheet] = useKept(pin?.kept ?? null, false);
+  const pinHere = !!pin && !compact && hot;
+  return <><Pressable ref={rowRef as never} accessibilityRole="button"
+    onHoverIn={pin && !compact ? () => setHot(true) : undefined} onHoverOut={pin && !compact ? () => setHot(false) : undefined}
+    onLongPress={pin && compact ? () => setSheet(true) : undefined} delayLongPress={pin && compact ? 450 : undefined} accessibilityState={{ selected, ...(r.expanded !== undefined ? { expanded: r.expanded } : {}) }} aria-selected={selected} accessibilityLabel={r.a11y ?? [r.title, r.meta].filter(Boolean).join(", ")} onPress={onPress}
     style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: shownLines > 1 ? "flex-start" : "center", gap: 9, marginHorizontal: compact ? 8 : 6, paddingLeft: 8 + indent, paddingRight: 8,
       paddingVertical: shownLines > 1 ? (compact ? 10 : 6) : 0, minHeight: compact ? 44 : 30, borderRadius: 6, backgroundColor: selected ? c.surface2 : state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     {/* A subagent's tree line: a thin rule down the left, so the nesting reads without a box. */}
@@ -521,14 +565,44 @@ function IndexRowBody({ row: r, selected, theme, compact, lines = 1, onPress, on
       <RichText plain numberOfLines={compact ? 2 : 1} style={{ color: c.foregroundMuted, fontSize: compact ? 14 : 12, lineHeight: compact ? 19 : 16 }}>{r.sub}</RichText>
     </View>
     : <View ref={textRef as never} style={{ flex: 1, minWidth: 0 }}><RichText plain numberOfLines={lines} style={{ minWidth: 0, color: r.muted || r.open.kind === "subagents" ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText></View>}
-    {!!r.meta && <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "46%", color: r.metaColor ?? c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{r.meta}</Text>}
-  </Pressable>;
+    {pinHere ? <View style={{ marginVertical: -4, marginRight: -6 }}><IconButton icon={pin!.label === "Pin" ? "Pin" : "PinOff"} label={`${pin!.label} ${r.title}`} tooltip onPress={pin!.act} theme={theme} compact={compact} /></View>
+      : !!r.meta && <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "46%", color: r.metaColor ?? c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{r.meta}</Text>}
+  </Pressable>
+  {sheet && pin && <RowPinSheet title={r.title} pin={pin} theme={theme} onOpen={onPress} onClose={() => setSheet(false)} />}</>;
 }
 
-function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide, rows, cards, linked, openAgent, browserReady, parts, onAnswered, onPick, back, nav, position }: {
+/** A resource row's long-press sheet on touch (invariant 273): Pin or Unpin, and Open, the row's own press. */
+function RowPinSheet({ title, pin, theme, onOpen, onClose }: { title: string; pin: NonNullable<Row["pin"]>; theme: Theme; onOpen: () => void; onClose: () => void }) {
+  const c = theme.colors;
+  // The long-press that opened the sheet must not also pick the item that slid up under the finger (sheetArmed, the
+  // row menu's guard): no pick until that touch is released, plus a short tail.
+  const released = useRef<number | null>(Platform.OS === "web" ? null : 0);
+  useEffect(() => {
+    const d = (globalThis as { document?: { addEventListener(t: string, f: () => void, c?: boolean): void; removeEventListener(t: string, f: () => void, c?: boolean): void } }).document;
+    if (Platform.OS !== "web" || !d) return;
+    const lift = () => { if (released.current === null) released.current = Date.now(); };
+    d.addEventListener("touchend", lift, true); d.addEventListener("pointerup", lift, true);
+    return () => { d.removeEventListener("touchend", lift, true); d.removeEventListener("pointerup", lift, true); };
+  }, []);
+  const pick = (f: () => void) => () => { if (!sheetArmed(released.current, Date.now())) return; onClose(); f(); };
+  const item = (key: string, glyph: string, label: string, f: () => void) => <Pressable key={key} accessibilityRole="menuitem" accessibilityLabel={`${label} ${title}`} onPress={pick(f)}
+    style={s => ({ ...menuItemRow(true), minHeight: 48, paddingHorizontal: 16, backgroundColor: s.pressed ? c.surface2 : "transparent" })}>
+    <MenuItemContent theme={theme} touch glyph={glyph} label={label} quietGlyph />
+  </Pressable>;
+  return <Modal title={title} open onOpenChange={o => { if (!o) onClose(); }}>
+    <Modal.Content contentContainerStyle={{ paddingVertical: 8, paddingHorizontal: 0, gap: 0 }}>
+      <View role="menu" aria-label={`Actions for ${title}`}>
+        {item("pin", pin.label === "Pin" ? "Pin" : "PinOff", pin.label, pin.act)}
+        {item("open", "ArrowUpRight", "Open", onOpen)}
+      </View>
+    </Modal.Content>
+  </Modal>;
+}
+
+function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide, rows, cards, linked, res, openAgent, browserReady, parts, onAnswered, onPick, back, nav, position }: {
   /** A section's whole list, for "N more" (the tab's capped sections and the panel's Needs you). */ listRows: (s: IndexSection) => Row[];
   open: Open; workspace: Workspace; theme: Theme; compact: boolean; now: number; place: ViewPlace; wide: boolean; rows: readonly InboxRow[];
-  cards: Index["cards"]; linked: Index["linked"]; openAgent?: (id: string) => void; browserReady: boolean; parts: ReaderParts;
+  cards: Index["cards"]; linked: Index["linked"]; res: Index["res"]; openAgent?: (id: string) => void; browserReady: boolean; parts: ReaderParts;
   onAnswered: () => void; onPick: (o: Open) => void;
   /** The view's one Back (invariant 270): one step of its history; null at the start of the tab (the overview). */
   back: (() => void) | null;
@@ -537,6 +611,7 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
 }) {
   const c = theme.colors; const t = text(c, compact);
   const paseo = usePaseo();
+  const pin = usePinResource(w.id);
   const pad = compact ? 16 : 28;
   const beside = place === "panel";
   const [replying, setReplying] = useState(false);
@@ -663,12 +738,24 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
         </View>)}</>;
       break;
     }
-    case "spec": case "link": case "links-all": {
-      const shown = open.kind === "link" ? linked.filter(i => i.key === open.key) : linked;
-      body = <>{head(open.kind === "spec" ? "FileText" : "Link", c.foreground, open.kind === "spec" ? w.spec?.title || "Spec" : open.kind === "link" ? shown[0]?.title ?? "Linked" : "Spec and linked")}
-        {(open.kind !== "link") && w.spec?.url && <LinkLine theme={theme} compact={compact} icon="FileText" title={w.spec.title || "Spec"} url={w.spec.url} onPress={() => w.spec?.url && openLinkQuietly(w.spec.url, { workspaceId: w.id })} />}
-        {(open.kind !== "spec" ? shown : []).map(i => <LinkLine key={i.key} theme={theme} compact={compact} glyph={`kind:${i.kind}`} title={i.title ?? i.key} url={i.url ?? i.key} onPress={() => i.url && openLinkQuietly(i.url, { workspaceId: w.id })} />)}
-        <View style={{ flexDirection: "row", marginTop: 12 }}><Button theme={theme} compact={compact} kind="ghost" icon="Pencil" title="Edit spec and linked" onPress={parts.editLinks} /></View></>;
+    case "link": case "found": {
+      // A resource's page: what it is, who pinned it and why, Open, and Pin or Unpin (invariant 273). Found: every link
+      // seen in the work and not pinned, each with Pin.
+      const i = open.kind === "link" ? linked.find(x => x.key === open.key) : null;
+      const pinned = !!i && res.pinned.includes(i) && i !== res.detectedSpec;
+      body = open.kind === "link" ? <>{head(i?.spec ? "FileText" : "Link", c.foreground, (i ? resName(i, w.mainAgentId) : "Resource"), i ? resourceWho(i, pinned, w.mainAgentId) : null)}
+        {!!i?.why && <RichText selectable style={[t.body, { color: c.foregroundMuted, marginBottom: 8 }]}>{i.why}</RichText>}
+        {i && <LinkLine theme={theme} compact={compact} glyph={i.spec ? "FileText" : `kind:${i.kind}`} title={resName(i, w.mainAgentId)} url={i.url ?? i.key} onPress={() => i.url && openLinkQuietly(i.url, { workspaceId: w.id })} />}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+          {i && (pinned ? <Button theme={theme} compact={compact} kind="secondary" icon="PinOff" title="Unpin" accessibilityLabel={`Unpin ${resName(i, w.mainAgentId)}`} onPress={() => pin.unpin(i)} />
+            : <Button theme={theme} compact={compact} kind="secondary" icon="Pin" title="Pin" accessibilityLabel={`Pin ${resName(i, w.mainAgentId)}`} onPress={() => pin.pin(i)} />)}
+          <Button theme={theme} compact={compact} kind="ghost" icon="Pencil" title="Edit resources" onPress={parts.editLinks} />
+        </View></>
+      : <>{head("Search", c.foreground, "Found", "Links seen in the work. Pin the ones that matter.")}
+        {res.found.map(x => <View key={x.key} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <View style={{ flex: 1, minWidth: 0 }}><LinkLine theme={theme} compact={compact} glyph={x.spec ? "FileText" : `kind:${x.kind}`} title={resName(x, w.mainAgentId)} url={x.url ?? x.key} onPress={() => x.url && openLinkQuietly(x.url, { workspaceId: w.id })} /></View>
+          <IconButton icon="Pin" label={`Pin ${resName(x, w.mainAgentId)}`} tooltip onPress={() => pin.pin(x)} theme={theme} compact={compact} />
+        </View>)}</>;
       break;
     }
     case "agent": case "subagents": {
@@ -840,7 +927,7 @@ function AnswerReader({ r, w, theme, compact, now, openAgent, head }: { r: Conte
   </>;
 }
 
-/** A quiet inline link under a tile's list (All pull requests, Edit spec and linked). */
+/** A quiet inline link under a tile's list (All pull requests, Edit resources). */
 function InlineLink({ label, theme, compact, onPress, icon }: { label: string; theme: Theme; compact: boolean; onPress: () => void; icon: string }) {
   const c = theme.colors; const t = text(c, compact);
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
@@ -902,30 +989,34 @@ export type { Row as ViewRRow };
  * A section's unsettled rows under the cap: top-level rows count, a shown row keeps its nested rows; past it, or with
  * settled rows left out (`allTop`: every top-level row), one "Show all N" (invariant 271).
  */
-function capped(rows: Row[], s: IndexSection, selected: string | null, allTop: number): Row[] {
+function capped(listed: Row[], s: IndexSection, selected: string | null, allTopIn: number): Row[] {
+  // Resources' "N more found" row stays last and outside the cap and its count (it is never a resource itself).
+  const tail = listed.filter(r => r.open.kind === "found");
+  const rows = tail.length ? listed.filter(r => !tail.includes(r)) : listed;
+  const allTop = allTopIn - tail.length;
   const top = rows.filter(r => !r.depth);
   const { shown, more } = capRows(top);
   const showAll = (n: number): Row => ({ key: `more:${s}`, section: s, icon: "Ellipsis", color: "", title: showAllWords(n), open: { kind: "list", section: s }, a11y: `${showAllWords(n)} in ${SECTION_LABEL[s] || "this section"}, the whole list in the reader` });
-  if (!more) return allTop > top.length ? [...rows, showAll(allTop)] : rows;
+  if (!more) return [...(allTop > top.length ? [...rows, showAll(allTop)] : rows), ...tail];
   // The selected row stays in view: it takes the last shown slot.
   const sel = top.find(r => r.key === selected);
   const keep = sel && !shown.includes(sel) ? [...shown.slice(0, -1), sel] : shown;
   const out: Row[] = []; let on = false;
   for (const r of rows) { if (!r.depth) on = keep.includes(r); if (on) out.push(r); }
-  return [...out, showAll(Math.max(allTop, top.length))];
+  return [...out, showAll(Math.max(allTop, top.length)), ...tail];
 }
 
-/** A section's whole list: the panel's tile lists and the reader's "N more". Links lists the spec and every linked item. */
+/** A section's whole list: the panel's tile lists and the reader's "N more". Resources lists the pinned ones and the found row. */
 function listRows(index: Index, w: Workspace, theme: Theme, s: IndexSection): Row[] {
   const c = theme.colors;
   void c;
   return index.all.filter(r => r.section === s && r.open.kind !== "overview");
 }
 
-type PaneKey = "prs" | "links" | "agents" | "tasks" | "cards";
+type PaneKey = "resources" | "cards" | "agents" | "prs" | "tasks";
 type PanelProps = {
   index: Index; w: Workspace; theme: Theme; compact: boolean; selected: string | null; pane: PaneKey | null; setPane: (p: PaneKey | null) => void; back: () => void;
-  onPick: (r: Row) => void; openOpen: (o: Open) => void; openAgent?: (id: string) => void; onChip: OnChip;
+  onPick: (r: Row) => void; openOpen: (o: Open) => void; openAgent?: (id: string) => void; onChip: OnChip; editLinks: () => void;
   /** Stacks opened in place. */ stacks?: readonly string[]; toggleStack?: (stack: string) => void;
 };
 
@@ -1025,32 +1116,28 @@ function NothingNeedsYou(p: PanelProps) {
   </View>;
 }
 
-/** The dock: six one-line tiles in two rows under the header, the same at any count; a tile opens its list here, Spec the doc. */
+/** The dock: one-line tiles in two rows under the header (what you reach for, then the machinery), the same at any count but Resources (none pinned or found: no tile); a tile opens its list here. */
 function DockBody(p: PanelProps) {
-  const { index, w, theme, compact, pane, setPane, openOpen } = p;
+  const { index, theme, compact, pane, setPane } = p;
   const c = theme.colors;
-  const tiles = dockTiles({ prs: index.summary("prs"), tasks: index.summary("tasks"), links: index.summary("links").count, agents: index.summary("agents").count, cards: index.summary("cards").count, spec: !!w.spec?.url });
-  const press = (d: DockTile) => {
-    if (d.key === "spec") { if (w.spec?.url) openLinkQuietly(w.spec.url, { workspaceId: w.id }); else openOpen({ kind: "spec" }); return; }
-    setPane(pane === d.key ? null : d.key);
-  };
+  const tiles = dockTiles({ prs: index.summary("prs"), tasks: index.summary("tasks"), resources: index.summary("resources").count, found: index.res.found.length, agents: index.summary("agents").count, cards: index.summary("cards").count });
+  const press = (d: DockTile) => setPane(pane === d.key ? null : d.key);
   const ink = (d: DockTile) => d.tone === "danger" ? c.statusDanger : d.tone === "warning" ? readable(c.statusWarning, c) : c.foregroundMuted;
   const grow = (d: DockTile) => d.key === "prs" ? 1.7 : 1;
   return <View testID="follow-up-dock" style={{ flexShrink: 0, gap: 6, paddingHorizontal: compact ? 10 : 8, paddingTop: 8, paddingBottom: compact ? 10 : 8, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.surface0 }}>
-    {[tiles.slice(0, 3), tiles.slice(3)].map((line, i) => <View key={i} style={{ flexDirection: "row", gap: 6 }}>
+    {dockRows(tiles).map((line, i) => <View key={i} style={{ flexDirection: "row", gap: 6 }}>
       {line.map(d => {
         const on = pane === d.key;
         const words = [d.label, d.count != null ? String(d.count) : null, d.words].filter(Boolean).join(" · ");
         return <Pressable key={d.key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => press(d)}
-          accessibilityLabel={d.key === "spec" ? (w.spec?.url ? `Spec: ${w.spec.title || "the spec"}, opens the doc` : "Spec: no spec yet, add one") : `${words}, the list here`}
-          style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), flex: grow(d), minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, height: compact ? 44 : 32, paddingHorizontal: 8, borderRadius: 7, borderWidth: 1,
+          accessibilityLabel={`${words}, the list here`}
+          style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), flexGrow: grow(d), flexShrink: 1, flexBasis: "auto", minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, height: compact ? 44 : 32, paddingHorizontal: 8, borderRadius: 7, borderWidth: 1,
             borderColor: on ? c.foregroundMuted : c.border, backgroundColor: on ? c.surface2 : (s as { hovered?: boolean }).hovered ? c.surface2 : d.muted ? c.surface0 : c.surface1 })}>
           <Icon name={d.icon} size={13} color={d.tone === "plain" ? c.foregroundMuted : ink(d)} />
           <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: compact ? 13 : 12, lineHeight: 16, color: d.muted ? c.foregroundMuted : c.foreground, fontWeight: on ? "600" : "500" }}>
             {d.label}{d.count != null && <Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{` ${d.count}`}</Text>}
             {!!d.words && <Text style={{ color: ink(d), fontWeight: "500" }}>{` · ${d.words}`}</Text>}
           </Text>
-          {d.key === "spec" && !d.muted && <Icon name="ArrowUpRight" size={12} color={c.foregroundMuted} />}
         </Pressable>;
       })}
     </View>)}
@@ -1068,11 +1155,11 @@ function PaneListBody(p: PanelProps & { section: PaneKey }) {
   const rows = expandRows(everything ? list : list.filter(r => !r.settled), w, theme, p.stacks);
   const allN = everything ? 0 : cut.all;
   const sum = index.summary(section);
-  const label = section === "links" ? "Spec and linked" : SECTION_LABEL[section];
+  const label = SECTION_LABEL[section];
   return <View style={{ flex: 1, minHeight: 0 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, minHeight: compact ? 48 : 36, borderBottomWidth: 1, borderBottomColor: c.border }}>
       <BackButton theme={theme} compact={compact} onPress={back} />
-      <Text numberOfLines={1} style={[t.label, { flex: 1, textAlign: "right", marginRight: 6, fontWeight: "600" }]}>{label} <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{sum.count}</Text>
+      <Text numberOfLines={1} style={[t.label, { flex: 1, textAlign: "right", marginRight: 6, fontWeight: "600" }]}>{label}{!!sum.count && <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` ${sum.count}`}</Text>}
         {!!sum.state && sum.tone !== "plain" && <Text style={{ color: sum.tone === "danger" ? c.statusDanger : readable(c.statusWarning, c), fontWeight: "400" }}>{` · ${sum.state}`}</Text>}</Text>
     </View>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 6, paddingBottom: 16 }}>
@@ -1080,7 +1167,7 @@ function PaneListBody(p: PanelProps & { section: PaneKey }) {
       {rows.map(r => <PanelRow key={r.key} row={r} p={p} />)}
       {allN > 0 && <PanelRow p={p} row={{ key: `all:${section}`, section, icon: "ChevronsDown", color: c.foregroundMuted, title: showAllWords(allN), muted: true, open: { kind: "list", section }, a11y: `${showAllWords(allN)} in ${label}, settled ones too` }} onPress={() => setEverything(true)} />}
       {section === "prs" && rows.length > 0 && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><InlineLink icon="ArrowRight" label="All pull requests, base to top" theme={theme} compact={compact} onPress={() => openOpen({ kind: "prs-all" })} /></View>}
-      {section === "links" && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><InlineLink icon="Pencil" label="Edit spec and linked" theme={theme} compact={compact} onPress={() => openOpen({ kind: "links-all" })} /></View>}
+      {section === "resources" && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><InlineLink icon="Pencil" label="Edit resources" theme={theme} compact={compact} onPress={p.editLinks} /></View>}
     </ScrollView>
   </View>;
 }
