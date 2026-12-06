@@ -407,7 +407,11 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
       {/* The newspaper's lead is drawn above both columns, so the left column starts with the rest of the question. */}
       {paper ? (paper.rest ? askText(paper.rest, false) : null) : askText(shown.text, true)}
       {/* Phones: who asked and when is meta under the question, not a footnote after the buttons. */}
-      {compact && !dense && !inline && <Text style={t.small}>Asked {ago(q.askedAt, now)} by {who(w, q.askedBy)}{q.taskId && !q.options.length ? " (blocked task)" : ""}</Text>}
+      {/* The foot's x comes with it (every-dismiss-can-be-seen): left in the foot, a phone drew none. */}
+      {compact && !dense && !inline && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Text style={[t.small, { flex: 1 }]}>Asked {ago(q.askedAt, now)} by {who(w, q.askedBy)}{q.taskId && !q.options.length ? " (blocked task)" : ""}</Text>
+        {dismissAt === "foot" && dismissX}
+      </View>}
       {state && <StateLine state={state} theme={theme} />}
     </View>
     {afterAsk}

@@ -996,7 +996,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Q113=B, "Two clicks, in place ... No pop-up, no accidental dismiss. Undo stays." Then, 2026-11-22 on 2.3.0-beta.4:
    "the word dismiss can also mean to 'dismiss' the operation, a user can click the x on accident, then the word
    dismiss pops up and a clicks it to cancel it": the lone red pill was the only thing on screen, so it read as the
-   way out. Q123=A, a red "Remove" and a quiet "Keep". Guarded by `tests/dismiss-question.test.ts`,
+   way out. Q123=A, a red "Remove" and a quiet "Keep". **Every Dismiss can be seen** (`every-dismiss-can-be-seen`): on
+   desktop the x hides until hover only inside a RevealScope (a list row); the selected item (Home's detail pane, Catch
+   up's card, the new view's reader: `DismissReveal` "always") and an x outside any RevealScope (a dialog, the pill, a
+   peek) always show it. 2026-12-06, on 2.7.0-beta.23 with a question open in the new view: "where's the dismiss
+   option?" (opacity 0, nothing to hover). Guarded by `tests/dismiss-reveal.test.ts`, `tests/view-r-tab.test.ts`,
+   `tests/dismiss-question.test.ts`,
    `tests/dismiss-everywhere.test.ts`, `tests/dismiss-two-click.test.ts` and `tests/dismiss-remove-keep.test.ts`.
 
 60. **Follow-up's GitHub reads scale with what changed, not with how many PRs it tracks**
@@ -3523,6 +3528,18 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    and any row whose title another row shares shows its own detail (`needSubs`, `shared/view-r.ts`). 2026-12-06
    (2.7.0-beta.19 live, then the stale-rows renders): two "Deferred message not sent" rows with nothing else on them,
    so which was which, and which one Dismiss acted on, took opening each. Guarded by `tests/alike-rows.test.ts`.
+
+296. **A harness run leaves no process behind** (`a-harness-run-leaves-no-process-behind`,
+   `a-test-run-never-outlives-its-launcher`). However a run ends, SIGKILL included (an agent's tool timeout,
+   `timeout -k`, the OOM killer), nothing it started keeps running. A daemon group from `spawnTracked`
+   (`scripts/harness.mjs`) is also listed with a small reaper shell in its own session that reads the group ids on a
+   pipe from the script; the kernel closes the pipe however the script ends, and the reaper sends the groups still
+   listed SIGTERM, then SIGKILL after 5 s. Under `npm test` and `tsx --test`, `tests/hermetic-env.mjs` watches the
+   run's launchers (every ancestor below the session leader, matched by start time): once one is gone the runner stops
+   through its own SIGTERM path and a test file exits. 2026-12-06 15:17Z: systemd-oomd killed all of Paseo at 28.7 GB
+   with 360 node and 259 esbuild processes alive; a killed launcher had left test runners going through every
+   remaining file and detached daemon groups running. Guarded by `tests/harness.test.ts` (SIGKILL) and
+   `tests/test-run-ends.test.ts`.
 
 ## Bugs
 

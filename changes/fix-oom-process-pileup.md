@@ -1,0 +1,1 @@
+- Follow-up's test and screenshot runs no longer leave processes running when they are killed, so an interrupted run can't fill the host's memory.
