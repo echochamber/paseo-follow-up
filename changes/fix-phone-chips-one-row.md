@@ -1,0 +1,1 @@
+- On a phone, the sidebar's status badges fit on one row that scrolls sideways, and the filter above them is slimmer, so your first workspace sits 56 px higher.

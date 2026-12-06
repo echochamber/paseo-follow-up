@@ -5,7 +5,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { openLink } from "./open-link";
 import { Pressable, Text } from "./text";
 import { Spinner } from "./motion";
-import { text, type Theme } from "./kit";
+import { EdgeFade, text, type Theme } from "./kit";
 import { isLight, readable, runningColor, tint, withAlpha, type Colors } from "./theme";
 import { notice } from "./toast-store";
 import { cardMediaRpc } from "../shared/contracts";
@@ -383,14 +383,6 @@ export function TableBlock({ block, ctx }: { block: TableBlockData; ctx: BlockCt
       </View>
     </View>
     {more}{legend}
-  </View>;
-}
-
-/** The fade at a scrolling table's right edge, so a cut column reads as "more this way" (a few strips: no gradients on native). */
-function EdgeFade({ color }: { color: string }) {
-  const steps = [0.15, 0.35, 0.55, 0.75, 0.9];
-  return <View pointerEvents="none" style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 25, flexDirection: "row" }}>
-    {steps.map(a => <View key={a} style={{ width: 5, backgroundColor: withAlpha(color, a) }} />)}
   </View>;
 }
 

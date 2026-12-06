@@ -2014,7 +2014,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    line cut with "…", then Paseo's meta line. Its status badges (under the filter bar, above Pinned) are Home's strip's
    one-group filter, never a second one, and count what that filter lists (`arrangedCounts`: Display's filters kept,
    pinned rows in their group). 2026-11-29, the developer: "show a small row above the Pinned workspaces, below the
-   filter bar, of small badges for each status". Guarded by `tests/home-arrange.test.ts` and `tests/status-badges.test.ts`.
+   filter bar, of small badges for each status". On a phone the badges are one row (Needs you first, the list's order,
+   zero counts hidden as before) that scrolls sideways under an edge fade on each side with more (`EdgeFade`,
+   `client/kit.tsx`; on web a mask, since the drawer's ground is no theme colour), each a 24 pill in a 44 touch box; the filter draws 40 tall in its 44 target (`FILTER_BOX`) and the
+   bar's padding is 4, so the first workspace row sits 56 px higher. The desktop sidebar still wraps. 2026-12-06, the
+   developer on beta.24's phone: the badges wrapped to two rows with a big gap, "vertical space is very important… make
+   them fit in one row". Guarded by `tests/home-arrange.test.ts`, `tests/status-badges.test.ts` and
+   `scripts/screenshots.mjs --only phone-sidebar`.
 145. **What an agent shows is data, bounded and kept** (`what-an-agent-shows-is-data`). A card (`show_card`,
    `server/cards.ts`) is typed blocks checked against a strict schema: no HTML, no styles, no scripts, links http(s)
    only, Markdown with HTML off. Media is a workspace-relative path that must stay inside the workspace after
@@ -2181,7 +2187,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 155. **Nothing hides past the edge** (`nothing-hides-past-the-edge`). A row of chips that doesn't fit its width wraps
    onto its own lines on every device; no client view scrolls sideways, where what lies past the edge is cut with
    nothing saying more is there (`tests/strip-wraps.test.ts` sweeps the client for a sideways `ScrollView` or
-   `FlatList`; one is allowed only with a visible sign of more, named with why). Home's phone status strip
+   `FlatList`; one is allowed only with a visible sign of more, named with why: a card's wide table and the sidebar's
+   phone status badges, each with an edge fade, invariant 144). Home's phone status strip
    (`StatusStrip`, `client/home-chrome.tsx`) and the pill's Later choices (`client/pill.tsx`) wrap. This widens invariant
    8's no-overflow rule, which only checked the page: a strip that scrolls inside the page never overflows it.
    2026-11-28, the search-wrap renders of 2.6.0-beta.5: Home's phone strip ran off the right edge ("4 W" at 360 wide

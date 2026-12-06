@@ -55,6 +55,9 @@ test("nothing-hides-past-the-edge: no client view scrolls sideways unless it say
     // A card's table too wide for its card: the first column stays pinned, the cut edge fades, a scrollbar shows and the
     // label says "scrolls sideways" (shared/card-view.ts tableLayout; the cards harness guard checks it really scrolls).
     "client/card-blocks.tsx:ScrollView": "a wide table in a shown card, with a pinned first column and an edge fade",
+    // The sidebar's phone status badges (StatusBadges): one row under the filter (2.7.0, two wrapped rows took a fifth of
+    // the screen); each edge with more past it fades (status-badges.test.ts checks the fades follow the scroll).
+    "client/home-chrome.tsx:ScrollView": "the sidebar's phone status badges, one row with an edge fade on each side with more",
   };
   const root = join(import.meta.dirname, "..");
   const files = ["index.client.tsx", ...(await readdir(join(root, "client"))).filter(f => /\.tsx?$/.test(f)).map(f => `client/${f}`)];
