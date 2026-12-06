@@ -11,6 +11,8 @@ import { IconButton, Switch, text, type Theme } from "./kit";
 import { RowMenu, type DomNode, type RowMenuOpen } from "./row-menu";
 import { useUpdates, VersionMark } from "./updates";
 import { StackBar, STALE_MS } from "./header";
+import { queuedFix } from "../shared/overview-waits";
+import { useAutoSendHold } from "./send-hold";
 
 /**
  * The new workspace view's one header (client/view-r.tsx, invariant 220). The Follow-up bar (Home, version, settings) and the workspace head
@@ -24,6 +26,11 @@ import { StackBar, STALE_MS } from "./header";
  * Summary and Spec and linked leave the head for the index (the goal row and Spec and linked).
  */
 export const CHECKED_WORDS_MIN = 1240;
+/**
+ * The wide head shows "N of M PRs merged" whole or not at all (invariant 295): from this width, never cut to "0 of …".
+ * A count of nothing landed says nothing the stack bar doesn't (the bar counts only stacks still open), so it is left out.
+ */
+export const HEAD_COUNT_MIN = 1000;
 
 export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, onHome, titleLead, titleTail, actions, resize, more, onRefresh, refreshing, onAuto, autoPending, notice, moves, onOpenPr, onPart, needs }: {
   workspace: Workspace; theme: Theme; compact: boolean; now: number;
@@ -40,7 +47,10 @@ export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, on
   needs?: number;
 }) {
   const c = theme.colors; const t = text(c, compact);
-  const parts = headline(w, now, needs);
+  // A queued fix and why it waits (invariant 295): Home's Sending words, the governor's hold included, under the status.
+  const hold = useAutoSendHold(!!queuedFix(w, now, null));
+  const queued = queuedFix(w, now, hold);
+  const parts = headline(w, now, needs).filter(p => p.landed === undefined || p.landed > 0 && (!wide || width >= HEAD_COUNT_MIN));
   const checked = w.prs.map(p => p.snapshot?.observedAt).filter((v): v is string => !!v).sort().at(-1);
   const stale = !!checked && w.prs.some(p => p.snapshot?.state === "OPEN") && now - Date.parse(checked) > STALE_MS;
   const checkedText = w.githubOff ? "Not checking GitHub" : checked ? `Checked ${ago(checked, now)}${stale ? " · may be out of date" : ""}` : "Checks GitHub every 15s";
@@ -77,6 +87,10 @@ export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, on
       <View style={{ paddingTop: 3 }}><Icon name="TriangleAlert" size={12} color={c.statusWarning} /></View>
       <Text style={[t.meta, { flex: 1, color: c.statusWarning }]}>{notice}</Text>
     </View>}
+    {queued && <View accessibilityLabel={queued.hold ? `${queued.line}. ${queued.hold}` : queued.line} style={{ flexDirection: "row", gap: 6, paddingHorizontal: wide ? 0 : 4 }}>
+      <View style={{ paddingTop: 3 }}><Icon name={queued.hold ? "CirclePause" : "Clock"} size={12} color={queued.hold ? c.statusWarning : c.foregroundMuted} /></View>
+      <Text style={[t.meta, { flex: 1 }]}>{queued.line}</Text>
+    </View>}
     {moves}
   </>;
   if (wide) return <View testID="follow-up-head-wide" style={{ paddingHorizontal: 12, paddingVertical: 8, gap: 4, borderBottomWidth: 1, borderBottomColor: c.border }}>
@@ -84,9 +98,9 @@ export function ViewRHeader({ workspace: w, theme, compact, now, wide, width, on
       {home}
       {titleLead}
       {title}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 2, minWidth: 0 }}>
-        <Text style={[t.meta, { color: c.border }]}>|</Text>
-        {status(1)}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 0 }}>
+        {parts.length > 0 && <Text style={[t.meta, { color: c.border }]}>|</Text>}
+        {status(0)}
         <View style={{ width: 120, flexShrink: 0 }}><StackBar workspace={w} theme={theme} onOpen={onOpenPr} /></View>
       </View>
       <View style={{ flex: 1 }} />
