@@ -142,6 +142,16 @@ export type TurnEndDeps = {
   now?: () => number;
 };
 
+/**
+ * Providers a harness daemon treats as running Follow-up's Stop hook (`FOLLOW_UP_HOOKED_PROVIDERS`, comma-separated;
+ * unset in a real install): their turn-end checks are the hook's, never a chat message. The screenshot harness's
+ * scripted agents stand in for Claude Code, whose hook feedback a person never sees as a bubble; 2026-12-06 the
+ * renders drew "Follow-up turn-end check: ..." as the developer's own message.
+ */
+export function hookStandIn(provider: string, env: Record<string, string | undefined> = process.env): boolean {
+  return (env.FOLLOW_UP_HOOKED_PROVIDERS ?? "").split(",").map(p => p.trim()).filter(Boolean).includes(provider);
+}
+
 /** The worker's side: when turns start, which turn a check's own message started, and the send. */
 export class TurnEnd {
   private started = new Map<string, number>();
@@ -151,7 +161,7 @@ export class TurnEnd {
   private instructions = new Map<string, string>();
   constructor(private d: TurnEndDeps) {}
   /** Who runs this provider's turn-end checks now: the Stop hook, or this event when the provider won't run the hook. */
-  private byEvent(provider: string): boolean { return providerCaps(provider, { hooksRun: this.d.hooksRun?.(provider) ?? null }).turnEnd === "event"; }
+  private byEvent(provider: string): boolean { return !hookStandIn(provider) && providerCaps(provider, { hooksRun: this.d.hooksRun?.(provider) ?? null }).turnEnd === "event"; }
 
   /** A session that opened without its instructions: its next turn-end message carries them (replacing any older ones). */
   pending(agentId: string, text: string): void { this.instructions.set(agentId, text); }
