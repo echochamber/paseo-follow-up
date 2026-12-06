@@ -234,7 +234,7 @@ export const DISPLAY_TOOLS = ["display_settings", "set_display"] as const;
 export const PARITY: Record<string, { tools: readonly string[]; note?: string } | { exempt: string } | { pending: string }> = {
   "follow.list": { tools: ["list_prs", "workspace_status"] },
   // The daily brief (invariant 197): daily_brief answers from the same dailyBrief(); each line's click is its `tool`.
-  "follow.daily-brief": { tools: ["daily_brief", "answer_question", "merge", "sign_off", "dispatch", "inbox_act"] },
+  "follow.daily-brief": { tools: ["daily_brief", "answer_question", "merge", "read", "sign_off", "dispatch", "inbox_act"] },
   "follow.get": { tools: ["list_prs", "workspace_status"] },
   // The Activity card's pages: workspace_status pages the same history (questions, batches) with its own offset.
   "follow.activity": { tools: ["workspace_status"] },
@@ -296,7 +296,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.inbox-brief": { tools: ["inbox_brief"] },
   "follow.queue-action": { tools: ["queue_action"] },
   "follow.alert-act": { tools: ["alert_action"], note: "The button on another plugin's Needs-you row; the dry run lists every live item (follow.alerts)." },
-  "follow.inbox-act": { tools: ["sign_off", "snooze", "set_finish_flags", "inbox_act"] },
+  "follow.inbox-act": { tools: ["read", "sign_off", "snooze", "set_finish_flags", "inbox_act"] },
   "follow.brief-action": { tools: ["brief_action"] },
   "follow.dismiss": { tools: ["dismiss_item", "dismiss_question"], note: "The small x on every Needs-you item and brief. The server refuses an agent's own brief, question or workspace; undo: true is the toast's Undo. dismiss_question (follow.dismiss-question, which the client no longer calls) stays as the question-only alias of dismiss_item with key question:Qn." },
   "follow.answer-question": { tools: ["answer_question"], note: "The tool sends (action send). Copy and Put in chat (action copy, chat) only move the developer's own words into their clipboard or their composer for them to send; an agent answers by sending, so it has no Put in chat." },

@@ -30,7 +30,7 @@ const NO_INBOX = { subscribe: () => () => undefined, version: () => 0, rows: () 
 const NO_ROWS: readonly InboxRow[] = [];
 
 export const STEPS_HINT = "The agent's chat: live while it's awake, or its saved chat while it's asleep, so it isn't woken.";
-const HOME_REPLY_HINT = " Sending clears Needs you; Sign off & next moves on without a reply.";
+const HOME_REPLY_HINT = " Sending clears Needs you; Read & next moves on without a reply.";
 
 /**
  * The agent card (docs/client.md#the-workspace-view): one row per agent (client/now-lines.tsx), then the Chat section's body

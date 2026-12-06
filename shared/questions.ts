@@ -645,7 +645,7 @@ export function answerStatus(q: Pick<Question, "answer">): AnswerStatus | null {
     case "sending": case "queued": case "retrying": case "failed": case "cancelled":
       return { delivered: false, waiting: null, label: deliveryStatus({ state: a.delivery.state, reason: a.delivery.reason, nextAt: a.delivery.nextAt }).label };
     case "unconfirmed": return { delivered: false, waiting: null, label: "Retrying" };
-    case "signed-off": return { delivered: false, waiting: null, label: "Signed off" };
+    case "signed-off": return { delivered: false, waiting: null, label: "Marked read" };
     case "sent": case "recorded": return { delivered: true, waiting: null, label: "Answered" };
   }
 }

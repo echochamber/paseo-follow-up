@@ -3384,6 +3384,23 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    row ("Question · … · 1 running"), because invariant 240's fold dropped only Working rows. Guarded by
    `tests/one-row-per-workspace.test.ts` (the screenshot's case, and every pair of groups two root agents can land in,
    through `arrangeHome`'s Pinned and counts).
+281. **News is not an ask** (`news-is-not-an-ask`). Needs you holds only what the developer has to move, and only it
+   counts: the sidebar badge, Home's brief line, the panel header, the workspace view's Needs-you number. A turn the
+   developer started that ended (including one the agent declared done with `needs_you kind=done`), a PR that merged
+   or closed, and an unread answer to the developer's own question are **Updates**: a status group under Needs you
+   (its strip chip and badge show a muted number that never counts toward a badge), 3 shown then "N more", one Read
+   per row and Read all on its header. Read is the inbox's sign-off (agent tool `read`, `sign_off` its alias for one
+   release) or an answer's Done; Sign off is gone from every surface, and a question's chip that opens the card reads
+   Open. A failed turn stays an error in Needs you; an agent's own follow-up turns never raise an update.
+   2026-12-06 (Updates decision, direction A): 18 Needs you on a busy day, 12 of them news settled one Sign off at a
+   time, and a declared Done showed nowhere because Paseo keeps no inbox record for it. Guarded by
+   `tests/home.test.ts`, `tests/inbox.test.ts`, `tests/compaction-turn.test.ts`, `tests/list-keys.test.ts` and
+   `tests/view-r.test.ts`.
+
+282. **One update per workspace** (`one-update-per-workspace`). A workspace keeps one update, the newest; while it
+   needs the developer, its ask speaks and its news isn't also an update. Home (`buildHome`) and the workspace view
+   (`updateEntry`) apply the same rule. Guarded by `tests/home.test.ts` and `tests/view-r.test.ts`.
+
 287. **A control shown on hover stays while the pointer or focus is on it** (`a-hover-control-stays-under-the-pointer`).
    A control drawn only on hover (a resource row's …, a toast held while hovered, the agent peek) reveals through
    `useHoverWithin` or `hoverWithinProps` (`client/hover-within.ts`) on a View that holds both the row and the control,

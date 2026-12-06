@@ -14,9 +14,9 @@
 /** English, the source every other locale is checked against. Each key has a note in CONTEXT below. */
 export const EN = {
   moves: {
-    signOff: "Sign off",
-    signOffHint: "Clears this agent from Needs you",
-    signOffNext: "Sign off & next",
+    signOff: "Read",
+    signOffHint: "Marks it read and clears this agent from the list",
+    signOffNext: "Read & next",
     later: "Later",
     laterOpen: "Later…",
     laterKey: "Later (L)",
@@ -24,7 +24,7 @@ export const EN = {
     laterBack: "Back in your Needs you",
     laterUntil: "Later until {{time}}",
     laterStatus: "Later",
-    signedOff: "Signed off",
+    signedOff: "Marked read",
     movedToLater: "Moved to Later",
   },
   laterChoices: {
@@ -35,8 +35,8 @@ export const EN = {
     nextEvent: "Next event",
   },
   commands: {
-    signOffNext: "Follow-up: Sign off & next",
-    signOff: "Follow-up: Sign off",
+    signOffNext: "Follow-up: Read & next",
+    signOff: "Follow-up: Read",
     laterTomorrow: "Follow-up: Later (tomorrow 09:00)",
   },
   settings: {
@@ -52,9 +52,9 @@ export const EN = {
 
 /** One note per key: where it shows and what it does, for translators (`npm run i18n:export`). */
 export const CONTEXT: Record<TextKey, string> = {
-  "moves.signOff": "Button. Clears the agent from Needs you (the developer read it and has nothing to add). Shown on the composer pill, Home's pane and phone dock, Catch up and the row menu.",
-  "moves.signOffHint": "Screen-reader hint on the Sign off button: what pressing it does.",
-  "moves.signOffNext": "Button. Signs this agent off and opens the next agent that needs the developer.",
+  "moves.signOff": "Button. Marks the agent's update or flag read and clears it (the developer read it and has nothing to add). Shown on the composer pill, Home's pane and phone dock, Catch up and the row menu.",
+  "moves.signOffHint": "Screen-reader hint on the Read button: what pressing it does.",
+  "moves.signOffNext": "Button. Marks this agent read and opens the next agent that needs the developer.",
   "moves.later": "Button or menu item. Puts the agent off until a chosen time; the choices follow it. Also the label in front of the choices on the pill.",
   "moves.laterOpen": "Button that opens the list of Later times (the ellipsis says a choice follows).",
   "moves.laterKey": "Tooltip on Catch up's Later icon; L is the keyboard key and stays L.",
@@ -62,7 +62,7 @@ export const CONTEXT: Record<TextKey, string> = {
   "moves.laterBack": "Heading over the Later times in Catch up: the agent comes back to Needs you at that time.",
   "moves.laterUntil": "Menu hint on Later when the agent is already put off. {{time}} is a time like \"tomorrow 09:00\".",
   "moves.laterStatus": "Status word, not a button: the pill's label right after Later was pressed (with Undo beside it).",
-  "moves.signedOff": "Status: the pill's title right after Sign off was pressed (with Undo beside it).",
+  "moves.signedOff": "Status: the pill's title right after Read was pressed (with Undo beside it).",
   "moves.movedToLater": "Status: the pill's title right after Later was pressed (with Undo beside it).",
   "laterChoices.hour": "A Later time: one hour from now.",
   "laterChoices.hourShort": "The same time on a phone, where space is short: one hour from now.",
@@ -70,7 +70,7 @@ export const CONTEXT: Record<TextKey, string> = {
   "laterChoices.tomorrow": "A Later time: tomorrow at 09:00.",
   "laterChoices.nextEvent": "A Later time: right after the developer's next calendar event.",
   "commands.signOffNext": "Command palette (⌘K) item. \"Follow-up\" is the product's name and stays as it is.",
-  "commands.signOff": "Command palette (⌘K) item that signs off the current agent. \"Follow-up\" stays as it is.",
+  "commands.signOff": "Command palette (⌘K) item that marks the current agent read. \"Follow-up\" stays as it is.",
   "commands.laterTomorrow": "Command palette (⌘K) item that puts the current agent off until tomorrow 09:00.",
   "settings.language.title": "Settings section title (Settings → General).",
   "settings.language.label": "Settings row label for the language picker; the picked language completes the phrase.",
