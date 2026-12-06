@@ -219,7 +219,9 @@ test("a-no-review-repo-never-asks-for-review-or-merge: nothing on the client dra
   const src = async (f: string) => readFile(join("client", f), "utf8");
   const store = await src("inbox-store.ts");
   assert.match(store, /const view = \(\) => shown \?\?= \{ rows: \(data\?\.rows \?\? \[\]\)\.map\(r => (?:\w+\()*withoutWithdrawnAsks\(r\)\)+, overseer: data\?\.overseer \? withoutWithdrawnAsks/, "every row the inbox store hands out goes through withoutWithdrawnAsks");
-  assert.match(store, /rows: \(\) => \(enabled && data\?\.enabled \? view\(\)\.rows : \[\]\)/);
+  // Off or unread, the store hands out one frozen empty list (invariant 299), never a row that skipped the filter.
+  assert.match(store, /rows: \(\) => \(enabled && data\?\.enabled \? view\(\)\.rows : NO_ROWS\)/);
+  assert.match(store, /const NO_ROWS = Object\.freeze\(\[\]\) as unknown as InboxRow\[\];/, "NO_ROWS is empty and can't be pushed to");
   assert.match(store, /overseer: \(\) => view\(\)\.overseer/);
   assert.match(store, /onNoReviewRepos\(\(\) => \{ shown = null; emit\(\); \}\)/, "a flip re-renders every inbox surface");
   assert.match(await src("brief.tsx"), /if \(b\.state === "open" && !liveBrief\(b\)\) return null;/, "the brief card draws nothing for a withdrawn ask");
