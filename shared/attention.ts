@@ -275,7 +275,7 @@ export function asksForReviewers(pr: Pr, w: Pick<Workspace, "prActions">): boole
  * - capped, person: the task's fingerprint (what GitHub shows for it) and why it is held.
  * - send: the batch and its tasks' fingerprints (a new batch, or a task added or changed).
  * - decision: the task's revision and ask. hold: the pause's reason. check: the action and its result.
- * - answer: the delivery state and the answer (failed again after a Retry, copied then put in chat).
+ * - answer: the delivery state and the answer (failed again after a Retry).
  * - message: the queue item and its state (queued past the stuck mark, then failed).
  * A question never needs a print: its dismissal closes it (server/questions.ts dismissQuestion).
  */

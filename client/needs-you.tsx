@@ -84,6 +84,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
     else toast.error(b.result || "The message couldn't be sent.");
     refresh(); actions.after?.();
   }, onError: fail });
+  // Retry on a failed answer: the developer checked the chat, so the queue resends it now (shared/queue.ts).
   const resendAnswer = useMutation({ mutationFn: (questionId: string) => {
     const a = allQuestions(w).find(q => q.id === questionId)?.answer;
     if (!a) throw new Error(`${questionId} has no recorded answer`);
