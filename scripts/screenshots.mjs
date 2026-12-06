@@ -8147,7 +8147,7 @@ async function qnShots({ shoot: shootAny, call, seeded, home, cli }) {
 /** done-check only (invariant 291): the finished workspace in the new view, its main agent closed: index and reader, tab and phone, light and dark. */
 async function doneCheckShots({ shoot: shootAny, call, dc }) {
   const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
-  await actPlanned(call, dc.agentId, "set_display", { values: { enable_new_workspace_view: true } });
+  await actPlanned(call, dc.agentId, "set_display", { values: { use_previous_workspace_view: false } });
   const TAB = { width: 1440, height: 900 };
   const view = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true }).first();
   const index = page => page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
@@ -14266,7 +14266,7 @@ async function overviewShots({ shoot: shootAny, call, seeded }) {
   for (let i = 0; i < 60; i++) { await call("follow.refresh", {}).catch(() => {}); const w = await get(); if (w?.mainBusy === "compacting") break; await new Promise(r => setTimeout(r, 1000)); }
   { const w = await get();
     log(`ov: seed: mainBusy ${w?.mainBusy ?? "none"}, ${w?.prs?.length ?? 0} PRs (${(w?.prs ?? []).filter(p => p.snapshot?.state === "OPEN").length} open), batches ${(w?.batches ?? []).map(b => `${b.state}:${b.tasks.map(t => t.target).join("+")}`).join(", ") || "none"}, milestone ${JSON.stringify(w?.milestones?.[w.mainAgentId]?.now ?? null)}`); }
-  await actPlanned(call, ws.agentId, "set_display", { values: { enable_new_workspace_view: true } });
+  await actPlanned(call, ws.agentId, "set_display", { values: { use_previous_workspace_view: false } });
   const TAB = { width: 1440, height: 900 }, NARROW = { width: 900, height: 900 };
   const vis = (page, sel) => page.locator(sel).filter({ visible: true });
   const view = (page, place) => vis(page, `[data-testid="follow-up-view-${place}"]`).first();
@@ -14442,7 +14442,7 @@ async function overviewHeldShots({ shoot: shootAny, call, seeded }) {
   { const w = await get(); const r = (await call("follow.usage", {})).resources;
     const b = w?.batches.find(x => x.id === batch.id);
     log(`ov-held: seed: auto-sends ${w?.enable_auto_sends ? "on" : "off"}, batch ${batch.id} ${b?.state} (${b?.tasks.map(t => `${t.kind}:${t.target}`).join(", ")}), automatic ${!!b?.automatic}; governor ${r?.level} (memory ${r?.memoryPct}%, CPU ${r?.cpuPct}%, cpu pressure ${r?.cpuPressure}, memory pressure ${r?.memoryPressure})`); }
-  await actPlanned(call, ws.agentId, "set_display", { values: { enable_new_workspace_view: true } });
+  await actPlanned(call, ws.agentId, "set_display", { values: { use_previous_workspace_view: false } });
   const TAB = { width: 1440, height: 900 };
   const vis = (page, sel) => page.locator(sel).filter({ visible: true });
   const view = (page, place) => vis(page, `[data-testid="follow-up-view-${place}"]`).first();
