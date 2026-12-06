@@ -60,6 +60,6 @@ test("the tab reports its root and the side panel changes only on desktop while 
   const panel = await src("client/panel.tsx");
   assert.match(panel, /useReportTabShowing\(/, "the tab instance reports its root's visibility");
   assert.match(panel, /const besideTab = props\.place === "panel" && !props\.layout\.compact && tabShowing;/, "only on desktop, only while the tab shows");
-  assert.match(panel, /if \(besideTab && !beside\) return <ShowingInTab /, "the old view, or a narrow tab with no reader, keeps the one line");
+  assert.match(panel, /if \(besideTab && !newView\) return <ShowingInTab /, "only the old view, which has no column, keeps the one line");
   assert.match(panel, /column=\{beside\}/, "the new view draws its column");
 });

@@ -145,11 +145,13 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const [openSubs, setOpenSubs] = useState<readonly string[]>([]);
   // Agents whose closed subagents show too ("Show all N", invariant 271).
   const [allSubs, setAllSubs] = useState<readonly string[]>([]);
-  // The panel's column lists what the wide tab lists, so a pick names the same row there.
-  const index = useIndexRows(w, theme, now, rows, wide || column, parts, openSubs, allSubs, place);
   // panel-drives-tab (invariant 278): the tab reads whether the panel's column is on screen, and takes its picks.
-  const tab = place === "tab" && wide;
-  const columnShown = useColumnShowing(w.id) && tab;
+  // While it is, the tab hands its index to the panel at any width: a narrow tab then reads like a wide one (`full`).
+  const columnShown = useColumnShowing(w.id) && place === "tab";
+  const full = wide || columnShown;
+  const tab = place === "tab" && full;
+  // The panel's column lists what the wide tab lists, so a pick names the same row there.
+  const index = useIndexRows(w, theme, now, rows, full || column, parts, openSubs, allSubs, place);
   const tabShows = useTabShows(w.id, column);
   const tabPick = useTabPick(w.id, tab);
   const columnRoot = useRef<View>(null);
@@ -165,7 +167,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   let sel: Row | null = selKey ? byKey.get(selKey) ?? null : null;
   // The selected ask left the index (answered, merged, sent): the next ask in its place, else the overview.
   const gone = !!selKey && !sel && (opened?.kind === "need" || opened?.kind === "brief" || opened?.kind === "permissions");
-  if (gone || (!selKey && wide && needs.length && !opened)) sel = needs[Math.min(lastNeed.current, needs.length - 1)] ?? null;
+  if (gone || (!selKey && full && needs.length && !opened)) sel = needs[Math.min(lastNeed.current, needs.length - 1)] ?? null;
   // A "N subagents" row only folds: the reader keeps what it shows (readerFor, agents-as-a-tree).
   const open: Open = readerFor<Open>(sel?.open ?? null, gone ? null : opened, (a, b) => openKey(a) === openKey(b), { kind: "overview" });
   useEffect(() => { if (sel && sel.key !== selKey) setSelKey(sel.key); }, [sel?.key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -181,7 +183,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const restore = (p: Place) => { setSelKey(p.selKey); setOpened(p.opened); setNarrowOpen(p.narrowOpen); setPane(p.pane); };
   const go = (to: Place, how: NavHow) => { const from = here(); setHist(h => navGo(h, from, to, how, samePlace)); restore(to); };
   const back = () => {
-    const start: Place = { selKey: null, opened: wide ? { kind: "overview" } : null, narrowOpen: false, pane: null };
+    const start: Place = { selKey: null, opened: full ? { kind: "overview" } : null, narrowOpen: false, pane: null };
     const b = navBack(hist, start); setHist(b.hist); restore(b.to);
   };
   const openPane = (p: PaneKey | null) => { if (p === null || p === pane) back(); else go({ ...here(), selKey: sel?.key ?? null, pane: p }, "press"); };
@@ -255,7 +257,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
       const el = e.target as El | null;
       const typing = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || !!el.isContentEditable);
       const inReader = !!el?.closest?.(`[data-testid="follow-up-reader"]`);
-      const intent = keyIntent({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, typing, inReader, narrowOpen: !wide && (narrowOpen || !!pane), question: open.kind === "need" && open.item.kind === "question" });
+      const intent = keyIntent({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, typing, inReader, narrowOpen: !full && (narrowOpen || !!pane), question: open.kind === "need" && open.item.kind === "question" });
       if (!intent) return;
       const r = root();
       if (intent.kind === "step") { e.preventDefault(); step(intent.by); }
@@ -284,16 +286,16 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   // Answered: the next ask takes its place, a walk rather than a step (Back never returns to an answered ask).
   const advance = () => { const i = needs.findIndex(r => r.key === sel?.key); const next = needs[i + 1] ?? needs[i - 1] ?? null; lastNeed.current = Math.max(0, i); if (next) pick(next, undefined, "step"); else { setSelKey(null); setOpened({ kind: "overview" }); } };
   // The one Back: the narrow reader's bar, else the tab's reader once there is somewhere to go back to.
-  const readerBack = !wide || hist.length > 0 || open.kind !== "overview" ? back : null;
+  const readerBack = !full || hist.length > 0 || open.kind !== "overview" ? back : null;
   // The found row is no resource: it isn't counted in "Resources · 2 of 3" and its page reads "Resources · found".
   const sectionRows = sel ? index.rows.filter(r => r.section === sel!.section && r.open.kind !== "found") : [];
   // Its own boundary (invariant 266): a page that throws draws one line, under the one Back on a narrow view.
   const readerBody = <CardBoundary key={sel?.key ?? openKey(open)} theme={theme} compact={compact} name={`reader:${sel?.key ?? openKey(open)}`} report={{ part: "reader", section: sel?.section ?? open.kind }}
-      after={!wide ? <BackButton theme={theme} compact={compact} onPress={back} /> : null}>
+      after={!full ? <BackButton theme={theme} compact={compact} onPress={back} /> : null}>
     <Reader open={open} listRows={sec => listRows(index, w, theme, sec)} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wide} rows={rows} cards={index.cards} linked={index.linked} res={index.res}
       openAgent={openAgent} browserReady={browserReady} parts={parts} onAnswered={advance} onPick={(o) => { const r = index.rows.find(x => openKey(x.open) === openKey(o)) ?? null; pick(r, o); }}
       back={readerBack}
-      nav={!wide ? { prev: at > 0 ? () => step(-1) : null, next: at < index.rows.length - 1 ? () => step(1) : null, where: sel?.open.kind === "found" ? `${SECTION_LABEL.resources} · found` : sel && SECTION_LABEL[sel.section] ? `${SECTION_LABEL[sel.section]} · ${sectionRows.indexOf(sel) + 1} of ${sectionRows.length}` : open.kind === "list" ? `${SECTION_LABEL[open.section]} · all` : open.kind === "prs-all" ? "Pull requests · all" : "Overview" } : null}
+      nav={!full ? { prev: at > 0 ? () => step(-1) : null, next: at < index.rows.length - 1 ? () => step(1) : null, where: sel?.open.kind === "found" ? `${SECTION_LABEL.resources} · found` : sel && SECTION_LABEL[sel.section] ? `${SECTION_LABEL[sel.section]} · ${sectionRows.indexOf(sel) + 1} of ${sectionRows.length}` : open.kind === "list" ? `${SECTION_LABEL[open.section]} · all` : open.kind === "prs-all" ? "Pull requests · all" : "Overview" } : null}
       position={sel?.section === "needs" && needs.length > 1 && needs.includes(sel) ? { at: needs.indexOf(sel) + 1, of: needs.length, prev: needs.indexOf(sel) > 0 ? () => pick(needs[needs.indexOf(sel!) - 1]!, undefined, "step") : null, next: needs.indexOf(sel) < needs.length - 1 ? () => pick(needs[needs.indexOf(sel!) + 1]!, undefined, "step") : null } : null} />
     </CardBoundary>;
   const reader = <View testID="follow-up-reader" style={{ flex: 1, minWidth: 0, minHeight: 0, backgroundColor: c.surface0 }}>{readerBody}</View>;
@@ -313,8 +315,9 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   }
   // The tab: the reader, then the index on the right behind a divider the developer drags (invariant 269), so the view
   // isn't Paseo's sidebar and then a second sidebar; its share is kept per device. While the side panel shows the
-  // column (invariant 278), the reader takes the whole width; the panel closing or switching brings the column back.
-  if (wide && columnShown) return <View testID="follow-up-view-r" style={{ flex: 1, minHeight: 0 }}>
+  // column (invariant 278), the reader takes the whole width, wide or narrow; the panel closing or switching brings the
+  // tab's own index back (a narrow tab's Back then returns to it).
+  if (columnShown) return <View testID="follow-up-view-r" style={{ flex: 1, minHeight: 0 }}>
     {top}
     {header}
     {reader}

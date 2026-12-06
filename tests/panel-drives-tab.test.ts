@@ -17,9 +17,7 @@ test("278: the tab publishes what it shows; the panel's pick waits until a tab t
   const link = new TabLink<{ kind: string }>();
   let heard = 0; const off = link.subscribe(() => heard++);
   assert.equal(link.shows("ws-a"), null, "nothing published: nothing highlighted");
-  assert.equal(link.reading("ws-a"), false, "no wide tab: the panel keeps its one line");
   link.publish("ws-a", "need:q1");
-  assert.equal(link.reading("ws-a"), true, "a wide tab draws its reader");
   assert.equal(link.shows("ws-a"), "need:q1");
   assert.equal(link.shows("ws-b"), null, "per workspace");
   const before = heard; link.publish("ws-a", "need:q1");
@@ -36,7 +34,6 @@ test("278: the tab publishes what it shows; the panel's pick waits until a tab t
   assert.equal(link.pending("ws-a"), null, "taken once");
   link.forget("ws-a");
   assert.equal(link.shows("ws-a"), null, "a closed tab highlights nothing");
-  assert.equal(link.reading("ws-a"), false, "a tab gone narrow or closed: no column in the panel");
   off();
 });
 
@@ -50,18 +47,21 @@ test("278: the panel's column reuses the index, highlights the tab's row and sen
   assert.doesNotMatch(view, /function ShowingColumn|function PanelColumn/, "no second column component");
   assert.match(view, /useReportColumnShowing\(w\.id, columnRoot, column\)/, "the column reports whether it is on screen");
   assert.match(view, /if \(Platform\.OS !== "web" \|\| column\) return;/, "the column leaves the keys to the tab beside it");
-  assert.match(view, /useIndexRows\(w, theme, now, rows, wide \|\| column,/, "the column lists what the wide tab lists, so keys match");
 });
 
 test("278: the tab drops its column only while the panel's column is on screen, takes picks and publishes its row", async () => {
   const view = await src("client/view-r.tsx");
-  assert.match(view, /const columnShown = useColumnShowing\(w\.id\) && tab;/, "unknown or hidden: the tab keeps its column");
-  assert.match(view, /if \(wide && columnShown\) return [^\n]*\n[^\n]*\{top\}\n[^\n]*\{header\}\n[^\n]*\{reader\}/, "the reader takes the whole width");
+  assert.match(view, /const columnShown = useColumnShowing\(w\.id\) && place === "tab";/, "unknown or hidden: the tab keeps its index");
+  assert.match(view, /const full = wide \|\| columnShown;/, "a narrow tab beside the column reads like a wide one");
+  assert.match(view, /const tab = place === "tab" && full;/, "a narrow tab beside the column publishes and takes picks too");
+  assert.match(view, /useIndexRows\(w, theme, now, rows, full \|\| column,/, "the tab's rows match the panel's, so a pick names the same row");
+  assert.match(view, /if \(gone \|\| \(!selKey && full && needs\.length && !opened\)\)/, "handed over, a narrow tab opens Needs you's first item (or the last opened)");
+  assert.match(view, /if \(columnShown\) return [^\n]*\n[^\n]*\{top\}\n[^\n]*\{header\}\n[^\n]*\{reader\}/, "the reader alone at any width");
+  assert.match(view, /narrowOpen: wide \? narrowOpen : true/, "a pick on a narrow tab opens its reader, so the panel hiding leaves the reader with its Back to the index");
   assert.match(view, /if \(tab\) tabLink\.publish\(w\.id, shownKey\)/, "the tab says which row its reader shows");
   assert.match(view, /tabLink\.take\(w\.id, tabPick\)/, "the tab takes the panel's pick");
   const panel = await src("client/panel.tsx");
   assert.match(panel, /const besideTab = props\.place === "panel" && !props\.layout\.compact && tabShowing;/, "phones and a panel without the tab: unchanged");
-  assert.match(panel, /const beside = besideTab && newView && tabReading;/, "the column only while the tab draws its reader");
-  assert.match(panel, /if \(besideTab && !beside\) return <ShowingInTab /, "a narrow tab draws only its index: never a second one in the panel");
-  assert.match(panel, /useTabReading\(props\.workspaceId, props\.place === "panel"\)/, "only the panel listens; the tab never redraws on its own publish");
+  assert.match(panel, /const beside = besideTab && newView;/, "the new view: the column beside the tab at any width");
+  assert.match(panel, /if \(besideTab && !newView\) return <ShowingInTab /, "only the old view keeps the one line");
 });

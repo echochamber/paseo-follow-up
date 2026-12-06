@@ -30,7 +30,5 @@ export function useReportColumnShowing(workspaceId: string, root: RefObject<unkn
 const quiet = () => () => undefined;
 /** The row the tab's reader shows, for the panel's highlight; only the panel's column listens (the tab never redraws on its own publish). */
 export function useTabShows(workspaceId: string, enabled: boolean): string | null { return useSyncExternalStore(enabled ? l => tabLink.subscribe(l) : quiet, () => enabled ? tabLink.shows(workspaceId) : null, () => null); }
-/** Whether the tab beside draws its reader (wide); only the side panel listens. A narrow tab draws just its index, so the panel must not draw a second one. */
-export function useTabReading(workspaceId: string, enabled: boolean): boolean { return useSyncExternalStore(enabled ? l => tabLink.subscribe(l) : quiet, () => enabled && tabLink.reading(workspaceId), () => false); }
 /** A pick the panel sent, until a tab takes it; only a tab listens. */
 export function useTabPick(workspaceId: string, enabled: boolean): { key: string | null; open: unknown; n: number } | null { return useSyncExternalStore(enabled ? l => tabLink.subscribe(l) : quiet, () => enabled ? tabLink.pending(workspaceId) : null, () => null); }

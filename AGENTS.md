@@ -3290,7 +3290,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Unpin on hover and in the phone's sheet), `tests/view-r-panel.test.ts` and `INVARIANTS`.
 274. **A question's number stays quiet** (`a-question-number-stays-quiet`). A question's title is its heading; its
    number (Q12) is a reference. Every surface draws the title through `QuestionTitle` (`client/question-title.tsx`): the
-   title in the surface's own style, then the number small, muted and regular in the same line box, so a one-line row's
+   title in the surface's own style, then the number small, muted and regular in the same line box after a no-break
+   space (it wraps with the title's last word, never alone), so a one-line row's
    clamp drops the number before any of the title and a screen reader hears the title, then the number
    (`questionSpoken`). Where a row has a meta line under the title (the narrow Needs you block) the number opens it
    instead; where a title bar takes only a string and cuts it to one line (the question sheet) the body opens with
@@ -3344,17 +3345,19 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `client/view-r.tsx`: the same `IndexList` the wide tab draws on its right, Needs you, Resources, Cards, Agents, PRs,
    Tasks), never a second reader. A press there opens the row in the tab's reader (`tabLink.pick`, `client/tab-showing.ts`;
    the tab takes it), the row the tab's reader shows is highlighted in the panel (`tabLink.publish`), and Back stays in
-   the tab. The tab gives its reader the whole width only while the panel's column reports itself on screen
-   (`useColumnShowing`); the sidebar closing or switching to Files or Changes brings the tab's column back at once, and
-   unknown keeps it. Neither side has a visibility signal from Paseo, so each reports its own root on web (`watchShown`,
+   the tab. While the panel's column reports itself on screen (`useColumnShowing`), the tab hands its index over at any
+   width and draws only its reader across its whole width: wide or narrow, it opens Needs you's first item, or the last
+   one opened (`full`). The sidebar closing or switching to Files or Changes brings the tab's own index back at once:
+   a wide tab's column, a narrow tab's index, whose Back returns to it from the reader. Unknown keeps the index.
+   Neither side has a visibility signal from Paseo, so each reports its own root on web (`watchShown`,
    `shared/tab-showing.ts`: IntersectionObserver plus `offsetParent`, since a hidden tab or panel is `display: none`); no
-   upstream API is needed. The column lists what the wide tab lists (`useIndexRows` with wide), so a pick names the
-   same row; it answers no keys (the tab beside it does). Phones, Home and a panel without the tab open are unchanged.
-   The panel draws the column only while the tab draws its reader (`tabLink.reading`: a wide tab publishes); a narrow
-   tab draws just its index, so beside it, and beside the old view's tab (Display `enable_new_workspace_view` off, no
-   column), the panel still draws one line, its title and "Showing in the tab" (`ShowingInTab`): never two copies. 2026-12-06, the developer: "Showing in the tab" wasted
-   the sidebar; the panel should show the view's column and drive the tab. This replaces invariant 135's one-line rule
-   (Q198). Guarded by `tests/panel-drives-tab.test.ts`, `tests/side-panel-one-line.test.ts` and
+   upstream API is needed. The tab lists what the panel lists while handed over (`useIndexRows` with wide), so a pick
+   names the same row; the column answers no keys (the tab beside it does). Phones, Home and a panel without the tab
+   open are unchanged. Only the old view (Display `enable_new_workspace_view` off) has no column, so beside its tab the
+   panel still draws one line, its title and "Showing in the tab" (`ShowingInTab`); it goes with that switch.
+   2026-12-06, the developer: "Showing in the tab" wasted the sidebar (reported at narrow width); the panel should show
+   the view's column and drive the tab. This replaces invariant 135's one-line rule (Q198). Guarded by
+   `tests/panel-drives-tab.test.ts`, `tests/side-panel-one-line.test.ts` and
    `scripts/screenshots.mjs --only view-r --shot ^pd-`.
 279. **One row per workspace** (`one-row-per-workspace`). Home, the sidebar view and phones list a workspace once,
    whatever groups its root agents' rows would fall into: `oneRowPerWorkspace` (`shared/home.ts`), the last step of
