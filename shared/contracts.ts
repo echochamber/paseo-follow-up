@@ -379,6 +379,9 @@ export const dailyBriefRpc = defineRpc({ name: "follow.daily-brief", input: z.st
     today: z.array(dailyBriefItemSchema), more: z.number().int(), sorted: z.object({ cleared: z.string().nullable(), away: z.number().int(), waiting: z.number().int() }) }) }) });
 /** Catch up's deck as the developer's Home would deal it (agent parity: an agent sees what the developer goes through). */
 export const catchUpDeckRpc = defineRpc({ name: "follow.catch-up-deck", input: z.strictObject({}), output: z.object({
+  /** Focus (shared/focus.ts): the deck deals only it; outsideFocus counts the Needs-you lines waiting elsewhere. */
+  focus: z.object({ projects: z.array(z.string()), labels: z.array(z.string()), name: z.string() }).nullable().optional(),
+  outsideFocus: z.number().int().nonnegative().optional(),
   cards: z.array(z.object({ key: z.string(), kind: z.string(), workspaceId: z.string().nullable(), agentId: z.string().nullable(), title: z.string(), line: z.string(),
     questionId: z.string().nullable(), item: z.string().nullable(), context: contextRequestSchema.pick({ id: true, state: true, target: true }).nullable() })) }) });
 /**

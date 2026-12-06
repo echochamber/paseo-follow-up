@@ -28,6 +28,7 @@ import type { Workspace } from "../shared/model";
 import type { ListWorkspace } from "../shared/list";
 import { bottomInset, Button, errorText, focusSoon, IconButton, SubmitScope, text, type Theme } from "./kit";
 import { glyphColor } from "./home-list";
+import { catchUpFocusLine } from "../shared/focus";
 import { useArranged, useHomeModel, type HomeSources } from "./home-data";
 import { useInbox } from "./inbox";
 import { QuestionBody, QuestionDismissX, type SendReady } from "./questions";
@@ -121,7 +122,9 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
   const { inbox, live, extras } = deps.sources;
   const homeModel = useHomeModel(deps.sources);
   // The deck deals the rows Home's strip counts: Display's filters applied (useArranged, invariant 249).
-  const { arranged } = useArranged(deps.sources, homeModel);
+  // Under Focus it deals only the focus; the end says how many wait outside it (catchUpFocusLine).
+  const { arranged, view } = useArranged(deps.sources, homeModel);
+  const focusLine = catchUpFocusLine(view, arranged.outsideFocus);
   const model = useMemo(() => ({ ...homeModel, groups: arranged.byGroup }), [homeModel, arranged]);
   const rows = useInbox(inbox, () => inbox.rows());
   const version = useSyncExternalStore(live.subscribe, live.version, live.version);
@@ -330,7 +333,7 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
     </View>}
   </View>;
 
-  const body = finished || !card ? <Finished theme={theme} compact={compact} stats={stats} empty={!total} onHome={onExit}
+  const body = finished || !card ? <Finished theme={theme} compact={compact} stats={stats} empty={!total} focus={focusLine} onHome={onExit}
       onSkipped={() => setSession(s => ({ ...s, pos: s.order.findIndex(k => s.outcomes[k] === "skipped"), lapped: true }))} />
     // The card on screen is the selected one: its x shows without hover (dismissing-anything-in-needs-you-sends-the-agent-nothing).
     : <DismissReveal.Provider value="always"><CardView key={card.key} card={card} w={w} theme={theme} compact={compact} deps={deps} navigation={navigation} gone={gone} more={more} setMore={setMore}
@@ -580,7 +583,8 @@ function BriefAsk({ s, theme, compact, deps, onDismissed }: { s: DeckCard["s"]; 
   return <BriefCard {...({ embedded: true, item: { data: b }, theme, layout: { compact }, agentId: s.agentId, deps: deps.briefDeps, onDismissed } as unknown as Parameters<typeof BriefCard>[0])} />;
 }
 
-export function Finished({ theme, compact, stats, empty, onHome, onSkipped }: { theme: Theme; compact: boolean; stats: ReturnType<typeof statsOf>; empty: boolean; onHome: () => void; onSkipped: () => void }) {
+export function Finished({ theme, compact, stats, empty, onHome, onSkipped, focus = null }: { theme: Theme; compact: boolean; stats: ReturnType<typeof statsOf>; empty: boolean; onHome: () => void; onSkipped: () => void;
+  /** Under Focus: "Focus: app. 2 more need you elsewhere, after the focus." (catchUpFocusLine). */ focus?: string | null }) {
   const c = theme.colors; const t = text(c, compact);
   // "All caught up" only when it is true: a skipped or waiting card means the developer is not, so the end says so.
   const caughtUp = !stats.skipped && !stats.waiting;
@@ -592,6 +596,7 @@ export function Finished({ theme, compact, stats, empty, onHome, onSkipped }: { 
       <Icon name={icon} size={28} color={tone} />
     </View>
     <Text accessibilityRole="header" style={t.headline}>{empty ? MODE.empty : caughtUp ? MODE.finished : MODE.endOfDeck}</Text>
+    {!!focus && <Text style={[t.body, { color: c.foregroundMuted, textAlign: "center", maxWidth: 420 }]}>{focus}</Text>}
     {!!line && <Text style={[t.body, { color: c.foregroundMuted, textAlign: "center" }]}>{line}</Text>}
     {stats.waiting > 0 && <Text style={[t.body, { textAlign: "center" }]}>{`${MODE.waiting(stats.waiting)}. ${stats.waiting === 1 ? "It comes" : "They come"} back here when the answer is ready; Back reaches ${stats.waiting === 1 ? "it" : "them"} now.`}</Text>}
     {stats.done > 0 && <Text style={[t.meta, { textAlign: "center", maxWidth: 420 }]}>Your answers are on their way; agents pick them up as soon as they're free. Anything new shows in Needs you and the pill.</Text>}

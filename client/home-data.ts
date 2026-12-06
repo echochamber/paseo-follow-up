@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { buildHome, type HomeCounts, type HomeModel, type PaseoWorkspaceLite } from "../shared/home";
 import { arrangeHome, arrangedCounts, type ArrangedHome, type HomeView } from "../shared/home-arrange";
+import { focusOn, unfocused } from "../shared/focus";
 import type { ArchiveFacts } from "../shared/row-menu";
 import type { InboxStore } from "./inbox-store";
 import type { LiveStore } from "./live";
@@ -118,10 +119,10 @@ export function useHomeModel(sources: HomeSources): HomeModel {
  * "Nobody's on it" rows in Needs you (arrangedCounts). Home's strip and group header, its brief line, the sidebar view's
  * badges, the sidebar item's badge and "Done while you were away" all read this, so every Needs-you number is one.
  */
-export function useHomeCounts(sources: HomeSources, model?: HomeModel): HomeCounts {
+export function useHomeCounts(sources: HomeSources, model?: HomeModel, peek = false): HomeCounts {
   const own = useHomeModel(sources);
   const m = model ?? own;
-  const { arranged } = useArranged(sources, m);
+  const { arranged } = useArranged(sources, m, peek);
   return useMemo(() => arrangedCounts(m, arranged), [m, arranged]);
 }
 
@@ -129,14 +130,18 @@ export function useHomeCounts(sources: HomeSources, model?: HomeModel): HomeCoun
  * The Display arrangement over a model (shared/home-arrange.ts): Home and the sidebar view call this with the model
  * they draw, so both show the same Pinned, grouping and filters. `facts` reads Paseo's descriptor (pins, labels).
  */
-export function useArranged(sources: HomeSources, model: HomeModel): { arranged: ArrangedHome; view: HomeView; facts: (id: string) => PaseoWorkspaceLite | undefined } {
+export function useArranged(sources: HomeSources, model: HomeModel, peek = false): { arranged: ArrangedHome; view: HomeView; facts: (id: string) => PaseoWorkspaceLite | undefined } {
   const { paseo, extras } = sources;
   const view = useSyncExternalStore(extras.subscribe, extras.view, extras.view);
   const c = useSyncExternalStore(paseo.subscribe, paseo.version, paseo.version);
   // Shared like the model (one-home-model-per-change): Home and the sidebar view arrange the same model once.
   const deps = [model, view, paseo, c];
-  const { facts, arranged } = useMemo(() => sharedArrangement(deps, () => { const facts = (id: string) => paseo.get(id); return { facts, arranged: arrangeHome(model, view, facts) }; }), deps);
-  return { arranged, view, facts };
+  const shared = useMemo(() => sharedArrangement(deps, () => { const facts = (id: string) => paseo.get(id); return { facts, arranged: arrangeHome(model, view, facts) }; }), deps);
+  // A peek (the focus line's "N need you elsewhere") shows everything on one screen while the focus stays on: that
+  // screen arranges its own unfocused copy, so the shared arrangement, the badge and the other surfaces keep the focus.
+  const peeked = useMemo(() => peek && focusOn(view) ? arrangeHome(model, unfocused(view), shared.facts) : null, [peek, view, model, shared]);
+  // `view` stays the saved one, so the line still names the focus while peeking.
+  return { arranged: peeked ?? shared.arranged, view, facts: shared.facts };
 }
 
 /**

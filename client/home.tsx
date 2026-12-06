@@ -53,6 +53,7 @@ import { echoed, NO_SAVED_TURN, turnPhase, turnSource } from "../shared/turn";
 import type { OmniboxItem } from "../shared/search";
 import { DisplayMenu, FilterLine, LayoutNotice, ListTop, SearchField, StatusStrip, UsageMeters, useOmnibox, useSlashToFocus } from "./home-chrome";
 import { homeViewFiltered } from "../shared/home-arrange";
+import { focusedModel, focusKeeps, focusName, focusWorkspaces, unfocused } from "../shared/focus";
 import { useArranged, useHomeCounts, useHomeModel, useTick, type HomeSources } from "./home-data";
 import { laterLabel, useInbox, UndoBar, useNextRelay, useSidebarViewActive } from "./inbox";
 import { livePeekQuestion, useRowChipActions, type ChipRow } from "./row-chips";
@@ -162,10 +163,22 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // them on the home feed; the model counts them (model.raised) and they head the group. Catch up's deck and
   // model.needs stay workspaces.
   const model = useHomeModel(deps.sources);
+  // A peek at everything while Focus stays on (the focus line's "N need you elsewhere"): Home's own, until Back to focus.
+  const [peek, setPeek] = useState(false);
   // Display's Pinned, grouping and filters: the same arrangement the sidebar view draws (shared/home-arrange.ts).
-  const { arranged, view, facts } = useArranged(deps.sources, model);
+  const { arranged, view, facts } = useArranged(deps.sources, model, peek);
   // The strip counts what its tap lists: Display's filters applied, pinned rows in their group (arrangedCounts).
-  const stripCounts = useHomeCounts(deps.sources, model);
+  const stripCounts = useHomeCounts(deps.sources, model, peek);
+  // A changed or ended focus ends a peek.
+  const focusKey = focusName(view);
+  useEffect(() => { setPeek(false); }, [focusKey]);
+  // What this screen shows: the focus, or everything while peeking (shared/focus.ts).
+  const shownView = useMemo(() => peek ? unfocused(view) : view, [peek, view]);
+  // Home's model as the focus sees it (focus-hides-nothing-silently, invariant 284): the brief pane's headline, Catch up's
+  // count and Sign off & next read only what the list keeps.
+  const focused = useMemo(() => focusedModel(model, arranged.byGroup, shownView), [model, arranged, shownView]);
+  // Focus keeps a workspace by its Paseo facts; Done while you were away and "& next" ask the same test.
+  const inFocus = useCallback((workspaceId: string | null | undefined) => !workspaceId || focusKeeps(shownView, facts(workspaceId)), [shownView, facts]);
   // The setup row: an existing install's offer, or Finish setup once Close has put setup's popup away.
   useViewVersion();
   const setupRow = !!props.onboarding?.offer || !!finishSetupLine(props.onboarding, setupClosed());
@@ -187,7 +200,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     if (compact) deps.openPanel(workspaceId); else setTimeout(() => deps.openPanel(workspaceId), 900);
   } : undefined, [navigation, compact, deps]);
   const archivedIds = useCallback(() => new Set(deps.sources.live.archived().map(w => w.id)), [deps.sources.live]);
-  useNextRelay(inbox, params, openAgentRow, openWorkspaceRelay, archivedIds);
+  useNextRelay(inbox, params, openAgentRow, openWorkspaceRelay, archivedIds, useCallback((r: InboxRow) => inFocus(r.workspaceId), [inFocus]));
   useEffect(() => { if (params.select) setSelected(`agent:${params.select}`); }, [params.select]);
   // An already-open Home asked to show an item (the sidebar view's Overseer row: Start and Restart live here). `at` makes
   // the same item twice a second request.
@@ -210,12 +223,12 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // Your questions: each unread answer is a card too (shared deckCards), so the button counts what Catch up deals.
   const questions = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.context, deps.sources.extras.context);
   const deckSize = useMemo(() => { const unread = questionsByWorkspace(questions); return deckCards({ model: { groups: arranged.byGroup }, rows, items: id => { const w = deps.sources.live.get(id); return w ? needsYou(w as never) : []; }, answers: id => unread.get(id)?.unread ?? [] }).length; }, [arranged, rows, tracked, deps.sources.live, questions]);
-  const pane = useMemo(() => briefPane({ model, rows, tracked: deps.sources.live.all(), now: Date.now(), counts: stripCounts }), [model, rows, tracked, deps.sources.live, stripCounts]);
+  const pane = useMemo(() => briefPane({ model: focused, rows, tracked: focusWorkspaces(deps.sources.live.all(), shownView, facts), now: Date.now(), counts: stripCounts }), [focused, rows, tracked, deps.sources.live, stripCounts, shownView, facts]);
   const rank = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.rank, deps.sources.extras.rank);
   // The daily brief (invariant 197): Home's live model plus the morning read's meetings, re-read when a ranking or the queue moves.
   const day = useDailyMeetings(`${queue.revision ?? ""}|${rank?.lastRunAt ?? ""}`);
-  const brief = useMemo(() => dailyBrief({ model, pane, nobody: queue.needs, meetings: day.meetings, now: Date.now(),
-    timeZone: day.timeZone ?? queue.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone }), [model, pane, queue, day]);
+  const brief = useMemo(() => dailyBrief({ model: focused, pane, nobody: queue.needs, meetings: day.meetings, now: Date.now(),
+    timeZone: day.timeZone ?? queue.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone }), [focused, pane, queue, day]);
   const overseerStatus = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.overseer, deps.sources.extras.overseer);
   const prStatsOn = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.prStatsOn, deps.sources.extras.prStatsOn);
   const openStats = prStatsOn && deps.openStats ? () => deps.openStats!() : undefined;
@@ -300,9 +313,9 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const rowMenu = useRowMenu({ sources: deps.sources, openFull, openQuestion, prefillAsk, overseerOn: !!overseerStatus?.enabled });
   const signOffNext = useCallback((s: Workstream) => {
     if (s.agentId) void inbox.signOff([s.agentId]);
-    const next = nextNeeds(model, s.key);
+    const next = nextNeeds(focused, s.key);
     setSelected(next?.key ?? null);
-  }, [inbox, model]);
+  }, [inbox, focused]);
 
   const updateNotice = <><UpdateNotice theme={theme} compact={compact} openSettings={deps.openSettings} /><OutsideRunsNotice theme={theme} compact={compact} openSettings={deps.openSettings} /></>;
   const updateSheets = <>
@@ -370,7 +383,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
         {compact && openStats && <IconButton theme={theme} compact icon="ChartNoAxesColumn" label="PR stats" onPress={openStats} />}
         {compact && <IconButton theme={theme} compact icon="Settings" label="Follow-up settings" onPress={deps.openSettings} />}
       </View>
-      {homeViewFiltered(view) && !omnibox.results && <View style={{ paddingHorizontal: 16 }}><FilterLine theme={theme} view={view} onView={deps.sources.extras.setView} touch={compact} /></View>}
+      {homeViewFiltered(view) && !omnibox.results && <View style={{ paddingHorizontal: 16 }}><FilterLine theme={theme} view={view} onView={deps.sources.extras.setView} touch={compact} outside={arranged.outsideFocus} peek={peek} onPeek={setPeek} /></View>}
       {/* Images pasted on the search ride the Overseer ask; their own line, so the search row stays one line. */}
       {(!!omnibox.images.images.length || !!omnibox.images.refusal) && <View style={{ paddingHorizontal: 16, gap: 4 }}>
         <ImageAttachmentsRow model={omnibox.images} theme={theme} compact={compact} />
@@ -1064,8 +1077,11 @@ function LogView({ theme, compact, sources, onHome, onOpen }: { theme: Theme; co
   const version = useSyncExternalStore(sources.live.subscribe, sources.live.version, sources.live.version);
   const [days, setDays] = useState(0);
   const since = useMemo(() => days ? Date.now() - days * 86_400_000 : lastWorkdayEnd(Date.now()), [days]);
-  const lines = useMemo(() => followUpLog(sources.live.all(), since), [version, since, sources.live]);
-  const needs = useHomeCounts(sources).needs;
+  // Scoped to the focus like the rest of Home (a focus on app doesn't list web's repairs).
+  const model = useHomeModel(sources);
+  const { view, facts } = useArranged(sources, model);
+  const lines = useMemo(() => followUpLog(focusWorkspaces(sources.live.all(), view, facts), since), [version, since, sources.live, view, facts]);
+  const needs = useHomeCounts(sources, model).needs;
   // A week of a busy host is hundreds of lines: pages (client/paged-list.tsx), a new window starts at page 1.
   const page = usePagedList({ items: lines, resetKey: String(days), theme, compact, noun: "lines" });
   return <ScrollView style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ padding: compact ? 16 : 28, gap: 12, maxWidth: 820, width: "100%", alignSelf: "center" }}>

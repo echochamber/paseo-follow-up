@@ -302,7 +302,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
     view, each on every device; `homeSortSync` reads both, and the first client to load moves its old per-device choice
     there once. The sidebar re-sorts the shared model (`resortHome`, `shared/home.ts`), never builds its own.
   - `shared/home-arrange.ts`: the Display field `home_view` and `arrangeHome`, which lays Home's model out for Home
-    and the sidebar view: the Project, Labels and background filters, Paseo's pins lifted into Pinned (newest pin
+    and the sidebar view: Focus (below) and the background filter, Paseo's pins lifted into Pinned (newest pin
     first; a pinned Needs-you row keeps its mark and still counts in Needs you), then Grouping by status (the groups
     above), by project (in order of each project's first row) or none.
   - `shared/attention.ts`: one colour language for the stack bar, rail nodes and overview bars.
@@ -311,6 +311,36 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
 - **The Overseer** is pinned on Home. Its own inbox row (`overseer`) stays out of every count
   ([ai-roles.md](ai-roles.md)).
 - **Priority sort** reads `follow.priorities` ([ai-roles.md](ai-roles.md)).
+
+## Focus
+
+Focus is Display's Project and Labels filter, named and carried to every count (`shared/focus.ts`). It is saved in
+`home_view.projects` and `home_view.labels` (host-scoped, so the phone follows the desk), and there is no other focus
+setting: Display → Focus (Off, the projects, then the labels; picks combine), the row menu's "Focus on <project>"
+(`ROW_ACTIONS.focus`, hidden when that already is the focus) and `set_display` all write those two lists.
+
+- **One test** (`focus-is-one-test`, invariant 285): `focusKeeps(view, { project, labels })`. `arrangeHome` keeps a row
+  by it, the server's `catch_up_deck`, `inbox_list` and `daily_brief` ask it, and Follow-up's own Needs-you
+  notifications, when they come, call it with the row's workspace and the saved `home_view` and send only when it
+  says yes. Outside the focus nothing pings; the row still enters Needs you and counts in "elsewhere", and End sends
+  nothing late.
+- **Nothing hidden silently** (`focus-hides-nothing-silently`, invariant 284): `ArrangedHome.outsideFocus` counts the
+  Needs-you lines the focus hid (Show background's rows aren't the focus's). Kept Needs you plus elsewhere is every
+  Needs-you row Display shows. The focus line above Home's and the sidebar view's lists (`FilterLine`, from
+  `narrowParts`) says "Focus: app · 2 need you elsewhere · End".
+- **What follows it:** the lists, pins (a pin outside the focus is hidden with its row), the status strip and badges,
+  Follow-up's sidebar item badge (`useHomeCounts`), Catch up's count, deck and its end ("Focus: app. 2 more need you
+  elsewhere, after the focus."), Home's brief pane and daily brief (`focusedModel`), "Sign off & next" on Home and from
+  ⌘K or `/ok next` (`nextAfter`'s `keep`), and Done while you were away (`focusWorkspaces`). Unchanged: the pill,
+  Auto-send, the Morning brief's Since block and Compass, Paseo's own sidebar and notifications.
+- **Peek:** a tap on "N need you elsewhere" shows everything on that screen ("Showing everything · Back to focus"). It
+  is that screen's own state (`useArranged(…, peek)` arranges an unfocused copy); the saved focus, the badge, the phone
+  and every other surface keep the focus, so it needs no tool.
+- **Later filters** (an activity window) join `homeViewFiltered` and add a part to `narrowParts`: still one line, one
+  "elsewhere" count and one End.
+- **Agents:** `set_display` sets, changes and ends it; `display_settings` reads it; `inbox_list` and `catch_up_deck`
+  return `focus` and `outsideFocus` (rows outside carry `outsideFocus: true`). The Overseer still sees every
+  workspace; its digest opens with "Focus: app." and its prompt says to answer about others only when asked.
 
 ## Catch up
 

@@ -17,7 +17,9 @@ import { endedPrs, finishOutlived, flagFate, newEntry, prEndEvent, REASONS, redu
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
 import { isDismissedNeed, liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
 import { alertLive, alertNeedKey } from "./alerts";
-import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from "./home";
+import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel, type Workstream } from "./home";
+import { arrangeHome, arrangedCounts, DEFAULT_HOME_VIEW } from "./home-arrange";
+import { focusedModel, focusKeeps } from "./focus";
 import { CHIP_CENTRE_MARGIN, CHIP_HEIGHT, CHIP_SLOP_DOWN, TOUCH_TARGET, chipLineTop } from "./row-chips";
 import { dockTiles, INDEX_ORDER, INDEX_SPLIT, indexDefaultFraction, indexSections, MACHINERY, navBack, navGo, needsEntries, resourceRows, sectionSummary, startsOpen } from "./view-r";
 import { sideWidth } from "./split";
@@ -49,6 +51,15 @@ import { questionText } from "./questions";
 import { estFormHeight, footPin, pinnedHeight, PIN_SHARE, questionLayout } from "./question-layout";
 export { reopenViolations } from "./reopen";
 
+/** Invariants 284 and 285: two invented projects, app and web, one row labelled billing. */
+const focusRows = [["a1", "needs", "app"], ["w1", "needs", "web"], ["w2", "needs", "web"], ["a2", "running", "app"], ["b1", "waiting", "web"]] as const;
+const focusFacts = (id: string) => ({ id, name: id, project: focusRows.find(r => r[0] === id)?.[2] ?? null, activityAt: null, labels: id === "b1" ? ["billing"] : [] });
+function focusFixture(): HomeModel {
+  const rows = focusRows.map(([id, group, project]) => ({ key: `ws:${id}`, agentId: null, workspaceId: id, title: id, agent: null, project, group, tier: 2, icon: "Circle", tone: "muted", line: "", word: null, badges: [], pr: null, at: null, readyToArchive: false, sig: id }) as unknown as Workstream);
+  const groups = HOME_GROUPS.map(id => ({ id, title: id, items: rows.filter(r => r.group === id) })).filter(g => g.items.length);
+  return { groups, needs: 3, running: 1, byKey: new Map(rows.map(r => [r.key, r])), hold: null, sort: "priority", rankedAt: null } as unknown as HomeModel;
+}
+
 /**
  * Status invariants: what must hold for any workspace, whatever path changed it. Pure, no IO, and never throwing:
  * `check` returns null when the invariant holds, else a short detail. Each id names the bug class it guards
@@ -64,6 +75,34 @@ const keptList = z.array(listEntrySchema);
 export const CHANGE_SAMPLE = 3;
 
 export const INVARIANTS: Invariant[] = [
+  {
+    id: "focus-hides-nothing-silently",
+    why: "Focus (2026-12-06, the developer: hide everything outside the project you're on) hides rows from Home, the sidebar view, the badge and Catch up; a hidden ask must still count, in \"N need you elsewhere\", or work outside the focus could wait unseen.",
+    check() {
+      const m = focusFixture();
+      const all = arrangedCounts(m, arrangeHome(m, DEFAULT_HOME_VIEW, focusFacts)).needs;
+      for (const projects of [["app"], ["web"], ["app", "web"]]) {
+        const view = { ...DEFAULT_HOME_VIEW, projects };
+        const a = arrangeHome(m, view, focusFacts);
+        if (arrangedCounts(m, a).needs + a.outsideFocus !== all) return `focus ${projects.join(",")}: kept ${arrangedCounts(m, a).needs} + elsewhere ${a.outsideFocus} ≠ ${all}`;
+        const fm = focusedModel(m, a.byGroup, view);
+        if (fm.groups.some(g => g.items.some(s => !focusKeeps(view, focusFacts(s.workspaceId!))))) return `focus ${projects.join(",")}: the focused model holds a row outside it`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "focus-is-one-test",
+    why: "A notification path, the agent tools and the lists must agree on what is inside the focus; a second copy of the rule would let a ping through for a row the list hides.",
+    check() {
+      const m = focusFixture();
+      for (const view of [{ ...DEFAULT_HOME_VIEW, projects: ["app"] }, { ...DEFAULT_HOME_VIEW, labels: ["billing"] }]) {
+        const kept = new Set(arrangeHome(m, view, focusFacts).byGroup.flatMap(g => g.items.map(s => s.workspaceId)));
+        for (const s of m.byKey.values()) if (kept.has(s.workspaceId) !== focusKeeps(view, focusFacts(s.workspaceId!))) return `${s.workspaceId}: the list and focusKeeps disagree`;
+      }
+      return null;
+    },
+  },
   {
     id: "status-never-waits-on-a-cache-ttl",
     why: "2026-12-05 (#506's running-needs render): follow.inbox-list copied the agent list before another agent's note was sent and kept the copy for LIST_FRESH_MS, so the note's turn starting inside that window never reached the list: the working main agent read idle and Finished after agent.turn_started had already patched the directory to running.",

@@ -25,7 +25,7 @@
   `set_display` with `{ values: { home_sort: "recent" } }` sets both, as before; `sidebar_sort` sets the sidebar's.
 - **How Home's list is arranged** is the Display field `home_view` (`shared/home-arrange.ts`): grouping
   (`status`, `project`, `none`), title (`title`, `branch`), show (`branch`, `project`, `pr`, `labels`, `time`),
-  `projects` and `labels` filters, and `show_background`. The Display menu on Home and in the sidebar view writes it;
+  `projects` and `labels` (Focus, [needs-you.md](needs-you.md#focus)), and `show_background`. The Display menu on Home and in the sidebar view writes it;
   `set_display` takes a partial one (`{ values: { home_view: { grouping: "project" } } }`). A saved `home_sort` of
   `project` (the old By project) is read as grouping Project with Priority and written back once.
 - **Home's right pane width** is the Display field `home_detail_fraction`: the pane's share of Home's width, 0.2 to

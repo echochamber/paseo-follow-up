@@ -707,10 +707,11 @@ export function sectionRows(rows: InboxRow[], section: Section, now: number): In
 /**
  * "Sign off & next" opens the top of Needs you, never the row below, so it can't walk past a permission. Only a row
  * Home shows is next (briefs-from-closed-agents): a row `flagFate` drops or folds into Older never is. `archived` holds
- * the archived workspaces' ids, as Home reads them from tracked state.
+ * the archived workspaces' ids, as Home reads them from tracked state. `keep` is Focus (shared/focus.ts): next never
+ * leaves it, so "& next" opens the focus's next ask, never a row the list hides.
  */
-export function nextAfter(rows: InboxRow[], currentAgentId: string | null, now: number, archived: ReadonlySet<string> = new Set()): InboxRow | null {
-  return sectionRows(rows, "needs", now).find(r => r.agentId !== currentAgentId && flagFate(r, now, !!r.workspaceId && archived.has(r.workspaceId)) === "show") ?? null;
+export function nextAfter(rows: InboxRow[], currentAgentId: string | null, now: number, archived: ReadonlySet<string> = new Set(), keep: (r: InboxRow) => boolean = () => true): InboxRow | null {
+  return sectionRows(rows, "needs", now).find(r => r.agentId !== currentAgentId && flagFate(r, now, !!r.workspaceId && archived.has(r.workspaceId)) === "show" && keep(r)) ?? null;
 }
 
 /**

@@ -71,6 +71,8 @@ export function overseerDigest(file, seen, now = Date.now(), { needsMax = 20, ch
   // with links; compass_note pins, edits, unpins or tells (dry run, then confirm).
   const compass = Array.isArray(file?.compass) ? file.compass.filter(l => typeof l === "string") : [];
   if (compass.length) { lines.push("Compass (the developer's priority sources, as notes: who · until · what · where · note id; run_action compass for all, compass_note to act):"); for (const l of compass) lines.push(`- ${l}`); }
+  // Focus (shared/focus.ts): the developer works inside it; the rule for it is in the Overseer's prompt.
+  if (typeof file?.focus === "string" && file.focus) lines.unshift(`Focus: ${file.focus}.`);
   let text = "";
   for (const l of lines) { if (text.length + l.length + 1 > chars) { text += "- …truncated: use workstreams()\n"; break; } text += l + "\n"; }
   return { text: text.trimEnd(), seen: { at: now, rows: Object.fromEntries(all.map(r => [r.id, r.hash])) } };

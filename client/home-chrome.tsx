@@ -11,6 +11,7 @@ import { filterStop, layoutHint, homeSearchDocs, homeSearchResults, indexDocs, d
 import { LayoutCapture, type LayoutKey } from "../shared/layout-swap";
 import { fullPlaceholder, type Placeholder } from "../shared/placeholder-fit";
 import { DEFAULT_SORT, isMenuSort, MENU_SORTS, SORT_HINT, SORT_LABEL, type SortMode } from "../shared/sort";
+import { elsewhereText, focusName, focusOn, narrowParts, unfocused } from "../shared/focus";
 import { GROUPING_LABEL, GROUPINGS, homeViewFiltered, SHOW_ITEMS, SHOW_LABEL, TITLE_LABEL, TITLE_SOURCES, type HomeView } from "../shared/home-arrange";
 import { PRIORITY_SOURCE_LABEL } from "../shared/priorities";
 import { rankFooter } from "../shared/ranker";
@@ -312,7 +313,7 @@ export type RankState = { enabled: boolean; running: boolean; healthLine: string
 
 
 type Rerank = () => Promise<{ ok: boolean; skipped: string | null; error: string | null; top?: { title: string }[] }>;
-type DisplayPage = "root" | "grouping" | "sort" | "title" | "show" | "projects" | "labels";
+type DisplayPage = "root" | "grouping" | "sort" | "title" | "show" | "focus";
 
 /**
  * Home's and the sidebar view's Display menu: Paseo's sidebar options button and menu shape (one row per decision with
@@ -359,8 +360,6 @@ export function DisplayMenu({ theme, mode, onSort, view, onView, projects, label
   const choose = <T extends string>(key: string, current: readonly T[] | T, value: T, label: string, set: () => void, hint?: string) =>
     item(key, label, set, { glyph: (Array.isArray(current) ? current.includes(value) : current === value) ? "Check" : null, hint, selected: Array.isArray(current) ? current.includes(value) : current === value });
   const toggleIn = (list: readonly string[], v: string) => list.includes(v) ? list.filter(x => x !== v) : [...list, v];
-  const filterValue = (list: readonly string[], all: string) => !list.length ? all : list.length === 1 ? list[0]! : `${list.length} selected`;
-  const showProjects = projects.length > 1 || view.projects.length > 0;
   const showLabels = labels.length > 0 || view.labels.length > 0;
   const shown = SHOW_ITEMS.filter(k => view.show[k]).map(k => SHOW_LABEL[k]);
   let body: ReactNode;
@@ -373,18 +372,21 @@ export function DisplayMenu({ theme, mode, onSort, view, onView, projects, label
     case "title": body = <>{back("Title")}{TITLE_SOURCES.map(t => choose(t, view.title, t, TITLE_LABEL[t], () => { onView({ title: t }); close(); }))}</>; break;
     // Show's items toggle in place: the menu stays open so several can change at once.
     case "show": body = <>{back("Show")}{SHOW_ITEMS.map(k => item(k, SHOW_LABEL[k], () => onView({ show: { ...view.show, [k]: !view.show[k] } }), { glyph: view.show[k] ? "Check" : null, selected: view.show[k] }))}</>; break;
-    case "projects": body = <>{back("Project")}{item("all", "All projects", () => onView({ projects: [] }), { glyph: view.projects.length ? null : "Check", selected: !view.projects.length })}{sep("p1")}
-      <ScrollView style={{ maxHeight: touch ? 360 : 280 }}>{[...new Set([...projects, ...view.projects])].map(p => choose(`p:${p}`, view.projects, p, p, () => onView({ projects: toggleIn(view.projects, p) })))}</ScrollView></>; break;
-    case "labels": body = <>{back("Labels")}{item("all", "All labels", () => onView({ labels: [] }), { glyph: view.labels.length ? null : "Check", selected: !view.labels.length })}{sep("l1")}
-      <ScrollView style={{ maxHeight: touch ? 360 : 280 }}>{[...new Set([...labels, ...view.labels])].map(l => choose(`l:${l}`, view.labels, l, l, () => onView({ labels: toggleIn(view.labels, l) })))}</ScrollView></>; break;
+    // Focus (shared/focus.ts): Display's Project and Labels filter as one page. Off, then each project, then each
+    // label; picks toggle in place and combine, so the menu stays open for a second pick.
+    case "focus": body = <>{back("Focus")}{item("off", "Off", () => { onView(unfocused(view)); close(); }, { glyph: focusOn(view) ? null : "Check", selected: !focusOn(view), hint: "Every project and label" })}{sep("f1")}
+      <ScrollView style={{ maxHeight: touch ? 420 : 320 }}>
+        {[...new Set([...projects, ...view.projects])].map(p => choose(`p:${p}`, view.projects, p, p, () => onView({ projects: toggleIn(view.projects, p) })))}
+        {showLabels && <Text style={{ color: c.foregroundMuted, fontSize: 11, paddingHorizontal: touch ? 12 : 10, paddingTop: 8, paddingBottom: 2 }}>Labels</Text>}
+        {showLabels && [...new Set([...labels, ...view.labels])].map(l => choose(`l:${l}`, view.labels, l, l, () => onView({ labels: toggleIn(view.labels, l) })))}
+      </ScrollView></>; break;
     default: body = <>
       {item("grouping", "Grouping", () => setPage("grouping"), { glyph: "LayoutList", value: GROUPING_LABEL[view.grouping], next: true })}
       {item("sort", "Sort", () => setPage("sort"), { glyph: "ArrowUpDown", value: SORT_LABEL[sort], next: true })}
       {item("title", "Title", () => setPage("title"), { glyph: "Type", value: TITLE_LABEL[view.title], next: true })}
       {item("show", "Show", () => setPage("show"), { glyph: "Eye", value: shown.length === SHOW_ITEMS.length ? "All" : shown.length ? `${shown.length} on` : "None", next: true })}
-      {(showProjects || showLabels) && sep("r1")}
-      {showProjects && item("projects", "Project", () => setPage("projects"), { glyph: "Folder", value: filterValue(view.projects, "All"), next: true })}
-      {showLabels && item("labels", "Labels", () => setPage("labels"), { glyph: "Tag", value: filterValue(view.labels, "All"), next: true })}
+      {sep("r1")}
+      {item("focus", "Focus", () => setPage("focus"), { glyph: "Crosshair", value: focusOn(view) ? focusName(view) : "Off", next: true })}
       {sep("r2")}
       {/* A setting, not a command: its state reads On or Off like the rows above show their values. */}
       {item("background", "Show background", () => onView({ show_background: !view.show_background }), { glyph: view.show_background ? "Eye" : "EyeOff", value: view.show_background ? "On" : "Off", selected: view.show_background })}
@@ -403,16 +405,30 @@ export function DisplayMenu({ theme, mode, onSort, view, onView, projects, label
   </View>;
 }
 
-/** One line above the list while a Project or Labels filter is on: what narrows it, and Clear. */
-export function FilterLine({ theme, view, onView, touch }: { theme: Theme; view: HomeView; onView: (patch: Partial<HomeView>) => void; touch: boolean }) {
+/**
+ * The one line above Home's and the sidebar view's lists while the list is narrowed (Focus today): what narrows it
+ * (`narrowParts`), how many need you outside it (a tap peeks at everything on this screen), and End. While peeking:
+ * "Showing everything · Back to focus". A peek is the screen's own state: the saved focus, the badge and the phone
+ * don't change. A later filter adds a part to this line, never a second line or a second count.
+ */
+export function FilterLine({ theme, view, onView, touch, outside = 0, peek = false, onPeek }: { theme: Theme; view: HomeView; onView: (patch: Partial<HomeView>) => void; touch: boolean;
+  /** Needs-you lines the focus hides (`ArrangedHome.outsideFocus`). */ outside?: number;
+  /** This screen is showing everything while the focus stays on. */ peek?: boolean; onPeek?: (on: boolean) => void }) {
   const c = theme.colors;
-  if (!homeViewFiltered(view)) return null;
-  const parts = [view.projects.length && `Project: ${view.projects.join(", ")}`, view.labels.length && `Labels: ${view.labels.join(", ")}`].filter(Boolean).join(" · ");
-  return <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: touch ? 8 : 6 }}>
-    <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foregroundMuted, fontSize: touch ? 13 : 12 }}>{parts}</Text>
-    <Pressable accessibilityRole="button" accessibilityLabel="Clear filters" onPress={() => onView({ projects: [], labels: [] })} hitSlop={8}>
-      <Text style={{ color: c.foreground, fontSize: touch ? 13 : 12, fontWeight: "500" }}>Clear</Text>
-    </Pressable>
+  const parts = narrowParts(view);
+  if (!parts.length) return null;
+  const size = touch ? 13 : 12;
+  const link = (label: string, a11y: string, onPress: () => void, strong = false) => <Pressable key={a11y} accessibilityRole="button" accessibilityLabel={a11y} onPress={onPress} hitSlop={8}
+    style={{ minHeight: touch ? 32 : undefined, justifyContent: "center" }}>
+    <Text numberOfLines={1} style={{ color: strong ? c.foreground : c.foregroundMuted, fontSize: size, fontWeight: strong ? "500" : "400", textDecorationLine: strong ? "none" : "underline" }}>{label}</Text>
+  </Pressable>;
+  return <View testID="follow-up-focus-line" style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingTop: touch ? 8 : 6 }}>
+    <Icon name="Crosshair" size={touch ? 14 : 12} color={peek ? c.foregroundMuted : c.foreground} />
+    <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, color: peek ? c.foregroundMuted : c.foreground, fontSize: size, fontWeight: "500" }}>{peek ? "Showing everything" : parts.join(" · ")}</Text>
+    <View style={{ flex: 1 }} />
+    {peek ? link("Back to focus", "Back to focus", () => onPeek?.(false), true)
+      : <>{outside > 0 && !!onPeek && link(elsewhereText(outside), `${elsewhereText(outside)}. Show everything here`, () => onPeek(true))}
+        {link("End", "End focus", () => { onPeek?.(false); onView(unfocused(view)); }, true)}</>}
   </View>;
 }
 
