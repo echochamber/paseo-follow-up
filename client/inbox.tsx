@@ -52,7 +52,7 @@ export function UndoBar({ store, theme, touch }: { store: InboxStore; theme: The
     return () => doc.removeEventListener("keydown", onKey);
   }, [recent, focused, store]);
   if (!recent) return null;
-  const what = recent.kind === "sign_off" ? "Signed off" : `Later ${laterLabel(recent.until, Date.now())}`;
+  const what = recent.kind === "sign_off" ? "Marked read" : `Later ${laterLabel(recent.until, Date.now())}`;
   const restored = recent.kind === "later_ws" ? recent.key : recent.agentIds[0] ? `agent:${recent.agentIds[0]}` : undefined;
   const undo = () => { void store.undo().then(() => { if (restored) focusSoon(rowDomId(restored)); }); };
   return <View role="status" accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch ? 52 : 40, paddingLeft: 12, paddingRight: 4, borderRadius: 8, backgroundColor: c.surface1, borderWidth: 1, borderColor: c.border, ...raised(c) }}>

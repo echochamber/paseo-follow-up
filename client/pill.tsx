@@ -256,7 +256,7 @@ export function PillPopover(props: PluginButtonContentProps & { deps: Deps }) {
 
     {/* 4. Quiet footer. */}
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 2, rowGap: 0, marginHorizontal: -6, paddingTop: 8, borderTopWidth: 1, borderTopColor: withAlpha(c.border, 0.8) }}>
-      {flagged && running && <FooterLink theme={props.theme} compact={touch} icon="BellOff" title="Sign off & mute this turn" onPress={() => done(() => void deps.inbox.signOff([agentId], { muteTurn: true }))} />}
+      {flagged && running && <FooterLink theme={props.theme} compact={touch} icon="BellOff" title="Read & mute this turn" onPress={() => done(() => void deps.inbox.signOff([agentId], { muteTurn: true }))} />}
       {row && <FooterLink theme={props.theme} compact={touch} icon={row.enable_finish_flags ? "BellMinus" : "Bell"} title={row.enable_finish_flags ? "Don't flag finishes" : "Flag finishes again"}
         hint="Permission prompts and errors still flag this agent" onPress={() => void deps.inbox.setFinishFlags(agentId, !row.enable_finish_flags)} />}
       <View style={{ flex: 1 }} />
