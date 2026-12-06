@@ -74,6 +74,21 @@ export type NeedEntry = { kind: "permissions"; count: number } | { kind: "brief"
 export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | null; questions?: readonly (Pick<Question, "id" | "answer" | "closed"> & { taskId?: string | null })[];
   /** This workspace's questions (Your questions, oldest first, as the store keeps them): the unread answers become rows. */
   answers?: readonly Pick<ContextRequest, "id" | "ask" | "state" | "readAt">[] };
+/**
+ * The second line of each Needs-you row in the index (alike-rows-say-which, invariant 291): another plugin's row always
+ * shows its detail (the plugin wrote it to be read beside its title), and any row whose title another row shares shows
+ * its own, so two rows never read the same. 2026-12-06: two "Deferred message not sent" rows, nothing else on them.
+ */
+export function needSubs(items: readonly NeedItem[]): Map<string, string> {
+  const seen = new Map<string, number>();
+  for (const n of items) seen.set(n.title, (seen.get(n.title) ?? 0) + 1);
+  const out = new Map<string, string>();
+  for (const n of items) {
+    const detail = "detail" in n ? n.detail : "";
+    if (detail && (n.kind === "alert" || (seen.get(n.title) ?? 0) > 1)) out.set(n.key, detail);
+  }
+  return out;
+}
 export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): NeedEntry[] {
   const brief: BlockBrief | null = extra.brief === true ? { questionIds: [] } : extra.brief || null;
   const block = needsYouBlock(items, brief, extra.questions ?? []);

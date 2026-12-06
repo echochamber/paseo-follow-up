@@ -321,6 +321,10 @@ line with Back. Every part a boundary leaves out is also reported to the daemon,
 `client-drops.jsonl` keeps the part, its section, the error, its first stack lines, the version and the platform.
 Briefs are read through `wholeBrief` (`shared/brief.ts`), so a brief missing a list draws it as empty.
 
+In the index, Needs-you rows that would read the same say which is which (invariant 291, `alike-rows-say-which`):
+another plugin's row always carries its detail as its second line, and so does any row whose title another row shares
+(`needSubs`, `shared/view-r.ts`).
+
 ### Opening it: drawn at once, detail fills in place
 
 The view never waits on `follow.get` to draw (invariant 180, `the-view-draws-before-its-read`). `useWorkspace`

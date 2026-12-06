@@ -1,0 +1,1 @@
+- In the new workspace view, a row from another plugin shows its detail under its title, so two rows such as Deferred message not sent can be told apart.
