@@ -24,7 +24,8 @@ import { ALERTS, ISSUES, type Restore } from "../shared/optimistic-removals";
  *
  * Where it shows: on a phone (no hover) always, muted, with a 44 px hit area (a real box, since react-native-web ignores hitSlop; DESIGN.md's compact target) rather than a bigger glyph.
  * On desktop it appears while the pointer is over its card or focus is inside it (RevealScope), and always on the card
- * that is selected (Catch up's card, Home's detail pane: `DismissReveal` "always"). Hidden is opacity 0, never
+ * that is selected (Catch up's card, Home's detail pane, the new view's reader: `DismissReveal` "always"). Outside a
+ * RevealScope (a dialog, the pill, a peek) it always shows: nothing there would reveal it. Hidden is opacity 0, never
  * unmounted, so the card doesn't move when it appears and the keyboard and screen readers always reach it.
  *
  * Two clicks, in place (dismiss-takes-two-clicks-in-place, armed-dismiss-shows-remove-and-keep): the first click (tap,
@@ -160,7 +161,9 @@ export function DismissX({ theme, compact, label, onPress, disabled = false }: {
   const armed = useSyncExternalStore(watchArmed, () => armedX === me, () => false);
   const disarm = () => { if (armedX === me) setArmed(null); };
   const touch = compact || Platform.OS !== "web";
-  const shown = touch || reveal === "always" || hovered || focused || armed;
+  // Hidden until hover only inside a RevealScope, the card the pointer reveals it from. Anywhere else (a dialog, the
+  // pill's stepper, a peek, a reader) nothing would ever reveal it, so it shows (every-dismiss-can-be-seen).
+  const shown = touch || reveal === "always" || pointerIn === null || hovered || focused || armed;
   const root = useRef<View>(null);
   const tip = useRef<View>(null);
   const keep = useRef<View>(null);
