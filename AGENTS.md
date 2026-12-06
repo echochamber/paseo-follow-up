@@ -3411,6 +3411,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 282. **One update per workspace** (`one-update-per-workspace`). A workspace keeps one update, the newest; while it
    needs the developer, its ask speaks and its news isn't also an update. Home (`buildHome`) and the workspace view
    (`updateEntry`) apply the same rule. Guarded by `tests/home.test.ts` and `tests/view-r.test.ts`.
+
+283. **Every search forgives the keyboard layout** (`every-search-forgives-the-keyboard-layout`). Every human search box
+   finds what was meant when the words were typed on the wrong keyboard layout, through one fallback
+   (`withLayouts`, `filterWithLayouts` and `layoutHint` in `shared/layout-swap.mjs`, plain JS so the bridge inlines
+   it): Home's search and the sidebar filter (`search`), Settings search and `find_action` (`searchSettings`), the
+   panel's section search (`filterItems`, Activity's worker search included), Your questions' history
+   (`searchQuestionHistory`) and the Linked sheet (`linkedFilter`). Home's rules everywhere: typed matches first and
+   converted ones after (a section filter keeps its list's order), a match is never shown twice, and the quiet
+   "Showing results for" line (`LayoutNotice`) shows only when a converted query finds more. On web every such box's
+   `Field` takes `onLayoutQuery`, the physical keys rebuilt as US QWERTY (`client/layout-capture.ts`); elsewhere the
+   Hebrew SI-1452 and Russian tables. No box copies the conversion or the merge. 2026-12-06, the developer: Settings
+   search should work like the workspace filter, so גשט on a Hebrew layout searches as "day". Guarded by
+   `tests/layout-everywhere.test.ts` (each box with a Hebrew and a Russian query, the order, the hint, and a scan that
+   every search box's field takes the physical keys) and `tests/layout-search.test.ts`.
+
 290. **A delta feed heals itself** (`a-delta-feed-heals-itself`). What a client holds never falls behind the worker
    for good, and no surface keeps drawing a row the worker dropped. The workspaces feed sends deltas (invariant 253),
    and a delta is right only on the copy it was made from, so every diff names the revision it starts from (`since`,
@@ -3427,19 +3442,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    neither Defer nor the worker held any more, and its Dismiss failed with nothing on screen; alert changes never moved
    `updatedAt`, so the view never read the workspace again. Guarded by `tests/feed-heals.test.ts`.
 
-283. **Every search forgives the keyboard layout** (`every-search-forgives-the-keyboard-layout`). Every human search box
-   finds what was meant when the words were typed on the wrong keyboard layout, through one fallback
-   (`withLayouts`, `filterWithLayouts` and `layoutHint` in `shared/layout-swap.mjs`, plain JS so the bridge inlines
-   it): Home's search and the sidebar filter (`search`), Settings search and `find_action` (`searchSettings`), the
-   panel's section search (`filterItems`, Activity's worker search included), Your questions' history
-   (`searchQuestionHistory`) and the Linked sheet (`linkedFilter`). Home's rules everywhere: typed matches first and
-   converted ones after (a section filter keeps its list's order), a match is never shown twice, and the quiet
-   "Showing results for" line (`LayoutNotice`) shows only when a converted query finds more. On web every such box's
-   `Field` takes `onLayoutQuery`, the physical keys rebuilt as US QWERTY (`client/layout-capture.ts`); elsewhere the
-   Hebrew SI-1452 and Russian tables. No box copies the conversion or the merge. 2026-12-06, the developer: Settings
-   search should work like the workspace filter, so גשט on a Hebrew layout searches as "day". Guarded by
-   `tests/layout-everywhere.test.ts` (each box with a Hebrew and a Russian query, the order, the hint, and a scan that
-   every search box's field takes the physical keys) and `tests/layout-search.test.ts`.
 293. **Alike rows say which** (`alike-rows-say-which`). Two Needs-you rows in the new view's index never read the same:
    another plugin's row always shows its detail as its second line (the plugin wrote it to be read beside its title),
    and any row whose title another row shares shows its own detail (`needSubs`, `shared/view-r.ts`). 2026-12-06
