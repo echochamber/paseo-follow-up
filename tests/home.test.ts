@@ -150,6 +150,11 @@ test("news-is-not-an-ask (281): a workspace with a live Needs-you item is never 
   assert.ok(model.groups.find(g => g.id === "needs")!.items.some(s => s.workspaceId === "r"), "another agent's finish never hides the workspace's items");
   assert.ok(!model.groups.find(g => g.id === "updates")?.items.some(s => s.workspaceId === "q" || s.workspaceId === "r"), "no update beside an ask (282)");
   assert.equal(homeCounts(model).needs, 2, "Home counts both workspaces, as the view and the sidebar do");
+  // Read signs off only the finished turn; with live items the row would stay put, so it isn't offered (isNewsOnly).
+  assert.equal(model.byKey.get("agent:agent-q")!.chips, null, "no Read chip on a row its workspace's items keep in Needs you");
+  assert.deepEqual(paneButtons({ permissions: 0, decisions: false, items: ["alert"], flagged: true, news: true, hasAgent: true }).buttons, ["later", "open_full", "reply"], "the preview drops Read and Read & next");
+  assert.deepEqual(paneButtons({ permissions: 0, decisions: false, items: [], flagged: true, news: true, hasAgent: true }).buttons.slice(0, 2), ["sign_off", "sign_off_next"], "news alone keeps Read");
+  assert.deepEqual(paneButtons({ permissions: 0, decisions: false, items: ["alert"], flagged: true, news: false, hasAgent: true }).buttons.slice(0, 2), ["sign_off", "sign_off_next"], "an ask flag keeps its sign-off");
 });
 
 test("the brief pane names the first move and what Follow-up did since the last workday", () => {

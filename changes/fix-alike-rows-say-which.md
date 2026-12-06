@@ -1,3 +1,1 @@
-- In the new workspace view, a row from another plugin shows its detail under its title, so two rows such as Deferred message not sent can be told apart.
-- A workspace with another plugin's item stays in Needs you on Home, the sidebar and Catch up after its agent finishes a turn, instead of showing as an update with 0 Needs you.
-- When the last item you had open in the workspace view is already gone, the view no longer jumps to the agent's update and labels it "Needs you · 1 of 1"; an update is counted as Updates.
+- Rows that would read the same in the workspace view show which is which, a workspace with another plugin's item stays in Needs you after a turn ends, and Read shows only where it clears something.
