@@ -144,8 +144,11 @@ export function undoDismiss(w: Workspace, id: string): Question {
 
 /** Delivery states a Resend (Retry, Try now) applies to. */
 export const RESENDABLE: readonly string[] = ["queued", "retrying", "failed", "unconfirmed"];
-/** How the developer's answer leaves the card: sent by Follow-up, copied, or put in the agent's chat (Paseo 0.16), or sent again. */
-export type AnswerAction = "send" | "copy" | "chat" | "resend";
+/**
+ * How the developer's answer leaves the card: sent by Follow-up, or sent again. Copy and Put in chat record nothing
+ * (invariant 292): the message the developer then sends carries the pick (`chatPick`).
+ */
+export type AnswerAction = "send" | "resend";
 
 /** The developer's answer from the UI. Sending happens outside the state lock; this only records it. */
 export function developerAnswer(w: Workspace, id: string, choice: string, words: string | undefined, action: AnswerAction, now: number, actor: Actor = DEVELOPER): Question {
@@ -159,14 +162,14 @@ export function developerAnswer(w: Workspace, id: string, choice: string, words:
     // The queue item keeps its own state; Retry on a failed one resends, Try now on a waiting one moves its time.
     return q;
   }
-  if (q.answer && !(q.answer.by === "developer" && ["copied", "in-chat"].includes(q.answer.delivery.state) && action === "send")) throw new Error(`${id} is already answered.`);
+  // Copy and Put in chat are drafts on the client; nothing is recorded until a message goes (invariant 292).
+  if (action !== "send") throw new Error(`Only a sent answer is recorded; ${String(action)} isn't one.`);
+  if (q.answer) throw new Error(`${id} is already answered.`);
   choice = normalChoice(choice);
   if (!validChoice(q, choice, words)) throw new Error(choiceError(q, choice));
   // An agent answering for the developer (answer_question) is recorded as that agent, never as the developer.
   q.answer = { choice, ...(words?.trim() ? { words: words.trim() } : {}), at, ...(actor.kind === "agent" ? { by: "agent" as const, agentId: actor.agentId, agentTitle: actor.title } : { by: "developer" as const }),
-    delivery: action === "copy" ? { state: "copied", to: null, messageId: null, at, reason: null }
-      : action === "chat" ? { state: "in-chat", to: q.askedBy ?? w.mainAgentId ?? null, messageId: null, at, reason: null }
-      : { state: "sending", to: null, messageId: randomUUID(), at, reason: null } };
+    delivery: { state: "sending", to: null, messageId: randomUUID(), at, reason: null } };
   return q;
 }
 

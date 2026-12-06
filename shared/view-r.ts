@@ -3,7 +3,7 @@ import type { Pr, Workspace } from "./model";
 import { agentRunning, type InboxRow } from "./inbox";
 import { rowChips, type RowChips } from "./row-chips";
 import { needsYouBlock, type BlockBrief } from "./needs-block";
-import { briefKey, flagHeadline, FYI_KEYS, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspaceHeadline, type HeadlineKey, type HeadlineTone } from "./headline";
+import { briefKey, flagHeadline, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspaceHeadline, type HeadlineKey, type HeadlineTone } from "./headline";
 import type { BriefKind } from "./brief";
 import type { Question } from "./questions";
 import { ANSWERED_TASK } from "./task-status";
@@ -75,6 +75,21 @@ export type NeedEntry = { kind: "permissions"; count: number } | { kind: "brief"
 export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | null; questions?: readonly (Pick<Question, "id" | "answer" | "closed"> & { taskId?: string | null })[];
   /** This workspace's questions (Your questions, oldest first, as the store keeps them): the unread answers become rows. */
   answers?: readonly Pick<ContextRequest, "id" | "ask" | "state" | "readAt">[] };
+/**
+ * The second line of each Needs-you row in the index (alike-rows-say-which, invariant 293): another plugin's row always
+ * shows its detail (the plugin wrote it to be read beside its title), and any row whose title another row shares shows
+ * its own, so two rows never read the same. 2026-12-06: two "Deferred message not sent" rows, nothing else on them.
+ */
+export function needSubs(items: readonly NeedItem[]): Map<string, string> {
+  const seen = new Map<string, number>();
+  for (const n of items) seen.set(n.title, (seen.get(n.title) ?? 0) + 1);
+  const out = new Map<string, string>();
+  for (const n of items) {
+    const detail = "detail" in n ? n.detail : "";
+    if (detail && (n.kind === "alert" || (seen.get(n.title) ?? 0) > 1)) out.set(n.key, detail);
+  }
+  return out;
+}
 export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): NeedEntry[] {
   const brief: BlockBrief | null = extra.brief === true ? { questionIds: [] } : extra.brief || null;
   const block = needsYouBlock(items, brief, extra.questions ?? []);
@@ -104,14 +119,26 @@ export function needsHeading(asks: number, updates: number): { title: "Needs you
 }
 /** An index row that is the workspace's update (updateEntry), not an ask. */
 export const isUpdateRow = (r: { key: string }): boolean => r.key.startsWith("update:");
+type WalkRow = { key: string; section: string; open: { kind: string } };
+/** What the reader walks through Needs you (Previous/Next, the ask that takes a gone one's place): the asks, never the update. */
+export const readerAsks = <R extends WalkRow>(rows: readonly R[]): R[] => rows.filter(r => r.section === "needs" && r.open.kind !== "overview" && r.open.kind !== "questions" && !isUpdateRow(r));
+/**
+ * The reader's "Needs you · 2 of 3": the rows of the open row's section, an update counted apart from the asks and
+ * named "Updates" (invariant 281), so the header never counts news as a Needs-you item.
+ */
+export function readerPlace<R extends WalkRow>(sel: R, rows: readonly R[]): { updates: boolean; at: number; of: number } {
+  const same = rows.filter(r => r.section === sel.section && r.open.kind !== "found" && isUpdateRow(r) === isUpdateRow(sel));
+  return { updates: isUpdateRow(sel), at: same.indexOf(sel) + 1, of: same.length };
+}
 
 export type UpdateEntry = { kind: "answer"; id: string; ask: string; at: string } | { kind: "agent"; agentId: string; key: HeadlineKey; line: string; done: boolean; at: string };
-export function updateEntry(rows: readonly InboxRow[], answers: readonly Pick<ContextRequest, "id" | "ask" | "state" | "readAt" | "settledAt" | "askedAt">[], now: number, asking: boolean): UpdateEntry | null {
-  if (asking) return null;
+export function updateEntry(rows: readonly InboxRow[], answers: readonly Pick<ContextRequest, "id" | "ask" | "state" | "readAt" | "settledAt" | "askedAt">[], now: number, needs: readonly unknown[]): UpdateEntry | null {
+  // `needs`: the view's Needs-you entries. Any of them, another plugin's row included, means no update (isNewsOnly).
+  if (needs.length) return null;
   const out: UpdateEntry[] = unreadAnswers(answers).map(r => ({ kind: "answer" as const, id: r.id, ask: r.ask, at: r.settledAt ?? r.askedAt }));
   for (const r of rows) {
     const h = r.needs && !r.snooze ? flagHeadline(r, now) : null;
-    if (!h || !FYI_KEYS.has(h.key)) continue;
+    if (!isNewsOnly(h, needs)) continue;
     const done = h.key === "finished" && r.brief?.state === "open" && r.brief.kind === "done" && r.brief.source === "agent";
     out.push({ kind: "agent", agentId: r.agentId, key: h.key, line: done ? r.brief!.ask.replace(/^nothing needed[.:,;\s-]*/i, "") : h.line, done, at: r.needs!.since });
   }

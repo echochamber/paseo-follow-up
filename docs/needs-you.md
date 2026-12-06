@@ -538,22 +538,24 @@ about a card (`cardKey`), a free question has `cardKey: null`. Design: `DESIGN.m
 - **v1 → v2**: `context.json` gained `version: 2`; a v1 file is migrated on load (`migrateContext`): settled asks
   become history rows already read, an open one stays open.
 
-## Answers waiting to be sent
+## A draft is not an answer
 
-`an-answer-leaves-needs-you-only-when-delivered`. Copy and Put in chat move the developer's own words without
-sending them, so the answer stays in Needs you as "Your Qn answer isn't sent yet" (`awaitingSend`,
-`shared/questions.ts`; the headline reads "Send answer").
+Invariant 292 (`a-draft-is-not-an-answer`). Copy and Put in chat only move the answer's text (`answerMessage`) into
+the clipboard or the agent's message box; they record nothing, so the question stays open on every surface (the
+chat's card, Home, the panel, the sidebar, the badge, Catch up, `inbox_list`) until a message carrying it is sent.
 
-- **Sent from the composer.** When a turn of that agent ends, `turnEnded` (`server/turn-events.ts`) looks for
-  `Follow-up answer Qn (` in the user messages of the tail it already reads; a match records the answer as sent. An
-  edited message counts as long as the marker survives. No new reads, and an unloaded agent is never read.
-- **Sent from here.** The row's Send delivers the recorded pick and note in one click (`follow.answer-question`,
-  action `send`); the dialog's Send to agent does the same.
-- **Escape hatch.** If the marker was edited away, Sign off (or mute) on that agent's row settles it as signed off
-  (`signedOffAnswers`); the dialog reads "You signed it off; Follow-up didn't see it in the chat."
-- **Every surface tells the same story** (`answerStatus`, `shared/questions.ts`). The chat's card, the dialog's answer
-  block, Needs you, the Home row and the panel's Activity all read one helper: "In your message box · not sent yet" or
-  "Copied · not sent yet" (muted, no check) until the answer is delivered; "Answered" only then.
+- **Sent from the composer.** The developer's message settles the question as the pick it carries (`chatPick`,
+  `answeredInChat`, `shared/questions.ts`), at the turn's start (`BriefHost.sentByDeveloper`, from the prompt Paseo
+  hands the inbox) and at its end (`turnEnded` reading the tail it already reads, `server/turn-events.ts`). A line of
+  the message must start with `Follow-up answer Qn (` and still name one answer: a letter alone or with that option's
+  own label, "Something else" with words, or a question without options' words. The developer's note and any words
+  around the answer are read as sent. Another letter with a different option's label, an unknown letter, or no
+  marker leaves it open: the agent records it (`record_answer`, invariant 280). No new reads.
+- **While it sits in the box** the chat's question card shows a quiet "In <agent>'s message box, not sent yet" line,
+  read live from the composer (`useComposers`); deleting the text takes it away. Nothing is stored.
+- **Before 2.7** Copy and Put in chat stored the answer as `copied` or `in-chat`; the one-time repair
+  `drop-unsent-answers` drops those (questions and outside answers), so the question asks again.
+- **Every surface tells the same story** (`answerStatus`, `shared/questions.ts`): "Answered" only once delivered.
 - **Put in chat** (`put-in-chat-never-rewrites-a-draft`, `shared/put-in-chat.ts`): focus the composer at the end of
   the draft, then insert the answer, after a blank line when there's a draft. It never calls `setPrompt`, inserts
   nothing when the exact answer is already there, and falls back to Copy when the composer can't come on screen.
@@ -677,7 +679,7 @@ Follow-up holds:
 | `decision` (a blocked task not yet a question) | Hides the ask; the task stays blocked (its state is the agent's) | A new revision or ask on the task | `dismissedItems` |
 | `hold` (Follow-up is paused) | Hides the ask; Follow-up stays paused and the panel still says so | A different pause reason | `dismissedItems` |
 | `check` (a PR action Follow-up couldn't confirm) | Hides the ask; the action record stays | Its result changing | `dismissedItems` |
-| `answer` (failed, or copied or in chat and not sent) | Hides the ask; the answer and its delivery stay as they are | Its delivery state changing (sent, failed again) | `dismissedItems` |
+| `answer` (failed or unconfirmed) | Hides the ask; the answer and its delivery stay as they are | Its delivery state changing (sent, failed again) | `dismissedItems` |
 | `message` (an undelivered forward or report) | Hides the ask; the queue item keeps retrying, Retry and Cancel stay in the queue | Its state changing (queued to failed) | `dismissedItems` |
 | Nobody's on it: a raised Linear issue (decision Q8) or an urgent Compass ask, no workspace | Hides the row (`follow.dismiss` with `issue`; `linear-queue.json` `dismissed` and `compass.json` `removed`) | A later raise, or a later Compass note on the issue | Nothing: no agent owns it ([morning-brief.md](morning-brief.md#in-the-brief)) |
 

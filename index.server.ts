@@ -14,8 +14,8 @@ import { recordDrop } from "./server/client-drops";
 import { moveData, dataDirs, writeLegacyHeartbeat, type DataMove } from "./server/data-move";
 import { isRecovery, withRuntimePrelude, invokeSelf, PLUGIN_ID } from "./shared/legacy";
 import { displayPreferences, rankerEnabled } from "./shared/display";
-import { DEFAULT_QUESTION_MODE, QUESTION_DEDUPE_MIGRATION, awaitingSend, collapseDuplicateQuestions, questionPreferences, signedOffAnswers, type QuestionMode } from "./shared/questions";
-import { answerRecipients, askQuestion, coverNote, needsYouQuestions, recordAnswer, settleTaskAsks, syncTaskQuestions, withdrawQuestion } from "./server/questions";
+import { DEFAULT_QUESTION_MODE, QUESTION_DEDUPE_MIGRATION, anyAnsweredInChat, dropUnsentAnswers, collapseDuplicateQuestions, questionPreferences, type QuestionMode } from "./shared/questions";
+import { askQuestion, coverNote, needsYouQuestions, recordAnswer, settleTaskAsks, syncTaskQuestions, withdrawQuestion } from "./server/questions";
 import { dismissItem, dismissedNeeds, undoDismissItem } from "./server/dismiss";
 import { developerSetSpec } from "./server/spec";
 import { Cards, CardsStore } from "./server/cards";
@@ -56,7 +56,7 @@ import { PriorityStore } from "./server/priorities";
 import { freshPriorities } from "./shared/priorities";
 import { UsageReader } from "./server/usage";
 import { Engine, agentWorkspace, findWorkspace } from "./server/engine";
-import { turnStarted, turnEnded, agentTrackedWorkspace } from "./server/turn-events";
+import { turnStarted, turnEnded, agentTrackedWorkspace, settleFromChat } from "./server/turn-events";
 import { TurnTimeline } from "./server/turn-timeline";
 import { nextMessageInfo } from "./shared/task-rows";
 import { sendingOf } from "./shared/sending";
@@ -439,6 +439,10 @@ export default function contribute(server: PluginServerContext) {
       async workspaceId(agentId) { return (await trackedMain(agentId))?.id ?? null; },
       // Decisions stored as questions follow the brief: a picked option is the developer's answer; a brief the agent
       // moved past closes its still-open questions so the panel doesn't keep stale ones.
+      async sentByDeveloper(agentId, text) {
+        const w = agentTrackedWorkspace(await store.snapshot(), agentId);
+        if (w && anyAnsweredInChat(w.questions, [text])) await settleFromChat(store, w.id, agentId, [text]);
+      },
       async replied(agentId, ids) {
         await repliedOpen.note(agentId, ids, (await trackedMain(agentId))?.questions ?? []);
       },
@@ -718,6 +722,22 @@ export default function contribute(server: PluginServerContext) {
     }).catch(error => console.warn("[follow-up] reopening collapsed cards failed:", error));
     await store.mutate(state => { state.migrations = [...state.migrations ?? [], BRIEF_REOPEN_MIGRATION]; });
   };
+  /**
+   * 2.7 (invariant 292, a-draft-is-not-an-answer): once, an answer stored only as copied or put in the agent's message
+   * box was a draft, never sent: it is dropped and its question reads open again (outside asks' records too).
+   */
+  const UNSENT_ANSWERS_MIGRATION = "drop-unsent-answers";
+  const dropUnsent = async () => {
+    if ((await store.snapshot()).migrations?.includes(UNSENT_ANSWERS_MIGRATION)) return;
+    await store.mutate(state => {
+      for (const w of state.workspaces) {
+        dropUnsentAnswers(w);
+        const kept = w.outsideAnswers?.filter(a => !["copied", "in-chat"].includes(a.answer.delivery.state));
+        if (w.outsideAnswers && kept && kept.length !== w.outsideAnswers.length) w.outsideAnswers = kept.length ? kept : undefined;
+      }
+      state.migrations = [...state.migrations ?? [], UNSENT_ANSWERS_MIGRATION];
+    });
+  };
   /** 1.3.0-beta.3: back up once before the active-scope migration (applied by the engine after its first discovery). */
   const backupActiveScope = async () => {
     if ((await store.snapshot()).migrations?.includes(ACTIVE_SCOPE_MIGRATION)) return;
@@ -742,6 +762,7 @@ export default function contribute(server: PluginServerContext) {
     await engine.recover();
     await migrateTracking();
     await dedupeQuestions();
+    await dropUnsent();
     await reopenBriefs();
     await backupActiveScope();
     // Reviewers: the one-time seed from earlier requests, before history is pruned. An unreadable reviewers.json only affects Add reviewers.
@@ -2400,12 +2421,6 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.inboxActRpc, async (input, context) => {
     await requireReady();
     const out = await inbox.act(input, actorOf(context));
-    // Signing an agent's row off also settles an answer the developer copied or put in its chat and Follow-up never
-    // saw arrive (the marker edited away, or answered another way): an-answer-leaves-needs-you-only-when-delivered.
-    if (input.action === "sign_off" || input.action === "mute_turn") for (const r of out.results.filter(r => r.ok)) {
-      const w = agentTrackedWorkspace(await store.snapshot(), r.agentId);
-      if (w?.questions.some(awaitingSend)) await store.mutateWorkspace(w.id, current => { signedOffAnswers(current.questions, q => answerRecipients(current, q), r.agentId, new Date().toISOString()); });
-    }
     feeds.inbox();
     return out;
   });

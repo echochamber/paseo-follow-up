@@ -18,7 +18,7 @@ import { orderedStacks, prLink, settledForDisplay, type PrLink } from "./present
 import { downstackScan, githubApproved, graphiteReady, isGithubFlow, mergeBlockers, prActionBlocks } from "./pr-actions";
 import { configuredReviewers, noReviewers, reviewersAsk, suggestedReviewers } from "./reviewers";
 import { developerMerges, maintainersWait, whoMerges } from "./pr-workflow";
-import { awaitingSend, isOpen as questionOpen, questionState, type QuestionState } from "./questions";
+import { isOpen as questionOpen, questionState, type QuestionState } from "./questions";
 import { isOutsideId, outsideQuestions, runOpen } from "./outside-run";
 import { alertLive, alertNeedKey, alertOrder, type Alert } from "./alerts";
 
@@ -203,7 +203,7 @@ type NeedItemBase =
    * button's last failure, shown on the row until the plugin clears the item.
    */
   | { kind: "alert"; key: string; source: string; alertKey: string; severity: "warning" | "critical"; label: string | null; failed: string | null; agentId: string | null; title: string; detail: string }
-  | { kind: "answer"; key: string; questionId: string; title: string; detail: string; waiting?: "copied" | "in-chat" }
+  | { kind: "answer"; key: string; questionId: string; title: string; detail: string }
   | { kind: "check"; key: string; actionId: string; title: string; detail: string }
   /** A forward or report to an agent that didn't go out (Workspace.undelivered): Retry or Cancel its queue item. */
   | { kind: "message"; key: string; itemId: string; title: string; detail: string }
@@ -282,7 +282,7 @@ export function asksForReviewers(pr: Pr, w: Pick<Workspace, "prActions">): boole
  * - capped, person: the task's fingerprint (what GitHub shows for it) and why it is held.
  * - send: the batch and its tasks' fingerprints (a new batch, or a task added or changed).
  * - decision: the task's revision and ask. hold: the pause's reason. check: the action and its result.
- * - answer: the delivery state and the answer (failed again after a Retry, copied then put in chat).
+ * - answer: the delivery state and the answer (failed again after a Retry).
  * - message: the queue item and its state (queued past the stuck mark, then failed).
  * A question never needs a print: its dismissal closes it (server/questions.ts dismissQuestion).
  */
@@ -384,13 +384,6 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   for (const m of w.undelivered ?? [])
     items.push({ kind: "message", key: `message:${m.id}`, itemId: m.id, title: `A message to ${m.agentTitle?.trim() || "an agent"} didn't go out`,
       detail: m.state === "failed" ? deliveryStatus({ state: "failed", reason: m.reason }).detail : `${m.reason ? `${sentence(m.reason)} ` : ""}Follow-up keeps retrying; Retry tries now, Cancel drops it.` });
-  // Copied or put in the agent's chat: the developer's to send, so it stays here until it is
-  // (an-answer-leaves-needs-you-only-when-delivered, shared/questions.ts awaitingSend).
-  for (const q of questions.filter(awaitingSend)) {
-    const inChat = q.answer!.delivery.state === "in-chat";
-    items.push({ kind: "answer", key: `answer:${q.id}`, questionId: q.id, waiting: inChat ? "in-chat" : "copied", title: `Your ${q.id} answer isn't sent yet`,
-      detail: inChat ? "It's in the agent's chat. Send it there, or from here." : "You copied it. Paste it into the agent's chat, or send it from here." });
-  }
   // An answer delivered to the agent that its owner's file still shows open after the agent's next turn: back once for
   // that delivery, with Send again (server/outside-answers.ts comebacks).
   for (const q of outside.filter(q => q.outside.comeback && q.answer?.delivery.state === "sent" && !q.outside.answeredThere))

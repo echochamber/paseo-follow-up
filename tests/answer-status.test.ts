@@ -8,9 +8,9 @@ import { INVARIANTS } from "../shared/status-invariants";
 import { clock, workspace } from "./fixtures";
 
 /**
- * an-answer-leaves-needs-you-only-when-delivered, on every surface (shared/questions.ts answerStatus). 2026-11-13: after
- * Put in chat the chat's card read "Answered 12:00 PM" with a check while the answer sat unsent in the message box, and
- * Needs you said "Your Q1 answer isn't sent yet".
+ * Only a delivered answer reads "Answered", on every surface (shared/questions.ts answerStatus). 2026-11-13: after Put in
+ * chat the chat's card read "Answered 12:00 PM" with a check while the answer sat unsent in the message box. Since
+ * invariant 292 Put in chat and Copy record nothing; "copied" and "in-chat" are legacy states that read "Not sent".
  */
 type State = NonNullable<Question["answer"]>["delivery"]["state"];
 const STATES: State[] = ["sending", "sent", "queued", "unconfirmed", "copied", "in-chat", "signed-off", "recorded"];
@@ -24,16 +24,12 @@ for (const state of STATES) test(`delivery ${state}: every surface tells the sam
   const q = answered(state);
   const s = answerStatus(q)!;
   const w = workspace({ questions: [q] });
-  const items = needsYou(w, clock).filter(i => i.kind === "answer" && i.questionId === "Q1");
-  const waiting = s.waiting !== null;
-  assert.equal(waiting, state === "copied" || state === "in-chat");
-  // Needs you and the Home row (its headline comes from the same items).
-  assert.equal(items.some(i => i.kind === "answer" && !!i.waiting), waiting, "Needs you lists it as waiting to be sent exactly when it is");
-  if (waiting) assert.equal(workspaceHeadline(needsYou(w, clock))?.label, "Send answer");
+  if (state === "copied" || state === "in-chat") assert.equal(s.label, "Not sent");
+  // Nothing on Home ever says the answer waits to be sent from the message box.
+  assert.notEqual(workspaceHeadline(needsYou(w, clock))?.label, "Send answer");
   // The question dialog's answer block.
   const heading = answerHeading(q)!;
-  assert.equal(heading.waiting, waiting);
-  assert.equal(heading.text.startsWith("Your answer, not sent yet"), waiting);
+  assert.equal(heading.delivered, s.delivered);
   // The chat's brief card over this question.
   const card = briefAnswerStatus(["Q1"], [q])!;
   assert.equal(card.label === "Answered", s.delivered, "the card says Answered only once it was delivered");
@@ -42,11 +38,11 @@ for (const state of STATES) test(`delivery ${state}: every surface tells the sam
   const row = activity(w).find(r => r.key === "answered:Q1")!;
   assert.equal(/^Answered/.test(row.detail ?? ""), s.delivered);
   assert.equal(row.tone === "success", s.delivered);
-  assert.equal(INVARIANTS.find(i => i.id === "an-answer-leaves-needs-you-only-when-delivered")!.check(w, clock), null);
+  if (state !== "copied" && state !== "in-chat") assert.equal(INVARIANTS.find(i => i.id === "a-draft-is-not-an-answer")!.check(w, clock), null);
 });
 
-test("a card over several questions reads the least delivered: one still in the message box keeps it 'not sent yet'", () => {
-  const sent = { ...answered("sent"), id: "Q1" }, inChat = { ...answered("in-chat"), id: "Q2" };
-  assert.equal(briefAnswerStatus(["Q1", "Q2"], [sent, inChat])?.label, "In your message box · not sent yet");
-  assert.equal(briefAnswerStatus(["Q1"], [sent, inChat])?.label, "Answered");
+test("a card over several questions reads the least delivered: one still sending keeps it from reading Answered", () => {
+  const sent = { ...answered("sent"), id: "Q1" }, sending = { ...answered("sending"), id: "Q2" };
+  assert.equal(briefAnswerStatus(["Q1", "Q2"], [sent, sending])?.label, answerStatus(sending)!.label);
+  assert.equal(briefAnswerStatus(["Q1"], [sent, sending])?.label, "Answered");
 });

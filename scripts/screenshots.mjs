@@ -133,7 +133,7 @@ if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Pase
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 /** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
 const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("needs-you-chips") ? PASEO_015_OR_LATER : only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("settings-search") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") || only.includes("one-row") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("question-answers") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("copy-workspace") || only.includes("running-needs") || only.includes("working-filter") || only.includes("config-options") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("tasks-waiting") || only.includes("question-number") || only.includes("question-layout") || only.includes("phone-answer") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") || only.includes("question-hover") || only.includes("attention") || only.includes("done-check") || only.includes("stale-rows") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || only.includes("put-in-chat") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("needs-you-chips") ? PASEO_015_OR_LATER : only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("settings-search") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") || only.includes("one-row") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("question-answers") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("copy-workspace") || only.includes("running-needs") || only.includes("working-filter") || only.includes("config-options") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("tasks-waiting") || only.includes("question-number") || only.includes("question-layout") || only.includes("phone-answer") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") || only.includes("question-hover") || only.includes("attention") || only.includes("done-check") || only.includes("stale-rows") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") || only.includes("put-in-chat") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -2691,10 +2691,10 @@ async function openChat(page, title, prompt) {
 }
 
 /**
- * Put in chat (plan #9, Paseo 0.16: run with HARNESS_PASEO=0.16): the question's actions row (Send · Put in chat, Copy as
- * an icon with the hover title "Copy answer") on the question dialog (desktop), Home's detail pane (phone) and the dialog
- * the pill's Answer opens, light and dark; then answers waiting to be sent (in-chat, copied), Sign off as the escape
- * hatch, and the waiting row's one-click Send.
+ * Put in chat (plan #9, Paseo 0.16 or later: run with HARNESS_PASEO=0.16): the question's actions row (Send · Put in
+ * chat, Copy as an icon with the hover title "Copy answer") on the question dialog (desktop), Home's detail pane (phone)
+ * and the dialog the pill's Answer opens, light and dark; then the chat's card right after Put in chat (still open, a
+ * quiet "not sent yet" line) and after the message is sent (settled as the pick), invariant 292.
  */
 async function putInChatShots({ shoot, seeded, call, billing }) {
   const pickAnswer = async page => {
@@ -2714,102 +2714,79 @@ async function putInChatShots({ shoot, seeded, call, billing }) {
     await (await homeRow(page, "Billing retries")).click();
     await page.getByText("Retry card_declined once after 24 hours").first().waitFor();
   };
+  // Put in chat and Copy sit behind the card's "More ways to answer" (…), quiet ways out beside Send.
+  const PUT = /^Put your Q1 answer in the agent's chat/;
+  const revealPut = async page => {
+    const put = page.getByRole("button", { name: PUT }).locator("visible=true").last();
+    if (!await put.isVisible().catch(() => false)) await page.getByRole("button", { name: "More ways to answer" }).locator("visible=true").last().click();
+    await put.waitFor();
+    return put;
+  };
   const actionsRow = async page => {
-    await page.getByRole("button", { name: /^Put your Q1 answer in the agent's chat/ }).last().waitFor();
-    if (!await page.locator('[title="Copy answer"]').count()) throw new Error("the Copy icon has no hover title");
+    await revealPut(page);
+    await page.getByRole("button", { name: "Copy your Q1 answer instead of sending it" }).locator("visible=true").last().waitFor();
   };
   for (const theme of ["light", "dark"]) {
-    await shoot(`pic-dialog-${theme}`, DESKTOP, theme, async page => { await dialog(page); await pickAnswer(page); await actionsRow(page);
-      await page.getByText("Send delivers it now, even mid-turn. Put in chat adds it to your message box to edit first.").last().waitFor(); });
+    await shoot(`pic-dialog-${theme}`, DESKTOP, theme, async page => { await dialog(page); await pickAnswer(page); await actionsRow(page); });
     await shoot(`pic-phone-${theme}`, PHONE, theme, async page => { await phone(page); await pickAnswer(page);
-      const put = page.getByRole("button", { name: /^Put your Q1 answer in the agent's chat/ }).last();
+      const put = await revealPut(page);
       await put.evaluate(el => el.scrollIntoView({ block: "center" }));
-      if (await page.evaluate(() => document.documentElement.scrollWidth) > PHONE.width) throw new Error("scrolls sideways");
-      await page.getByText("Send delivers it now, even mid-turn. Put in chat adds it to your message box to edit first.").locator("visible=true").first().waitFor(); });
+      if (await page.evaluate(() => document.documentElement.scrollWidth) > PHONE.width) throw new Error("scrolls sideways"); });
     await shoot(`pic-pill-${theme}`, DESKTOP, theme, async page => { await openChat(page, "Billing retries", billing.prompt);
       await page.getByRole("button", { name: /^Follow-up · / }).last().click();
       // The pill's row has one action, Answer, which opens the same dialog: same buttons.
       await page.getByRole("button", { name: /^Answer .*Retry declined cards\?/ }).last().click();
       await page.getByText("Should charges that fail with card_declined retry").last().waitFor(); await pickAnswer(page); await actionsRow(page); });
   }
-  // Waiting to be sent (an-answer-leaves-needs-you-only-when-delivered): Billing's Q1 put in the agent's chat, Contact
-  // import's Q1 copied. Both stay in Needs you, on Home's detail pane (desktop and phone) and in the dialog.
-  const ws = key => seeded.workspaces.find(w => w.key === key);
-  // On the phone, from Follow-up's own screen (no agent composer on it): Put in chat must take the developer to the
-  // agent's chat with the answer in its box, and Copy (an icon, no hover on a phone) must say it copied. These taps
-  // record Billing's answer as in-chat and Contact import's as copied for the waiting states below.
-  await shoot("pic-phone-after-put-in-chat-light", PHONE, "light", async page => { await phone(page); await pickAnswer(page);
-    await page.getByRole("button", { name: /^Put your Q1 answer in the agent's chat/ }).last().click();
-    await page.waitForFunction(() => [...document.querySelectorAll("textarea")].some(t => t.offsetParent && t.value.includes("Follow-up answer Q1 (")), null, { timeout: 15000 });
-    if (await page.getByText("Couldn't open the agent's chat").count()) throw new Error("fell back to Copy");
-    // The chat's card says where the answer is, not Answered (answerStatus).
-    await page.getByText("In your message box · not sent yet").locator("visible=true").first().waitFor(); });
-  await shoot("pic-phone-copy-light", PHONE, "light", async page => {
-    await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, "Contact import")).click();
-    await page.getByText("Update the existing contact").first().click();
-    const copy = page.getByRole("button", { name: "Copy answer", exact: true }).last();
-    await copy.click();
-    await page.getByText(/^Copied the Q1 answer/).last().waitFor(); });
-  // Fallbacks, so the waiting states below don't depend on the taps (a refusal means the tap already recorded it).
-  await call("follow.answer-question", { workspaceId: ws("billing").workspaceId, questionId: "Q1", choice: "B", words: "Only for soft declines. Hard declines still go straight to dunning.", action: "chat" }).catch(e => log(`put-in-chat: billing already answered (${e.message ?? e})`));
-  await call("follow.answer-question", { workspaceId: ws("csv").workspaceId, questionId: "Q1", choice: "A", action: "copy" }).catch(e => log(`put-in-chat: csv already answered (${e.message ?? e})`));
-  const detail = (title, wait) => async page => { await openHome(page); await (await homeRow(page, title)).click(); await page.getByText(wait).first().waitFor(); };
-  const detailPhone = (title, wait) => async page => { await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, title)).click(); await page.getByText(wait).locator("visible=true").first().waitFor(); };
-  for (const theme of ["light", "dark"]) {
-    await shoot(`pic-wait-in-chat-home-${theme}`, DESKTOP, theme, detail("Billing retries", "Your Q1 answer isn't sent yet"));
-    // a-brief-without-an-ask-never-sits-beside-needs-you: Contact import's "No ask stated" brief isn't drawn beside it.
-    await shoot(`pic-wait-copied-home-${theme}`, DESKTOP, theme, async page => { await detail("Contact import", "Your Q1 answer isn't sent yet")(page);
-      if (await page.getByText(/^No ask stated/).locator("visible=true").count()) throw new Error("No ask stated beside a Needs-you item"); });
-    await shoot(`pic-wait-in-chat-phone-${theme}`, PHONE, theme, detailPhone("Billing retries", "Your Q1 answer isn't sent yet"));
-    await shoot(`pic-in-chat-dialog-${theme}`, DESKTOP, theme, async page => { await dialog(page); await page.getByText(/^Put in .*'s chat/).last().waitFor(); });
-  }
-  // The chat's own card for each answer, desktop and phone: never "Answered" before it is delivered.
-  const card = (title, prompt, says, size) => async page => {
-    await openChat(page, title, prompt);
-    if (size) await page.setViewportSize(size);
-    await page.getByText(says).locator("visible=true").first().waitFor();
-    if (await page.getByText(/^Answered \d/).locator("visible=true").count()) throw new Error(`${title}: Answered before it was delivered`);
+  // Invariant 292 (a-draft-is-not-an-answer): Put in chat and Copy record nothing. The chat's own card over Billing's Q1
+  // stays open with a quiet "In <agent>'s message box, not sent yet" line while the answer sits in the composer, and
+  // settles as the pick only once the developer sends that message.
+  const box = page => page.locator("textarea").filter({ visible: true }).last();
+  // Plain open: no recorded answer and no pick left on the card (the pick lives in the box once it is put there).
+  const plainOpen = async page => {
+    if (await page.getByText(/^Answered|In your message box · not sent yet|^Your answer$/).locator("visible=true").count()) throw new Error("a draft reads as an answer");
+    if (await page.locator('[aria-checked="true"]').filter({ visible: true }).count()) throw new Error("the card still shows a pick");
   };
-  // Contact import's chat card is a "No ask stated" brief (no needs_you call), so the copied card is Push settings':
-  // its brief points at its Q1, copied here.
-  await call("follow.answer-question", { workspaceId: ws("push").workspaceId, questionId: "Q1", choice: "A", action: "copy" });
-  const pushPrompt = WORKSPACES.find(w => w.key === "push").prompt;
-  for (const theme of ["light", "dark"]) {
-    await shoot(`pic-card-in-chat-${theme}`, DESKTOP, theme, card("Billing retries", billing.prompt, "In your message box · not sent yet"));
-    await shoot(`pic-card-copied-${theme}`, DESKTOP, theme, card("Push settings", pushPrompt, "Copied · not sent yet"));
-  }
-  await shoot("pic-card-in-chat-phone-light", DESKTOP, "light", card("Billing retries", billing.prompt, "In your message box · not sent yet", PHONE));
-  await shoot("pic-card-copied-phone-light", DESKTOP, "light", card("Push settings", pushPrompt, "Copied · not sent yet", PHONE));
-  // The escape hatch: the developer edited the marker away, so Follow-up never saw it arrive; signing the agent's row
-  // off settles it. Contact import after Sign off: gone from Needs you, and the question says so.
-  const signed = await call("follow.inbox-act", { action: "sign_off", agentIds: [ws("csv").agentId] });
-  log(`put-in-chat: sign off Contact import -> ${JSON.stringify(signed)}`);
-  for (const theme of ["light", "dark"]) {
-    await shoot(`pic-signed-off-home-${theme}`, DESKTOP, theme, async page => { await openHome(page); await (await homeRow(page, "Contact import")).click(); await page.waitForTimeout(1500);
-      if (await page.getByText("Your Q1 answer isn't sent yet").count()) throw new Error("still waiting after Sign off"); });
-    await shoot(`pic-signed-off-dialog-${theme}`, DESKTOP, theme, async page => {
-      await openChat(page, "Contact import", WORKSPACES.find(w => w.key === "csv").prompt);
-      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-      await page.getByRole("tab", { name: /^Questions/ }).first().click();
-      await page.getByRole("button", { name: /^Q1, Duplicate contacts\?/ }).first().click();
-      await page.getByText(/^You signed it off/).last().waitFor(); });
-  }
-  // The waiting row's Send delivers the recorded answer in one click (Billing's, put in chat above): the row leaves
-  // Needs you and the toast says what happened.
-  await shoot("pic-sent-from-row-light", DESKTOP, "light", async page => { await detail("Billing retries", "Your Q1 answer isn't sent yet")(page);
-    await page.getByRole("button", { name: /^Send your Q1 answer to / }).last().click();
-    await page.getByText(/^(Sent your Q1 answer to|Answer saved;|Paseo didn't confirm)/).last().waitFor();
-    await page.getByText("Your Q1 answer isn't sent yet").waitFor({ state: "detached" }); });
-  // Delivered: the same card now reads Answered (sending flips to sent once Paseo confirms).
-  // The answer steers the agent, so Paseo folds the turn's earlier items (the card among them) into its "Ran N
-  // command" group under the new reply: open the group, as a person would, to see the card.
-  const delivered = size => async page => { await openChat(page, "Billing retries", billing.prompt); if (size) await page.setViewportSize(size);
-    const answered = page.getByText(/^Answered \d/).locator("visible=true").first();
-    await page.getByText(/^Ran \d+ commands?$/).locator("visible=true").first().click().catch(() => undefined);
+  const putInBox = size => async page => {
+    await openChat(page, "Billing retries", billing.prompt);
+    if (size) await page.setViewportSize(size);
+    await pickAnswer(page);
+    await (await revealPut(page)).click();
+    await page.waitForFunction(() => [...document.querySelectorAll("textarea")].some(t => t.offsetParent && t.value.includes("Follow-up answer Q1 (")), null, { timeout: 15000 });
+    const hint = page.getByText(/^In .*'s message box, not sent yet$/).locator("visible=true").first();
+    await hint.waitFor();
+    await plainOpen(page);
+    await hint.evaluate(el => el.scrollIntoView({ block: "center" }));
+  };
+  // The reported case, step by step: put in the box (the quiet line shows, no pick, nothing recorded), then the text
+  // deleted from the composer (the card is back to plain open: no line, no pick).
+  for (const theme of ["light", "dark"]) await shoot(`pic-card-put-in-box-${theme}`, DESKTOP, theme, putInBox(null));
+  await shoot("pic-card-put-in-box-phone-light", DESKTOP, "light", putInBox(PHONE));
+  const deleted = async page => { await putInBox(null)(page);
+    await box(page).fill("");
+    await page.getByText(/^In .*'s message box, not sent yet$/).locator("visible=true").first().waitFor({ state: "detached", timeout: 10000 }).catch(() => undefined);
+    if (await page.getByText(/^In .*'s message box, not sent yet$/).locator("visible=true").count()) throw new Error("the line outlived the text");
+    await plainOpen(page);
+    await page.getByText("Retry card_declined once after 24 hours").locator("visible=true").last().evaluate(el => el.scrollIntoView({ block: "center" })); };
+  for (const theme of ["light", "dark"]) await shoot(`pic-card-put-in-box-deleted-${theme}`, DESKTOP, theme, deleted);
+  // Sent: the developer sends the message from the box. It carries the pick, so the card settles as B (the agent's
+  // turn start and end both read it).
+  await shoot("pic-card-sent-light", DESKTOP, "light", async page => { await putInBox(null)(page);
+    await box(page).press("Enter");
+    await page.getByText(/^Ran \d+ commands?$/).locator("visible=true").first().click({ timeout: 20000 }).catch(() => undefined);
+    const answered = page.getByText(/^Answered/).locator("visible=true").first();
+    await answered.waitFor({ timeout: 90000 });
+    await answered.evaluate(el => el.scrollIntoView({ block: "center" })); });
+  const settled = size => async page => { await openChat(page, "Billing retries", billing.prompt); if (size) await page.setViewportSize(size);
+    await page.getByText(/^Ran \d+ commands?$/).locator("visible=true").first().click({ timeout: 10000 }).catch(() => undefined);
+    const answered = page.getByText(/^Answered/).locator("visible=true").first();
     await answered.waitFor({ timeout: 60000 });
     await answered.evaluate(el => el.scrollIntoView({ block: "center" })); };
-  for (const theme of ["light", "dark"]) await shoot(`pic-card-delivered-${theme}`, DESKTOP, theme, delivered(null));
-  await shoot("pic-card-delivered-phone-light", DESKTOP, "light", delivered(PHONE));
+  await shoot("pic-card-sent-dark", DESKTOP, "dark", settled(null));
+  await shoot("pic-card-sent-phone-light", DESKTOP, "light", settled(PHONE));
+  const detail = (title, wait) => async page => { await openHome(page); await (await homeRow(page, title)).click(); await page.getByText(wait).first().waitFor(); };
+  for (const theme of ["light", "dark"]) await shoot(`pic-sent-home-${theme}`, DESKTOP, theme, async page => { await detail("Billing retries", "Billing retries")(page); await page.waitForTimeout(1500);
+    if (await page.getByText(/^Retry declined cards\?$/).locator("visible=true").count() && await page.getByRole("button", { name: /^Put your Q1 answer/ }).count()) throw new Error("Home still asks Q1 after the send"); });
 }
 
 async function shootAll({ shoot, seeded, plugin, home, cli, call }) {

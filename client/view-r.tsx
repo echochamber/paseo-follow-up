@@ -42,7 +42,7 @@ import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
 import type { RowChip, RowChips } from "../shared/row-chips";
 import { CHIP_SLOP_DOWN } from "../shared/row-chips";
 import { linkedQuestion } from "../shared/task-status";
-import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needWords, needsCount, needsEntries, needsHeading, isUpdateRow, updateEntry, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
+import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needWords, needsCount, needsEntries, needSubs, needsHeading, isUpdateRow, readerAsks, readerPlace, updateEntry, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
 import { ResizableSplit } from "./split";
 import { readIndexFraction, writeIndexFraction } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
@@ -168,6 +168,9 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const columnRoot = useRef<View>(null);
   useReportColumnShowing(w.id, columnRoot, column);
   const needs = index.rows.filter(r => r.section === "needs" && r.open.kind !== "overview" && r.open.kind !== "questions");
+  // What the reader walks (Previous/Next, "N of M", the ask that takes a gone one's place): the asks, never the
+  // workspace's update, which sits under its own "Updates" label (invariant 281).
+  const asks = readerAsks(index.rows);
   const [selKey, setSelKey] = useState<string | null>(null);
   const [opened, setOpened] = useState<Open | null>(null);
   const [narrowOpen, setNarrowOpen] = useState(false);
@@ -178,7 +181,8 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   let sel: Row | null = selKey ? byKey.get(selKey) ?? null : null;
   // The selected ask left the index (answered, merged, sent): the next ask in its place, else the overview.
   const gone = !!selKey && !sel && (opened?.kind === "need" || opened?.kind === "brief" || opened?.kind === "permissions");
-  if (gone || (!selKey && full && needs.length && !opened)) sel = needs[Math.min(lastNeed.current, needs.length - 1)] ?? null;
+  if (gone) sel = asks[Math.min(lastNeed.current, asks.length - 1)] ?? null;
+  else if (!selKey && full && needs.length && !opened) sel = needs[Math.min(lastNeed.current, needs.length - 1)] ?? null;
   // A "N subagents" row only folds: the reader keeps what it shows (readerFor, agents-as-a-tree).
   const open: Open = readerFor<Open>(sel?.open ?? null, gone ? null : opened, (a, b) => openKey(a) === openKey(b), { kind: "overview" });
   useEffect(() => { if (sel && sel.key !== selKey) setSelKey(sel.key); }, [sel?.key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -295,19 +299,21 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
     return () => { doc.removeEventListener("keydown", down, true); doc.removeEventListener("keydown", on); };
   });
   // Answered: the next ask takes its place, a walk rather than a step (Back never returns to an answered ask).
-  const advance = () => { const i = needs.findIndex(r => r.key === sel?.key); const next = needs[i + 1] ?? needs[i - 1] ?? null; lastNeed.current = Math.max(0, i); if (next) pick(next, undefined, "step"); else { setSelKey(null); setOpened({ kind: "overview" }); } };
+  const advance = () => { const i = asks.findIndex(r => r.key === sel?.key); const next = asks[i + 1] ?? asks[i - 1] ?? null; lastNeed.current = Math.max(0, i); if (next) pick(next, undefined, "step"); else { setSelKey(null); setOpened({ kind: "overview" }); } };
   // The one Back: the narrow reader's bar, else the tab's reader once there is somewhere to go back to.
   const readerBack = !full || hist.length > 0 || open.kind !== "overview" ? back : null;
   // The found row is no resource: it isn't counted in "Resources · 2 of 3" and its page reads "Resources · found".
-  const sectionRows = sel ? index.rows.filter(r => r.section === sel!.section && r.open.kind !== "found") : [];
+  // An update and the asks beside it are counted apart: "Updates · 1 of 1", never "Needs you · 1 of 1" over news.
+  const walkAt = sel ? readerPlace(sel, index.rows) : null;
+  const sectionLabel = walkAt?.updates ? "Updates" : sel ? SECTION_LABEL[sel.section] : undefined;
   // Its own boundary (invariant 266): a page that throws draws one line, under the one Back on a narrow view.
   const readerBody = <CardBoundary key={sel?.key ?? openKey(open)} theme={theme} compact={compact} name={`reader:${sel?.key ?? openKey(open)}`} report={{ part: "reader", section: sel?.section ?? open.kind }}
       after={!full ? <BackButton theme={theme} compact={compact} onPress={back} /> : null}>
     <Reader open={open} listRows={sec => listRows(index, w, theme, sec)} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wide} rows={rows} cards={index.cards} linked={index.linked} res={index.res}
       openAgent={openAgent} browserReady={browserReady} parts={parts} onAnswered={advance} onPick={(o) => { const r = index.rows.find(x => openKey(x.open) === openKey(o)) ?? null; pick(r, o); }}
       back={readerBack}
-      nav={!full ? { prev: at > 0 ? () => step(-1) : null, next: at < index.rows.length - 1 ? () => step(1) : null, where: sel?.open.kind === "found" ? `${SECTION_LABEL.resources} · found` : sel && SECTION_LABEL[sel.section] ? `${SECTION_LABEL[sel.section]} · ${sectionRows.indexOf(sel) + 1} of ${sectionRows.length}` : open.kind === "list" ? `${SECTION_LABEL[open.section]} · all` : open.kind === "prs-all" ? "Pull requests · all" : "Overview" } : null}
-      position={sel?.section === "needs" && needs.length > 1 && needs.includes(sel) ? { at: needs.indexOf(sel) + 1, of: needs.length, prev: needs.indexOf(sel) > 0 ? () => pick(needs[needs.indexOf(sel!) - 1]!, undefined, "step") : null, next: needs.indexOf(sel) < needs.length - 1 ? () => pick(needs[needs.indexOf(sel!) + 1]!, undefined, "step") : null } : null} />
+      nav={!full ? { prev: at > 0 ? () => step(-1) : null, next: at < index.rows.length - 1 ? () => step(1) : null, where: sel?.open.kind === "found" ? `${SECTION_LABEL.resources} · found` : sel && sectionLabel ? `${sectionLabel} · ${walkAt!.at} of ${walkAt!.of}` : open.kind === "list" ? `${SECTION_LABEL[open.section]} · all` : open.kind === "prs-all" ? "Pull requests · all" : "Overview" } : null}
+      position={sel?.section === "needs" && asks.length > 1 && asks.includes(sel) ? { at: asks.indexOf(sel) + 1, of: asks.length, prev: asks.indexOf(sel) > 0 ? () => pick(asks[asks.indexOf(sel!) - 1]!, undefined, "step") : null, next: asks.indexOf(sel) < asks.length - 1 ? () => pick(asks[asks.indexOf(sel!) + 1]!, undefined, "step") : null } : null} />
     </CardBoundary>;
   const reader = <View testID="follow-up-reader" style={{ flex: 1, minWidth: 0, minHeight: 0, backgroundColor: c.surface0 }}>{readerBody}</View>;
   const list = <IndexList index={index} selected={sel?.key ?? null} theme={theme} compact={compact} onPick={r => pick(r)} wide={wide} openAll={() => pick(null, { kind: "prs-all" })} onChip={onChip} openList={s => pick(null, { kind: "list", section: s })} />;
@@ -407,6 +413,8 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   orLogged("the Needs you rows", undefined, () => {
     // One icon and colour per kind, Home's (needLook): a Review never wears a question's glyph.
     const glyph = (e: Parameters<typeof needLook>[0]): [string, string] => { const l = needLook(e); return [l.icon, l.key === "merge" ? readable(c.statusSuccess, c) : headlineColor(l.tone, c)]; };
+    // Rows that would read the same say which is which (invariant 293): a plugin's detail, or a repeated title's detail.
+    const subs = needSubs(entries.flatMap(e => e.kind === "item" ? [e.item] : []));
     for (const e of entries) {
       if (e.kind === "answer") {
         const r = parts.asked.find(x => x.id === e.id);
@@ -422,11 +430,11 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
       // A send names the PRs its repairs are about, so "1 to fix" and "2 repairs" can be told apart; the Done check is
       // its own row, never a send (needWords, invariant 291).
       const { title, meta } = needWords(n, w);
-      out.push({ key: `need:${n.key}`, section: "needs", icon, color, title, ...(n.kind === "question" ? { number: n.questionId } : {}), meta, metaColor: n.kind === "question" && n.state === "stopped" ? readable(c.statusWarning, c) : undefined, open: { kind: "need", item: n }, chips: needChips(e, w) });
+      out.push({ key: `need:${n.key}`, section: "needs", icon, color, title, ...(subs.has(n.key) ? { sub: subs.get(n.key)! } : {}), ...(n.kind === "question" ? { number: n.questionId } : {}), meta, metaColor: n.kind === "question" && n.state === "stopped" ? readable(c.statusWarning, c) : undefined, open: { kind: "need", item: n }, chips: needChips(e, w) });
     }
     // The workspace's one update (invariants 281, 282): a quiet row with Read under Needs you, never counted; none
     // while something here needs the developer.
-    const update = updateEntry(inboxRows.filter(r => r.workspaceId === w.id), parts.asked, now, entries.length > 0);
+    const update = updateEntry(inboxRows.filter(r => r.workspaceId === w.id), parts.asked, now, entries);
     if (update?.kind === "answer") {
       const r = parts.asked.find(x => x.id === update.id);
       const sub = r?.answer ? answerLine(r.answer) : r?.state === "failed" ? "Couldn't ask" : "Answered in its chat";

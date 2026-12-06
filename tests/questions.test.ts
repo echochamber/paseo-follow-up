@@ -75,13 +75,13 @@ test("agents record chat answers and withdraw questions; the main agent owns the
   assert.throws(() => withdrawQuestion(w, "main-agent", "Q7", "moot", clock), /No question Q7/);
 });
 
-test("developer answers: copy records it, send may follow a copy, resend only retries unsent answers", () => {
+test("developer answers: send records it (Copy and Put in chat record nothing, invariant 292), resend only retries unsent answers", () => {
   const w = workspace();
   const { question } = ask(w);
   assert.throws(() => developerAnswer(w, question.id, "C", undefined, "send", clock), /Pick one of A, B/);
   assert.throws(() => developerAnswer(w, question.id, "A", undefined, "resend", clock), /nothing waiting/);
-  developerAnswer(w, question.id, "B", "Use a day", "copy", clock);
-  assert.equal(question.answer!.delivery.state, "copied");
+  assert.throws(() => developerAnswer(w, question.id, "B", "Use a day", "copy" as never, clock));
+  assert.equal(question.answer, null, "a draft records nothing");
   developerAnswer(w, question.id, "B", "Use a day", "send", clock);
   assert.equal(question.answer!.delivery.state, "sending"); assert.ok(question.answer!.delivery.messageId);
   assert.throws(() => developerAnswer(w, question.id, "A", undefined, "send", clock), /already answered/);
@@ -114,7 +114,7 @@ test("open questions show as needs-you and block Done until answered or withdraw
   const { question } = ask(w);
   assert.deepEqual(summary(w, clock), { status: "needs-you", label: "Needs you", reason: "Q1: Retry window" });
   assert.ok(completionBlockers(w, clock).includes("Answer or withdraw Q1 (Retry window)"));
-  developerAnswer(w, question.id, "A", undefined, "copy", clock);
+  developerAnswer(w, question.id, "A", undefined, "send", clock);
   assert.ok(!completionBlockers(w, clock).some(b => b.includes("Q1")));
 });
 
@@ -134,7 +134,7 @@ test("blocked tasks become questions without losing the task; unblocking closes 
   w.obligations[0] = { ...w.obligations[0], status: "blocked", revision: 4 };
   syncTaskQuestions(w, clock);
   assert.equal(w.questions.length, 2); assert.equal(w.questions[1].id, "Q2"); assert.equal(w.questions[1].taskRevision, 4);
-  developerAnswer(w, "Q2", "Internal users first", undefined, "copy", clock);
+  developerAnswer(w, "Q2", "Internal users first", undefined, "send", clock);
   assert.equal(syncTaskQuestions(w, clock), false, "an answered question is not asked again for the same revision");
   w.obligations[0] = { ...w.obligations[0], status: "done", revision: 5 };
   assert.equal(syncTaskQuestions(w, clock), false, "answered questions stay answered when the task finishes");
@@ -182,7 +182,7 @@ test("an answer the agent can't take yet is queued and goes out on a later check
   assert.equal((await f.question()).answer!.delivery.state, "sent"); assert.equal(sends, 1);
 });
 
-test("an ambiguous send is never resent blind; Copy never sends; a reload mid-send is read back before it goes again", async t => {
+test("an ambiguous send is never resent blind; Copy is refused (a draft, invariant 292); a reload mid-send is read back before it goes again", async t => {
   let sends = 0;
   const f = await fixture(t, async () => { sends++; throw new Error("socket closed"); }, async () => null);
   await f.engine.answer("workspace", "Q1", "A", undefined, "send"); await f.engine.idle();
@@ -190,8 +190,8 @@ test("an ambiguous send is never resent blind; Copy never sends; a reload mid-se
   await f.engine.tick(); assert.equal(sends, 1, "a tick never resends; the queue reads the chat first");
 
   const copy = await fixture(t, async () => { throw new Error("must not send"); });
-  const copied = await copy.engine.answer("workspace", "Q1", "B", undefined, "copy");
-  assert.equal(copied.question.answer!.delivery.state, "copied");
+  await assert.rejects(copy.engine.answer("workspace", "Q1", "B", undefined, "copy" as never));
+  assert.equal((await copy.question()).answer, null);
 
   const reload = await fixture(t, async () => "main-agent", async () => true);
   await reload.store.mutate(s => { developerAnswer(s.workspaces[0], "Q1", "A", undefined, "send", clock); });

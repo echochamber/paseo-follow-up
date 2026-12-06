@@ -6,13 +6,14 @@
  *   the card's own Send path (`answerDraft`, `follow.answer-question`; one-answer-flow-for-every-question).
  * - An action: Done. A task's action card answers that card (`isDoneOnly`, one-ask-one-item); a bare Action brief
  *   uses the brief's Done (`follow.brief-action` `move: "done"`).
- * - A finished turn, a merged or closed PR: Sign off.
+ * - A finished turn, a merged or closed PR: Sign off, only while that news is all the workspace holds (isNewsOnly):
+ *   with a live item there, Sign off would leave the row where it is, so the row offers nothing and opens on a press.
  * - A review: Open PR (navigation, not an answer).
  * Everything else draws no chip line: the row is today's row. On purpose (Q193 = A, the focused version): a permission
  * (Allow/Deny runs a command, so it should be read in the card first), an unsent draft, a Send/Merge/Add reviewers row
  * (they already have their own one-click on the row), and a question with no options (the answer is words).
  */
-import type { HeadlineKey } from "./headline";
+import { isNewsOnly, type HeadlineKey } from "./headline";
 import { isDoneOnly, isOpen, TASK_DONE } from "./questions";
 
 export type RowChip =
@@ -47,6 +48,8 @@ type Input = {
   brief?: { id?: string; kind: string; state: string; questionIds?: readonly string[] } | null;
   /** The workspace's open questions, in Needs-you order (the one the row's line names first). */
   questions: readonly Q[];
+  /** The workspace's live Needs-you items: any of them and a news flag's Sign off is not offered. */
+  liveItems?: readonly unknown[];
   /** Open PR's link, for a review row. */
   pr?: { label: string; url: string | null } | null;
 };
@@ -69,7 +72,7 @@ export function rowChips(i: Input): RowChips | null {
       return { target: { kind: "brief", agentId: i.agentId, briefId: i.brief.id ?? null }, chips: [{ kind: "done" }] };
     return null;
   }
-  if (SIGN_OFF_KEYS.has(i.key) && i.agentId) return { target: { kind: "agent", agentId: i.agentId }, chips: [{ kind: "signoff" }] };
+  if (SIGN_OFF_KEYS.has(i.key) && i.agentId && isNewsOnly(i, i.liveItems ?? [])) return { target: { kind: "agent", agentId: i.agentId }, chips: [{ kind: "signoff" }] };
   if (i.key === "review" && i.pr?.url) return { target: { kind: "link" }, chips: [{ kind: "openpr", label: `Open ${i.pr.label.replace(/\+.*$/, "")}`, url: i.pr.url }] };
   return null;
 }

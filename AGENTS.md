@@ -465,15 +465,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    turn, pending permission or background work, and Paseo's idle-runtime cleanup releases it. Guarded by
    `tests/recovery-background.test.ts` and `scripts/check-recovery-background.mjs`
    ([docs/workspaces.md](docs/workspaces.md)).
-20. **An answer leaves Needs you only when delivered** (`an-answer-leaves-needs-you-only-when-delivered`,
-   `put-in-chat-never-rewrites-a-draft`). Copy and Put in chat (Paseo 0.16) record the developer's answer but send
-   nothing, so it stays in Needs you as "Your Qn answer isn't sent yet" until a turn of that agent ends with
-   `Follow-up answer Qn (` in its user messages (the bounded tail `turn_ended` already reads; no new reads), Send
-   delivers it (the row's Send sends the recorded pick and note in one click), or Sign off on that agent's row settles
-   it. Put in chat never calls `setPrompt`: it focuses the agent's composer at the end of the draft and inserts the
-   answer (after a blank line when there's a draft), does nothing when the exact answer is already there, and falls
-   back to Copy when the composer can't come on screen (`putInChat`, `shared/put-in-chat.ts`). Guarded by
-   `tests/answer-delivery.test.ts`, `tests/put-in-chat.test.ts` and `INVARIANTS` ([docs/needs-you.md](docs/needs-you.md#answers-waiting-to-be-sent)).
+20. **Put in chat never rewrites a draft** (`put-in-chat-never-rewrites-a-draft`). Put in chat never calls
+   `setPrompt`: it focuses the agent's composer at the end of the draft and inserts the answer (after a blank line
+   when there's a draft), does nothing when the exact answer is already there, and falls back to Copy when the
+   composer can't come on screen (`putInChat`, `shared/put-in-chat.ts`). What it puts there is a draft, not an answer
+   (invariant 292, which supersedes this rule's old "an answer leaves Needs you only when delivered" part). Guarded by
+   `tests/put-in-chat.test.ts` ([docs/needs-you.md](docs/needs-you.md#a-draft-is-not-an-answer)).
 21. **A brief without an ask never sits beside Needs you** (`a-brief-without-an-ask-never-sits-beside-needs-you`).
    "No ask stated" or a done brief's "Nothing needed" is drawn only while nothing in Needs you speaks for the row;
    beside a question or an answer waiting to be sent it would say there's nothing to do. One predicate decides it,
@@ -3421,7 +3418,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (its strip chip and badge show a muted number that never counts toward a badge), 3 shown then "N more", one Read
    per row and Read all on its header. Read is the inbox's sign-off (agent tool `read`, `sign_off` its alias for one
    release) or an answer's Done; Sign off is gone from every surface, and a question's chip that opens the card reads
-   Open. A failed turn stays an error in Needs you; an agent's own follow-up turns never raise an update.
+   Open. A failed turn stays an error in Needs you; an agent's own follow-up turns never raise an update. News is an
+   update only while its workspace holds no live Needs-you item (`isNewsOnly`, `shared/headline.ts`): another plugin's
+   row about the workspace (invariant 262) keeps it in Needs you on Home, the sidebar, Catch up and the view alike.
+   The view's reader walks the asks only (`readerAsks`) and counts an update apart (`readerPlace`, "Updates · 1 of 1").
+   Read and Read & next show only where news is all there is (`rowChips` `liveItems`, `paneButtons` `news`): beside a
+   live item they would clear nothing the row shows, so the row opens on a press and the item's own button acts.
    2026-12-06 (Updates decision, direction A): 18 Needs you on a busy day, 12 of them news settled one Sign off at a
    time, and a declared Done showed nowhere because Paseo keeps no inbox record for it. Guarded by
    `tests/home.test.ts`, `tests/inbox.test.ts`, `tests/compaction-turn.test.ts`, `tests/list-keys.test.ts` and
@@ -3486,6 +3488,27 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    idle." with no task and no button: the new view read the item's kind and not its `finish` flag, the Messages card
    (rightly) left the Done check out, and the Done check never auto-sends. Guarded by
    `tests/done-check-never-a-send.test.ts` and `INVARIANTS` (`done-check-waits-on-you`).
+
+292. **A draft is not an answer** (`a-draft-is-not-an-answer`). Copy and Put in chat only move the answer's text into
+   the clipboard or the agent's message box; they record nothing (`follow.answer-question` takes only `send` and
+   `resend`), so the question stays open on every surface (the chat's card, Home, the side panel, the sidebar, the
+   badge, Catch up, `inbox_list`). A message the developer sends settles it as a pick (invariant 280) when a line
+   starts with `Follow-up answer Qn (` and still names one answer: a letter alone or with that option's own label,
+   "Something else" with words, or a question without options' words; the note and any words around it are read as
+   sent (`chatPick`, `answeredInChat`). It settles at the turn's start (`BriefHost.sentByDeveloper`) and at its end
+   (`turnEnded`'s tail); an unrelated or ambiguous message leaves it open for the agent's `record_answer`. While the
+   text really sits in the composer the chat's card shows a quiet "In <agent>'s message box, not sent yet" line,
+   read live and never stored. The one-time repair `drop-unsent-answers` drops answers stored as `copied` or
+   `in-chat` before 2.7. Supersedes invariant 20's waiting-to-be-sent part. 2026-12-06: the developer pressed Put in
+   the message box on option A; the card at once read "In your message box · not sent yet" with A ticked as their
+   answer, and stayed so after they deleted the text. Guarded by `tests/put-in-box-is-a-draft.test.ts`,
+   `tests/optimistic-answers.test.ts`, `tests/answer-status.test.ts` and `INVARIANTS`.
+
+293. **Alike rows say which** (`alike-rows-say-which`). Two Needs-you rows in the new view's index never read the same:
+   another plugin's row always shows its detail as its second line (the plugin wrote it to be read beside its title),
+   and any row whose title another row shares shows its own detail (`needSubs`, `shared/view-r.ts`). 2026-12-06
+   (2.7.0-beta.19 live, then the stale-rows renders): two "Deferred message not sent" rows with nothing else on them,
+   so which was which, and which one Dismiss acted on, took opening each. Guarded by `tests/alike-rows.test.ts`.
 
 ## Bugs
 

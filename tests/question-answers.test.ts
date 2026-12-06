@@ -58,10 +58,10 @@ test("the workspace view: an unread answer is its update (invariants 281, 282), 
   const entries = needsEntries([], { permissions: 1, brief: null, answers });
   assert.deepEqual(entries.map(e => e.kind), ["permissions"], "answers are updates, not asks");
   assert.equal(needsCount([], { permissions: 1, brief: null, answers }), 1, "one count: the asks");
-  assert.equal(updateEntry([], answers, 0, true), null, "while something needs the developer, no update");
-  const u = updateEntry([], answers, 0, false);
+  assert.equal(updateEntry([], answers, 0, ["an ask"]), null, "while something needs the developer, no update");
+  const u = updateEntry([], answers, 0, []);
   assert.deepEqual(u && u.kind === "answer" && [u.id, u.ask], ["ctx-new00001", "Newer question?"], "the newest unread answer");
-  assert.equal(updateEntry([], answers.map(r => ({ ...r, readAt: "2026-12-05T10:00:00Z" })), 0, false), null, "opened: settled, no update");
+  assert.equal(updateEntry([], answers.map(r => ({ ...r, readAt: "2026-12-05T10:00:00Z" })), 0, []), null, "opened: settled, no update");
 });
 
 test("the client: the card toggles the answer and reads it; the reader reads it on open; links stay outside the tap target", async () => {

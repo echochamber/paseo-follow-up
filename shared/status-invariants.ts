@@ -10,7 +10,7 @@ import { BATCH_PREFIXES, RECOVERY_TITLES } from "./legacy";
 import { applyEntryPatch, diffEntry, listEntrySchema, sameJson, type ListWorkspace as Workspace } from "./list";
 import { z } from "zod";
 import { decodeLastKnown, encodeLastKnown } from "./last-known";
-import { answerMessage, awaitingSend, duplicateOpenQuestions, findTaskCover, isOpen, isOther, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
+import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen, isOther, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
 import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, newEntry, prEndEvent, REASONS, reduce, type InboxRow } from "./inbox";
@@ -366,12 +366,16 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
-    id: "an-answer-leaves-needs-you-only-when-delivered",
-    why: "2026-11-13: Copy recorded the developer's answer and the question left Needs you at once, though nothing had been sent; an answer forgotten on the clipboard left the agent waiting with nothing asking for it. A copied answer, or one put in the agent's chat (Paseo 0.16), stays in Needs you as waiting to be sent until a turn's tail shows the developer's message carrying its marker (\"Follow-up answer Qn (\"), or the developer signs that agent's row off (shared/questions.ts awaitingSend).",
-    check(w, now) {
-      const listed = new Set(needsYou(w, now).map(i => i.key));
-      const lost = w.enable_tracking && !w.archived ? (w.questions ?? []).filter(q => awaitingSend(q) && !listed.has(`answer:${q.id}`)) : [];
-      return lost.length ? `${lost.map(q => q.id).join(", ")} ${lost.length === 1 ? "is" : "are"} waiting to be sent but not in Needs you` : null;
+    id: "a-draft-is-not-an-answer",
+    why: "Invariant 292. 2026-12-06: on a question card in the chat the developer pressed Put in chat on option A; the card at once read \"In your message box · not sent yet\" with A ticked as their answer, and it stayed so after they deleted the text from the composer. Put in chat and Copy fill the composer or the clipboard and record nothing: the question stays open until a message the developer sends carries its pick (chatPick), and every pick Follow-up words parses back.",
+    check(w) {
+      const drafts = (w.questions ?? []).filter(q => q.answer?.by === "developer" && (q.answer.delivery.state === "copied" || q.answer.delivery.state === "in-chat"));
+      if (drafts.length) return `${drafts.map(q => q.id).join(", ")} stored a draft as the developer's answer`;
+      for (const q of (w.questions ?? []).filter(isOpen)) {
+        const pick = q.options[0]?.letter ?? "The developer's own words";
+        if (!q.outside && chatPick(q, answerMessage(q, pick))?.choice !== pick) return `${q.id}'s answer, sent from the message box, doesn't parse back to ${pick}`;
+      }
+      return null;
     },
   },
   {
