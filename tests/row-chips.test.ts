@@ -67,7 +67,8 @@ test("chips rank red, amber, green, grey: a failing check outlasts Approved, and
 
 test("a Needs-you row's word keeps its place, and the row's label names every chip, even a hidden one", async () => {
   const row = block(await src(), "const Row = memo(");
-  assert.match(row, /s\.word && s\.group === "needs" \? <Text numberOfLines=\{1\} style=\{\{ flexShrink: 0, color, fontSize: 12 \}\}>\{s\.word\}/);
+  // Needs you and Updates rows alike (leads): the word (Merged, Done, Answer) keeps its place.
+  assert.match(row, /s\.word && leads\(s\.group\) \? <Text numberOfLines=\{1\} style=\{\{ flexShrink: 0, color, fontSize: 12 \}\}>\{s\.word\}/);
   assert.match(row, /\.\.\.s\.badges\.map\(b => b\.text\), s\.pr && prChipSpoken\(s\.pr\)/);
 });
 

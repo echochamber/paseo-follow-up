@@ -1,10 +1,11 @@
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { displayPreferences, DISPLAY_KEYS, newViewOn } from "../shared/display";
 import { readFileSync } from "node:fs";
-import { foundWords, indexSections, MACHINERY, resourceRows, startsOpen, keyIntent, needsCount, needsEntries, queuedWords, readerFor, rowSelect, sectionSummary, stackRows } from "../shared/view-r";
+import { foundWords, indexSections, MACHINERY, resourceRows, startsOpen, keyIntent, needsCount, needsEntries, needsHeading, isUpdateRow, updateEntry, queuedWords, readerFor, rowSelect, sectionSummary, stackRows } from "../shared/view-r";
 import { headline, needsYou } from "../shared/attention";
 import { agentTree, childrenOf, descendants, type AgentInfo } from "../server/inbox";
 import { tasksFor } from "../server/tasks";
@@ -226,7 +227,7 @@ test("224 one-needs-you-count: a task counts as waiting on you only while Needs 
   assert.deepEqual(tasksSaid(covered), { s: { count: 1, state: null, tone: "plain" }, needs: 0, waiting: 0 });
 });
 
-test("224 one-needs-you-count: an unread answer to your own question is in Home's Needs you and the view's, from one selector; read, in neither", async () => {
+test("224 one-needs-you-count, 281: an unread answer to your own question is Home's update and the view's, from one selector, in no Needs-you count; read, in neither", async () => {
   const { buildHome } = await import("../shared/home");
   const { unreadAnswers } = await import("../shared/your-questions");
   const now = Date.parse("2026-12-05T10:00:00Z");
@@ -237,9 +238,10 @@ test("224 one-needs-you-count: an unread answer to your own question is in Home'
   const both = (requests: ContextRequest[]) => {
     const home = buildHome({ rows: [], tracked: [w], paseo: [], now, questions: requests }).groups.flatMap(g => g.items.map(s => ({ ...s, group: g.id }))).find(s => s.workspaceId === w.id);
     const entries = needsEntries(needsYou(w, now), { permissions: 0, brief: null, answers: requests });
-    return { home: home?.group === "needs" ? home.word : null, view: entries.filter(e => e.kind === "answer").map(e => (e as { id: string }).id), count: needsCount(needsYou(w, now), { permissions: 0, brief: null, answers: requests }), selector: unreadAnswers(requests, w.id).map(r => r.id) };
+    const u = updateEntry([], requests, now, entries.length > 0);
+    return { home: home?.group === "updates" ? home.word : null, view: u?.kind === "answer" ? [u.id] : [], count: needsCount(needsYou(w, now), { permissions: 0, brief: null, answers: requests }), selector: unreadAnswers(requests, w.id).map(r => r.id) };
   };
-  assert.deepEqual(both([request(null)]), { home: "Answer", view: ["ctx-7f3e"], count: 1, selector: ["ctx-7f3e"] }, "unread: Home's Answer row and the view's Needs you both have it");
+  assert.deepEqual(both([request(null)]), { home: "Answer", view: ["ctx-7f3e"], count: 0, selector: ["ctx-7f3e"] }, "unread: Home's Updates row and the view's update both have it; neither counts");
   assert.deepEqual(both([request("2026-12-05T09:30:00Z")]), { home: null, view: [], count: 0, selector: [] }, "read: in neither");
 });
 
@@ -269,4 +271,26 @@ test("273 one-resources-section: pinned rows first, found ones behind one row, a
   assert.equal(resourceRows(many, null).pinned.length, 9);
   assert.deepEqual(resourceRows([], null), { pinned: [], found: [], detectedSpec: null });
   assert.equal(foundWords(3, 2), "3 more found"); assert.equal(foundWords(1, 0), "1 found");
+});
+
+test("281/282 the view's update: a root agent's news flag (newest), a declared Done in the agent's words; an ask flag is never an update", () => {
+  const now = Date.parse("2026-12-05T10:00:00Z");
+  const flag = (agentId: string, reason: "finished" | "pr_merged" | "permission", at: string, brief: unknown = null) => ({ agentId, workspaceId: "w", needs: { reasons: [{ reason, at, detail: reason === "pr_merged" ? "#4 merged" : "Done", dedupeKey: reason }], since: at }, snooze: null, brief }) as never;
+  const done = { kind: "done", source: "agent", state: "open", ask: "Nothing needed. Moved the cron to 02:00" };
+  const u = updateEntry([flag("a", "pr_merged", "2026-12-05T09:00:00Z"), flag("b", "finished", "2026-12-05T09:40:00Z", done)], [], now, false);
+  assert.deepEqual(u, { kind: "agent", agentId: "b", key: "finished", line: "Moved the cron to 02:00", done: true, at: "2026-12-05T09:40:00Z" });
+  assert.equal(updateEntry([flag("p", "permission", "2026-12-05T09:50:00Z")], [], now, false), null);
+});
+
+test("281 the view's heading: 'Needs you N' over asks; an update alone titles the block 'Updates', muted and uncounted, never 'Needs you 0'; both: an 'Updates' label under the asks", async () => {
+  assert.deepEqual(needsHeading(0, 1), { title: "Updates", count: null, updatesLabel: false });
+  assert.deepEqual(needsHeading(2, 1), { title: "Needs you", count: 2, updatesLabel: true });
+  assert.deepEqual(needsHeading(2, 0), { title: "Needs you", count: 2, updatesLabel: false });
+  assert.deepEqual(needsHeading(0, 0), { title: "Needs you", count: null, updatesLabel: false });
+  assert.equal(isUpdateRow({ key: "update:agent:a1" }), true); assert.equal(isUpdateRow({ key: "need:q1" }), false);
+  // Both places that head the block (the tab's index section and the side panel's fill) read the helper, and neither
+  // counts the update row as an ask.
+  const src = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
+  assert.equal(src.match(/needsHeading\(/g)?.length, 2);
+  assert.match(src, /const asks = all\.filter\(r => r\.open\.kind !== "questions" && !isUpdateRow\(r\)\)/);
 });
