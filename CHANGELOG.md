@@ -6,7 +6,7 @@ What changed in each version of Follow-up, newest first. Follow-up shows "What's
 
 The new workspace view is the default, Needs you got calmer, and lots of fixes.
 
-- **The new workspace view is the default.** One list with what needs you on top, and the item you pick open whole beside it. Phones get a row of tiles.
+- **The new workspace view is the default.** One list, what needs you on top, the item you pick open beside it. In a tab, the side panel shows the list.
 
 ![The new workspace view in its own tab: a question open whole with its lettered options, and beside it Needs you, Resources and Cards](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/c236809889b745a8872ed9baa5d10d1f1732be29/docs/screenshots/follow-up-notes-270-view.png#1120x650)
 
@@ -48,6 +48,7 @@ Want the previous workspace view back? A switch in Settings → Chats & display 
 - Your questions: the chat card shows the answer's first line and opens the whole answer in place; the workspace view lists unread answers in Needs you, the rest behind one Your questions row.
 - Questions lead with their title. The question number now follows it in small grey text instead of opening the title in bold, on Needs you, the workspace view, the question sheet, Catch up and search.
 - "Waiting on you" counts only what Needs you lists, and an answered task reads "Answered · waits on the agent".
+- Beside a workspace's Follow-up tab, the side panel shows the view's list (Needs you, Resources, Cards, Agents, PRs, Tasks) instead of "Showing in the tab"; a click opens the item in the tab, whose reader takes the full width.
 
 ### Questions and answers
 

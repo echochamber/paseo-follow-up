@@ -40,7 +40,8 @@ sidebar, with your pinned workspaces on top and status counts you tap to filter.
 
 Click a workspace and its view lists everything in it, what needs you first, then the resources and cards you pinned,
 its agents, PRs and tasks. Pick a line and it opens whole beside the list: a question to answer, a card, an agent's
-chat with a reply box. In the side panel and on a phone, Needs you sits under a row of tiles that open the rest.
+chat with a reply box. On a phone, Needs you sits under a row of tiles that open the rest. Open the view in a tab
+and the side panel beside it shows the list, while the tab reads the item full width.
 
 Dispatch starts new work from a Linear issue, a link or a sentence: Follow-up makes the workspace, starts the agent and
 tracks it. Pick an action and Dispatch closes at once, with a toast to open the workspace or undo.
