@@ -11,7 +11,7 @@ import { applyEntryPatch, diffEntry, listEntrySchema, sameJson, type ListWorkspa
 import { z } from "zod";
 import { decodeLastKnown, encodeLastKnown } from "./last-known";
 import { answerMessage, awaitingSend, duplicateOpenQuestions, findTaskCover, isOpen, isOther, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
-import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, type Brief } from "./brief";
+import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, newEntry, prEndEvent, REASONS, reduce, type InboxRow } from "./inbox";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
@@ -764,6 +764,29 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
+    id: "a-card-never-says-answered-while-its-question-is-open",
+    why: "Invariant 280. 2026-12-06: an agent's end-of-turn card pointed at an open stored question; the developer then wrote the agent about something else, and the chat card collapsed to \"Answered · You replied\" while the question stayed open in Needs you (its answer null on the server). A message never settles any card by itself (Action, Review, decision, question): only an exact option on its one undecided decision picks, and a card that links stored questions follows them, and a card stored as \"You replied\" reads open on every surface while a question it links is open (shownBrief, shouldReopen, the repair).",
+    check(_w, now) {
+      const at = new Date(now).toISOString();
+      const call = { ask: "Pick the archive bucket", kind: "decision" as const, decisions: [{ question: "Which bucket?", options: [{ label: "Cold" }, { label: "Shared" }] }] };
+      const open = briefStep(null, { type: "create", id: "brief:q", turnId: "t1", content: pickBrief({ agent: call }), flagged: true, seq: 1, questionIds: ["Q9"] }, at).brief;
+      if (!open) return "a needs_you with a decision made no brief";
+      for (const text of ["Unrelated: bump the banner copy", "Let's talk about it later", ""]) {
+        const after = briefStep(open, { type: "message", text }, at).brief;
+        if (after?.state !== "open") return `"${text}" turned a card with open Q9 into ${after?.state} "${after?.outcome}"`;
+      }
+      const action = briefStep(null, { type: "create", id: "brief:a", turnId: "t2", content: pickBrief({ agent: { ask: "Rotate the staging key", kind: "action" } }), flagged: true, seq: 2 }, at).brief;
+      const after = action && briefStep(action, { type: "message", text: "Unrelated: bump the banner copy" }, at).brief;
+      if (after?.state !== "open") return `a message turned an Action card into ${after?.state} "${after?.outcome}"`;
+      const q = { id: "Q9", question: "Which bucket?", options: [{ letter: "A", label: "Cold" }, { letter: "B", label: "Shared" }], answer: null, closed: null };
+      const stored: Brief = { ...open, state: "answered", outcome: "You replied", outcomeAt: at };
+      const shown = shownBrief(stored, { brief: stored }, [q as never]).brief;
+      if (shown.state !== "open") return `a stored "You replied" card shows ${shown.state} while Q9 is open`;
+      if (!shouldReopen(stored, new Set(["Q9"]))) return "the repair leaves a \"You replied\" card closed while Q9 is open";
+      return null;
+    },
+  },
+  {
     id: "pr-linked-asks-expire",
     why: "An agent's Action to merge a PR still read Needs you after the PR merged; then one asked after the merge was dropped at once. A Review or Action whose linked PRs are all known merged or closed, one of them after the ask by GitHub's time, stops asking; an unread or open one keeps it (askExpired).",
     check(w) {
@@ -1124,7 +1147,8 @@ export function briefFactsViolations(b: Pick<Brief, "id" | "kind" | "source" | "
 
 /**
  * Needs-you cards (briefs live in the inbox store, not the workspace). An agent's current card follows its linked
- * questions: while one is open on the server, only the developer closes the card. `brief-follows-questions`.
+ * questions: while one is open on the server, only the developer's own click (a pick, Done, a sign-off) closes the card;
+ * a message never does (invariant 280). `brief-follows-questions`.
  */
 export function briefViolations(current: Pick<Brief, "id" | "state" | "outcome" | "questionIds">, openQuestionIds: ReadonlySet<string>): { id: string; detail: string }[] {
   return shouldReopen(current, openQuestionIds) ? [{ id: "brief-follows-questions", detail: `${current.id} is ${current.state} while ${current.questionIds.filter(id => openQuestionIds.has(id)).join(", ")} ${current.questionIds.filter(id => openQuestionIds.has(id)).length === 1 ? "is" : "are"} open` }] : [];

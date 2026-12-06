@@ -41,6 +41,18 @@ export function runLineChange(run, said) {
 /** The rest of the turn-end message's sync line, after stopReason. */
 export const syncBookkeeping = "This is metadata bookkeeping only; do not start queued repairs or recovery.";
 /** What the sync reminder asks, when the workspace instructions are already in the agent's context. */
+/**
+ * Invariant 280: the turn-end line when a question the agent's card links is still open after the developer wrote free
+ * text in that turn. Only the agent can tell whether the words answered it; record_answer records it on the server.
+ */
+export const stillOpenLine = ids => {
+  const qs = ids.filter(id => id !== "card");
+  const list = qs.length > 1 ? `${qs.slice(0, -1).join(", ")} and ${qs.at(-1)}` : qs[0];
+  return [
+    qs.length ? `${list} ${qs.length > 1 ? "are" : "is"} still open: if their message answered ${qs.length > 1 ? "them" : "it"}, call record_answer.` : null,
+    ids.includes("card") ? "Your card is still open: if their message answered it, call record_answer with id \"card\"." : null,
+  ].filter(Boolean).join(" ");
+};
 export const syncCall = "Call sync_workspace with a short summary; pass milestone when the milestone you're on changed.";
 /**
  * One Follow-up message can carry several parts (shared/queue.ts ENVELOPE_SEPARATOR, PART_HEADERS): an answer and the

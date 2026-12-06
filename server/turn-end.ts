@@ -62,6 +62,11 @@ export type TurnEndInput = {
    * 0.16: server/session-prompt.ts), carried once by this message, even on a turn with nothing else due.
    */
   instructions?: string | null;
+  /**
+   * Invariant 280: questions the agent's card links that are still open after the developer wrote free text this turn
+   * (the worker's facts: the reply note and the workspace's questions); the turn-end message names them.
+   */
+  stillOpen?: readonly string[];
 };
 
 /** What leads a turn-end message that carries the session's instructions (TurnEndInput.instructions). */
@@ -105,7 +110,7 @@ export function turnEndCheck(i: TurnEndInput): { text: string | null; receipt: N
     changed: changedSomething(i.items), synced: i.syncedAt !== null && i.syncedAt >= since,
     // An open outside ask from this agent counts as asked on every turn (one-decision-one-card).
     needsYouCalled: i.needsYouAt !== null && i.needsYouAt >= since, askedElsewhere: askedElsewhere(i.items) || !!(i.entry.run?.open && i.entry.run.asks.length), bookkeeping: i.bookkeeping === true,
-    due: i.entry.due ?? [], receipt: i.receipt, now: i.now,
+    due: i.entry.due ?? [], receipt: i.receipt, now: i.now, stillOpen: i.stillOpen ?? [],
   });
   const told = i.instructions ? `${INSTRUCTIONS_LEAD}\n\n${i.instructions}` : null;
   if (!d.any) return told ? { text: `${TURN_END_PREFIX} nothing is due now; stop without repeating your reply.\n\n${told}`, receipt: null } : { text: null, receipt: null };
