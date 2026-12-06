@@ -964,7 +964,6 @@ export const mcpSource: string = [
   "  return withLayouts(query, q => searchTyped(q, index), { keyOf: h => h.entry.id, physical })",
   "    .map(r => r.layoutQuery ? { ...r.hit, layoutQuery: r.layoutQuery } : r.hit).slice(0, limit);",
   "}",
-  "export { layoutHint };",
   "",
   "/** @param {string} query @param {readonly import(\"./settings-search.d.mts\").SettingEntry[]} index */",
   "function searchTyped(query, index) {",

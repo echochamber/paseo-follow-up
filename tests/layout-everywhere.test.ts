@@ -3,7 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { layoutHint, searchSettings, settingsForAgent, type SettingEntry } from "../shared/settings-search.mjs";
+import { searchSettings, settingsForAgent, type SettingEntry } from "../shared/settings-search.mjs";
+import { layoutHint } from "../shared/layout-swap.mjs";
 import { filterItems } from "../shared/search";
 import { questionHistory, searchQuestionHistory } from "../shared/your-questions";
 import { linkedFilter, linkedGroups } from "../shared/linked-display";
