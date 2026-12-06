@@ -23,6 +23,13 @@
   `home_sort` and no `sidebar_sort` copies one into the other, once (`homeSortSync`), and a write while the other is
   still unset stores what that surface shows (`sortPatch`), so nothing changes until the developer changes one.
   `set_display` with `{ values: { home_sort: "recent" } }` sets both, as before; `sidebar_sort` sets the sidebar's.
+- **Each list's Active filter** (invariant 294) is per surface like the sort: Home's is the Display field `home_active`,
+  the sidebar view's `sidebar_active` (`any`, `1`, `7` or `30` days; absent reads `any`). Each surface's Display menu
+  Active, and Settings → Chats & display's two rows, write only that surface's key; neither is ever seeded from the
+  other. It hides only Waiting and Quiet rows last active before the window (`activeAt`: the newest agent turn, message
+  to an agent or Paseo workspace activity, never Follow-up's own `updatedAt`); Needs you, Older, Sending, Working, Later
+  and pinned rows always show (`keepsAnyway`), so badges and phone counts never move. The line above the list says how
+  many it hides, and Show all clears it. Search ignores it. `set_display` sets either key alone.
 - **How Home's list is arranged** is the Display field `home_view` (`shared/home-arrange.ts`): grouping
   (`status`, `project`, `none`), title (`title`, `branch`), show (`branch`, `project`, `pr`, `labels`, `time`),
   `projects` and `labels` filters, and `show_background`. The Display menu on Home and in the sidebar view writes it;
@@ -240,11 +247,13 @@ First, pick where it lives:
   - Paseo's `config.json`;
   - the count of `hook-state/native-*.json`.
 - **The one step** (`setup-asks-only-what-must-be-chosen`, invariant 243, `SetupStep` in `client/onboarding.tsx`) has
-  four parts: What Follow-up needs (the checks), In your chats (Cards in chats, Composer pill, Ask agents to state what
+  five parts: What Follow-up needs (the checks), In your chats (Cards in chats, Composer pill, Ask agents to state what
   they need, Trust bypass agents), On its own, with your model usage (Follow every workspace, Auto-send repairs, then
   the Summaries and AI priority job rows, `SETUP_JOBS`, each with its cost, `ROLE_COST`; AI priority starts off on a
   fresh install, `rankerEnabled`), On the pull request (optional: Send to Paseo's card, the same one Settings →
-  Chats & display shows, [prs.md](prs.md#setting-it-up)), and one line per Settings
+  Chats & display shows, [prs.md](prs.md#setting-it-up)), Use Follow-up as your sidebar (optional, invariant 289: a
+  picture of Paseo's Settings → Sidebar and the place to pick, only on a Paseo with sidebar views and only while
+  Follow-up isn't the sidebar; Paseo gives plugins no way to switch it), and one line per Settings
   category saying what's there (Following, Agents, General with "updates install on their own", Chats & display).
   Shipping, reviewers, the update mode, the other agents' models and the sidebar's Dispatch row are Settings only.
 - **Choices** write through the same RPCs and settings document the Settings screen uses (`CHOICE_WRITES`).

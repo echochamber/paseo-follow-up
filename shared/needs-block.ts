@@ -39,7 +39,7 @@ export function needsYouBlock(items: readonly NeedItem[], brief: BlockBrief | nu
   const reviewersPr = brief?.kind ? reviewersBriefPr(brief as { kind: string }) : null;
   const repairPrs = brief ? repairBriefPrs(brief) : null;
   const into = (reviewersPr ? items.find(i => i.kind === "reviewers" && i.prKey === reviewersPr) : undefined)
-    ?? (repairPrs ? items.find(i => i.kind === "send" && !i.finish && (i.prKeys ?? []).some(repairPrs)) : undefined);
+    ?? (repairPrs ? items.find(i => i.kind === "send" && (i.prKeys ?? []).some(repairPrs)) : undefined);
   const folded = !!into;
   const cards: AskCard[] = brief && !linked.length && !resolving && !folded ? [{ kind: "brief" }] : [];
   const order = [...linked, ...open.filter(id => !linked.includes(id))];

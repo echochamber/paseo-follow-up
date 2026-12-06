@@ -51,6 +51,10 @@ Want the previous workspace view back? Turn on Previous workspace view in Settin
 - News has its own quiet Updates group under Needs you: finished turns you asked for, merges and answers to your questions. Only Needs you counts toward the badge, and Read (or Read all) clears an update. Sign off is now Read.
 - Search in Settings, a workspace's sections, your question history and Linked now finds what you meant when you typed on the wrong keyboard layout, like Home's search.
 - Rows that would read the same in the workspace view show which is which, a workspace with another plugin's item stays in Needs you after a turn ends, and Read shows only where it clears something.
+- Home and the sidebar list can each show only workspaces active in the last day, week or month (Display → Active), set separately like the sort. Anything that needs you, is working, snoozed or pinned still shows.
+- Setup now offers "Use Follow-up as your sidebar": a picture of the spot and where to pick it (Settings → Sidebar → View). Shown only on Paseo versions with sidebar views, until Follow-up is the sidebar.
+- A question open in the new workspace view shows its Remove x again (desktop and phone), and so do the question dialog, the pill and the peek. Before, it stayed invisible until you hovered a spot nothing pointed you to.
+- On a phone, the sidebar's status badges fit on one row that scrolls sideways, and the filter above them is slimmer, so your first workspace sits 56 px higher.
 
 ### Questions and answers
 
@@ -70,6 +74,7 @@ Want the previous workspace view back? Turn on Previous workspace view in Settin
 - Setup and Settings → Chats & display now show Send to Paseo: see each PR's workspace and what it needs on GitHub and Graphite. Install it in one click, then pair Chrome; Follow-up shows each step's state.
 - A waiting task names the agent it waits on while that agent is running, next to its PR or re-check date.
 - A workspace moved to another host with Transfer keeps its Follow-up tasks (timed ones too), linked items and PRs; the old host says where they went instead of "Didn't go out". A copy brings the links.
+- The workspace view's Overview says what each PR waits on and who moves it, groups alike PRs, folds the goal to two lines, never cuts the PR count to "0 of …", says why a queued fix waits, and paints a fix red only when nobody handles it.
 
 ### Agents and tools
 
@@ -112,6 +117,7 @@ Want the previous workspace view back? Turn on Previous workspace view in Settin
 - Put in the message box and Copy no longer mark a question answered. It stays open until you send the message, then counts as your pick.
 - A chat message no longer marks an agent's card answered or done. Every card (questions, Actions, Reviews) has Reply, and settles only on Done, your Reply, or the agent recording that your message answered it.
 - A resource row in the workspace view opens the resource; Details, Copy link and Unpin sit in one … at its end. Controls shown on hover no longer vanish under the pointer (that Unpin, a toast's Undo, the agent peek).
+- A finished workspace no longer shows "Send 1 task" with nothing to press. It shows Ready to finish with Ask to finish; with the main agent closed, it says so, the button opens it again, and Agents reads closed, not idle.
 
 </details>
 

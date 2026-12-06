@@ -643,7 +643,9 @@ tokens). The toast says "Removed <what>. The agent wasn't messaged." with Undo f
 click the same way, and a refused Undo removes it again with the reason. Home's "Nobody's on it" rows (no workspace)
 leave and come back on the click too, through the home store's queue (`withPendingIssues`). On a phone the x is always
 there, muted, with a 44 px hit area (a real box: react-native-web ignores hitSlop); on desktop it shows while the pointer is over the card or focus is
-inside it (`RevealScope`), and always on the selected card (Catch up's card, Home's detail pane: `DismissReveal`).
+inside it (`RevealScope`), and always on the selected card (Catch up's card, Home's detail pane, the new view's reader:
+`DismissReveal`). Outside any RevealScope (the question dialog, the pill, a peek) it always shows, since nothing there
+would reveal it (`every-dismiss-can-be-seen`).
 It takes two clicks in place (`dismiss-takes-two-clicks-in-place`, `armed-dismiss-shows-remove-and-keep`): the first
 click, tap, Enter or Space arms the x into two small buttons on the same spot, a quiet "Keep" (the card's ground, a
 hairline, body ink; first in reading order) and "Remove" (a danger tint at rest, solid red under the pointer); a
@@ -672,7 +674,8 @@ Follow-up holds:
 | `question` | Closes it as dismissed (invariant 59's rule) | Undo; `supersedes="Qn"` asks again on purpose | `dismissedQuestions`; re-asking returns it as dismissed, pointing at it is refused with why |
 | `merge` (approved, ready) | Hides the Merge ask; the PR sheet still offers Merge | A new head commit on the PR | `dismissedItems` |
 | `reviewers` | Hides the ask and withdraws the agent row's "Add reviewers" flag (`reviewersAskStands`) | A new head commit | `dismissedItems` |
-| `send` (repairs waiting on you, the Done check) | Hides the ask; the batch stays queued on its Tasks rows and still goes with Send now or Auto | A new batch, or a task added or changed in it | `dismissedItems`; the batch is untouched |
+| `send` (repairs waiting on you) | Hides the ask; the batch stays queued on its Tasks rows and still goes with Send now or Auto | A new batch, or a task added or changed in it | `dismissedItems`; the batch is untouched |
+| `finish` (the Done check, "Ready to finish"; its own kind, invariant 291) | Hides the ask; the check stays queued and goes only on Ask to finish | A new batch, or a task added or changed in it | `dismissedItems`; the batch is untouched |
 | `retry` (a blocked or unconfirmed batch) | Hides the ask; the batch keeps its state | The batch's state, attempts or result changing (a new failure) | `dismissedItems` |
 | `capped`, `person` (a held task) | Hides the ask; the task stays held, out of the queue | The task's fingerprint (what GitHub shows) or its reason changing | `dismissedItems` |
 | `decision` (a blocked task not yet a question) | Hides the ask; the task stays blocked (its state is the agent's) | A new revision or ask on the task | `dismissedItems` |

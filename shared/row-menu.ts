@@ -214,12 +214,14 @@ export function rowMenu(input: RowMenuInput): RowMenuSection[] {
 
   // 3. What Follow-up itself is stuck on, only when it applies.
   const send = needs.find(i => i.kind === "send" && !i.blocker);
+  const finish = needs.find(i => i.kind === "finish" && !i.blocker);
   const retry = needs.find(i => i.kind === "retry" && !i.exhausted);
   const hold = needs.some(i => i.kind === "hold");
   const askAgain = w && doneCheckLine(w) ? w.doneCheckResult?.batchId : undefined;
   add("fix", w ? [
     hold && { key: "clear_hold", action: "clear_hold", label: "Resume follow-up", icon: "Play" },
     send?.kind === "send" && { key: `send_repairs:${send.batchId}`, action: "send_repairs", label: `Send ${send.what}`, icon: "Send", arg: send.batchId },
+    finish?.kind === "finish" && { key: `send_repairs:${finish.batchId}`, action: "send_repairs", label: "Ask to finish", icon: "ListChecks", arg: finish.batchId },
     retry?.kind === "retry" && { key: `retry_batch:${retry.batchId}`, action: "retry_batch", label: "Retry", icon: "RotateCcw", arg: retry.batchId },
     !!askAgain && { key: `retry_batch:${askAgain}`, action: "retry_batch", label: "Ask to finish again", icon: "RotateCcw", arg: askAgain },
   ] : []);

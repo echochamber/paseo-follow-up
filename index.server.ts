@@ -1,4 +1,5 @@
 import { pathToFileURL } from "node:url";
+import { newestActivity } from "./shared/home-arrange";
 import { plainError } from "./shared/errors";
 import { TranscriptTitleLookup, TranscriptTitleStore, trackedTitleTranscripts } from "./server/transcript-titles";
 import { fillLinkedTitles, fillWorkspaceTitles, localTitles, workspaceNeedsTitles, type TitleIndex } from "./shared/local-titles";
@@ -2361,7 +2362,8 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.agentTitlesRpc, async () => {
     const rows = gateway.directory.snapshot();
     if (!rows) { void gateway.directory.read().catch(() => undefined); return { agents: [], ready: false }; }
-    return { agents: rows.agents.filter(({ agent }) => !agent.archivedAt).map(({ agent }) => [agent.id, agent.title ?? null, agent.workspaceId ?? null] as [string, string | null, string | null]), ready: true };
+    const live = rows.agents.filter(({ agent }) => !agent.archivedAt);
+    return { agents: live.map(({ agent }) => [agent.id, agent.title ?? null, agent.workspaceId ?? null] as [string, string | null, string | null]), ready: true, active: newestActivity(live.map(({ agent }) => agent)) };
   });
   handle(rpc.createdItemsRpc, async input => { gateway.directory.lookup(input.agentIds); return createdItems(input, gateway.directory.snapshotFor(input.agentIds), (await store.snapshot()).workspaces); });
   // The Report sheet: where the report's workspace would open (directory metadata only; nothing is loaded), Send, the

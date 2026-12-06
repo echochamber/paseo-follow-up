@@ -5,6 +5,7 @@ import type { Batch, Obligation, Task } from "./model";
 import type { Question } from "./questions";
 import type { InboxRow } from "./inbox";
 import { answeredThereText, askAgent, outsideAskId, runOpen, runWork, type OutsideAnswer, type OutsideRun } from "./outside-run";
+import { mainClosed } from "./main-closed";
 
 /**
  * What each agent is working on now, in one line Tom reads at a glance (phase 2, step 1): the work it is on toward the
@@ -87,6 +88,8 @@ export type NowWorkspace = {
   /** Another plugin's run in this workspace (shared/outside-run.ts) and the answers sent to its asks from Follow-up. */
   outsideRun?: OutsideRun | null;
   outsideAnswers?: readonly OutsideAnswer[];
+  /** Discovery saw the main agent closed (shared/send-decision.ts mainClosed). */
+  mainClosedSince?: string | null;
 };
 
 export type NowWork = { text: string; source: NowSource; done: string[]; next: string[]; position: { at: number; of: number } | null };
@@ -258,10 +261,12 @@ const CLOSED = new Set(["closed", "archived"]);
  * record (compacting, a task agent's live state). The worker and every client call this with the same row, so the
  * agent tool and the screen read one line. No row: the task agents' state, else unknown.
  */
-export function agentFacts(w: Pick<NowWorkspace, "taskAgents"> & { mainBusy?: string | null }, agentId: string, role: NowRole, row: NowRow | undefined): AgentFacts {
+export function agentFacts(w: Pick<NowWorkspace, "taskAgents" | "mainClosedSince"> & { mainBusy?: string | null }, agentId: string, role: NowRole, row: NowRow | undefined): AgentFacts {
   const task = w.taskAgents?.[agentId];
-  const status: AgentFacts["status"] = row ? RUNNING.has(row.status) ? "running" : CLOSED.has(row.status) ? "closed" : "idle"
+  const seen: AgentFacts["status"] = row ? RUNNING.has(row.status) ? "running" : CLOSED.has(row.status) ? "closed" : "idle"
     : task ? task.state === "working" ? "running" : task.state === "idle" ? "idle" : "closed" : "unknown";
+  // A main agent discovery saw closed is closed, whatever a stale row says, unless it runs again (invariant 291).
+  const status = role === "main" && seen !== "running" && mainClosed(w) ? "closed" : seen;
   const permission = row?.needs?.reasons.find(r => r.reason === "permission")?.detail ?? null;
   return {
     agentId, role, status, title: row?.title ?? task?.title ?? null,

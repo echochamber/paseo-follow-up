@@ -34,7 +34,8 @@ and in your chats, saying what each choice costs.
 
 All your workspaces, across every project, on one screen. Each shows its state, a one-line summary, what each agent
 is working on now, and the Linear issues, Slack threads and docs it's about. It's on Home, or always open as Paseo's
-sidebar, with your pinned workspaces on top and status counts you tap to filter.
+sidebar, with your pinned workspaces on top and status counts you tap to filter. Display → Active hides workspaces
+idle for longer than a day, week or month, unless they need you.
 
 <img alt="Follow-up as Paseo's sidebar: status counts under the filter, the Overseer and two pinned workspaces on top, then Needs you" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-260-sidebar.png" width="321">
 
