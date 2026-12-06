@@ -263,6 +263,24 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   points at), "Replaced by a newer card" or "No longer needed · the agent moved on". A resolved card drops a status
   prefix the agent wrote into its ask (`pastAsk`: "Still open: Q35, …"). A card shows a stored question's live, full text; `decisionOf` never
   cuts it.
+- **A card settles only three ways** (invariant 280, `a-card-never-says-answered-while-its-question-is-open`), whatever
+  its kind (question, Action, Review, decision): (1) the developer's Done (or a pick on the card); (2) the card's
+  **Reply** with words, which sends them tied to the card (`briefReply`: `Reply to your card "<ask>":` then the words)
+  and reads "You replied"; (3) the agent recording that the developer's chat message answered it: `record_answer` with
+  the question's id, or with id `"card"` for a card without stored questions (`Inbox.recordReply`). Nothing else settles
+  a card: a chat message, even a bare option letter, leaves it open (`briefStep` `message`). Every card that asks
+  something and has no stored question behind it shows a quiet Reply beside its main button on every surface; a card
+  about a question answers it with Something else (an action card's Reply instead), so the card and the question never
+  disagree, and a Reply sent to such a card is refused with that way. A developer message on a failed or paused
+  turn's card retires it as any new turn does; Retry has its own event. After free text in chat that leaves a card
+  open, that turn's end check names it ("Q7 is still open: if their message answered it, call record_answer.", or
+  "Your card is still open: … record_answer with id "card"", `stillOpenLine`), only then, from the worker's note
+  `hook-state/replied-<agent>.json` (`server/replied-open.ts`), which drops an id the moment its question or card
+  settles. The row goes with the card: a developer message keeps an open asking card's Needs-you row on Home, the
+  side panel, the sidebar and the badge (`cardHoldsRow`), shown with its running mark while the agent works on that
+  message, until Done, the card's Reply or `record_answer` settles it. A card stored as "You replied" while its question is open reads open (`shownBrief`), and the one-time
+  repair `reopen-collapsed-briefs-2` reopens it on the server. 2026-12-06: an unrelated message collapsed a card to
+  "Answered · You replied" while its question stayed open in Needs you; the same on Action cards.
 - **A moot refusal reconciles.** "Already answered", "replaced" and "withdrawn" refusals (`isMoot` in
   `shared/errors.ts`) aren't failures: `runAction`'s `reconcile` refreshes the card instead of offering Retry
   (`tests/stale-brief.test.ts`).

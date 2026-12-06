@@ -79,9 +79,9 @@ test("a-done-card-is-never-answered: a message doesn't answer a done brief", asy
   assert.deepEqual(r.appends, [], "no new version: nothing was asked");
   assert.equal(r.brief!.state, "open");
   assert.equal(r.brief!.outcome ?? null, null, "never \"You replied\"");
-  // A decision brief still records the reply.
+  // Nor does it settle a decision brief (invariant 280): the agent's next card or record_answer does.
   const ask = briefStep(null, { type: "create", id: "brief:t2", turnId: "t2", content: pickBrief({ agent: { ask: "Point the footer where?", kind: "decision" } }), flagged: true, seq: 2 }, at(2)).brief!;
-  assert.equal(briefStep(ask, { type: "message", text: "The help center" }, at(3)).brief!.outcome, "You replied");
+  assert.equal(briefStep(ask, { type: "message", text: "The help center" }, at(3)).brief!.state, "open");
 });
 
 test("a-done-card-is-never-answered: the card draws a done brief as the muted line before any closed-card branch", () => {

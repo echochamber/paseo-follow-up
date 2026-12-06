@@ -1,0 +1,1 @@
+- A chat message no longer marks an agent's card answered or done. Every card (questions, Actions, Reviews) has Reply, and settles only on Done, your Reply, or the agent recording that your message answered it.

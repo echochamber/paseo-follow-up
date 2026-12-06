@@ -51,7 +51,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "view-r-resources", "daily-brief", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "question-hover", "own-repos", "phone-answer", "attention", "tasks-waiting", "updates", "stale-rows", "working-filter"];
+const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "view-r-resources", "daily-brief", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "question-hover", "own-repos", "phone-answer", "attention", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -2018,6 +2018,31 @@ const DONE_BRIEF = [
     steps: [msg("The footer now opens the help center."), rpc("follow.needs-you", { kind: "done", ask: "Nothing needed: the footer opens the help center." })] },
 ];
 
+/**
+ * replied-open only (invariant 280, a-card-never-says-answered-while-its-question-is-open): a turn ends on a decision
+ * stored as Q1, then the developer writes about something else. The card stays open with its options; in the second
+ * workspace the agent then records the answer (record_answer) and the card reads answered with the choice.
+ */
+const RO_DECISION = rpc("follow.needs-you", { kind: "decision", ask: "Choose where the nightly ledger export lands",
+  decisions: [{ question: "Which bucket gets the nightly ledger export?", options: [{ label: "The cold archive", consequence: "Cheapest; restores take an hour" }, { label: "The shared reports bucket", consequence: "Finance can open it directly" }], recommend: 0 }] });
+const RO_STATES = [
+  // The unrelated turn is held running: the card right after the message, before any turn end replaces it.
+  { key: "ro-open", title: "Nightly ledger export", minute: 175, flag: false, waitFor: "running",
+    earlier: [{ prompt: "APP-301: set up the nightly ledger export.", steps: [rpc("follow.enroll", { goal: "APP-301 Nightly ledger export" }), msg("The export job runs at 02:00 and writes one CSV per day."), RO_DECISION] }],
+    prompt: "Unrelated: rename the staging banner to Preview.",
+    steps: [msg("Renaming the staging banner to Preview."), tool("Bash", { type: "shell", command: "pnpm test banner --reporter=dot" }, "running"), { hold: true }] },
+  { key: "ro-recorded", title: "Ledger export bucket", minute: 174, flag: false,
+    earlier: [{ prompt: "APP-302: set up the nightly ledger export.", steps: [rpc("follow.enroll", { goal: "APP-302 Nightly ledger export" }), msg("The export job runs at 02:00 and writes one CSV per day."), RO_DECISION] }],
+    prompt: "Archive is fine, finance can ask when they need a file.",
+    steps: [rpc("follow.record-answer", { id: "Q1", choice: "A", words: "Finance asks when they need a file" }), msg("Recorded: the export goes to the cold archive.")] },
+  // An Action card, then an unrelated message (held running): the card stays open with Done and Reply.
+  { key: "ra-open", title: "Staging key rotation", minute: 173, flag: false, waitFor: "running",
+    earlier: [{ prompt: "APP-303: rotate the staging signing key.", steps: [rpc("follow.enroll", { goal: "APP-303 Rotate the staging signing key" }), msg("The new key is generated; the vault entry needs a person with vault access."),
+      rpc("follow.needs-you", { kind: "action", ask: "Paste the new staging signing key into the vault entry acme/staging/signing" })] }],
+    prompt: "Unrelated: the onboarding email has a typo in the footer.",
+    steps: [msg("Fixing the footer typo in the onboarding email."), tool("Bash", { type: "shell", command: "pnpm test onboarding-email --reporter=dot" }, "running"), { hold: true }] },
+];
+
 /** A fixture agent in workspace `w`. The client's socket can be between reconnects (the crawling clock): that one error is retried for up to 20 s. */
 /**
  * A main agent's own title, as Paseo would name it from its first prompt, never the workspace's
@@ -2064,7 +2089,7 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
   // running-needs draws its five rows alone.
   if ((only.includes("running-needs") || only.includes("working-filter"))) specs.splice(0, specs.length, ...specs.filter(w => RUNNING_NEEDS_STATES.includes(w)));
   if (only.includes("one-row")) specs.splice(0, specs.length, ...specs.filter(w => ONE_ROW_STATES.includes(w)));
@@ -4422,6 +4447,38 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       if (await page.getByText("You replied").filter({ visible: true }).count()) console.log("db-next-chat: a done card reads You replied");
     });
   }
+  if (only.includes("replied-open")) {
+    // The chat card after an unrelated message (still open, options there) and after record_answer (answered with the
+    // choice), light and dark. The question card is the first agent card in each chat.
+    for (const [spec, wait] of [[RO_STATES[0], "Renaming the staging banner"], [RO_STATES[1], "Recorded: the export goes"]])
+      for (const theme of ["light", "dark"]) await shoot(`${spec.key}-chat-${theme}`, { width: DESKTOP.width, height: 1100 }, theme, async page => {
+        await openChat(page, spec.title, spec.prompt);
+        await page.getByText(wait, { exact: false }).filter({ visible: true }).first().waitFor();
+        await page.waitForTimeout(1500);
+        const card = page.getByText("Which bucket gets the nightly ledger export?", { exact: false }).filter({ visible: true }).first();
+        if (await card.count()) await card.evaluate(el => el.scrollIntoView({ block: "center" }));
+        await page.mouse.move(1200, 1050); await page.waitForTimeout(600);
+        if (spec === RO_STATES[0] && await page.getByText("You replied").filter({ visible: true }).count()) console.log("ro-open-chat: the card reads You replied while Q1 is open");
+      });
+    // The Action card: open after the unrelated message (chat, side panel, phone), its Reply open with words, and after
+    // the Reply is sent ("You replied").
+    const ra = RO_STATES[2]; const TALL = { width: DESKTOP.width, height: 1100 };
+    const raCard = page => page.getByText("Paste the new staging signing key", { exact: false }).filter({ visible: true }).first();
+    const raOpen = async page => { await openChat(page, ra.title, ra.prompt); await page.getByText("Fixing the footer typo", { exact: false }).filter({ visible: true }).first().waitFor(); await page.waitForTimeout(1500); await raCard(page).evaluate(el => el.scrollIntoView({ block: "center" })); await page.mouse.move(1200, 1050); await page.waitForTimeout(500); };
+    for (const theme of ["light", "dark"]) {
+      await shoot(`ra-open-chat-${theme}`, TALL, theme, raOpen);
+      await shoot(`ra-open-panel-${theme}`, TALL, theme, async page => { await raOpen(page); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click(); await page.waitForTimeout(2000); await page.mouse.move(1200, 1050); });
+      await shoot(`ra-open-phone-${theme}`, PHONE, theme, async page => { await page.setViewportSize(TALL); await raOpen(page); await page.setViewportSize(PHONE); await page.waitForTimeout(800); await raCard(page).evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400); });
+      // Home while the agent works on the unrelated message: the row stays in Needs you with its running mark.
+      await shoot(`ra-home-${theme}`, TALL, theme, async page => { await raOpen(page); await openHome(page); await homeRow(page, ra.title); await page.waitForTimeout(2500); await page.mouse.move(1200, 1050); });
+      // RO_BEFORE=1: the same seed on main, for before/after (main has no Reply to open).
+      if (!process.env.RO_BEFORE) await shoot(`ra-reply-chat-${theme}`, TALL, theme, async page => { await raOpen(page); await page.getByRole("button", { name: "Reply to this card" }).filter({ visible: true }).first().click(); await page.keyboard.type("Done, but keep the old key valid until Friday"); await page.waitForTimeout(400); });
+    }
+    // Last: sending the Reply settles the card for good (one seed).
+    if (!process.env.RO_BEFORE) await shoot("ra-replied-chat-light", TALL, "light", async page => { await raOpen(page); await page.getByRole("button", { name: "Reply to this card" }).filter({ visible: true }).first().click(); await page.keyboard.type("Done, but keep the old key valid until Friday"); await page.getByRole("button", { name: /Send reply/ }).filter({ visible: true }).first().click(); await page.getByText("You replied", { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 30_000 }); await page.waitForTimeout(1200); await page.mouse.move(1200, 1050); });
+    if (!process.env.RO_BEFORE) await shoot("ra-replied-chat-dark", TALL, "dark", async page => { await openChat(page, ra.title, ra.prompt); await page.getByText("You replied", { exact: false }).filter({ visible: true }).first().waitFor({ timeout: 30_000 }); await page.waitForTimeout(1200); await page.mouse.move(1200, 1050); });
+  }
+
 }
 /**
  * pr-link (a-row-that-names-a-pr-opens-it-in-one-click): Search filters' "#151 is approved" merge row and Audit log export's
@@ -13658,7 +13715,8 @@ async function viewRPanelShots({ shoot: shootAny, call, seeded, out }) {
  * One Resources section (`--only view-r-resources`, invariants 272 and 273) on view-r's packed workspace (R_STATES[0]),
  * light and dark, each the whole Paseo window: the tab (1440x900), the side panel (1440, beside the chat) and the
  * phone (390x844) with 3, 1 and 0 pinned resources; the side panel's Resources tile; the "N more found" row and its
- * page (Pin on each found link); a pinned resource's page (Unpin); a row's hover Unpin (tab) and long-press sheet (phone). Pinned counts come from the developer's own RPCs:
+ * page (Pin on each found link); a pinned resource's page (Unpin, the …'s Details); a row's hover with the pointer on its control, its … menu
+ * and right-click menu (tab), and its long-press sheet (phone). Pinned counts come from the developer's own RPCs:
  * the spec through follow.workspace-spec, the seed's link_items through follow.set-linked-items remove. The found
  * links are the Decline code audit helper's prose (passive extraction). Drivers fall back to the old Spec and linked
  * section, so the same function shoots the before. Fails on sideways scroll.
@@ -13767,18 +13825,40 @@ async function viewRResourcesShots({ shoot: shootAny, call, seeded }) {
         if (await found.count()) { await found.click(); await page.getByRole("button", { name: /^Pin / }).first().waitFor({ timeout: 20_000 }); }
         await sideways(page, "rr-found-phone");
       });
-      // A resource row hovered in the tab: its Unpin icon shows on the row.
-      await shoot(`rr-hover-pin-${theme}`, TAB, theme, async page => {
-        await openTab(page); await toResources(page);
-        const row = index(page).getByRole("button", { name: /Payments data model/ }).first();
-        await row.hover(); await index(page).getByRole("button", { name: /^Unpin / }).filter({ visible: true }).first().waitFor({ timeout: 10_000 });
-        // The hover is the point of this shot: capture keeps the pointer where it is.
-        page.keepPointer = true; await sideways(page, "rr-hover-pin");
+      // A resource row hovered in the tab, then the pointer moved onto the control it shows (the … since invariant 287;
+      // the base's Unpin icon). Logs whether the control is still there with the pointer on it: the base's vanished.
+      const control = page => index(page).getByRole("button", { name: /^(Actions for|Unpin) Payments data model$/ }).filter({ visible: true }).first();
+      const hoverRow = async page => {
+        const row = index(page).getByRole("link", { name: /Payments data model/ }).or(index(page).getByRole("button", { name: /^Payments data model/ })).first();
+        await row.hover(); await control(page).waitFor({ timeout: 10_000 });
+      };
+      await shoot(`rr-hover-${theme}`, TAB, theme, async page => {
+        await openTab(page); await toResources(page); await hoverRow(page);
+        const box = await control(page).boundingBox();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 }); await page.waitForTimeout(800);
+        log(`view-r-resources: rr-hover-${theme}: the control with the pointer on it: ${await control(page).count() ? "still shown" : "GONE"}`);
+        page.keepPointer = true; await sideways(page, "rr-hover");
+      });
+      // The … pressed: its menu (Details, Copy link, Unpin) at the button. The base has no … (logged).
+      await shoot(`rr-menu-${theme}`, TAB, theme, async page => {
+        await openTab(page); await toResources(page); await hoverRow(page);
+        const dots = index(page).getByRole("button", { name: "Actions for Payments data model" });
+        if (await dots.count()) { await dots.click(); await page.getByRole("menuitem", { name: /^Unpin/ }).waitFor({ timeout: 10_000 }); await page.getByRole("menuitem", { name: /^Details/ }).hover(); }
+        else log("view-r-resources: no … (base)");
+        page.keepPointer = true; await sideways(page, "rr-menu");
+      });
+      // A right-click on the row: the same menu at the pointer.
+      await shoot(`rr-context-${theme}`, TAB, theme, async page => {
+        await openTab(page); await toResources(page); await hoverRow(page);
+        const row = index(page).getByRole("link", { name: /Payments data model/ }).first();
+        if (await row.count()) { await row.click({ button: "right" }); await page.getByRole("menuitem", { name: /^Unpin/ }).waitFor({ timeout: 10_000 }); }
+        else log("view-r-resources: no menu on right-click (base)");
+        page.keepPointer = true; await sideways(page, "rr-context");
       });
       // A long-press (~600 ms) on a resource row on the phone: its sheet (title, Unpin, Open).
       await shoot(`rr-phone-menu-${theme}`, PHONE, theme, async page => {
         await openPhone(page); await toResources(page);
-        const box = await index(page).getByRole("button", { name: /Payments data model/ }).first().boundingBox();
+        const box = await index(page).getByRole("link", { name: /Payments data model/ }).or(index(page).getByRole("button", { name: /^Payments data model/ })).first().boundingBox();
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(600); await page.mouse.up();
         await page.getByText("Unpin", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 10_000 }); await page.waitForTimeout(500);
         await sideways(page, "rr-phone-menu");
@@ -13786,7 +13866,12 @@ async function viewRResourcesShots({ shoot: shootAny, call, seeded }) {
       // A pinned resource's page: what it is, why it was pinned, Open, and Unpin.
       await shoot(`rr-page-${theme}`, TAB, theme, async page => {
         await openTab(page); await toResources(page);
-        await index(page).getByRole("button", { name: /Payments data model/ }).first().click(); await page.waitForTimeout(1500);
+        // Since invariant 287 the row opens the resource itself; its page is the …'s Details.
+        const dots = index(page).getByRole("button", { name: "Actions for Payments data model" });
+        await hoverRow(page).catch(() => undefined);
+        if (await dots.count()) { await dots.click(); await page.getByRole("menuitem", { name: /^Details/ }).click(); }
+        else await index(page).getByRole("button", { name: /Payments data model/ }).first().click();
+        await page.waitForTimeout(1500);
         const un = reader(page).getByRole("button", { name: /^Unpin / }).first();
         if (await un.count()) await un.waitFor(); else log("view-r-resources: no Unpin (base)");
         await rest(page); await sideways(page, "rr-page");
