@@ -23,7 +23,7 @@ import { mkdtemp, mkdir, appendFile, readFile, writeFile, readdir, rm, cp } from
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
-import { createServer } from "node:net";
+import { freePort } from "./free-port.mjs";
 import { openSync } from "node:fs";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { createPaseoApi } from "@getpaseo/client";
@@ -68,8 +68,7 @@ let titleProbe = null;
 const root = await mkdtemp(join(tmpdir(), "follow-scale-"));
 const home = join(root, "home"); const fixture = join(root, "fixture"); let plugin = arg("plugin", null);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const free = async () => { const s = createServer(); await new Promise(r => s.listen(0, "127.0.0.1", r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; };
-const port = await free(); const url = `ws://127.0.0.1:${port}/ws`;
+const port = await freePort(); const url = `ws://127.0.0.1:${port}/ws`;
 // Every client but this script reaches the daemon through a counting proxy, so the worker's request rate is measured.
 const counter = await startCounter(port); const counted = `ws://127.0.0.1:${counter.port}/ws`;
 const heapDir = arg("heap-snapshot", null);
