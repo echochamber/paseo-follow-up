@@ -44,6 +44,7 @@ import { ResizableSplit } from "./split";
 import { readIndexFraction, writeIndexFraction } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
 import { takeViewAt, useViewAt } from "./view-at";
+import { tabLink, useColumnShowing, useReportColumnShowing, useTabPick, useTabShows } from "./tab-showing";
 import type { AgentTreeNode, InboxRow } from "../shared/inbox";
 import type { Pr, Workspace } from "../shared/model";
 import type { ViewPlace } from "./agent-card";
@@ -129,9 +130,14 @@ const samePlace = (a: Place, b: Place) => a.selKey === b.selKey && a.narrowOpen 
 const openKey = (o: Open): string => o.kind === "need" ? `need:${o.item.key}` : o.kind === "card" ? `card:${o.id}` : o.kind === "pr" ? `pr:${o.key}` : o.kind === "stack" ? `stack:${o.stack}`
   : o.kind === "task" ? `task:${o.id}` : o.kind === "link" ? `link:${o.key}` : o.kind === "answer" ? `answer:${o.id}` : o.kind === "agent" ? `agent:${o.id}` : o.kind === "subagents" ? `subagents:${o.id}${o.all ? ":all" : ""}` : o.kind;
 
-export function ViewR({ workspace: w, theme, compact, now, place, wide, width, header, top, rows, openAgent, browserReady, parts, jump }: {
+export function ViewR({ workspace: w, theme, compact, now, place, wide, width, header, top, rows, openAgent, browserReady, parts, jump, column = false }: {
   /** The header's "5 need you" / "1 to fix", pressed: select the first ask, or the first PR to fix. */
   jump?: { to: "needs" | "fix"; at: number } | null;
+  /**
+   * The side panel beside this workspace's tab (invariant 278): only the index column, as the wide tab draws it; a press
+   * opens the row in the tab's reader, and the row the tab shows is highlighted.
+   */
+  column?: boolean;
   workspace: Workspace; theme: Theme; compact: boolean; now: number; place: ViewPlace; wide: boolean; width: number;
   header: ReactNode; top?: ReactNode; rows: readonly InboxRow[]; openAgent?: (id: string) => void; browserReady: boolean; parts: ReaderParts;
 }) {
@@ -139,7 +145,15 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const [openSubs, setOpenSubs] = useState<readonly string[]>([]);
   // Agents whose closed subagents show too ("Show all N", invariant 271).
   const [allSubs, setAllSubs] = useState<readonly string[]>([]);
-  const index = useIndexRows(w, theme, now, rows, wide, parts, openSubs, allSubs, place);
+  // The panel's column lists what the wide tab lists, so a pick names the same row there.
+  const index = useIndexRows(w, theme, now, rows, wide || column, parts, openSubs, allSubs, place);
+  // panel-drives-tab (invariant 278): the tab reads whether the panel's column is on screen, and takes its picks.
+  const tab = place === "tab" && wide;
+  const columnShown = useColumnShowing(w.id) && tab;
+  const tabShows = useTabShows(w.id);
+  const tabPick = useTabPick(w.id);
+  const columnRoot = useRef<View>(null);
+  useReportColumnShowing(w.id, columnRoot, column);
   const needs = index.rows.filter(r => r.section === "needs" && r.open.kind !== "overview" && r.open.kind !== "questions");
   const [selKey, setSelKey] = useState<string | null>(null);
   const [opened, setOpened] = useState<Open | null>(null);
@@ -160,7 +174,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const pickRef = useRef<(key: string) => void>(() => undefined);
   const onChip = useRowChipActions(null, useCallback((s: ChipRow) => pickRef.current(s.key), []));
   const toggleSubs = (id: string) => setOpenSubs(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
-  pickRef.current = key => { const r = byKey.get(key); if (r) pick(r); };
+  pickRef.current = key => { const r = byKey.get(key); if (r) { if (column) tabLink.pick(w.id, r.key); else pick(r); } };
   // One Back (invariant 270): every press is a step in one history; walking (↑/↓, j/k, Previous/Next) adds none.
   const [hist, setHist] = useState<readonly Place[]>([]);
   const here = (): Place => ({ selKey: sel?.key ?? null, opened: open, narrowOpen, pane });
@@ -197,12 +211,23 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
     if (row) { pick(row); takeViewAt(w.id, viewAt); }
     else if (viewAt.at.kind === "card") pick(null, { kind: "card", id: viewAt.at.id });
   }, [viewAt, viewAtKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The tab says which row its reader shows (the panel highlights it), and opens what the panel's column picks.
+  const shownKey = sel?.key ?? null;
+  useEffect(() => { if (tab) tabLink.publish(w.id, shownKey); }, [tab, w.id, shownKey]);
+  useEffect(() => () => { if (tab) tabLink.forget(w.id); }, [tab, w.id]);
+  useEffect(() => {
+    if (!tab || !tabPick) return;
+    tabLink.take(w.id, tabPick);
+    const row = tabPick.key ? byKey.get(tabPick.key) ?? null : null;
+    if (row || tabPick.open) pick(row, (tabPick.open as Open | null) ?? undefined);
+  }, [tab, tabPick?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const at = sel ? index.rows.indexOf(sel) : -1;
   const step = (d: number) => { const next = index.rows[Math.max(0, Math.min(index.rows.length - 1, (at < 0 ? (d > 0 ? -1 : 0) : at) + d))]; if (next) pick(next, undefined, "step"); };
   // Keys (web): outside text fields. j/k and ↑/↓ walk the rows, Enter or → enter the reader, a–e pick an option,
   // ⌘↵ sends, Esc or ← go back to the index (shared/view-r.ts keyIntent).
   useEffect(() => {
-    if (Platform.OS !== "web") return;
+    // The panel's column has no reader: the tab beside it answers the keys.
+    if (Platform.OS !== "web" || column) return;
     type Key = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; target: unknown; defaultPrevented?: boolean; preventDefault(): void };
     type El = { tagName?: string; isContentEditable?: boolean; closest?(q: string): El | null; querySelector?(q: string): El | null; querySelectorAll?(q: string): ArrayLike<El>; focus?(o?: { focusVisible?: boolean }): void; click?(): void; getAttribute?(n: string): string | null };
     const doc = (globalThis as { document?: { addEventListener(t: string, f: (e: Key) => void, capture?: boolean): void; removeEventListener(t: string, f: (e: Key) => void, capture?: boolean): void; activeElement?: El | null; querySelector?(q: string): El | null } }).document; if (!doc) return;
@@ -273,8 +298,27 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
     </CardBoundary>;
   const reader = <View testID="follow-up-reader" style={{ flex: 1, minWidth: 0, minHeight: 0, backgroundColor: c.surface0 }}>{readerBody}</View>;
   const list = <IndexList index={index} selected={sel?.key ?? null} theme={theme} compact={compact} onPick={r => pick(r)} wide={wide} openAll={() => pick(null, { kind: "prs-all" })} onChip={onChip} openList={s => pick(null, { kind: "list", section: s })} />;
+  // The side panel beside the tab (invariant 278): the column alone; a press opens the row in the tab's reader. A
+  // "N subagents" row only folds, here as in the tab.
+  if (column) {
+    const send = (r: Row | null, o?: Open) => { if (r?.open.kind === "subagents") pick(r); else tabLink.pick(w.id, r?.key ?? null, o ?? null); };
+    return <View testID="follow-up-view-r" style={{ flex: 1, minHeight: 0 }}>
+      {header}
+      <View ref={columnRoot} collapsable={false} testID="follow-up-panel-column" style={{ flex: 1, minHeight: 0 }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }}>
+          <IndexList index={index} selected={tabShows} theme={theme} compact={compact} onPick={r => send(r)} wide openAll={() => send(null, { kind: "prs-all" })} onChip={onChip} openList={sec => send(null, { kind: "list", section: sec })} />
+        </ScrollView>
+      </View>
+    </View>;
+  }
   // The tab: the reader, then the index on the right behind a divider the developer drags (invariant 269), so the view
-  // isn't Paseo's sidebar and then a second sidebar; its share is kept per device.
+  // isn't Paseo's sidebar and then a second sidebar; its share is kept per device. While the side panel shows the
+  // column (invariant 278), the reader takes the whole width; the panel closing or switching brings the column back.
+  if (wide && columnShown) return <View testID="follow-up-view-r" style={{ flex: 1, minHeight: 0 }}>
+    {top}
+    {header}
+    {reader}
+  </View>;
   if (wide) return <View testID="follow-up-view-r" style={{ flex: 1, minHeight: 0 }}>
     {place !== "panel" && top}
     {header}

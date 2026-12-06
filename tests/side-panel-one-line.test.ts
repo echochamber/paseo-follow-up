@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { TabShowing, watchShown } from "../shared/tab-showing";
 
 /**
- * The side panel isn't a second copy of a tab on screen (invariant 135, Q198): while the workspace's Follow-up tab is
- * showing, the side panel's copy is one line; hidden behind another tab, or not known, the panel draws the full view.
- * Paseo 0.18.1 gives a panel no visibility signal, so the tab reports its own root's visibility (web only).
+ * The side panel isn't a second copy of a tab on screen (invariant 278, which replaced 135's one-line rule): while the
+ * workspace's Follow-up tab is showing, the side panel draws the new view's column, which drives the tab (the old view
+ * still draws one line); hidden behind another tab, or not known, the panel draws the full view. Paseo gives a panel no
+ * visibility signal, so the tab reports its own root's visibility (web only). tests/panel-drives-tab.test.ts covers the rest.
  */
 const src = (f: string) => readFile(join(import.meta.dirname, "..", f), "utf8");
 
@@ -55,9 +56,10 @@ test("watchShown reads the tab's root: intersecting and laid out is shown, displ
   assert.equal(watchShown(el, () => {}, {} as never)(), undefined, "no IntersectionObserver (a phone): reports nothing");
 });
 
-test("the tab reports its root and the side panel shrinks only on desktop while the tab shows", async () => {
+test("the tab reports its root and the side panel changes only on desktop while the tab shows", async () => {
   const panel = await src("client/panel.tsx");
   assert.match(panel, /useReportTabShowing\(/, "the tab instance reports its root's visibility");
-  assert.match(panel, /place === "panel" && !props\.layout\.compact && tabShowing/, "the side panel's copy shrinks only on desktop, only while the tab shows");
-  assert.match(panel, /<ShowingInTab /, "the one-line copy");
+  assert.match(panel, /const beside = props\.place === "panel" && !props\.layout\.compact && tabShowing;/, "only on desktop, only while the tab shows");
+  assert.match(panel, /if \(beside && !newView\) return <ShowingInTab /, "the old view, which has no column, keeps the one line");
+  assert.match(panel, /column=\{beside\}/, "the new view draws its column");
 });

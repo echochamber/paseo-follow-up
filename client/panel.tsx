@@ -89,7 +89,7 @@ type PanelProps = PluginWorkspacePanelProps & PanelLinks & { inbox?: InboxStore;
  * tasks, questions, spec, activity and Details. What needs you elsewhere lives on Home.
  */
 export function FollowPanel(props: PanelProps) {
-  // The tab reports whether it is on screen, so the side panel's copy can step aside (`ShowingInTab`, Q198).
+  // The tab reports whether it is on screen, so the side panel draws the view's column beside it (invariant 278).
   const root = useRef<View>(null);
   useReportTabShowing(props.workspaceId, root, props.place === "tab" && !props.layout.compact);
   const body = props.place === "tab" ? <View ref={root} collapsable={false} style={{ flex: 1 }}><PanelBody {...props} /></View> : <PanelBody {...props} />;
@@ -100,6 +100,7 @@ export function PanelBody(props: PanelProps) {
   // Paints from the client's live store; one small read of this workspace on open, no poll (1.4.0).
   const query = useWorkspace(props.live, props.workspaceId);
   const tabShowing = useTabShowing(props.workspaceId);
+  const newView = useNewView();
   const c = props.theme.colors;
   const base = { flex: 1, backgroundColor: c.surface0 };
   if (query.pending) return <PanelSkeleton theme={props.theme} compact={props.layout.compact} />;
@@ -112,15 +113,18 @@ export function PanelBody(props: PanelProps) {
     </Card>
   </View>;
   if (!query.shown) return <NothingYet {...props} loadError={query.loadError} />;
-  // Q198: the tab already shows this view, so the side panel says so in one line; hidden or unknown, the full view.
-  if (props.place === "panel" && !props.layout.compact && tabShowing) return <ShowingInTab theme={props.theme} title={query.shown.title} />;
+  // panel-drives-tab (invariant 278): beside the workspace's tab the side panel draws the new view's column, which
+  // drives the tab's reader. The old view has no column, so there it still says where the view is; hidden or unknown,
+  // the full view.
+  const beside = props.place === "panel" && !props.layout.compact && tabShowing;
+  if (beside && !newView) return <ShowingInTab theme={props.theme} title={query.shown.title} />;
   // the-view-draws-before-its-read: the list copy draws the whole view at once; detail fills in place when the read
   // lands. A failed read keeps what is drawn and says so (the header's notice and its Refresh), never a blank view.
   const failed = query.error ? query.partial ? `Couldn't read this workspace's details: ${errorText(query.error)}` : "Refresh failed. Showing the last saved state." : null;
-  return <PanelWorkspace {...props} workspace={query.shown} partial={query.partial && !query.error} loadError={failed ?? query.loadError} />;
+  return <PanelWorkspace {...props} workspace={query.shown} partial={query.partial && !query.error} loadError={failed ?? query.loadError} column={beside} />;
 }
 
-/** The side panel while the workspace's Follow-up tab is on screen (invariant 135): its title and where the view is. */
+/** The old view's side panel while the workspace's Follow-up tab is on screen (invariant 278): its title and where the view is. */
 function ShowingInTab({ theme, title }: { theme: Theme; title: string }) {
   const c = theme.colors;
   return <View testID="follow-up-view-panel-in-tab" style={{ flex: 1, backgroundColor: c.surface0 }}>
@@ -227,7 +231,7 @@ function useMainBrief(w: Workspace, inbox: InboxStore | undefined): Brief | null
   return row?.snooze || !briefAsks(b, row) ? null : b;
 }
 
-export function PanelWorkspace(props: PanelProps & { workspace: Workspace; partial?: boolean; loadError?: string | null }) {
+export function PanelWorkspace(props: PanelProps & { workspace: Workspace; partial?: boolean; loadError?: string | null; /** The side panel beside this workspace's tab: the new view draws only its column (invariant 278). */ column?: boolean }) {
   const [state, setState] = useTabState(props.tab, folds, { open: sessionFolds.get(props.workspaceId) ?? [] });
   const isOpen = (key: string) => state.open.includes(key);
   const toggle = (key: string) => { const next = isOpen(key) ? state.open.filter(k => k !== key) : [...state.open, key]; sessionFolds.set(props.workspaceId, next); setState({ open: next }); };
@@ -474,7 +478,9 @@ function AgentPermissions({ agentId, theme, compact }: { agentId: string; theme:
 export function WorkspaceView(props: Parameters<typeof WorkspaceViewBody>[0] & { partial?: boolean }) {
   return <DetailPending.Provider value={!!props.partial}><LinkWorkspaceProvider workspaceId={props.workspace.id}><WorkspaceViewBody {...props} /></LinkWorkspaceProvider></DetailPending.Provider>;
 }
-function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError, openSettings, openOverview, openView, dockSide, folds: { isOpen, toggle }, resize, top, ask, sources, paseo, inbox, place, head, moves, dock, onSent }: PluginHostProps & Pick<PanelLinks, "openView" | "dockSide"> & {
+function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError, openSettings, openOverview, openView, dockSide, folds: { isOpen, toggle }, resize, top, ask, sources, paseo, inbox, place, head, moves, dock, onSent, column }: PluginHostProps & Pick<PanelLinks, "openView" | "dockSide"> & {
+  /** The side panel beside this workspace's tab: the new view draws only its column (invariant 278). */
+  column?: boolean;
   /** The inbox rows' store, for each agent's line (client/now-lines.tsx). Absent: the lines read the record alone. */
   inbox?: InboxStore;
   navigation?: PluginWorkspacePanelProps["navigation"]; workspace: Workspace; loadError?: string | null; openSettings: (category?: SettingsCategory) => void; openOverview: () => void;
@@ -612,7 +618,7 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
     const mainBrief = rows.find(r => r.agentId === w.mainAgentId)?.brief;
     return <View testID={`follow-up-view-${place}`} onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
       <PeekHost where={place === "panel" ? "panel" : "main"} theme={theme} compact={compact} openAgent={openAgent} names={agentName} enabled={place === "panel"}>
-        {guard("view", <ViewR workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wideR} width={width} header={guard("header", rHead)} top={place === "home" ? top : undefined} jump={jump} rows={rows} openAgent={openAgent}
+        {guard("view", <ViewR workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wideR} width={width} column={column} header={guard("header", rHead)} top={place === "home" ? top : undefined} jump={jump} rows={rows} openAgent={openAgent}
           browserReady={browser.data?.ready ?? false}
           parts={{ messages: guard("messages", <MessagesCard workspace={w} theme={theme} compact={compact} openAgent={openAgent} now={now} />), permissions: permissions?.node ?? null, permissionCount: permissions?.count ?? 0,
             brief: ask?.card ? { title: mainBrief?.ask || "The main agent asks", card: guard("brief", ask.card), ask: ask.brief } : null, editLinks: linkSheets.open, asked }} />)}
