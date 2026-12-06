@@ -89,8 +89,6 @@ export function subscribeClock(listener: () => void) {
 }
 export const useMinute = () => useSyncExternalStore(subscribeClock, () => clock.now, () => clock.now);
 
-const NO_ACTIVITY: Readonly<Record<string, string>> = {};
-
 /** Home's model from the three shared stores. Rebuilt when one of them changes or the minute ticks. */
 export function useHomeModel(sources: HomeSources): HomeModel {
   const { inbox, live, paseo, extras } = sources;
@@ -112,7 +110,7 @@ export function useHomeModel(sources: HomeSources): HomeModel {
   // Your questions: an unread answer is a Needs-you row; a question asking is its row's line (the home feed's context).
   const questions = useSyncExternalStore(extras.subscribe, extras.context, extras.context);
   // Each workspace's newest agent activity, for Display's Active filter (invariant 294; absent in older test fakes).
-  const agentActivity = useSyncExternalStore(extras.subscribe, () => extras.agentActivity?.() ?? NO_ACTIVITY, () => NO_ACTIVITY);
+  const agentActivity = useSyncExternalStore(extras.subscribe, () => extras.agentActivity?.() ?? null, () => null);
   const deps = [inbox, live, paseo, extras, a, b, c, now, sort, priorities, overseer, hold, raised, compass, questions, agentActivity];
   return useMemo(() => sharedHome(deps, () => buildHome({ rows: inbox.rows(), tracked: live.all(), paseo: paseo.all(), now: Date.now(), sort, priorities, hidden: overseer ? [overseer] : [], hold, compass, raised, questions, agentActivity })), deps);
 }

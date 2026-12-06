@@ -109,7 +109,8 @@ export function arrangeHome(model: HomeModel, view: HomeView, workspaces: (id: s
   const facts = (s: Workstream) => s.workspaceId ? workspaces(s.workspaceId) : undefined;
   const projects = new Set<string>(), labels = new Set<string>();
   let hidden = 0, inactive = 0;
-  const cutoff = active.within === "any" ? null : new Date(active.now - Number(active.within) * 86_400_000).toISOString();
+  // Fail open (invariant 7): without the agents' activity map nothing is known to be old, so nothing hides.
+  const cutoff = active.within === "any" || model.activityKnown === false ? null : new Date(active.now - Number(active.within) * 86_400_000).toISOString();
   const keep = (s: Workstream) => {
     const f = facts(s);
     if (s.project) projects.add(s.project);

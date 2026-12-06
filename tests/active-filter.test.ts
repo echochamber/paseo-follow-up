@@ -76,3 +76,15 @@ test("a signed-off workspace counts its agents' activity: no Needs-you row and n
   assert.deepEqual(ids, ["ws-recent"], "active 5 hours ago shows under Last week; 20 days ago is hidden");
   assert.equal(a.inactive, 1);
 });
+
+test("fail open: without the agents' activity map (an older worker, or not read yet) Active hides nothing", () => {
+  const paseo = [{ id: "ws-quiet", name: "acme-quiet-docs", project: "acme", activityAt: null }] as PaseoWorkspaceLite[];
+  const byId = new Map(paseo.map(p => [p.id, p]));
+  const ids = (agentActivity: Record<string, string> | null | undefined) => {
+    const a = arrangeHome(buildHome({ rows: [], tracked: [], paseo, now: NOW, agentActivity }), DEFAULT_HOME_VIEW, id => byId.get(id), { within: "1", now: NOW });
+    return { ids: a.sections.flatMap(s => s.items).map(s => s.workspaceId), inactive: a.inactive };
+  };
+  assert.deepEqual(ids(undefined), { ids: ["ws-quiet"], inactive: 0 }, "no map: unknown is not old (invariant 7)");
+  assert.deepEqual(ids(null), { ids: ["ws-quiet"], inactive: 0 }, "the client's 'not read yet'");
+  assert.deepEqual(ids({}), { ids: [], inactive: 1 }, "with the map, a workspace with no known activity stays hidden");
+});

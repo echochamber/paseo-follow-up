@@ -20,7 +20,7 @@ import { recallLastKnown, registerLastKnown } from "./last-known";
 import { ACTIVE_LABEL, ACTIVE_WINDOWS, activeWindows, type ActiveWindow } from "../shared/home-arrange";
 
 /** Settings' Active rows say what Display → Active says on each list. */
-const ACTIVE_HINT = "Also in each list's Display menu, each list its own. Workspaces that need you, are working or sending, snoozed or pinned always show.";
+const ACTIVE_HINT = { home: "Also in Home's Display menu. Workspaces that need you, are working or sending, snoozed or pinned always show.", sidebar: "Also in the sidebar's Display menu, set separately from Home." };
 
 type Display = import("zod").infer<typeof displayPreferences.schema>;
 const listeners = new Set<(values: Display) => void>();
@@ -180,9 +180,9 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
           onValueChange={(open_workspace_on: OpenWorkspaceOn) => save({ open_workspace_on })} />
         <SettingsSwitch label="Show Follow-up beside the chat" hint="Opening a chat from Follow-up also opens its workspace view in the side panel. Off: just the chat." value={settings.values.enable_dock_beside_chat} disabled={settings.saving} onValueChange={(enable_dock_beside_chat) => save({ enable_dock_beside_chat })} />
         {/* Display → Active on each list (invariant 294): the same two settings, here so Settings search finds them. */}
-        <SettingsSelect label="Home shows workspaces active" hint={ACTIVE_HINT} value={activeWindows(settings.values).home}
+        <SettingsSelect label="Home shows workspaces active" hint={ACTIVE_HINT.home} value={activeWindows(settings.values).home}
           options={ACTIVE_WINDOWS.map(w => ({ value: w, label: ACTIVE_LABEL[w] }))} disabled={settings.saving} onValueChange={(home_active: ActiveWindow) => save({ home_active })} />
-        <SettingsSelect label="Sidebar list shows workspaces active" hint={ACTIVE_HINT} value={activeWindows(settings.values).sidebar}
+        <SettingsSelect label="Sidebar list shows workspaces active" hint={ACTIVE_HINT.sidebar} value={activeWindows(settings.values).sidebar}
           options={ACTIVE_WINDOWS.map(w => ({ value: w, label: ACTIVE_LABEL[w] }))} disabled={settings.saving} onValueChange={(sidebar_active: ActiveWindow) => save({ sidebar_active })} />
         <SettingsSwitch label="Previous workspace view" hint="Go back to the workspace view from before 2.7. This switch goes away in the next version." value={settings.values.use_previous_workspace_view} disabled={settings.saving} onValueChange={(use_previous_workspace_view) => save({ use_previous_workspace_view })} />
       </SettingsCard>

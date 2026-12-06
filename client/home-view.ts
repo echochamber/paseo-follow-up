@@ -255,6 +255,8 @@ export function createHomeExtras(client: PluginClientContext) {
   // Each workspace's newest agent activity (Display's Active filter, invariant 294): the worker's read, then Paseo's
   // stream. Replaced (never mutated) only when a workspace's time moves ACTIVITY_STEP_MS, so agent turns don't rebuild Home.
   let wsActivity: Readonly<Record<string, string>> = {};
+  // Known once the worker answers with its map; until then (or from an older worker) Active hides nothing.
+  let activityKnown = false;
   const noteActivityAt = (next: Readonly<Record<string, string>>) => {
     let out: Record<string, string> | null = null;
     for (const [id, at] of Object.entries(next)) {
@@ -313,7 +315,7 @@ export function createHomeExtras(client: PluginClientContext) {
     let added = false;
     for (const [id, title, workspaceId] of r.agents) if (!agents.has(id) && !gone.has(id)) { agents.set(id, { id, title, workspaceId }); added = true; }
     if (added) emitSoon();
-    if (r.active) noteActivityAt(r.active);
+    if (r.active) { if (!activityKnown) { activityKnown = true; emitSoon(); } noteActivityAt(r.active); }
     if (!r.ready && attempt < TITLES_RETRIES) { const t = setTimeout(() => { timers.delete(t); readTitles(attempt + 1); }, TITLES_RETRY_MS); timers.add(t); }
   }).catch(() => undefined);
   readTitles(0);
@@ -412,7 +414,7 @@ export function createHomeExtras(client: PluginClientContext) {
       return out;
     },
     agents: () => [...agents.values()],
-    agentActivity: () => wsActivity,
+    agentActivity: (): Readonly<Record<string, string>> | null => activityKnown ? wsActivity : null,
     /**
      * The one owner of "put the caret in Home's search" (every-search-request-lands-in-the-visible-search): the search
      * key, ⌘K "Follow-up: Search" and `/` ask it; the search field on screen takes it (client/search-focus.ts).
