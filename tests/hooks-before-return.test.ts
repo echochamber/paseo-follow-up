@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { parse } from "@babel/parser";
 
 /**
- * hooks-run-before-any-return: in a component, every hook call comes before its first early return, so each render
+ * hooks-run-before-any-return (invariant 277): in a component, every hook call comes before its first early return, so each render
  * calls the same hooks in the same order. 2026-12-06, the view-r-misclick renders: answering a question from its chip on
  * Home blanked the plugin ("Minified React error #300", fewer hooks than expected), because ChipLine's held-pick branch
  * returned before two useRef calls. No lint runs here, so this sweep stands in for rules-of-hooks' early-return check.

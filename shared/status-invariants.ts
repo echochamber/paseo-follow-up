@@ -18,7 +18,7 @@ import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from ".
 import { isDismissedNeed, liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
 import { alertLive, alertNeedKey } from "./alerts";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from "./home";
-import { CHIP_CENTRE_MARGIN, chipBlock, chipLineTop } from "./row-chips";
+import { CHIP_CENTRE_MARGIN, CHIP_HEIGHT, CHIP_SLOP_DOWN, TOUCH_TARGET, chipLineTop } from "./row-chips";
 import { dockTiles, INDEX_ORDER, INDEX_SPLIT, indexDefaultFraction, indexSections, MACHINERY, navBack, navGo, needsEntries, resourceRows, sectionSummary, startsOpen } from "./view-r";
 import { sideWidth } from "./split";
 import { withLiveStatus } from "./agent-load";
@@ -117,14 +117,15 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
-    id: "a-row-s-middle-is-the-row-s",
-    why: "2026-12-05: a click in the middle of a new-view index question row answered it through its chip, because the chip line sat right under a one-line title and its target reached the row's centre. chipLineTop keeps every chip line clear of the row's centre (both lines of a wrapped one, 2026-12-06), and a chip's slop never reaches up toward the row's text.",
+    id: "a-row-s-title-line-is-the-row-s",
+    why: "2026-12-05: a click in the middle of a new-view index question row answered it through its chip, because the chip line sat right under a one-line title and its target reached the row's centre. A chip's target never reaches up into the row's text, a single chip line keeps the row's centre clear (chipLineTop), and a phone chip reaches 44 px downward.",
     check() {
-      for (const layout of ["wide", "dense", "touch"] as const) for (const lines of [1, 2] as const) for (let above = 12; above <= 60; above++) {
-        const gap = chipLineTop(layout, above, 0, lines);
-        const centre = (above + gap + chipBlock(layout, lines)) / 2;
-        if (above + gap - centre < CHIP_CENTRE_MARGIN) return `${layout} row with ${above} px above and ${lines} chip line(s): the chips at ${above + gap} px reach the centre ${centre}`;
+      for (const layout of ["wide", "dense", "touch"] as const) for (let above = 12; above <= 60; above++) {
+        const gap = chipLineTop(layout, above, 0);
+        const centre = (above + gap + CHIP_HEIGHT[layout]) / 2;
+        if (above + gap - centre < CHIP_CENTRE_MARGIN) return `${layout} row with ${above} px above: the chip line at ${above + gap} px reaches the centre ${centre}`;
       }
+      if (CHIP_HEIGHT.touch + CHIP_SLOP_DOWN.touch < TOUCH_TARGET) return `a phone chip's target is ${CHIP_HEIGHT.touch + CHIP_SLOP_DOWN.touch} px, under ${TOUCH_TARGET}`;
       return null;
     },
   },

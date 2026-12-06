@@ -3281,18 +3281,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    built the title as `${q.id} · ${q.title}`. Guarded by `tests/question-number-quiet.test.ts` (a scan of `client/` and
    `shared/` for that shape, the Needs you items, search, the rendered `QuestionTitle`) and the status invariant of the
    same id.
-275. **A row's middle is the row's** (`a-row-s-middle-is-the-row-s`). On every row that opens when pressed and carries
-   a line of answer chips (Home's rows in every layout, the new view's index question rows on desktop and phone), a
-   press in the middle of the row opens the row; answering takes a press on a chip. `ChipLine` (`client/row-chips.tsx`)
-   takes `above`, the height of the row's content over the line at its shortest, and sets its gap with `chipLineTop`
-   (`shared/row-chips.ts`): the line's top edge sits `CHIP_CENTRE_MARGIN` below the row's centre (a line wrapped onto
-   two counts both lines, `chipBlock`, so a wrapped row is taller), and a chip's target
-   never reaches up toward the row's text (its slop is downward only), so the drawn edge is the target's edge. A row
-   with more text above keeps its own gap. 2026-12-05: a click in the middle of a new-view index question row answered
-   Q1 through its "B" chip: under a one-line title the chip line's target (pill plus 4 px of slop up) reached the
-   row's centre (18 px title and a 5 px gap over a 22 px chip; 20 and 8 over 32 on a phone; 16 and 4 over 24 on Home's
-   wide row). 2026-12-06, the renders: Home's wide row with its chips wrapped onto two lines still answered from its
-   centre while the gap counted one line. Guarded by `tests/row-middle.test.ts` and `INVARIANTS`.
+275. **A row's title line is the row's** (`a-row-s-title-line-is-the-row-s`). On every row that opens when pressed and
+   carries a line of answer chips (Home's rows in every layout, the new view's index question rows on desktop and phone),
+   a press on the row's title line opens the row; answering takes a press on a chip. A chip's target never reaches up
+   into the row's text (its slop is downward only, `CHIP_SLOP_DOWN`), so the drawn edge is the target's top edge.
+   `ChipLine` (`client/row-chips.tsx`) takes `above`, the height of the row's content over the line at its shortest, and
+   sets its gap with `chipLineTop` (`shared/row-chips.ts`): a single chip line's top edge also sits `CHIP_CENTRE_MARGIN`
+   below the row's centre, so a press in the middle of such a row opens it. A line wrapped onto two adds no room, so on a
+   wrapped row a centre press can land on the first chip line; its title line still opens it. A row with more text above
+   keeps its own gap. On a phone a chip's target reaches `TOUCH_TARGET` (44 px: 32 px pill plus 12 down; toward a
+   wrapped line's other line only half `CHIP_ROW_GAP`, so targets never overlap), and a phone row keeps that much
+   padding under its chips. 2026-12-05: a click in the middle of a new-view index question row answered Q1 through its
+   "B" chip: under a one-line title the chip line's target (pill plus 4 px of slop up) reached the row's centre (18 px
+   title and a 5 px gap over a 22 px chip; 20 and 8 over 32 on a phone; 16 and 4 over 24 on Home's wide row).
+   2026-12-06: clearing the centre for a wrapped line too left a ~50 px empty band under Home's title; the title line is
+   what is kept. Guarded by `tests/row-middle.test.ts` and `INVARIANTS`.
 276. **Status never waits on a cache TTL** (`status-never-waits-on-a-cache-ttl`). Wherever Follow-up serves an agent's
    running or idle from a copy it keeps (the inbox list's copy of Paseo's agents, `LIST_FRESH_MS`), it reads the status
    live from the shared directory (`DaemonDirectory`, `server/directory.ts`), which lifecycle events patch at once:
@@ -3305,6 +3308,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `agent.turn_started` had already patched the directory to running (the harness slows Follow-up's clock 1000×, so
    there the window outlived the whole render).
    Guarded by `tests/status-never-waits-on-a-cache-ttl.test.ts` and `INVARIANTS`.
+
+277. **Hooks run before any return** (`hooks-run-before-any-return`). In every client component and hook, each hook call
+   comes before the function's first early return, so every render calls the same hooks in the same order. No lint
+   runs in this repo, so `tests/hooks-before-return.test.ts` parses every file in `client/` and `index.client.tsx` with
+   `@babel/parser` (TypeScript here is 7.0, the native build, with no JS API) and fails on a hook in a statement after
+   one that can return; a hook inside a nested callback is that callback's, not the render's. 2026-12-06, the
+   view-r-misclick renders: answering a question from its chip on Home blanked Follow-up ("Minified React error #300",
+   fewer hooks than expected), because `ChipLine`'s held-pick branch returned before two `useRef` calls; `HomeBody`
+   returned for its catch-up, stats, queue and log views before a `useState`. Guarded by `tests/hooks-before-return.test.ts`.
 
 ## Bugs
 
