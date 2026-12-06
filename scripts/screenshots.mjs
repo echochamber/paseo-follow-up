@@ -7744,15 +7744,15 @@ async function switchesShots({ shoot, call, seeded, home }) {
       await openHome(page); await page.setViewportSize(size);
       await nobody(page).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
       await reason(page).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      if (device === "desktop") await page.getByText(/your Linear queue$/i).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
       await page.waitForTimeout(600);
       await shoot.now(`sw-home-compass-on-${device}-${theme}`, page, theme);
       await setFeature("compass", false);
       await gone(nobody(page), "a Nobody's-on-it row");
       await gone(page.getByText(/nobody's on it/i), "Nobody's on it");
-      // AI priority's saved reason naming Compass comes from the priorities store, not Compass's own lines: recorded,
-      // not failed, so the off frame shows it (reported on PR #510; 2026-12-05).
-      await page.waitForTimeout(3000);
-      if (await reason(page).filter({ visible: true }).count()) log(`sw-home-compass-off-${device}-${theme}: AI priority's Compass reason line is still drawn with Compass off`);
+      // A saved priority's Compass reason and the brief pane's Since block go too (shownPriorities, invariant 255).
+      await gone(reason(page), "AI priority's Compass reason line");
+      await gone(page.getByText(/your Linear queue$/i), "the brief pane's Since block");
       await page.waitForTimeout(600); await noSideways(page, "sw-home-compass-off");
     });
   }
