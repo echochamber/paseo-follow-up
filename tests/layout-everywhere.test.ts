@@ -72,3 +72,13 @@ test("Every human search box's field takes the physical keys (web)", () => {
     assert.match(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"), /onLayoutQuery=\{/, `${file} passes onLayoutQuery to its field`);
   }
 });
+
+test("Settings: every feature switch row (#510's registry) is found the same from the Hebrew layout as typed", async () => {
+  const { FEATURES } = await import("../shared/features.mjs");
+  const { swapLayout } = await import("../shared/layout-swap.mjs");
+  for (const f of FEATURES as { label: string }[]) {
+    const top = (q: string) => searchSettings(q).slice(0, 3).map(h => h.entry.id);
+    assert.ok(top(f.label.toLowerCase()).length > 0, `${f.label} is in the index`);
+    assert.deepEqual(top(swapLayout(f.label.toLowerCase(), "hebrew")), top(f.label.toLowerCase()), f.label);
+  }
+});
