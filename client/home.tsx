@@ -32,6 +32,7 @@ import { SummaryLine } from "./about";
 import { ReferencesLine } from "./linked";
 import { WhyItMatters } from "./why-it-matters";
 import { bottomGap, bottomInset, Button, focusSoon, IconButton, space, SubmitScope, text, type Theme } from "./kit";
+import { CardBoundary } from "./card-boundary";
 import { DispatchRows, NewHost, openNew, useNewOpen } from "./new";
 import { DayLineView, TodayList, useDailyMeetings } from "./daily-brief";
 import { dailyBrief, type DailyBrief } from "../shared/daily-brief";
@@ -319,7 +320,11 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // Before the views' early returns (hooks-run-before-any-return): switching Home to a view must call the same hooks.
   const [keysOpen, setKeysOpen] = useState(false);
   if (params.view === "catchup") return <View style={{ flex: 1 }}>
-    <CatchUp theme={theme} compact={compact} deps={{ sources: deps.sources, briefDeps: deps.briefDeps, openHome: deps.openHome, openPanel: deps.openPanel }} navigation={navigation as never} onExit={deps.openHome} />
+    {/* The screen itself (its deck, the progress line) inside one boundary too: a throw outside a card is one line with Back to Home, never Paseo's "Plugin failed" (invariant 189). */}
+    <CardBoundary theme={theme} compact={compact} name="catch-up" resetKey={params.n ?? null} report={{ part: "section", section: "catch-up" }}
+      after={<View style={{ flexDirection: "row", marginHorizontal: compact ? 16 : 12, marginTop: 10 }}><Button theme={theme} compact={compact} kind="primary" icon="House" title="Back to Home" onPress={deps.openHome} /></View>}>
+      <CatchUp theme={theme} compact={compact} deps={{ sources: deps.sources, briefDeps: deps.briefDeps, openHome: deps.openHome, openPanel: deps.openPanel }} navigation={navigation as never} onExit={deps.openHome} />
+    </CardBoundary>
     {updateSheets}
   </View>;
   if (params.view === "stats") return <View style={{ flex: 1 }}>

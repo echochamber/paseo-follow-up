@@ -2488,7 +2488,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the trigger was gone by the time it was read (its data, its live replies and every sheet it could keep open rendered
    under the native stand-in and under Hermes, on main and beta.12). Guarded by `tests/phone-tab.test.ts` (a card whose
    data its renderer can't draw becomes one line and the PR card still draws; a permission choice with no label; the whole tab of a busy fictional
-   workspace, every fold open, and every sheet it keeps open, under the native stand-in).
+   workspace, every fold open, and every sheet it keeps open, under the native stand-in). Catch up too: each card (Skip under its line) and the whole screen (Back to Home), reported as section
+   `catch-up` (invariant 299).
 190. **The search key tries the sidebar filter first** (`the-search-key-tries-the-sidebar-filter-first`). With
    Follow-up's sidebar view on screen (`surfaceVisible`, no menu or dialog over it), the search key (`search_shortcut`)
    puts the caret in its "Filter workspaces", selecting the query; pressed with the caret already there it opens Home's
@@ -3523,6 +3524,22 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    and any row whose title another row shares shows its own detail (`needSubs`, `shared/view-r.ts`). 2026-12-06
    (2.7.0-beta.19 live, then the stale-rows renders): two "Deferred message not sent" rows with nothing else on them,
    so which was which, and which one Dismiss acted on, took opening each. Guarded by `tests/alike-rows.test.ts`.
+
+299. **Hermes sees what V8 sees** (`hermes-sees-what-v8-sees`). The client the package ships runs the same on the
+   phone app's Hermes as on web's V8. Paseo compiles a plugin's client from source and the phone evaluates it with
+   Hermes without Metro, so block scoping is off there: every `let` and `const` is a `var`, and a closure made in a
+   loop keeps the loop's last value (four did: the workspace view's tree reads and resource pins, New's Undo toast,
+   the chat-seen retry). So the package ships `index.client.ts`, which Paseo prefers over `index.client.tsx`: the
+   client bundled with Paseo's own externals and lowered by Babel's block-scoping transform (`scripts/build-client.mjs`,
+   run by `prepack`, removed by `postpack` and gitignored, so it never shadows the source in a working tree; a packed
+   install in the harness runs it). Catch up draws each card and the whole screen inside `CardBoundary` (invariant
+   189), and both report to the drop log (`section` `catch-up`). 2026-12-06, the developer on 2.7.0-beta.24 in the
+   Android app: Catch up showed only "Plugin failed: Cannot convert undefined value to object" while web drew the same
+   deck; the throw didn't reproduce on fictional data (the native stand-in, and Hermes 0.13 with block scoping off), so
+   the boundaries' drop reports name it next time. Guarded by `tests/hermes-sees-what-v8-sees.test.ts` (the built
+   entry has no `let` or `const`, imports only Paseo's externals, and is built at pack time) and
+   `tests/catch-up-phone.test.ts` (the whole Catch up deck under the native stand-in; a card that throws is one line
+   with Skip, reported, and the deck goes on; the inbox's rows keep one identity while it is off).
 
 ## Bugs
 

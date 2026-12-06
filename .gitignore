@@ -9,3 +9,6 @@ test-results/
 video/public/take/
 video/out/
 video/node_modules/
+.hermes-check/
+# Written at pack time by scripts/build-client.mjs (invariant 299); it would shadow index.client.tsx.
+/index.client.ts
