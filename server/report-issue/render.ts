@@ -16,6 +16,7 @@ export type ReportFields = {
   alternatives?: string;
   feedback?: string;
   context?: string;
+  workaround?: string;
   findings?: string;
 };
 
@@ -39,7 +40,7 @@ export const REQUIRED: Record<ReportKind, readonly (keyof ReportFields)[]> = {
 };
 /** Asked for but not required: the issue reads worse without them. */
 export const RECOMMENDED: Record<ReportKind, readonly (keyof ReportFields)[]> = {
-  bug: ["findings"],
+  bug: ["findings", "workaround"],
   feature: ["alternatives"],
   feedback: ["context"],
 };
@@ -49,13 +50,14 @@ export const FIELD_HELP: Record<keyof ReportFields, string> = {
   what_happened: "what the developer saw, in their words, with any exact error text",
   steps: "numbered steps from a clean start that make it happen (array of strings)",
   expected: "what should have happened",
-  actual: "what happened instead",
+  actual: "what happened instead; don't repeat what_happened, say only how it differs from expected",
   problem: "the problem or need behind the request",
   proposal: "what the developer would like the plugin to do",
   alternatives: "workarounds or alternatives considered",
   feedback: "the feedback itself",
   context: "what the developer was doing, how they use the plugin",
-  findings: "what you inspected or reproduced yourself: tool results, logs, files, a guess at the cause",
+  workaround: "anything that gets the developer past it for now (a reload, a setting), or leave it out",
+  findings: "what you inspected or reproduced yourself: tool results, logs, files, the likely cause, and end with a suggested fix when you have one",
 };
 
 const LABELS: Record<ReportKind, string> = { bug: "bug", feature: "enhancement", feedback: "feedback" };
@@ -72,11 +74,14 @@ function stepsList(steps: string[] | string | undefined): string {
   return list.map(s => s.trim().replace(/^\d+[.)]\s*/, "")).filter(Boolean).map((s, i) => `${i + 1}. ${s}`).join("\n");
 }
 
+/** A row that says nothing about its subject ("unknown", empty): left out of the diagnostics. */
+const saysNothing = (v: string) => !v.trim() || /^unknown$/i.test(v.trim());
+
 /** A markdown table cell: no pipes or newlines. */
 const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 
 export function renderDiagnostics(kind: ReportKind, d: Diagnostics, opts: { plugin: string; open?: boolean } = { plugin: "the plugin" }): string {
-  const sections = d.sections.filter(s => LEVELS[kind].includes(s.level) && s.rows.length);
+  const sections = d.sections.filter(s => LEVELS[kind].includes(s.level)).map(s => ({ ...s, rows: s.rows.filter(([, v]) => !saysNothing(v)) })).filter(s => s.rows.length);
   if (!sections.length) return "";
   const parts = sections.map(s => `**${s.title}**\n\n| | |\n| --- | --- |\n${s.rows.map(([k, v]) => `| ${cell(k)} | ${cell(v)} |`).join("\n")}`);
   if (kind === "bug" && d.logs?.length) parts.push(`**Recent warnings and errors** (last ${d.logs.length}, oldest first)\n\n\`\`\`\n${d.logs.join("\n").replace(/```/g, "'''")}\n\`\`\``);
@@ -86,17 +91,26 @@ export function renderDiagnostics(kind: ReportKind, d: Diagnostics, opts: { plug
 /** Where each screenshot goes in the body: an image once uploaded, else a note to drag it in. */
 export type ScreenshotSlot = { description: string; url?: string | null };
 
+/** The body's first words: GitHub drops the labels a reporter without push access sends, so the kind is said here. */
+const KIND_LINE: Record<ReportKind, string> = { bug: "Bug report", feature: "Feature request", feedback: "Feedback" };
+
+/** A title as plain text: no markdown emphasis, code marks, heading marks or an ellipsis left by a cut. */
+export function plainTitle(raw: string): string {
+  return raw.replace(/^\s*#{1,6}\s+/, "").replace(/\*\*|__|`/g, "").replace(/(^|\s)[*_](\S[^*_]*\S|\S)[*_](?=\s|$)/g, "$1$2").replace(/\s*(…|\.\.\.)\s*$/, "").replace(/\s+/g, " ").trim();
+}
+
 export function renderBody(kind: ReportKind, f: ReportFields, o: { plugin: string; diagnostics: string; screenshots?: ScreenshotSlot[]; comment?: boolean }): string {
   const out: string[] = [];
   out.push(o.comment
     ? `> More detail from another ${o.plugin} user, added by their agent with their review and OK. Private names are replaced with placeholders (repo-1, PR-1).`
-    : `> Filed by an agent for a ${o.plugin} user, with their review and OK. Private names are replaced with placeholders (repo-1, PR-1).`);
+    : `> ${KIND_LINE[kind]} filed by an agent for a ${o.plugin} user, with their review and OK. Private names are replaced with placeholders (repo-1, PR-1).`);
   const section = (title: string, text?: string) => { if (text?.trim()) out.push(`### ${title}\n\n${text.trim()}`); };
   if (kind === "bug") {
     section("What happened", f.what_happened);
     section("Steps to reproduce", stepsList(f.steps));
     section("Expected", f.expected);
     section("Actual", f.actual);
+    section("Workaround", f.workaround);
   } else if (kind === "feature") {
     section("The problem", f.problem);
     section("What I'd like", f.proposal);

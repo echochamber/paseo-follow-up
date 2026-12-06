@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { mkdtemp, mkdir, readFile, writeFile, readdir, chmod, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { createServer } from "node:net";
+import { freePort } from "./free-port.mjs";
 import { openSync } from "node:fs";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { createPaseoApi } from "@getpaseo/client";
@@ -26,8 +26,7 @@ const N = Number(arg("workspaces", "140")); const AWAKE = Number(arg("awake", "5
 const root = await mkdtemp(join(tmpdir(), "follow-perf-"));
 const home = join(root, "home"); const fixture = join(root, "fixture");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const free = async () => { const s = createServer(); await new Promise(r => s.listen(0, "127.0.0.1", r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; };
-const port = await free(); const url = `ws://127.0.0.1:${port}/ws`;
+const port = await freePort(); const url = `ws://127.0.0.1:${port}/ws`;
 await mkdir(join(root, "bin"), { recursive: true }); await writeFile(join(root, "bin/gh"), scaleGh()); await chmod(join(root, "bin/gh"), 0o700);
 const github = await fakeGithub({ dir: root, gh: join(root, "bin/gh"), owners: ["example"] });
 const env = harnessEnv(root, { home, strip: github.strip ?? [], set: { ...LIVE_MALLOC_ENV, ...github.env } });

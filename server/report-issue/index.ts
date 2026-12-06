@@ -4,7 +4,7 @@ import { homedir, hostname } from "node:os";
 import { extname } from "node:path";
 import { z } from "zod";
 import { Redactor, looksSecret, type RedactionContext, type Replacement } from "./redact";
-import { FIELD_HELP, RECOMMENDED, REPORT_KINDS, REQUIRED, labelsFor, missingFields, newIssueUrl, renderBody, renderDiagnostics, slug, type Diagnostics, type DiagnosticsSection, type ReportFields, type ReportKind } from "./render";
+import { FIELD_HELP, RECOMMENDED, REPORT_KINDS, REQUIRED, labelsFor, missingFields, newIssueUrl, plainTitle, renderBody, renderDiagnostics, slug, type Diagnostics, type DiagnosticsSection, type ReportFields, type ReportKind } from "./render";
 import { ASSETS_REPO, ReportAuthError, ReportRefusedError, addComment, assetPaths, createIssue, existingIssue, findDuplicates, ownRecentComments, ownRecentIssues, publicRepos, reportMarker, uploadAssets, whoAmI, type Duplicate, type Filed, type ReportGithub } from "./github";
 
 /**
@@ -46,10 +46,20 @@ export type ReportPluginConfig = {
    * redaction list. Null: no such subject.
    */
   subject?: { param: string; read: (id: string) => Promise<{ local: Record<string, unknown>; section: DiagnosticsSection; privateTitles?: readonly string[] } | null> };
+  /**
+   * Optional: callers that report from a place of their own, opened for this one report (Follow-up: a report
+   * workspace). The developer isn't watching that chat, so `of(caller)` names the tool that reaches them (a question
+   * card) and the procedure asks only through it; `end(caller, outcome)` runs once the report is filed, cancelled or
+   * failed, so the plugin can show the outcome and close the place. Null: an ordinary caller, nothing changes.
+   */
+  session?: { of: (caller: string) => Promise<{ askTool: string } | null>; end: (caller: string, outcome: ReportOutcome) => Promise<void> };
   /** Reads a screenshot (tests inject one). */
   readFile?: (path: string) => Promise<Buffer>;
   now?: () => number;
 };
+
+/** How a report session ended: filed (the issue or comment's link; a prefilled link when there was no GitHub sign-in), cancelled or failed. */
+export type ReportOutcome = { state: "filed"; url: string; title: string } | { state: "link"; url: string; title: string } | { state: "cancelled" } | { state: "failed"; reason: string };
 
 export const MAX_DESCRIPTION = 150;
 /** The tool's one-line description: the only standing context this feature costs. */
@@ -69,6 +79,7 @@ export const reportFieldsSchema = z.strictObject({
   alternatives: text(2000).optional(),
   feedback: text(4000).optional(),
   context: text(2000).optional(),
+  workaround: text(2000).optional(),
   findings: text(6000).optional(),
   screenshots: z.array(z.strictObject({ path: z.string().trim().min(1).max(1000), description: text(300).min(1) })).max(6).optional(),
   comment_on: z.number().int().positive().optional(),
@@ -81,6 +92,9 @@ export const reportInputSchema = z.strictObject({
   planId: z.string().trim().min(1).max(200).optional(),
   confirm: z.boolean().optional(),
   screenshot_consent: z.boolean().optional(),
+  /** A report session only: the developer said not to file it, or it can't be filed. */
+  end: z.enum(["cancelled", "failed"]).optional(),
+  reason: text(500).optional(),
 });
 const subjectId = z.string().trim().min(1).max(200);
 export type ReportInput = z.infer<typeof reportInputSchema>;
@@ -93,6 +107,8 @@ export const reportToolProperties = {
   planId: { type: "string" },
   confirm: { type: "boolean" },
   screenshot_consent: { type: "boolean" },
+  end: { type: "string", enum: ["cancelled", "failed"] },
+  reason: { type: "string" },
 } as const;
 /** The tool's properties with the subject's parameter, for a plugin that has one. */
 export const reportToolPropertiesFor = (subjectParam?: string) => subjectParam ? { ...reportToolProperties, [subjectParam]: { type: "string" } } : reportToolProperties;
@@ -102,7 +118,7 @@ const MAX_IMAGE = 10 * 1024 * 1024;
 const PLAN_TTL = 20 * 60_000;
 /** How far back the same report counts as already filed (invariant `a-report-files-once`). */
 const RECENT = 24 * 3_600_000;
-const FIELDS: (keyof ReportFields)[] = ["title", "what_happened", "steps", "expected", "actual", "problem", "proposal", "alternatives", "feedback", "context", "findings"];
+const FIELDS: (keyof ReportFields)[] = ["title", "what_happened", "steps", "expected", "actual", "problem", "proposal", "alternatives", "feedback", "context", "workaround", "findings"];
 
 type Subject = { id: string; local: Record<string, unknown>; section: DiagnosticsSection; privateTitles?: readonly string[] };
 
@@ -141,11 +157,30 @@ export class Reporter {
     const a = parsed.data;
     const sid = param && rawSubject !== undefined ? subjectId.safeParse(rawSubject) : null;
     if (sid && !sid.success) throw new Error(`${this.c.toolName}: ${param} must be an id.`);
-    if (a.confirm) return this.confirm(caller, a);
+    if (a.end) return this.end(caller, a.end, a.reason);
+    if (a.confirm) return this.withEnd(caller, await this.confirm(caller, a));
     if (!a.kind) throw new Error(`${this.c.toolName}: give kind (bug, feature or feedback) and a one-line summary first.`);
     const about = sid?.success ? await this.subject(sid.data) : null;
-    if (!a.fields || !Object.keys(a.fields).length) return this.procedure(a.kind, a.summary, about);
-    return this.dryRun(caller, a.kind, a.fields, about);
+    const session = await this.c.session?.of(caller) ?? null;
+    if (!a.fields || !Object.keys(a.fields).length) return this.procedure(a.kind, a.summary, about, session);
+    return this.dryRun(caller, a.kind, a.fields, about, session);
+  }
+
+  /** A report session's way out without filing: the developer said no, or it can't be filed. Posts nothing. */
+  private async end(caller: string, how: "cancelled" | "failed", reason?: string) {
+    const t = this.c.toolName;
+    if (!await this.c.session?.of(caller)) throw new Error(`${t}: end is only for a report agent in a workspace ${this.c.name} opened for the report. Just tell the developer.`);
+    await this.c.session!.end(caller, how === "failed" ? { state: "failed", reason: reason?.trim() || "The report couldn't be filed." } : { state: "cancelled" });
+    return { ended: how, next: `Nothing was filed. ${this.c.name} tells the developer and archives this workspace; stop here.` };
+  }
+
+  /** After a confirm in a report session: the plugin learns the outcome once, and the agent stops. */
+  private async withEnd(caller: string, out: Record<string, unknown>) {
+    const session = await this.c.session?.of(caller);
+    if (!session || typeof out.url !== "string") return out;
+    const title = typeof out.title === "string" ? out.title : "";
+    await this.c.session!.end(caller, out.filed === false && !out.alreadyFiled ? { state: "link", url: out.url, title } : { state: "filed", url: out.url, title });
+    return { ...out, next: `${this.c.name} shows the developer the link and archives this workspace. Stop here; say nothing more.` };
   }
 
   private async subject(id: string) {
@@ -155,8 +190,9 @@ export class Reporter {
   }
 
   /** Call 1: the whole procedure, only now that someone is reporting. */
-  procedure(k: ReportKind, summary?: string, about: Subject | null = null) {
+  procedure(k: ReportKind, summary?: string, about: Subject | null = null, session: { askTool: string } | null = null) {
     const t = this.c.toolName;
+    const ask = session?.askTool;
     const fields = (list: readonly (keyof ReportFields)[]) => Object.fromEntries(list.map(f => [f, FIELD_HELP[f]]));
     return {
       stage: "procedure",
@@ -165,7 +201,15 @@ export class Reporter {
       required: fields(REQUIRED[k]),
       recommended: fields(RECOMMENDED[k]),
       optional: { screenshots: "[{path, description}]: local image files the developer gives you (png, jpg, gif, webp; up to 6). describe each in words: the words go in the issue either way", comment_on: "an existing issue number from the duplicates, to add these details there instead", allow_names: "names the developer chose to keep (a repository, a title) that would otherwise be replaced" },
-      procedure: [
+      procedure: ask ? [
+        `The developer isn't watching this chat: ${this.c.name} opened this workspace for this one report. Ask them anything only with ${ask} (one question each, lettered options when you can, a recommendation); its answer comes back as a message. Never wait for a reply in the chat.`,
+        `1. Ask with ${ask} for anything required above that you don't already know. Use their words; don't invent steps or results.`,
+        `2. Inspect or reproduce it yourself where you can (${this.c.name}'s read tools, its state and logs) and put what you found in findings.`,
+        `3. Call ${t} again with kind and fields: { …every key above }. The reply is a dry run with the exact issue and an \`ask\`: pass it to ${ask} as it is.`,
+        `4. File it: call ${t} with confirm=true and the planId. Change it: apply their words and dry-run again (a new ask). Don't file it: call ${t} with end="cancelled".`,
+        `5. If it can't be filed (GitHub keeps refusing, you can't get what's required), call ${t} with end="failed" and a one-line reason.`,
+        `6. After filing or ending, stop: ${this.c.name} shows the developer the outcome and archives this workspace.`,
+      ] : [
         `1. Interview the developer for anything required above that you don't already know, in one short message. Use their words; don't invent steps or results.`,
         `2. Inspect or reproduce it yourself where you can (${this.c.name}'s read tools, its state and logs, trying the steps) and put what you found in findings.`,
         `3. Screenshots: ask if they have any. Take local paths, describe each one, and look at each image yourself: point out anything that looks private (repository or company names, hostnames, Slack or email text, people) before going on.`,
@@ -181,7 +225,7 @@ export class Reporter {
         issueGets: about.section.rows,
         note: `local is for you to diagnose with and stays on this machine. ${this.c.repo} is public: never copy names, titles or text from local into the fields. The issue gets only the issueGets rows (for a bug), added and redacted by ${t}. Pass ${this.c.subject!.param}="${about.id}" on every call.`,
       } } : {}),
-      next: `Interview the developer, then call ${t} with kind="${k}"${about ? `, ${this.c.subject!.param}="${about.id}"` : ""} and fields.`,
+      next: `${ask ? `Ask the developer with ${ask} for what's missing` : "Interview the developer"}, then call ${t} with kind="${k}"${about ? `, ${this.c.subject!.param}="${about.id}"` : ""} and fields.`,
     };
   }
 
@@ -236,7 +280,7 @@ export class Reporter {
   }
 
   /** Call 2: refuse with what's missing, or plan the issue. Reads only (invariant `report-issue-files-only-after-confirm`). */
-  private async dryRun(caller: string, k: ReportKind, a: z.infer<typeof reportFieldsSchema>, about: Subject | null = null) {
+  private async dryRun(caller: string, k: ReportKind, a: z.infer<typeof reportFieldsSchema>, about: Subject | null = null, session: { askTool: string } | null = null) {
     const fields: ReportFields = Object.fromEntries(FIELDS.filter(f => a[f] !== undefined).map(f => [f, a[f]]));
     const missing = missingFields(k, fields);
     if (missing.required.length) {
@@ -278,7 +322,8 @@ export class Reporter {
         where: `public repository <your GitHub login>/${ASSETS_REPO} (created with a short README if missing), folder ${folder}`,
         ask: "These images become public and can't be redacted like the text. Ask the developer to check them for repository or company names, hostnames, Slack or email text, or people, and to say yes or no to uploading them for this report.",
       } } : {}),
-      next: earlier ? `Don't file this again: it's already on GitHub (${earlier.url}). Give the developer that link${comment ? "" : `; to add new details, call ${this.c.toolName} again with comment_on=${earlier.number}`}.` : `Show the developer the ${comment ? "comment" : "title, labels and body"} above exactly${duplicates.length ? ", the possible duplicates (offer comment_on)" : ""} and what was redacted. File only after an explicit yes: ${this.c.toolName} with confirm=true, planId=${plan.id}${descriptions.length ? ", screenshot_consent=true or false" : ""}, within 20 minutes.`,
+      ...(session && !earlier ? { ask: reportAsk(k, comment ? `a comment on #${comment.number}` : title, body, duplicates.length) } : {}),
+      next: earlier ? `Don't file this again: it's already on GitHub (${earlier.url}). Give the developer that link${comment ? "" : `; to add new details, call ${this.c.toolName} again with comment_on=${earlier.number}`}.` : session ? `Ask the developer with ${session.askTool}, passing ask as it is${descriptions.length ? " (add to its background which images become public)" : ""}. A = confirm=true, planId=${plan.id}${descriptions.length ? ", screenshot_consent" : ""}; B = apply their note and dry-run again; C = end="cancelled". Within 20 minutes.` : `Show the developer the ${comment ? "comment" : "title, labels and body"} above exactly${duplicates.length ? ", the possible duplicates (offer comment_on)" : ""} and what was redacted. File only after an explicit yes: ${this.c.toolName} with confirm=true, planId=${plan.id}${descriptions.length ? ", screenshot_consent=true or false" : ""}, within 20 minutes.`,
     };
   }
 
@@ -319,7 +364,7 @@ export class Reporter {
       this.filed.set(key, { number: out.number, url: out.url, at: new Date(this.now()).toISOString() });
       const dragIn = plan.screenshots.length && !urls.every(Boolean);
       return {
-        filed: true, action: plan.comment ? "commented" : "created", url: out.url, number: out.number,
+        filed: true, action: plan.comment ? "commented" : "created", url: out.url, number: out.number, title: plan.title,
         ...(lost ? { note: `GitHub's answer was lost (${lost}), but the ${plan.comment ? "comment" : "issue"} is there.` } : {}),
         ...(images ? { screenshots: images } : {}),
         next: dragIn ? `Give the developer ${out.url} and ask them to drag the ${plan.screenshots.length} screenshot(s) into ${plan.comment ? "a comment there" : "the issue"} (the body describes each one).` : `Give the developer the link: ${out.url}`,
@@ -343,7 +388,7 @@ export class Reporter {
   /** A confirm of a report already on GitHub: the link, never a second post. */
   private already(plan: Plan, f: Filed) {
     return {
-      filed: false, alreadyFiled: true, action: plan.comment ? "already commented" : "already created", url: f.url, number: f.number, at: f.at,
+      filed: false, alreadyFiled: true, title: plan.title, action: plan.comment ? "already commented" : "already created", url: f.url, number: f.number, at: f.at,
       next: plan.comment
         ? `Nothing was posted: this comment is already on #${f.number}. Give the developer ${f.url}.`
         : `Nothing was posted: the developer already filed this as #${f.number} (${f.url}). Give them that link; to add new details, call ${this.c.toolName} again with comment_on=${f.number}.`,
@@ -355,13 +400,29 @@ export class Reporter {
     const body = renderBody(plan.kind, plan.fields, { plugin: this.c.name, diagnostics: plan.diagnostics, screenshots: plan.screenshots.map(s => ({ description: s.description })), comment: !!plan.comment });
     const target = plan.comment ? { url: plan.comment.url, trimmed: false } : newIssueUrl(this.c.repo, plan.title, body, plan.labels);
     return {
-      filed: false, reason: why, url: target.url, ...(target.trimmed ? { trimmed: true } : {}),
+      filed: false, reason: why, title: plan.title, url: target.url, ...(target.trimmed ? { trimmed: true } : {}),
       markdown: plan.comment ? body : `# ${plan.title}\n\n${body}`,
       next: plan.comment
         ? `Nothing was posted. Give the developer ${plan.comment.url} and the markdown above to paste as a comment${plan.screenshots.length ? ", then drag the screenshots in" : ""}.`
         : `Nothing was posted. Give the developer the link (it opens a prefilled issue on GitHub)${target.trimmed ? " and the full markdown, since the link's body was cut" : ""}${plan.screenshots.length ? "; they drag the screenshots in before submitting" : ""}.`,
     };
   }
+}
+
+const KIND_NAME: Record<ReportKind, string> = { bug: "bug report", feature: "feature request", feedback: "feedback" };
+/** The question a report session asks before filing: the issue in one line, the body to read, File it / Change it / Don't file it. */
+export function reportAsk(k: ReportKind, what: string, body: string, duplicates: number) {
+  return {
+    title: `File this ${KIND_NAME[k]}?`,
+    question: `File "${what}" on GitHub? It's public; read it first.${duplicates ? ` ${duplicates} similar issue${duplicates === 1 ? "" : "s"} exist; Change it can add these details to one instead.` : ""}`,
+    options: [
+      { letter: "A", label: "File it", consequence: "Posted as shown, then this workspace is archived." },
+      { letter: "B", label: "Change it", consequence: "Say what to change in a note; you'll see it again." },
+      { letter: "C", label: "Don't file it", consequence: "Nothing is posted; this workspace is archived." },
+    ],
+    recommend: "A",
+    background: body,
+  };
 }
 
 function describe(list: Replacement[]): string {
@@ -379,7 +440,7 @@ export async function manualIssueLink(c: Pick<ReportPluginConfig, "name" | "repo
   const r = new Redactor({ ...base, hostnames: [...(base.hostnames ?? []), hostname()], home: base.home ?? homedir(), privateRepos: [...(base.privateRepos ?? []), ...(base.publicRepos ?? [])].filter(x => x.toLowerCase() !== c.repo.toLowerCase()), publicRepos: [c.repo] });
   const d = await c.diagnostics().catch((): Diagnostics => ({ sections: [] }));
   const versions = renderDiagnostics("feedback", { sections: d.sections.map(s => ({ ...s, rows: s.rows.map(([a, b]) => [r.text(a), r.text(b)] as [string, string]) })) }, { plugin: c.name, open: true });
-  const first = r.text(typed).split("\n").find(l => l.trim())?.trim() ?? "";
+  const first = plainTitle(r.text(typed).split("\n").find(l => l.trim()) ?? "");
   const title = first.length > 80 ? `${first.slice(0, 77)}…` : first;
   const heading = kindIn === "bug" ? "What happened" : kindIn === "feature" ? "What I'd like" : "Feedback";
   const body = `### ${heading}\n\n${r.text(typed).trim()}\n\n${versions}\n`;
