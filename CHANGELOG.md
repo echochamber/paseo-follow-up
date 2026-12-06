@@ -50,6 +50,7 @@ Want the previous workspace view back? A switch in Settings → Chats & display 
 - "Waiting on you" counts only what Needs you lists, and an answered task reads "Answered · waits on the agent".
 - Beside a workspace's Follow-up tab, the side panel shows the view's list (Needs you, Resources, Cards, Agents, PRs, Tasks) instead of "Showing in the tab"; a click opens the item in the tab, whose reader takes the full width.
 - News has its own quiet Updates group under Needs you: finished turns you asked for, merges and answers to your questions. Only Needs you counts toward the badge, and Read (or Read all) clears an update. Sign off is now Read.
+- Search in Settings, a workspace's sections, your question history and Linked now finds what you meant when you typed on the wrong keyboard layout, like Home's search.
 
 ### Questions and answers
 
@@ -105,6 +106,7 @@ Want the previous workspace view back? A switch in Settings → Chats & display 
 - Answer options are one compact list everywhere, tightest on phones, every consequence whole in the workspace view. On a phone, long answer lists no longer pin over the question; only Send stays pinned. Wide stacked answers stop at 720 px.
 - In the workspace view, the "N subagents" row only folds and unfolds the tree. It no longer opens the main agent's chat in the reader; the agent row above it does that. A click on it leaves the highlight on the row the reader shows.
 - Home and the sidebar view list a workspace once: a pinned workspace with a queued repair and a question no longer shows as two rows; its one row says "1 repair queued".
+- Needs you no longer keeps showing a row that's already gone, such as a Deferred message not sent after Defer cleared it, and pressing a row that's gone now says so and refreshes the list instead of doing nothing.
 
 </details>
 

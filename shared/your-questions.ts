@@ -1,6 +1,7 @@
 // Your questions (docs/needs-you.md#your-questions): what the developer asked an agent, kept 30 days with what came of
 // it. One request type with Catch up's More context (`contextRequestSchema`, shared/catch-up.ts): a More context ask is
 // a question about a card, a free question has `cardKey: null`. Pure, so the worker, the client and the tests agree.
+import { filterWithLayouts, layoutHint } from "./layout-swap.mjs";
 import { messageSender, workItems } from "./message-sender";
 import { ago } from "./attention";
 import { CONTEXT_ANSWER_MAX, CONTEXT_VERSION, contextFileSchema, plainAnswer, type ContextFile, type ContextRequest } from "./catch-up";
@@ -215,11 +216,21 @@ export function matchesQuestion(r: Pick<ContextRequest, "ask" | "answer" | "card
 }
 export const HISTORY_FILTERS = ["all", "open", "tasks"] as const;
 export type HistoryFilter = typeof HISTORY_FILTERS[number];
+type HistoryQuery = { workspaceId?: string | null; filter?: HistoryFilter; query?: string; physical?: string | null };
 /** The history list: newest first, filtered (Open: asking or unread; Tasks: made a task) and searched. */
-export function questionHistory(requests: readonly ContextRequest[], o: { workspaceId?: string | null; filter?: HistoryFilter; query?: string } = {}): ContextRequest[] {
-  return requests.filter(r => (o.workspaceId === undefined || r.workspaceId === o.workspaceId)
-    && (o.filter === "open" ? askingNow(r) || unreadAnswer(r) : o.filter === "tasks" ? !!r.task : true)
-    && (!o.query || matchesQuestion(r, o.query))).reverse();
+export function questionHistory(requests: readonly ContextRequest[], o: HistoryQuery = {}): ContextRequest[] {
+  return searchQuestionHistory(requests, o).rows;
+}
+/**
+ * The history list and, when the words typed on another keyboard layout found more, the query they meant (the quiet
+ * "Showing results for" line; invariant 283).
+ */
+export function searchQuestionHistory(requests: readonly ContextRequest[], o: HistoryQuery = {}): { rows: ContextRequest[]; layoutHint: string | null } {
+  const listed = requests.filter(r => (o.workspaceId === undefined || r.workspaceId === o.workspaceId)
+    && (o.filter === "open" ? askingNow(r) || unreadAnswer(r) : o.filter === "tasks" ? !!r.task : true));
+  if (!o.query?.trim()) return { rows: listed.reverse(), layoutHint: null };
+  const found = filterWithLayouts(listed, matchesQuestion, o.query, o.physical);
+  return { rows: found.map(f => f.hit).reverse(), layoutHint: layoutHint(found) };
 }
 
 /** Where a question came from, for its history row ("from Catch up on Q12", "with /ask"). Empty for the field. */
