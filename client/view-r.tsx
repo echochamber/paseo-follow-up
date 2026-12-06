@@ -558,7 +558,7 @@ function IndexRowBody({ row: r, selected, theme, compact, lines = 1, onPress, on
     <View style={{ width: 16, alignItems: "center", paddingTop: shownLines > 1 ? (compact ? 3 : 2) : 0 }}><RowGlyph icon={r.icon} color={r.color} size={14} theme={theme} /></View>
     {chipRow ? <View ref={textRef as never} style={{ flex: 1, minWidth: 0 }}>
       <RichText plain numberOfLines={lines} style={{ color: c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText>
-      <ChipLine s={chipRow} theme={theme} layout={compact ? "touch" : "dense"} onChip={onChip!} anchor={anchor} hover={!compact} top={compact ? 8 : 5} />
+      <ChipLine s={chipRow} theme={theme} layout={compact ? "touch" : "dense"} onChip={onChip!} anchor={anchor} hover={!compact} top={compact ? 8 : 5} above={compact ? 20 : 18} />
     </View>
     : r.sub ? <View ref={textRef as never} style={{ flex: 1, minWidth: 0 }}>
       <RichText plain numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText>
@@ -698,7 +698,7 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
     }
     case "stack": {
       const prs = stackOrder(w.prs.filter(p => p.stack === open.stack));
-      body = <>{head("Layers", c.foreground, open.stack, `${prs.length} PRs, base to top`)}<StackLadder w={w} prs={prs} now={now} theme={theme} compact={compact} onPick={onPick} /></>;
+      body = <>{head("Layers", c.foreground, open.stack, `${prs.length} PRs, in merge order`)}<StackLadder w={w} prs={prs} now={now} theme={theme} compact={compact} onPick={onPick} /></>;
       break;
     }
     case "prs-all": {
@@ -1166,7 +1166,7 @@ function PaneListBody(p: PanelProps & { section: PaneKey }) {
       {!rows.length && <Text style={[t.meta, { paddingHorizontal: compact ? 16 : 14, paddingVertical: 8 }]}>Nothing here yet</Text>}
       {rows.map(r => <PanelRow key={r.key} row={r} p={p} />)}
       {allN > 0 && <PanelRow p={p} row={{ key: `all:${section}`, section, icon: "ChevronsDown", color: c.foregroundMuted, title: showAllWords(allN), muted: true, open: { kind: "list", section }, a11y: `${showAllWords(allN)} in ${label}, settled ones too` }} onPress={() => setEverything(true)} />}
-      {section === "prs" && rows.length > 0 && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><InlineLink icon="ArrowRight" label="All pull requests, base to top" theme={theme} compact={compact} onPress={() => openOpen({ kind: "prs-all" })} /></View>}
+      {section === "prs" && rows.length > 0 && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><InlineLink icon="ArrowRight" label="See all pull requests" theme={theme} compact={compact} onPress={() => openOpen({ kind: "prs-all" })} /></View>}
       {section === "resources" && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><InlineLink icon="Pencil" label="Edit resources" theme={theme} compact={compact} onPress={p.editLinks} /></View>}
     </ScrollView>
   </View>;

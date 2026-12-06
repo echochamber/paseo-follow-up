@@ -144,7 +144,7 @@ test("270: the tab has one plain Back that follows history; Esc follows it; step
     assert.match(v.words(), /unit \(checkout\)/, "the PR is in the reader");
     assert.equal(v.backs(), 1);
     await v.press("Back");
-    assert.match(v.words(), /PRs, base to top/, "Back: the stack that opened the PR");
+    assert.match(v.words(), /PRs, in merge order/, "Back: the stack that opened the PR");
     await v.key("Escape");
     assert.match(v.words(), /Where should retry state live/, "Esc: the question before it");
     await v.key("Escape");

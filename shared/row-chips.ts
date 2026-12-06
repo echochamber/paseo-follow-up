@@ -153,6 +153,21 @@ export const CHIP_CAP = { wide: 4, touch: 3, dense: 2 } as const;
  * (32 + 3 + 6 = 41 pt each on a two-line phone row; one line keeps 44).
  */
 export const CHIP_ROW_GAP = { touch: 6, pointer: 4 } as const;
+
+/** Each layout's chip height (client/row-chips.tsx draws them). */
+export const CHIP_HEIGHT = { wide: 24, touch: 32, dense: 22 } as const;
+/** How far below the row's centre a chip line's top edge stays (a-row-s-middle-is-the-row-s, invariant 274). */
+export const CHIP_CENTRE_MARGIN = 3;
+/**
+ * The gap above a chip line so the row's middle is the row's own target (invariant 274): with `above` px of the row's
+ * text over the line, the line's top edge sits CHIP_CENTRE_MARGIN below the row's centre, never on it, so a press in the
+ * middle of a row opens the row and answering takes a press on a chip. A chip's target never reaches up toward the
+ * text (no slop that way), so the drawn edge is the target's edge. `base` is the surface's own gap; a row with more
+ * text above keeps it. 2026-12-05: a click in the middle of a new-view index question row answered it through its chip.
+ */
+export function chipLineTop(layout: keyof typeof CHIP_HEIGHT, above: number, base = 0): number {
+  return Math.max(base, Math.ceil(CHIP_HEIGHT[layout] - above + 2 * CHIP_CENTRE_MARGIN));
+}
 export const CHIP_LABEL_MAX = { wide: 168, touch: 150, dense: 104 } as const;
 
 /** Before the line is measured: every pick up to the cap in letter order, the recommended one always among them, then Read. */

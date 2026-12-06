@@ -16,6 +16,7 @@ import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from ".
 import { isDismissedNeed, liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
 import { alertLive, alertNeedKey } from "./alerts";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from "./home";
+import { CHIP_CENTRE_MARGIN, CHIP_HEIGHT, chipLineTop } from "./row-chips";
 import { dockTiles, INDEX_ORDER, INDEX_SPLIT, indexDefaultFraction, indexSections, MACHINERY, navBack, navGo, needsEntries, resourceRows, sectionSummary, startsOpen } from "./view-r";
 import { sideWidth } from "./split";
 import { freshPriorities, type Priority } from "./priorities";
@@ -92,6 +93,18 @@ export const INVARIANTS: Invariant[] = [
       if (alone.found.includes(spec) || !alone.found.includes(found)) return "a found link is a resource row, or the spec is under found";
       const withDoc = resourceRows([found, spec, doc], w.spec.source);
       if (w.spec.source === "detected" ? withDoc.pinned.includes(spec) || !withDoc.found.includes(spec) : withDoc.pinned[0] !== spec) return `a ${w.spec.source} spec beside a pinned doc is in the wrong place`;
+      return null;
+    },
+  },
+  {
+    id: "a-row-s-middle-is-the-row-s",
+    why: "2026-12-05: a click in the middle of a new-view index question row answered it through its chip, because the chip line sat right under a one-line title and its target reached the row's centre. chipLineTop keeps every chip line clear of the row's centre, and a chip's slop never reaches up toward the row's text.",
+    check() {
+      for (const layout of ["wide", "dense", "touch"] as const) for (let above = 12; above <= 60; above++) {
+        const gap = chipLineTop(layout, above, 0);
+        const centre = (above + gap + CHIP_HEIGHT[layout]) / 2;
+        if (above + gap - centre < CHIP_CENTRE_MARGIN) return `${layout} row with ${above} px above: the chip line at ${above + gap} px reaches the centre ${centre}`;
+      }
       return null;
     },
   },

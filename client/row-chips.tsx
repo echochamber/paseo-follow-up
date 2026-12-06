@@ -13,7 +13,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { answerQuestionRpc } from "../shared/contracts";
-import { CHIP_LABEL_MAX, CHIP_ROW_GAP, chipSpoken, chipsSig, fitChips, type RowChip, type RowChips } from "../shared/row-chips";
+import { CHIP_HEIGHT, CHIP_LABEL_MAX, CHIP_ROW_GAP, chipLineTop, chipSpoken, chipsSig, fitChips, type RowChip, type RowChips } from "../shared/row-chips";
 import { questionPeekId } from "../shared/peek";
 import { usePeekClose, usePeekOpen, type PeekQuestion } from "./turn-view";
 import type { LiveStore } from "./live";
@@ -109,7 +109,7 @@ export function useRowChipActions(inbox: InboxStore | null, open: (s: ChipRow) =
 
 type Layout = "wide" | "touch" | "dense";
 /** Per layout: chip height, type size, gap, and the label budget before "…" (shared/row-chips.ts fitChips). */
-const SIZES = { wide: { height: 24, size: 12, gap: 6 }, touch: { height: 32, size: 13, gap: 10 }, dense: { height: 22, size: 11, gap: 6 } } as const;
+const SIZES = { wide: { height: CHIP_HEIGHT.wide, size: 12, gap: 6 }, touch: { height: CHIP_HEIGHT.touch, size: 13, gap: 10 }, dense: { height: CHIP_HEIGHT.dense, size: 11, gap: 6 } } as const;
 /** New chips on a row that just sent (its next ask) ignore presses this long, and until the pointer leaves the line. */
 export const FRESH_CHIPS_MS = 700;
 /** A chip's keyboard ring: the full accent, so it stands apart from the pill's own hairline border. */
@@ -129,13 +129,18 @@ function ChipCard({ chip, els, beside, theme }: { chip: Extract<RowChip, { kind:
 }
 
 /** The chip line, under the row's text. */
-export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, anchor, top = 0, hover = false }: { s: ChipRow; theme: Theme; layout: Layout; onChip: (s: ChipRow, chip: RowChip) => void;
+export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, anchor, top: base = 0, above, hover = false }: { s: ChipRow; theme: Theme; layout: Layout; onChip: (s: ChipRow, chip: RowChip) => void;
   /** The row's element: Read's peek hangs beside it on desktop Home. */
   anchor?: () => unknown;
   /** A cut option shows its whole label (and consequence) on hover or focus (client/line-hover.tsx): every desktop row. */
   hover?: boolean;
-  /** The space above the line (it sits under the row's text). */
-  top?: number }) {
+  /** The surface's own space above the line (it sits under the row's text); the gap is never smaller than this. */
+  top?: number;
+  /**
+   * How tall the row's content over the line is at its shortest (one line of title, plus any line always under it):
+   * the gap grows until the row's middle is the row's own target, never a chip (invariant 274, chipLineTop).
+   */
+  above: number }) {
   const c = theme.colors;
   const peekOpen = usePeekOpen();
   const h = useHeldChip(heldKey(s));
@@ -145,7 +150,10 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   const r = s.chips as RowChips;
   const touch = layout === "touch"; const dense = layout === "dense";
   const { height, size, gap } = SIZES[layout];
-  const slop = touch ? { top: 6, bottom: 6, left: 0, right: 0 } : { top: 4, bottom: 4, left: 0, right: 0 };
+  // a-row-s-middle-is-the-row-s (invariant 274): the line sits clear of the row's centre, and a chip's target never
+  // reaches up toward the row's text (its slop is downward only), so a press in the middle of the row opens the row.
+  const top = chipLineTop(layout, above, base);
+  const slop = touch ? { top: 0, bottom: 6, left: 0, right: 0 } : { top: 0, bottom: 4, left: 0, right: 0 };
   // The lines of a wrapped chip line sit CHIP_ROW_GAP apart; toward each other a chip reaches half that gap, never into the next line.
   const rowGap = CHIP_ROW_GAP[touch ? "touch" : "pointer"];
   // The next ask's chips arrive where the last click was (the row holds its place): they don't take a press until
