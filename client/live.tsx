@@ -6,7 +6,7 @@ import type { PluginButtonIconProps, PluginClientContext, PluginSidebarItemProps
 import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
 import { listRpc, workspacesFeed } from "../shared/contracts";
 import { openFeed, type Feed } from "./feeds";
-import { applyEntryPatch, isArchivedEntry, listEntry, listEntrySchema, splitReadStamps, withReadStamps, type ArchivedListWorkspace, type EntryPatch, type ListEntry, type ListWorkspace, type ReadStamps } from "../shared/list";
+import { applyEntryPatch, isArchivedEntry, sameJson, listEntry, listEntrySchema, splitReadStamps, withReadStamps, type ArchivedListWorkspace, type EntryPatch, type ListEntry, type ListWorkspace, type ReadStamps } from "../shared/list";
 import type { Workspace } from "../shared/model";
 import { activeNeeds, needsYou } from "../shared/attention";
 import { useSidebarViewActive } from "./inbox";
@@ -17,7 +17,7 @@ import { WhatsNewGate } from "./release-notes";
 import { SetupGate } from "./setup-gate";
 import { ViewSync } from "./view-store";
 import { ToastHost } from "./toasts";
-import { newer, opened } from "./live-copies";
+import { newer, opened, resyncs } from "./live-copies";
 import { pendingAnswers, pendingKey, settlePendingAnswers, subscribePendingAnswers } from "./pending-answers";
 import { settledAnswers, withPendingAnswers } from "../shared/optimistic-answers";
 import { pendingRemovals, settleRemovals, subscribePendingRemovals } from "./pending-removals";
@@ -94,17 +94,26 @@ export function createLiveStore(client: PluginClientContext) {
     resyncing = true;
     void client.rpc(listRpc, { patch: true }).then(r => { if (!stopped) apply(r); }).catch(() => undefined).finally(() => { resyncing = false; });
   };
-  const apply = (result: { full?: boolean; workspaces: ListEntry[]; patches?: EntryPatch[]; removed?: string[]; revision?: number; reads?: Record<string, ReadStamps> }) => {
+  const apply = (result: { full?: boolean; workspaces: ListEntry[]; patches?: EntryPatch[]; removed?: string[]; revision?: number; since?: number; reads?: Record<string, ReadStamps> }) => {
       const diff = result.full === false;
       const reads = result.reads ?? {};
       const at = result.revision ?? 0;
+      // a-delta-feed-heals-itself (invariant 290): a delta is right only on the copy it was made from. One that starts
+      // past what this store holds (an event it never got) reads the list whole; one older than what it holds (late,
+      // out of order) changes nothing. A worker that sends no `since` (older) is applied as before.
+      if (diff && result.since !== undefined) {
+        if (revision === undefined || result.since > revision) { resync(); return; }
+        if (result.revision !== undefined && result.revision < revision) return;
+      }
       if (diff && !result.workspaces.length && !result.patches?.length && !result.removed?.length && !Object.keys(reads).length) return;
       const next = diff ? new Map(all) : new Map<string, ListEntry>();
+      const was = bases;
       if (!diff) { stamps = new Map(); bases = new Map(); }
       for (const [id, s] of Object.entries(reads)) stamps.set(id, s);
       for (const id of result.removed ?? []) { next.delete(id); stamps.delete(id); bases.delete(id); }
       const sent: ListEntry[] = [];
-      for (const w of result.workspaces) { bases.set(w.id, { entry: w, at }); sent.push(w); }
+      // An entry a whole list resends unchanged keeps the revision it changed at, so an open view doesn't re-read it.
+      for (const w of result.workspaces) { const old = was.get(w.id); bases.set(w.id, { entry: w, at: !diff && old && sameJson(old.entry, w) ? old.at : at }); sent.push(w); }
       let stale = false;
       for (const p of result.patches ?? []) {
         const base = bases.get(p.id);
@@ -134,9 +143,13 @@ export function createLiveStore(client: PluginClientContext) {
   // The feed went down (the worker restarted): read now and poll until it is back.
   feed = openFeed(client, workspacesFeed, { patch: true }, { event: event => { if (!stopped) apply(event); }, down: () => { if (timer) clearTimeout(timer); void poll(); }, up: () => { if (timer) clearTimeout(timer); timer = null; } });
   // The store keeps list forms only: a read's full workspace is projected (shared/list.ts listEntry) before it's held.
-  const accept = (w: Workspace) => {
+  // A read names the list revision it was answered at (a-delta-feed-heals-itself): one older than the list copy never
+  // replaces it, whatever its updatedAt says (an alert moves none). An older worker names none: updatedAt decides.
+  const accept = (w: Workspace, readRevision?: number) => {
     const held = all.get(w.id);
     if (!held || Date.parse(w.updatedAt) < Date.parse(held.updatedAt)) return;
+    const base = bases.get(w.id);
+    if (readRevision !== undefined && base && base.at > readRevision) return;
     const entry = listEntry(w);
     // A whole read carries fresh stamps: keep them for the entries the feed sends bare after it.
     const read = splitReadStamps(entry).stamps; if (read) stamps.set(w.id, read);
@@ -145,6 +158,7 @@ export function createLiveStore(client: PluginClientContext) {
     emit();
   };
   opened.add(accept);
+  resyncs.add(resync);
   const offVisible = onVisible(() => { if (pushed()) return; if (timer) clearTimeout(timer); void poll(); });
   if (!feed) void poll();
   return {
@@ -159,7 +173,11 @@ export function createLiveStore(client: PluginClientContext) {
     nudge: () => { if (nudged || stopped || pushed()) return; nudged = setTimeout(() => { nudged = null; if (timer) clearTimeout(timer); void poll(); }, 1_500); },
     /** A fresh read of one workspace this store follows; kept only if newer (acceptWorkspace). */
     accept,
-    stop() { stopped = true; offKeep(); offPending(); offRemovals(); shown = new Map(); opened.delete(accept); feed?.stop(); offVisible(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); },
+    /** The list revision this store's copy of a workspace changed at: an open view's read older than it is behind. */
+    revisionOf: (id: string): number | undefined => bases.get(id)?.at,
+    /** Read the list whole once (an action found its row already gone). */
+    resync,
+    stop() { stopped = true; offKeep(); offPending(); offRemovals(); shown = new Map(); opened.delete(accept); resyncs.delete(resync); feed?.stop(); offVisible(); if (timer) clearTimeout(timer); if (nudged) clearTimeout(nudged); listeners.clear(); },
   };
 }
 export type LiveStore = ReturnType<typeof createLiveStore>;

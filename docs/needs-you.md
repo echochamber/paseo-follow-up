@@ -739,6 +739,10 @@ row is the plugin's.
   keeps its first time (`since`, the row's age) and its button's failure while its title and severity stay the same.
   Every item expires `ttlMs` after its call (1 minute to 1 hour, default 15 minutes): readers drop expired items
   (`alertLive`), and the inbox's 15 s tick prunes them from the store (`Alerts.prune`). At most 32 sources at once.
+- **A row that's already gone.** A press on a row whose item left Needs you (the plugin cleared it while the screen was
+  behind) runs nothing: `follow.alert-act` answers `{ ok: false, gone: true }`, and the surface reads every list whole
+  and says "That item was already gone from Needs you, so nothing ran. The list is up to date now." A Remove on an item
+  already gone says "It was already gone from Needs you. The list is up to date now." (invariant 290).
 - **Where a row goes.** An item whose `workspaceId` is a workspace Follow-up tracks is stored on it (`Workspace.alerts`)
   and is that workspace's Needs-you item of kind `alert` (`needsYou`): critical right after a question that stopped
   the agent, a warning after an outside run's stuck items. An item with an `agentId` and no `workspaceId` goes to the

@@ -992,7 +992,10 @@ export default function contribute(server: PluginServerContext) {
   });
   handle(rpc.listRpc, async ({ since, patch }) => { if (waiting) return { workspaces: [], full: false, removed: [], error: waiting }; await ready; const { stampsOnly: _s, ...answer } = listCache.answer(await store.snapshot(), since, { patch }); return { ...answer, error: loadError ?? hookError ?? writeHealth.message() ?? engine.error }; });
   // Settled history is bounded (shared/history.ts boundHistory); the Activity card pages the rest with follow.activity.
-  handle(rpc.getRpc, async ({ workspaceId }) => { if (waiting) return { workspace: null, error: waiting }; await ready; const w = (await store.snapshot()).workspaces.find(w => w.id === workspaceId && w.enable_tracking); return { workspace: w ? boundHistory(w) : null, error: loadError ?? hookError ?? writeHealth.message() ?? engine.error }; });
+  handle(rpc.getRpc, async ({ workspaceId }) => { if (waiting) return { workspace: null, error: waiting }; await ready; const state = await store.snapshot(); const w = state.workspaces.find(w => w.id === workspaceId && w.enable_tracking);
+    // `revision`: the list revision this read is at, so the client never lets it replace a newer list copy and re-reads
+    // when the list copy moves past it (a-delta-feed-heals-itself, invariant 290).
+    return { workspace: w ? boundHistory(w) : null, revision: listCache.revisionAt(state), error: loadError ?? hookError ?? writeHealth.message() ?? engine.error }; });
   handle(rpc.activityRpc, async ({ workspaceId, tab, query, offset, limit }) => {
     const empty = { timeline: [], questions: [], offset: 0, total: 0, counts: { timeline: 0, questions: 0 }, all: 0 };
     if (waiting) return { ...empty, error: waiting };
