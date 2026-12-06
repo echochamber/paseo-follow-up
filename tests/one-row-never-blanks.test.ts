@@ -40,7 +40,7 @@ const task = (id: string, title: string, patch: Record<string, unknown> = {}) =>
 
 async function renderTab(w: unknown) {
   resetDropReports(); reports.length = 0;
-  publishDisplay({ enable_new_workspace_view: true } as never);
+  publishDisplay({ use_previous_workspace_view: false } as never);
   native.rpc.reply = () => null;
   const props = { workspaceId: "acme-ws", workspace: w, theme, layout: { compact: true, platform: "android" }, host: { id: "h", label: "h" }, place: "tab", tab: "t",
     openView: () => {}, openOverview: () => {}, openSettings: () => {}, dockSide: () => {}, navigation: { openAgent: () => {}, openWorkspace: () => {} } };

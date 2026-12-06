@@ -20,7 +20,7 @@ The new workspace view is the default, Needs you got calmer, and lots of fixes.
 
 Tip: Follow-up can be your sidebar. In Paseo's Settings → Sidebar, set View to Follow-up: Needs you.
 
-Want the previous workspace view back? A switch in Settings → Chats & display brings it back for this version. It goes away in the next one. More in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releases/tag/v2.7.0).
+Want the previous workspace view back? Turn on Previous workspace view in Settings → Chats & display. It goes away in the next version. More in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releases/tag/v2.7.0).
 
 <details><summary>Full changelog since 2.6.1</summary>
 
@@ -36,7 +36,6 @@ Want the previous workspace view back? A switch in Settings → Chats & display 
 - Report an issue is simpler: no agent to pick. Each report gets its own workspace that asks you in Needs you, files after your yes, shows you the link and tidies itself away.
 - Search all of Follow-up's settings from the field on top of any settings tab: results from every tab as you type, and picking one opens its tab and points at it.
 - With Follow-up's sidebar list showing, ⌘⇧K (Ctrl+Shift+K) first puts the cursor in its filter. Press it again to search all of Home with what you typed.
-- The new workspace view is the default: everything in the workspace as a list, what needs you first, the item you pick whole beside it. A switch in Settings → Chats & display brings back the previous view until the next version.
 - The workspace view puts what you reach for first: Needs you, then Resources and cards, with Agents, PRs and Tasks last and folded. Resources lists what you or an agent pinned, with pin and unpin on each row; found links sit under it.
 - A PR ready to merge in Needs you now offers "Let the agent merge in <repo>", the same one-click choice (with Undo) the add-reviewers row has.
 - On Paseo 0.19, each workspace carries Follow-up's sidebar word ("Merge", "Question", "Done") as workspace metadata, so other plugins can show it too.
@@ -82,6 +81,7 @@ Want the previous workspace view back? A switch in Settings → Chats & display 
 - Follow-up has its own language setting (Same as Paseo, or a language it ships). Agents read and set it with display_settings and set_display; Settings shows it once a second language ships.
 - After an update, What's new shows the new version's notes and opens by itself, without reloading the app.
 - Agents can update a task by its id without repeating its title, and a refused task update shows them a correct example.
+- The new workspace view is now the default for everyone: a list of everything in the workspace, the item you pick read beside it. Want the old one for now? Turn on Previous workspace view in Settings → Chats & display.
 
 ### More
 

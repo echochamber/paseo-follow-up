@@ -136,14 +136,24 @@ export const displayPreferences = defineSettings({
     // needs, and the cards for repairs, answers, Done, created agents and Follow-up's tool rows. Off: the worker appends
     // no card to any chat and the client draws Paseo's own rows; Needs you, Home and the pill still show everything.
     enable_chat_cards: z.boolean().default(true),
-    // 2.7 beta (invariant 220, new-view-is-opt-in): the workspace view as an index and a reader (client/view-r.tsx).
-    // Off, the default: the view users have today, unchanged. Unset or unreadable reads as off (the default).
-    enable_new_workspace_view: z.boolean().default(false),
+    // 2.7 (invariant 220, the-new-view-is-the-default): the workspace view is the index and reader (client/view-r.tsx)
+    // for everyone. On brings back the previous view for this one version; unset or unreadable reads off (the new
+    // view). A new key on purpose: the 2.7 betas' opt-in `enable_new_workspace_view` was saved false by every install
+    // that never touched it, so its stored value can't tell a choice from the old default. zod drops it on read.
+    use_previous_workspace_view: z.boolean().default(false),
     // Follow-up's own language (invariant 199, shared/i18n.ts): "app" (Same as Paseo, also what unset means) or a
     // language Follow-up ships. Any string parses, so a language a later version stops shipping never invalidates the
     // document; it reads as English key by key. set_display accepts only shipped ones (isLanguageChoice).
     language: z.string().min(1).max(35).optional() }),
 });
+
+/**
+ * Whether the workspace view draws as the index and reader (invariant 220): yes unless Display
+ * `use_previous_workspace_view` is on. Unknown (not read yet, unreadable) is the default, the new view (invariant 7).
+ * The 2.7 betas' `enable_new_workspace_view` is never read: stored false or true, the new view.
+ */
+export const newViewOn = (values: { use_previous_workspace_view?: unknown } | null | undefined): boolean =>
+  values?.use_previous_workspace_view !== true;
 
 /** Every Display key, set or not: what set_display accepts. */
 export const DISPLAY_KEYS = Object.keys(displayPreferences.schema.shape);
