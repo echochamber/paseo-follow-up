@@ -2860,10 +2860,16 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    stamped on every row as `running`. One row per workspace (invariant 279): a workspace in Needs you keeps its other root agents'
    Working and Sending rows off the list, and its row says "· 2 running" after its line, with Working's spinner (`runningMark`,
    `RunningMark` in `client/home-list.tsx`, on Home, the sidebar view and phones); the order inside Needs you doesn't
-   move. A group counts its own rows; a summary's "N running" counts every workspace with a running agent
-   (`HomeModel.running`), whichever group it's in. Whether one agent runs is one rule, `agentRunning`
+   move. A group counts its own rows, except Working's filter: **Working lists every running workspace**
+   (`working-lists-every-running-workspace`). The Working chip (Home's status row, the sidebar view's strip) counts
+   every workspace with a running agent, and picking it lists them all (`arrangeHome`'s `byGroup`: Working's rows plus
+   every other row whose `running` is set), a Needs-you row keeping its ask line and "· N running"; the list itself
+   still draws each workspace once, in the group of what it needs (invariant 279), and the unfiltered Working header
+   counts the rows under it. Needs you, its badge, Catch up's deck and every other group's count are unchanged. A
+   summary's "N running" counts the same workspaces (`HomeModel.running`), whichever group they're in. 2026-12-06, the
+   developer: they want to see every workspace that's working, even when it also needs them. Whether one agent runs is one rule, `agentRunning`
    (`shared/inbox.ts`), which the new workspace view's Agents row ("2 working", beside its Needs-you count) reads too. 2026-12-03, the developer: "workspaces can also be running and also
-   need me. Right now, it's either that or either this". Guarded by `tests/running-and-needs-you.test.ts`.
+   need me. Right now, it's either that or either this". Guarded by `tests/running-and-needs-you.test.ts` and `tests/working-filter.test.ts`.
 242. **Off means fully off** (`off-means-fully-off`). Every switch that takes a Follow-up feature away takes all of it:
    nothing drawn, no background work, no model calls and no words to agents for that feature, and a switch that can't
    be read means on (invariant 7). Summaries (`enable_summaries`): `AboutService` answers `off` to every read and
