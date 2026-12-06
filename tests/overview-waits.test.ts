@@ -150,3 +150,48 @@ test("295: the head, the PR rows and the overview draw the queued fix from one s
   assert.match(view, /fix\.hold/, "the machine-wide reason, once");
   assert.match(view, /SendFixNow/, "Send now where the server would take it");
 });
+
+test("295: red only when unhandled: the head, the index and the stack ladder use the Overview's handled test", async () => {
+  const { fixHandled, shownTone } = await import("../shared/overview-waits");
+  const { headline, stackBar } = await import("../shared/attention");
+  const { sectionSummary, stackRows } = await import("../shared/view-r");
+  const ctx = { rows: [], needs: [], cards: [], permissions: 0, brief: null };
+  const base = own(6319, {}, { stack: "rates" });
+  const p = own(6320, { conflict: true }, { stack: "rates" });
+  const queued = { id: "b-q", state: "pending", createdAt: new Date(clock - 600_000).toISOString(), tasks: [{ key: "k", kind: "conflict", target: p.key, title: "Resolve conflicts", fingerprint: "f" }] };
+  const parked = { id: "t-park", title: "Rebase #6320 after the freeze", status: "pending" as const, afterPrs: [], evidence: "", enable_follow_up: false, revision: 1, recheckAt: new Date(clock + 3 * 86_400_000).toISOString() };
+  const cases = {
+    queued: workspace({ repo: "acme/shop", prs: [base, p], batches: [queued as never] }),
+    "with the agent": workspace({ repo: "acme/shop", prs: [base, p], batches: [{ ...queued, state: "sent" } as never] }),
+    "held by a task": workspace({ repo: "acme/shop", prs: [base, p], obligations: [parked as never] }),
+    unhandled: workspace({ repo: "acme/shop", prs: [base, p] }),
+  };
+  for (const [name, w] of Object.entries(cases)) {
+    const red = name === "unhandled";
+    const tone = (x: Pr) => shownTone(x, w, clock);
+    assert.equal(fixHandled(p, w, clock), !red, name);
+    assert.equal(tone(p) === "danger", red, `${name}: the PR's tone`);
+    assert.equal(prWait(p, w, clock).tone === "danger", red, `${name}: the Overview row agrees`);
+    const fix = headline(w, clock).find(x => /to fix/.test(x.text));
+    assert.equal(fix?.text, "1 to fix", `${name}: the count stays`);
+    assert.equal(fix?.tone === "danger", red, `${name}: the head's "1 to fix" is red only when nobody handles it`);
+    assert.equal(stackBar(w, clock).segments.find(s => s.key === p.key)?.tone === "danger", red, `${name}: the stack bar's mark`);
+    const sum = sectionSummary("prs", w, clock, ctx);
+    assert.equal(sum.state, "1 to fix", name);
+    assert.equal(sum.tone === "danger", red, `${name}: the index's PULL REQUESTS count`);
+    const stack = stackRows(w.prs, tone).find(r => r.kind === "stack");
+    assert.equal(stack?.kind === "stack" && stack.words, "2 PRs · 1 to fix", name);
+    assert.equal(stack?.kind === "stack" && stack.worst === "danger", red, `${name}: the index's stack row`);
+  }
+  const view = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(view, /\bprTone\(/, "the view paints PRs through shownTone, the one handled test");
+  assert.match(view, /stackRows\(w\.prs, tone\)|stackRows\(w\.prs, x => shownTone\(x, w, now\)\)/);
+});
+
+test("295: the hold box carries Send now; the queued line is said once in the overview", async () => {
+  const view = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
+  const box = view.slice(view.indexOf("function FixQueued"), view.indexOf("function SendFixNow"));
+  assert.ok(box.length > 0);
+  assert.doesNotMatch(box, /fix\.line/, "the header and the PR row already say it is queued");
+  assert.match(box, /SendFixNow/);
+});

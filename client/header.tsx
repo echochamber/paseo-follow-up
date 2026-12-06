@@ -23,7 +23,7 @@ export const STALE_MS = 10 * 60_000;
  * requests card's rows right below open every PR, so the compact header draws it without `onOpen` (one progress bar,
  * no buttons).
  */
-export function StackBar({ workspace, theme, height = 6, onOpen }: { workspace: Pick<Workspace, "prs">; theme: Theme; height?: number; onOpen?: (key: string) => void }) {
+export function StackBar({ workspace, theme, height = 6, onOpen }: { workspace: Workspace; theme: Theme; height?: number; onOpen?: (key: string) => void }) {
   const bar = stackBar(workspace);
   if (!bar.total) return null;
   // The label says what the marks show, so a phone's bar (no per-mark buttons) still tells a screen reader what is red (failed checks or a conflict: the header's "to fix").

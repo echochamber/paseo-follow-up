@@ -43,13 +43,13 @@ export function queuedFix(w: Workspace, now: number, hold: string | null): Queue
 
 function why(p: Pr, w: Workspace, now: number, hold: string | null): Why {
   const s = p.snapshot!;
-  const batch = w.batches.find(b => LIVE.has(b.state) && b.tasks.some(x => x.target === p.key));
+  const batch = (w.batches ?? []).find(b => LIVE.has(b.state) && b.tasks.some(x => x.target === p.key));
   if (batch?.state === "sent") return { code: "agent", words: "the agent is fixing it" };
   if (batch) {
     const fix = queuedFix(w, now, hold);
     return { code: "queued", words: fix?.batchId === batch.id ? `repair queued, ${fix.why}` : "queued, goes with your Send" };
   }
-  const task = w.obligations.find(o => !finishedTask(o) && names(o.title, p.number));
+  const task = (w.obligations ?? []).find(o => !finishedTask(o) && names(o.title, p.number));
   if (task) return { code: "task", words: `held by a task: ${lowerLead(taskSchedule(task, w, now).label)}` };
   const checks = checksState(s);
   if (whoMerges(p) === "maintainers") return checks === "not-started"
@@ -61,6 +61,22 @@ function why(p: Pr, w: Workspace, now: number, hold: string | null): Why {
   if (s.draft) return { code: "draft", words: "its agent marks it ready" };
   if (checks === "not-started") return { code: "not-started", words: "checks not started" };
   return { code: "reviewers", words: "waiting for reviewers" };
+}
+
+/**
+ * Whether a PR's conflict or failed check is in someone's hands: a repair queued or with the agent, an open task that
+ * names it, its maintainers, running checks. The one handled test (invariant 295, red-only-when-unhandled): the Overview's
+ * rows, the head's "N to fix", the stack bar, the index's PULL REQUESTS count and stack rows and the stack ladder all
+ * read it, so a fix on its way is never red on one surface and calm on another. False for anything else, a fix that
+ * needs the person included.
+ */
+export function fixHandled(p: Pr, w: Workspace, now: number): boolean {
+  return prTone(p) === "danger" && why(p, w, now, null).code !== "fix";
+}
+
+/** prTone as the view paints it: a handled fix reads as waiting ("pending"), never red. */
+export function shownTone(p: Pr, w: Workspace, now: number): PrTone {
+  return fixHandled(p, w, now) ? "pending" : prTone(p);
 }
 
 /** One PR's row: its state in the index's words, then what it waits on. Red only for what nobody handles. */

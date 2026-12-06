@@ -20,6 +20,7 @@ import { developerMerges, maintainersWait, whoMerges } from "./pr-workflow";
 import { isOpen as questionOpen, questionState, type QuestionState } from "./questions";
 import { isOutsideId, outsideQuestions, runOpen } from "./outside-run";
 import { alertLive, alertNeedKey, alertOrder, type Alert } from "./alerts";
+import { fixHandled, shownTone } from "./overview-waits";
 
 /** One colour language for the stack bar, rail nodes and overview bars. */
 export type PrTone = "merged" | "approved" | "danger" | "warning" | "pending" | "draft" | "closed" | "unknown";
@@ -74,12 +75,12 @@ export function stackOrder<P extends Pr>(prs: readonly P[]): P[] {
 
 export type Segment = { key: string; number: number; stack: string; tone: PrTone };
 /** The header bar: one segment per PR in active stacks, or every PR once everything has settled. */
-export function stackBar(w: Pick<Workspace, "prs">): { segments: Segment[]; merged: number; closed: number; total: number } {
+export function stackBar(w: Workspace, now = Date.now()): { segments: Segment[]; merged: number; closed: number; total: number } {
   const stacks = orderedStacks(w.prs);
   const active = stacks.filter(s => !s.prs.every(settledForDisplay));
   const shown = (active.length ? active : stacks).flatMap(s => stackOrder(s.prs));
   return {
-    segments: shown.map(p => ({ key: p.key, number: p.number, stack: p.stack, tone: prTone(p) })),
+    segments: shown.map(p => ({ key: p.key, number: p.number, stack: p.stack, tone: shownTone(p, w, now) })),
     merged: shown.filter(p => p.snapshot?.state === "MERGED").length,
     closed: shown.filter(p => p.snapshot?.state === "CLOSED").length,
     total: shown.length,
@@ -499,7 +500,7 @@ export function doneFoldWords(merged: number, closed: number): { show: string; h
  * section and its overview say one number, `one-needs-you-count`); a count also shows beside Done then.
  */
 export function headline(w: Workspace, now = Date.now(), needs?: number): HeadlinePart[] {
-  const bar = stackBar(w);
+  const bar = stackBar(w, now);
   const parts: HeadlinePart[] = [];
   const state = summary(w, now);
   const needPart = (n: number): HeadlinePart[] => n ? [{ text: `${n} need${n === 1 ? "s" : ""} you`, tone: "warning" }] : [];
@@ -514,8 +515,9 @@ export function headline(w: Workspace, now = Date.now(), needs?: number): Headli
   parts.push(...needPart(needs ?? needsYou(w, now).length));
   // A PR whose only open condition waits on a person (a-human-only-outcome-is-a-human-item) isn't the agent's to fix.
   const personOnly = (p: Pr) => !p.snapshot?.conflict && !p.snapshot?.failedChecks?.length && !!w.heldTasks?.some(h => h.held === "person" && h.task.target === p.key);
-  const repair = w.prs.filter(p => needsRepair(p) && !personOnly(p)).length;
-  if (repair) parts.push({ text: `${repair} to fix`, tone: "danger" });
+  const repair = w.prs.filter(p => needsRepair(p) && !personOnly(p));
+  // Red only when one of them is in nobody's hands (shared/overview-waits.ts fixHandled, invariant 295).
+  if (repair.length) parts.push({ text: `${repair.length} to fix`, ...(repair.some(p => !fixHandled(p, w, now)) ? { tone: "danger" as const } : {}) });
   return parts;
 }
 

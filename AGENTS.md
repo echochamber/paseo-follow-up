@@ -3512,8 +3512,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`queuedFix` over `sendingOf`): "1 repair queued · next when auto-sends resume" while the resource governor holds
    auto-sends, with Home's hold line (`autoSendHold`, "the machine's CPU is under sustained load") once on the Overview
    and Send now where the server would take it. The hold is read through Home's shared `follow.usage` read, only while
-   a fix is queued (`client/send-hold.ts`), so an idle view adds no request. 2026-12-06: a workspace showed "conflict"
+   a fix is queued (`client/send-hold.ts`), so an idle view adds no request; the hold box carries Send now, and the
+   queued line is said once in the head and once on the PR's row. 2026-12-06: a workspace showed "conflict"
    and "1 to fix" while its conflict fix sat held by the governor, and nothing said why the agent got nothing.
+   **Red only when unhandled** (`red-only-when-unhandled`): the head's "N to fix", its stack bar, the index's Pull
+   requests count and stack rows and the stack ladder paint a conflict or failed check red only when nobody handles it,
+   through the Overview's own test (`fixHandled`, `shownTone`); a fix queued, with the agent, held by a task or the
+   maintainers' keeps its count and reads calm. 2026-12-06 review: the head and the index said "1 to fix" in red beside
+   an Overview row that said the fix was queued.
    Guarded by `tests/overview-waits.test.ts` and `scripts/screenshots.mjs --only view-r --shot ^ov-`.
 
 ## Bugs

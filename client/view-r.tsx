@@ -35,7 +35,7 @@ import { ReplyBox } from "./home";
 import { NeedsYouList } from "./needs-you";
 import { agentTreeRpc, sendRpc } from "../shared/contracts";
 import { freshLabel, pointedCards, stableOrder, startsFolded } from "../shared/card-view";
-import { ago, needsYou, prTone, stackOrder, type NeedItem } from "../shared/attention";
+import { ago, needsYou, stackOrder, type NeedItem } from "../shared/attention";
 import { compactPrStatus, checksState } from "../shared/pr-status";
 import { followUpObligations } from "../shared/follow-up";
 import { workspaceNow, lowerLead } from "../shared/now";
@@ -52,7 +52,7 @@ import { tabLink, useColumnShowing, useReportColumnShowing, useTabPick, useTabSh
 import type { AgentTreeNode, InboxRow } from "../shared/inbox";
 import type { InboxStore } from "./inbox-store";
 import type { Pr, Workspace } from "../shared/model";
-import { overviewWaits, queuedFix, type PrWait, type QueuedFix } from "../shared/overview-waits";
+import { overviewWaits, queuedFix, shownTone, type PrWait, type QueuedFix } from "../shared/overview-waits";
 import { useAutoSendHold } from "./send-hold";
 import { withAlpha } from "./theme";
 /** A goal longer than this (or on several lines) folds to two lines with Read all on the Overview. */
@@ -220,7 +220,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   };
   useEffect(() => {
     if (!jump) return;
-    const fix = w.prs.find(p => p.snapshot?.state === "OPEN" && prTone(p) === "danger");
+    const fix = w.prs.find(p => p.snapshot?.state === "OPEN" && shownTone(p, w, now) === "danger");
     const row = jump.to === "needs" ? needs[0] : fix ? index.rows.find(r => r.open.kind === "stack" && r.open.stack === fix.stack) ?? index.rows.find(r => r.open.kind === "pr" && r.open.key === fix.key) : null;
     if (row) pick(row, jump.to === "fix" && fix ? { kind: "pr", key: fix.key } : undefined);
   }, [jump?.at]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -497,9 +497,9 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   }, "agents");
   // Pull requests: one row per stack, one per PR outside a stack (shared/view-r.ts stackRows).
   orLogged("the pull request rows", undefined, () => {
-    for (const s of stackRows(w.prs)) {
+    for (const s of stackRows(w.prs, x => shownTone(x, w, now))) {
       if (s.kind === "lone") {
-        const p = s.pr; const tone = prTone(p); const st = prWord(compactPrStatus(p).label);
+        const p = s.pr; const tone = shownTone(p, w, now); const st = prWord(compactPrStatus(p).label);
         out.push({ key: `pr:${p.key}`, section: "prs", icon: tone === "merged" ? "GitMerge" : tone === "draft" ? "GitPullRequestDraft" : "GitPullRequest", color: toneColor(c, tone), title: p.snapshot?.title ?? `#${p.number}`,
           meta: st, metaColor: tone === "danger" || tone === "warning" || tone === "approved" ? toneColor(c, tone) : undefined, a11y: `#${p.number} ${p.snapshot?.title ?? ""}, ${st}`, open: { kind: "pr", key: p.key }, ...(finishedPr(p) ? { settled: true } : {}) });
       } else {
@@ -809,7 +809,7 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
       break;
     }
     case "prs-all": {
-      const groups = stackRows(w.prs);
+      const groups = stackRows(w.prs, x => shownTone(x, w, now));
       body = <>{head("GitPullRequest", c.foreground, "All pull requests", allWords(w.prs.length, groups))}
         {groups.map(g => <View key={g.kind === "lone" ? g.pr.key : g.stack} style={{ marginBottom: 18 }}>
           {g.kind === "stack" ? <AllStack w={w} stack={g.stack} words={g.words} now={now} theme={theme} compact={compact} onPick={onPick} fix={fix} />
@@ -981,7 +981,7 @@ function StackLadder({ w, prs, now, theme, compact, onPick, fix }: { w: Workspac
   const live = w.batches.filter(b => b.state === "pending" || b.state === "sending" || b.state === "sent" || b.state === "uncertain");
   return <View>
     {prs.map((p, i) => {
-      const tone = prTone(p); const st = compactPrStatus(p); const s = p.snapshot;
+      const tone = shownTone(p, w, now); const st = compactPrStatus(p); const s = p.snapshot;
       const mine = live.flatMap(b => b.tasks.filter(x => x.target === p.key).map(x => ({ kind: x.kind, sent: b.state === "sent", batch: b.id })));
       // Queued for the agent, and why it waits (the governor's hold included): the Sending answer's words, never our own.
       const words = queuedWords(mine);
@@ -1169,7 +1169,7 @@ function PanelBody(p: PanelProps) {
 }
 
 /** A stack row's PRs in place under it, base to top, each opening in the reader. */
-function expandRows(rows: Row[], w: Workspace, theme: Theme, open: readonly string[] | undefined): Row[] {
+function expandRows(rows: Row[], w: Workspace, theme: Theme, open: readonly string[] | undefined, now: number): Row[] {
   if (!open) return rows;
   const c = theme.colors;
   return rows.flatMap(r => {
@@ -1178,7 +1178,7 @@ function expandRows(rows: Row[], w: Workspace, theme: Theme, open: readonly stri
     const head: Row = { ...r, expanded: on, a11y: `${r.a11y ?? r.title}, ${on ? "open" : "opens its PRs here"}` };
     if (!on) return [head];
     return [head, ...stackOrder(w.prs.filter(x => x.stack === st)).map((x): Row => {
-      const tone = prTone(x); const word = prWord(compactPrStatus(x).label);
+      const tone = shownTone(x, w, now); const word = prWord(compactPrStatus(x).label);
       return { key: `pr:${x.key}`, section: "prs", icon: tone === "merged" ? "GitMerge" : tone === "draft" ? "GitPullRequestDraft" : "GitPullRequest", color: toneColor(c, tone), depth: 1,
         title: x.snapshot?.title ?? `#${x.number}`, meta: `#${x.number} · ${word}`, metaColor: tone === "danger" || tone === "warning" || tone === "approved" ? toneColor(c, tone) : undefined,
         a11y: `#${x.number} ${x.snapshot?.title ?? ""}, ${word}`, open: { kind: "pr", key: x.key } };
@@ -1244,7 +1244,7 @@ function NothingNeedsYou(p: PanelProps) {
   const { index, w, theme, compact } = p;
   const c = theme.colors; const t = text(c, compact);
   const running = index.rows.filter(r => r.section === "agents" && r.open.kind === "agent" && !r.depth && r.icon === SPIN);
-  const waiting = w.prs.filter(x => prTone(x) === "pending").map((x): Row => {
+  const waiting = w.prs.filter(x => shownTone(x, w, index.now) === "pending").map((x): Row => {
     const word = prWord(compactPrStatus(x).label);
     return { key: `pr:${x.key}`, section: "prs", icon: "GitPullRequest", color: toneColor(c, "pending"), title: x.snapshot?.title ?? `#${x.number}`, meta: word, a11y: `#${x.number} ${x.snapshot?.title ?? ""}, ${word}`, open: { kind: "pr", key: x.key } };
   });
@@ -1295,7 +1295,7 @@ function PaneListBody(p: PanelProps & { section: PaneKey }) {
   const [everything, setEverything] = useState(false);
   const list = listRows(index, w, theme, section);
   const cut = unsettledRows(list.filter(r => !r.depth));
-  const rows = expandRows(everything ? list : list.filter(r => !r.settled), w, theme, p.stacks);
+  const rows = expandRows(everything ? list : list.filter(r => !r.settled), w, theme, p.stacks, p.index.now);
   const allN = everything ? 0 : cut.all;
   const sum = index.summary(section);
   const label = SECTION_LABEL[section];
@@ -1322,15 +1322,13 @@ function PaneListBody(p: PanelProps & { section: PaneKey }) {
  */
 function FixQueued({ fix, w, theme, compact }: { fix: QueuedFix; w: Workspace; theme: Theme; compact: boolean }) {
   const c = theme.colors; const t = text(c, compact);
-  return <View accessibilityRole="summary" style={{ marginTop: 10, gap: 8 }}>
-    {fix.hold && <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6, backgroundColor: withAlpha(c.statusWarning, 0.1) }}>
-      <View style={{ paddingTop: 2 }}><Icon name="CirclePause" size={14} color={c.statusWarning} /></View>
-      <Text style={[t.body, { flex: 1 }]}>{fix.hold}</Text>
-    </View>}
-    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-      <Text style={[t.meta, { flexGrow: 1, flexShrink: 1, minWidth: 0 }]}>{fix.line}</Text>
-      {fix.canSendNow && <SendFixNow fix={fix} w={w} theme={theme} compact={compact} />}
-    </View>
+  // Said once: the head and the PR's row already say the repair is queued and why; here only the machine-wide hold, with Send now beside it.
+  const send = fix.canSendNow && <View style={{ flexShrink: 0 }}><SendFixNow fix={fix} w={w} theme={theme} compact={compact} /></View>;
+  if (!fix.hold) return send ? <View style={{ marginTop: 10, flexDirection: "row" }}>{send}</View> : null;
+  return <View accessibilityRole="summary" style={{ marginTop: 10, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6, backgroundColor: withAlpha(c.statusWarning, 0.1) }}>
+    <Icon name="CirclePause" size={14} color={c.statusWarning} />
+    <Text style={[t.body, { flex: 1, minWidth: 0 }]}>{fix.hold}</Text>
+    {send}
   </View>;
 }
 
