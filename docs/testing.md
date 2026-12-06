@@ -18,6 +18,10 @@ not a patch for one instance.
 - **A clean environment.** `npm test` preloads `tests/hermetic-env.mjs`, which clears the Follow-up and Paseo session
   variables (`FOLLOW_UP_*`, `PASEO_AGENT_ID`, `PASEO_HOME`…). A run from inside a live agent session then
   matches CI.
+- **A run ends when its tests end.** `npm test` passes `--test-force-exit` and `--test-timeout=180000`: a test that fails
+  before its cleanup (a view left mounted keeps its timers) or never settles fails, it doesn't hang CI. Unmount in a
+  `finally`. A render test names the workspace view it means (Display `use_previous_workspace_view`), never the
+  default. Guarded by `tests/test-run-ends.test.ts`.
 - **Dispatches run on the real clock** (`dispatches-run-on-the-real-clock`). The harness daemon's clock crawls (1 ms a
   real second); `screenshots.mjs --only new` runs each dispatch inside `realSpeed`, the clock at rate 1 from the click
   until the record settles, then crawling again. Under the crawl Paseo 0.15.4 took 3-6 real minutes per worktree and the

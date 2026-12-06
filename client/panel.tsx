@@ -47,6 +47,7 @@ import { PanelMore } from "./panel-menu";
 import { openRowChat, type StepOpeners } from "./open-steps";
 import type { HomeSources } from "./home-data";
 import { NeedsYouBlock, overviewKey, workspaceKey } from "./needs-you";
+import { useReviewerSettings } from "./reviewers";
 import { YourQuestionsCard, useWorkspaceQuestions, useWorkspaceRunning } from "./your-questions";
 import { browserKey } from "./keys";
 import { DetailPending, useDetailPending, useWorkspace } from "./workspace-data";
@@ -506,6 +507,9 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
   const control = useRpc(controlRpc); const refresh = useRpc(refreshRpc); const browserRead = useRpc(browserStatusRpc);
   // The new workspace view (invariant 220): on unless Display use_previous_workspace_view is on.
   const newView = useNewView();
+  // Needs you reads the saved reviewer lists (an "ask reviewers" row, No review): loaded here for both views, since
+  // only the previous view's Needs-you block loaded them and the new view's index computed Needs you without them.
+  useReviewerSettings();
   // Your questions in the new view (invariant 259): unread answers are Needs-you rows, the rest fold behind one row.
   const asked = useWorkspaceQuestions(w.id).all;
   const [jump, setJump] = useState<{ to: "needs" | "fix"; at: number } | null>(null);
