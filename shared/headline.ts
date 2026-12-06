@@ -78,6 +78,12 @@ export const rowWord = (h: Pick<Headline, "key" | "word">) => h.word ?? HEADLINE
 export const FYI_KEYS: ReadonlySet<HeadlineKey> = new Set(["finished", "pr_merged", "pr_closed"]);
 /** Workspace items that are an ask of the developer: an open question. */
 export const isAsk = (i: NeedItem) => i.kind === "question";
+/**
+ * news-is-not-an-ask (invariant 281) with every-item-counts (262): a flag that only reports news is an update only
+ * while its workspace holds no live Needs-you item. One rule for Home, the sidebar, Catch up (all from buildHome) and
+ * the workspace view (updateEntry): another plugin's row about the workspace keeps it in Needs you everywhere.
+ */
+export const isNewsOnly = <H extends Pick<Headline, "key">>(h: H | null, workspaceItems: readonly unknown[]): h is H => !!h && FYI_KEYS.has(h.key) && !workspaceItems.length;
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
