@@ -201,11 +201,13 @@ First, pick where it lives:
   - Paseo's `config.json`;
   - the count of `hook-state/native-*.json`.
 - **The one step** (`setup-asks-only-what-must-be-chosen`, invariant 243, `SetupStep` in `client/onboarding.tsx`) has
-  four parts: What Follow-up needs (the checks), In your chats (Cards in chats, Composer pill, Ask agents to state what
+  five parts: What Follow-up needs (the checks), In your chats (Cards in chats, Composer pill, Ask agents to state what
   they need, Trust bypass agents), On its own, with your model usage (Follow every workspace, Auto-send repairs, then
   the Summaries and AI priority job rows, `SETUP_JOBS`, each with its cost, `ROLE_COST`; AI priority starts off on a
   fresh install, `rankerEnabled`), On the pull request (optional: Send to Paseo's card, the same one Settings →
-  Chats & display shows, [prs.md](prs.md#setting-it-up)), and one line per Settings
+  Chats & display shows, [prs.md](prs.md#setting-it-up)), Use Follow-up as your sidebar (optional, invariant 289: a
+  picture of Paseo's Settings → Sidebar and the place to pick, only on a Paseo with sidebar views and only while
+  Follow-up isn't the sidebar; Paseo gives plugins no way to switch it), and one line per Settings
   category saying what's there (Following, Agents, General with "updates install on their own", Chats & display).
   Shipping, reviewers, the update mode, the other agents' models and the sidebar's Dispatch row are Settings only.
 - **Choices** write through the same RPCs and settings document the Settings screen uses (`CHOICE_WRITES`).

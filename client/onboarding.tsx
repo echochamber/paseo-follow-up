@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { onboardingKey } from "./install-scope";
 import { openLink } from "./open-link";
-import { Animated, Easing, Platform, View, type ViewStyle, type ScrollView as NativeScrollView } from "react-native";
+import { Animated, Easing, Image, Platform, View, type ViewStyle, type ScrollView as NativeScrollView } from "react-native";
 import { Pressable, Text } from "./text";
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
@@ -13,10 +13,12 @@ import { Button, IconButton, errorText, text, type Theme } from "./kit";
 import { JobRows } from "./job-rows";
 import { SETUP_JOBS } from "../shared/job-rows";
 import { Spinner, useReducedMotion } from "./motion";
-import { raised, runningColor, tint, withAlpha, type Colors } from "./theme";
+import { isLight, raised, runningColor, tint, withAlpha, type Colors } from "./theme";
 import { DoneBody, FooterLink, SETUP_TITLE, SetupShell, WelcomeBody, type DoneFact } from "./setup-dialog";
 import { closeSetup, setupSession, useSetupSession } from "./setup-ui";
 import { SendToPaseoCard, useSendToPaseo } from "./send-to-paseo";
+import { useSidebarViewActive, useSidebarViewOffered } from "./inbox";
+import { SIDEBAR_SETUP_IMAGE, SIDEBAR_SETUP_PLACE, sidebarSetupShown } from "../shared/sidebar-setup";
 
 /**
  * Getting started: the steps that take a fresh install to a configured Follow-up. Shown in Home's place while the
@@ -283,6 +285,8 @@ function SetupStep({ theme, compact, checks, deps, held }: { theme: Theme; compa
     void display.save({ ...display.values, ...patch }, display.revision).catch(e => toast.error(errorText(e)));
   };
   const flag = (key: "enable_chat_cards" | "enable_composer_pill" | "enable_brief_nudge" | "enable_trust_bypass") => values ? values[key] !== false : null;
+  // Only on a Paseo with sidebar views, and only while Follow-up isn't the sidebar yet (invariant 289).
+  const sidebarStep = sidebarSetupShown({ offered: useSidebarViewOffered(), chosen: useSidebarViewActive() });
   return <View style={{ gap: compact ? 14 : 18 }}>
     <View style={{ gap: 8 }}>
       <GroupTitle c={c} title="What Follow-up needs" />
@@ -318,6 +322,11 @@ function SetupStep({ theme, compact, checks, deps, held }: { theme: Theme; compa
       </Panel>
       <Panel c={c}><JobRows theme={theme} compact={compact} order={SETUP_JOBS} preselect brief /></Panel>
     </View>
+    {sidebarStep && <View style={{ gap: 8 }}>
+      <GroupTitle c={c} title="Use Follow-up as your sidebar" line="Optional. Needs you and your workspaces in place of Paseo's workspace list." />
+      <SidebarPicture c={c} compact={compact} />
+      <Text style={t.meta}>In Paseo, pick it in <Text style={{ color: c.foreground }}>{SIDEBAR_SETUP_PLACE}</Text>.</Text>
+    </View>}
     <View style={{ gap: 8 }}>
       <GroupTitle c={c} title="On the pull request" line="Optional. Leave it and nothing else changes; it's in Settings → Chats & display too." />
       <SendToPaseoCard theme={theme} compact={compact} />
@@ -328,6 +337,14 @@ function SetupStep({ theme, compact, checks, deps, held }: { theme: Theme; compa
       <SettingsLink theme={theme} compact={compact} deps={deps} before="Updates install on their own when no agent is busy: " label="Settings → General" category="general" />
       <SettingsLink theme={theme} compact={compact} deps={deps} before="Where Follow-up shows and its keys: " label="Settings → Chats & display" category="display" />
     </View>
+  </View>;
+}
+
+/** The spot in Paseo's Settings where the sidebar view is picked, in the theme's own variant (shared/sidebar-setup.ts). */
+function SidebarPicture({ c, compact }: { c: Colors; compact: boolean }) {
+  const img = SIDEBAR_SETUP_IMAGE;
+  return <View style={{ borderRadius: 8, overflow: "hidden", borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2, maxWidth: compact ? undefined : 420, width: "100%" }}>
+    <Image accessibilityLabel={img.alt} source={{ uri: isLight(c) ? img.light : img.dark }} resizeMode="contain" style={{ width: "100%", aspectRatio: img.width / img.height }} />
   </View>;
 }
 
