@@ -1,9 +1,39 @@
 # Needs you: the inbox, the brief and Home
 
+## Needs you and Updates (invariants 281, 282)
+
+Home's list keeps two groups for what's new: **Needs you** holds what only the developer can move (a decision, an
+action, a permission, an error, a merge to make), and it is the only count: the sidebar item's badge, Home's brief
+line, the panel header's "N need you". **Updates**, right under it, holds news: a turn the developer started that
+ended, a PR that merged or closed, an unread answer to the developer's own question (`updateRow` and the answer row in
+`shared/home.ts`). It is a status group like the others (its strip chip and sidebar badge with a muted number, its
+one-group filter, keyboard walk, Display's filters, search, phones), but its number never counts toward a badge.
+
+- **One move: Read.** An update's chip is Read (the agent's sign-off; an answer's `question_action` done). Read is
+  held for the same 6 s Undo as any chip. On a wide Home row the update is one line with a small Read at its right
+  end (`ReadPill`); the header's **Read all** runs every row's own Read, counted from the group's rows, not only the
+  shown ones. The question row's old Read chip, which opened the card, is now **Open**, so Read only ever means mark
+  read.
+- **3 shown, then "N more"** (`UPDATES_SHOWN`, `shared/list-entries.ts`); the Updates filter and a search list them all.
+- **One per workspace, newest wins** (invariant 282): two agents' news in one workspace is one row, and a workspace that
+  needs the developer shows its ask, never also its news. Updates read like a feed (`compareUpdates`): answers first,
+  then a merge or a declared Done, then a turn that ended; newest first in each.
+- **A declared Done is news for the asker** (invariant 281). A turn ending in `needs_you kind=done` used to flag
+  nothing, and Paseo keeps no inbox record for it, so it showed nowhere. The worker remembers which turns the
+  developer's own message started (`Inbox.turnStarted`, `asked`), and such a turn's Done flags `finished` (the
+  `turn_end` event's `asked`); the row reads "Done · <the agent's words>". An agent's own follow-up turns, Follow-up's,
+  a schedule's and a turn whose start the worker missed (a reload) stay quiet. A failed turn stays an error in Needs
+  you.
+- **The workspace view** (`updateEntry`, `shared/view-r.ts`) draws the workspace's update as a quiet row with Read
+  under Needs you, never counted; none while something there needs the developer.
+- **Agents** clear other agents' updates with `read` (`sign_off` stays as its alias for one release, same plan,
+  audit and undo).
+
 ## The inbox (beta; on by default, Settings → Display `enable_inbox`)
 
-- **One flag per root agent.** It clears only when the developer signs it off or writes to the agent, or when another
-  agent signs it off on the developer's behalf (`sign_off`, which counts as a sign-off, not as writing). Opening a
+- **One flag per root agent.** It clears only when the developer marks it read (Read, the inbox's sign-off) or writes to
+  the agent, or when another agent marks it read on the developer's behalf (`read`, with `sign_off` its alias for one
+  release; it counts as a sign-off, not as writing). Opening a
   workspace, reading it, or Paseo's unread dot never clears it, and an agent can't clear its own flag.
 - **Run state is the last turn's, not an outside fact.** `error` and `paused` (`RUN_STATE_REASONS`) describe the
   agent's last turn, so a newer turn start from anyone (the developer, another agent, the host resuming it) drops
@@ -66,8 +96,8 @@
   `a-merge-the-agent-made-never-flags-the-developer` and `pr-label-matches-state`. A merged or closed PR, like a finish
   without an ask, is news: an open question, decision or unsent answer in the workspace, or the agent's asking brief,
   headlines over it (`an-ask-outranks-a-pr-flag`, `FYI_KEYS` in `shared/headline.ts`), and the pill's popover then leads
-  with that ask, Sign off below it as a secondary button. Undo covers the last sign-off or Later: a Later's undo puts back the snooze it replaced, unless a flag broke
-  that snooze since. The Undo bar and the pill say which one it was ("Signed off", "Later · until 09:00").
+  with that ask, Read below it as a secondary button. Undo covers the last sign-off or Later: a Later's undo puts back the snooze it replaced, unless a flag broke
+  that snooze since. The Undo bar and the pill say which one it was ("Marked read", "Later · until 09:00").
 - **A PR flag fires once per transition** (`a-pr-flag-fires-once-per-transition`). Each entry keeps, per tracked
   PR, the state every PR flag kind last notified (`notified`: `end` MERGED/CLOSED, `checks` and `conflict` the head,
   `threads` the thread ids, `reviewers`), read and written through `prNotice`, `notifiedBefore` and `markNotified` in

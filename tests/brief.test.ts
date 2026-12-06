@@ -156,9 +156,9 @@ test("§6 the developer's message from anywhere leaves the card open, a bare let
   assert.equal(briefStep(b, { type: "message", text: "Let's talk about this first" }, at(1)).brief, b);
   assert.equal(matchOption(b, "Absolutely"), null);
 });
-test("§6 sign off collapses to 'Signed off'; undo reopens it", () => {
+test("§6 Read (sign off) collapses to 'Read'; undo reopens it", () => {
   const signed = briefStep(open(), { type: "sign_off" }, at(1)).brief!;
-  assert.equal(signed.state, "signed"); assert.equal(signed.outcome, "Signed off");
+  assert.equal(signed.state, "signed"); assert.equal(signed.outcome, "Read");
   const back = briefStep(signed, { type: "undo" }, at(2)).brief!;
   assert.equal(back.state, "open"); assert.equal(back.outcome, null);
   assert.equal(briefStep(open(), { type: "undo" }, at(2)).appends.length, 0, "undo only reopens a signed-off brief");

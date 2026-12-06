@@ -47,10 +47,10 @@ export function sentence(reason: string): string {
 /** The server's refusals for an action on a brief card that isn't the live, open brief (server/inbox.ts briefAction). */
 export const STALE_BRIEF = {
   replaced: "This brief was replaced by a newer one. Read the newest card.",
-  answered: "This brief was already answered or signed off.",
+  answered: "This brief was already answered or read.",
 } as const;
 // Q35 answered or withdrawn elsewhere (server/questions.ts developerAnswer, recordAnswer).
-const MOOT = [/^This brief was (replaced by a newer one|already answered or signed off)\./, /^Q\d+ (is already (answered|withdrawn|dismissed)|was (withdrawn|dismissed))\b/,
+const MOOT = [/^This brief was (replaced by a newer one|already answered or (?:signed off|read))\./, /^Q\d+ (is already (answered|withdrawn|dismissed)|was (withdrawn|dismissed))\b/,
   // Dismiss (server/dismiss.ts, Inbox.dismiss): the item left Needs you by itself, or another surface dismissed it first.
   /^\S+ is already (gone from Needs you|dismissed)\./, /^This agent's ask is already gone from Needs you\./,
   // A shown card's Remove (follow.card-act): its agent or another surface removed it first.

@@ -31,8 +31,9 @@ function ranked(rows: InboxRow[], tracked: Workspace[], paseo: PaseoWorkspaceLit
 }
 const lineOf = (m: ReturnType<typeof buildHome>, key: string) => m.byKey.get(key)?.priority?.reason ?? null;
 
+// A second root agent's ask (a review) beside the errored one: a finished turn there would be an update the error hides (invariant 282).
 test("a Finished row never shows the reason ranked for its errored sibling", () => {
-  const rows = [flagged("synthetic", "w", "error", 5), flagged("bg-nowait", "w", "finished", 3)];
+  const rows = [flagged("synthetic", "w", "error", 5), flagged("bg-nowait", "w", "review", 3)];
   const priorities = ranked(rows, [], [lite("w")]);
   assert.equal(priorities[0].row, "agent:synthetic", "the ranker read the error row");
   for (const sort of SORT_MODES) {
@@ -46,7 +47,7 @@ test("a Finished row never shows the reason ranked for its errored sibling", () 
 
 test("a priority for the whole workspace shows on one row: its only row, its own row, or its main agent's", () => {
   const legacy: Priority = { workspaceId: "w", score: 50, reason: "ACME-12 due Friday", sources: [{ kind: "linear", label: "ACME-12" }], at: at(2) };
-  const two = [flagged("a", "w", "error", 5), flagged("b", "w", "finished", 3)];
+  const two = [flagged("a", "w", "error", 5), flagged("b", "w", "review", 3)];
   const untracked = buildHome({ rows: two, tracked: [], paseo: [lite("w")], now: NOW, priorities: [legacy] });
   assert.deepEqual([lineOf(untracked, "agent:a"), lineOf(untracked, "agent:b")], [null, null], "no row to pick: no line, the score still sorts");
   const tracked = buildHome({ rows: two, tracked: [workspace({ id: "w", mainAgentId: "b", prs: [] })], paseo: [lite("w")], now: NOW, priorities: [legacy] });
@@ -87,7 +88,7 @@ test("row-lines-own-row holds for every row kind, every sort, with ranked and wo
 });
 
 test("row-lines-own-row catches a reason on a row it wasn't ranked from", () => {
-  const rows = [flagged("synthetic", "w", "error", 5), flagged("bg-nowait", "w", "finished", 3)];
+  const rows = [flagged("synthetic", "w", "error", 5), flagged("bg-nowait", "w", "review", 3)];
   const priorities = ranked(rows, [], [lite("w")]);
   const model = buildHome({ rows, tracked: [], paseo: [lite("w")], now: NOW, priorities });
   const leaked = new Map([...model.byKey].map(([k, s]) => [k, { ...s, priority: model.byKey.get("agent:synthetic")!.priority }]));

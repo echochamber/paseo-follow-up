@@ -307,7 +307,7 @@ export type PillState =
 export const UNDO_MS = 6_000;
 
 /**
- * The single Follow-up pill for one agent. Flagged → its flag; just signed off → "Signed off" (Undo inside its popover) for 6 s;
+ * The single Follow-up pill for one agent. Flagged → its flag; just marked read → "Marked read" (Undo inside its popover) for 6 s;
  * otherwise the workspace's items when this is the workspace's main agent; else nothing.
  */
 export function pillState(input: {
@@ -331,7 +331,7 @@ export function pillState(input: {
   if (row && input.done) return { mode: "undo", label: "Done" };
   const flag = row ? flagHeadline(row, now, items, input.run, input.doneLine) : null;
   if (flag) return { mode: "flag", headline: flag, todo: items.length };
-  if (row && recent && recent.agentIds.includes(row.agentId) && now - recent.at < UNDO_MS) return { mode: "undo", label: recent.kind === "later" ? "Later" : "Signed off" };
+  if (row && recent && recent.agentIds.includes(row.agentId) && now - recent.at < UNDO_MS) return { mode: "undo", label: recent.kind === "later" ? "Later" : "Marked read" };
   const work = workspaceHeadline(items);
   return work ? { mode: "workspace", headline: work, todo: items.length } : null;
 }

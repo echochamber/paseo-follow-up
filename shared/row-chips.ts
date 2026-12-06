@@ -32,6 +32,8 @@ export type RowChips = {
     | { kind: "question"; workspaceId: string; questionId: string; title: string }
     | { kind: "brief"; agentId: string; briefId: string | null }
     | { kind: "agent"; agentId: string }
+    /** An unread answer to the developer's own question (an update): Read marks it read (question_action done). */
+    | { kind: "answer"; requestId: string }
     | { kind: "link" };
   chips: RowChip[];
 };
@@ -195,7 +197,7 @@ export function chipSpoken(c: RowChip, target: RowChips["target"]): string {
     case "pick": return `Answer ${q} with ${c.letter}, ${c.label}${c.recommended ? ", recommended" : ""}`;
     case "read": return `Read ${q} in full${target.kind === "question" ? `: ${target.title}` : ""}${c.hidden ? `. ${c.hidden} more option${c.hidden === 1 ? "" : "s"} there` : ""}`;
     case "done": return target.kind === "question" ? `Done: answer ${q} with ${TASK_DONE.label}` : "Done: tell the agent it's done";
-    case "signoff": return "Sign off";
+    case "signoff": return "Mark read";
     case "openpr": return c.label.replace("Open #", "Open pull request #");
   }
 }
