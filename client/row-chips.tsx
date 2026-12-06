@@ -147,12 +147,16 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   const [width, setWidth] = useState(lineWidth[layout]);
   // The chip line's last drawn height: a held pick keeps it, so a two-line phone row doesn't shrink under the pointer.
   const lineH = useRef(0);
+  const linesDrawn = useRef<1 | 2>(1);
+  // Each option's element and its label's (what the hover card measures), and the row it sits beside. Before the held
+  // branch's return, like every hook here (hooks-run-before-any-return: a held pick once blanked Home, React #300).
+  const els = useRef(new Map<number, { row: { current: unknown }; text: { current: unknown } }>());
+  const besideRef = useRef<{ current: unknown }>({ get current() { return anchor?.() ?? null; } } as { current: unknown });
   const r = s.chips as RowChips;
   const touch = layout === "touch"; const dense = layout === "dense";
   const { height, size, gap } = SIZES[layout];
   // a-row-s-middle-is-the-row-s (invariant 275): the line sits clear of the row's centre, and a chip's target never
   // reaches up toward the row's text (its slop is downward only), so a press in the middle of the row opens the row.
-  const top = chipLineTop(layout, above, base);
   const slop = touch ? { top: 0, bottom: 6, left: 0, right: 0 } : { top: 0, bottom: 4, left: 0, right: 0 };
   // The lines of a wrapped chip line sit CHIP_ROW_GAP apart; toward each other a chip reaches half that gap, never into the next line.
   const rowGap = CHIP_ROW_GAP[touch ? "touch" : "pointer"];
@@ -170,6 +174,8 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
     return () => clearTimeout(t);
   }, [showing, sig]);
   const pointer = { onMouseEnter: () => { inside.current = true; }, onMouseLeave: () => { inside.current = false; if (Date.now() - freshAt.current >= FRESH_CHIPS_MS) setFresh(false); } };
+  // A wrapped line counts both its lines (chipBlock): a held pick keeps the lines it was drawn with, so the row holds still.
+  const top = chipLineTop(layout, above, base, linesDrawn.current);
   if (h) {
     // The row holds its place and says what is about to go; Undo sits where the chips were.
     const word = h.state === "holding" ? (h.what === "Sign off" ? "Signing off" : "Sending") : h.state === "sent" ? (h.what === "Signed off" ? "" : "Sent") : "Not sent";
@@ -207,12 +213,11 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   // replaces it (a click aimed at C once opened Read).
   const measured = width > 0;
   const wraps = fitted.some(f => f.brk); let secondLine = false;
-  // Each option's element and its label's (what the hover card measures), and the row it sits beside.
-  const els = useRef(new Map<number, { row: { current: unknown }; text: { current: unknown } }>());
+  const lines: 1 | 2 = wraps ? 2 : 1; linesDrawn.current = lines;
+  const lineTop = chipLineTop(layout, above, base, lines);
   const elsOf = (i: number) => { let e = els.current.get(i); if (!e) { e = { row: { current: null }, text: { current: null } }; els.current.set(i, e); } return e; };
-  const besideRef = useRef<{ current: unknown }>({ get current() { return anchor?.() ?? null; } } as { current: unknown });
   return <View {...pointer} onLayout={e => { const w = Math.round(e.nativeEvent.layout.width); lineWidth[layout] = w; if (w !== width) setWidth(w); lineH.current = Math.round(e.nativeEvent.layout.height); }}
-    style={{ marginTop: top, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: gap, rowGap: rowGap / 2, // the break spacer adds a second gap: lines sit rowGap apart
+    style={{ marginTop: lineTop, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: gap, rowGap: rowGap / 2, // the break spacer adds a second gap: lines sit rowGap apart
  minHeight: height, minWidth: 0, alignSelf: "stretch", ...(fresh ? { opacity: 0.55 } : {}) }}>
     {fitted.flatMap(({ chip, max, brk }, i) => {
       if (brk) secondLine = true;

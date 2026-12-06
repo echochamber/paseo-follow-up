@@ -860,9 +860,12 @@ every desktop row and closes the row's peek as it opens (`usePeekClose`, `client
 `document.body` (`buildCard`), since React Native Web offers no non-modal portal, a modal one traps focus, and `position:
 fixed` inside the sidebar is caught by Paseo's transformed container. A wrapped chip line's lines
 sit `CHIP_ROW_GAP` apart (`shared/row-chips.ts`). A row's middle is the row's (invariant 275): every `ChipLine` says how tall the row's content over it is
-(`above`), and `chipLineTop` sets its gap so the line's top edge stays `CHIP_CENTRE_MARGIN` below the row's centre; a
+(`above`), and `chipLineTop` sets its gap so the line's top edge stays `CHIP_CENTRE_MARGIN` below the row's centre (a
+wrapped line counts both its lines, `chipBlock`); a
 chip's slop reaches down only, never up toward the text, so a press in the middle of a row opens it and answering takes a
-press on a chip.
+press on a chip. Every hook in a component runs before its first early return (`tests/hooks-before-return.test.ts` sweeps
+`client/`; no lint runs here): ChipLine's held-pick branch once returned before two `useRef` calls and blanked Home
+(React #300) when an option was picked.
 
 ## Agent peek
 

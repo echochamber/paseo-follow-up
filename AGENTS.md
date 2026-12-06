@@ -3243,12 +3243,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    a line of answer chips (Home's rows in every layout, the new view's index question rows on desktop and phone), a
    press in the middle of the row opens the row; answering takes a press on a chip. `ChipLine` (`client/row-chips.tsx`)
    takes `above`, the height of the row's content over the line at its shortest, and sets its gap with `chipLineTop`
-   (`shared/row-chips.ts`): the line's top edge sits `CHIP_CENTRE_MARGIN` below the row's centre, and a chip's target
+   (`shared/row-chips.ts`): the line's top edge sits `CHIP_CENTRE_MARGIN` below the row's centre (a line wrapped onto
+   two counts both lines, `chipBlock`, so a wrapped row is taller), and a chip's target
    never reaches up toward the row's text (its slop is downward only), so the drawn edge is the target's edge. A row
    with more text above keeps its own gap. 2026-12-05: a click in the middle of a new-view index question row answered
    Q1 through its "B" chip: under a one-line title the chip line's target (pill plus 4 px of slop up) reached the
    row's centre (18 px title and a 5 px gap over a 22 px chip; 20 and 8 over 32 on a phone; 16 and 4 over 24 on Home's
-   wide row). Guarded by `tests/row-middle.test.ts` and `INVARIANTS`.
+   wide row). 2026-12-06, the renders: Home's wide row with its chips wrapped onto two lines still answered from its
+   centre while the gap counted one line. Guarded by `tests/row-middle.test.ts` and `INVARIANTS`.
 ## Bugs
 
 Every bug is fixed for its whole class:

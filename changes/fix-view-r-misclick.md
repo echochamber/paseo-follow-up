@@ -1,1 +1,1 @@
-- A click in the middle of a question row opens it instead of answering it; answering takes a press on an option. "All pull requests, base to top" now reads "See all pull requests".
+- A click in the middle of a question row opens it instead of answering it, also when its options wrap onto two lines, and answering from an option no longer blanks Home. "All pull requests, base to top" now reads "See all pull requests".

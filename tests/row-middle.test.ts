@@ -3,14 +3,16 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { CHIP_CENTRE_MARGIN, CHIP_HEIGHT, chipLineTop } from "../shared/row-chips";
+import { CHIP_CENTRE_MARGIN, CHIP_HEIGHT, CHIP_ROW_GAP, chipBlock, chipLineTop } from "../shared/row-chips";
 
 /**
  * a-row-s-middle-is-the-row-s (invariant 275): on a row that opens when pressed and carries a line of answer chips,
  * the row's middle is the row's own target, never a chip. 2026-12-05: a click in the middle of a new-view index
  * question row answered it through its "B" chip, because the chip line sat right under a one-line title and its
  * target (the pill plus 4 px of slop toward the title) reached the row's centre: 18 px title + 5 px gap over a 22 px
- * chip on the desktop index, 20 + 8 over 32 on a phone, 16 + 4 over 24 on Home's wide row.
+ * chip on the desktop index, 20 + 8 over 32 on a phone, 16 + 4 over 24 on Home's wide row. 2026-12-06, the renders: a
+ * Home wide row whose chips wrap onto a second line still answered from its centre (16 px title over 24 + 4 + 24), since
+ * the gap counted one chip line.
  */
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -25,26 +27,29 @@ test("275: the old geometry put the row's centre on a chip (the bug, pinned)", (
   assert.equal(centreHitsChip(18, 5, 22, 4), true, "the desktop index question row");
   assert.equal(centreHitsChip(20, 8, 32, 6), true, "a phone index question row");
   assert.equal(centreHitsChip(16, 4, 24, 4), true, "Home's wide row");
+  assert.equal(centreHitsChip(16, chipLineTop("wide", 16, 4), 24 + CHIP_ROW_GAP.pointer + 24, 0), true, "Home's wide row, chips on two lines, one line's gap");
 });
 
 test("275: chipLineTop keeps the row's middle the row's, for every layout and any text above", () => {
   for (const layout of ["wide", "dense", "touch"] as const) {
     for (let above = 12; above <= 80; above++) {
-      for (const base of [0, 4, 5, 8]) {
-        const gap = chipLineTop(layout, above, base);
+      for (const base of [0, 4, 5, 8]) for (const lines of [1, 2] as const) {
+        const gap = chipLineTop(layout, above, base, lines);
         assert.ok(gap >= base, "never tighter than the surface asked for");
-        assert.equal(centreHitsChip(above, gap, CHIP_HEIGHT[layout], 0), false, `${layout}: ${above} px above, gap ${gap}`);
+        assert.equal(centreHitsChip(above, gap, chipBlock(layout, lines), 0), false, `${layout}: ${above} px above, ${lines} chip line(s), gap ${gap}`);
       }
     }
   }
   // Rows with plenty above keep their own gap: Home's dense and phone rows (title and state line) don't move.
   assert.equal(chipLineTop("dense", 35, 4), 4);
   assert.equal(chipLineTop("touch", 40, 8), 8);
+  assert.equal(chipBlock("wide", 2), 24 + CHIP_ROW_GAP.pointer + 24, "a wrapped line's block: both lines and the gap between");
+  assert.equal(chipBlock("touch", 2), 32 + CHIP_ROW_GAP.touch + 32);
 });
 
 test("275: every chip line says what sits above it, and no chip reaches toward the row's text", async () => {
   const src = await readFile(join(root, "client/row-chips.tsx"), "utf8");
-  assert.match(src, /chipLineTop\(layout, above, base\)/, "ChipLine derives its gap from what is above it");
+  assert.match(src, /chipLineTop\(layout, above, base, lines\)/, "ChipLine derives its gap from what is above it and how many lines it draws");
   assert.doesNotMatch(src, /const slop = touch \? \{ top: 6/, "no slop up toward the row's text");
   for (const file of ["client/home-list.tsx", "client/view-r.tsx"]) {
     const text = await readFile(join(root, file), "utf8");

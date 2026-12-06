@@ -162,11 +162,19 @@ export const CHIP_CENTRE_MARGIN = 3;
  * The gap above a chip line so the row's middle is the row's own target (invariant 275): with `above` px of the row's
  * text over the line, the line's top edge sits CHIP_CENTRE_MARGIN below the row's centre, never on it, so a press in the
  * middle of a row opens the row and answering takes a press on a chip. A chip's target never reaches up toward the
- * text (no slop that way), so the drawn edge is the target's edge. `base` is the surface's own gap; a row with more
- * text above keeps it. 2026-12-05: a click in the middle of a new-view index question row answered it through its chip.
+ * text (no slop that way), so the drawn edge is the target's edge. `lines`: a line wrapped onto two counts both (chipBlock).
+ * `base` is the surface's own gap; a row with more text above keeps it. 2026-12-05: a click in the middle of a new-view index question row answered it through its chip.
  */
-export function chipLineTop(layout: keyof typeof CHIP_HEIGHT, above: number, base = 0): number {
-  return Math.max(base, Math.ceil(CHIP_HEIGHT[layout] - above + 2 * CHIP_CENTRE_MARGIN));
+export function chipLineTop(layout: keyof typeof CHIP_HEIGHT, above: number, base = 0, lines: 1 | 2 = 1): number {
+  return Math.max(base, Math.ceil(chipBlock(layout, lines) - above + 2 * CHIP_CENTRE_MARGIN));
+}
+/**
+ * How tall a chip line is on one line or wrapped onto two (both lines and CHIP_ROW_GAP between): the whole block must
+ * clear the row's centre, so a wrapped line asks for more room above it. 2026-12-06: Home's wide row with its chips on
+ * two lines still answered from its centre while the gap counted one line.
+ */
+export function chipBlock(layout: keyof typeof CHIP_HEIGHT, lines: 1 | 2 = 1): number {
+  return lines * CHIP_HEIGHT[layout] + (lines - 1) * CHIP_ROW_GAP[layout === "touch" ? "touch" : "pointer"];
 }
 export const CHIP_LABEL_MAX = { wide: 168, touch: 150, dense: 104 } as const;
 
