@@ -9,7 +9,7 @@ import { displayValues, subscribeDisplay } from "./display";
 import { errorText } from "./kit";
 
 /**
- * The screens' side of the feature registry (shared/features.mjs, invariant 255 one-switch-per-big-feature).
+ * The screens' side of the feature registry (shared/features.mjs, invariant 242 one-switch-per-big-feature).
  *
  * - `featureOnNow(id)` / `useFeatureOn(id)`: whether a feature is on, live. A Display-backed switch reads the Display
  *   feed this client already follows (`subscribeDisplay`), so a switch flipped anywhere (Settings, `set_feature`,

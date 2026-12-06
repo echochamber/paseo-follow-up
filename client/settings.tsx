@@ -38,6 +38,7 @@ import type { AgentSettingsView } from "../shared/agent-settings";
 import { jobRow, jobsHeader } from "../shared/job-rows";
 import type { ReviewerConfig } from "../shared/reviewers";
 import { Field } from "./field";
+import { SettingsSearch } from "./settings-search";
 
 const settingsKey = ["follow-up", "project-settings"];
 
@@ -308,7 +309,7 @@ export function FollowSettings({ theme, layout, openSetup, openReport, openSetti
     : category === "brief" ? <MorningBriefCategory theme={theme} compact={compact} />
     // settings-link-lands-on-its-category: under Paseo's tabs the link opens the Agents screen; on 0.15 it picks the tab.
     : category === "new" ? <NewWorkCategory theme={theme} compact={compact} openAgents={() => openSettings ? openSettings("agents") : pick("agents")} />
-    : <DisplaySections theme={theme} />;
+    : <DisplaySections theme={theme} compact={compact} />;
   // Phones: the shared gutter and the bottom inset (the gesture bar), like every other Follow-up surface.
   const page = { padding: compact ? space(true).gutter : 24, gap: 18, maxWidth: 720, width: "100%" as const, alignSelf: "center" as const, paddingBottom: 40 };
   const line = summaries[category];
@@ -319,20 +320,29 @@ export function FollowSettings({ theme, layout, openSetup, openReport, openSetti
   // own either. Paseo's plugin page scrolls and sets the width, so the category lines up with its tabs. The line sits
   // on the section titles' inset at a readable measure, and a section's worth of space parts the last card from
   // Paseo's own Details below.
-  if (only) return <View style={{ gap: 18, paddingTop: 12, paddingBottom: 40 }}>
-    {lead && <View style={{ paddingHorizontal: 5, maxWidth: 680 }}>{lead}</View>}
-    {content}
+  // Settings search (client/settings-search.tsx): one field on every category, searching all of them. Under Paseo's
+  // tabs a pick opens the other category's own screen; with Follow-up's own tabs it picks the tab (and drills in on a phone).
+  const openCategory = (id: SettingsCategory) => { if (only && openSettings) openSettings(id); else { pick(id); setDrilled(true); } };
+  if (only) return <View style={{ paddingTop: 12, paddingBottom: 40 }}>
+    <SettingsSearch theme={theme} compact={compact} category={category} open={openCategory}>
+      {lead && <View style={{ paddingHorizontal: 5, maxWidth: 680 }}>{lead}</View>}
+      {content}
+    </SettingsSearch>
   </View>;
   // The host's header sits right above: no extra top space on a phone.
   if (compact) return <ScrollView style={{ flex: 1, backgroundColor: c.surface0 }} contentContainerStyle={{ ...page, paddingTop: 4, ...bottomInset(true, 28) }}>
-    {drilled ? <>
-      <BackHeader title={categoryTitle(category)} onBack={() => setDrilled(false)} theme={theme} />
-      {content}
-    </> : <CategoryList summaries={summaries} theme={theme} onOpen={id => { pick(id); setDrilled(true); }} />}
+    <SettingsSearch theme={theme} compact={compact} category={drilled ? category : null} open={openCategory}>
+      {drilled ? <>
+        <BackHeader title={categoryTitle(category)} onBack={() => setDrilled(false)} theme={theme} />
+        {content}
+      </> : <CategoryList summaries={summaries} theme={theme} onOpen={id => { pick(id); setDrilled(true); }} />}
+    </SettingsSearch>
   </ScrollView>;
   return <ScrollView style={{ flex: 1, backgroundColor: c.surface0 }} stickyHeaderIndices={[0]} contentContainerStyle={{ ...page, paddingTop: 0 }}>
     <View style={{ paddingTop: 24, backgroundColor: c.surface0 }}><CategoryTabs value={category} onChange={pick} theme={theme} /></View>
-    {lead}
-    {content}
+    <SettingsSearch theme={theme} compact={compact} category={category} open={openCategory}>
+      {lead}
+      {content}
+    </SettingsSearch>
   </ScrollView>;
 }

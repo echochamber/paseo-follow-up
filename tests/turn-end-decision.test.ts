@@ -20,10 +20,10 @@ const NOW = 10_000;
 const brief = { enable_inbox: true, enable_brief_nudge: true, pending: [] };
 
 /** A tracked main agent's turn the developer started, which changed something, synced nothing and stated no ask. */
-function both(provider: string, over: { needsYou?: boolean; synced?: boolean } = {}) {
-  const hook = stopDecision({ workspace: { id: "w1" }, contributor: false, root: true, brief, agentId: "a1", turn: { startedAt: 1000, dirtyAt: 1500, stopped: false },
+function both(provider: string, over: { needsYou?: boolean; synced?: boolean; unchanged?: boolean } = {}) {
+  const hook = stopDecision({ workspace: { id: "w1" }, contributor: false, root: true, brief, agentId: "a1", turn: over.unchanged ? { startedAt: 1000, stopped: false } : { startedAt: 1000, dirtyAt: 1500, workAt: 1500, stopped: false },
     synced: over.synced ? { workspaceId: "w1", at: 2000 } : null, called: over.needsYou ? { at: 2000 } : null, due: [], receipt: {}, now: NOW });
-  const input: TurnEndInput = { provider, entry: { role: "main", workspaceId: "w1" }, items: [{ type: "user_message", text: "Fix the export, please." }, { type: "tool_call", name: "edit", callId: "c1" }],
+  const input: TurnEndInput = { provider, entry: { role: "main", workspaceId: "w1" }, items: over.unchanged ? [{ type: "user_message", text: "Why the export, please?" }] : [{ type: "user_message", text: "Fix the export, please." }, { type: "tool_call", name: "edit", callId: "c1" }],
     startedAt: 1000, syncedAt: over.synced ? 2000 : null, needsYouAt: over.needsYou ? 2000 : null, nudge: true, receipt: {}, now: NOW };
   const event = turnEndCheck(input).text;
   return { hook: providerCaps(provider).turnEnd === "hook" ? hook : null, event };
@@ -41,6 +41,10 @@ test("one-turn-end-decision: every provider kind gets the sync and needs_you che
     const quiet = both(provider, { needsYou: true, synced: true });
     assert.equal(quiet.event, null, `${provider}: nothing due, nothing sent`);
     if (quiet.hook) assert.equal(quiet.hook.any, false, `${provider}: nothing due, no block`);
+    // sync-only-after-a-changing-turn: a turn that only answered in words gets no sync check from either trigger.
+    const words = both(provider, { unchanged: true });
+    if (words.hook) assert.equal(words.hook.sync, false, `${provider}: no sync after a words-only turn`);
+    assert.doesNotMatch(words.event ?? "", /sync_workspace/, `${provider}: the event agrees`);
   }
 });
 

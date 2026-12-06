@@ -38,7 +38,7 @@ export function NewSidebarRow(key: NewKey, enter: (openScreen: PluginSidebarItem
 export function contributeNewRow(client: Pick<PluginClientContext, "addSidebarHeaderItem">, key: NewKey, enter: (openScreen: PluginSidebarItemProps["openScreen"]) => void) {
   const row = sidebarVisibility(() => client.addSidebarHeaderItem({ id: "new", title: NEW_NAME, Component: NewSidebarRow(key, enter) }));
   row.set(true);
-  // The row shows while its own switch and Dispatch's (invariant 255) are both on; either one off removes it.
+  // The row shows while its own switch and Dispatch's (invariant 242) are both on; either one off removes it.
   const off = subscribeDisplay(values => row.set(values.enable_new_sidebar_row !== false && featureOnNow("dispatch")));
   return () => { off(); row.dispose(); };
 }

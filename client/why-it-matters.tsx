@@ -45,7 +45,7 @@ function dateChoices(now = new Date()): { label: string; day: string | null }[] 
 export function WhyItMatters({ workspace, theme, compact, openAgent }: { workspace: { id: string; title: string }; theme: Theme; compact: boolean; openAgent?: (agentId: string) => void }) {
   const c = theme.colors; const t = text(c, compact);
   const read = useRpc(compassRpc);
-  // Compass off (invariant 255): nothing is asked for and nothing is drawn.
+  // Compass off (invariant 242): nothing is asked for and nothing is drawn.
   const on = useFeatureOn("compass");
   const query = useQuery({ queryKey: [...compassKey, workspace.id], queryFn: async () => await read({ workspace: workspace.id }) as View_, staleTime: 60_000, enabled: on });
   const [more, setMore] = useState(false);

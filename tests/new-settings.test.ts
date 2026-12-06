@@ -18,15 +18,15 @@ const view = (over: Partial<SettingsView> = {}): SettingsView => ({
   ...over,
 });
 
-test("action rows: ↵ and ⌥↵ follow New's own order, hidden and PR-only actions don't take a key", () => {
+test("action rows: ⌘↵, ⌥↵ and ⌥⇧↵ follow New's own order, hidden and PR-only actions don't take a key", () => {
   const rows = actionRows(effectiveActions(null));
-  assert.deepEqual(rows.map(r => [r.name, r.key]), [["Create PR", "↵"], ["Plan as artifact", "⌥↵"], ["Investigate", null], ["Just open", null], ["Check out PR", null]]);
+  assert.deepEqual(rows.map(r => [r.name, r.key]), [["Create PR", "⌘↵"], ["Plan as artifact", "⌥↵"], ["Investigate", "⌥⇧↵"], ["Just open", null], ["Check out PR", null]]);
   assert.equal(rows.find(r => r.id === "checkout")!.scope, "PRs only");
   assert.ok(rows.find(r => r.id === "open")!.hidden);
   assert.ok(rows[0].first && !rows[0].last && rows.at(-1)!.last);
-  // Hiding Create PR moves ↵ to the next shown one.
+  // Hiding Create PR moves ⌘↵ to the next shown one.
   const hid = actionRows(effectiveActions(null).map(a => a.id === "pr" ? { ...a, hidden: true } : a));
-  assert.deepEqual(hid.filter(r => r.key).map(r => [r.id, r.key]), [["plan", "↵"], ["investigate", "⌥↵"]]);
+  assert.deepEqual(hid.filter(r => r.key).map(r => [r.id, r.key]), [["plan", "⌘↵"], ["investigate", "⌥↵"]]);
 });
 
 test("action rows: an edited built-in offers Reset, Show/Hide alone isn't an edit, an agent's action offers Delete", () => {

@@ -2,8 +2,8 @@
 // calls once each rule is said once? Run it on two checkouts (before and after a text change) and compare.
 //
 // The same isolated in-process daemon and Claude setup as check-agent-guidance.mjs (its own PASEO_HOME, HOME and
-// CLAUDE_CONFIG_DIR; the real claude CLI with the developer's credentials read-only, settingSources [], only
-// Follow-up's hooks), plus check-install's fake GitHub: one synthetic PR, example/app#1, open with a merge conflict.
+// CLAUDE_CONFIG_DIR; the real claude CLI on the harness-only Claude login, never the live one (scripts/harness-agents.mjs),
+// settingSources [], only Follow-up's hooks), plus check-install's fake GitHub: one synthetic PR, example/app#1, open with a merge conflict.
 // One tracked main agent (Haiku by default) gets four plain requests that never name a tool:
 //   1. register   "I opened example/app#1 … track it"                 → register_pr
 //   2. question   "ask me whether the migration runs in one step or two" → ask_question
@@ -24,17 +24,17 @@ import { chmod, access, mkdtemp, mkdir, writeFile, readFile, readdir, rm, realpa
 import { join, dirname, delimiter, resolve } from "node:path";
 import { tmpdir, homedir } from "node:os";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { createServer } from "node:net";
+import { freePort } from "./free-port.mjs";
 import { harness, onShutdown, waitUntil } from "./harness.mjs";
 import { fakeGithub } from "./fake-github.mjs";
+import { claudeLoginOrExit, claudeDirFor, claudeProjectDir, timelineReader, agentMcpGuard, agentVersions, claudeEnv, PROVIDER_REFRESH_MS } from "./harness-agents.mjs";
 import { harnessEnv, applyEnv, harnessConfig, harnessDaemonProviders, assertProviderStubsUnused } from "./harness-env.mjs";
 
 const exec = promisify(execFile);
 const source = fileURLToPath(new URL("../", import.meta.url));
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
-const liveClaude = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
 const exists = path => access(path).then(() => true, () => false);
-if (!await exists(join(liveClaude, ".credentials.json")) && !process.env.ANTHROPIC_API_KEY) { console.error(`FAIL check-agent-guidance: no Claude credentials in ${liveClaude}`); process.exit(1); }
+const claudeDir = claudeDirFor(claudeLoginOrExit("check-tool-text"));
 const model = arg("--model", "haiku");
 
 await harness();
@@ -58,7 +58,7 @@ const home = join(root, "paseo"); const userHome = join(root, "user"); const pac
 await Promise.all([home, userHome, packedDirectory, bin, out].map(path => mkdir(path, { recursive: true })));
 const hookLog = join(out, "hooks.jsonl");
 const original = { ...process.env };
-const reservation = createServer(); await new Promise(r => reservation.listen(0, "127.0.0.1", r)); const port = reservation.address().port; await new Promise(r => reservation.close(r));
+const port = await freePort();
 const url = `ws://127.0.0.1:${port}/ws`;
 const pluginId = "follow-up";
 const REAL = ["claude"];
@@ -80,7 +80,8 @@ child.on("close", code => { let e = {}; try { e = JSON.parse(input); } catch {}
   process.stdout.write(output); process.exit(code ?? 0); });
 `);
 const launches = new Map();
-const items = agentId => daemon.agentManager.getTimeline(agentId) ?? [];
+// A refused agent MCP fails every wait at once with its name (a-protocol-mismatch-fails-fast).
+const { items, refresh } = timelineReader(() => daemon.agentManager, { guard: agentMcpGuard(join(root, "daemon.log"), agentVersions(paseoVersion)) });
 const replyAfter = (agentId, from) => items(agentId).slice(from).filter(i => i.type === "assistant_message").map(i => i.text).join("\n");
 /** Sends one prompt and waits for the turn (with any Stop-hook continuation) to end and stay ended. */
 /** Waits until the agent has been out of a turn for 5 s (a turn another message started, like the turn-end event's). */
@@ -93,10 +94,11 @@ async function idle(agentId, label) {
   }, { baseMs: 240_000 });
 }
 async function turn(agentId, text, label) {
-  const from = items(agentId).length;
+  const from = (await refresh(agentId)).length;
   await client.sendMessage(agentId, text);
   let quietSince = 0;
-  await waitUntil(`${label}: the turn ends`, () => {
+  await waitUntil(`${label}: the turn ends`, async () => {
+    await refresh(agentId);
     const agent = daemon.agentManager.getAgent(agentId);
     if (agent?.lastError) throw new Error(`${label}: ${agent.lastError}`);
     const done = agent?.lifecycle !== "running" && items(agentId).length > from;
@@ -104,6 +106,7 @@ async function turn(agentId, text, label) {
     quietSince ||= Date.now();
     return Date.now() - quietSince > 5000;
   }, { baseMs: 240_000 });
+  await refresh(agentId);
   return { from, reply: replyAfter(agentId, from) };
 }
 const hooks = async () => (await readFile(hookLog, "utf8").catch(() => "")).split("\n").filter(Boolean).map(l => JSON.parse(l));
@@ -114,7 +117,7 @@ const sessionStarts = async (agentId, since = 0) => (await hooks()).filter(h => 
 async function transcript(provider, cwd) {
   const files = [];
   const walk = async dir => { for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) { const p = join(dir, e.name); if (e.isDirectory()) await walk(p); else if (e.name.endsWith(".jsonl")) files.push(p); } };
-  if (provider === "claude") await walk(join(liveClaude, "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-")));
+  if (provider === "claude") await walk(claudeProjectDir(claudeDir(), cwd));
   // The harness login keeps every run's rollouts: only this run's (its cwd) count.
   const texts = await Promise.all(files.map(f => readFile(f, "utf8")));
   const text = texts.join("\n");
@@ -174,10 +177,11 @@ async function runClaude(model) {
   await step(r, agent.id, "batch", null, "acknowledge_batch", {
     wait: async () => {
       await waitUntil("a queued conflict repair", async () => { const w = await status(); batchId = w.batches?.find(b => b.state === "pending" && b.tasks.some(t => t.kind === "conflict"))?.id ?? null; if (!batchId) await call("follow.refresh", {}).catch(() => {}); return !!batchId; }, { baseMs: 120_000 });
-      const from = items(agent.id).length;
+      const from = (await refresh(agent.id)).length;
       await call("follow.send", { workspaceId, batchId });
-      await waitUntil("the batch reaches the agent", () => items(agent.id).slice(from).some(i => i.type === "user_message" && String(i.text ?? "").includes(batchId)), { baseMs: 120_000 });
+      await waitUntil("the batch reaches the agent", async () => (await refresh(agent.id)).slice(from).some(i => i.type === "user_message" && String(i.text ?? "").includes(batchId)), { baseMs: 120_000 });
       await idle(agent.id, "batch turn");
+      await refresh(agent.id);
       return { from, reply: replyAfter(agent.id, from) };
     },
     state: async () => { const b = (await status()).batches?.find(b => b.id === batchId); return { batchId, state: b?.state ?? null, result: b?.result ?? null }; },
@@ -186,7 +190,7 @@ async function runClaude(model) {
   const after = await transcript("claude", cwd);
   await mkdir(join(out, "transcript"), { recursive: true });
   for (const file of after.files) await copyFile(file, join(out, "transcript", file.split("/").pop()));
-  await rm(join(liveClaude, "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-")), { recursive: true, force: true });
+  await rm(claudeProjectDir(claudeDir(), cwd), { recursive: true, force: true });
 }
 
 try {
@@ -204,7 +208,7 @@ try {
   // Follow-up's installed hooks (server/agent-hooks.ts), each run through the shim.
   const shim = hooks => { const shimmed = {}; for (const [event, groups] of Object.entries(hooks ?? {})) shimmed[event] = groups.map(g => ({ ...g, hooks: g.hooks.map(h => { const script = h.command?.match(/node '([^']+agent-hook\.mjs)'/)?.[1]; return script ? { ...h, command: `node '${join(bin, "hook-shim.mjs")}' '${script}'` } : h; }) })); return shimmed; };
   const installedHooks = async () => shim(JSON.parse(await readFile(settingsFile, "utf8")).hooks);
-  const providerConfig = harnessDaemonProviders({ builtinProviderIds: BUILTIN_PROVIDER_IDS, real: REAL, settings: { claude: { env: { CLAUDE_CONFIG_DIR: liveClaude } } } });
+  const providerConfig = harnessDaemonProviders({ builtinProviderIds: BUILTIN_PROVIDER_IDS, real: REAL, settings: { claude: { env: claudeEnv(claudeDir()) } } });
   const claude = new ClaudeAgentClient({ logger, runtimeSettings: providerConfig.agentProviderSettings.claude, queryFactory(input) {
     const id = input.options.env?.PASEO_AGENT_ID;
     if (id) launches.set(id, [...(launches.get(id) ?? []), { at: Date.now(), env: input.options.env, systemPrompt: input.options.systemPrompt, resume: input.options.resume ?? null }]);
@@ -214,7 +218,7 @@ try {
       systemPrompt: { ...preset, append: [preset.append, note].filter(Boolean).join("\n\n") } } });
   } });
   let hooksNow = {};
-  daemon = await createPaseoDaemon({ ...providerConfig, listen: `127.0.0.1:${port}`, paseoHome: home, daemonVersion: paseoVersion.replace(/^\D+/, ""), corsAllowedOrigins: [], hostnames: true, mcpEnabled: true, mcpInjectIntoAgents: true, browserToolsEnabled: false, relayEnabled: false, staticDir: root, mcpDebug: false, agentStoragePath: join(home, "agents"), agentClients: { claude }, providerCatalogRefreshTimeoutMs: 5000, metadataGeneration: { providers: [] }, pluginsEnabled: true, plugins: { [pluginId]: { source: "directory", path: packedDirectory, enabled: true } } }, logger);
+  daemon = await createPaseoDaemon({ ...providerConfig, listen: `127.0.0.1:${port}`, paseoHome: home, daemonVersion: paseoVersion.replace(/^\D+/, ""), corsAllowedOrigins: [], hostnames: true, mcpEnabled: true, mcpInjectIntoAgents: true, browserToolsEnabled: false, relayEnabled: false, staticDir: root, mcpDebug: false, agentStoragePath: join(home, "agents"), agentClients: { claude }, providerCatalogRefreshTimeoutMs: PROVIDER_REFRESH_MS, metadataGeneration: { providers: [] }, pluginsEnabled: true, plugins: { [pluginId]: { source: "directory", path: packedDirectory, enabled: true } } }, logger);
   await daemon.start();
   client = new DaemonClient({ url, clientId: "follow-tool-text-isolated-test", clientType: "cli", appVersion: paseoVersion, reconnect: { enabled: false } });
   await client.connect(); await client.fetchAgents({ subscribe: {} });

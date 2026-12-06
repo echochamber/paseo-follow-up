@@ -1,5 +1,6 @@
 import { featureOnNow, followFeature } from "./client/features";
 import { LEGACY_SETTINGS_SCREEN } from "./shared/legacy";
+import { announceWorkspaceState } from "./client/workspace-state";
 import { openLinkQuietly, LinkBrowser } from "./client/open-link";
 import { contributeDisplay, displayValues } from "./client/display";
 import { createNewKey, createSearchKey, installSearchShortcut } from "./client/search-key";
@@ -37,13 +38,14 @@ import type { BriefDeps } from "./client/brief";
 import { inboxSidebarView, sidebarViewHost } from "./client/sidebar-view";
 import { OVERSEER_KEY } from "./client/home-list";
 import { contributeBrief } from "./client/brief";
-import { clientTimeZoneRpc, setOnboardingRpc } from "./shared/contracts";
+import { clientDropRpc, clientTimeZoneRpc, setOnboardingRpc } from "./shared/contracts";
+import { setDropSender } from "./client/drop-report";
 import { createSettings } from "./client/settings-screens";
 import type { SettingsCategory } from "./shared/settings-nav";
 import { openReportSheet, ReportSheetHost, setReportFallback } from "./client/report-issue";
 import { openRename, RenameHost } from "./client/rename";
 import { setReportError } from "./client/toast-store";
-import { contextAskRpc, reportSendRpc } from "./shared/contracts";
+import { contextAskRpc } from "./shared/contracts";
 import { runAction } from "./client/toast-store";
 import { KeyboardRoom } from "./client/keyboard";
 import { ToastHost } from "./client/toasts";
@@ -78,6 +80,8 @@ const LEGACY_SETTINGS_SCREENS = [LEGACY_SETTINGS_SCREEN, "project-settings", "di
 export default function contribute(host: PluginClientContext) {
   // a-client-restart-never-blanks-follow-up (invariant 213): counted before any store recalls what the last client kept.
   const endLastKnown = startLastKnownClient();
+  // follow-up.state's presence marker (docs/workspace-state.md): there exactly while this bundle is loaded.
+  const endPresence = announceWorkspaceState();
   const visibility = withButtonVisibility(host);
   const client = visibility.client;
   const openPanel = (workspaceId: string) => client.openPanel(VIEW, { workspaceId, location: "workspace" });
@@ -93,6 +97,8 @@ export default function contribute(host: PluginClientContext) {
       .catch(() => { if (attempt < 4) setTimeout(() => reportTimeZone(attempt + 1), [5_000, 30_000, 120_000, 600_000][attempt]); });
   };
   reportTimeZone();
+  // A part of the workspace view a boundary left out is reported to the daemon (invariant 266, server/client-drops.ts).
+  setDropSender(drop => client.rpc(clientDropRpc, drop));
   const openOverview = () => client.openScreen({ screenId: OVERVIEW });
   const openGroup = (group: string) => client.openScreen({ screenId: OVERVIEW, params: { group, at: String(Date.now()) } });
   const openLog = () => client.openScreen({ screenId: OVERVIEW, params: { view: "log" } });
@@ -194,10 +200,9 @@ export default function contribute(host: PluginClientContext) {
     // "Set up Follow-up again": the setup flow from the top, on Home.
     client.addCommandCenterItem({ id: "follow-up-setup", title: "Follow-up: Set up again", icon: "ListChecks", keywords: ["set up again", "restart setup", "onboarding", "getting started"], context: "global", onSelect() { openSetup(); } }),
     client.addCommandCenterItem({ id: "follow-up-report-issue", title: "Follow-up: Report an issue (bug, idea or feedback)", icon: "Bug", keywords: ["bug", "report", "issue", "problem", "broken", "feature request", "idea", "feedback", "github", "help"], context: "global", onSelect() { openReportSheet(); } }),
-    // /report-issue: words go straight to this agent; with none, the sheet opens with this agent picked.
-    client.addSlashCommand({ name: "report-issue", description: "Report a Follow-up bug, idea or feedback; this agent files it on GitHub after you OK it", argumentHint: "what happened", context: "agent", async onSubmit({ args, agent, workspace, rpc }) {
-      if (args.trim()) await rpc(reportSendRpc, { kind: "bug", text: args.trim(), agentId: agent.id }).catch(() => openReportSheet({ agentId: agent.id, workspaceId: workspace.id }));
-      else openReportSheet({ agentId: agent.id, workspaceId: workspace.id });
+    // /report-issue: the sheet, about this workspace, with the words already in (it opens a report workspace; nothing goes to this agent).
+    client.addSlashCommand({ name: "report-issue", description: "Report a Follow-up bug, idea or feedback; a report workspace files it on GitHub after you OK it", argumentHint: "what happened", context: "agent", async onSubmit({ args, workspace }) {
+      openReportSheet({ kind: "bug", workspaceId: workspace.id, ...(args.trim() ? { text: args.trim() } : {}) });
     } }),
     // /ask <question> (docs/needs-you.md#your-questions): asks *this* agent; the answer lands in Your questions. A
     // refusal (an untracked workspace, no words) shows its error.
@@ -250,7 +255,7 @@ export default function contribute(host: PluginClientContext) {
   let removeNew: (() => unknown) | null = null;
   const syncNew = () => {
     void removeNew?.(); removeNew = null;
-    // Dispatch off (invariant 255): no ⌘K item until it's on again.
+    // Dispatch off (invariant 242): no ⌘K item until it's on again.
     if (!featureOnNow("dispatch")) return;
     const label = newKey.label();
     removeNew = client.addCommandCenterItem({ id: "follow-up-new", title: label ? `Follow-up: ${NEW_NAME}… (${label})` : `Follow-up: ${NEW_NAME}…`, icon: "Plus", keywords: [...OLD_NAMES, "dispatch", "start", "workspace", "issue", "linear", "task", "create"], context: "global",
@@ -269,7 +274,7 @@ export default function contribute(host: PluginClientContext) {
 
   return async () => {
     // First, while every store still holds its values (invariant 213): the next client draws them on its first frame.
-    keepLastKnown(); offPageHide(); endLastKnown();
+    keepLastKnown(); offPageHide(); endLastKnown(); endPresence();
     setReportFallback(null); setReportError(null); setNewFallback(null);
     stopped = true;
     offActivity(); visibility.dispose(); removeDisplay(); offSettle(); store.stop(); inbox.stop();

@@ -1,0 +1,1 @@
+- After each change, Follow-up checks a busy workspace in milliseconds instead of most of a second.

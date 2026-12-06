@@ -22,7 +22,8 @@ import { createWebSearchFocus } from "./search-focus";
 import { createFilterStep } from "../shared/search-focus";
 import type { ContextRequest } from "../shared/catch-up";
 import { pendingRemovals, settleRemovals, subscribePendingRemovals } from "./pending-removals";
-import { settledIssues, withPendingIssues } from "../shared/optimistic-removals";
+import { settledAlerts, settledIssues, withPendingAlerts, withPendingIssues } from "../shared/optimistic-removals";
+import type { Alert } from "../shared/alerts";
 import { recallLastKnown, registerLastKnown } from "./last-known";
 
 /**
@@ -91,6 +92,20 @@ export function createHomeExtras(client: PluginClientContext) {
     const settled = settledIssues(queue, pendingRemovals()); if (settled.length) settleRemovals(settled);
     return true;
   };
+  /** Other plugins' Home-level rows (shared/alerts.ts), from the worker: pushed on the home feed, on 0.15 with the priorities. */
+  let alerts: readonly Alert[] = [];
+  const setAlerts = (next: readonly Alert[] | undefined) => {
+    if (!next || JSON.stringify(next) === JSON.stringify(alerts)) return false;
+    alerts = next;
+    const settled = settledAlerts(alerts, pendingRemovals()); if (settled.length) settleRemovals(settled);
+    return true;
+  };
+  let shownAlerts = { from: alerts, pending: pendingRemovals(), out: alerts };
+  const readAlerts = () => {
+    const pending = pendingRemovals();
+    if (shownAlerts.from !== alerts || shownAlerts.pending !== pending) shownAlerts = { from: alerts, pending, out: withPendingAlerts(alerts, pending) };
+    return shownAlerts.out;
+  };
   // every-remove-is-instant: a "Nobody's on it" row removed or brought back on the click (client/pending-removals.ts)
   // reads so here, the one place Home's rows, Needs you's count and the brief line take the queue from.
   let shownQueue = { from: queue, pending: pendingRemovals(), out: queue };
@@ -109,7 +124,7 @@ export function createHomeExtras(client: PluginClientContext) {
   const emit = () => { version++; for (const l of listeners) l(); };
   // Agent updates arrive in bursts (every status change); only title or workspace changes matter, coalesced.
   const emitSoon = () => { if (pending) return; pending = setTimeout(() => { pending = null; emit(); }, 250); };
-  const offRemovals = subscribePendingRemovals(() => { const before = shownQueue.out; if (readQueue() !== before) emit(); });
+  const offRemovals = subscribePendingRemovals(() => { const before = shownQueue.out, was = shownAlerts.out; if (readQueue() !== before || readAlerts() !== was) emit(); });
   // a-client-restart-never-blanks-follow-up (invariant 213): the last client's home-feed values draw the first frame
   // (Home, the badge's queue, Compass lines); the feed's first event replaces them. Values only: no side effects.
   const kept = recallLastKnown("home", homeFeed.event.extend({ rank: homeFeed.event.shape.rank.nullable(), overseer: homeFeed.event.shape.overseer.nullable() }));
@@ -117,10 +132,10 @@ export function createHomeExtras(client: PluginClientContext) {
   if (kept) {
     priorities = kept.priorities; rank = kept.rank; overseer = kept.overseer;
     context = kept.context ?? []; dispatches = kept.dispatches ?? []; prStatsOn = kept.prStats ?? false;
-    queue = kept.queue ?? NO_QUEUE; compass = kept.compass ?? {}; if (kept.usage) usage = kept.usage;
+    queue = kept.queue ?? NO_QUEUE; alerts = kept.alerts ?? []; compass = kept.compass ?? {}; if (kept.usage) usage = kept.usage;
   }
   const offKeep = registerLastKnown("home", () => heard
-    ? { priorities, rank, overseer, usage, usageLive: true, context, dispatches, prStats: prStatsOn, queue, compass } : null);
+    ? { priorities, rank, overseer, usage, usageLive: true, context, dispatches, prStats: prStatsOn, queue, alerts: [...alerts], compass } : null);
 
   // One pending timer per poll (it used to append one per run and never drop it: about 8 a minute for an open Home).
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -159,9 +174,9 @@ export function createHomeExtras(client: PluginClientContext) {
     poll(PRIORITY_POLL_MS, async () => {
       const answer = await client.rpc(prioritiesRpc, {});
       // Set every store the answer carries: `a() || b()` skips b once a changed (a Compass line hid Nobody's on it).
-      // The answer is whole: no queue or Compass lines is none (Compass turned off, invariant 255), never "keep the last".
-      const compassMoved = setCompass(answer.compass ?? {}), queueMoved = setQueue(answer.queue ?? NO_QUEUE);
-      const queued = compassMoved || queueMoved;
+      // The answer is whole: no queue or Compass lines is none (Compass turned off, invariant 242), never "keep the last".
+      const compassMoved = setCompass(answer.compass ?? {}), queueMoved = setQueue(answer.queue ?? NO_QUEUE), alertsMoved = setAlerts(answer.alerts);
+      const queued = compassMoved || queueMoved || alertsMoved;
       if (JSON.stringify(answer.items) === JSON.stringify(priorities)) return queued;
       priorities = answer.items; return true;
     }),
@@ -195,8 +210,8 @@ export function createHomeExtras(client: PluginClientContext) {
       if (event.context) setContext(event.context);
       if (event.dispatches) dispatches = event.dispatches;
       if (event.prStats !== undefined) prStatsOn = event.prStats;
-      // A feed value is whole: no queue or Compass lines is none (Compass turned off, invariant 255), never "keep the last".
-      setQueue(event.queue ?? NO_QUEUE); setCompass(event.compass ?? {});
+      // A feed value is whole: no queue or Compass lines is none (Compass turned off, invariant 242), never "keep the last".
+      setQueue(event.queue ?? NO_QUEUE); setAlerts(event.alerts); setCompass(event.compass ?? {});
       if (event.usage) usage = { ...event.usage, resources: usage.resources };
       if (!event.rank.running) { for (const done of rankWaiters) done(); rankWaiters.clear(); }
       // Smart Session's files can't be watched: read the meters once a minute instead.
@@ -351,10 +366,12 @@ export function createHomeExtras(client: PluginClientContext) {
     prStatsOn: () => prStatsOn,
     /** The raised Linear issues in Needs you and the queue's revision (Q8), from the worker. */
     queue: readQueue,
+    /** Other plugins' Home-level rows (no workspace Follow-up tracks), as the developer's removals make them. */
+    alerts: readAlerts,
     /** Each workspace's first live Compass note as one line. */
     compass: () => compass,
     /** A dismissal on a 0.15 host (or with the feed down): read the answer once now; the feed pushes it itself. */
-    refreshQueue: () => { if (home && !homePolls) return; void client.rpc(prioritiesRpc, {}).then(a => { if (!stopped && setQueue(a.queue ?? NO_QUEUE)) emit(); }).catch(() => undefined); },
+    refreshQueue: () => { if (home && !homePolls) return; void client.rpc(prioritiesRpc, {}).then(a => { if (stopped) return; const q = setQueue(a.queue ?? NO_QUEUE), al = setAlerts(a.alerts); if (q || al) emit(); }).catch(() => undefined); },
     /** Reads the asks once (Catch up opening or moving on, so a 0.15 host or a dropped feed is never stale for long). */
     async refreshContext() { if (await readContext().catch(() => false)) emit(); },
     /** Asks the Overseer or the card's agent; the ask shows at once, its answer arrives on the feed. */

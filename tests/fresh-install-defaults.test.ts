@@ -22,7 +22,7 @@ test("a fresh install starts with AI priority off; an upgrade keeps it on; a sav
 
 test("every reader goes through rankerEnabled with the install kind: the ranker, the provider checks, Settings and setup, agents", async () => {
   const server = await src("index.server.ts");
-  // The ranker asks its switch through the feature registry (invariant 255), which reads unset as rankerEnabled does.
+  // The ranker asks its switch through the feature registry (invariant 242), which reads unset as rankerEnabled does.
   assert.match(server, /const rankerOn = \(\) => gate\("ranker:run"\);/);
   for (const install of ["fresh", "existing", null] as const) for (const v of [{}, { enable_ranker: true }, { enable_ranker: false }]) assert.equal(featureOn("ranker", v, install), rankerEnabled(v, install), `${install} ${JSON.stringify(v)}`);
   assert.match(server, /if \(rankerEnabled\(on, await onboarding\.init\(\)\.then\(f => f\.install, \(\) => null\)\)\) add\(roles\.ranker\.provider, "AI priority"\);/);

@@ -1,4 +1,4 @@
-// The big features and their one switch each (invariant 255, one-switch-per-big-feature, docs/settings.md#feature-switches).
+// The big features and their one switch each (invariant 242, one-switch-per-big-feature, docs/settings.md#feature-switches).
 // Plain JS: scripts/build.mjs inlines it into the agent hook and the stdio bridge through shared/agent-text.mjs, so
 // what an agent is offered reads the same registry the worker and the screens read.
 //

@@ -5,6 +5,7 @@ import { taskSchedule } from "./task-trigger";
 import { dueLabel } from "./task-due";
 import { isLive } from "./agent-load";
 import { obligationDelivery } from "./task-rows";
+import { taskQuestion } from "./questions";
 
 /**
  * A task's status line, shared by the task row and the Task sheet (invariant `a-task-only-says-working-when-its-agent-is`).
@@ -45,8 +46,7 @@ export { finishedTask } from "./finished";
  */
 export const linkedQuestion = (o: Obligation, w: Workspace) => {
   if (o.status !== "blocked") return null;
-  const questions = w.questions ?? [];
-  return (o.coveredBy ? questions.find(q => q.id === o.coveredBy) : undefined) ?? [...questions].reverse().find(q => q.taskId === o.id && q.taskRevision !== null) ?? null;
+  return taskQuestion(o, w.questions ?? []) ?? null;
 };
 
 const name = (live: TaskAgentLive) => live.title?.trim() || "Agent";
@@ -86,6 +86,7 @@ export function workingLine(o: Obligation, agents: TaskAgents): TaskStatus {
 /** `agents` defaults to the live states the engine stores on the workspace (`w.taskAgents`), the same ones the live line,
  * the summary and Home read. */
 export function taskStatus(o: Obligation, w: Workspace, agents: TaskAgents = w.taskAgents ?? {}, now = Date.now()): TaskStatus {
+  if (o.movedTo) return { text: `Moved to ${o.movedTo.host}`, tone: "waived", agentId: null };
   if (finishedTask(o)) return { text: o.status === "done" ? "Done" : "Waived", tone: o.status === "done" ? "done" : "waived", agentId: null };
   const q = linkedQuestion(o, w);
   // No question id: the card in Needs you shows none (an action card has no Q at all), so the row just points there.

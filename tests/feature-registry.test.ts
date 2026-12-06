@@ -1,4 +1,4 @@
-// one-switch-per-big-feature (invariant 255): every big feature has one switch in the registry (shared/features.mjs),
+// one-switch-per-big-feature (invariant 242): every big feature has one switch in the registry (shared/features.mjs),
 // every gate it lists asks that switch where it says, and every guarded call (a background job, a read, an outside
 // call) sits behind its gate, so a new call site that skips the switch fails here. Off stops the work and hides the
 // surfaces; on again brings them back with the settings and records as they were.

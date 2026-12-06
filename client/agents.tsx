@@ -60,7 +60,7 @@ export function WaitSettings({ theme }: Pick<PluginSurfaceProps, "theme">) {
   const c = theme.colors; const t = text(c);
   const read = useRpc(agentSettingsRpc); const write = useRpc(setFeatureRpc); const cache = useQueryClient(); const toast = useToast();
   const query = useQuery({ queryKey: key, queryFn: () => read({ catalog: true }), staleTime: 5 * 60_000 });
-  // The feature's one switch (follow.set-feature, invariant 255), then the card re-reads its own view.
+  // The feature's one switch (follow.set-feature, invariant 242), then the card re-reads its own view.
   const change = useMutation({
     mutationFn: (on: boolean) => write({ id: "wait", on }),
     onSuccess: async (_value, on) => { await cache.invalidateQueries({ queryKey: key }); void cache.invalidateQueries({ queryKey: featuresKey }); toast.show(`${waitSwitchCopy(query.data?.wait).title}: ${on ? "on" : "off"}`, { variant: "success" }); },
@@ -94,7 +94,7 @@ export function OutsideRunsSettings({ theme }: Pick<PluginSurfaceProps, "theme">
   const c = theme.colors; const t = text(c);
   const read = useRpc(agentSettingsRpc); const write = useRpc(setFeatureRpc); const cache = useQueryClient(); const toast = useToast();
   const query = useQuery({ queryKey: key, queryFn: () => read({ catalog: true }), staleTime: 5 * 60_000 });
-  // The feature's one switch (follow.set-feature, invariant 255), then the card re-reads its own view.
+  // The feature's one switch (follow.set-feature, invariant 242), then the card re-reads its own view.
   const change = useMutation({
     mutationFn: (on: boolean) => write({ id: "progress", on }),
     onSuccess: async (_value, on) => {

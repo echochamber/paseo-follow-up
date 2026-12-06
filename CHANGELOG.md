@@ -2,6 +2,20 @@
 
 What changed in each version of Follow-up, newest first. Follow-up shows "What's new" after an update that brings new release notes: the curated part of each stable release since you last looked (betas install quietly; Settings → General can turn it off), and every version's notes from Home's version line.
 
+## 2.6.1 (2026-12-05)
+
+One fix for 2.6.0.
+
+- **No more "Stop hook error occurred" under your agents' messages.** Follow-up's turn-end reminders now reach the agent quietly, never cut into your next message, and never pause the workspace as if you had stopped the agent.
+
+<details><summary>Full changelog since 2.6.0</summary>
+
+### Fixes
+
+- Follow-up's turn-end reminders no longer show "Stop hook error occurred" in the chat, cut into your next message, or pause the workspace as if you stopped the agent.
+
+</details>
+
 ## 2.6.0 (2026-12-01)
 
 A new workspace view, a redesigned sidebar, agents that show you their work, and lots of fixes.

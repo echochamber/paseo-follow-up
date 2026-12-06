@@ -113,6 +113,7 @@ Everything it adds can be turned off, and off means off: Settings → Chats & di
 it shows; Settings → Agents has the jobs that use your model usage on their own (Summaries, AI priority, which starts off
 on a new install), each with what it costs; Settings → Following has auto-send. Big features have one switch at the
 top of their settings tab: Dispatch and Compass off stop everything they run and show, and keep their settings for later.
+The search field on top of every settings screen finds any setting by its words.
 
 It runs on your machine with your own GitHub sign-in. [Data and access](docs/data-access.md) says exactly what it reads and
 writes.
@@ -122,7 +123,9 @@ writes.
 Add the [Send to Paseo](https://chromewebstore.google.com/detail/send-to-paseo/blflbbgkckbabbkoigpocilbkkmfijfg)
 Chrome extension and a pull request on GitHub or Graphite shows the workspace that owns it and what it needs, like
 "Needs you · Merge ready". **Open** jumps to its agent in Paseo, or send that agent an instruction from the same popup.
-Follow-up can also switch Graphite's **Merge when ready** through it, after you confirm in Chrome.
+Follow-up can also switch Graphite's **Merge when ready** through it, after you confirm in Chrome. Setup's last group and
+Settings → Chats & display set it up: one click installs the plugin, then add the extension and pair it, and each step
+says whether it's done.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-send-to-paseo-dark.png">

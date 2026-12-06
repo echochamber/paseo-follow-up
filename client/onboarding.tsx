@@ -18,6 +18,7 @@ import { Spinner, useReducedMotion } from "./motion";
 import { raised, runningColor, tint, withAlpha, type Colors } from "./theme";
 import { DoneBody, FooterLink, SETUP_TITLE, SetupShell, WelcomeBody, type DoneFact } from "./setup-dialog";
 import { closeSetup, setupSession, useSetupSession } from "./setup-ui";
+import { SendToPaseoCard, useSendToPaseo } from "./send-to-paseo";
 
 /**
  * Getting started: the steps that take a fresh install to a configured Follow-up. Shown in Home's place while the
@@ -93,11 +94,14 @@ export function Setup({ theme, compact, view, deps }: { theme: Theme; compact: b
   };
 
   const gh0 = checks.data?.checks.find(row => row.id === "gh");
+  const send = useSendToPaseo({ cachedOnly: true });
   const followed = follow.data?.workspaces.filter(w => w.enable_tracking && !w.optedOut).length ?? 0;
   const facts: DoneFact[] = [
     { icon: "Radar", tone: "success", line: followed ? `Following ${followed} workspace${followed === 1 ? "" : "s"}` : "Following the next workspace you create" },
     { icon: "Send", line: follow.data?.enable_auto_sends_default ? "Repairs go to the agent on their own, once it's idle" : "Repairs wait for your click" },
     { icon: "GitPullRequest", tone: gh0?.state === "ok" ? "success" : "muted", line: gh0?.state === "ok" ? "GitHub connected: Follow-up follows your PRs" : "GitHub not connected: Follow-up works without it" },
+    // Only when it works: a setup that skipped it says nothing about it (never a nag).
+    ...send.data?.state === "working" ? [{ icon: "Chrome", tone: "success" as const, line: "Send to Paseo paired: your PRs show their workspace in Chrome" }] : [],
   ];
   const whatsNewLink = deps.whatsNew && <FooterLink theme={theme} compact={compact} icon="Gift" title={compact ? "What's new" : `What's new in ${deps.whatsNew.version}`} onPress={deps.whatsNew.open} />;
   if (ui.done) return <SetupShell theme={theme} compact={compact} open page={{ kind: "cover" }} onClose={closeDone} scrollRef={scroll}
@@ -105,7 +109,7 @@ export function Setup({ theme, compact, view, deps }: { theme: Theme; compact: b
     <StepFade key="done" style={{}}><DoneBody theme={theme} compact={compact} facts={facts} following={followed > 0} /></StepFade>
   </SetupShell>;
   if (step === "intro") return <SetupShell theme={theme} compact={compact} open page={{ kind: "cover" }} onClose={closeUi} scrollRef={scroll}
-    footer={<>{whatsNewLink}<View style={{ flex: 1 }} /><Button theme={theme} compact={compact} grow={compact} kind="primary" title={SETUP_TITLE} accessibilityHint="About a minute. Nothing is sent on its own until you finish." onPress={() => go(steps[1])} /></>}>
+    footer={<>{whatsNewLink}<View style={{ flex: 1 }} /><Button theme={theme} compact={compact} grow={compact} kind="primary" title={SETUP_TITLE} accessibilityHint="About two minutes. Nothing is sent on its own until you finish." onPress={() => go(steps[1])} /></>}>
     <StepFade key="intro" style={{}}><WelcomeBody theme={theme} compact={compact} name={deps.name ?? "Follow-up"} /></StepFade>
   </SetupShell>;
   return <SetupShell theme={theme} compact={compact} open page={{ kind: "step", index, count: steps.length }} onClose={closeUi} scrollRef={scroll}
@@ -259,7 +263,7 @@ function SettingsLink({ theme, before, label, after = ".", category, deps }: { t
 }
 
 /**
- * The big features setup asks about (one-switch-per-big-feature, invariant 255): only the ones that start agents or
+ * The big features setup asks about (one-switch-per-big-feature, invariant 242): only the ones that start agents or
  * model calls (invariant 243). Each row is the feature's one switch, read and written through follow.set-feature like
  * Settings' FeatureSwitch and the agent action set_feature; the line says what it costs.
  */
@@ -336,6 +340,10 @@ function SetupStep({ theme, compact, checks, deps, held }: { theme: Theme; compa
           onChange={v => change.mutate(autoSendWrites(v, list))} />
       </Panel>
       <Panel c={c}><JobRows theme={theme} compact={compact} order={SETUP_JOBS} preselect brief /></Panel>
+    </View>
+    <View style={{ gap: 8 }}>
+      <GroupTitle c={c} title="On the pull request" line="Optional. Leave it and nothing else changes; it's in Settings → Chats & display too." />
+      <SendToPaseoCard theme={theme} compact={compact} />
     </View>
     <View style={{ gap: 4 }}>
       <SettingsLink theme={theme} compact={compact} deps={deps} before="Which workspaces, shipping and reviewers: " label="Settings → Following" category="following" />

@@ -8,15 +8,17 @@ import { Pressable, Text } from "./text";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useRpc } from "@getpaseo/plugin/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { answerQuestionRpc, checkPrActionRpc, controlRpc, queueActionRpc, sendRpc } from "../shared/contracts";
+import { alertActRpc, answerQuestionRpc, checkPrActionRpc, controlRpc, queueActionRpc, sendRpc } from "../shared/contracts";
 import { agentName, needsYou, workspaceSnoozed, type NeedItem } from "../shared/attention";
 import { laterLabel } from "./inbox";
 import { sameText } from "../shared/home";
 import type { ListWorkspace as Workspace } from "../shared/list";
-import { Button, Card, CardRow, Chip, PrLinkButton, errorText, text, type Theme } from "./kit";
+import { Button, Card, CardRow, PrLinkButton, errorText, text, type Theme } from "./kit";
 import type { Colors } from "./theme";
 import { QuestionBody, QuestionDismissX, StateLine, blockState, meanwhile } from "./questions";
 import { useQuestionTarget } from "./card-data";
+import { QuestionTitle } from "./question-title";
+import { questionSpoken } from "../shared/question-title";
 import { needsYouBlock } from "../shared/needs-block";
 import { age } from "../shared/inbox";
 import { isDoneOnly, questionState } from "../shared/questions";
@@ -45,7 +47,7 @@ function glyph(item: NeedItem, colors: Colors): { name: string; color: string } 
     case "check": return { name: "CircleHelp", color: colors.statusWarning };
     case "message": return { name: "MessageSquareWarning", color: colors.statusWarning };
     case "stuck": return { name: "OctagonAlert", color: colors.statusWarning };
-    case "decision": return { name: "MessageCircleQuestion", color: colors.statusWarning };
+    case "alert": return item.severity === "critical" ? { name: "OctagonAlert", color: colors.statusDanger } : { name: "TriangleAlert", color: colors.statusWarning };
     case "question": return { name: item.state === "stopped" ? "CirclePause" : "MessageCircleQuestion", color: colors.statusWarning };
     case "answer": return item.waiting ? { name: item.waiting === "in-chat" ? "MessageSquareText" : "Copy", color: colors.statusWarning } : { name: "TriangleAlert", color: colors.statusWarning };
     case "send": return { name: item.finish ? "ListChecks" : "Send", color: colors.statusWarning };
@@ -107,6 +109,9 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
   // A forward or report that didn't go out (Workspace.undelivered): Retry or Cancel its queue item, the queue tools' path.
   const queueAct = useMutation({ mutationFn: (input: { itemId: string; action: "retry" | "cancel" }) => queueAction(input),
     onSuccess: (_r, input) => { toast.show(input.action === "retry" ? "Sending it again" : "Cancelled; it won't be sent", { variant: "info" }); refresh(); actions.after?.(); }, onError: fail });
+  // Another plugin's button: runs its action on that plugin (follow.alert-act). The row stays until the plugin clears it.
+  const alertAct = useRpc(alertActRpc);
+  const runAlert = useMutation({ mutationFn: (id: string) => alertAct({ id }), onSuccess: reply => { toast.show(reply.text, { variant: reply.ok ? "success" : "warning" }); refresh(); actions.after?.(); }, onError: fail });
   const inspect = useMutation({ mutationFn: (actionId: string) => check({ workspaceId: w.id, actionId }), onSuccess: reply => { toast.show(reply.result, { variant: reply.state === "failed" ? "warning" : "info" }); refresh(); }, onError: fail });
   const reviewerControl = useReviewerButtons(w);
   // a-clicked-row-holds-its-place: a row clicked here keeps its spot (with its outcome) after the next read drops it,
@@ -116,7 +121,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
   const mergeControl = useMergeButtons(w);
   const dismiss = useDismiss();
   if (!items.length) return null;
-  const busy = resume.isPending || retry.isPending || retryTask.isPending || deliver.isPending || sendAnswer.isPending || resendAnswer.isPending || queueAct.isPending || inspect.isPending;
+  const busy = runAlert.isPending || resume.isPending || retry.isPending || retryTask.isPending || deliver.isPending || sendAnswer.isPending || resendAnswer.isPending || queueAct.isPending || inspect.isPending;
   const openMain = actions.openAgent ? () => actions.openAgent!(w.mainAgentId) : undefined;
   const action = (item: NeedItem) => {
     switch (item.kind) {
@@ -144,11 +149,13 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
         <Button theme={theme} compact={compact} kind="primary" icon="RotateCcw" title="Retry" accessibilityLabel={`Send it again: ${item.title}`} loading={queueAct.isPending && queueAct.variables?.action === "retry"} disabled={busy} onPress={() => queueAct.mutate({ itemId: item.itemId, action: "retry" })} />
         <Button theme={theme} compact={compact} kind="ghost" icon="X" title="Cancel" accessibilityLabel={`Don't send it: ${item.title}`} loading={queueAct.isPending && queueAct.variables?.action === "cancel"} disabled={busy} onPress={() => queueAct.mutate({ itemId: item.itemId, action: "cancel" })} />
       </>;
-      case "decision": return openMain && <Button theme={theme} compact={compact} icon="MessageSquare" title="Answer in chat" onPress={openMain} />;
       // The run's own agent (who keeps it moving), named for screen readers when several rows are stuck.
       case "stuck": { const to = w.outsideRun?.agentId ?? w.mainAgentId;
         return actions.openAgent && <Button theme={theme} compact={compact} icon="MessageSquare" title="Open chat" accessibilityLabel={`Open the agent's chat: ${item.title}`} onPress={() => actions.openAgent!(to)} />; }
-      case "question": return actions.openQuestion && <Button theme={theme} compact={compact} icon="MessageCircleReply" title="Answer" accessibilityLabel={`Answer ${item.title}`} onPress={() => actions.openQuestion!(item.questionId)} />;
+      case "alert": return item.label
+        ? <Button theme={theme} compact={compact} kind={item.severity === "critical" ? "primary" : "secondary"} title={item.label} accessibilityLabel={`${item.label}: ${item.title}`} loading={runAlert.isPending && runAlert.variables === item.key.slice("alert:".length)} disabled={busy} onPress={() => runAlert.mutate(item.key.slice("alert:".length))} />
+        : item.agentId && actions.openAgent ? <Button theme={theme} compact={compact} icon="MessageSquare" title="Open chat" onPress={() => actions.openAgent!(item.agentId!)} /> : null;
+      case "question": return actions.openQuestion && <Button theme={theme} compact={compact} icon="MessageCircleReply" title="Answer" accessibilityLabel={`Answer ${questionSpoken({ id: item.questionId, title: item.title })}`} onPress={() => actions.openQuestion!(item.questionId)} />;
       case "answer": return item.waiting
         ? <>
           <Button theme={theme} compact={compact} icon="Send" title="Send" accessibilityLabel={`Send your ${item.questionId} answer to ${agentName(w)}`} loading={sendAnswer.isPending} disabled={busy} onPress={() => sendAnswer.mutate(item.questionId)} />
@@ -199,13 +206,13 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
       // A stack's scope line and a blocker need the row's full width, so those rows put their button under the text.
       // So does a reviewers row: its one click asks the people its title names, so the title shows them in full. Reviewers
       // and merge rows also carry "Let the agent merge in <repo>" under the text (NoReviewLink).
-      const inline = compact && button && item.kind !== "send" && !(item.kind === "retry" && !item.exhausted) && item.kind !== "person" && item.kind !== "reviewers" && item.kind !== "merge" && item.kind !== "stuck" && !scopeLine && !notice;
+      const inline = compact && button && item.kind !== "send" && !(item.kind === "retry" && !item.exhausted) && item.kind !== "person" && item.kind !== "reviewers" && item.kind !== "merge" && item.kind !== "stuck" && !(item.kind === "alert" && item.failed) && !scopeLine && !notice;
       if (inline) return <CardRow key={item.key} theme={theme} compact first={index === 0 && flush} style={flush ? { paddingHorizontal: 0 } : undefined}>
         <RevealScope style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <View><Icon name={g.name} size={16} color={g.color} /></View>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            {!said && <RichText numberOfLines={2} style={titleStyle(t.label)}>{item.title}</RichText>}
-            {"detail" in item && !!item.detail && !sameText(item.detail, item.title.replace(/^Q\d+ · /, "")) && <RichText linkColor={c.foreground} numberOfLines={item.kind === "answer" || item.kind === "message" ? 3 : 1} style={t.meta}>{item.detail}</RichText>}
+            {!said && (item.kind === "question" ? <QuestionTitle question={{ id: item.questionId, title: item.title }} colors={c} numberOfLines={2} style={titleStyle(t.label)} /> : <RichText numberOfLines={2} style={titleStyle(t.label)}>{item.title}</RichText>)}
+            {"detail" in item && !!item.detail && !sameText(item.detail, item.title) && <RichText linkColor={c.foreground} numberOfLines={item.kind === "answer" || item.kind === "message" ? 3 : 1} style={t.meta}>{item.detail}</RichText>}
           </View>
           <View>{pair ?? button}</View>
           {/* Top right, a step away from the action so a thumb aimed at it doesn't land here. */}
@@ -217,9 +224,10 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
         <RevealScope style={{ flexDirection: "row", gap: 9 }}>
           <View style={{ paddingTop: 2 }}><Icon name={g.name} size={14} color={g.color} /></View>
           <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-            {!said && <RichText style={titleStyle(compact ? t.label : t.body)}>{item.title}</RichText>}
-            {"detail" in item && !!item.detail && !sameText(item.detail, item.title.replace(/^Q\d+ · /, "")) && <RichText linkColor={c.foreground} numberOfLines={item.kind === "question" ? 2 : 3} style={t.meta}>{item.detail}</RichText>}
+            {!said && (item.kind === "question" ? <QuestionTitle question={{ id: item.questionId, title: item.title }} colors={c} style={titleStyle(compact ? t.label : t.body)} /> : <RichText style={titleStyle(compact ? t.label : t.body)}>{item.title}</RichText>)}
+            {"detail" in item && !!item.detail && !sameText(item.detail, item.title) && <RichText linkColor={c.foreground} numberOfLines={item.kind === "question" ? 2 : 3} style={t.meta}>{item.detail}</RichText>}
             {scopeLine && <RichText style={t.meta}>{scopeLine}</RichText>}
+            {item.kind === "alert" && item.failed && <Text style={[t.small, { color: c.statusDanger }]}>{item.failed}</Text>}
             {item.kind === "question" && <QuestionState workspace={w} questionId={item.questionId} theme={theme} />}
             {(item.kind === "reviewers" || item.kind === "merge") && <NoReviewLink repo={item.prKey.split("#")[0]} theme={theme} compact={compact} />}
             {(button || (item.kind === "send" && item.blocker)) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 5 }}>
@@ -322,18 +330,19 @@ function QuestionAsk({ workspace: w, questionId, context, theme, compact, now, o
   // An agent stopped for this question is said by the view's header ("Main agent stopped until you answer Q1"), so the
   // block doesn't say it again; only a big question's reason stays.
   const state = pending && !pending.error ? meanwhile(w, q, pending) : blockState(q, { stoppedSaid: true });
-  // "Q1 · title" (DESIGN.md): the chip leads so a long title wraps under itself. The age stays on the right, except where
+  // The title leads; its number is reference, muted after it, or opening the meta line where the card has one (invariant
+  // 274, a-question-number-stays-quiet). The age stays on the right, except where
   // the card is narrow (a phone, the 320 panel): there it moves to a meta line under the title, so the title keeps the
   // width instead of squeezing to 2-3 lines beside chip, age, chevron and x (2026-11-29 polish audit P2-5).
   const narrow = compact || (width > 0 && width < NARROW_ASK_PX);
   const ageText = age(q.askedAt, now);
   const header = <View ref={target} onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
     <View style={{ paddingTop: 2 }}><Icon name={questionState(q) === "stopped" ? "CirclePause" : q.need === "action" ? "Hand" : "MessageCircleQuestion"} size={compact ? 16 : 14} color={c.statusWarning} /></View>
-    {/* An action card carries no Q chip (one-done-button): there is nothing to cite, only something to do. */}
-    {!isDoneOnly(q) && <View style={{ paddingTop: 1 }}><Chip theme={theme} label={q.id} color={c.foregroundMuted} /></View>}
+    {/* An action card carries no number (one-done-button): there is nothing to cite, only something to do. */}
     <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-      <RichText accessibilityRole="header" numberOfLines={open ? undefined : narrow ? 2 : 1} style={open ? t.ask : t.label}>{q.title}</RichText>
-      {narrow && !!ageText && <Text style={t.meta}>{`Asked ${ageText === "now" ? "just now" : `${ageText} ago`}`}</Text>}
+      {isDoneOnly(q) || narrow ? <RichText accessibilityRole="header" numberOfLines={open ? undefined : narrow ? 2 : 1} style={open ? t.ask : t.label}>{q.title}</RichText>
+        : <QuestionTitle accessibilityRole="header" numberOfLines={open ? undefined : 1} question={q} colors={c} style={open ? t.ask : t.label} />}
+      {narrow && (!!ageText || !isDoneOnly(q)) && <Text style={t.meta}>{[isDoneOnly(q) ? "" : q.id, ageText ? `Asked ${ageText === "now" ? "just now" : `${ageText} ago`}` : ""].filter(Boolean).join(" · ")}</Text>}
     </View>
     {!narrow && <Text style={[t.meta, { paddingTop: 1 }]}>{ageText}</Text>}
     <View style={{ paddingTop: 1 }}><Icon name={open ? "ChevronUp" : "ChevronDown"} size={14} color={c.foregroundMuted} /></View>
@@ -342,14 +351,14 @@ function QuestionAsk({ workspace: w, questionId, context, theme, compact, now, o
   const x = <View style={{ marginTop: compact ? -4 : -3, marginRight: compact ? -8 : -6 }}><QuestionDismissX workspaceId={w.id} questionId={q.id} theme={theme} compact={compact} dismiss={dismiss} /></View>;
   if (!open) return <CardRow theme={theme} compact={compact} style={{ minHeight: compact ? 48 : undefined, justifyContent: "center" }}>
     <RevealScope style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Show ${q.id}: ${q.title}`} onPress={onToggle} style={{ flex: 1, minWidth: 0, minHeight: compact ? 44 : undefined, justifyContent: "center" }}>{header}</Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Show ${questionSpoken(q)}`} onPress={onToggle} style={{ flex: 1, minWidth: 0, minHeight: compact ? 44 : undefined, justifyContent: "center" }}>{header}</Pressable>
       {x}
     </RevealScope>
   </CardRow>;
   return <CardRow theme={theme} compact={compact} style={{ paddingVertical: compact ? 14 : 12 }}>
     <RevealScope style={{ gap: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
-        <Pressable accessibilityRole="button" aria-expanded accessibilityState={{ expanded: true }} accessibilityLabel={`Hide ${q.id}: ${q.title}`} onPress={onToggle} style={{ flex: 1, minWidth: 0, minHeight: compact ? 44 : undefined }}>{header}</Pressable>
+        <Pressable accessibilityRole="button" aria-expanded accessibilityState={{ expanded: true }} accessibilityLabel={`Hide ${questionSpoken(q)}`} onPress={onToggle} style={{ flex: 1, minWidth: 0, minHeight: compact ? 44 : undefined }}>{header}</Pressable>
         {x}
       </View>
       {/* The ask first (as in the chat's card), then the brief's context and what the agent does meanwhile under it;

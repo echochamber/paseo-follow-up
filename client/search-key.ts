@@ -65,7 +65,7 @@ export function installSearchShortcut(client: PluginClientContext, key: SearchKe
   let live = true;
   // The Display store's copy (client/display.tsx: the feed, or its poll on 0.15), never a read of its own
   // (one-read-per-key-at-mount): the values it already has, then every change.
-  // Dispatch off (invariant 255): its key is None, so the press reaches Paseo and ⌘K names no key.
+  // Dispatch off (invariant 242): its key is None, so the press reaches Paseo and ⌘K names no key.
   const newShortcut = (values: { new_shortcut?: NewShortcut }) => featureOnNow("dispatch") ? values.new_shortcut : "none";
   const now = displayValues(); if (now) { key.set(now.search_shortcut); extra?.key.set(newShortcut(now)); }
   const offDisplay = subscribeDisplay(values => { key.set(values.search_shortcut); extra?.key.set(newShortcut(values)); });

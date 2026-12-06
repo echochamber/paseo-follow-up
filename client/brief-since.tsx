@@ -69,7 +69,7 @@ function useQueueView(input: { open?: boolean; filter?: Filter }) {
 /** New's configured actions (Settings → New), read once per mount: the brief's lines show the first two. */
 function useActions() {
   const read = useRpc(dispatchActionsRpc);
-  // Dispatch off (invariant 255): no actions on a line, and nothing read for them.
+  // Dispatch off (invariant 242): no actions on a line, and nothing read for them.
   const on = useFeatureOn("dispatch");
   const [actions, setActions] = useState<DispatchAction[]>([]);
   useEffect(() => { if (!on) return; let live = true; read({}).then(r => { if (live) setActions(r.actions); }).catch(() => undefined); return () => { live = false; }; }, [read, on]);
@@ -181,7 +181,7 @@ function QueueRow({ i, change, c, compact, timeZone, navigation }: { i: QueueIss
   const meta = queueRowMeta(i, now, timeZone, change);
   const opened = openedLine({ createdAt: i.createdAt ?? null, creator: i.creator ?? null }, i.openedByYou ?? null, now, timeZone);
   const ws = i.workspace;
-  // Dispatch off (invariant 255): an issue without a workspace has no Start…, and its row opens nothing.
+  // Dispatch off (invariant 242): an issue without a workspace has no Start…, and its row opens nothing.
   const dispatchOn = useFeatureOn("dispatch");
   const open = ws ? () => navigation?.openWorkspace({ workspaceId: ws.workspaceId }) : () => openNew({ source: i.key });
   const label = `${i.key} ${i.title}. ${meta}${opened ? `. ${opened.label}` : ""}${chip ? `. ${chip.text}` : ""}${ws ? `. In ${ws.title}` : ". No workspace"}`;

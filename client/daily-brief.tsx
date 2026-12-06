@@ -52,7 +52,7 @@ export function DayLineView({ day, theme, compact }: { day: DayLine; theme: Them
 /** One numbered line: a title in plain words and why it's here; a tap opens its row (or Start… for an issue). */
 function TodayRow({ item, n, theme, onSelect }: { item: TodayItem; n: number; theme: Theme; onSelect: (key: string) => void }) {
   const c = theme.colors; const t = text(c, true);
-  // Dispatch off (invariant 255): an issue's line reads, but opens nothing.
+  // Dispatch off (invariant 242): an issue's line reads, but opens nothing.
   const dispatchOn = useFeatureOn("dispatch");
   const go = () => item.open.kind === "row" ? onSelect(item.open.key) : dispatchOn ? openNew({ source: item.open.key }) : undefined;
   return <Pressable accessibilityRole="button" accessibilityLabel={`${n}. ${item.title}. ${item.why}. ${item.open.kind === "issue" ? "Start" : "Open"}.`} onPress={go}

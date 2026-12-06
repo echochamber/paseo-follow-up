@@ -112,9 +112,16 @@ export class ContextRequests {
    * The developer's chat question, recorded by the agent they asked (note_question; your-question-always-gets-its-answer).
    * It is in that agent's chat already, so it is delivered now and the turn's end settles it. No doubles: a question
    * delivered to the agent and still asking (`/ask`, the field, More context, or this tool earlier in the turn) is
-   * returned instead (`already`); a second call in the turn may sharpen the chat row's words.
+   * returned instead (`already`); a second call in the turn may sharpen the chat row's words. With `answer` (given at the
+   * turn's end, with the question) it is answered at once, as context_reply would: one call per chat question
+   * (note-question-takes-the-answer), and the turn-end capture leaves an answered request alone.
    */
-  async note(input: { workspaceId: string; agentId: string; question: string }): Promise<{ request: ContextRequest; already: boolean }> {
+  async note(input: { workspaceId: string; agentId: string; question: string; answer?: string }): Promise<{ request: ContextRequest; already: boolean }> {
+    const noted = await this.noteOnly(input);
+    if (!input.answer?.trim()) return noted;
+    return { request: await this.reply(noted.request.id, input.agentId, input.answer), already: noted.already };
+  }
+  private async noteOnly(input: { workspaceId: string; agentId: string; question: string }): Promise<{ request: ContextRequest; already: boolean }> {
     const ask = plainQuestion(input.question).slice(0, 2000);
     if (!ask) throw new Error("note_question: give question, the developer's words.");
     const { requests } = await this.load();

@@ -230,7 +230,8 @@ test("scale budget: the realistic peak budget is computed from its named terms, 
   const once = (step: number) => b.stepFailRate(xs, step, 1, b.CI_PEAK_P50_MB + b.SPREAD_SDS * b.CI_PEAK_SD_MB);
   assert.ok(rate(0) < 0.001, `the readings themselves (nearly) never fail: ${rate(0)}`);
   assert.ok(rate(18) > 0.95 && rate(20) > 0.99, `a +18-20 MB step fails (nearly) every run: ${rate(18).toFixed(2)}, ${rate(20).toFixed(2)}`);
-  for (const step of [12, 15, 18]) assert.ok(rate(step) > 2 * once(step), `+${step} MB fails more than twice as often as one start did`);
+  // More than twice as often, or (nearly) every run where one start already caught most (2026-12-06: +18 fails 100 % on five, 65 % on one).
+  for (const step of [12, 15, 18]) assert.ok(rate(step) > 2 * once(step) || rate(step) > 0.99, `+${step} MB fails more than twice as often as one start did (${rate(step).toFixed(2)} vs ${once(step).toFixed(2)})`);
 });
 
 /**
@@ -243,10 +244,10 @@ test("scale budget: the peak is the median of several cold starts, so one start 
   const b = await import("../scripts/scale-budget.mjs");
   const budget = b.REALISTIC_PEAK_BUDGET_MB;
   assert.ok(b.PEAK_COLD_STARTS >= 5 && b.PEAK_COLD_STARTS % 2 === 1, "an odd count, at least five");
-  const steady = [320, 317, 316, 316, 315]; // #445's own five starts, 2026-11-30
+  const steady = [329, 324, 330, 327, 326]; // main's own five starts (842c8067), 2026-12-06
   assert.equal(b.peakVerdict(steady, budget).over, false);
-  assert.equal(b.peakVerdict([320, 317, 345, 316, 315], budget).over, false, "one outlier start passes (one start alone read 345 > 338.1)");
-  assert.equal(b.peakVerdict([320, 340, 345, 316, 315], budget).over, false, "two outliers still pass");
+  assert.equal(b.peakVerdict([329, 324, 350, 327, 326], budget).over, false, "one outlier start passes (one start alone read 350 > 344.4)");
+  assert.equal(b.peakVerdict([329, 345, 350, 327, 326], budget).over, false, "two outliers still pass");
   const step = steady.map(x => x + 15);
   assert.equal(b.peakVerdict(step, budget).over, true, "a +15 MB step moves every start and fails");
   assert.deepEqual(b.peakVerdict(step, budget).peaksMb, step, "every start is reported");

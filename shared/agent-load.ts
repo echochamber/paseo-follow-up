@@ -37,3 +37,12 @@ export function isLoaded(agent: LoadSignals | null | undefined): boolean {
   if (isLive(agent) || !!agent.pendingPermissions?.length) return true;
   return agent.status !== "closed" && Object.prototype.hasOwnProperty.call(agent, "activeTurn") && agent.activeTurn !== undefined;
 }
+
+/**
+ * A listed agent with the status the shared directory holds now (invariant 276, status-never-waits-on-a-cache-ttl):
+ * a copy of Paseo's agent list may be seconds old, but its running or idle never is. The same object when nothing
+ * moved, so a list allocates only for the rows whose status changed; with no live answer the listed status stands.
+ */
+export function withLiveStatus<T extends { status: string }>(row: T, live: string | null | undefined): T {
+  return live && live !== row.status ? { ...row, status: live } : row;
+}

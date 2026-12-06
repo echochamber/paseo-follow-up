@@ -1,4 +1,5 @@
 import { answeredThereText, isOutsideId, runOpen, runWork, type OutsideRun } from "./outside-run";
+import { questionMetaLine } from "./question-title";
 import { sendButton } from "./send-words";
 import type { NeedItem } from "./attention";
 import { FINISH_ASK, FINISH_WORD } from "./status";
@@ -76,7 +77,7 @@ export const rowWord = (h: Pick<Headline, "key" | "word">) => h.word ?? HEADLINE
 /** Flags that report news rather than ask anything: any ask the agent or its workspace has outranks them. */
 export const FYI_KEYS: ReadonlySet<HeadlineKey> = new Set(["finished", "pr_merged", "pr_closed"]);
 /** Workspace items that are an ask of the developer: a question, a decision, an answer not sent yet. */
-export const isAsk = (i: NeedItem) => i.kind === "question" || i.kind === "decision" || (i.kind === "answer" && !!i.waiting);
+export const isAsk = (i: NeedItem) => i.kind === "question" || (i.kind === "answer" && !!i.waiting);
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -156,7 +157,7 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
     : speaks ? (brief!.source === "none" ? "No ask stated" : brief!.ask)
     : brief && items.length ? items[0].title
     : flagFact(key, fact) || HEADLINE_WORD[key];
-  const own = line !== doneLine && (speaks ? brief!.source !== "none" : !!brief && items.length > 0 && (items[0].kind === "question" || items[0].kind === "decision"));
+  const own = line !== doneLine && (speaks ? brief!.source !== "none" : !!brief && items.length > 0 && items[0].kind === "question");
   return { key, label: since ? `${HEADLINE_WORD[key]} ${since}` : HEADLINE_WORD[key], line, source: "flag", ...(own ? { agentWords: true } : {}) };
 }
 
@@ -232,10 +233,10 @@ export function workspaceHeadline(items: NeedItem[]): Headline | null {
   // needsYou() already orders by urgency; questions read as a count when there are several.
   if (top.kind === "question") {
     const stopped = top.state === "stopped";
-    if (questions.length > 1) return { key: "question", label: plural(questions.length, "question"), line: stopped ? `The main agent stopped until you answer ${top.questionId}` : top.title, source: "workspace", ...(stopped ? {} : { agentWords: true }) };
+    if (questions.length > 1) return { key: "question", label: plural(questions.length, "question"), line: stopped ? `The main agent stopped until you answer ${top.questionId}` : questionMetaLine(top), source: "workspace", ...(stopped ? {} : { agentWords: true }) };
     // An outside ask keeps "Progress Q1 · title" on a row with one ask too: its id says whose question it is. The line
     // names it, so the label doesn't again (say-it-once: not "Question Progress Q1 / Progress Q1 · title").
-    if (isOutsideId(top.questionId)) return { key: "question", label: "Question", line: top.title, source: "workspace", agentWords: true };
+    if (isOutsideId(top.questionId)) return { key: "question", label: "Question", line: questionMetaLine(top), source: "workspace", agentWords: true };
     return { key: "question", label: `Question ${top.questionId}`, line: top.detail || top.title, source: "workspace", agentWords: true };
   }
   switch (top.kind) {
@@ -245,9 +246,13 @@ export function workspaceHeadline(items: NeedItem[]): Headline | null {
     case "person": return { key: "blocked", label: top.review ? "Waits on reviewer" : "Waits on a person", word: top.review ? "Reviewer" : "Person", line: personLine(top), source: "workspace" };
     case "check": return { key: "blocked", label: "Check PR", line: top.title, source: "workspace" };
     case "message": return { key: "blocked", label: "Message not sent", line: top.title, source: "workspace" };
+    // Another plugin's item reads as the plugin wrote it: its title is the word, its detail (or why the button failed) the line.
+    // Another plugin's item: critical reads "Urgent" (danger), a warning "Action"; the line is the plugin's own title.
+    case "alert": return top.severity === "critical"
+      ? { key: "blocked", word: "Urgent", label: "Urgent", line: top.title, source: "workspace", agentWords: true }
+      : { key: "action", label: "Action", line: top.title, source: "workspace", agentWords: true };
     case "stuck": return { key: "blocked", label: "Stuck", line: top.title.replace(/^Stuck · /, "") || top.detail, source: "workspace" };
     case "answer": return top.waiting ? { key: "decision", label: "Send answer", line: top.title, source: "workspace" } : { key: "blocked", label: "Check answer", line: top.title, source: "workspace" };
-    case "decision": return { key: "decision", label: "Decision", line: top.title, source: "workspace", agentWords: true };
     case "send": return top.finish ? { key: "finish", label: FINISH_WORD, line: FINISH_ASK[0].toUpperCase() + FINISH_ASK.slice(1), source: "workspace" } : { key: "repairs", label: sendButton(top.what), line: top.title, source: "workspace" };
     // a-headline-says-only-what-is-new: the label names the PR, so the line is the PR's title or whom to ask.
     case "merge": return { key: "merge", label: `Merge #${top.number}`, line: top.detail || top.title, source: "workspace" };

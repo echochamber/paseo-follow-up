@@ -45,8 +45,6 @@ const KINDS: { kind: NeedItem["kind"]; make: () => Workspace; change: (w: Worksp
   { kind: "retry", make: () => workspace({ batches: [batch({ state: "blocked", result: "Needs credentials" })] }), change: w => { w.batches = [batch({ state: "blocked", result: "Needs credentials", attempts: 2 })]; } },
   { kind: "capped", make: () => workspace({ heldTasks: [{ task: task(), held: "capped" }] }), change: w => { w.heldTasks = [{ task: task("f2"), held: "capped" }]; } },
   { kind: "person", make: () => workspace({ heldTasks: [{ task: task(), held: "person" }] }), change: w => { w.heldTasks = [{ task: task("f2"), held: "person" }]; } },
-  { kind: "decision", make: () => workspace({ obligations: [{ id: "d", title: "Pick a migration strategy", status: "blocked", afterPrs: [], evidence: "", ask: "Expand-contract or a window?", enable_follow_up: false, revision: 0 }] }),
-    change: w => { w.obligations = [{ ...w.obligations[0], revision: 1, ask: "Expand-contract, or a window tonight?" }]; } },
   { kind: "hold", make: () => workspace({ hold: "You stopped the main agent." }), change: w => { w.hold = "Follow-up couldn't reach the main agent."; } },
   { kind: "check", make: () => workspace({ prActions: [{ id: "a", kind: "merge", prs: ["example/app#1"], heads: {}, createdAt: iso(), state: "uncertain", result: "Graphite did not confirm" }] }),
     change: w => { w.prActions = [{ ...w.prActions[0], result: "GitHub timed out" }]; } },

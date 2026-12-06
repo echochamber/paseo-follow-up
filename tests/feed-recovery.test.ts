@@ -134,7 +134,7 @@ test("Q8: a sweep's raise reaches an open Home on the home feed, with no RPC and
   } finally { await c.close(); }
 });
 
-// 2026-12-05, the feature-switch renders (invariant 255): Compass turned off sends the home feed with no queue and no
+// 2026-12-05, the feature-switch renders (invariant 242): Compass turned off sends the home feed with no queue and no
 // Compass lines, and the open Home kept the last ones (setQueue/setCompass skipped an absent value), so Nobody's on it
 // and the reason lines stayed until a reload. The feed's value is whole: an absent queue or Compass is none.
 test("a home feed value without a queue or Compass lines clears them on an open Home (a switch turned off)", { timeout: 60_000 }, async () => {

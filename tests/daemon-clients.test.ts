@@ -15,7 +15,7 @@ import { createRequire } from "node:module";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { daemonFailure, daemonSocketFactory, daemonSocketPath, daemonUrl } from "../server/daemon-url.mjs";
 import { mcpSource } from "../server/mcp-source";
-import { sharedDaemon, type Daemon } from "../server/daemon";
+import { REOPEN_GAP_MS, sharedDaemon, type Daemon } from "../server/daemon";
 
 const run = promisify(execFile);
 // `ws` as production finds it: beside Paseo's client, not a dependency of Follow-up's own.
@@ -128,8 +128,10 @@ test("daemon-clients: the shared factory takes the real DaemonClient to a socket
 test("daemon-clients: a failed connection logs its real cause once, then again only when it changes or after a reconnect", async () => {
   const lines: string[] = [];
   let next: () => Promise<Daemon> = async () => { throw new Error(daemonFailure("ws+unix:///tmp/acme.sock:/ws", new Error("connect ENOENT /tmp/acme.sock"))); };
-  const connect = sharedDaemon(() => next(), { log: line => lines.push(line) });
-  const attempt = () => connect(async () => true).catch(() => false);
+  // Each try a reopen gap after the last (one-connect-per-probe-while-paseo-is-down holds tries closer than that).
+  let now = 0;
+  const connect = sharedDaemon(() => next(), { log: line => lines.push(line), now: () => now });
+  const attempt = () => { now += REOPEN_GAP_MS; return connect(async () => true).catch(() => false); };
   await attempt(); await attempt(); await attempt();
   assert.deepEqual(lines, ["[follow-up] can't connect to Paseo at /tmp/acme.sock: connect ENOENT /tmp/acme.sock"]);
   next = async () => { throw new Error("connect ECONNREFUSED"); };

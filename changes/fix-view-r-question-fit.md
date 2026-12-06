@@ -1,0 +1,1 @@
+- Answer options are one compact list everywhere, tightest on phones, with every consequence whole in the new view. On a phone, long answer lists no longer pin over the question; only Send stays pinned. Wide stacked answers stop at 720 px.

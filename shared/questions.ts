@@ -133,13 +133,24 @@ export const isOpen = (q: Pick<Question, "answer" | "closed">) => !q.answer && !
 export const blockedOnDeveloper = (o: { status: string; ask?: string }): boolean => o.status === "blocked" && !!o.ask?.trim();
 /**
  * Still the developer's move: blocked on them, and not on a question they already answered or dismissed
- * (one-decision-one-card: the agent has that answer and moves the task).
+ * (one-decision-one-card: the agent has that answer and moves the task). The task's question is the one that covers it,
+ * else the card the server made from it (shared/task-status.ts linkedQuestion, the one Needs you lists): an answered
+ * card of either kind leaves Needs you, so it leaves this too (one-needs-you-count, 2026-12-05).
  */
-export const waitsOnDeveloper = (o: { status: string; ask?: string; coveredBy?: string }, questions: readonly { id: string; answer: unknown; closed: unknown }[]): boolean => {
+export const waitsOnDeveloper = (o: { id?: string; status: string; ask?: string; coveredBy?: string }, questions: readonly { id: string; answer: unknown; closed: unknown; taskId?: string | null; taskRevision?: number | null }[]): boolean => {
   if (!blockedOnDeveloper(o)) return false;
-  const cover = o.coveredBy ? questions.find(q => q.id === o.coveredBy) : undefined;
+  const cover = taskQuestion(o, questions);
   return !cover || (!cover.answer && !cover.closed);
 };
+/**
+ * The one rule for a task's question: the one that covers it, else the latest card the server mirrored from it
+ * (taskId + taskRevision). waitsOnDeveloper, linkedQuestion and due-by-fact all read it, so none can find a question
+ * the others miss (#528: an answered mirror card made taskDue read a missing coveredBy question and crash Home).
+ */
+export function taskQuestion<Q extends { id: string; taskId?: string | null; taskRevision?: number | null }>(o: { id?: string; coveredBy?: string }, questions: readonly Q[]): Q | undefined {
+  return (o.coveredBy ? questions.find(q => q.id === o.coveredBy) : undefined)
+    ?? (o.id ? [...questions].reverse().find(q => q.taskId === o.id && q.taskRevision != null) : undefined);
+}
 /** The developer dismissed it (dismissing-a-question-sends-the-agent-nothing): closed, no answer, nothing sent. */
 export const isDismissed = (q: Pick<Question, "answer" | "closed">) => !q.answer && !!q.closed?.dismissed;
 export const DISMISS_REASON = "Dismissed by the developer: it no longer matters.";

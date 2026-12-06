@@ -52,7 +52,7 @@ export type GithubItem = { title: string; body: string | null; state: string | n
 
 export type DispatchDeps = {
   /**
-   * The Dispatch switch (shared/features.mjs, invariant 255): off, nothing starts (dispatch, preview and sources are
+   * The Dispatch switch (shared/features.mjs, invariant 242): off, nothing starts (dispatch, preview and sources are
    * refused with the switch's words) and a queued dispatch waits, untouched, until it's on again. Absent: on.
    */
   featureGate?: (id: "dispatch:run") => Promise<boolean>;

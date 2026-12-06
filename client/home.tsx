@@ -35,6 +35,7 @@ import { DispatchRows, NewHost, openNew, useNewOpen } from "./new";
 import { DayLineView, TodayList, useDailyMeetings } from "./daily-brief";
 import { dailyBrief, type DailyBrief } from "../shared/daily-brief";
 import { NobodyRows, QueueScreen, SinceBlock } from "./brief-since";
+import { AlertRows } from "./alert-rows";
 import type { NewKey } from "./search-key";
 import { DockedPane } from "./docked-pane";
 import { SlashCommandList, useSlashCommands } from "./slash-commands";
@@ -49,7 +50,7 @@ import { isDoneOnly } from "../shared/questions";
 import { DismissReveal } from "./dismiss";
 import { Age, BadgeView, BRIEF_KEY, glyphColor, HomeList, OVERSEER_KEY, PrChipView, PrSummaryText, type OverseerRowState } from "./home-list";
 import { overseerRowState } from "../shared/overseer";
-import { echoed, turnSource } from "../shared/turn";
+import { echoed, NO_SAVED_TURN, turnPhase, turnSource } from "../shared/turn";
 import type { OmniboxItem } from "../shared/search";
 import { DisplayMenu, FilterLine, LayoutNotice, ListTop, SearchField, StatusStrip, UsageMeters, useOmnibox, useSlashToFocus } from "./home-chrome";
 import { homeViewFiltered } from "../shared/home-arrange";
@@ -92,6 +93,7 @@ import { openRowCopy, useDetailGate, useWorkspace } from "./workspace-data";
 import type { ListWorkspace } from "../shared/list";
 import { NEW_NAME } from "../shared/new-name";
 import { Field } from "./field";
+import { onDispatchSettled } from "./dispatch-toast";
 
 /** Home without a search key (tests, older wiring): no subscription, no label. */
 const noSubscribe = () => () => undefined;
@@ -170,6 +172,8 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const setupRow = !!props.onboarding?.offer || !!finishSetupLine(props.onboarding, setupClosed());
   const queue = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.queue, deps.sources.extras.queue);
   const raisedKeys = useMemo(() => new Set(queue.needs.map(r => r.key)), [queue.needs]);
+  const alerts = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.alerts, deps.sources.extras.alerts);
+  const titleOf = useCallback((id: string) => deps.sources.paseo.all().find(w => w.id === id)?.name ?? null, [deps.sources.paseo]);
   const omnibox = useOmnibox(model, deps.sources);
   const searchKey = deps.searchKey;
   const anywhereKey = useSyncExternalStore(searchKey?.subscribe ?? noSubscribe, searchKey?.label ?? noLabel, searchKey?.label ?? noLabel);
@@ -258,7 +262,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // shared state, so it works whether Home was already open or mounts fresh.
   // New (client/new.tsx): every entry point opens Home with `?new=<nonce>` (and `source` when it carries one).
   // It never navigates again: the request already brought Home here (new-opens-where-you-are).
-  // Dispatch off (invariant 255): no + Dispatch, no empty-state button, no host for the dialog.
+  // Dispatch off (invariant 242): no + Dispatch, no empty-state button, no host for the dialog.
   const dispatchOn = useFeatureOn("dispatch");
   // Compass off: no Since block in the brief pane (the queue's changes are Compass's sweep).
   const compassOn = useFeatureOn("compass");
@@ -269,6 +273,9 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   const newOpen = useNewOpen();
   const wasOpen = useRef(newOpen);
   useEffect(() => { if (wasOpen.current && !newOpen) deps.sources.extras.refreshDispatches(); wasOpen.current = newOpen; }, [newOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  // dispatch-is-quick: Dispatch closes before its dispatch finishes, so the row also re-reads once the toast's follow
+  // settles it (a no-op where the home feed pushes dispatches).
+  useEffect(() => onDispatchSettled(() => deps.sources.extras.refreshDispatches()), []); // eslint-disable-line react-hooks/exhaustive-deps
   const dispatchRows = <DispatchRows records={dispatches} theme={theme} compact={compact} navigation={navigation} />;
   const newHost = dispatchOn ? <NewHost theme={theme} layout={layout} navigation={navigation} openSettings={() => deps.openSettings()} /> : null;
   const [replyFocus, setReplyFocus] = useState(0);
@@ -308,6 +315,8 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     <WhatsNewGate surface="home" theme={theme} compact={compact} />
     <ToastHost theme={theme} compact={compact} />
   </>;
+  // Before the views' early returns (hooks-run-before-any-return): switching Home to a view must call the same hooks.
+  const [keysOpen, setKeysOpen] = useState(false);
   if (params.view === "catchup") return <View style={{ flex: 1 }}>
     <CatchUp theme={theme} compact={compact} deps={{ sources: deps.sources, briefDeps: deps.briefDeps, openHome: deps.openHome, openPanel: deps.openPanel }} navigation={navigation as never} onExit={deps.openHome} />
     {updateSheets}
@@ -340,7 +349,6 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   };
   openRef.current = openKey;
   // S: Home's keys (desktop web), from the one list (shared/home-keys.ts).
-  const [keysOpen, setKeysOpen] = useState(false);
   const list = <HomeList model={model} theme={theme} dense={compact} touch={compact} selectedKey={selected} onSelect={onSelect} briefLine={briefLine}
     keys={{ mode: "select", onOpen: openKey, onKeys: () => setKeysOpen(v => !v), scope: homeRef, claimBody: true }}
     results={omnibox.results} activeResult={omnibox.active} onResult={item => void pick(item)} filter={filter} arranged={arranged} view={view} facts={facts} overseer={overseer} asking={asking} menu={rowMenu} onSendNow={sendNow} onChip={onChip}
@@ -352,7 +360,9 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
         <View style={{ flexDirection: "row", paddingHorizontal: 6 }}><VersionMark theme={theme} touch openSettings={deps.openSettings} /></View></View>
       : undefined}
     // Phones: the setup offer goes after the Needs-you group when there is one, so the first ask stays high.
-    raised={<NobodyRows theme={theme} compact={compact} data={queue} onDismissed={deps.sources.extras.refreshQueue} />}
+    // Other plugins' Home-level rows first (a machine or a guard needs a person), then Nobody's on it.
+    raised={<><AlertRows theme={theme} compact={compact} alerts={alerts} titleOf={titleOf} onDismissed={deps.sources.extras.refreshQueue} openAgent={navigation ? agentId => navigation.openAgent({ agentId }) : undefined} />
+      <NobodyRows theme={theme} compact={compact} data={queue} onDismissed={deps.sources.extras.refreshQueue} /></>}
     afterNeeds={compact && model.needs > 0 && setupRow ? <><SetupOffer theme={theme} compact view={props.onboarding} /><FinishSetupLine theme={theme} compact /></> : undefined}
     emptyAction={dispatchOn ? <Button theme={theme} compact={compact} kind="primary" icon="Plus" title={NEW_NAME} onPress={() => openNew()} /> : undefined}
     top={<ListTop theme={theme} dense={compact} title={compact ? undefined : <ListHeader theme={theme} compact={compact} onSettings={deps.openSettings} onKeys={() => setKeysOpen(v => !v)} onStats={openStats} onNew={dispatchOn ? () => openNew() : undefined} newLabel={newLabel} />}>
@@ -848,6 +858,8 @@ function OverseerPane({ theme, compact, o, focus = 0, pending = null, agentId, m
         <Text style={t.meta} accessibilityLabel={`Couldn't read the conversation: ${turn.error}`}>Couldn't read the conversation.</Text>
         <Button theme={theme} compact={compact} icon="RefreshCw" title="Try again" onPress={() => setRetry(n => n + 1)} />
       </View>
+        // a-read-with-nothing-saved-says-so: a finished read with no saved transcript says so, never a spinner.
+        : !shown && turnPhase(turn) === "none" ? <Text style={t.meta}>{NO_SAVED_TURN}</Text>
         : !shown ? <Spinner color={c.foregroundMuted} size={12} label="Reading the conversation" />
         : shown.empty ? <Text style={t.meta}>Nothing yet. Ask it what needs you, or give it a task for one of your agents.</Text>
         // An ask just sent from the omnibox shows as the last "You" row until the conversation has it.

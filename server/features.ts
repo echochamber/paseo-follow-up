@@ -1,7 +1,7 @@
 import { FEATURES, featureById, featureOfGate, featureOn, featureStates, type FeatureId, type FeatureState } from "../shared/features.mjs";
 
 /**
- * The worker's side of the feature registry (shared/features.mjs, invariant 255 one-switch-per-big-feature): every
+ * The worker's side of the feature registry (shared/features.mjs, invariant 242 one-switch-per-big-feature): every
  * gate on the worker asks `gate("<feature>:<what>")`, and `follow.set-feature` (Settings, the usage page, the agent
  * action `set_feature`) writes through `set`, into the field the switch always had. A store that can't be read means
  * on (invariant 7). Nothing is cached: each store already answers from memory (the host's settings, agents.json's

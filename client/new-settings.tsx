@@ -34,7 +34,7 @@ const RESET_ALL = "__reset-all";
  */
 export function NewWorkCategory({ theme, compact, openAgents }: { theme: Theme; compact: boolean; openAgents?: () => void }) {
   const t = text(theme.colors, compact);
-  // Dispatch's one switch leads the tab (invariant 255); everything under it is muted while it's off, and kept.
+  // Dispatch's one switch leads the tab (invariant 242); everything under it is muted while it's off, and kept.
   return <>
     <FeatureSwitch id="dispatch" />
     <FeatureBody id="dispatch">
@@ -112,7 +112,8 @@ function ActionRowView({ row, first, index, theme, compact, busy, confirming, on
 }) {
   const c = theme.colors; const t = text(c, compact);
   const tags = [row.key, row.scope, row.origin, row.hidden ? "Hidden" : null].filter((x): x is string => !!x);
-  const spoken = (tag: string) => tag === "↵" ? `Enter in ${NEW_NAME}` : tag === "⌥↵" ? `${isMac() ? "Option" : "Alt"} Enter in ${NEW_NAME}` : tag;
+  const alt = isMac() ? "Option" : "Alt";
+  const spoken = (tag: string) => tag === "⌘↵" ? `${isMac() ? "Command" : "Control"} Enter in ${NEW_NAME}` : tag === "⌥↵" ? `${alt} Enter in ${NEW_NAME}` : tag === "⌥⇧↵" ? `${alt} Shift Enter in ${NEW_NAME}` : tag;
   const fg = row.hidden ? c.foregroundMuted : c.foreground;
   return <View style={{ borderTopWidth: first ? 0 : 1, borderTopColor: c.border, paddingHorizontal: compact ? 12 : 16, paddingVertical: compact ? 10 : 12, gap: 8 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>

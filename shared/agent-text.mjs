@@ -88,7 +88,7 @@ export const communicationNote = "Reply: read the thread first. Without the deve
 export function fieldNotes(input) {
   return [input?.trigger ? triggerNote : null, input?.communication ? communicationNote : null].filter(Boolean);
 }
-export const linkInstruction = "Link the Linear issue, Slack thread or doc this work starts from or opens with link_item.";
+export const linkInstruction = "Pin what this work turns on with link_item: the spec, a doc or site it follows, an artifact you publish for the developer, the issue or thread it starts from. Not things you only mention.";
 const atQuote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 /**
  * The tracked workspace's instructions, for the agent's role (main or contributor), its PR workflow and its tool names.
@@ -104,9 +104,24 @@ export function workspaceText({ contributor = false, workflow, native = false, c
  */
 export const FEATURE_TOOLS = { enable_cards: "show_card", enable_chat_questions: "note_question", enable_summaries: "workspace_about" };
 export function featuresOff(values) {
-  // Plus the big features' tools (shared/features.mjs, invariant 255): one registry for the worker, the hook and the bridge.
+  // Plus the big features' tools (shared/features.mjs, invariant 242): one registry for the worker, the hook and the bridge.
   return [...new Set([...Object.entries(FEATURE_TOOLS).filter(([key]) => values?.[key] === false).map(([, tool]) => tool), ...featureToolsOff(values)])];
 }
+/**
+ * One valid call for the tools agents get wrong most (errors-teach-with-an-example): an invalid-argument error ends
+ * with it (server/mcp.mjs teach). Every other tool's example is built from its input schema. Invented values only.
+ * update_obligation shows an update by id, which keeps the task's stored title (title-kept-by-id).
+ */
+export const TOOL_EXAMPLES = {
+  update_obligation: { id: "T4", status: "done", evidence: "The nightly export ran clean on staging." },
+  register_pr: { repo: "acme/app", number: 42, stack: "export-fix" },
+  needs_you: { ask: "Pick the cache for the export", kind: "decision", decisions: [{ question: "Which cache?", options: [{ label: "Redis", consequence: "One more service" }, { label: "In memory", consequence: "Lost on restart" }], recommend: 0 }] },
+  show_card: { id: "matrix", title: "Browser matrix", blocks: [{ type: "table", id: "grid", columns: ["Browser", "Linux"], rows: [["Chrome", { state: "done" }]] }] },
+  ask_question: { title: "Cache for the export", question: "Which cache should the export use?", options: [{ letter: "A", label: "Redis" }, { letter: "B", label: "In memory" }], recommend: "A" },
+  acknowledge_batch: { batchId: "B7", outcome: "completed", result: "Fixed the failing lint check and pushed." },
+  sync_workspace: { summary: "Export fix in review", milestone: { now: "Shipping the export fix" } },
+};
+
 /** What a call of a tool that is off returns, so the agent stops rather than retries. */
 export const featureOffError = tool => `${tool} is turned off in Follow-up's settings. Carry on without it; don't retry.`;
 /** Whether a paragraph or sentence of agent text is about a tool that is off. */
@@ -115,24 +130,24 @@ function workspaceParagraphs({ contributor, workflow, clientEntry, bridge }) {
   // Each rule has one home (invariant 208, agent-text-has-one-home): what a tool does and how to fill its fields live in
   // its description, a field's after-the-fact rules in its reply, and only turn-level behaviour and the "when X, call Y"
   // triggers here (a host with tool search may not show a tool's description until the agent loads it).
-  const ask = "When the developer asks something to answer rather than do (an opinion, a how or why), call note_question first with their words.";
+  const ask = "When the developer asks something to answer rather than do (an opinion, a how or why), call note_question once, just before your final reply, with their words and your answer (just the answer, not a status report).";
   if (contributor) return [
-    "Keep PR tracking for this session's tracked workspace: read workspace_status now and after compaction, register each PR you submit with register_pr (also from secondary git worktrees), and call sync_workspace before finishing. The main agent retains the goal, tasks, scope and Done.",
+    "Keep PR tracking for this session's tracked workspace: read workspace_status now and after compaction, register each PR you submit with register_pr (also from secondary git worktrees), and before finishing a turn that changed something call sync_workspace {summary: \"<one line>\"}. The main agent retains the goal, tasks, scope and Done.",
     linkInstruction,
     quietInstruction,
     ask,
     `Prefer native Follow-up tools. CLI fallback: FOLLOW_UP_CLIENT_ENTRY=${atQuote(clientEntry)} node ${atQuote(bridge)} call <tool> '<json>' --compact. Do not ask the developer to maintain the sidebar.`,
   ];
   return [
-    "Maintain this tracked workspace's Follow-up sidebar as you work, unprompted: read workspace_status now and after compaction, register each PR you submit with register_pr, and keep the goal (enroll_workspace) and real follow-up tasks (update_obligation) current.",
+    "Maintain this tracked workspace's Follow-up sidebar as you work, unprompted: read workspace_status now and after compaction, register each PR you submit with register_pr, set the goal once with enroll_workspace (the whole job; again only when the developer changes it), and keep real follow-up tasks (update_obligation) current.",
     quietInstruction,
     ask,
     "Ask each decision once, with ask_question. Answers arrive as messages starting \"Follow-up answer Q<n>\" and are already recorded; Something else — \"…\" is the developer's own answer. " + ENVELOPE_GUIDANCE,
     linkInstruction,
     "What the developer should see to decide or follow along (renders, results, progress, a report) goes in show_card, not chat or a page.",
     batchParagraph(workflow) + " Post-deploy work waits for a verified serving revision that contains every dependency. Acknowledge the batch with acknowledge_batch before finishing. " + mergeLine(workflow),
-    "Before ending a turn, reconcile the sidebar with what you did and call sync_workspace with a short summary, even when nothing changed. When the whole goal is fulfilled, call declare_done. Bookkeeping never launches recovery, starts queued repairs, merges or archives. Subagents report to the main agent.",
-    `Prefer the native follow-up MCP tools. For a full historical record, use workspace_status with detail=full. CLI compatibility fallback: FOLLOW_UP_CLIENT_ENTRY=${atQuote(clientEntry)} node ${atQuote(bridge)} call <tool> '<json>' --compact. Omit --compact only when an existing script needs the full response. Never ask the developer to maintain the sidebar or run this bridge.`,
+    "Before ending a turn that changed something, sync the sidebar: sync_workspace {summary: \"<one line>\"}. Call declare_done once the whole goal is verified; a finished step isn't the goal. Bookkeeping never launches recovery, starts queued repairs, merges or archives. Subagents report to the main agent.",
+    `Prefer the native follow-up MCP tools. workspace_status's summary is enough; detail=full only for full history. CLI compatibility fallback: FOLLOW_UP_CLIENT_ENTRY=${atQuote(clientEntry)} node ${atQuote(bridge)} call <tool> '<json>' --compact. Omit --compact only when an existing script needs the full response. Never ask the developer to maintain the sidebar or run this bridge.`,
   ];
 }
 /** The old main's notice, within a day of losing the role: who took over, why, and what to do. Null otherwise. */
@@ -150,7 +165,7 @@ export function demotedNotice(demoted, now = Date.now()) {
 export const backgroundWorkInstruction = "Run a finite shell command that may take a while (tests, builds, installs, deploy checks) with native Bash run_in_background=true and keep working. When only waiting remains, end your turn and say what you're waiting for: Paseo wakes you when it finishes. Don't sleep or poll to keep the turn open. Confirm the exit code before reporting completion.";
 export const waitInstruction = "When you need a long shell command's result to finish the task (tests, builds, installs, deploy checks), run it through Wait: wait_prepare_job, then its bashCommand as the reply says, then wait_for_job until it ends, instead of ending your turn with \"waiting for a notification\". Don't rerun an already-started command just to wrap it. Confirm the exit code before reporting completion.";
 // The brief's tool: every root agent while the Needs-you inbox is on; never contributors, recovery or subagents.
-export const needsYouInstruction = "When you end a turn, call `needs_you` once, just before your final reply, with what the developer has to do next (kind=done when nothing); still write your normal reply. Not while a permission prompt waits or you're still working.";
+export const needsYouInstruction = "When you end a turn, call `needs_you` once, just before your final reply, with what the developer has to do next (when nothing: `needs_you {kind: \"done\", ask: \"Nothing needed. <what you finished>\"}`; ask: one line, ≤120 chars); still write your normal reply. Not while a permission prompt waits or you're still working.";
 /** The Overseer's role text. */
 export const overseerInstruction = "You are Follow-up's Overseer. Route the developer's asks with route_candidates and send_to_agent; ask with needs_you kind=decision when unsure; start_workspace only when the developer asked or approved, passing the keys, never your summary of an issue (the new agent reads it itself). Never merge, post to people or archive.";
 /** The action tools' role text (agent parity): every root agent. */
@@ -182,5 +197,5 @@ export function batchInstructions(workflow) {
 
 /** The stdio bridge's MCP instructions (its initialize reply), for the session's role, the inbox, actions and the Overseer. */
 export function bridgeInstructions({ role, brief, acting, overseeing, workflow, off = [] }) {
-  return (role ? (role === "contributor" ? "Register PRs this session submits, including from secondary git worktrees. Read workspace_status and call sync_workspace before finishing. Goal, task, scope and completion changes remain with the designated main agent." : role === "recovery" ? "Recover tracking metadata from evidence, acknowledge your assigned batch, and leave completion to the main agent." : "Keep workspace follow-up updated after PR submission and scope changes. Read workspace_status after compaction. Track all post-merge work. When a decision needs the developer, ask it with ask_question (lettered options and a recommendation) and follow the question mode in its reply. " + (off.includes("show_card") ? "" : "Show evidence the developer must see with show_card, not a separate page. ") + batchInstructions(workflow)) + " Perform bookkeeping silently: no sidebar-update announcements, plugin-status commentary or final sidebar recap. Put receipts and summaries in tools. Report actual work outcomes or decisions/blockers; discuss sidebar status only when explicitly asked." : brief ? "" : "Follow-up tools are available to tracked workspace root agents and active recovery agents; contributor sessions receive PR registration and status tools.") + (brief && role !== "contributor" && role !== "recovery" ? (role ? " " : "") + needsYouInstruction : "") + (acting && role !== "contributor" && role !== "recovery" ? " " + actionInstruction : "") + (overseeing ? " " + overseerInstruction : "");
+  return (role ? (role === "contributor" ? "Register PRs this session submits, including from secondary git worktrees. Read workspace_status and call sync_workspace after a turn that changed something. Goal, task, scope and completion changes remain with the designated main agent." : role === "recovery" ? "Recover tracking metadata from evidence, acknowledge your assigned batch, and leave completion to the main agent." : "Keep workspace follow-up updated after PR submission and scope changes. Read workspace_status after compaction. Track all post-merge work. When a decision needs the developer, ask it with ask_question (lettered options and a recommendation) and follow the question mode in its reply. " + (off.includes("show_card") ? "" : "Show evidence the developer must see with show_card, not a separate page. ") + batchInstructions(workflow)) + " Perform bookkeeping silently: no sidebar-update announcements, plugin-status commentary or final sidebar recap. Put receipts and summaries in tools. Report actual work outcomes or decisions/blockers; discuss sidebar status only when explicitly asked." : brief ? "" : "Follow-up tools are available to tracked workspace root agents and active recovery agents; contributor sessions receive PR registration and status tools.") + (brief && role !== "contributor" && role !== "recovery" ? (role ? " " : "") + needsYouInstruction : "") + (acting && role !== "contributor" && role !== "recovery" ? " " + actionInstruction : "") + (overseeing ? " " + overseerInstruction : "");
 }

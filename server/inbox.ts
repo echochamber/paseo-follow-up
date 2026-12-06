@@ -1,3 +1,4 @@
+import { withLiveStatus } from "../shared/agent-load";
 import { prLink } from "../shared/presentation";
 import { DEVELOPER, ledgerBy, onBehalfLine, type Actor } from "../shared/actor";
 import { readFile } from "node:fs/promises";
@@ -12,7 +13,8 @@ import { BackgroundAgents } from "./background-agents";
 import { deepFreeze } from "./store";
 import { copyOnAccess, detach, peek, type Changes } from "./cow";
 import { z } from "zod";
-import { AGENT_TREE_MAX, type AgentTreeNode } from "../shared/inbox";
+import { AGENT_TREE_MAX, besideAlert, type AgentTreeNode } from "../shared/inbox";
+import { finishedAgent } from "../shared/finished";
 import { BRIEF_ORIGINS_MAX, briefOriginSchema, emptyInbox, entrySchema, expired, inboxStateSchema, newEntry, reduce, StaleSignOff, type Entry, type InboxEvent, type InboxRow, type InboxState, type Reason, liveFlag, withoutRunState, FACT_REASONS, endedPrs, prEndEvent, reviewersBriefPr, markNotified, notifiedBefore, prNotice, pruneNotified } from "../shared/inbox";
 import type { State as FollowState, Workspace as FollowWorkspace } from "../shared/model";
 import { reviewersAskStands } from "../shared/attention";
@@ -243,6 +245,11 @@ export interface Directory {
   agents(): Promise<AgentInfo[]>;
   workspaces(): Promise<{ id: string; name: string }[]>;
   agent(id: string): Promise<AgentInfo | null>;
+  /**
+   * The agent's status as the shared directory holds it now, patched by lifecycle events; null when it holds no row.
+   * A map read, no request (invariant 276, status-never-waits-on-a-cache-ttl).
+   */
+  status?(id: string): string | null;
   /** Recent timeline items, oldest first. */
   tail(id: string, limit: number): Promise<unknown[]>;
   /** The ended turn's items, oldest first, read once per turn end and shared with the engine (inbox-directory.ts). */
@@ -285,6 +292,8 @@ export type InboxOptions = {
   settleMs?: number; settleStepMs?: number;
   /** The Overseer's agent id: it never counts in Needs you; list() returns its row apart (1.4.0-beta.0). */
   overseer?: () => Promise<string | null>;
+  /** Agents a live alert names (server/alerts.ts): their own paused inference steps aside (`besideAlert`, invariant 262). */
+  alerted?: () => Promise<ReadonlySet<string>>;
 };
 /** Decides the brief step for one event from the entry before and after it. */
 export type BriefDecider = (prev: Entry, next: Entry, at: string) => BriefEvent | null;
@@ -447,6 +456,15 @@ export class Inbox {
 
   /** Paseo 0.16 background agents are another plugin's helpers: their turns never raise rows (background-agents.ts). */
   private backgroundAgents = new BackgroundAgents();
+  /**
+   * Invariant 276 (status-never-waits-on-a-cache-ttl): the list's copy of Paseo's agents is kept LIST_FRESH_MS, but an
+   * agent's running or idle is read live from the shared directory, which lifecycle events patch at once: one map read
+   * per row, and a new object only for a row whose status moved. 2026-12-05 (#506's running-needs render): the copy
+   * was taken before another agent's note was sent and kept for LIST_FRESH_MS, so the note's turn starting inside that
+   * window never reached the list: the working agent read idle and "Finished" after agent.turn_started had already
+   * patched the directory to running.
+   */
+  private withLiveStatus(a: AgentInfo): AgentInfo { return withLiveStatus(a, this.o.directory.status?.(a.id)); }
   private background(id: string) { return this.backgroundAgents.check(id, agentId => this.o.directory.agent(agentId)); }
 
   async turnStarted(agent: { id: string; workspaceId: string | null; parentAgentId?: string | null }, turnId?: string | null): Promise<void> {
@@ -775,7 +793,7 @@ export class Inbox {
     if (!agent || agent.archivedAt) return { cancel: "The agent was archived, so the answer wasn't sent." };
     return { target: { workspaceId: null, recipients: [item.ref.agentId!] } };
   }
-  /** The card's mirror of its queue item: null once sent, else the queue's state; the chat row is updated with it. */
+  /** The card's mirror of its queue item: null once sent, else the queue's state; the chat row is updated after it. */
   private async projectBrief(item: QueueItem): Promise<void> {
     const { agentId, briefId, answerId } = item.ref as { agentId: string; briefId: string; answerId: string };
     const state = deliveryOf(item);
@@ -787,7 +805,10 @@ export class Inbox {
       if (own?.id === briefId && own.answerId === answerId) own.delivery = next;
     });
     const brief = (await this.store.snapshot()).entries[agentId]?.brief;
-    if (brief?.id === briefId) await this.o.briefs?.sink(agentId, brief).catch(() => undefined);
+    // The chat card's update reaches Paseo (BriefTimeline reads the agent, then appends): it runs after, so a queue
+    // projection never holds an RPC's reply (a-message-is-saved-before-sent-and-arrives-once; Try now waited 10 s).
+    const sink = this.o.briefs?.sink;
+    if (brief?.id === briefId && sink) this.after(() => sink(agentId, brief));
   }
   /**
    * Once, on the upgrade from 2.0's per-answer outbox: its entries move into queue.json (a sending one is `uncertain`,
@@ -1104,7 +1125,13 @@ export class Inbox {
   /** The stored brief for one agent, for Home's detail pane. */
   async brief(agentId: string): Promise<Brief | null> {
     if (!await this.on()) return null;
-    return (await this.store.snapshot()).entries[agentId]?.brief ?? null;
+    const brief = (await this.store.snapshot()).entries[agentId]?.brief ?? null;
+    return (await this.alerted()).has(agentId) ? besideAlert({ needs: null, brief }).brief : brief;
+  }
+
+  /** Agents a live alert names; empty when there is no source or it fails (the native read then stands). */
+  private async alerted(): Promise<ReadonlySet<string>> {
+    try { return await this.o.alerted?.() ?? new Set(); } catch { return new Set(); }
   }
 
   /**
@@ -1112,13 +1139,13 @@ export class Inbox {
    * parentAgentId, from the directory snapshot the list already holds. No daemon request and no timeline read, so
    * opening a folded "N subagents" row never wakes an agent (invariant 1).
    */
-  async tree(agentId: string): Promise<{ nodes: AgentTreeNode[]; more: number }> {
+  async tree(agentId: string, all = false): Promise<{ nodes: AgentTreeNode[]; more: number }> {
     // From the last directory snapshot only, never waiting on Paseo (tests/rpc-ack.test.ts); with none yet, it starts a
     // read and the client's next open gets it.
     if (!this.cache) void this.refreshDirectory().catch(() => undefined);
-    const agents = this.cache?.agents ?? [];
-    const nodes = agentTree(agents, agentId);
-    return { nodes, more: Math.max(0, descendants(childrenOf(agents), agentId) - nodes.length) };
+    const agents = (this.cache?.agents ?? []).map(a => this.withLiveStatus(a));
+    const nodes = agentTree(agents, agentId, AGENT_TREE_MAX, all);
+    return { nodes, more: Math.max(0, descendants(childrenOf(agents), agentId, all) - nodes.length) };
   }
 
   /** Rows for every root agent that is flagged, snoozed, running or signed off today, plus Unsorted. */
@@ -1142,13 +1169,14 @@ export class Inbox {
       if (a.archivedAt) continue;
       const parent = a.parentAgentId ? byId.get(a.parentAgentId) : undefined;
       if (parent && parent.workspaceId === a.workspaceId) continue;
-      roots.set(a.id, { agent: a, delegatedFrom: parent ? parent.id : null });
+      roots.set(a.id, { agent: this.withLiveStatus(a), delegatedFrom: parent ? parent.id : null });
     }
     // invariant 221 (agents-as-a-tree): each root's live descendants by Paseo's parentAgentId, counted once per list
     // from the directory snapshot already held (no daemon request, never a timeline read: invariant 1).
     const kids = childrenOf(agents);
     const rootsPer = new Map<string, number>();
     for (const { agent } of roots.values()) if (agent.workspaceId) rootsPer.set(agent.workspaceId, (rootsPer.get(agent.workspaceId) ?? 0) + 1);
+    const alerted = await this.alerted();
     const row = (agent: AgentInfo, delegatedFrom: string | null, e: Entry | undefined): InboxRow => {
       const turn = this.turns.get(agent.id);
       // A worker started mid-turn (a reload, an update) never saw this turn start: the prompt that started it (Paseo's
@@ -1157,7 +1185,8 @@ export class Inbox {
       // (a-running-agent-is-not-finished, running-is-not-stale).
       const running = ["running", "initializing"].includes(agent.status);
       const turnStartedAt = !running ? null : turn ? new Date(turn.at).toISOString() : agent.lastUserMessageAt ?? null;
-      const live = liveFlag(agent.status, e?.needs ?? null, e?.brief ? { kind: e.brief.kind, source: e.brief.source, state: e.brief.state, ask: e.brief.ask, questionIds: e.brief.questionIds, at: e.brief.at, ...(reviewersBriefPr(e.brief) ? { prKey: reviewersBriefPr(e.brief)! } : {}) } : null, turnStartedAt, !!agent.backgroundWork, this.waitingMains.has(agent.id));
+      const flagged = liveFlag(agent.status, e?.needs ?? null, e?.brief ? { kind: e.brief.kind, source: e.brief.source, state: e.brief.state, ask: e.brief.ask, questionIds: e.brief.questionIds, at: e.brief.at, ...(reviewersBriefPr(e.brief) ? { prKey: reviewersBriefPr(e.brief)! } : {}) } : null, turnStartedAt, !!agent.backgroundWork, this.waitingMains.has(agent.id));
+      const live = alerted.has(agent.id) ? besideAlert(flagged) : flagged;
       return {
       agentId: agent.id, workspaceId: agent.workspaceId, title: agent.title || "Agent",
       workspaceTitle: agent.workspaceId ? names.get(agent.workspaceId) ?? null : null,
@@ -1170,6 +1199,7 @@ export class Inbox {
       turnStartedAt,
       ...(agent.backgroundWork ? { backgroundWork: agent.backgroundWork } : {}),
       ...(descendants(kids, agent.id) ? { subagents: descendants(kids, agent.id) } : {}),
+      ...(descendants(kids, agent.id, true) ? { subagentsAll: descendants(kids, agent.id, true) } : {}),
       };
     };
     const rows: InboxRow[] = [];
@@ -1322,18 +1352,25 @@ export function childrenOf(agents: readonly AgentInfo[]): Map<string, AgentInfo[
   for (const a of agents) if (a.parentAgentId && !a.archivedAt && a.background !== true) { const list = out.get(a.parentAgentId) ?? []; list.push(a); out.set(a.parentAgentId, list); }
   return out;
 }
-/** How many live descendants an agent has, any depth (a cycle counts each agent once). */
-export function descendants(kids: ReadonlyMap<string, readonly AgentInfo[]>, id: string): number {
+/**
+ * How many descendants an agent has, any depth (a cycle counts each agent once): unsettled ones (not closed) unless
+ * `all`, which counts every live (not archived) one. Invariant 271 (only-unsettled-by-default): Paseo closes a finished
+ * subagent (idle unload) and never archives it, so a count of every live one only grows; 2026-12-05 live, one main
+ * agent's "531 subagents" were 4 running, 23 idle and 504 closed. A closed subagent's live children still count.
+ */
+export function descendants(kids: ReadonlyMap<string, readonly AgentInfo[]>, id: string, all = false): number {
   const seen = new Set<string>([id]); const todo = [id]; let n = 0;
-  while (todo.length) for (const k of kids.get(todo.pop()!) ?? []) if (!seen.has(k.id)) { seen.add(k.id); n++; todo.push(k.id); }
+  while (todo.length) for (const k of kids.get(todo.pop()!) ?? []) if (!seen.has(k.id)) { seen.add(k.id); if (all || !finishedAgent(k)) n++; todo.push(k.id); }
   return n;
 }
 /** An agent's live descendants, depth first (each parent before its children), with their depth under it (1 = a child). */
-export function agentTree(agents: readonly AgentInfo[], rootId: string, cap = AGENT_TREE_MAX): AgentTreeNode[] {
+export function agentTree(agents: readonly AgentInfo[], rootId: string, cap = AGENT_TREE_MAX, all = true): AgentTreeNode[] {
   const kids = childrenOf(agents); const out: AgentTreeNode[] = []; const seen = new Set<string>([rootId]);
+  // Unsettled only (invariant 271): a closed subagent is listed only when an unsettled one sits under it.
+  const shown = (a: AgentInfo) => all || !finishedAgent(a) || descendants(kids, a.id) > 0;
   const walk = (id: string, depth: number) => {
     for (const a of kids.get(id) ?? []) {
-      if (seen.has(a.id) || out.length >= cap) continue;
+      if (seen.has(a.id) || out.length >= cap || !shown(a)) continue;
       seen.add(a.id);
       out.push({ agentId: a.id, parentAgentId: id, depth, title: a.title?.trim() || null, status: a.status, workspaceId: a.workspaceId, lastActivityAt: a.updatedAt ?? null });
       walk(a.id, depth + 1);

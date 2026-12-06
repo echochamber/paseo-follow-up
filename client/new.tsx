@@ -18,12 +18,13 @@ import type { ActionAgent, DispatchPlan, DispatchRecord, DispatchSources } from 
 import type { Catalog } from "../shared/agent-settings";
 import { isMac } from "../shared/search-key";
 import {
-  actionBar, dispatchSteps, homeRecords, kindIcon, moveSelection, newKey, newRows, recordLine, rowSource, sourceLine, targetLine,
-  UNDO_MINUTES, type NewRow, type Step,
-  ambiguousNote, failureRemedy,
+  NEW_FIELD_ID, actionBar, homeRecords, keyTarget, kindIcon, moveSelection, newKey, newRows, recordLine, rowSource, sourceLine, targetLine,
+  UNDO_MINUTES, type NewRow,
+  ambiguousNote,
 } from "../shared/new-view";
+import { followDispatch, isFollowed } from "./dispatch-toast";
 import { errorText, useNow } from "./kit";
-import { ActionRow, BarBtn, Choices, focusRing } from "./action-row";
+import { ActionRow, Choices, focusRing } from "./action-row";
 import { Spinner } from "./motion";
 import { pushToast } from "./toast-store";
 import { tint, withAlpha, type Colors, type Theme } from "./theme";
@@ -37,19 +38,21 @@ import { NEW_NAME, NEW_OF, NEW_WORK } from "../shared/new-name";
  * the bottom), two screens on a phone (the list with the bar in thumb reach, then the preview). Opened from Home's
  * + New, the sidebar's New row, ⌘K and the New-from-anywhere key, all through `openNew` (one surface, one path).
  * new-reads-nothing-while-closed: nothing here runs until it opens; open, it reads the list once and a preview per
- * selection, and polls one record only while a dispatch is starting.
+ * selection. Picking an action closes it at once (dispatch-is-quick): the toast that follows the dispatch
+ * (client/dispatch-toast.ts) reads its one record only while it starts.
  */
 
 // ---------- the request (new-opens-where-you-are: the host on screen shows it, client/host-slot.tsx) ----------
 
-export type NewRequest = { source?: string };
+/** `reopen`: a failed dispatch's remedy (its toast's Change agent / Change base) opens that field's choices. */
+export type NewRequest = { source?: string; reopen?: "agent" | "base" | null };
 const slot = createHostSlot<NewRequest>();
 /**
  * Opens New on the Home on screen. With none on screen (a chat in front, or only a Home Paseo keeps mounted behind),
  * the request is kept and `navigate` (default: the fallback) opens Home; its host shows it. Home passes
  * `navigate: null` for the `new` param it was opened with, so a request never navigates twice.
  */
-// The one path in, so Dispatch off (invariant 255) opens nothing whichever entry point is left on screen.
+// The one path in, so Dispatch off (invariant 242) opens nothing whichever entry point is left on screen.
 export const openNew = (request: NewRequest = {}, opts?: { navigate?: ((r: NewRequest) => void) | null }) => { if (featureOnNow("dispatch")) slot.open(request, opts); };
 /** index.client.tsx: how to reach a host when none is on screen. */
 export const setNewFallback = (open: ((r: NewRequest) => void) | null) => slot.setFallback(open);
@@ -255,47 +258,6 @@ function Preview({ plan, overrides, setOverrides, c, compact, busy, catalog, loa
   </View>;
 }
 
-// ---------- a dispatch in progress, created, failed ----------
-
-function StepList({ steps, c }: { steps: Step[]; c: Colors }) {
-  return <View style={{ gap: 10 }}>
-    {steps.map(s => <View key={s.label} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-      {s.state === "active" ? <Spinner color={c.foreground} size={14} label={s.label} />
-        : <Icon name={s.state === "done" ? "CircleCheck" : s.state === "failed" ? "TriangleAlert" : "Circle"} size={16} color={s.state === "done" ? c.statusSuccess : s.state === "failed" ? c.statusWarning : c.foregroundMuted} />}
-      <Text style={{ color: s.state === "waiting" || s.state === "skipped" ? c.foregroundMuted : c.foreground, fontSize: 13 }}>{s.label}</Text>
-    </View>)}
-  </View>;
-}
-
-function RecordPane({ record, c, compact, now }: { record: DispatchRecord; c: Colors; compact: boolean; now: number }) {
-  const steps = dispatchSteps(record);
-  if (record.state === "created") {
-    const { minutesLeft, undo } = recordLine(record, now);
-    return <View accessibilityRole="alert" style={{ gap: 12, padding: 16, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <Icon name="CircleCheck" size={20} color={c.statusSuccess} />
-        <Text style={{ color: c.foreground, fontSize: compact ? 16 : 15, fontWeight: "600", flex: 1 }}>Started {record.title}</Text>
-      </View>
-      <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>{record.actionName} in {record.projectName}{record.branch ? ` on ${record.branch}` : ""}. {undo ? `Undo archives the workspace; it's offered for ${minutesLeft} more minute${minutesLeft === 1 ? "" : "s"}.` : ""}</Text>
-      <StepList steps={steps} c={c} />
-    </View>;
-  }
-  if (record.state === "failed") return <View accessibilityRole="alert" style={{ gap: 10, padding: 16, borderRadius: 10, borderWidth: 1, borderColor: withAlpha(c.statusWarning, 0.55), backgroundColor: tint(c.statusWarning, c) }}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-      <Icon name="TriangleAlert" size={18} color={c.statusWarning} />
-      <Text style={{ color: c.foreground, fontSize: 15, fontWeight: "600", flex: 1 }}>{record.title} didn't start</Text>
-    </View>
-    <Text selectable style={{ color: c.foreground, fontSize: 13 }}>{record.error}</Text>
-    {record.leftBehind && <Text style={{ color: c.foreground, fontSize: 13, fontWeight: "600" }}>{record.leftBehind}</Text>}
-    <StepList steps={steps} c={c} />
-  </View>;
-  return <View style={{ gap: 14, padding: 16, borderRadius: 10, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface1 }}>
-    <Text style={{ color: c.foreground, fontSize: 15, fontWeight: "600" }}>Starting {record.title}</Text>
-    <StepList steps={steps} c={c} />
-    <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{record.state === "queued" && record.error ? "Paseo can't be reached; Follow-up retries until it can. " : ""}You can close this; Follow-up finishes it.</Text>
-  </View>;
-}
-
 // ---------- the list ----------
 
 /** `picked`: the project picked for the selected row in this dialog ("→ web"), which its route line shows at once. */
@@ -370,7 +332,7 @@ function TaskField({ query, setQuery, img, c, compact }: { query: string; setQue
   const input = grow.ref;
   return <ImageField model={img} theme={{ colors: c }} compact={compact} attach="inline">
     <View style={{ borderWidth: focused ? 2 : 1, borderColor: focused ? c.accent : c.border, borderRadius: 10, padding: focused ? 0 : 1, backgroundColor: c.surface0 }}>
-      <TextField ref={input as never} nativeID="follow-up-new-field" value={query} onChangeText={setQuery} autoFocus={!compact} multiline placeholder="Describe the task, or paste a link" placeholderTextColor={c.foregroundMuted}
+      <TextField ref={input as never} nativeID={NEW_FIELD_ID} value={query} onChangeText={setQuery} autoFocus={!compact} multiline placeholder="Describe the task, or paste a link" placeholderTextColor={c.foregroundMuted}
         accessibilityLabel="Task" accessibilityHint={FIELD_HINT.desktop} autoCorrect={false} autoCapitalize="none" blurOnSubmit={false} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         onContentSizeChange={grow.onContentSizeChange}
         style={{ height: grow.height, color: c.foreground, fontSize: compact ? 16 : 15, lineHeight: 22, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 4, textAlignVertical: "top", ...(Platform.OS === "web" ? { outlineStyle: "none", ...grow.resizeStyle } as object : {}) }} />
@@ -446,7 +408,7 @@ function TakenPane({ row, rows, c }: { row: Extract<NewRow, { kind: "fold" }>; r
 // ---------- the dialog ----------
 
 type DomKey = { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean; isComposing?: boolean; target: unknown; preventDefault(): void; stopPropagation(): void };
-type Phase = { kind: "edit" } | { kind: "sending" } | { kind: "record"; id: string };
+type Phase = { kind: "edit" } | { kind: "sending" };
 
 type Shown = { source: string; rowId: string | null; plan: DispatchPlan } | null;
 /** The preview for the selected row: its own, or while its words change, the last one it had. */
@@ -458,6 +420,13 @@ export function steadyPlan(shown: Shown, source: string | null, rowId: string | 
 export function samePlan(prev: Shown, source: string, rowId: string | null, plan: DispatchPlan): Shown {
   if (prev && prev.rowId === rowId && JSON.stringify(prev.plan) === JSON.stringify(plan)) return prev.source === source ? prev : { ...prev, source };
   return { source, rowId, plan };
+}
+/** The action a chord runs on this bar: ⌥↵ the second, ⌥⇧↵ the third (the first under More, or the second beside Open it). */
+export function barKeyAction(bar: ReturnType<typeof actionBar>, k: "second" | "third" | string): string | null {
+  if (bar.disabled || (k !== "second" && k !== "third")) return null;
+  const want = k === "second" ? "⌥↵" : "⌥⇧↵";
+  const all = bar.kind === "existing" ? [...bar.others, ...bar.more] : [bar.primary, bar.second, ...bar.more];
+  return all.find(b => b?.key === want)?.id ?? null;
 }
 export function NewDialog({ request, theme, layout, navigation, onClose, openSettings }: { request: NewRequest; theme: Theme; layout: PluginHostProps["layout"]; navigation?: { openWorkspace(i: { workspaceId: string }): void }; onClose: () => void; openSettings?: () => void }) {
   const c = theme.colors; const compact = layout.compact;
@@ -483,10 +452,9 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
   const [planFor, setPlanFor] = useState<{ source: string; rowId: string | null; plan: DispatchPlan } | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "edit" });
-  const [record, setRecord] = useState<DispatchRecord | null>(null);
   const [instructions, setInstructions] = useState(false);
-  // After a failure's remedy (Change agent / Change base), the preview opens with that field's choices showing.
-  const [reopen, setReopen] = useState<"agent" | "base" | null>(null);
+  // After a failure's remedy (its toast's Change agent / Change base), the preview opens with that field's choices showing.
+  const [reopen, setReopen] = useState<"agent" | "base" | null>(request.reopen ?? null);
   // Opening the instructions brings them into view: they sit near the end of the preview, below the fold.
   const pane = useRef<{ scrollToEnd?(o: { animated: boolean }): void } | null>(null);
   useEffect(() => { if (!instructions) return; const t = setTimeout(() => pane.current?.scrollToEnd?.({ animated: true }), 60); return () => clearTimeout(t); }, [instructions]);
@@ -511,7 +479,13 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
   // A new row starts from its own defaults: the overrides belonged to the last one. Typing more words is the same row
   // (the preview stays steady), so a picked project, agent or note survives the next keystroke.
   const rowId = row?.id ?? null;
-  useEffect(() => { setOverrides({}); setMore(false); setReopen(null); }, [rowId]);
+  // The first row to arrive is the one a remedy reopened on, so its field stays open; a move to another row resets.
+  const firstRow = useRef<string | null>(null);
+  useEffect(() => {
+    if (rowId === null) return;
+    if (firstRow.current === null) { firstRow.current = rowId; return; }
+    setOverrides({}); setMore(false); setReopen(null);
+  }, [rowId]);
   useEffect(() => { setPicked(null); }, [query]);
 
   // One preview per selection or change, the newest winning.
@@ -536,20 +510,6 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
   const imageProvider = overrides.agent?.provider ?? planNow?.agentPick.picked?.provider ?? null;
   const img = useImageAttachments({ target: imageProvider ? { kind: "provider", provider: imageProvider } : null });
 
-  // While a dispatch starts: read its record each second (the dialog is open; Home's row takes over once it closes).
-  // A fixed beat, not a chain: a read that fails or never answers mustn't end the polling. The newest answer wins.
-  const polling = phase.kind === "record" && (!record || ["queued", "creating", "starting"].includes(record.state));
-  const recordId = phase.kind === "record" ? phase.id : null;
-  useEffect(() => {
-    if (!polling || !recordId) return;
-    let live = true; let asked = 0; let shown = 0;
-    const t = setInterval(() => {
-      const n = ++asked;
-      readRecords({}).then(r => { const next = r.records.find(x => x.id === recordId); if (live && next && n > shown) { shown = n; setRecord(next); } }).catch(() => undefined);
-    }, 1000);
-    return () => { live = false; clearInterval(t); };
-  }, [polling, recordId]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const search = () => {
     const q = query.trim(); if (!q) return;
     readSources({ query: q }).then(s => { setSearched({ query: q, sources: s as DispatchSources }); }).catch(e => setListError(errorText(e)));
@@ -560,57 +520,50 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
     try {
       const images = img.uploads();
       const out = await send({ source, actionId, ...overrides, note: overrides.note || undefined, ...(images ? { images } : {}) }) as { dispatchId: string; record: DispatchRecord };
-      setRecord(out.record); setPhase({ kind: "record", id: out.dispatchId }); img.clear(); setQuery(request.source ?? "");
+      // dispatch-is-quick: accepted is enough. The sheet closes now and a toast follows the dispatch to the end.
+      img.clear(); setQuery(request.source ?? "");
+      followDispatch(out.record, {
+        read: () => readRecords({}) as Promise<{ records: DispatchRecord[] }>,
+        undo: dispatchId => undoRpc({ dispatchId }) as Promise<DispatchRecord>,
+        openWorkspace: navigation ? workspaceId => navigation.openWorkspace({ workspaceId }) : undefined,
+        retry: (r, field) => openNew({ source: r.source.key ?? r.source.url ?? r.source.title, reopen: field }),
+      });
+      onClose();
     } catch (e) { setPhase({ kind: "edit" }); setPlanError(errorText(e)); }
   };
   const openWorkspace = (workspaceId: string) => { navigation?.openWorkspace({ workspaceId }); onClose(); };
-  const undo = async () => {
-    if (!record) return;
-    try { const r = await undoRpc({ dispatchId: record.id }); setRecord(r); pushToast("success", `Undone: ${r.title}`); onClose(); }
-    catch (e) { pushToast("error", errorText(e)); }
-  };
-  const another = () => { setPhase({ kind: "edit" }); setRecord(null); setQuery(""); img.clear(); setPicked(null); setScreen("list"); load(); };
   // An agent that can't take the pasted images: the actions wait, and the field says why (before Start, never after).
   const plainBar = actionBar(planNow);
   const bar = img.blocked && plainBar.kind === "actions" ? { ...plainBar, disabled: img.blocked } : plainBar;
-  const created = phase.kind === "record" && record?.state === "created";
-  const failed = phase.kind === "record" && record?.state === "failed";
-  const remedy = failed && record ? failureRemedy(record) : null;
   const busy = phase.kind !== "edit";
   // Say it once: while the project is asked (the preview's card, or the phone's dock), the bar adds no "Pick a project first".
   const asking = planNow?.where.how === "ambiguous";
 
   // Desktop keys: one capture listener while the dialog is open (web).
-  const live = useRef({ rows, selected, bar, created, row, busy });
-  live.current = { rows, selected, bar, created, row, busy };
+  const live = useRef({ rows, selected, bar, row, busy });
+  live.current = { rows, selected, bar, row, busy };
   useEffect(() => {
     if (Platform.OS !== "web" || compact) return;
     const doc = (globalThis as { document?: { addEventListener(t: string, f: (e: DomKey) => void, cap: boolean): void; removeEventListener(t: string, f: (e: DomKey) => void, cap: boolean): void } }).document;
     if (!doc) return;
     const onKey = (e: DomKey) => {
-      const t = e.target as { tagName?: string; id?: string } | null;
-      const tag = (t?.tagName ?? "").toUpperCase();
-      const editing = (tag === "TEXTAREA" || tag === "INPUT") && t?.id !== "follow-up-new-field";
-      const field = t?.id === "follow-up-new-field" ? t as { value?: string } : null;
-      const k = newKey(e, isMac(), { editing, created: !!live.current.created, lines: !!field?.value?.includes("\n") });
+      const k = newKey(e, isMac(), keyTarget(e.target as Parameters<typeof keyTarget>[0]));
       if (!k) return;
       const s = live.current;
       if (k === "close") { e.preventDefault(); e.stopPropagation(); onClose(); return; }
-      if (k === "open") { const id = record?.workspaceId; if (id) { e.preventDefault(); openWorkspace(id); } return; }
-      if (k === "undo") { e.preventDefault(); void undo(); return; }
-      if (s.busy) return;
+      if (s.busy) { if (k === "primary" || k === "second" || k === "third") { e.preventDefault(); e.stopPropagation(); } return; }
       e.preventDefault(); e.stopPropagation();
       if (k === "down" || k === "up") setPicked(moveSelection(s.rows, s.selected, k === "down" ? 1 : -1));
       else if (k === "instructions") setInstructions(v => !v);
       else if (k === "primary" && s.row?.kind === "search") search();
       else if (k === "primary" && s.row?.kind === "fold") setFoldOpen(v => !v);
       else if (k === "primary") { if (s.bar.kind === "existing") openWorkspace(s.bar.workspaceId); else if (s.bar.primary && !s.bar.disabled) void start(s.bar.primary.id); }
-      else if (k === "second" && s.bar.kind === "actions" && s.bar.second && !s.bar.disabled) void start(s.bar.second.id);
+      else { const id = barKeyAction(s.bar, k); if (id) void start(id); }
     };
     doc.addEventListener("keydown", onKey, true);
     return () => doc.removeEventListener("keydown", onKey, true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compact, record]);
+  }, [compact]);
 
   const loadCatalog = () => { if (!catalog) readAgents({ catalog: true }).then(v => setCatalog(v.catalog)).catch(() => setCatalog({ providers: [], error: null, fetchedAt: null })); };
   const loadProjects = () => { if (!projects) readSettings({}).then(v => setProjects((v as { projects: { id: string; name: string }[] }).projects)).catch(() => undefined); };
@@ -623,32 +576,22 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
     if (compact) setScreen("preview");
   };
 
-  const right = phase.kind === "record" && record ? <RecordPane record={record} c={c} compact={compact} now={now} />
-    : planNow ? <Preview plan={planNow} overrides={overrides} setOverrides={setOverrides} c={c} compact={compact} busy={busy} catalog={catalog} loadCatalog={loadCatalog} projects={projects} loadProjects={loadProjects} saveBase={saveBase} instructions={instructions} setInstructions={setInstructions} reopen={reopen} img={img} />
+  const right = planNow ? <Preview plan={planNow} overrides={overrides} setOverrides={setOverrides} c={c} compact={compact} busy={busy} catalog={catalog} loadCatalog={loadCatalog} projects={projects} loadProjects={loadProjects} saveBase={saveBase} instructions={instructions} setInstructions={setInstructions} reopen={reopen} img={img} />
     : source ? <View style={{ padding: 16 }}><Spinner color={c.foregroundMuted} size={14} label="Reading the source" /></View>
     : row?.kind === "fold" ? <TakenPane row={row} rows={rows} c={c} />
     : <View style={{ padding: 24, gap: 6 }}>
       <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>Pick an issue or write the task above. What will start shows here first: the project, branch, agent and the agent's first message.</Text>
     </View>;
-  const recordBar = phase.kind === "record" && record ? <View style={{ flexDirection: compact ? "column" : "row", gap: 8, alignItems: compact ? "stretch" : "center" }}>
-    {created && record.workspaceId && <BarBtn c={c} compact={compact} primary disabled={false} b={{ name: "Open workspace", icon: "ExternalLink", key: isMac() ? "⌘↵" : "Ctrl ↵" }} onPress={() => openWorkspace(record.workspaceId!)} />}
-    {created && recordLine(record, now).undo && <BarBtn c={c} compact={compact} primary={false} disabled={false} b={{ name: "Undo", icon: "Undo2", key: isMac() ? "⌘Z" : "Ctrl Z" }} onPress={() => void undo()} />}
-    {failed && remedy && <BarBtn c={c} compact={compact} primary disabled={false} b={{ name: remedy.label, icon: remedy.field === "agent" ? "Bot" : "GitBranch", key: null }} onPress={() => { setReopen(remedy.field); setPhase({ kind: "edit" }); setRecord(null); if (compact) setScreen("preview"); }} />}
-    {failed && <BarBtn c={c} compact={compact} primary={!remedy} disabled={false} b={{ name: "Try again", icon: "RotateCw", key: null }} onPress={() => { setReopen(null); setPhase({ kind: "edit" }); setRecord(null); if (compact) setScreen("preview"); }} />}
-    {(created || failed) && <BarBtn c={c} compact={compact} primary={false} disabled={false} b={{ name: "Start another", icon: "Plus", key: null }} onPress={another} />}
-    {!created && !failed && <BarBtn c={c} compact={compact} primary={false} disabled={false} b={{ name: "Close", icon: "X", key: null }} onPress={onClose} />}
-    {created && !compact && <Text style={{ color: c.foregroundMuted, fontSize: 12, flex: 1, textAlign: "right" }}>Start another keeps {record.projectName} and {record.actionName} first.</Text>}
-  </View> : null;
   const errorLine = planError && <Text accessibilityRole="alert" style={{ color: c.statusDanger, fontSize: 12 }}>{planError}</Text>;
 
   if (compact) {
-    const onPreview = screen === "preview" || phase.kind === "record";
+    const onPreview = screen === "preview";
     const askInDock = !onPreview && planNow?.where.how === "ambiguous";
     return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
       {/* Paseo's own header (with its back) sits above: this row is slim, and its one back arrow only ever means
           "back to the list" (the preview screen); × closes New. */}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: onPreview && phase.kind === "edit" ? 6 : 16, paddingRight: 6, minHeight: 48, borderBottomWidth: 1, borderBottomColor: c.border }}>
-        {onPreview && phase.kind === "edit" && <Pressable accessibilityRole="button" accessibilityLabel="Back to the list" onPress={() => setScreen("list")} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: onPreview ? 6 : 16, paddingRight: 6, minHeight: 48, borderBottomWidth: 1, borderBottomColor: c.border }}>
+        {onPreview && <Pressable accessibilityRole="button" accessibilityLabel="Back to the list" onPress={() => setScreen("list")} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
           <Icon name="ChevronLeft" size={22} color={c.foreground} />
         </Pressable>}
         <Text accessibilityRole="header" numberOfLines={1} style={{ color: c.foreground, fontSize: 16, fontWeight: "600", flex: 1 }}>{onPreview && planNow?.source.key ? planNow.source.key : NEW_NAME}</Text>
@@ -660,8 +603,8 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
       </View>
       {onPreview ? <ScrollView ref={pane as never} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">{right}{errorLine}</ScrollView>
         : <SourcesPane sources={shown} rows={rows} selected={selected} query={query} setQuery={setQuery} onRow={onRow} onRefresh={() => load(true)} c={c} compact error={listError} searching={searched && searched.query === query.trim() ? searched.query : null} chevrons empty={empty} img={img} picked={pickedRoute} />}
-      {(recordBar || planNow || planError) && <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface1, padding: 16, paddingBottom: Platform.OS === "ios" ? 34 : 16, gap: 8 }}>
-        {recordBar ?? <>
+      {(planNow || planError) && <View style={{ borderTopWidth: 1, borderTopColor: c.border, backgroundColor: c.surface1, padding: 16, paddingBottom: Platform.OS === "ios" ? 34 : 16, gap: 8 }}>
+        <>
           {/* D-P2-1: "Pick a project first" never shows without a way to pick one. On the list screen the preview's
               project chips aren't on screen, so the dock asks itself: the question, then the same chips. */}
           {planNow && askInDock ? <ProjectAsk plan={planNow} c={c} compact onPick={projectId => setOverrides({ ...overrides, projectId })} onOther={() => setScreen("preview")} />
@@ -671,7 +614,7 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
           </View>}
           {!onPreview && errorLine}
           {planNow ? <ActionRow bar={bar} c={c} compact reason={!asking} onAction={id => void start(id)} onOpen={openWorkspace} more={more} setMore={setMore} /> : null}
-        </>}
+        </>
       </View>}
     </View>;
   }
@@ -697,8 +640,8 @@ export function NewDialog({ request, theme, layout, navigation, onClose, openSet
       <ScrollView ref={pane as never} style={{ flex: 1 }} contentContainerStyle={{ padding: 20, gap: 12 }} keyboardShouldPersistTaps="handled">{right}{errorLine}</ScrollView>
     </View>
     <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: c.border }}>
-      <View style={{ flex: 1 }}>{recordBar ?? (planNow ? <ActionRow bar={bar} c={c} compact={false} reason={!asking} onAction={id => void start(id)} onOpen={openWorkspace} more={more} setMore={setMore} /> : null)}</View>
-      {!recordBar && Platform.OS === "web" && <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingBottom: 8 }}>
+      <View style={{ flex: 1 }}>{planNow ? <ActionRow bar={bar} c={c} compact={false} reason={!asking} onAction={id => void start(id)} onOpen={openWorkspace} more={more} setMore={setMore} /> : null}</View>
+      {Platform.OS === "web" && <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingBottom: 8 }}>
         <Kbd c={c} label="↑" /><Kbd c={c} label="↓" /><Text style={{ color: c.foregroundMuted, fontSize: 12, marginRight: 8 }}>move</Text>
         <Kbd c={c} label="esc" /><Text style={{ color: c.foregroundMuted, fontSize: 12 }}>close</Text>
       </View>}
@@ -744,6 +687,8 @@ export function DispatchRows({ records, theme, compact, navigation }: { records:
     for (const r of records) {
       const before = seen.current.get(r.id);
       seen.current.set(r.id, r.state);
+      // A dispatch its own toast follows (client/dispatch-toast.ts) is said there once, not here again.
+      if (isFollowed(r.id)) continue;
       if (before && before !== r.state && r.state === "created" && !newIsOpen()) pushToast("success", `Started ${r.title}`, recordLine(r, Date.now()).undo ? [{ label: "Undo", onPress: () => void undo(r) }] : [], { durationMs: 10_000 });
       if (before && before !== r.state && r.state === "failed" && !newIsOpen()) pushToast("warning", `${r.title} didn't start: ${r.error ?? ""}`);
     }

@@ -22,7 +22,7 @@ export const agentSettingsKey = ["follow-up", "agent-settings"];
 type RoleView = AgentSettingsView["roles"][number];
 const SAME = "__same";
 const DEFAULT = "__default";
-/** A job that is a big feature leads its row with the feature's one switch (shared/features.mjs, invariant 255). */
+/** A job that is a big feature leads its row with the feature's one switch (shared/features.mjs, invariant 242). */
 const SWITCH: Partial<Record<AgentRole, FeatureId>> = { about: "summaries", overseer: "overseer", ranker: "ranker" };
 
 /** The one read of roles and the provider catalog, shared by every screen that shows the jobs. */

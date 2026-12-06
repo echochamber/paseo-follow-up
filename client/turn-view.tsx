@@ -15,11 +15,12 @@ import { isLoaded, type LoadSignals } from "../shared/agent-load";
 import { errorText } from "../shared/errors";
 import { answerLine } from "../shared/overseer";
 import { since } from "../shared/now";
-import { fitTurn, foldTurn, messageHead, runLabel, runSteps, turnSource, type Turn, type TurnItem, type TurnRow, type TurnSource, type TurnStep } from "../shared/turn";
+import { fitTurn, foldTurn, messageHead, NO_SAVED_TURN, runLabel, runSteps, turnPhase, turnSource, type Turn, type TurnItem, type TurnRow, type TurnSource, type TurnStep } from "../shared/turn";
 import { CLAMP, overflows } from "../shared/turn-clamp";
 import { PEEK_CLOSED, peekStep, peekWait, pointerWhere, questionOfPeek, questionPeekAllowed, timelineOnScreen, type PeekEvent } from "../shared/peek";
 import { QuestionBody } from "./questions";
 import type { ListQuestion, ListWorkspace } from "../shared/list";
+import { QuestionTitle } from "./question-title";
 
 /**
  * The agent's current turn, drawn the way its chat draws it (Chat Polish's look; shared/turn.ts says what is copied).
@@ -274,7 +275,7 @@ function PeekBody({ agentId, theme, compact, onAsking, footer }: { agentId: stri
   return <View style={{ gap: 10 }}>
     {s.turn ? <TurnView turn={s.turn} theme={theme} maxRows={PEEK_ROWS} compact={compact} />
       : s.error ? <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{"Couldn't load this turn. Open chat to see it."}</Text>
-      : s.source === "saved" ? <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>No saved turn for this agent.</Text>
+      : turnPhase(s) === "none" ? <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{NO_SAVED_TURN}</Text>
       : <Spinner color={c.foregroundMuted} size={12} label="Reading the agent's turn" />}
     {permissions.map(p => <PermissionBlock key={p.id} p={p} theme={theme} compact={compact} busy={busy === p.id} primary={false} note={null} flat onRespond={r => void respond(p, r)} />)}
     {footer(s, startedAt, permissions.length > 0)}
@@ -357,8 +358,14 @@ export function usePeekOpen(): ((id: string, node: () => unknown) => void) | nul
   }, [host]);
 }
 
+/** Closes this host's peek (a cut option's hover card opens beside the row, where the peek would sit). Null without a host. */
+export function usePeekClose(): (() => void) | null {
+  const host = useContext(PeekContext);
+  return useMemo(() => host ? () => host.api.event({ type: "close" }) : null, [host]);
+}
+
 /** A question in the peek or the sheet: its id and title, then the card itself (the same QuestionBody as everywhere). */
-function QuestionPeek({ id, theme, compact, questions, onGone, header = true }: { id: string; theme: Theme; compact: boolean; questions: PeekQuestion; onGone: () => void; header?: boolean }) {
+function QuestionPeek({ id, theme, compact, questions, onGone }: { id: string; theme: Theme; compact: boolean; questions: PeekQuestion; onGone: () => void }) {
   const c = theme.colors;
   const at = questionOfPeek(id);
   const found = at ? questions(at.workspaceId, at.questionId) : null;
@@ -368,7 +375,7 @@ function QuestionPeek({ id, theme, compact, questions, onGone, header = true }: 
   if (!found || gone) return null;
   const { workspace, question } = found;
   return <View style={{ gap: 10 }}>
-    {header && <RichText accessibilityRole="header" style={{ color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }}>{`${question.id} · ${question.title}`}</RichText>}
+    <QuestionTitle accessibilityRole="header" question={question} colors={c} style={{ color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }} />
     <QuestionBody workspace={workspace} question={question} theme={theme} compact={compact} dismissAt="foot" onClose={onGone} />
   </View>;
 }
@@ -544,10 +551,10 @@ export function PeekHost({ where, theme, compact, openAgent, names, chatBeside =
             : <PeekBody key={open} agentId={open} theme={theme} compact={false} onAsking={onAsking} footer={(s, startedAt, asking) => <DesktopFooter s={s} startedAt={startedAt} asking={asking} theme={theme} onOpen={openChat(open)} />} />}
         </Pressable>
       </FloatingSurface>}
-      {sheet && questions && questionOfPeek(sheet) && <Modal title={(() => { const at = questionOfPeek(sheet)!; const f = questions(at.workspaceId, at.questionId); return f ? `${f.question.id} · ${f.question.title}` : "Question"; })()}
+      {sheet && questions && questionOfPeek(sheet) && <Modal title={(() => { const at = questionOfPeek(sheet)!; const f = questions(at.workspaceId, at.questionId); return f ? f.question.title : "Question"; })()}
         open onOpenChange={o => { if (!o) setSheet(null); }}>
         <Modal.Content contentContainerStyle={{ padding: compact ? 16 : 20 }}>
-          <QuestionPeek key={sheet} id={sheet} theme={theme} compact questions={questions} header={false} onGone={closeSheet} />
+          <QuestionPeek key={sheet} id={sheet} theme={theme} compact questions={questions} onGone={closeSheet} />
         </Modal.Content>
       </Modal>}
       {compact && sheet && !questionOfPeek(sheet) && <Modal title={names?.(sheet) ?? "Agent"} open onOpenChange={o => { if (!o) setSheet(null); }}>
