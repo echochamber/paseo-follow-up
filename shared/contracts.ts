@@ -280,7 +280,7 @@ export const linkedIndexRpc = defineRpc({ name: "follow.linked-index", input: z.
  * `{ unchanged: true }` with empty rows instead of the whole list again. Older clients omit it and get full answers.
  */
 /** A root agent's subagents as a tree (invariant 221), from the worker's directory snapshot: never a daemon read or a wake. */
-export const agentTreeRpc = defineRpc({ name: "follow.agent-tree", input: z.strictObject({ agentId: idSchema }), output: z.object({ nodes: z.array(agentTreeNodeSchema), more: z.number().int().nonnegative() }) });
+export const agentTreeRpc = defineRpc({ name: "follow.agent-tree", input: z.strictObject({ agentId: idSchema, /** Closed subagents too ("Show all N"). */ all: z.boolean().optional() }), output: z.object({ nodes: z.array(agentTreeNodeSchema), more: z.number().int().nonnegative() }) });
 export const inboxListRpc = defineRpc({ name: "follow.inbox-list", input: z.object({ etag: z.string().max(64).optional() }), output: z.object({ etag: z.string().optional(), unchanged: z.boolean().optional(), enabled: z.boolean(), rows: z.array(inboxRowSchema), unsorted: z.array(inboxRowSchema).nullable(), firstRun: z.boolean(), batchUndo: z.object({ at: z.string(), count: z.number().int() }).nullable(), signOffs: z.number().int(), error: z.string().nullable(),
   /** Adoption share of needs_you over the last 7 days of flagged turns (R2). Optional for older daemons. */
   briefStats: z.object({ days: z.number().int(), total: z.number().int(), tool: z.number().int(), structured: z.number().int(), extraction: z.number().int(), fallback: z.number().int() }).optional(),
@@ -462,19 +462,24 @@ export const retryMoveRpc = defineRpc({ name: "follow.retry-move", input: z.stri
 export const dismissUpdateNoticeRpc = defineRpc({ name: "follow.dismiss-update-notice", input: z.strictObject({ id: z.string().max(120) }), output: updatesViewSchema });
 
 /**
- * Report an issue (server/report-issue/, the sheet in client/report-issue.tsx). The sheet only hands the developer's
- * words to an agent, which files the issue with follow_report_issue after its own dry run and the developer's yes.
+ * Report an issue (server/report-issue/, the sheet in client/report-issue.tsx). The sheet opens a workspace for the report
+ * whose agent files the issue with follow_report_issue after its own dry run and the developer's yes.
  */
 export const reportKindSchema = z.enum(["bug", "feature", "feedback"]);
-const reportTargetSchema = z.object({ id: idSchema, title: z.string(), provider: z.string(), status: z.string(), workspaceId: z.string().nullable(), workspaceTitle: z.string().nullable(), main: z.boolean() });
-/** Who the sheet can send to: live agents (metadata only, nothing is loaded), the default first; where a new one would start. */
-export const reportTargetsRpc = defineRpc({ name: "follow.report-issue-targets", input: z.object({ workspaceId: z.string().max(200).optional(), agentId: z.string().max(200).optional() }),
-  output: z.object({ agents: z.array(reportTargetSchema), defaultId: z.string().nullable(), newAgentWorkspace: z.object({ id: idSchema, title: z.string() }).nullable(),
-    // The project a new workspace would start in (server/report-send.ts); null without one or without the host feature.
-    newWorkspace: z.object({ projectId: idSchema, title: z.string() }).nullable().optional() }) });
-/** Send to agent: the report prompt goes to `agentId`, a new agent in `newAgentWorkspaceId`, or a new workspace in `newWorkspaceProjectId`. */
-export const reportSendRpc = defineRpc({ name: "follow.report-issue-send", input: z.object({ kind: reportKindSchema, text: z.string().max(8000), error: z.string().max(2000).nullable().optional(), agentId: z.string().max(200).optional(), newAgentWorkspaceId: z.string().max(200).optional(), newWorkspaceProjectId: z.string().max(200).optional(), /** The workspace the report is about; its prompt names it for follow_report_issue's workspace_id. */ workspaceId: z.string().max(200).nullable().optional() }),
-  output: z.object({ agentId: idSchema, title: z.string(), started: z.boolean(), workspaceId: z.string().optional(), queued: z.boolean().optional() }) });
+/**
+ * Where Report an issue's Send would open the report's workspace: the project of `workspaceId` (where the sheet was
+ * opened; Home's pick otherwise), and that workspace as the report's subject. `project` null: no place (no project,
+ * or the host can't share a root), so the sheet offers Open on GitHub.
+ */
+export const reportPlaceRpc = defineRpc({ name: "follow.report-issue-place", input: z.object({ workspaceId: z.string().max(200).optional() }),
+  output: z.object({ fromWorkspaceId: z.string().nullable(), project: z.object({ projectId: idSchema, title: z.string() }).nullable(), subject: z.object({ id: idSchema, title: z.string() }).nullable() }) });
+/** Send: opens a workspace for the report in `fromWorkspaceId`'s project with one agent that does the work; `workspaceId` is what it's about. */
+export const reportSendRpc = defineRpc({ name: "follow.report-issue-send", input: z.object({ kind: reportKindSchema, text: z.string().max(8000), error: z.string().max(2000).nullable().optional(), fromWorkspaceId: z.string().max(200).nullable().optional(), /** The workspace the report is about (its subject, structure only). */ workspaceId: z.string().max(200).nullable().optional() }),
+  output: z.object({ reportId: z.string(), agentId: idSchema, workspaceId: idSchema, title: z.string() }) });
+/** Reports that ended and haven't been shown (the toast with the issue's link), and how many are still open; `seen` marks shown ones. */
+const reportOutcomeSchema = z.object({ id: z.string(), kind: reportKindSchema, title: z.string(), state: z.enum(["filed", "link", "cancelled", "failed"]), url: z.string().nullable(), issueTitle: z.string().nullable(), reason: z.string().nullable() });
+export const reportOutcomesRpc = defineRpc({ name: "follow.report-issue-outcomes", input: z.object({ seen: z.array(z.string().max(100)).max(50).optional() }),
+  output: z.object({ outcomes: z.array(reportOutcomeSchema), open: z.number() }) });
 /** Open on GitHub (no agent to send to): a prefilled new-issue link carrying the redacted versions block. */
 export const reportLinkRpc = defineRpc({ name: "follow.report-issue-link", input: z.object({ kind: reportKindSchema, text: z.string().max(8000) }), output: z.object({ url: z.string() }) });
 

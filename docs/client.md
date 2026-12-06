@@ -371,20 +371,27 @@ above, unchanged. On, `WorkspaceViewBody` returns `ViewR` with its own one-row h
 ⌂ Home, the title, the status, the stack bar, Checked and ↻, Auto-send, ⋯ with Settings and the version), and keeps the
 same sheets and actions.
 
-- **The index** (left, 272-320 px wide from 760): one line per thing in the workspace, in fixed sections
+- **The index** (on the right of the reader, from 760; invariant 269): a divider the developer drags (← → on it, Enter
+  or a double-click resets), its share kept per device (default the old column, 272-320 px by the view's width; never under 240 px). One line
+  per thing in the workspace, in fixed sections
   (`indexSections`, `shared/view-r.ts`): the goal, Needs you, Agents, Pull requests, Spec and linked, Tasks, Cards.
   Every section header folds it (click or Enter), remembered per device (`useFold("view-r.<section>")`); folded, it
   keeps its count and most urgent state in words (`sectionSummary`: "1 to fix", "a question waits", "1 working · 8
-  subagents"). A section shows at most 5 rows: the 4 first and "N more", which opens the whole list in the reader
-  (`capRows`; the selected row stays in view).
+  subagents"). Only what isn't settled shows (invariant 271): open PRs, open tasks, unsettled agents and subagents,
+  live links; counts are those. A section shows at most 5 rows, then "Show all N" (N: everything, settled included),
+  which opens the whole list in the reader (`capRows`, `unsettledRows`; the selected row stays in view).
+- **One Back** (invariant 270): plain "Back", one step of the view's history (a card, the question that opened it,
+  the overview); Esc and ← do the same, walking rows adds no step, and only one Back is ever drawn.
 - **The side panel and a phone** (invariant 225): Needs you and a dock. The header is two short lines (the status keeps
   every number, what waits first). Under it the dock (`Dock`, `dockTiles`): six one-line tiles in two rows, PRs · Spec ·
   Links and Agents · Tasks · Cards, that never move with a count; Spec opens the doc and is muted with no spec, every
-  other tile opens its list in Needs you's place with a Back bar reading "Needs you 20". Then the goal on one line and
+  other tile opens its list in Needs you's place under the one plain Back, unsettled rows first and "Show all N" in
+  place. Then the goal on one line and
   Needs you filling the rest (`NeedsFill`, `fitCount`): every entry that fits, then "N more". A stack row opens its PRs
   in place; an agent row has its own Open chat. With nothing waiting, "Nothing needs you" and what is moving (running
   agents, then PRs in checks or review, at most 5; `quietRows`), else "Nothing needs you · last activity 2h ago".
-- **Agents** are a tree (invariant 221): an agent with subagents has a folded "N subagents" row that reads
+- **Agents** are a tree (invariant 221): an agent with unsettled subagents has a folded "N subagents" row (a closed
+  subagent is settled; "Show all N" adds them) that reads
   `follow.agent-tree` when opened and shows them nested, each with its state; any of them opens in the reader. The
   "N subagents" row only folds and unfolds: the reader keeps what it shows and a click leaves the highlight where it
   was (j/k can step onto the row, Enter folds it there); the agent row above it opens the chat.
@@ -398,7 +405,10 @@ same sheets and actions.
   the rest of it with its context left of the options, field and Send (`questionLayout`, `shared/question-layout.ts`,
   invariant 254; CSS floats and Pretext were weighed in PR notes: the estimate needs no measuring pass and runs on
   phones too). `scripts/screenshots.mjs --only question-layout` renders six question shapes in every place. Narrow, a row pushes the reader with Back and ‹ ›, and a question's
-  answer foot sticks to the bottom (`footSticky`) with Later and Reply. Cards open at full width with a reply box to
+  answer foot sticks to the bottom (`footSticky`) with Later and Reply while it fits in a share of the screen
+  (`footPin`); taller, it follows the question in the scroll and only its Send row sticks. Every surface draws a question's options
+  through one piece, `OptionList` and `OptionRow` (`client/option-list.tsx`, sizes in `shared/option-rows.ts`): one
+  grouped list with hairline dividers, a boxed letter only with a fine pointer, 44 px rows on a phone. Cards open at full width with a reply box to
   their agent; a question's card link opens it in the reader with "Back to Q1" (`CardOpenContext`). The goal row opens
   the overview (the goal, what the work waits on, the main agent's last messages) at any time; it is also what the
   reader shows when nothing waits.

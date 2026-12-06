@@ -13,6 +13,7 @@ import { deepFreeze } from "./store";
 import { copyOnAccess, detach, peek, type Changes } from "./cow";
 import { z } from "zod";
 import { AGENT_TREE_MAX, besideAlert, type AgentTreeNode } from "../shared/inbox";
+import { finishedAgent } from "../shared/finished";
 import { BRIEF_ORIGINS_MAX, briefOriginSchema, emptyInbox, entrySchema, expired, inboxStateSchema, newEntry, reduce, StaleSignOff, type Entry, type InboxEvent, type InboxRow, type InboxState, type Reason, liveFlag, withoutRunState, FACT_REASONS, endedPrs, prEndEvent, reviewersBriefPr, markNotified, notifiedBefore, prNotice, pruneNotified } from "../shared/inbox";
 import type { State as FollowState, Workspace as FollowWorkspace } from "../shared/model";
 import { reviewersAskStands } from "../shared/attention";
@@ -1120,13 +1121,13 @@ export class Inbox {
    * parentAgentId, from the directory snapshot the list already holds. No daemon request and no timeline read, so
    * opening a folded "N subagents" row never wakes an agent (invariant 1).
    */
-  async tree(agentId: string): Promise<{ nodes: AgentTreeNode[]; more: number }> {
+  async tree(agentId: string, all = false): Promise<{ nodes: AgentTreeNode[]; more: number }> {
     // From the last directory snapshot only, never waiting on Paseo (tests/rpc-ack.test.ts); with none yet, it starts a
     // read and the client's next open gets it.
     if (!this.cache) void this.refreshDirectory().catch(() => undefined);
     const agents = this.cache?.agents ?? [];
-    const nodes = agentTree(agents, agentId);
-    return { nodes, more: Math.max(0, descendants(childrenOf(agents), agentId) - nodes.length) };
+    const nodes = agentTree(agents, agentId, AGENT_TREE_MAX, all);
+    return { nodes, more: Math.max(0, descendants(childrenOf(agents), agentId, all) - nodes.length) };
   }
 
   /** Rows for every root agent that is flagged, snoozed, running or signed off today, plus Unsorted. */
@@ -1180,6 +1181,7 @@ export class Inbox {
       turnStartedAt,
       ...(agent.backgroundWork ? { backgroundWork: agent.backgroundWork } : {}),
       ...(descendants(kids, agent.id) ? { subagents: descendants(kids, agent.id) } : {}),
+      ...(descendants(kids, agent.id, true) ? { subagentsAll: descendants(kids, agent.id, true) } : {}),
       };
     };
     const rows: InboxRow[] = [];
@@ -1332,18 +1334,25 @@ export function childrenOf(agents: readonly AgentInfo[]): Map<string, AgentInfo[
   for (const a of agents) if (a.parentAgentId && !a.archivedAt && a.background !== true) { const list = out.get(a.parentAgentId) ?? []; list.push(a); out.set(a.parentAgentId, list); }
   return out;
 }
-/** How many live descendants an agent has, any depth (a cycle counts each agent once). */
-export function descendants(kids: ReadonlyMap<string, readonly AgentInfo[]>, id: string): number {
+/**
+ * How many descendants an agent has, any depth (a cycle counts each agent once): unsettled ones (not closed) unless
+ * `all`, which counts every live (not archived) one. Invariant 271 (only-unsettled-by-default): Paseo closes a finished
+ * subagent (idle unload) and never archives it, so a count of every live one only grows; 2026-12-05 live, one main
+ * agent's "531 subagents" were 4 running, 23 idle and 504 closed. A closed subagent's live children still count.
+ */
+export function descendants(kids: ReadonlyMap<string, readonly AgentInfo[]>, id: string, all = false): number {
   const seen = new Set<string>([id]); const todo = [id]; let n = 0;
-  while (todo.length) for (const k of kids.get(todo.pop()!) ?? []) if (!seen.has(k.id)) { seen.add(k.id); n++; todo.push(k.id); }
+  while (todo.length) for (const k of kids.get(todo.pop()!) ?? []) if (!seen.has(k.id)) { seen.add(k.id); if (all || !finishedAgent(k)) n++; todo.push(k.id); }
   return n;
 }
 /** An agent's live descendants, depth first (each parent before its children), with their depth under it (1 = a child). */
-export function agentTree(agents: readonly AgentInfo[], rootId: string, cap = AGENT_TREE_MAX): AgentTreeNode[] {
+export function agentTree(agents: readonly AgentInfo[], rootId: string, cap = AGENT_TREE_MAX, all = true): AgentTreeNode[] {
   const kids = childrenOf(agents); const out: AgentTreeNode[] = []; const seen = new Set<string>([rootId]);
+  // Unsettled only (invariant 271): a closed subagent is listed only when an unsettled one sits under it.
+  const shown = (a: AgentInfo) => all || !finishedAgent(a) || descendants(kids, a.id) > 0;
   const walk = (id: string, depth: number) => {
     for (const a of kids.get(id) ?? []) {
-      if (seen.has(a.id) || out.length >= cap) continue;
+      if (seen.has(a.id) || out.length >= cap || !shown(a)) continue;
       seen.add(a.id);
       out.push({ agentId: a.id, parentAgentId: id, depth, title: a.title?.trim() || null, status: a.status, workspaceId: a.workspaceId, lastActivityAt: a.updatedAt ?? null });
       walk(a.id, depth + 1);

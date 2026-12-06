@@ -31,7 +31,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { assertNoRealNames } from "./real-names.mjs";
-import { createServer } from "node:net";
+import { freePort } from "./free-port.mjs";
 import { createRequire } from "node:module";
 import { tsImport } from "tsx/esm/api";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
@@ -1302,6 +1302,28 @@ const QB_OPTIONS = [
   { label: "Ship the message now, retries later", consequence: "The shopper sees what happened today; retries land in a second PR after the backfill." },
 ];
 const qbAsk = (title, question) => rpc("follow.ask-question", { title, question, background: QB_NOTE, links: [QB_PAGE, QB_DOC], options: QB_OPTIONS.map((o, i) => ({ letter: "ABCDE"[i], ...o })), recommend: "A" });
+/**
+ * --report-sheet-review (after): a report workspace's question, as Follow-up's report agent asks it (`reportAsk` for a
+ * bug titled "Send stays queued after a reload", the issue body as its background). Invented text only.
+ */
+const REPORT_BODY = ["> Bug report filed by an agent for a Follow-up user, with their review and OK. Private names are replaced with placeholders (repo-1, PR-1).",
+  "### What happened", "An answer sent from Needs you showed Queued, and after a window reload it still said Queued an hour later.",
+  "### Steps to reproduce", "1. Answer a question in Needs you and press Send.\n2. Reload the window before the agent's turn ends.\n3. Open the workspace again.",
+  "### Expected", "The answer shows Sent once the agent has it.",
+  "### Actual", "The answer stays Queued, though the agent's chat shows it arrived."].join("\n\n");
+const REPORT_STATES = [
+  { key: "report-q", project: "app", title: "Bug: Send stays queued after a reload", agentTitle: "Report a Follow-up bug", minute: 197,
+    prompt: "Report a Follow-up bug: an answer I sent stays Queued after a reload.",
+    steps: [rpc("follow.enroll", { goal: "Report a Follow-up bug: Send stays queued after a reload" }),
+      rpc("follow.ask-question", { title: "File this bug report?", question: "File \"Send stays queued after a reload\" on GitHub? It's public; read it first.",
+        options: [{ letter: "A", label: "File it", consequence: "Posted as shown, then this workspace is archived." },
+          { letter: "B", label: "Change it", consequence: "Say what to change in a note; you'll see it again." },
+          { letter: "C", label: "Don't file it", consequence: "Nothing is posted; this workspace is archived." }],
+        recommend: "A", background: REPORT_BODY }),
+      msg("The issue is drafted. Q1 asks whether to file it."),
+      rpc("follow.needs-you", { kind: "decision", ask: "File this bug report?", questions: ["Q1"] })] },
+];
+
 const QB_STATES = [
   { key: "qb-long", title: "Checkout card retries", minute: 198, prompt: "ACME-520: retry declined cards at checkout.",
     steps: [rpc("follow.enroll", { goal: "ACME-520 Retry declined cards at checkout" }),
@@ -1545,7 +1567,9 @@ const QL_LAYOUT_STATES = [
         "Canary on two nodes for a day, then the rest of the fleet in one go",
         "Ten percent of nodes an hour, stopping automatically if drops rise",
         "Everything tonight in the maintenance window, with a rollback script ready"]),
-      msg("The eviction fix is ready behind a flag. Six calls for you, Q4 and Q5 decide the design.")] },
+      msg("The eviction fix is ready behind a flag. Six calls for you, Q4 and Q5 decide the design."),
+      // The chat's card for Q5 (--ql-fit renders it): the turn ends by pointing at it.
+      rpc("follow.needs-you", { kind: "decision", ask: "Pick how the cache stores expiry", questions: ["Q5"] })] },
 ];
 /** view-r's eight cards: [id, title, hours before now, blocks]. Six current (one the open question points at), two old. */
 const R_CARDS = () => {
@@ -1796,7 +1820,7 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("running-needs") ? RUNNING_NEEDS_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...(only.includes("running-needs") ? RUNNING_NEEDS_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : [])];
   // running-needs draws its five rows alone.
   if (only.includes("running-needs")) specs.splice(0, specs.length, ...specs.filter(w => RUNNING_NEEDS_STATES.includes(w)));
   // needs-you-rows too: its own workspaces only.
@@ -1826,7 +1850,7 @@ async function seed({ call, home }) {
   for (const spec of specs) {
     await setDaemonClock(at(spec.minute));
     const w = await api.workspaces.create({ title: spec.title, source: { kind: "directory", path: repos[spec.project ?? "app"] } });
-    const agent = await createFixtureAgent(w, spec.title);
+    const agent = await createFixtureAgent(w, spec.agentTitle ?? spec.title);
     // Discovery can miss an agent created a moment ago on a loaded machine: retry that one error for up to 20 s.
     for (let tries = 0; ; tries++) {
       try { await call("follow.activate", { workspaceId: w.id }); break; }
@@ -2586,6 +2610,134 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         await entry(page).scrollIntoViewIfNeeded(); await entry(page).waitFor(); await noOverflow(page);
       });
     }
+    return;
+  }
+  // Review evidence for the Report an issue sheet itself (before/after a redesign; not README images): opened from the
+  // panel's ⋯ (bug, About line) with nothing typed, with ~12 typed lines, and with the Send to picker open (skipped when
+  // the sheet has no Send to button), desktop and 390×844, light and dark. Writes report-sheet.json with the dialog's
+  // on-screen box per shot. Fails on horizontal overflow; `--report-sheet-before` names the shots `before-` and only records.
+  if (argv.includes("--report-sheet-review")) {
+    const before = argv.includes("--report-sheet-before");
+    const records = [];
+    const LONG = ["Steps:", "1. Open the panel on a workspace with two open PRs.", "2. Press ⋯ and pick Mark done.", "3. Undo from the toast within a few seconds.",
+      "", "What happened: the row came back, but its PR chips were empty", "until I reloaded the window.", "",
+      "Expected: the chips come back with the row, same as before.", "It happens about one time in three, on desktop and phone.",
+      "Nothing in the error toast; the row just looks bare.", "Tried with the sidebar view open and closed, same result."].join("\n");
+    const dialog = page => page.getByRole("dialog").filter({ hasText: "Report an issue" }).last();
+    const measure = async (name, vp, page) => {
+      await page.waitForTimeout(400);
+      // Desktop: Paseo's dialog. Phone: the bottom sheet has no dialog role, so climb from its title to the first
+      // full-width box that starts above it and reaches the window's bottom (the sheet with its handle, not its title row).
+      const box = (await dialog(page).count() ? await dialog(page).boundingBox().catch(() => null) : null) ?? await page.evaluate(() => {
+        const title = [...document.querySelectorAll("div, span")].find(el => el.childElementCount === 0 && el.textContent === "Report an issue" && el.getClientRects().length);
+        if (!title) return null;
+        const top = title.getBoundingClientRect().top;
+        for (let el = title.parentElement; el && el !== document.body; el = el.parentElement) {
+          const r = el.getBoundingClientRect();
+          if (r.width >= window.innerWidth - 1 && r.top < top - 16 && r.bottom >= window.innerHeight - 2 && r.height < window.innerHeight) return { x: r.x, y: r.y, width: r.width, height: r.height };
+        }
+        return null;
+      });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      records.push({ name, viewport: vp, dialog: box && { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }, overflow });
+      if (!box) throw new Error("no Report an issue dialog on screen");
+      if (overflow > 0 && !before) throw new Error(`horizontal overflow: ${overflow}px`);
+    };
+    const open = vp => async page => {
+      await openChat(page, "Billing retries", billing.prompt);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      await page.getByRole("button", { name: "More actions for this workspace" }).first().click();
+      await page.getByRole("menuitem", { name: "Report an issue…" }).filter({ visible: true }).first().click();
+      await page.getByText("About Billing retries", { exact: true }).last().waitFor();
+      if (vp !== DESKTOP) { await page.setViewportSize(vp); await page.getByText("About Billing retries", { exact: true }).last().waitFor(); }
+      // The agent list loads after the sheet opens: wait for it so every shot shows the same Send to.
+      await page.getByLabel("Loading agents").waitFor({ state: "detached", timeout: 30_000 }).catch(() => {});
+      // The redesign reads its one project instead: Start report waits on it.
+      await page.getByRole("button", { name: /^Start report/ }).filter({ visible: true }).last().waitFor({ timeout: 5_000 }).catch(() => {});
+      await page.waitForTimeout(400);
+    };
+    const states = [
+      ["closed", async () => true],
+      ["long", async page => { await page.getByLabel("Describe it").last().fill(LONG); return true; }],
+      ["dropdown", async (page, vp) => {
+        const to = page.getByRole("button", { name: "Send to", exact: true }).filter({ visible: true });
+        if (!await to.count()) return false;
+        await to.last().click(); const agents = page.getByText("Agents", { exact: true }).last(); await agents.waitFor();
+        if (vp !== DESKTOP) await agents.scrollIntoViewIfNeeded();
+        return true;
+      }],
+    ];
+    const sheetShot = async (state, drive, tag, vp, sc) => {
+      const name = `${before ? "before-" : ""}report-sheet-${state}${tag}-${sc}`;
+      let skipped = false;
+      const shot = async page => {
+        await open(vp)(page);
+        if (!await drive(page, vp)) { skipped = true; return; }
+        await measure(name, vp, page);
+      };
+      // A shot whose state the sheet doesn't have (no Send to) is dropped silently, with no file left behind.
+      await shoot(name, vp, sc, shot);
+      if (skipped) { await fs.rm(join(out, `follow-up-${name}.png`), { force: true }); records.push({ name, skipped: "no Send to button" }); }
+    };
+    for (const sc of ["light", "dark"]) for (const [tag, vp] of [["", DESKTOP], ["-phone", PHONE]]) for (const [state, drive] of states) await sheetShot(state, drive, tag, vp, sc);
+    if (!before) {
+      const noOverflow = async (name, vp, page) => {
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        records.push({ name, viewport: vp, overflow });
+        if (overflow > 0) throw new Error(`horizontal overflow: ${overflow}px`);
+      };
+      // The report agent's question (REPORT_STATES): Home's Needs you on desktop, the workspace's panel on a phone.
+      const report = REPORT_STATES[0];
+      const options = page => page.getByRole("radiogroup", { name: /Options for Q1/ }).filter({ visible: true }).first();
+      for (const sc of ["light", "dark"]) {
+        await shoot(`report-question-home-${sc}`, DESKTOP, sc, async page => {
+          await openHome(page); await (await homeRow(page, report.title)).click();
+          await options(page).waitFor({ timeout: 60_000 }); await page.getByText("File it", { exact: true }).filter({ visible: true }).first().waitFor();
+          await page.waitForTimeout(600); await noOverflow(`report-question-home-${sc}`, DESKTOP, page);
+        });
+        await shoot(`report-question-panel-phone-${sc}`, PHONE, sc, async page => {
+          await openChat(page, report.title, report.prompt);
+          await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+          await page.setViewportSize(PHONE);
+          await options(page).waitFor({ timeout: 60_000 }); await page.getByText("File this bug report?").filter({ visible: true }).first().scrollIntoViewIfNeeded();
+          await page.waitForTimeout(600); await noOverflow(`report-question-panel-phone-${sc}`, PHONE, page);
+        });
+      }
+      // The outcome toast: a filed report row in reports.json (the store re-reads the file when it changes); the
+      // app's one watcher reads it when Home opens. Rewritten before each shot, since showing it marks it seen.
+      const filed = async () => {
+        const iso = new Date(at(190)).toISOString();
+        await fs.writeFile(join(home, "plugin-data", "follow-up", "reports.json"), JSON.stringify({ reports: [{ id: `shots-${Date.now()}`, kind: "bug", title: "Bug: Send stays queued after a reload",
+          workspaceId: "ws-shots-report", agentId: "agent-shots-report", subjectId: null, state: "filed", url: "https://github.com/example/app/issues/412",
+          issueTitle: "Send stays queued after a reload", reason: null, startedAt: iso, endedAt: iso, archivedAt: iso, seenAt: null }] }, null, 2));
+      };
+      // The toast closes before a settled frame: it is taken the moment it shows (shoot.now) under its own name, and the
+      // settled frame after it is dropped.
+      for (const sc of ["light", "dark"]) for (const [tag, vp] of [["", DESKTOP], ["-phone", PHONE]]) {
+        const name = `report-toast${tag}-${sc}`;
+        await shoot(`${name}-settled`, vp, sc, async page => {
+          await filed();
+          await openHome(page); if (vp !== DESKTOP) await page.setViewportSize(vp);
+          await page.getByText("Issue filed: Send stays queued after a reload").filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+          await page.getByText("Open issue", { exact: true }).filter({ visible: true }).first().waitFor();
+          await noOverflow(name, vp, page);
+          await shoot.now(name, page, sc);
+        });
+        await fs.rm(join(out, `follow-up-${name}-settled.png`), { force: true });
+      }
+      // Last, since each one opens a real report workspace on the harness daemon: a line typed, then Start report.
+      const sent = async page => {
+        await page.getByLabel("Describe it").last().fill("An answer I sent stays Queued after a reload.");
+        await page.getByRole("button", { name: /^Start report/ }).filter({ visible: true }).last().click();
+        // Its own record by name, never a /^Started/ pattern (screenshots-real-clock.test.ts), or the failure line.
+        const done = page.getByText("Started Bug: An answer I sent stays Queued after a reload", { exact: true }).or(page.getByText(/^Not sent:/)).filter({ visible: true }).first();
+        await done.waitFor({ timeout: 90_000 });
+        log(`report-sheet-sent: ${await done.textContent()}`);
+        return true;
+      };
+      for (const sc of ["light", "dark"]) for (const [tag, vp] of [["", DESKTOP], ["-phone", PHONE]]) await sheetShot("sent", sent, tag, vp, sc);
+    }
+    await fs.writeFile(join(out, "report-sheet.json"), JSON.stringify(records, null, 2) + "\n");
     return;
   }
   // Review evidence for Rename title with AI (not README images): the row menu item, the panel's More button and menu, the
@@ -11383,7 +11535,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { void stop
 const results = [];
 try {
   await Promise.all([home, plugin, fixture, bin, out].map(p => fs.mkdir(p, { recursive: true })));
-  const net = createServer(); await new Promise(r => net.listen(0, "127.0.0.1", r)); const port = net.address().port; await new Promise(r => net.close(r));
+  const port = await freePort();
   const url = `ws://127.0.0.1:${port}/ws`;
   // A stranger's Paseo has its defaults: the agent MCP on, and Claude and Codex on, found on PATH or not. Each points at
   // this run's own path (the stand-in, or nothing), so the host's real CLI is never found.
@@ -12327,6 +12479,39 @@ async function questionLayoutShots({ shoot: shootAny, call, seeded }) {
   const spec = QL_LAYOUT_STATES[0];
   const ws = seeded.workspaces.find(w => w.key === spec.key);
   for (let i = 0; i < 60; i++) { const w = (await call("follow.get", { workspaceId: ws.workspaceId }))?.workspace; if ((w?.questions ?? []).filter(q => !q.answer).length >= 6) break; await new Promise(r => setTimeout(r, 1000)); }
+  const fit = argv.includes("--ql-fit");
+  // --ql-fit: one shot that can't be had must not cost the rest of the run (they queue for an hour).
+  const tryShoot = async (...a) => { try { await shoot(...a); } catch (e) { log(`question-layout: ${a[0]} skipped: ${e?.message?.split("\n")[0]}`); } };
+  // Every option row's height (top to next top, so a gap between cards counts) in the first visible group with Q5's A.
+  const rowHeights = async (page, n) => {
+    const h = await page.evaluate(() => {
+      // The question block's rows are radios ("A. …"); the chat's brief card answers on a tap ("Answer A: …").
+      const radios = [...document.querySelectorAll('[role="radio"], [role="button"], button')].filter(r => r.offsetParent && /^([A-E]\. |Answer [A-E]: )/.test(r.getAttribute("aria-label") ?? ""));
+      const first = radios.findIndex(r => /^(A\. |Answer A: )A column on entries/.test(r.getAttribute("aria-label") ?? ""));
+      if (first < 0) return null;
+      const rows = radios.slice(first, first + 5).map(r => r.getBoundingClientRect().top);
+      return rows.slice(1).map((t, i) => Math.round(t - rows[i]));
+    });
+    log(`question-layout: ${n}: option pitch ${h ? `${h.join(", ")} px (mean ${Math.round(h.reduce((a, b) => a + b, 0) / h.length)})` : "not found"}`);
+  };
+  // The sheet (the old view's Questions tab opens a question in it) and the chat's card, before the new view is on.
+  if (fit && !process.env.QL_ONLY) for (const theme of ["light", "dark"]) {
+    await tryShoot(`ql-q5-sheet-${theme}`, { width: 1440, height: 900 }, theme, async page => {
+      await openChat(page, spec.title, spec.prompt); await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      // Activity's rows open the sheet; its Questions tab when it's there, else the Timeline's Q5 row.
+      await page.getByText(/^Q5 · How should the cache store expiry\?/).filter({ visible: true }).first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+      const tab = page.getByRole("tab", { name: /^Questions/ }).filter({ visible: true }).first();
+      if (await tab.count()) await tab.click({ timeout: 5000 }).catch(() => undefined);
+      const row = page.getByRole("button", { name: /^Q5,/ }).filter({ visible: true }).first();
+      if (await row.count()) await row.click(); else await page.getByText(/^Q5 · How should the cache store expiry\?/).filter({ visible: true }).last().click();
+      await page.getByRole("radio", { name: /^A\. A column on entries/ }).last().waitFor({ timeout: 30_000 }); await page.waitForTimeout(800); await rowHeights(page, `q5-sheet-${theme}`);
+    });
+    await tryShoot(`ql-q5-chat-${theme}`, { width: 1440, height: 1100 }, theme, async page => {
+      await openChat(page, spec.title, spec.prompt);
+      const a = page.getByRole("radio", { name: /^A\. A column on entries/ }).or(page.getByRole("button", { name: /A column on entries/ })).filter({ visible: true }).last();
+      await a.waitFor({ timeout: 60_000 }); await a.scrollIntoViewIfNeeded(); await page.mouse.move(1400, 20); await page.waitForTimeout(800); await rowHeights(page, `q5-chat-${theme}`);
+    });
+  }
   await actPlanned(call, ws.agentId, "set_display", { values: { enable_new_workspace_view: true } });
   const view = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true }).first();
   const index = page => page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first();
@@ -12346,12 +12531,36 @@ async function questionLayoutShots({ shoot: shootAny, call, seeded }) {
   const pick = async (page, n) => {
     // By its title, not "Qn · title": how the number is drawn beside a title may change (question-number-quiet).
     const title = new RegExp(QL_TITLES[n - 1].replace(/[.*+?^${}()|[\]\\#]/g, "\\$&"));
+    // Needs you folds past four rows: open the fold when the row is under it.
+    if (!await index(page).getByRole("button", { name: title }).first().isVisible().catch(() => false)) {
+      const more = index(page).getByText(/^\d+ more$/).filter({ visible: true }).first();
+      if (await more.count()) { await more.click(); await page.waitForTimeout(800); }
+      // The fold opens Needs you's whole list in the reader: the row is picked from there.
+      const listed = reader(page).getByText(title).filter({ visible: true }).first();
+      if (await listed.count()) { await listed.click(); await page.waitForTimeout(1500); await reader(page).getByRole("radio", { name: /^A\. / }).first().waitFor({ timeout: 20_000 }); return; }
+    }
     await index(page).getByRole("button", { name: title }).first().click({ position: { x: 60, y: 12 } }); await page.waitForTimeout(1500);
     await reader(page).getByText(title).first().waitFor({ timeout: 20_000 }); await reader(page).getByRole("radio", { name: /^A\. / }).first().waitFor({ timeout: 20_000 });
   };
   const which = async (page, name) => { const paper = await reader(page).locator('[data-testid="follow-up-question-newspaper"]').count(); log(`question-layout: ${name}: ${paper ? "newspaper" : "stacked or split"}`); };
-  const cases = [1, 2, 3, 4, 5, 6];
+  // --ql-fit: the fit review only (Q1, Q5, Q6 at 1440; Q5 in the side panel and on the phone; light and dark).
+  // QL_ONLY=6: those cases alone, without the sheet and chat shots (a rerun of one case).
+  const only1 = process.env.QL_ONLY ? process.env.QL_ONLY.split(",").map(Number) : null;
+  const cases = only1 ?? (fit ? [1, 5, 6] : [1, 2, 3, 4, 5, 6]);
   for (const n of cases) {
+    if (fit) {
+      for (const theme of ["light", "dark"]) {
+        await tryShoot(`ql-q${n}-tab-1440-${theme}`, { width: 1440, height: 900 }, theme, async page => { await openTab(page, { width: 1440, height: 900 }); await pick(page, n); await rest(page); await sideways(page, `q${n} tab 1440`); await which(page, `q${n}-tab-1440-${theme}`); if (n === 5) await rowHeights(page, `q5-tab-${theme}`); });
+        if (n !== 5) continue;
+        await tryShoot(`ql-q5-panel-${theme}`, { width: 1440, height: 900 }, theme, async page => { await openPanel(page, { width: 1440, height: 900 }); await pick(page, 5); await rest(page); await sideways(page, "q5 panel"); await rowHeights(page, `q5-panel-${theme}`); });
+        await tryShoot(`ql-q5-phone-${theme}`, PHONE, theme, async page => { await openPhone(page); await pick(page, 5); await sideways(page, "q5 phone"); await rowHeights(page, `q5-phone-${theme}`); });
+        // Scrolled to the answers: where they are once they follow the question (and where they were, pinned).
+        await tryShoot(`ql-q5-phone-answers-${theme}`, PHONE, theme, async page => { await openPhone(page); await pick(page, 5); await page.getByRole("radiogroup", { name: /Options for Q5/ }).filter({ visible: true }).first().evaluate(el => el.scrollIntoView({ block: "start" })); await page.waitForTimeout(600); });
+        // Scrolled to the end: Later and Reply under the answers (they pinned with them before).
+        await tryShoot(`ql-q5-phone-end-${theme}`, PHONE, theme, async page => { await openPhone(page); await pick(page, 5); const later = page.getByRole("button", { name: /^Leave Q5 for later/ }).filter({ visible: true }).first(); await later.evaluate(el => el.scrollIntoView({ block: "end" })); await page.waitForTimeout(600); log(`question-layout: q5-phone-end-${theme}: Later ${await later.isVisible() ? "shows" : "missing"}`); });
+      }
+      continue;
+    }
     for (const theme of ["light", "dark"]) await shoot(`ql-q${n}-tab-1440-${theme}`, { width: 1440, height: 900 }, theme, async page => { await openTab(page, { width: 1440, height: 900 }); await pick(page, n); await rest(page); await sideways(page, `q${n} tab 1440`); await which(page, `q${n}-tab-1440-${theme}`); });
     await shoot(`ql-q${n}-tab-1100-light`, { width: 1100, height: 800 }, "light", async page => { await openTab(page, { width: 1100, height: 800 }); await pick(page, n); await rest(page); await sideways(page, `q${n} tab 1100`); await which(page, `q${n}-tab-1100`); });
     await shoot(`ql-q${n}-panel-1440-light`, { width: 1440, height: 900 }, "light", async page => { await openPanel(page, { width: 1440, height: 900 }); await pick(page, n); await rest(page); await sideways(page, `q${n} panel`); await which(page, `q${n}-panel`); });
@@ -12446,7 +12655,8 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
     await openHome(page); await page.setViewportSize(PHONE); await (await homeRow(page, spec.title)).click();
     await view(page, "home").waitFor({ timeout: 60_000 }); await page.waitForTimeout(2000);
   };
-  const pickRow = async (page, name) => { await index(page).getByRole("button", { name }).first().click(); await page.waitForTimeout(1500); };
+  // On the title line: a question row's centre is its answer chip, and a click there sends that answer.
+  const pickRow = async (page, name) => { await index(page).getByRole("button", { name }).first().click({ position: { x: 48, y: 10 } }); await page.waitForTimeout(1500); };
   const fold = async (page, label) => {
     const head = index(page).getByRole("button", { name: new RegExp(`^${label}(,|$)`) }).first();
     if (await head.getAttribute("aria-expanded") !== "false") { await head.click(); await page.waitForTimeout(300); }
@@ -12510,7 +12720,103 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
       await keys(page); await page.keyboard.press("b"); await page.waitForTimeout(600);
       if (await reader(page).getByRole("radio", { name: /^B\. / }).first().getAttribute("aria-checked") !== "true") throw new Error("r-keys: b didn't pick B");
     });
+    // rt: the tab feedback (invariants 269-271, 207). The index on the right, its divider, one Back, only what isn't settled.
+    // RT_BEFORE=1 (the before render, on a build without these): a missed check is logged and the shot still saves.
+    const miss = message => { if (process.env.RT_BEFORE) log(`[before] ${message}`); else throw new Error(message); };
+    // Follow-up's Back only: on the phone Paseo's own screen header has a "Back" arrow too.
+    const backs = page => page.locator('[data-testid^="follow-up-view-"]').getByRole("button", { name: "Back", exact: true }).filter({ visible: true });
+    const oneBack = async (page, name) => { const n = await backs(page).count(); if (n !== 1) miss(`${name}: ${n} Back buttons on screen, want one`); };
+    const handle = page => page.locator('[data-testid="follow-up-index-split-handle"]').filter({ visible: true }).first();
+    const sideOf = async page => { const [r, i] = await Promise.all([reader(page).boundingBox(), index(page).boundingBox()]); return { reader: r, index: i }; };
+    const indexRight = async (page, name) => { const { reader: r, index: i } = await sideOf(page); if (!r || !i || i.x < r.x + r.width - 2) miss(`${name}: the index isn't right of the reader (${JSON.stringify({ r, i })})`); };
+    const resetSplit = async page => { if (await handle(page).count()) { await handle(page).focus(); await page.keyboard.press("Enter"); await page.waitForTimeout(400); } };
+    // 1. The tab: the index on the right of the reader.
+    await shoot(`rt-tab-${theme}`, TAB, theme, async page => { await openTab(page); await resetSplit(page); await indexRight(page, "rt-tab"); await rest(page); await sideways(page, "rt-tab"); });
+    // 2. The tab with Paseo's file explorer open (its workspace header toggle, data-testid="workspace-explorer-toggle").
+    await shoot(`rt-tab-explorer-${theme}`, TAB, theme, async page => {
+      await openTab(page); await resetSplit(page);
+      const toggle = page.locator('[data-testid="workspace-explorer-toggle"]').filter({ visible: true }).first();
+      await toggle.click({ timeout: 15_000 }); await page.waitForTimeout(1500);
+      await indexRight(page, "rt-tab-explorer"); await rest(page); await sideways(page, "rt-tab-explorer");
+    });
+    // 3. The divider dragged ~200 px left (a wider index), kept over a reload; ← twice on the focused handle widens it.
+    await shoot(`rt-divider-${theme}`, TAB, theme, async page => {
+      await openTab(page); await resetSplit(page);
+      const before = (await index(page).boundingBox()).width;
+      const h = await handle(page).boundingBox(); const x = h.x + h.width / 2, y = h.y + h.height / 2;
+      await page.mouse.move(x, y); await page.mouse.down(); for (let i = 1; i <= 10; i++) await page.mouse.move(x - 20 * i, y); await page.mouse.up(); await page.waitForTimeout(1200);
+      const dragged = (await index(page).boundingBox()).width;
+      if (dragged < before + 150) miss(`rt-divider: the drag left the index at ${dragged}px (was ${before}px)`);
+      await page.reload(); await view(page, "tab").waitFor({ timeout: 60_000 }).catch(async () => { await openTab(page); }); await page.waitForTimeout(2500);
+      const kept = (await index(page).boundingBox()).width;
+      if (Math.abs(kept - dragged) > 12) miss(`rt-divider: after a reload the index is ${kept}px, dragged to ${dragged}px`);
+      await handle(page).focus(); const v0 = Number(await handle(page).getAttribute("aria-valuenow"));
+      await page.keyboard.press("ArrowLeft"); await page.keyboard.press("ArrowLeft"); await page.waitForTimeout(500);
+      const v1 = Number(await handle(page).getAttribute("aria-valuenow"));
+      if (!(v1 > v0)) miss(`rt-divider: ArrowLeft twice left aria-valuenow at ${v1} (was ${v0})`);
+      log(`rt-divider-${theme}: index ${before}px -> dragged ${dragged}px -> after reload ${kept}px; aria-valuenow ${v0} -> ${v1}`);
+      await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowRight"); await page.waitForTimeout(500);
+      await handle(page).evaluate(el => el.blur()); await rest(page);
+    });
+    // 4. One Back that follows history: Q1 -> its linked card -> Back (Q1) -> Back (the overview).
+    const toCard = async page => {
+      await openTab(page); await resetSplit(page); await pickRow(page, /^Q1 · /);
+      await reader(page).getByText(/Where retry state could live/).first().click({ timeout: 20_000 }); await page.waitForTimeout(1500);
+      await reader(page).getByText(/Where retry state could live/).first().waitFor({ timeout: 10_000 });
+    };
+    await shoot(`rt-back-card-${theme}`, TAB, theme, async page => { await toCard(page); await oneBack(page, "rt-back-card"); await rest(page); });
+    await shoot(`rt-back-question-${theme}`, TAB, theme, async page => {
+      await toCard(page); await backs(page).first().click(); await page.waitForTimeout(1500);
+      await reader(page).getByRole("radio", { name: /^A\. / }).first().waitFor({ timeout: 10_000 });
+      await reader(page).getByText(/^Q1 · /).first().waitFor({ timeout: 5_000 });
+      await oneBack(page, "rt-back-question"); await rest(page);
+    });
+    await shoot(`rt-back-overview-${theme}`, TAB, theme, async page => {
+      await toCard(page); await backs(page).first().click(); await page.waitForTimeout(1200); await backs(page).first().click(); await page.waitForTimeout(1500);
+      log(`rt-back-overview-${theme}: ${await backs(page).count()} Back after two presses`); await rest(page);
+    });
+    // 5. The side panel at Paseo's default sidebar width: a row open in the reader, then the PRs tile's list.
+    const tile = (page, label) => page.locator('[data-testid="follow-up-dock"]').filter({ visible: true }).first().getByRole("button", { name: new RegExp(`^${label}\\b.*the list here$`) }).first();
+    const showAll = page => page.getByText(/^Show all \d+$/).filter({ visible: true });
+    const narrow = (prefix, vp, open) => {
+      shoots.push([`${prefix}-back-row-${theme}`, vp, async page => { await open(page); await pickRow(page, /^Q1 · /); await oneBack(page, `${prefix}-back-row`); await sideways(page, `${prefix}-back-row`); }]);
+      shoots.push([`${prefix}-back-tile-${theme}`, vp, async page => { await open(page); await tile(page, "PRs").click({ timeout: 15_000 }); await page.waitForTimeout(1200); await oneBack(page, `${prefix}-back-tile`); await sideways(page, `${prefix}-back-tile`); }]);
+      // The PRs list: this seed has no settled top-level PR (the merged one is in a stack), so "Show all N" may not show.
+      shoots.push([`${prefix}-unsettled-panel-${theme}`, vp, async page => {
+        await open(page); await tile(page, "PRs").click({ timeout: 15_000 }); await page.waitForTimeout(1200);
+        log(`${prefix}-unsettled-panel-${theme}: ${await showAll(page).count()} "Show all N" under the PRs list`); await sideways(page, `${prefix}-unsettled-panel`);
+      }]);
+      // The Tasks list: three open, the done one behind "Show all 4".
+      shoots.push([`${prefix}-unsettled-tasks-${theme}`, vp, async page => {
+        await open(page); await tile(page, "Tasks").click({ timeout: 15_000 }); await page.waitForTimeout(1200);
+        if (!await showAll(page).count()) miss(`${prefix}-unsettled-tasks: no "Show all N" under the Tasks list`);
+        await sideways(page, `${prefix}-unsettled-tasks`);
+      }]);
+    };
+    const shoots = [];
+    narrow("rt-narrow", TAB, async page => { await openPanel(page); await rest(page); });
+    narrow("rt-phone", PHONE, openPhone);
+    for (const [name, vp, drive] of shoots) await shoot(name.replace(/^rt-narrow-unsettled-/, "rt-unsettled-"), vp, theme, async page => { await drive(page); await rest(page); });
+    // 6. The tab's Pull requests and Tasks: open ones only, each section ending with "Show all N".
+    const unsettledTab = async (page, name) => {
+      for (const label of ["Agents", "Spec and linked", "Cards"]) await fold(page, label).catch(() => {});
+      const n = await index(page).getByText(/^Show all \d+$/).filter({ visible: true }).count();
+      log(`${name}: ${n} "Show all N" row(s) in the index`);
+      if (n < 1) miss(`${name}: no "Show all N" row in the index (Tasks has a done one)`);
+    };
+    await shoot(`rt-unsettled-tab-${theme}`, TAB, theme, async page => { await openTab(page); await resetSplit(page); await unsettledTab(page, "rt-unsettled-tab"); await rest(page); });
+        // 8. A working agent's icon in the tab's Agents section: the shared Spinner (accessibilityLabel "Working").
+    await shoot(`rt-agents-${theme}`, TAB, theme, async page => {
+      await openTab(page); await resetSplit(page); await pickRow(page, subsRow);
+      await index(page).getByRole("button", { name: /^Index size check/ }).first().waitFor({ timeout: 20_000 });
+      await index(page).getByRole("button", { name: /^Agents(,|$)/ }).first().evaluate(el => el.scrollIntoView({ block: "start" }));
+      const spinning = await index(page).locator('[aria-label="Working"]').filter({ visible: true }).count();
+      log(`rt-agents-${theme}: ${spinning} Spinner(s) in the index`);
+      if (!spinning) miss("rt-agents: no working agent's Spinner in the index");
+      await rest(page);
+    });
   }
+
   // 9. A PR with a failing optional check: Add to repairs beside it (both themes first), then after the click.
   const addBtn = page => reader(page).getByRole("button", { name: /^Add e2e \(visual\) to the repairs for #2160/ }).first();
   for (const theme of ["light", "dark"]) await shoot(`r-pr-optional-${theme}`, TAB, theme, async page => { await openTab(page); await pickRow(page, /^#2160 /); await addBtn(page).waitFor({ timeout: 20_000 }); await rest(page); });
