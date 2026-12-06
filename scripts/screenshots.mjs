@@ -8060,7 +8060,7 @@ async function staleRowsShots({ shoot: shootAny, call, seeded }) {
   const first = item("fx-1", "Rerun the flaky checkout tests and post…", "14:05"), second = item("fx-2", "Check the staging deploy before standup", "16:30");
   const send = async items => log(`stale-rows: set ${items.length} ${JSON.stringify(await call("follow.attention-set", { source: "paseo-defer", ttlMs: 3_600_000, items }))}`);
   const held = async n => until(`${n} paseo-defer rows on acme-order-sync`, async () => ((await call("follow.alerts", {})).workspaces.find(w => w.workspaceId === orders.workspaceId)?.alerts ?? []).filter(a => a.source === "paseo-defer").length === n, { tries: 60, every: 500 });
-  await actPlanned(call, orders.agentId, "set_display", { values: { enable_new_workspace_view: true } });
+  await actPlanned(call, orders.agentId, "set_display", { values: { use_previous_workspace_view: false } });
   const visible = l => l.filter({ visible: true }).first();
   const open = async (page, vp) => {
     await openHome(page); if (vp === PHONE) await page.setViewportSize(PHONE); else await page.setViewportSize(vp);
