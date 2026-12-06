@@ -751,7 +751,8 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
           </View>)}</>;
       } else {
         // Every other ask (a hold, a retry, a stuck run, a check…) is Needs you's own row, with its own actions.
-        body = <View style={{ marginHorizontal: compact ? -16 : -12 }}><NeedsYouList workspace={w} theme={theme} compact={compact} now={now} rows={[n]} actions={{ openAgent, openPr: key => onPick({ kind: "pr", key }), openQuestion: () => undefined }} /></View>;
+        // Flush: the reader's own measure, no first hairline (the nav's line is above it already; no empty band between them).
+        body = <NeedsYouList workspace={w} theme={theme} compact={compact} now={now} flush rows={[n]} actions={{ openAgent, openPr: key => onPick({ kind: "pr", key }), openQuestion: () => undefined }} />;
       }
       break;
     }

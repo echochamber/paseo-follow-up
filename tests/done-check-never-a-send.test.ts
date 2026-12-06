@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { needsYou } from "../shared/attention";
 import { batchSchema } from "../shared/model";
 import { workspaceHeadline } from "../shared/headline";
-import { needsCount, needsEntries, needLook } from "../shared/view-r";
+import { needsCount, needsEntries, needLook, sectionSummary } from "../shared/view-r";
+import { workspaceNow } from "../shared/now";
 import { needsYouBlock } from "../shared/needs-block";
 import { rowMenu } from "../shared/row-menu";
 import { clock, pr, snapshot, workspace } from "./fixtures";
@@ -65,4 +66,22 @@ test("291: a send that waits on a closed main agent says so and what Send does, 
   const line = needWords(needsYou(open, clock).find(i => i.kind === "send")!, open).line ?? "";
   assert.match(line, /auto-send is off here/);
   assert.doesNotMatch(line, /closed/);
+});
+
+test("291: the Agents section says the main agent is closed, from the same source as the reader line, never '1 idle'", () => {
+  const w = finished();
+  // Paseo's row can still read idle for a closed agent: discovery's mainClosedSince wins, as it does for Needs you's line.
+  const rows = [{ agentId: "main-agent", title: "Main", status: "idle", turnStartedAt: null, lastActivityAt: at(3_600_000), needs: null, backgroundWork: 0 }] as never[];
+  const ctx = { rows, needs: needsYou(w, clock), cards: [], permissions: 0, brief: null };
+  const agents = sectionSummary("agents", w, clock, ctx);
+  assert.equal(agents.state, "closed");
+  assert.equal(workspaceNow(w, rows, clock)[0]!.state.kind, "closed", "the main agent's own row says Closed too");
+  // A contributor beside it: say whose agent is closed.
+  assert.equal(sectionSummary("agents", { ...w, contributorAgentIds: ["helper"] }, clock, ctx).state, "main agent closed");
+  // Open again: idle, and a running main agent is working whatever the record says.
+  const open = workspace({ prs: [merged], batches: [doneCheck] });
+  assert.equal(sectionSummary("agents", open, clock, { ...ctx, needs: needsYou(open, clock) }).state, "idle");
+  const running = [{ ...(rows[0] as object), status: "running" }] as never[];
+  assert.equal(sectionSummary("agents", w, clock, { ...ctx, rows: running }).state, "1 working");
+  assert.notEqual(workspaceNow(w, running, clock)[0]!.state.kind, "closed");
 });

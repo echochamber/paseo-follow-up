@@ -8,6 +8,7 @@ import { sentence } from "./errors";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, statusKnown, summary, type Task, type Status } from "./model";
 import type { ListBatch as Batch, ListPr as Pr, ListWorkspace as Workspace } from "./list";
 import { BASELINE_REASON, backlogOnly, MAIN_CLOSED_FINISH, MAIN_CLOSED_SEND, STALE_REASON, MAIN_WAIT, NO_PROGRESS_CAP, QUIET_WAIT, holdsQueue, mainWait, personPart, stuckBatch } from "./send-decision";
+import { mainClosed } from "./main-closed";
 import { waitingOn, workingLine } from "./task-status";
 import { owedTask } from "./task-view";
 import { taskDue } from "./task-due";
@@ -407,9 +408,9 @@ function computeAllNeeds(w: Workspace, now: number): NeedItem[] {
   const idleWait = (b: Batch) => view?.batch.id === b.id && view.phase === "queued" && view.waitingOn === "you" && !w.hold && !w.goneAgent && !w.dormant;
   for (const b of pendingSends(w).filter(b => completionCheck(b) ? !w.completion : !w.enable_auto_sends || idleWait(b))) {
     items.push(completionCheck(b)
-      ? { kind: "finish", key: `send:${b.id}`, batchId: b.id, blocker: sendBlocker(w, b), title: FINISH_LINE, detail: w.mainClosedSince ? MAIN_CLOSED_FINISH : null }
+      ? { kind: "finish", key: `send:${b.id}`, batchId: b.id, blocker: sendBlocker(w, b), title: FINISH_LINE, detail: mainClosed(w) ? MAIN_CLOSED_FINISH : null }
       : { kind: "send", key: `send:${b.id}`, batchId: b.id, tasks: b.tasks.map(t => t.title), what: sendItems(b.tasks), blocker: sendBlocker(w, b),
-      ...(w.mainClosedSince ? { detail: MAIN_CLOSED_SEND } : {}),
+      ...(mainClosed(w) ? { detail: MAIN_CLOSED_SEND } : {}),
       prKeys: [...new Set(b.tasks.flatMap(t => t.target.includes("#") ? [t.target] : []))],
       // Say it once: the tasks are rows in Tasks; the send item says only why it waits on you, and its button how many.
       ...(w.enable_auto_sends && w.sendWait !== "stale" && w.sendWait !== "unloaded" && backlogOnly(w, b) ? { backlog: true as const } : {}),

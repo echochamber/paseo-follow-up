@@ -12,6 +12,7 @@ import type { LinkedViewItem } from "./linked";
 import type { SpecSource } from "./spec";
 import type { ContextRequest } from "./catch-up";
 import { unreadAnswers } from "./your-questions";
+import { mainClosed } from "./main-closed";
 
 /**
  * The new workspace view's pure parts (client/view-r.tsx, invariants 220-223): the index's section order, what a
@@ -191,7 +192,7 @@ export function taskWord(status: string, waiting: boolean, answered: boolean): s
   return status === "waiting" ? "Waiting" : status === "pending" ? "Not started" : status === "working" ? "In progress" : status === "done" ? "Done" : status === "waived" ? "Waived" : status;
 }
 
-export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "mainAgentId" | "contributorAgentIds"> & { obligations?: Workspace["obligations"] }, now: number, ctx: {
+export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "mainAgentId" | "contributorAgentIds"> & { mainClosedSince?: string | null } & { obligations?: Workspace["obligations"] }, now: number, ctx: {
   rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; resources?: number; resourcesAll?: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"]; answers?: EntriesExtra["answers"];
   tasks?: readonly (TaskRef & { status: string })[];
 }): SectionSummary {
@@ -219,7 +220,9 @@ export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "main
       const working = rows.filter(agentRunning).length;
       // Unsettled subagents only: the inbox row's count leaves closed ones out (invariant 271, descendants).
       const subs = rows.reduce((n, r) => n + (r.subagents ?? 0), 0);
-      const state = [working ? `${working} working` : "idle", subs ? plural(subs, "subagent") : null].filter(Boolean).join(" · ");
+      // Closed, not idle, when discovery saw the main agent closed (mainClosed, the reader line's source; invariant 291).
+      const rest = mainClosed(w) ? ids.length > 1 ? "main agent closed" : "closed" : "idle";
+      const state = [working ? `${working} working` : rest, subs ? plural(subs, "subagent") : null].filter(Boolean).join(" · ");
       // The main agent always counts; a contributor Paseo closed is settled.
       const live = ids.filter(id => id === w.mainAgentId || !rows.some(r => r.agentId === id && finishedAgent(r))).length;
       return { count: live, state, tone: "plain", ...(ids.length > live ? { all: ids.length } : {}) };
