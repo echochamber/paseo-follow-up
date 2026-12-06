@@ -10,8 +10,8 @@ import { BATCH_PREFIXES, RECOVERY_TITLES } from "./legacy";
 import { applyEntryPatch, diffEntry, listEntrySchema, sameJson, type ListWorkspace as Workspace } from "./list";
 import { z } from "zod";
 import { decodeLastKnown, encodeLastKnown } from "./last-known";
-import { answerMessage, awaitingSend, duplicateOpenQuestions, findTaskCover, isOpen, isOther, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
-import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, type Brief } from "./brief";
+import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen, isOther, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
+import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, newEntry, prEndEvent, REASONS, reduce, type InboxRow } from "./inbox";
 import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from "./model";
@@ -366,12 +366,16 @@ export const INVARIANTS: Invariant[] = [
     },
   },
   {
-    id: "an-answer-leaves-needs-you-only-when-delivered",
-    why: "2026-11-13: Copy recorded the developer's answer and the question left Needs you at once, though nothing had been sent; an answer forgotten on the clipboard left the agent waiting with nothing asking for it. A copied answer, or one put in the agent's chat (Paseo 0.16), stays in Needs you as waiting to be sent until a turn's tail shows the developer's message carrying its marker (\"Follow-up answer Qn (\"), or the developer signs that agent's row off (shared/questions.ts awaitingSend).",
-    check(w, now) {
-      const listed = new Set(needsYou(w, now).map(i => i.key));
-      const lost = w.enable_tracking && !w.archived ? (w.questions ?? []).filter(q => awaitingSend(q) && !listed.has(`answer:${q.id}`)) : [];
-      return lost.length ? `${lost.map(q => q.id).join(", ")} ${lost.length === 1 ? "is" : "are"} waiting to be sent but not in Needs you` : null;
+    id: "a-draft-is-not-an-answer",
+    why: "Invariant 292. 2026-12-06: on a question card in the chat the developer pressed Put in chat on option A; the card at once read \"In your message box · not sent yet\" with A ticked as their answer, and it stayed so after they deleted the text from the composer. Put in chat and Copy fill the composer or the clipboard and record nothing: the question stays open until a message the developer sends carries its pick (chatPick), and every pick Follow-up words parses back.",
+    check(w) {
+      const drafts = (w.questions ?? []).filter(q => q.answer?.by === "developer" && (q.answer.delivery.state === "copied" || q.answer.delivery.state === "in-chat"));
+      if (drafts.length) return `${drafts.map(q => q.id).join(", ")} stored a draft as the developer's answer`;
+      for (const q of (w.questions ?? []).filter(isOpen)) {
+        const pick = q.options[0]?.letter ?? "The developer's own words";
+        if (!q.outside && chatPick(q, answerMessage(q, pick))?.choice !== pick) return `${q.id}'s answer, sent from the message box, doesn't parse back to ${pick}`;
+      }
+      return null;
     },
   },
   {
@@ -570,7 +574,7 @@ export const INVARIANTS: Invariant[] = [
     check: (w, now) => {
       const check = w.batches.find(b => b.state === "pending" && completionCheck(b));
       if (!check || w.completion) return null;
-      if (!needsYou(w, now).some(i => i.kind === "send" && i.batchId === check.id)) return "the Done check is not in Needs you";
+      if (!needsYou(w, now).some(i => i.kind === "finish" && i.batchId === check.id)) return "the Done check is not in Needs you";
       return trackedGroup(w, now) === "needs" ? null : `Done check shown in ${trackedGroup(w, now)}`;
     },
   },
@@ -579,7 +583,7 @@ export const INVARIANTS: Invariant[] = [
     check: (w, now) => {
       const v = batchView(w, now);
       if (!v || v.phase !== "queued" || v.waitingOn !== "you" || w.hold || w.goneAgent || w.dormant || summary(w, now).status === "done") return null;
-      if (!needsYou(w, now).some(i => i.kind === "send" && i.batchId === v.batch.id)) return `"${v.line}" has no Send in Needs you`;
+      if (!needsYou(w, now).some(i => (i.kind === "send" || i.kind === "finish") && i.batchId === v.batch.id)) return `"${v.line}" has no Send in Needs you`;
       return trackedGroup(w, now) === "needs" ? null : `"${v.line}" shown in ${trackedGroup(w, now)}`;
     },
   },
@@ -590,7 +594,7 @@ export const INVARIANTS: Invariant[] = [
       if (trackedGroup(w, now) !== "quiet") return `Done but grouped ${trackedGroup(w, now)}`;
       if (liveLine(w, now).icon !== "done") return `Done but the live line says "${liveLine(w, now).text}"`;
       if (agentCard(w, now)) return "Done but an agent card is showing";
-      return needsYou(w, now).some(i => i.kind === "send" && i.finish) ? "Done but still asking to finish" : null;
+      return needsYou(w, now).some(i => i.kind === "finish") ? "Done but still asking to finish" : null;
     },
   },
   {
@@ -760,6 +764,32 @@ export const INVARIANTS: Invariant[] = [
       const after = briefStep(open, { type: "message", text: "Next task" }, at);
       if (after.appends.length || after.brief?.state !== "open" || after.brief.outcome) return `a message turned a done brief into ${after.brief?.state} "${after.brief?.outcome}"`;
       for (const state of ["answered", "superseded", "signed"] as const) if (!quietDone({ ...open, state, outcome: "You replied" } as Brief)) return `a ${state} done brief draws as a closed card`;
+      return null;
+    },
+  },
+  {
+    id: "a-card-never-says-answered-while-its-question-is-open",
+    why: "Invariant 280. 2026-12-06: an agent's end-of-turn card pointed at an open stored question; the developer then wrote the agent about something else, and the chat card collapsed to \"Answered · You replied\" while the question stayed open in Needs you (its answer null on the server). A message never settles any card by itself (Action, Review, decision, question): it settles only on Done (or a pick on the card), its Reply, or record_answer; its Needs-you row stays on every surface until then (cardHoldsRow), and a card stored as \"You replied\" reads open on every surface while a question it links is open (shownBrief, shouldReopen, the repair).",
+    check(_w, now) {
+      const at = new Date(now).toISOString();
+      const call = { ask: "Pick the archive bucket", kind: "decision" as const, decisions: [{ question: "Which bucket?", options: [{ label: "Cold" }, { label: "Shared" }] }] };
+      const open = briefStep(null, { type: "create", id: "brief:q", turnId: "t1", content: pickBrief({ agent: call }), flagged: true, seq: 1, questionIds: ["Q9"] }, at).brief;
+      if (!open) return "a needs_you with a decision made no brief";
+      for (const text of ["Unrelated: bump the banner copy", "Let's talk about it later", ""]) {
+        const after = briefStep(open, { type: "message", text }, at).brief;
+        if (after?.state !== "open") return `"${text}" turned a card with open Q9 into ${after?.state} "${after?.outcome}"`;
+      }
+      const action = briefStep(null, { type: "create", id: "brief:a", turnId: "t2", content: pickBrief({ agent: { ask: "Rotate the staging key", kind: "action" } }), flagged: true, seq: 2 }, at).brief;
+      const after = action && briefStep(action, { type: "message", text: "Unrelated: bump the banner copy" }, at).brief;
+      if (after?.state !== "open") return `a message turned an Action card into ${after?.state} "${after?.outcome}"`;
+      // The row goes with the card: a developer message keeps an open Action card's Needs-you flag (cardHoldsRow).
+      const flagged = { ...newEntry("agent"), brief: after, needs: { reasons: [{ reason: "finished" as const, at, detail: "No ask stated", dedupeKey: "finished" }], since: at } };
+      if (!reduce(flagged as never, { type: "message", from: "tom" }, at).needs) return "a developer message cleared the Needs-you row of an open Action card";
+      const q = { id: "Q9", question: "Which bucket?", options: [{ letter: "A", label: "Cold" }, { letter: "B", label: "Shared" }], answer: null, closed: null };
+      const stored: Brief = { ...open, state: "answered", outcome: "You replied", outcomeAt: at };
+      const shown = shownBrief(stored, { brief: stored }, [q as never]).brief;
+      if (shown.state !== "open") return `a stored "You replied" card shows ${shown.state} while Q9 is open`;
+      if (!shouldReopen(stored, new Set(["Q9"]))) return "the repair leaves a \"You replied\" card closed while Q9 is open";
       return null;
     },
   },
@@ -1124,7 +1154,8 @@ export function briefFactsViolations(b: Pick<Brief, "id" | "kind" | "source" | "
 
 /**
  * Needs-you cards (briefs live in the inbox store, not the workspace). An agent's current card follows its linked
- * questions: while one is open on the server, only the developer closes the card. `brief-follows-questions`.
+ * questions: while one is open on the server, only the developer's own click (a pick, Done, a sign-off) closes the card;
+ * a message never does (invariant 280). `brief-follows-questions`.
  */
 export function briefViolations(current: Pick<Brief, "id" | "state" | "outcome" | "questionIds">, openQuestionIds: ReadonlySet<string>): { id: string; detail: string }[] {
   return shouldReopen(current, openQuestionIds) ? [{ id: "brief-follows-questions", detail: `${current.id} is ${current.state} while ${current.questionIds.filter(id => openQuestionIds.has(id)).join(", ")} ${current.questionIds.filter(id => openQuestionIds.has(id)).length === 1 ? "is" : "are"} open` }] : [];

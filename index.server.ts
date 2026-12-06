@@ -14,8 +14,8 @@ import { recordDrop } from "./server/client-drops";
 import { moveData, dataDirs, writeLegacyHeartbeat, type DataMove } from "./server/data-move";
 import { isRecovery, withRuntimePrelude, invokeSelf, PLUGIN_ID } from "./shared/legacy";
 import { displayPreferences, rankerEnabled } from "./shared/display";
-import { DEFAULT_QUESTION_MODE, QUESTION_DEDUPE_MIGRATION, awaitingSend, collapseDuplicateQuestions, questionPreferences, signedOffAnswers, type QuestionMode } from "./shared/questions";
-import { answerRecipients, askQuestion, coverNote, needsYouQuestions, recordAnswer, settleTaskAsks, syncTaskQuestions, withdrawQuestion } from "./server/questions";
+import { DEFAULT_QUESTION_MODE, QUESTION_DEDUPE_MIGRATION, anyAnsweredInChat, dropUnsentAnswers, collapseDuplicateQuestions, questionPreferences, type QuestionMode } from "./shared/questions";
+import { askQuestion, coverNote, needsYouQuestions, recordAnswer, settleTaskAsks, syncTaskQuestions, withdrawQuestion } from "./server/questions";
 import { dismissItem, dismissedNeeds, undoDismissItem } from "./server/dismiss";
 import { developerSetSpec } from "./server/spec";
 import { Cards, CardsStore } from "./server/cards";
@@ -56,7 +56,7 @@ import { PriorityStore } from "./server/priorities";
 import { freshPriorities } from "./shared/priorities";
 import { UsageReader } from "./server/usage";
 import { Engine, agentWorkspace, findWorkspace } from "./server/engine";
-import { turnStarted, turnEnded, agentTrackedWorkspace } from "./server/turn-events";
+import { turnStarted, turnEnded, agentTrackedWorkspace, settleFromChat } from "./server/turn-events";
 import { TurnTimeline } from "./server/turn-timeline";
 import { nextMessageInfo } from "./shared/task-rows";
 import { sendingOf } from "./shared/sending";
@@ -88,6 +88,7 @@ import { removeGlobalRegistrations } from "./server/mcp-registrations";
 import { TrustBypass } from "./server/trust-bypass";
 import { scopes } from "./server/scopes";
 import { TurnEnd, isTurnEndItem, turnEndDelivery, turnEndItemId } from "./server/turn-end";
+import { RepliedOpen, stillOpenAfterReply } from "./server/replied-open";
 import { ourSendCanceled } from "./shared/status";
 import { updateObligation } from "./server/obligations";
 import { Inbox, INBOX_WRITE_MS, type GuardPause } from "./server/inbox";
@@ -251,7 +252,9 @@ export default function contribute(server: PluginServerContext) {
   // path writes here, so one check covers them all; tests/stale-brief.test.ts).
   // Not awaited: onChanged runs inside the store's write queue, and resolving a brief can write the store again
   // (settled), which would wait on this very queue forever (harness 2026-11-11: follow.answer-question timed out).
-  store.onChanged = async state => { await writeScopes(state); void inbox.questionsChanged(state.workspaces).catch(() => undefined); feeds.workspaces(); };
+  // Invariant 280: the developer's free text left a card's questions open; the note for the turn-end check (server/replied-open.ts).
+  const repliedOpen = new RepliedOpen(directory);
+  store.onChanged = async state => { await writeScopes(state); void inbox.questionsChanged(state.workspaces).catch(() => undefined); void repliedOpen.prune(state.workspaces).catch(() => undefined); feeds.workspaces(); };
   const agentHooks = new AgentHooks(directory, clientEntry());
   // Whether Codex runs Follow-up's hooks (it skips one the developer hasn't reviewed in its /hooks): asked when a Codex
   // agent's turn starts, never at start-up (a-hook-codex-doesnt-run-falls-back).
@@ -436,6 +439,13 @@ export default function contribute(server: PluginServerContext) {
       async workspaceId(agentId) { return (await trackedMain(agentId))?.id ?? null; },
       // Decisions stored as questions follow the brief: a picked option is the developer's answer; a brief the agent
       // moved past closes its still-open questions so the panel doesn't keep stale ones.
+      async sentByDeveloper(agentId, text) {
+        const w = agentTrackedWorkspace(await store.snapshot(), agentId);
+        if (w && anyAnsweredInChat(w.questions, [text])) await settleFromChat(store, w.id, agentId, [text]);
+      },
+      async replied(agentId, ids) {
+        await repliedOpen.note(agentId, ids, (await trackedMain(agentId))?.questions ?? []);
+      },
       async settled(agentId, brief) {
         if (brief.state !== "answered" && brief.state !== "superseded") return;
         const latest = await readFile(needsYouPath(agentId), "utf8").then(t => JSON.parse(t) as NeedsYouRecord).catch(() => null);
@@ -539,7 +549,7 @@ export default function contribute(server: PluginServerContext) {
     return change.text ? agentText.named(change.text, true) : null;
   }
   const turnEnd = new TurnEnd({
-    input: async (agentId, _provider, _items, _startedAt) => {
+    input: async (agentId, _provider, items, startedAt) => {
       const w = agentTrackedWorkspace(await store.snapshot(), agentId);
       if (!w) return null;
       // Only this workspace's scopes (a-nudge-costs-its-workspace), never the whole state's.
@@ -554,6 +564,7 @@ export default function contribute(server: PluginServerContext) {
         syncedAt: synced && synced.workspaceId === w.id && typeof synced.at === "number" ? synced.at : null,
         needsYouAt: typeof called?.at === "number" ? called.at : null,
         nudge: settings.enable_inbox === true && settings.enable_brief_nudge === true && !inbox.pendingPermissions().includes(agentId),
+        stillOpen: w.mainAgentId === agentId ? stillOpenAfterReply(repliedOpen.get(agentId), startedAt, w.questions, items) : [],
       };
     },
     saveReceipt: async (workspaceId, receipt) => { if (/^[\w-]+$/.test(workspaceId)) await writeFile(join(directory, "hook-state", `task-nudges-${workspaceId}.json`), JSON.stringify(receipt), { mode: 0o600 }); },
@@ -685,7 +696,9 @@ export default function contribute(server: PluginServerContext) {
    * 1.4.0-beta.25: once, collapse open questions that were asked twice or more (see collapseDuplicateQuestions). The
    * oldest stays open; answered ones are never touched. Backed up first, like the other migrations.
    */
-  const BRIEF_REOPEN_MIGRATION = "reopen-collapsed-briefs-1";
+  // -2 (2.7, invariant 280): also every "You replied" card whose linked question is still open; it runs once more on
+  // hosts that ran -1.
+  const BRIEF_REOPEN_MIGRATION = "reopen-collapsed-briefs-2";
   const dedupeQuestions = async () => {
     if ((await store.snapshot()).migrations?.includes(QUESTION_DEDUPE_MIGRATION)) return;
     await copyFile(join(directory, "state.json"), join(directory, "state.before-question-dedupe.json.bak"), 1).catch(error => { if (!["ENOENT", "EEXIST"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error; });
@@ -708,6 +721,22 @@ export default function contribute(server: PluginServerContext) {
       return new Set((w?.questions ?? []).filter(q => ids.includes(q.id) && !q.answer && !q.closed).map(q => q.id));
     }).catch(error => console.warn("[follow-up] reopening collapsed cards failed:", error));
     await store.mutate(state => { state.migrations = [...state.migrations ?? [], BRIEF_REOPEN_MIGRATION]; });
+  };
+  /**
+   * 2.7 (invariant 292, a-draft-is-not-an-answer): once, an answer stored only as copied or put in the agent's message
+   * box was a draft, never sent: it is dropped and its question reads open again (outside asks' records too).
+   */
+  const UNSENT_ANSWERS_MIGRATION = "drop-unsent-answers";
+  const dropUnsent = async () => {
+    if ((await store.snapshot()).migrations?.includes(UNSENT_ANSWERS_MIGRATION)) return;
+    await store.mutate(state => {
+      for (const w of state.workspaces) {
+        dropUnsentAnswers(w);
+        const kept = w.outsideAnswers?.filter(a => !["copied", "in-chat"].includes(a.answer.delivery.state));
+        if (w.outsideAnswers && kept && kept.length !== w.outsideAnswers.length) w.outsideAnswers = kept.length ? kept : undefined;
+      }
+      state.migrations = [...state.migrations ?? [], UNSENT_ANSWERS_MIGRATION];
+    });
   };
   /** 1.3.0-beta.3: back up once before the active-scope migration (applied by the engine after its first discovery). */
   const backupActiveScope = async () => {
@@ -733,6 +762,7 @@ export default function contribute(server: PluginServerContext) {
     await engine.recover();
     await migrateTracking();
     await dedupeQuestions();
+    await dropUnsent();
     await reopenBriefs();
     await backupActiveScope();
     // Reviewers: the one-time seed from earlier requests, before history is pruned. An unreadable reviewers.json only affects Add reviewers.
@@ -1099,6 +1129,8 @@ export default function contribute(server: PluginServerContext) {
   });
   handle(rpc.recordAnswerRpc, async ({ agentId, id, choice, words }, { paseo }) => {
     await requireReady();
+    // Invariant 280: "card" is the caller's own open card, in any workspace (the inbox holds it, not the workspace).
+    if (id === "card") return { workspaceId: (await trackedMain(agentId))?.id ?? null, brief: await inbox.recordReply(agentId) };
     const workspaceId = await callerWorkspaceId(agentId, paseo);
     return store.mutate(state => {
       const w = agentWorkspace(state, agentId, "write", workspaceId);
@@ -2389,12 +2421,6 @@ export default function contribute(server: PluginServerContext) {
   handle(rpc.inboxActRpc, async (input, context) => {
     await requireReady();
     const out = await inbox.act(input, actorOf(context));
-    // Signing an agent's row off also settles an answer the developer copied or put in its chat and Follow-up never
-    // saw arrive (the marker edited away, or answered another way): an-answer-leaves-needs-you-only-when-delivered.
-    if (input.action === "sign_off" || input.action === "mute_turn") for (const r of out.results.filter(r => r.ok)) {
-      const w = agentTrackedWorkspace(await store.snapshot(), r.agentId);
-      if (w?.questions.some(awaitingSend)) await store.mutateWorkspace(w.id, current => { signedOffAnswers(current.questions, q => answerRecipients(current, q), r.agentId, new Date().toISOString()); });
-    }
     feeds.inbox();
     return out;
   });
@@ -2562,10 +2588,10 @@ export default function contribute(server: PluginServerContext) {
   });
   // Replies once the answer is recorded; the send runs after (Inbox.briefAction), so a dormant agent's slow resume never
   // times the card out.
-  handle(rpc.briefActionRpc, async ({ agentId, briefId, decisionId, choice, words, choices, move, answerId, images }, context) => {
+  handle(rpc.briefActionRpc, async ({ agentId, briefId, decisionId, choice, words, choices, move, answerId, images, reply }, context) => {
     const { paseo } = context;
     await requireReady(); seen(paseo);
-    const brief = await withImages(move ? undefined : images, refs => inbox.briefAction(agentId, { briefId, decisionId, choice, words, choices, move, answerId, images: refs }, actorOf(context)));
+    const brief = await withImages(move ? undefined : images, refs => inbox.briefAction(agentId, { briefId, decisionId, choice, words, choices, move, answerId, images: refs, ...(reply !== undefined ? { reply } : {}) }, actorOf(context)));
     return { brief };
   });
 

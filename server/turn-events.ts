@@ -4,7 +4,7 @@ import { holdOnTurnEnd, holdSuperseded, liftHold } from "../shared/status";
 import { applyHistory, extractHistory } from "./discovery";
 import { turnPrompt } from "./inbox-classifier";
 import { conversationGone } from "./agent-load";
-import { answerMarker, awaitingSend, deliveredInChat } from "../shared/questions";
+import { answeredInChat, anyAnsweredInChat } from "../shared/questions";
 
 /**
  * The writes an agent's turn makes, each to the one workspace the turn is about (a-send-never-clones-the-whole-state).
@@ -54,11 +54,10 @@ export async function turnEnded(store: Store, agentId: string, outcome: TurnOutc
   if (items) await store.mutateWorkspace(w.id, current => {
     if (tracksAgent(current, agentId)) applyHistory(current, extractHistory(items, current.inventory?.historyComplete ?? false, current.inventory?.historyError ?? null), null);
   });
-  // An answer the developer copied or put in this agent's chat is delivered once their message carrying it is in the
-  // tail just read (an-answer-leaves-needs-you-only-when-delivered). No read of its own.
+  // Invariant 292: a message the developer sent that carries a question's pick (Put in chat or Copy, then sent, edited
+  // or not) answers it, from the tail just read. No read of its own; the turn start does the same when the inbox reads.
   const sent = items ? userTexts(items) : [];
-  if (sent.length && w.questions.some(q => awaitingSend(q) && sent.some(t => t.includes(answerMarker(q.id)))))
-    await store.mutateWorkspace(w.id, current => { if (tracksAgent(current, agentId)) deliveredInChat(current.questions, agentId, sent, new Date().toISOString()); });
+  if (anyAnsweredInChat(w.questions, sent)) await settleFromChat(store, w.id, agentId, sent);
   const interruption = o.interruption;
   if ((outcome.kind === "canceled" || outcome.kind === "failed") && !o.guarded && interruption && w.mainAgentId === agentId) {
     const prompt = items ? turnPrompt(items).message?.text ?? null : null;
@@ -70,6 +69,11 @@ export async function turnEnded(store: Store, agentId: string, outcome: TurnOutc
     });
   }
   return w.id;
+}
+
+/** Records the picks `texts` (the developer's messages to `agentId`) carry on the workspace's open questions (invariant 292). */
+export async function settleFromChat(store: Store, workspaceId: string, agentId: string, texts: readonly string[]): Promise<void> {
+  await store.mutateWorkspace(workspaceId, current => { if (tracksAgent(current, agentId)) answeredInChat(current.questions, agentId, texts, new Date().toISOString()); });
 }
 
 /** The text of every user message in a timeline tail: the developer's own words (an agent's message is a tool call). */

@@ -71,7 +71,6 @@ const factTone = (tone: string, c: Colors) => tone === "ok" ? c.statusSuccess : 
 const clock = (iso: string | null) => { if (!iso) return ""; const d = new Date(iso); return Number.isFinite(d.getTime()) ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : ""; };
 /** Web keyboard focus: a visible ring, since sending an answer is one-shot. Not after a tap, where it read as a state. */
 const ring = (focused: boolean | undefined, c: Colors) => focusRing(focused, c);
-const letters = (d: BriefDecision) => { const l = d.options.map(o => o.letter); return l.length > 1 ? `${l.slice(0, -1).join(", ")} or ${l.at(-1)}` : l[0] ?? ""; };
 
 function Btn({ label, icon, primary, onPress, c, compact, disabled, shortcut = false, hint }: { label: string; icon?: string; primary?: boolean; onPress: () => void; c: Colors; compact: boolean; disabled?: boolean; shortcut?: boolean; hint?: string }) {
   // A disabled primary is neutral (disabledPrimary), the same as kit's Button: no faded accent, no key hint.
@@ -232,13 +231,12 @@ export function BriefBody({ b, c, compact, tight, embedded, height, mode, picks,
           <NoteLink icon="X" label="Remove note" a11y={`Remove the note${numbered ? ` on decision ${i + 1}` : ""}`} disabled={!!busy} onPress={() => { onNote?.(d.id, ""); onNoteOpen?.(d.id, false); setFocusNote(null); }} c={c} compact={compact} />
         </View> : done ? null : <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 14 }}>
           <NoteLink icon="MessageSquarePlus" label="Add note" a11y={numbered ? `Add note to decision ${i + 1}` : "Add note"} disabled={!!busy} onPress={() => { setFocusNote(d.id); onNoteOpen?.(d.id, true); }} c={c} compact={compact} />
-          {mode === "send" && !tight && !embedded && !done && <Text style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{`Or type ${letters(d)} in the composer.`}</Text>}
         </View>)}
       </View>}
       {readonly && !!d.chosen && !isOther(d.chosen) && !!d.words && <RichText selectable linkColor={c.foreground} style={{ color: c.foregroundMuted, fontSize: 13, lineHeight: 18 }}>{`Note: ${d.words}`}</RichText>}
       {readonly && b.state === "answered" && d.options.length > 0 && !d.chosen && numbered && <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>Skipped</Text>}
-      {!readonly && mode === "send" && !tight && !d.options.length && <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{embedded ? "Reply below." : "Reply in the composer."}</Text>}
-      {!readonly && (mode === "select" || tight) && !d.options.length && <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{embedded ? "Reply below." : "Reply in the composer."}</Text>}
+      {!readonly && b.questionIds.length > 0 && mode === "send" && !tight && !d.options.length && <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{embedded ? "Reply below." : "Reply in the composer."}</Text>}
+      {!readonly && b.questionIds.length > 0 && (mode === "select" || tight) && !d.options.length && <Text style={{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }}>{embedded ? "Reply below." : "Reply in the composer."}</Text>}
     </View>; })}
 
     {!!b.mono && !b.ask.endsWith(b.mono) && <View style={{ borderRadius: 8, backgroundColor: withAlpha(c.statusDanger, isLight(c) ? 0.07 : 0.1), paddingHorizontal: 10, paddingVertical: 8 }}>
@@ -442,6 +440,8 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   const [sent, setSent] = useState(false);
   // A brief-only decision answered from this card: drawn answered at once, until the server's answered brief replaces it.
   const [answering, setAnswering] = useState<Brief | null>(null);
+  // Invariant 280: the card's Reply field (null: closed). Sending it settles the card as "You replied".
+  const [reply, setReply] = useState<string | null>(null);
   const dismiss = useDismiss();
   const where = { workspaceId: row.workspaceId, agentId };
   useDrafts(b.decisions.map(d => draftKeyOf(b, where, d.id)));
@@ -624,10 +624,24 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
   // one-done-button: on an action card the keyboard sends Done (with its note), as the panel's card does.
   const doneMove = doneQ && !multi && !isOther(picks[doneQ.id]) && moves[0]?.kind === "done" ? moves[0] : null;
   const keySend = multi ? (sendBar(b, sendable).ready ? () => sendAll() : null) : otherId && words[otherId]?.trim() ? () => sendOther(otherId) : doneMove ? () => press(doneMove) : null;
+  // Invariant 280: every card that asks something and has no stored question behind it takes a Reply (a card about a
+  // question answers it with Something else, or Reply instead on an action card). Sending it settles the card.
+  const replies = !b.questionIds.length && !asked && !doneQ && b.source !== "permission" && !["done", "error", "paused", "permission"].includes(b.kind);
+  const sendReply = () => {
+    const words = reply?.trim();
+    if (!words) return;
+    void run("reply", async answerId => {
+      setAnswering({ ...b, state: "answered", outcome: "You replied", outcomeAt: new Date().toISOString(), delivery: { state: "sending", error: null } });
+      const release = deps.holdAnswered?.(agentId);
+      if (img.blocked) throw new Error(img.blocked);
+      try { await act({ agentId, briefId: b.id, reply: words, answerId, ...withImages() }); img.clear(); setReply(null); }
+      catch (e) { setAnswering(null); release?.(); throw e; }
+    }, "Reply not sent");
+  };
   const sendOther = (decisionId: string) => { const text = words[decisionId]?.trim(); if (text) void run(`${decisionId}:${OTHER}`, async answerId => { await answer([{ decisionId, choice: OTHER, words: text }], answerId); clearCard(b, where); }); };
   return <RevealScope accessibilityRole="summary" accessibilityLabel={`${acts ? "Needs you" : flaggedAct ? "Later" : word(b.kind)}: ${askText}`}
     style={[{ marginVertical: embedded ? 0 : 10, borderRadius: 12, borderWidth: 1, borderColor: border, backgroundColor: c.surface1, overflow: "hidden" }, bare && BARE]}>
-    <SubmitScope message compact={compact} enabled={!!keySend && !busy} onSubmit={() => keySend?.()} style={{ paddingHorizontal: pad, paddingTop: compact ? 12 : 14, paddingBottom: 14, gap: tight ? 10 : 12 }}>
+    <SubmitScope message compact={compact} enabled={(!!keySend || !!reply?.trim()) && !busy} onSubmit={() => reply?.trim() ? sendReply() : keySend?.()} style={{ paddingHorizontal: pad, paddingTop: compact ? 12 : 14, paddingBottom: 14, gap: tight ? 10 : 12 }}>
       <View style={{ gap: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
           <Icon name={ICON[b.kind]} size={14} color={tone} />
@@ -663,6 +677,18 @@ function BriefCardBody({ item, theme, layout, agentId, deps, embedded = false, s
         {/* one-done-button: the quiet choices sit beside Done, never above the context, away from it. */}
         {doneQ && !notesOpen[doneQ.id] && !isOther(picks[doneQ.id]) && <NoteLink icon="MessageSquarePlus" label="Add note" a11y="Add a note, sent with Done" disabled={!!busy} onPress={() => setDraft(keyOf(doneQ.id), { noteOpen: true })} c={c} compact={compact} />}
         {doneQ && !isOther(picks[doneQ.id]) && <NoteLink icon="Reply" label="Reply instead" a11y="Write a reply instead of Done" disabled={!!busy} onPress={() => setDraft(keyOf(doneQ.id), { choice: OTHER, noteOpen: false })} c={c} compact={compact} />}
+        {replies && reply === null && <NoteLink icon="Reply" label="Reply" a11y="Reply to this card" disabled={!!busy} onPress={() => setReply("")} c={c} compact={compact} />}
+      </View>}
+      {replies && reply === null && moves.length === 0 && <NoteLink icon="Reply" label="Reply" a11y="Reply to this card" disabled={!!busy} onPress={() => setReply("")} c={c} compact={compact} />}
+      {/* Invariant 280: the card's own Reply. The words go to the agent tied to this card, and the card reads "You replied". */}
+      {replies && reply !== null && <View {...PRIMARY_FORM} style={{ gap: 8 }}>
+        <WithImages img={img} c={c} compact={compact} row><Field accessibilityLabel="Your reply to this card" placeholder="Your reply" placeholderTextColor={c.foregroundMuted} autoFocus multiline maxLength={4000}
+          value={reply} editable={!busy} onChangeText={setReply}
+          style={{ minHeight: compact ? 66 : 58, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: reply.trim() ? c.border : withAlpha(c.accent, 0.7), color: c.foreground, backgroundColor: c.surface0, fontSize: 14, lineHeight: 20, textAlignVertical: "top" }} /></WithImages>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 14 }}>
+          <Btn shortcut label={busy === "reply" ? "Sending…" : "Send reply"} icon="Send" primary disabled={!reply.trim() || !!busy || !!img?.blocked} onPress={sendReply} c={c} compact={compact} />
+          <NoteLink icon="X" label="Cancel" a11y="Close the reply without sending" disabled={!!busy} onPress={() => setReply(null)} c={c} compact={compact} />
+        </View>
       </View>}
 
       {!!error && !multi && <Text accessibilityRole="alert" style={{ color: c.statusDanger, fontSize: 13, lineHeight: 18 }}>{error}</Text>}

@@ -38,8 +38,8 @@ export function outsideAsk(w: Workspace, run: OutsideRun | null | undefined, que
 }
 
 /**
- * Records the developer's answer to an outside ask and returns the queue item to send, or null for Copy and Put in
- * chat (recorded, nothing sent: an-answer-leaves-needs-you-only-when-delivered). Throws a plain sentence on a refusal.
+ * Records the developer's answer to an outside ask and returns the queue item to send (null for a resend whose item
+ * the queue already holds). Copy and Put in chat never come here (invariant 292). Throws a plain sentence on a refusal.
  */
 export function recordOutsideAnswer(w: Workspace, run: OutsideRun | null | undefined, questionId: string, choice: string, words: string | undefined, action: AnswerAction, actor: Actor, now: number): NewQueueItem | null {
   const id = parseOutsideId(questionId);
@@ -57,19 +57,16 @@ export function recordOutsideAnswer(w: Workspace, run: OutsideRun | null | undef
     // Send again after "Progress still shows it open": a new delivery, which may come back once more.
     if (d.state !== "sent") return null;
     choice = prior.answer.choice; words = prior.answer.words;
-  } else if (prior && !(["copied", "in-chat"].includes(prior.answer.delivery.state) && action === "send")) throw new Error(`${questionId} is already answered.`);
+  } else if (prior) throw new Error(`${questionId} is already answered.`);
   const text = progressAnswerText({ id: id.ownId, options: q.options }, { choice, words });
   if (!text) throw new Error(q.options.length ? `Pick one of ${q.options.map(o => o.letter).join(", ")}, or write your own answer.` : `${questionId} needs your answer in words.`);
-  const messageId = action === "copy" || action === "chat" ? null : randomUUID();
+  const messageId = randomUUID();
   const record: OutsideAnswer = {
     questionId, askedAt: q.askedAt, comeback: null,
     answer: { choice: /^[A-Z]$/.test(choice) ? choice : "other", ...(words?.trim() ? { words: words.trim() } : {}), at, ...(actor.kind === "agent" ? { by: "agent" as const, agentId: actor.agentId, agentTitle: actor.title } : { by: "developer" as const }),
-      delivery: action === "copy" ? { state: "copied", to: null, messageId: null, at, reason: null }
-        : action === "chat" ? { state: "in-chat", to: q.askedBy, messageId: null, at, reason: null }
-        : { state: "sending", to: null, messageId, at, reason: null } },
+      delivery: { state: "sending", to: null, messageId, at, reason: null } },
   };
   w.outsideAnswers = [...(w.outsideAnswers ?? []).filter(a => !(a.questionId === questionId && a.askedAt === q.askedAt)), record];
-  if (!messageId) return null;
   return { id: outsideItemId(w.id, questionId, messageId), kind: "answer", key: w.id, ref: { workspaceId: w.id, questionId, askedAt: q.askedAt }, messageId, text, priority: "now", state: "queued", ...(action === "resend" ? { nextAt: at } : {}) };
 }
 

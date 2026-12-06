@@ -20,7 +20,7 @@ test("direct query outranks converted title even when direct match is in a branc
   assert.ok(byRank(hits[0], hits[1]) < 0);
 });
 test("mapping round trips standard Israeli keys and leaves unmapped text", async () => {
-  const { swapLayout } = await import("../shared/layout-swap");
+  const { swapLayout } = await import("../shared/layout-swap.mjs");
   assert.equal(swapLayout("smart session", "hebrew"), "דצשרא דקדדןםמ");
   assert.equal(swapLayout("דצשרא דקדדןםמ", "english"), "smart session");
   assert.equal(swapLayout("SMART 42 🙂-é", "hebrew"), "דצשרא 42 🙂-é");
@@ -30,7 +30,7 @@ test("mapping round trips standard Israeli keys and leaves unmapped text", async
 });
 
 test("physical keys reconstruct Hebrew and Russian; paste, selection, composition reset; backspace stays aligned", async () => {
-  const { LayoutCapture } = await import("../shared/layout-swap");
+  const { LayoutCapture } = await import("../shared/layout-swap.mjs");
   for (const text of ["דצשרא", "ыьфке", "سمرات"]) {
     const c = new LayoutCapture(); let value = "", physical: string | null = null;
     for (const [i, key] of [...text].entries()) {
@@ -66,7 +66,7 @@ test("conversion explanation is quiet when direct hits suffice", async () => {
 
 
 test("macOS geresh and Android Hebrew Q/W punctuation variants", async () => {
-  const { swapLayout } = await import("../shared/layout-swap");
+  const { swapLayout } = await import("../shared/layout-swap.mjs");
   assert.equal(swapLayout("׳קנ", "english"), "web");
   const i = indexDocs([doc("keys", "Qwerty work"), doc("mobile", "'-קראט -םרל")]);
   assert.equal(search(i, "'-קראט -םרל").find(h => h.key === "keys")?.title, "Qwerty work");

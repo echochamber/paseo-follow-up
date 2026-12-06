@@ -3,7 +3,7 @@ import type { Pr, Workspace } from "./model";
 import { agentRunning, type InboxRow } from "./inbox";
 import { rowChips, type RowChips } from "./row-chips";
 import { needsYouBlock, type BlockBrief } from "./needs-block";
-import { briefKey, flagHeadline, FYI_KEYS, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspaceHeadline, type HeadlineKey, type HeadlineTone } from "./headline";
+import { briefKey, flagHeadline, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspaceHeadline, type HeadlineKey, type HeadlineTone } from "./headline";
 import type { BriefKind } from "./brief";
 import type { Question } from "./questions";
 import { ANSWERED_TASK } from "./task-status";
@@ -12,6 +12,7 @@ import type { LinkedViewItem } from "./linked";
 import type { SpecSource } from "./spec";
 import type { ContextRequest } from "./catch-up";
 import { unreadAnswers } from "./your-questions";
+import { mainClosed } from "./main-closed";
 
 /**
  * The new workspace view's pure parts (client/view-r.tsx, invariants 220-223): the index's section order, what a
@@ -74,6 +75,21 @@ export type NeedEntry = { kind: "permissions"; count: number } | { kind: "brief"
 export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | null; questions?: readonly (Pick<Question, "id" | "answer" | "closed"> & { taskId?: string | null })[];
   /** This workspace's questions (Your questions, oldest first, as the store keeps them): the unread answers become rows. */
   answers?: readonly Pick<ContextRequest, "id" | "ask" | "state" | "readAt">[] };
+/**
+ * The second line of each Needs-you row in the index (alike-rows-say-which, invariant 293): another plugin's row always
+ * shows its detail (the plugin wrote it to be read beside its title), and any row whose title another row shares shows
+ * its own, so two rows never read the same. 2026-12-06: two "Deferred message not sent" rows, nothing else on them.
+ */
+export function needSubs(items: readonly NeedItem[]): Map<string, string> {
+  const seen = new Map<string, number>();
+  for (const n of items) seen.set(n.title, (seen.get(n.title) ?? 0) + 1);
+  const out = new Map<string, string>();
+  for (const n of items) {
+    const detail = "detail" in n ? n.detail : "";
+    if (detail && (n.kind === "alert" || (seen.get(n.title) ?? 0) > 1)) out.set(n.key, detail);
+  }
+  return out;
+}
 export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): NeedEntry[] {
   const brief: BlockBrief | null = extra.brief === true ? { questionIds: [] } : extra.brief || null;
   const block = needsYouBlock(items, brief, extra.questions ?? []);
@@ -103,14 +119,26 @@ export function needsHeading(asks: number, updates: number): { title: "Needs you
 }
 /** An index row that is the workspace's update (updateEntry), not an ask. */
 export const isUpdateRow = (r: { key: string }): boolean => r.key.startsWith("update:");
+type WalkRow = { key: string; section: string; open: { kind: string } };
+/** What the reader walks through Needs you (Previous/Next, the ask that takes a gone one's place): the asks, never the update. */
+export const readerAsks = <R extends WalkRow>(rows: readonly R[]): R[] => rows.filter(r => r.section === "needs" && r.open.kind !== "overview" && r.open.kind !== "questions" && !isUpdateRow(r));
+/**
+ * The reader's "Needs you · 2 of 3": the rows of the open row's section, an update counted apart from the asks and
+ * named "Updates" (invariant 281), so the header never counts news as a Needs-you item.
+ */
+export function readerPlace<R extends WalkRow>(sel: R, rows: readonly R[]): { updates: boolean; at: number; of: number } {
+  const same = rows.filter(r => r.section === sel.section && r.open.kind !== "found" && isUpdateRow(r) === isUpdateRow(sel));
+  return { updates: isUpdateRow(sel), at: same.indexOf(sel) + 1, of: same.length };
+}
 
 export type UpdateEntry = { kind: "answer"; id: string; ask: string; at: string } | { kind: "agent"; agentId: string; key: HeadlineKey; line: string; done: boolean; at: string };
-export function updateEntry(rows: readonly InboxRow[], answers: readonly Pick<ContextRequest, "id" | "ask" | "state" | "readAt" | "settledAt" | "askedAt">[], now: number, asking: boolean): UpdateEntry | null {
-  if (asking) return null;
+export function updateEntry(rows: readonly InboxRow[], answers: readonly Pick<ContextRequest, "id" | "ask" | "state" | "readAt" | "settledAt" | "askedAt">[], now: number, needs: readonly unknown[]): UpdateEntry | null {
+  // `needs`: the view's Needs-you entries. Any of them, another plugin's row included, means no update (isNewsOnly).
+  if (needs.length) return null;
   const out: UpdateEntry[] = unreadAnswers(answers).map(r => ({ kind: "answer" as const, id: r.id, ask: r.ask, at: r.settledAt ?? r.askedAt }));
   for (const r of rows) {
     const h = r.needs && !r.snooze ? flagHeadline(r, now) : null;
-    if (!h || !FYI_KEYS.has(h.key)) continue;
+    if (!isNewsOnly(h, needs)) continue;
     const done = h.key === "finished" && r.brief?.state === "open" && r.brief.kind === "done" && r.brief.source === "agent";
     out.push({ kind: "agent", agentId: r.agentId, key: h.key, line: done ? r.brief!.ask.replace(/^nothing needed[.:,;\s-]*/i, "") : h.line, done, at: r.needs!.since });
   }
@@ -137,6 +165,24 @@ export function needLook(e: NeedEntry): NeedLook {
   const h = e.kind === "item" ? workspaceHeadline([e.item])! : null;
   const stopped = e.kind === "item" && e.item.kind === "question" && e.item.state === "stopped";
   return { key, icon: HEADLINE_ICON[key], tone: HEADLINE_TONE[key], word: h ? rowWord(h) : HEADLINE_WORD[key], state: stopped ? "an agent stopped for your answer" : STATE[key] };
+}
+
+/**
+ * A Needs-you item's index row and reader words (invariant 291, a-done-check-is-never-a-send). A send names what it holds
+ * and the PRs it is about; its reader line is why it waits on you (the item's own reason, its blocker first) and what
+ * Send does to a closed main agent. The Done check reads as its own title, never "Send N tasks". No row says "auto": a
+ * row in Needs you waits on you, so nothing sends it on its own.
+ */
+export function needWords(n: NeedItem, w: Pick<Workspace, "batches">): { title: string; meta: string | null; line: string | null } {
+  if (n.kind === "send") {
+    const batch = w.batches.find(b => b.id === n.batchId);
+    const about = batch ? [...new Set(batch.tasks.map(t => t.target.includes("#") ? `#${t.target.split("#").pop()}` : null).filter(Boolean))].join(", ") : "";
+    const why = n.blocker ?? `${n.title[0]!.toUpperCase()}${n.title.slice(1)}.`;
+    return { title: `Send ${n.what}${about ? ` · ${about}` : ""}`, meta: null, line: n.detail ? `${why} ${n.detail}` : why };
+  }
+  if (n.kind === "finish") return { title: n.title, meta: null, line: n.blocker ?? n.detail };
+  const meta = n.kind === "question" ? (n.state === "stopped" ? "stopped" : null) : n.kind === "merge" ? (n.title.includes(`#${n.number}`) ? null : `#${n.number}`) : null;
+  return { title: n.title, meta, line: "detail" in n ? n.detail || null : null };
 }
 
 /**
@@ -173,7 +219,7 @@ export function taskWord(status: string, waiting: boolean, answered: boolean): s
   return status === "waiting" ? "Waiting" : status === "pending" ? "Not started" : status === "working" ? "In progress" : status === "done" ? "Done" : status === "waived" ? "Waived" : status;
 }
 
-export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "mainAgentId" | "contributorAgentIds"> & { obligations?: Workspace["obligations"] }, now: number, ctx: {
+export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "mainAgentId" | "contributorAgentIds"> & { mainClosedSince?: string | null } & { obligations?: Workspace["obligations"] }, now: number, ctx: {
   rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; resources?: number; resourcesAll?: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"]; answers?: EntriesExtra["answers"];
   tasks?: readonly (TaskRef & { status: string })[];
 }): SectionSummary {
@@ -201,7 +247,9 @@ export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "main
       const working = rows.filter(agentRunning).length;
       // Unsettled subagents only: the inbox row's count leaves closed ones out (invariant 271, descendants).
       const subs = rows.reduce((n, r) => n + (r.subagents ?? 0), 0);
-      const state = [working ? `${working} working` : "idle", subs ? plural(subs, "subagent") : null].filter(Boolean).join(" · ");
+      // Closed, not idle, when discovery saw the main agent closed (mainClosed, the reader line's source; invariant 291).
+      const rest = mainClosed(w) ? ids.length > 1 ? "main agent closed" : "closed" : "idle";
+      const state = [working ? `${working} working` : rest, subs ? plural(subs, "subagent") : null].filter(Boolean).join(" · ");
       // The main agent always counts; a contributor Paseo closed is settled.
       const live = ids.filter(id => id === w.mainAgentId || !rows.some(r => r.agentId === id && finishedAgent(r))).length;
       return { count: live, state, tone: "plain", ...(ids.length > live ? { all: ids.length } : {}) };

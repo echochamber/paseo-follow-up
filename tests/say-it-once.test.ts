@@ -139,9 +139,10 @@ test("a-brief-without-an-ask-never-sits-beside-needs-you: the headline never say
   // A real ask always speaks, items or not.
   const ask = { state: "open", kind: "decision", source: "agent", ask: "Pick the export format" };
   assert.equal(flagHeadline({ ...flagged("finished").row, brief: ask } as unknown as InboxRow, NOW, drawn)!.line, "Pick the export format");
-  // #163's sent-from-row case: the answer was copied, not sent; Needs you draws it, so the Merged row reads it.
+  // #163's sent-from-row case: the answer failed to send; Needs you draws it, so the Merged row reads it.
   const w = workspace({ questions: [questionSchema.parse({ id: "Q1", title: "Duplicate contacts?", question: "Update or skip?", askedBy: "main-agent", askedAt: new Date(clock).toISOString(), mode: "stop", options: [{ letter: "A", label: "Update" }] })] });
-  developerAnswer(w, "Q1", "A", undefined, "copy", clock);
+  developerAnswer(w, "Q1", "A", undefined, "send", clock);
+  w.questions[0].answer!.delivery.state = "failed";
   const items = needsYou(w, clock);
   const merged = { ...flagged("pr_merged").row, brief: none } as unknown as InboxRow;
   assert.equal(flagHeadline(merged, NOW, items)!.line, items[0].title);

@@ -12,13 +12,15 @@ import { runAction } from "./toast-store";
 import { workspaceKey } from "./keys";
 import type { LinkedKind, LinkedView, LinkedViewItem } from "../shared/linked";
 import type { ListWorkspace as Workspace } from "../shared/list";
-import { CHIP_MAX, LINKED_EMPTY, linkedChip, linkedGroups, linkedRow, linkedSpec, pasteToAdd, referencesShown, type LinkedChipModel, type RowGlyph } from "../shared/linked-display";
+import { CHIP_MAX, LINKED_EMPTY, linkedChip, linkedFilter, linkedGroups, linkedRow, linkedSpec, pasteToAdd, referencesShown, type LinkedChipModel, type RowGlyph } from "../shared/linked-display";
 import { BRAND_ICONS } from "./brand-icons";
 import { Button, CardRow, IconButton, errorText, space, text, type Theme } from "./kit";
 import { Skeleton } from "./motion";
 import { SpecChip, SpecSheet } from "./spec";
 import type { Colors } from "./theme";
 import { Field } from "./field";
+import { LayoutNotice } from "./home-chrome";
+import { usePhysicalQuery } from "./layout-capture";
 
 /**
  * Linked items on screen (design §5): the references line (Spec and Linked chips) under the Summary, the Linked
@@ -185,9 +187,11 @@ export function LinkedSheet({ workspace: w, theme, compact, open, onClose, onEdi
   });
   const items = (query.data?.items ?? []) as LinkedViewItem[];
   const paste = pasteToAdd(filter, items);
-  const groups = useMemo(() => linkedGroups(items, { query: paste ? "" : filter, expanded }), [items, filter, expanded, paste]);
+  const [physical, onLayoutQuery] = usePhysicalQuery(filter);
+  const groups = useMemo(() => linkedGroups(items, { query: paste ? "" : filter, physical, expanded }), [items, filter, physical, expanded, paste]);
+  const layoutHint = paste ? null : linkedFilter(items, filter, physical).layoutHint;
   // The spec stands alone above the groups: the chip doesn't count it, so it sits under no head.
-  const spec = linkedSpec(items, paste ? "" : filter);
+  const spec = linkedSpec(items, paste ? "" : filter, physical);
   const add = () => { if (paste?.action === "add" && !run.isPending) run.mutate({ action: "add", ref: paste.ref, label: paste.label }); };
   const toggle = (set: ReadonlySet<LinkedKind>, kind: LinkedKind) => { const next = new Set(set); if (next.has(kind)) next.delete(kind); else next.add(kind); return next; };
   const gutter = sp.gutter + (compact ? 0 : 8);
@@ -200,10 +204,11 @@ export function LinkedSheet({ workspace: w, theme, compact, open, onClose, onEdi
           borderColor: error ? c.statusDanger : focused ? c.foregroundMuted : c.border, backgroundColor: c.surface1 }}>
           <Icon name="Search" size={compact ? 16 : 14} color={c.foregroundMuted} />
           <Field ref={field} accessibilityLabel="Filter, or paste a link or key" placeholder="Filter, or paste a link or key" placeholderTextColor={c.foregroundMuted}
-            value={filter} onChangeText={v => { setFilter(v); setError(null); setNote(null); }} onSubmitEditing={add} blurOnSubmit={false} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} autoCapitalize="none" autoCorrect={false} returnKeyType={paste?.action === "add" ? "done" : "search"}
+            value={filter} onLayoutQuery={onLayoutQuery} onChangeText={v => { setFilter(v); setError(null); setNote(null); }} onSubmitEditing={add} blurOnSubmit={false} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} autoCapitalize="none" autoCorrect={false} returnKeyType={paste?.action === "add" ? "done" : "search"}
             style={[t.body, { flex: 1, minWidth: 0, paddingVertical: 6, ...(Platform.OS === "web" ? { outlineStyle: "none" } as object : null) }]} />
           {!!filter && <IconButton theme={theme} compact={compact} icon="X" label="Clear" onPress={() => { setFilter(""); setError(null); field.current?.focus(); }} />}
         </View>
+        {!error && <LayoutNotice theme={theme} query={layoutHint} dense={compact} />}
         {error && <Text accessibilityRole="alert" style={[t.meta, { color: c.statusDanger }]}>{error}</Text>}
         {note && <Text accessibilityLiveRegion="polite" style={t.meta}>{note}</Text>}
       </View>

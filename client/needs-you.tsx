@@ -25,7 +25,7 @@ import { age } from "../shared/inbox";
 import { isDoneOnly, questionState } from "../shared/questions";
 import type { Brief } from "../shared/brief";
 import { useState, type ReactNode } from "react";
-import { clearPendingAnswer, confirmPendingAnswer, markSentHere, setPendingAnswer, usePendingAnswer } from "./pending-answers";
+import { usePendingAnswer } from "./pending-answers";
 import { useReviewerSettings } from "./reviewers";
 import { NoReviewLink } from "./review-mode";
 import { DismissX, RevealScope, useDismiss } from "./dismiss";
@@ -50,8 +50,9 @@ function glyph(item: NeedItem, colors: Colors): { name: string; color: string } 
     case "stuck": return { name: "OctagonAlert", color: colors.statusWarning };
     case "alert": return item.severity === "critical" ? { name: "OctagonAlert", color: colors.statusDanger } : { name: "TriangleAlert", color: colors.statusWarning };
     case "question": return { name: item.state === "stopped" ? "CirclePause" : "MessageCircleQuestion", color: colors.statusWarning };
-    case "answer": return item.waiting ? { name: item.waiting === "in-chat" ? "MessageSquareText" : "Copy", color: colors.statusWarning } : { name: "TriangleAlert", color: colors.statusWarning };
-    case "send": return { name: item.finish ? "ListChecks" : "Send", color: colors.statusWarning };
+    case "answer": return { name: "TriangleAlert", color: colors.statusWarning };
+    case "finish": return { name: "ListChecks", color: colors.statusWarning };
+    case "send": return { name: "Send", color: colors.statusWarning };
     case "merge": return { name: "GitMerge", color: colors.statusSuccess };
     case "reviewers": return { name: "UserPlus", color: colors.foregroundMuted };
   }
@@ -85,22 +86,6 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
     else toast.error(b.result || "The message couldn't be sent.");
     refresh(); actions.after?.();
   }, onError: fail });
-  // A waiting answer (copied or put in the agent's chat) is already decided: Send delivers the recorded pick and note
-  // in one click, then reads like any other Send (sent, queued for the agent, or unconfirmed).
-  // answering-is-optimistic: the row reads as sending (and leaves Needs you) the moment Send is pressed; a failure puts it back.
-  const sendAnswer = useMutation({ mutationFn: async (questionId: string) => {
-    const a = allQuestions(w).find(q => q.id === questionId)?.answer;
-    if (!a) throw new Error(`${questionId} has no recorded answer`);
-    setPendingAnswer(w.id, questionId, { choice: a.choice, words: a.words ?? undefined }); markSentHere(w.id, questionId);
-    try { const out = await answer({ workspaceId: w.id, questionId, choice: a.choice, words: a.words ?? undefined, action: "send" }); confirmPendingAnswer(w.id, questionId); return out; }
-    catch (e) { clearPendingAnswer(w.id, questionId); throw e; }
-  }, onSuccess: (result, questionId) => {
-    const d = result.question.answer?.delivery;
-    if (d?.state === "sent") toast.show(`Sent your ${questionId} answer to ${agentName(w)}`, { variant: "success" });
-    else if (d?.state === "failed" || d?.state === "cancelled") toast.show(deliveryStatus({ state: d.state, reason: d.reason }).detail, { variant: "warning" });
-    else toast.show(`Sending your ${questionId} answer to ${agentName(w)}`, { variant: "info" });
-    refresh(); actions.after?.();
-  }, onError: fail });
   // Retry on a failed answer: the developer checked the chat, so the queue resends it now (shared/queue.ts).
   const resendAnswer = useMutation({ mutationFn: (questionId: string) => {
     const a = allQuestions(w).find(q => q.id === questionId)?.answer;
@@ -123,7 +108,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
   const mergeControl = useMergeButtons(w);
   const dismiss = useDismiss();
   if (!items.length) return null;
-  const busy = runAlert.isPending || resume.isPending || retry.isPending || retryTask.isPending || deliver.isPending || sendAnswer.isPending || resendAnswer.isPending || queueAct.isPending || inspect.isPending;
+  const busy = runAlert.isPending || resume.isPending || retry.isPending || retryTask.isPending || deliver.isPending || resendAnswer.isPending || queueAct.isPending || inspect.isPending;
   const openMain = actions.openAgent ? () => actions.openAgent!(w.mainAgentId) : undefined;
   const action = (item: NeedItem) => {
     switch (item.kind) {
@@ -158,16 +143,12 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
         ? <Button theme={theme} compact={compact} kind={item.severity === "critical" ? "primary" : "secondary"} title={item.label} accessibilityLabel={`${item.label}: ${item.title}`} loading={runAlert.isPending && runAlert.variables === item.key.slice("alert:".length)} disabled={busy} onPress={() => runAlert.mutate(item.key.slice("alert:".length))} />
         : item.agentId && actions.openAgent ? <Button theme={theme} compact={compact} icon="MessageSquare" title="Open chat" onPress={() => actions.openAgent!(item.agentId!)} /> : null;
       case "question": return actions.openQuestion && <Button theme={theme} compact={compact} icon="MessageCircleReply" title="Answer" accessibilityLabel={`Answer ${questionSpoken({ id: item.questionId, title: item.title })}`} onPress={() => actions.openQuestion!(item.questionId)} />;
-      case "answer": return item.waiting
-        ? <>
-          <Button theme={theme} compact={compact} icon="Send" title="Send" accessibilityLabel={`Send your ${item.questionId} answer to ${agentName(w)}`} loading={sendAnswer.isPending} disabled={busy} onPress={() => sendAnswer.mutate(item.questionId)} />
-          {actions.openQuestion && !compact && <Button theme={theme} compact={compact} kind="ghost" title="Open" accessibilityLabel={`Open ${item.questionId}`} onPress={() => actions.openQuestion!(item.questionId)} />}
-        </>
-        : <>
+      case "answer": return <>
           <Button theme={theme} compact={compact} kind="primary" icon="RotateCcw" title="Retry" accessibilityLabel={`Send your ${item.questionId} answer again`} loading={resendAnswer.isPending} disabled={busy} onPress={() => resendAnswer.mutate(item.questionId)} />
           {actions.openAgent && <Button theme={theme} compact={compact} kind="ghost" icon="MessageSquare" title="Open agent" accessibilityLabel={`Open the agent's chat to check for your ${item.questionId} answer`} onPress={() => { const q = allQuestions(w).find(x => x.id === item.questionId); actions.openAgent!(q?.askedBy ?? w.mainAgentId); }} />}
         </>;
-      case "send": return <Button theme={theme} compact={compact} kind="primary" icon="Send" title={item.finish ? "Ask to finish" : sendButton(item.what)} accessibilityLabel={item.finish ? `Ask to finish: ${FINISH_ASK}` : `Send ${item.what} to ${agentName(w)}`} accessibilityHint={item.blocker ?? undefined} loading={deliver.isPending} disabled={busy || !!item.blocker} onPress={() => deliver.mutate(item.batchId)} />;
+      case "finish": return <Button theme={theme} compact={compact} kind="primary" icon="Send" title="Ask to finish" accessibilityLabel={`Ask to finish: ${FINISH_ASK}`} accessibilityHint={item.blocker ?? undefined} loading={deliver.isPending} disabled={busy || !!item.blocker} onPress={() => deliver.mutate(item.batchId)} />;
+      case "send": return <Button theme={theme} compact={compact} kind="primary" icon="Send" title={sendButton(item.what)} accessibilityLabel={`Send ${item.what} to ${agentName(w)}`} accessibilityHint={item.blocker ?? undefined} loading={deliver.isPending} disabled={busy || !!item.blocker} onPress={() => deliver.mutate(item.batchId)} />;
       // One click merges what the button names (a-click-on-merge-merges); the sheet's confirm only when the scope can't be known.
       case "merge": return mergeControl(item.prKey, { theme, compact, fallback: actions.openPr ? () => actions.openPr!(item.prKey, "merge") : undefined }).button;
       // One click asks the people the row names (a-click-on-add-reviewers-asks); the sheet's picker only when nobody is set.
@@ -208,7 +189,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
       // A stack's scope line and a blocker need the row's full width, so those rows put their button under the text.
       // So does a reviewers row: its one click asks the people its title names, so the title shows them in full. Reviewers
       // and merge rows also carry "Let the agent merge in <repo>" under the text (NoReviewLink).
-      const inline = compact && button && item.kind !== "send" && !(item.kind === "retry" && !item.exhausted) && item.kind !== "person" && item.kind !== "reviewers" && item.kind !== "merge" && item.kind !== "stuck" && !(item.kind === "alert" && item.failed) && !scopeLine && !notice;
+      const inline = compact && button && item.kind !== "send" && item.kind !== "finish" && !(item.kind === "retry" && !item.exhausted) && item.kind !== "person" && item.kind !== "reviewers" && item.kind !== "merge" && item.kind !== "stuck" && !(item.kind === "alert" && item.failed) && !scopeLine && !notice;
       if (inline) return <CardRow key={item.key} theme={theme} compact first={index === 0 && flush} style={flush ? { paddingHorizontal: 0 } : undefined}>
         <RevealScope style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <View><Icon name={g.name} size={16} color={g.color} /></View>
@@ -232,9 +213,9 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
             {item.kind === "alert" && item.failed && <Text style={[t.small, { color: c.statusDanger }]}>{item.failed}</Text>}
             {item.kind === "question" && <QuestionState workspace={w} questionId={item.questionId} theme={theme} />}
             {(item.kind === "reviewers" || item.kind === "merge") && <NoReviewLink repo={item.prKey.split("#")[0]} theme={theme} compact={compact} />}
-            {(button || (item.kind === "send" && item.blocker)) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 5 }}>
+            {(button || ((item.kind === "send" || item.kind === "finish") && item.blocker)) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 5 }}>
               {button}
-              {item.kind === "send" && item.blocker && <Text style={[t.small, { flexShrink: 1 }]}>{item.blocker}</Text>}
+              {(item.kind === "send" || item.kind === "finish") && item.blocker && <Text style={[t.small, { flexShrink: 1 }]}>{item.blocker}</Text>}
             </View>}
             {notice ?? asked}
           </View>

@@ -1,9 +1,12 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLineHover } from "./line-hover";
 import { Platform, View, type TextStyle } from "react-native";
-import { Icon, Modal } from "@getpaseo/plugin/client/ui";
-import { MenuItemContent, menuItemRow } from "./menu-item";
-import { sheetArmed } from "../shared/row-menu";
+import { Icon, copyText } from "@getpaseo/plugin/client/ui";
+import type { RowMenuItem } from "../shared/row-menu";
+import type { Workstream } from "../shared/home";
+import { RowMenu, useRowMenuTrigger, type DomNode, type MenuAnchor, type RowMenuOpen } from "./row-menu";
+import { runResourceAction } from "./row-actions";
+import { useHoverWithin } from "./hover-within";
 import { usePaseo, useRpc } from "@getpaseo/plugin/client";
 import { Pressable, Text } from "./text";
 import { ScrollView } from "./keyboard";
@@ -39,7 +42,7 @@ import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
 import type { RowChip, RowChips } from "../shared/row-chips";
 import { CHIP_SLOP_DOWN } from "../shared/row-chips";
 import { linkedQuestion } from "../shared/task-status";
-import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, needsHeading, isUpdateRow, updateEntry, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
+import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needWords, needsCount, needsEntries, needSubs, needsHeading, isUpdateRow, readerAsks, readerPlace, updateEntry, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
 import { ResizableSplit } from "./split";
 import { readIndexFraction, writeIndexFraction } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
@@ -61,7 +64,7 @@ import { HEADLINE_ICON, HEADLINE_WORD } from "../shared/headline";
 import { CardBoundary, orLogged } from "./card-boundary";
 
 /**
- * The new workspace view (Display `enable_new_workspace_view`, beta; invariant 220): an index and a reader. A narrow
+ * The new workspace view (the default since 2.7; Display `use_previous_workspace_view` brings back the previous one; invariant 220): an index and a reader. A narrow
  * index lists everything in the workspace as one-line rows under today's section names; the reader shows the selected
  * row whole. Off, the view draws as it always did (client/panel.tsx); nothing here runs.
  *
@@ -102,8 +105,12 @@ type Row = { key: string; section: IndexSection; icon: string; color: string; ti
   chips?: RowChips | null;
   /** A second line under the title: an answer's first line under its question (invariant 259). */
   sub?: string | null;
-  /** A resource row's own Pin or Unpin (invariant 273): on hover on a desktop, in the long-press sheet on a phone. */
-  pin?: { label: "Pin" | "Unpin"; act: () => void; /** useKept key of its long-press sheet. */ kept: string } };
+  /**
+   * A resource row (invariant 273, 287): a press opens the resource itself (its link; one without a link opens its
+   * page), and one … button at the row's end holds the rest (Details, Copy link, Pin or Unpin). The … shows on the
+   * row's hover or focus (client/hover-within.ts), always on touch; right-click and long-press open the same menu.
+   */
+  res?: { url: string | null; workspaceId: string; pinned: boolean; pin: () => void; unpin: () => void; /** useKept key of its menu sheet on a phone. */ kept: string } };
 type OnChip = (s: ChipRow, chip: RowChip) => void;
 
 /** What the view's Needs-you list is built from: the permissions, the brief (folding into its question) and the questions. */
@@ -161,6 +168,9 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const columnRoot = useRef<View>(null);
   useReportColumnShowing(w.id, columnRoot, column);
   const needs = index.rows.filter(r => r.section === "needs" && r.open.kind !== "overview" && r.open.kind !== "questions");
+  // What the reader walks (Previous/Next, "N of M", the ask that takes a gone one's place): the asks, never the
+  // workspace's update, which sits under its own "Updates" label (invariant 281).
+  const asks = readerAsks(index.rows);
   const [selKey, setSelKey] = useState<string | null>(null);
   const [opened, setOpened] = useState<Open | null>(null);
   const [narrowOpen, setNarrowOpen] = useState(false);
@@ -171,7 +181,8 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   let sel: Row | null = selKey ? byKey.get(selKey) ?? null : null;
   // The selected ask left the index (answered, merged, sent): the next ask in its place, else the overview.
   const gone = !!selKey && !sel && (opened?.kind === "need" || opened?.kind === "brief" || opened?.kind === "permissions");
-  if (gone || (!selKey && full && needs.length && !opened)) sel = needs[Math.min(lastNeed.current, needs.length - 1)] ?? null;
+  if (gone) sel = asks[Math.min(lastNeed.current, asks.length - 1)] ?? null;
+  else if (!selKey && full && needs.length && !opened) sel = needs[Math.min(lastNeed.current, needs.length - 1)] ?? null;
   // A "N subagents" row only folds: the reader keeps what it shows (readerFor, agents-as-a-tree).
   const open: Open = readerFor<Open>(sel?.open ?? null, gone ? null : opened, (a, b) => openKey(a) === openKey(b), { kind: "overview" });
   useEffect(() => { if (sel && sel.key !== selKey) setSelKey(sel.key); }, [sel?.key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -288,19 +299,21 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
     return () => { doc.removeEventListener("keydown", down, true); doc.removeEventListener("keydown", on); };
   });
   // Answered: the next ask takes its place, a walk rather than a step (Back never returns to an answered ask).
-  const advance = () => { const i = needs.findIndex(r => r.key === sel?.key); const next = needs[i + 1] ?? needs[i - 1] ?? null; lastNeed.current = Math.max(0, i); if (next) pick(next, undefined, "step"); else { setSelKey(null); setOpened({ kind: "overview" }); } };
+  const advance = () => { const i = asks.findIndex(r => r.key === sel?.key); const next = asks[i + 1] ?? asks[i - 1] ?? null; lastNeed.current = Math.max(0, i); if (next) pick(next, undefined, "step"); else { setSelKey(null); setOpened({ kind: "overview" }); } };
   // The one Back: the narrow reader's bar, else the tab's reader once there is somewhere to go back to.
   const readerBack = !full || hist.length > 0 || open.kind !== "overview" ? back : null;
   // The found row is no resource: it isn't counted in "Resources · 2 of 3" and its page reads "Resources · found".
-  const sectionRows = sel ? index.rows.filter(r => r.section === sel!.section && r.open.kind !== "found") : [];
+  // An update and the asks beside it are counted apart: "Updates · 1 of 1", never "Needs you · 1 of 1" over news.
+  const walkAt = sel ? readerPlace(sel, index.rows) : null;
+  const sectionLabel = walkAt?.updates ? "Updates" : sel ? SECTION_LABEL[sel.section] : undefined;
   // Its own boundary (invariant 266): a page that throws draws one line, under the one Back on a narrow view.
   const readerBody = <CardBoundary key={sel?.key ?? openKey(open)} theme={theme} compact={compact} name={`reader:${sel?.key ?? openKey(open)}`} report={{ part: "reader", section: sel?.section ?? open.kind }}
       after={!full ? <BackButton theme={theme} compact={compact} onPress={back} /> : null}>
     <Reader open={open} listRows={sec => listRows(index, w, theme, sec)} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wide} rows={rows} cards={index.cards} linked={index.linked} res={index.res}
       openAgent={openAgent} browserReady={browserReady} parts={parts} onAnswered={advance} onPick={(o) => { const r = index.rows.find(x => openKey(x.open) === openKey(o)) ?? null; pick(r, o); }}
       back={readerBack}
-      nav={!full ? { prev: at > 0 ? () => step(-1) : null, next: at < index.rows.length - 1 ? () => step(1) : null, where: sel?.open.kind === "found" ? `${SECTION_LABEL.resources} · found` : sel && SECTION_LABEL[sel.section] ? `${SECTION_LABEL[sel.section]} · ${sectionRows.indexOf(sel) + 1} of ${sectionRows.length}` : open.kind === "list" ? `${SECTION_LABEL[open.section]} · all` : open.kind === "prs-all" ? "Pull requests · all" : "Overview" } : null}
-      position={sel?.section === "needs" && needs.length > 1 && needs.includes(sel) ? { at: needs.indexOf(sel) + 1, of: needs.length, prev: needs.indexOf(sel) > 0 ? () => pick(needs[needs.indexOf(sel!) - 1]!, undefined, "step") : null, next: needs.indexOf(sel) < needs.length - 1 ? () => pick(needs[needs.indexOf(sel!) + 1]!, undefined, "step") : null } : null} />
+      nav={!full ? { prev: at > 0 ? () => step(-1) : null, next: at < index.rows.length - 1 ? () => step(1) : null, where: sel?.open.kind === "found" ? `${SECTION_LABEL.resources} · found` : sel && sectionLabel ? `${sectionLabel} · ${walkAt!.at} of ${walkAt!.of}` : open.kind === "list" ? `${SECTION_LABEL[open.section]} · all` : open.kind === "prs-all" ? "Pull requests · all" : "Overview" } : null}
+      position={sel?.section === "needs" && asks.length > 1 && asks.includes(sel) ? { at: asks.indexOf(sel) + 1, of: asks.length, prev: asks.indexOf(sel) > 0 ? () => pick(asks[asks.indexOf(sel!) - 1]!, undefined, "step") : null, next: asks.indexOf(sel) < asks.length - 1 ? () => pick(asks[asks.indexOf(sel!) + 1]!, undefined, "step") : null } : null} />
     </CardBoundary>;
   const reader = <View testID="follow-up-reader" style={{ flex: 1, minWidth: 0, minHeight: 0, backgroundColor: c.surface0 }}>{readerBody}</View>;
   const list = <IndexList index={index} selected={sel?.key ?? null} theme={theme} compact={compact} onPick={r => pick(r)} wide={wide} openAll={() => pick(null, { kind: "prs-all" })} onChip={onChip} openList={s => pick(null, { kind: "list", section: s })} />;
@@ -400,6 +413,8 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   orLogged("the Needs you rows", undefined, () => {
     // One icon and colour per kind, Home's (needLook): a Review never wears a question's glyph.
     const glyph = (e: Parameters<typeof needLook>[0]): [string, string] => { const l = needLook(e); return [l.icon, l.key === "merge" ? readable(c.statusSuccess, c) : headlineColor(l.tone, c)]; };
+    // Rows that would read the same say which is which (invariant 293): a plugin's detail, or a repeated title's detail.
+    const subs = needSubs(entries.flatMap(e => e.kind === "item" ? [e.item] : []));
     for (const e of entries) {
       if (e.kind === "answer") {
         const r = parts.asked.find(x => x.id === e.id);
@@ -412,16 +427,14 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
       if (e.kind === "brief") { const [icon, color] = glyph(e); out.push({ key: "brief", section: "needs", icon, color, title: parts.brief!.title, meta: needLook(e).word.toLowerCase(), open: { kind: "brief" } }); continue; }
       const n = e.item;
       const [icon, color] = glyph(e);
-      // A send names the PRs its repairs are about, so "1 to fix" and "2 repairs" can be told apart.
-      const batch = n.kind === "send" ? w.batches.find(b => b.id === n.batchId) : null;
-      const about = batch ? [...new Set(batch.tasks.map(t => t.target.includes("#") ? `#${t.target.split("#").pop()}` : null).filter(Boolean))].join(", ") : "";
-      const title = n.kind === "send" ? `Send ${n.what}${about ? ` · ${about}` : ""}` : n.title;
-      const meta = n.kind === "question" ? (n.state === "stopped" ? "stopped" : null) : n.kind === "merge" ? (title.includes(`#${n.number}`) ? null : `#${n.number}`) : n.kind === "send" ? (w.enable_auto_sends ? "auto" : null) : null;
-      out.push({ key: `need:${n.key}`, section: "needs", icon, color, title, ...(n.kind === "question" ? { number: n.questionId } : {}), meta, metaColor: n.kind === "question" && n.state === "stopped" ? readable(c.statusWarning, c) : undefined, open: { kind: "need", item: n }, chips: needChips(e, w) });
+      // A send names the PRs its repairs are about, so "1 to fix" and "2 repairs" can be told apart; the Done check is
+      // its own row, never a send (needWords, invariant 291).
+      const { title, meta } = needWords(n, w);
+      out.push({ key: `need:${n.key}`, section: "needs", icon, color, title, ...(subs.has(n.key) ? { sub: subs.get(n.key)! } : {}), ...(n.kind === "question" ? { number: n.questionId } : {}), meta, metaColor: n.kind === "question" && n.state === "stopped" ? readable(c.statusWarning, c) : undefined, open: { kind: "need", item: n }, chips: needChips(e, w) });
     }
     // The workspace's one update (invariants 281, 282): a quiet row with Read under Needs you, never counted; none
     // while something here needs the developer.
-    const update = updateEntry(inboxRows.filter(r => r.workspaceId === w.id), parts.asked, now, entries.length > 0);
+    const update = updateEntry(inboxRows.filter(r => r.workspaceId === w.id), parts.asked, now, entries);
     if (update?.kind === "answer") {
       const r = parts.asked.find(x => x.id === update.id);
       const sub = r?.answer ? answerLine(r.answer) : r?.state === "failed" ? "Couldn't ask" : "Answered in its chat";
@@ -494,7 +507,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   const res = resourceRows(items, w.spec?.source);
   for (const i of res.pinned) out.push({ key: `link:${i.key}`, section: "resources", icon: i.spec ? "FileText" : `kind:${i.kind}`, color: i.spec ? c.foreground : c.foregroundMuted, title: resName(i, w.mainAgentId),
     meta: finishedLink(i) ? i.status?.toLowerCase() ?? null : i.spec ? "spec" : null, open: { kind: "link", key: i.key }, ...(finishedLink(i) ? { settled: true } : {}),
-    pin: { ...(i === res.detectedSpec ? { label: "Pin" as const, act: () => pinner.pin(i) } : { label: "Unpin" as const, act: () => pinner.unpin(i) }), kept: `view-r:${place}:${w.id}:pin:${i.key}` } });
+    res: { url: i.url ?? null, workspaceId: w.id, pinned: i !== res.detectedSpec, pin: () => pinner.pin(i), unpin: () => pinner.unpin(i), kept: `view-r:${place}:${w.id}:menu:${i.key}` } });
   if (res.found.length) out.push({ key: "found", section: "resources", icon: "ChevronRight", color: c.foregroundMuted, title: foundWords(res.found.length, res.pinned.length), muted: true, open: { kind: "found" },
     a11y: `${foundWords(res.found.length, res.pinned.length)}: links seen in the work, not pinned` });
   // Tasks: a row each; done and waived ones are settled.
@@ -617,20 +630,28 @@ function IndexRowBody({ row: r, selected, theme, compact, lines = 1, onPress, on
   const hovers = !compact && r.section === "needs";
   useLineHover({ on: hovers, row: rowRef, text: textRef, skip: "[data-follow-chip]", line: r.title, color: r.color, theme });
   const anchor = useCallback(() => rowRef.current, []);
-  // A resource row's Pin or Unpin (invariant 273): drawn only while the pointer is on the row (desktop), or in a
-  // sheet a long-press opens (touch), so the index costs nothing more at rest.
-  // The sheet is kept (useKept): a view rebuild (crossing 768 px) leaves it open.
-  const pin = r.pin;
-  const [hot, setHot] = useState(false); const [sheet, setSheet] = useKept(pin?.kept ?? null, false);
-  const pinHere = !!pin && !compact && hot;
+  // A resource row's … (invariant 287): on a desktop drawn only while the pointer or focus is anywhere on the row,
+  // the … included, so the index costs nothing more at rest; always on touch. The row's DOM hover decides it, never the
+  // row Pressable's own hover: react-native-web ends that the moment the pointer enters the … (client/hover-within.ts).
+  // The phone's sheet is kept (useKept): a view rebuild (crossing 768 px) leaves it open.
+  const res = r.res;
+  const hover = useHoverWithin(!!res && !compact);
+  const [sheet, setSheet] = useKept(res?.kept ?? null, false);
+  const [pop, setPop] = useState<MenuAnchor>(null);
+  const dots = useRef<View>(null);
+  const menuOpen = sheet || !!pop;
+  const showDots = !!res && (compact || hover.shown || menuOpen);
+  const openMenu = useCallback((anchor: MenuAnchor) => { if (anchor && !compact) setPop(anchor); else setSheet(true); }, [compact, setSheet]);
+  const onMenu = useMemo(() => res ? (_s: Workstream, anchor: MenuAnchor) => openMenu(anchor) : undefined, [!!res, openMenu]); // eslint-disable-line react-hooks/exhaustive-deps
+  const trigger = useRowMenuTrigger(res ? { key: r.key, title: r.title } as unknown as Workstream : undefined, onMenu, compact);
+  const go = res ? () => { if (res.url) openLinkQuietly(res.url, { workspaceId: res.workspaceId }); else onPress(); } : onPress;
   // A question's row: the title, then its number muted after it (QuestionTitle, invariant 274).
   const rowTitle = (style: TextStyle, n: number) => r.number ? <QuestionTitle plain numberOfLines={n} question={{ id: r.number, title: r.title }} colors={c} style={style} />
     : <RichText plain numberOfLines={n} style={style}>{r.title}</RichText>;
-  return <><Pressable ref={rowRef as never} accessibilityRole="button"
-    onHoverIn={pin && !compact ? () => setHot(true) : undefined} onHoverOut={pin && !compact ? () => setHot(false) : undefined}
-    onLongPress={pin && compact ? () => setSheet(true) : undefined} delayLongPress={pin && compact ? 450 : undefined} accessibilityState={{ selected, ...(r.expanded !== undefined ? { expanded: r.expanded } : {}) }} aria-selected={selected} accessibilityLabel={r.a11y ?? [r.number ? questionSpoken({ id: r.number, title: r.title }) : r.title, r.meta].filter(Boolean).join(", ")} onPress={onPress}
-    style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: shownLines > 1 ? "flex-start" : "center", gap: 9, marginHorizontal: compact ? 8 : 6, paddingLeft: 8 + indent, paddingRight: 8,
-      paddingVertical: shownLines > 1 ? (compact ? (chipRow ? CHIP_SLOP_DOWN.touch : 10) : 6) : 0, minHeight: compact ? 44 : 30, borderRadius: 6, backgroundColor: selected ? c.surface2 : state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
+  const row = <Pressable ref={rowRef as never} accessibilityRole={res?.url ? "link" : "button"} accessibilityHint={res?.url ? "Opens the resource" : undefined}
+    onLongPress={trigger.onLongPress} delayLongPress={trigger.onLongPress ? 450 : undefined} accessibilityState={{ selected, ...(r.expanded !== undefined ? { expanded: r.expanded } : {}) }} aria-selected={selected} accessibilityLabel={r.a11y ?? [r.number ? questionSpoken({ id: r.number, title: r.title }) : r.title, r.meta].filter(Boolean).join(", ")} onPress={go}
+    style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: shownLines > 1 ? "flex-start" : "center", gap: 9, marginHorizontal: res ? 0 : compact ? 8 : 6, paddingLeft: 8 + indent, paddingRight: res && showDots ? (compact ? 48 : 34) : 8,
+      paddingVertical: shownLines > 1 ? (compact ? (chipRow ? CHIP_SLOP_DOWN.touch : 10) : 6) : 0, minHeight: compact ? 44 : 30, borderRadius: 6, backgroundColor: selected ? c.surface2 : state.pressed ? c.surface2 : (res ? hover.hovered || menuOpen : (state as { hovered?: boolean }).hovered) ? c.surface1 : "transparent" })}>
     {/* A subagent's tree line: a thin rule down the left, so the nesting reads without a box. */}
     {!!r.depth && <View style={{ position: "absolute", left: 8 + indent - 8, top: 0, bottom: 0, width: 1, backgroundColor: c.border }} />}
     <View style={{ width: 16, alignItems: "center", paddingTop: shownLines > 1 ? (compact ? 3 : 2) : 0 }}><RowGlyph icon={r.icon} color={r.color} size={14} theme={theme} /></View>
@@ -643,38 +664,31 @@ function IndexRowBody({ row: r, selected, theme, compact, lines = 1, onPress, on
       <RichText plain numberOfLines={compact ? 2 : 1} style={{ color: c.foregroundMuted, fontSize: compact ? 14 : 12, lineHeight: compact ? 19 : 16 }}>{r.sub}</RichText>
     </View>
     : <View ref={textRef as never} style={{ flex: 1, minWidth: 0 }}>{rowTitle({ minWidth: 0, color: r.muted || r.open.kind === "subagents" ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }, lines)}</View>}
-    {pinHere ? <View style={{ marginVertical: -4, marginRight: -6 }}><IconButton icon={pin!.label === "Pin" ? "Pin" : "PinOff"} label={`${pin!.label} ${r.title}`} tooltip onPress={pin!.act} theme={theme} compact={compact} /></View>
-      : !!r.meta && <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "46%", color: r.metaColor ?? c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{r.meta}</Text>}
-  </Pressable>
-  {sheet && pin && <RowPinSheet title={r.title} pin={pin} theme={theme} onOpen={onPress} onClose={() => setSheet(false)} />}</>;
+    {!!r.meta && <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "46%", color: r.metaColor ?? c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{r.meta}</Text>}
+  </Pressable>;
+  if (!res) return row;
+  // The … sits beside the row, never inside it (a button never holds another), over the row's end; the row and the …
+  // share the View whose DOM hover shows it, so moving from one to the other keeps it.
+  const items = resourceMenu(res, !!res.url);
+  const menu: RowMenuOpen | null = menuOpen ? { s: { key: r.key, title: r.title } as unknown as Workstream, anchor: pop, sections: [{ key: "resource", items }], returnTo: dots.current as unknown as DomNode | null } : null;
+  const pick = (item: RowMenuItem) => { void runResourceAction(item, { title: r.title, details: onPress, copy: () => copyText(res.url ?? ""), pin: res.pin, unpin: res.unpin }); };
+  const dotsAt = () => { const b = (dots.current as unknown as DomNode | null)?.getBoundingClientRect?.() as { right?: number; left: number; bottom: number } | undefined; return b ? { x: b.right ?? b.left, y: b.bottom + 4 } : null; };
+  return <View ref={trigger.ref} collapsable={false} testID={`follow-up-resource-${r.key}`} {...(hover.props as object)} style={{ marginHorizontal: compact ? 8 : 6 }}>
+    {row}
+    {showDots && <View ref={dots} collapsable={false} style={{ position: "absolute", right: compact ? 0 : 1, top: 0, bottom: 0, justifyContent: "center" }}>
+      <IconButton icon="Ellipsis" label={`Actions for ${r.title}`} tooltip onPress={() => openMenu(compact ? null : dotsAt())} theme={theme} compact={compact} />
+    </View>}
+    {menu && <RowMenu menu={menu} theme={theme} onClose={() => { setPop(null); setSheet(false); }} onPick={pick} />}
+  </View>;
 }
 
-/** A resource row's long-press sheet on touch (invariant 273): Pin or Unpin, and Open, the row's own press. */
-function RowPinSheet({ title, pin, theme, onOpen, onClose }: { title: string; pin: NonNullable<Row["pin"]>; theme: Theme; onOpen: () => void; onClose: () => void }) {
-  const c = theme.colors;
-  // The long-press that opened the sheet must not also pick the item that slid up under the finger (sheetArmed, the
-  // row menu's guard): no pick until that touch is released, plus a short tail.
-  const released = useRef<number | null>(Platform.OS === "web" ? null : 0);
-  useEffect(() => {
-    const d = (globalThis as { document?: { addEventListener(t: string, f: () => void, c?: boolean): void; removeEventListener(t: string, f: () => void, c?: boolean): void } }).document;
-    if (Platform.OS !== "web" || !d) return;
-    const lift = () => { if (released.current === null) released.current = Date.now(); };
-    d.addEventListener("touchend", lift, true); d.addEventListener("pointerup", lift, true);
-    return () => { d.removeEventListener("touchend", lift, true); d.removeEventListener("pointerup", lift, true); };
-  }, []);
-  const pick = (f: () => void) => () => { if (!sheetArmed(released.current, Date.now())) return; onClose(); f(); };
-  const item = (key: string, glyph: string, label: string, f: () => void) => <Pressable key={key} accessibilityRole="menuitem" accessibilityLabel={`${label} ${title}`} onPress={pick(f)}
-    style={s => ({ ...menuItemRow(true), minHeight: 48, paddingHorizontal: 16, backgroundColor: s.pressed ? c.surface2 : "transparent" })}>
-    <MenuItemContent theme={theme} touch glyph={glyph} label={label} quietGlyph />
-  </Pressable>;
-  return <Modal title={title} open onOpenChange={o => { if (!o) onClose(); }}>
-    <Modal.Content contentContainerStyle={{ paddingVertical: 8, paddingHorizontal: 0, gap: 0 }}>
-      <View role="menu" aria-label={`Actions for ${title}`}>
-        {item("pin", pin.label === "Pin" ? "Pin" : "PinOff", pin.label, pin.act)}
-        {item("open", "ArrowUpRight", "Open", onOpen)}
-      </View>
-    </Modal.Content>
-  </Modal>;
+/** A resource's … menu: its page, its link, and Pin or Unpin (each the page's own path; ROW_ACTIONS names the tools). */
+function resourceMenu(res: NonNullable<Row["res"]>, hasUrl: boolean): RowMenuItem[] {
+  return [
+    { key: "details", action: "resource_details", label: "Details", icon: "Info", hint: "Who pinned it and why" },
+    ...(hasUrl ? [{ key: "copy", action: "resource_copy" as const, label: "Copy link", icon: "Copy" }] : []),
+    res.pinned ? { key: "unpin", action: "resource_unpin", label: "Unpin", icon: "PinOff" } : { key: "pin", action: "resource_pin", label: "Pin", icon: "Pin" },
+  ];
 }
 
 function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide, rows, cards, linked, res, openAgent, browserReady, parts, onAnswered, onPick, back, nav, position }: {
@@ -746,14 +760,15 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
       } else if (n.kind === "send") {
         // The index row's glyph and colour (needLook): one ask wears one icon in the row and the reader.
         const l = needLook({ kind: "item", item: n });
-        body = <>{head(l.icon, headlineColor(l.tone, c), `Send ${n.what}`, n.blocker ?? (w.enable_auto_sends ? "Auto-send is on: it goes when the main agent is idle." : "Auto-send is off: it waits for your Send."))}{briefWords}
+        body = <>{head(l.icon, headlineColor(l.tone, c), `Send ${n.what}`, needWords(n, w).line ?? undefined)}{briefWords}
           <View style={{ marginHorizontal: compact ? -16 : -12 }}>{parts.messages}</View>
           {failingPrs(w).map(p => <View key={p.key} style={{ marginTop: 18, paddingTop: 16, borderTopWidth: 1, borderTopColor: c.border }}>
             <PrDetail workspace={w} prKey={p.key} intent={null} theme={theme} compact={compact} browserReady={browserReady} />
           </View>)}</>;
       } else {
         // Every other ask (a hold, a retry, a stuck run, a check…) is Needs you's own row, with its own actions.
-        body = <View style={{ marginHorizontal: compact ? -16 : -12 }}><NeedsYouList workspace={w} theme={theme} compact={compact} now={now} rows={[n]} actions={{ openAgent, openPr: key => onPick({ kind: "pr", key }), openQuestion: () => undefined }} /></View>;
+        // Flush: the reader's own measure, no first hairline (the nav's line is above it already; no empty band between them).
+        body = <NeedsYouList workspace={w} theme={theme} compact={compact} now={now} flush rows={[n]} actions={{ openAgent, openPr: key => onPick({ kind: "pr", key }), openQuestion: () => undefined }} />;
       }
       break;
     }

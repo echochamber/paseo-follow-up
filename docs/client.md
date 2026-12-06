@@ -321,6 +321,10 @@ line with Back. Every part a boundary leaves out is also reported to the daemon,
 `client-drops.jsonl` keeps the part, its section, the error, its first stack lines, the version and the platform.
 Briefs are read through `wholeBrief` (`shared/brief.ts`), so a brief missing a list draws it as empty.
 
+In the index, Needs-you rows that would read the same say which is which (invariant 293, `alike-rows-say-which`):
+another plugin's row always carries its detail as its second line, and so does any row whose title another row shares
+(`needSubs`, `shared/view-r.ts`).
+
 ### Opening it: drawn at once, detail fills in place
 
 The view never waits on `follow.get` to draw (invariant 180, `the-view-draws-before-its-read`). `useWorkspace`
@@ -363,11 +367,13 @@ the next, so the decision reads first as it does in one column. Activity and Spe
   every layout; the others follow Your questions in one column and take their own slots in the pool with more.
 - **Amber is Needs you's alone**: stale tasks and Your questions' unread chip are neutral.
 
-## The new workspace view (beta)
+## The new workspace view
 
-Settings → Inbox & display → **New workspace view (beta)** (Display `enable_new_workspace_view`, default off;
-invariant 220) draws the workspace view as an index and a reader (`client/view-r.tsx`). Off, `WorkspaceView` draws as
-above, unchanged. On, `WorkspaceViewBody` returns `ViewR` with its own one-row header (`client/view-r-header.tsx`:
+Since 2.7.0 the workspace view is an index and a reader (`client/view-r.tsx`; invariant 220) for everyone.
+Settings → Chats & display → **Previous workspace view** (Display `use_previous_workspace_view`, default off) brings back
+the view from before 2.7 for this one version: on, `WorkspaceView` draws as above, unchanged. The 2.7 betas' opt-in
+(`enable_new_workspace_view`) is never read, so an update gets the new view whatever it stored. By default
+`WorkspaceViewBody` returns `ViewR` with its own one-row header (`client/view-r-header.tsx`:
 ⌂ Home, the title, the status, the stack bar, Checked and ↻, Auto-send, ⋯ with Settings and the version), and keeps the
 same sheets and actions.
 
@@ -385,8 +391,11 @@ same sheets and actions.
   are, each with its kind's icon: a spec an agent or the developer set (first), then what an agent pinned with
   `link_item` or the developer pinned or added, in the order they came. What Follow-up only found (links seen in the
   work, artifacts published, a detected spec) sits behind one "N more found" row (`foundWords`), outside the cap and
-  the count; a detected spec is a row only while nothing is pinned. A row has its own Pin or Unpin: on hover on a desktop, in a long-press sheet (with Open) on a phone. A row
-  opens its page in the reader: who pinned it
+  the count; a detected spec is a row only while nothing is pinned. A row's press opens the resource itself (its link;
+  one without a link opens its page). One … at the row's end holds the rest, Details, Copy link and Pin or Unpin
+  (`resourceMenu`, the row menu's popover or sheet, `ROW_ACTIONS` `resource_*`): on a desktop it shows on the row's
+  hover or focus (invariant 287), on a phone always; right-click and long-press open the same menu. Details is the
+  resource's page in the reader: who pinned it
   and why, Open, and Pin or Unpin (`usePinResource`, `client/linked.tsx`: Pin is the Linked sheet's Add, the same
   `LinkedItems.link` an agent's `link_item` runs; Unpin is Remove, or removing the spec link for a set spec). The found
   page lists each found link with Pin. Edit resources opens the Linked sheet.
@@ -700,7 +709,7 @@ both), parsed by `followChatItem` (`shared/moments.ts`) and drawn by `client/mom
 
 - **One target:** every tap goes through `open(workspaceId, target, compact)` (`client/moments.tsx`, wired in
   `index.client.tsx`), the target a card, a question or Your questions.
-- **The new workspace view** (Display `enable_new_workspace_view` on): the tap opens the view as above and sets the
+- **The new workspace view** (the default; Display `use_previous_workspace_view` off): the tap opens the view as above and sets the
   target in `client/view-at.ts` (`openViewAt`); the reader (`client/view-r.tsx`) picks the question's Needs-you row
   (its ask, else its answer still to send) or the card's row (`viewAtRow`, `shared/view-r.ts`), and an Earlier card
   opens alone in the reader. A view that opens late still takes the target for 10 s. That view has no Your questions,
@@ -858,6 +867,18 @@ and the drafts in the question card, Your questions (ask and reply), Catch up's 
 Dispatch's field, the spec sheet's fields, and Home's search and the sidebar filter. `tests/kept-state.test.ts` fails a
 `useState` named like a sheet or a draft (`KEPT_NAMES`) unless it is listed in `EXEMPT` with why (Settings screens, the
 phone-only peek sheet, Dispatch's highlighted row). The reply box's draft has its own store (invariant 173).
+
+## Controls shown on hover
+
+Invariant 287 (`a-hover-control-stays-under-the-pointer`). A control drawn only while the pointer or focus is on its row
+(a resource row's …, a toast's hold on its timer, the agent peek staying open) reveals through `useHoverWithin` or
+`hoverWithinProps` (`client/hover-within.ts`, its handlers pure in `shared/hover-within.ts`) on a View that holds the row
+and the control, never through a Pressable's own `onHoverIn`/`onHoverOut`. React Native Web's Pressable hover is
+contained: the pointer entering a Pressable inside or over the hovered one runs the outer one's `onHoverOut`, so the
+control vanished as the pointer reached it, and with it gone nothing brought the hover back (2026-12-06, a resource
+row's Unpin). DOM `mouseenter`/`mouseleave` never fire between an element's descendants, and focus counts until it
+leaves the View. `tests/hover-reveal.test.ts` lists every Pressable `onHoverOut` left in the client with why nothing it
+takes away can be under the pointer.
 
 ## Cut lines on hover
 

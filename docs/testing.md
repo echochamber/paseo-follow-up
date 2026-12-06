@@ -18,6 +18,11 @@ not a patch for one instance.
 - **A clean environment.** `npm test` preloads `tests/hermetic-env.mjs`, which clears the Follow-up and Paseo session
   variables (`FOLLOW_UP_*`, `PASEO_AGENT_ID`, `PASEO_HOME`…). A run from inside a live agent session then
   matches CI.
+- **A run ends when its tests end.** `tests/hermetic-env.mjs` ends a test file that is still running 2 min after its
+  last test (a view left mounted keeps its timers), failed, with a line saying why; `npm test` gives every test
+  `--test-timeout=180000`. So a test that fails before its cleanup or never settles fails, it doesn't hang CI.
+  (`--test-force-exit` cancels `markdown.test.ts`'s async tests, so it isn't used.) Unmount in a `finally`. A render
+  test names the workspace view it means (Display `use_previous_workspace_view`), never the default. Guarded by `tests/test-run-ends.test.ts`.
 - **Dispatches run on the real clock** (`dispatches-run-on-the-real-clock`). The harness daemon's clock crawls (1 ms a
   real second); `screenshots.mjs --only new` runs each dispatch inside `realSpeed`, the clock at rate 1 from the click
   until the record settles, then crawling again. Under the crawl Paseo 0.15.4 took 3-6 real minutes per worktree and the
@@ -37,8 +42,8 @@ not a patch for one instance.
   - `tests/status-invariants.test.ts`: every invariant in `shared/status-invariants.ts` holds over a grid and the
     bug fixtures.
   - `tests/agent-parity.test.ts`: every client RPC has a tool or an exemption.
-  - `tests/answer-delivery.test.ts`: a copied or in-chat answer stays in Needs you until the agent's turn shows its
-    marker, Send delivers it, or Sign off settles it; `tests/put-in-chat.test.ts` drives a fake composer (empty draft,
+  - `tests/put-in-box-is-a-draft.test.ts`: Put in chat or Copy records nothing; the question settles only when a sent
+    message carries the pick, and an unrelated message leaves it open (invariant 292); `tests/put-in-chat.test.ts` drives a fake composer (empty draft,
     typing during focus, repeat press, focus refused falls back to Copy); `tests/brief-card.test.ts`: no "No ask
     stated" card beside a Needs-you item; `tests/answer-status.test.ts`: every delivery state times every surface (chat
     card, dialog, Needs you, Home row, Activity) reads the same, and "Answered" only once delivered.
@@ -349,9 +354,8 @@ PLAYWRIGHT_CORE=<playwright-core dir> CHROMIUM=<chromium binary> ~/paseo-harness
 - **Shots** (`follow-up-<shot>.png`, into `--out`, default `docs/screenshots/`): `setup`, `home`, `panel`,
   `questions`, `pill`, `pr-sheet`, `phone`, `whats-new`, `linked-items` (the Linked list open over Home's detail) and
   `sidebar` (Follow-up's sidebar view on Paseo 0.16, cropped to the sidebar; shoot it alone with
-  `HARNESS_PASEO=0.16`). Review shots (not in the default set): `put-in-chat` (Paseo 0.16: the question's actions row
-  on the dialog, phone and pill, answers waiting to be sent, Sign off as the escape hatch, and the waiting row's
-  one-click Send). `--only a,b` shoots a subset. Home is reached with
+  `HARNESS_PASEO=0.16`). Review shots (not in the default set): `put-in-chat` (Paseo 0.16 or later: the question's actions
+  row on the dialog, phone and pill, then the chat's card right after Put in chat and after the message is sent). `--only a,b` shoots a subset. Home is reached with
   `scripts/ui-home.mjs`, which fails the shot instead of shooting the wrong page.
 - **Theme.** Dark for desktop shots, light for the phone shot; `--scheme dark|light` overrides both.
 - **README images and plugin media.** `npm run shots:readme` (`scripts/readme-shots.sh`) re-renders every README image,
