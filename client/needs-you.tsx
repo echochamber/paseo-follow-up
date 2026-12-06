@@ -8,6 +8,7 @@ import { Pressable, Text } from "./text";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useRpc } from "@getpaseo/plugin/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { resyncLists } from "./live-copies";
 import { alertActRpc, answerQuestionRpc, checkPrActionRpc, controlRpc, queueActionRpc, sendRpc } from "../shared/contracts";
 import { agentName, needsYou, workspaceSnoozed, type NeedItem } from "../shared/attention";
 import { laterLabel } from "./inbox";
@@ -111,7 +112,8 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
     onSuccess: (_r, input) => { toast.show(input.action === "retry" ? "Sending it again" : "Cancelled; it won't be sent", { variant: "info" }); refresh(); actions.after?.(); }, onError: fail });
   // Another plugin's button: runs its action on that plugin (follow.alert-act). The row stays until the plugin clears it.
   const alertAct = useRpc(alertActRpc);
-  const runAlert = useMutation({ mutationFn: (id: string) => alertAct({ id }), onSuccess: reply => { toast.show(reply.text, { variant: reply.ok ? "success" : "warning" }); refresh(); actions.after?.(); }, onError: fail });
+  // A row already gone (the plugin cleared it; this screen was behind): the lists read whole and the toast says so (invariant 290).
+  const runAlert = useMutation({ mutationFn: (id: string) => alertAct({ id }), onSuccess: reply => { if (reply.gone) resyncLists(); toast.show(reply.text, { variant: reply.ok ? "success" : reply.gone ? "info" : "warning" }); refresh(); actions.after?.(); }, onError: fail });
   const inspect = useMutation({ mutationFn: (actionId: string) => check({ workspaceId: w.id, actionId }), onSuccess: reply => { toast.show(reply.result, { variant: reply.state === "failed" ? "warning" : "info" }); refresh(); }, onError: fail });
   const reviewerControl = useReviewerButtons(w);
   // a-clicked-row-holds-its-place: a row clicked here keeps its spot (with its outcome) after the next read drops it,

@@ -12,7 +12,7 @@ import { pendingAnswers, pendingKey, settlePendingAnswers, subscribePendingAnswe
 import { settledAnswers, withPendingAnswers } from "../shared/optimistic-answers";
 import { pendingRemovals, settleRemovals, subscribePendingRemovals } from "./pending-removals";
 import { settledRemovals, withPendingRemovals } from "../shared/optimistic-removals";
-import { isArchivedEntry, newerReadStamps, provisionalWorkspace, splitReadStamps, type ListWorkspace } from "../shared/list";
+import { detailBehind, isArchivedEntry, newerReadStamps, provisionalWorkspace, splitReadStamps, type ListWorkspace } from "../shared/list";
 import { onReviewerConfig, reviewerConfig } from "../shared/reviewers";
 import { noReviewReposVersion, onNoReviewRepos } from "../shared/pr-workflow";
 
@@ -34,12 +34,12 @@ export const useDetailPending = () => useContext(DetailPending);
  * evidence or question background. A surface that draws detail makes one small read of its own workspace on open,
  * never a poll; when the list copy changes after that read, it reads once more; a mutation's invalidation re-reads it.
  */
-type GetReply = { workspace: Workspace | null; error: string | null };
+type GetReply = { workspace: Workspace | null; revision?: number; error: string | null };
 /** One read of a workspace; its list form also reaches every live store (acceptWorkspace), so no surface keeps an older one. */
 export async function readWorkspace(read: (input: { workspaceId: string }) => Promise<GetReply>, workspaceId: string): Promise<GetReply> {
   const reply = await read({ workspaceId });
   if (reply.workspace) {
-    acceptWorkspace(reply.workspace);
+    acceptWorkspace(reply.workspace, reply.revision);
     // The worker's copy settles answers it recorded, or that were answered or withdrawn elsewhere (answering-is-optimistic).
     const settled = settledAnswers(reply.workspace, pendingAnswers(), pendingKey);
     if (settled.length) settlePendingAnswers(settled);
@@ -52,17 +52,21 @@ export async function readWorkspace(read: (input: { workspaceId: string }) => Pr
 export function useWorkspace(live: LiveStore | undefined, workspaceId: string, options: { enabled?: boolean } = {}) {
   const enabled = (options.enabled ?? true) && !!workspaceId;
   const read = useRpc(getRpc);
-  // The list copy only says when to read again: a change listed after this read (updatedAt) re-reads once.
+  // The list copy only says when to read again: a change listed after this read re-reads once. By list revision
+  // (a-delta-feed-heals-itself, invariant 290): another plugin's row or a dismissal moves no updatedAt, and the view
+  // kept drawing a row the worker had dropped. An older worker sends no revision, and updatedAt decides.
   const listed = useSyncExternalStore(live?.subscribe ?? none, () => enabled ? live?.get(workspaceId) ?? null : null, () => null);
   const listedAt = listed?.updatedAt ?? null;
+  const listedRevision = useSyncExternalStore(live?.subscribe ?? none, () => enabled ? live?.revisionOf?.(workspaceId) : undefined, () => undefined);
   // The last full read stays for the app session's reopen (DETAIL_KEEP_MS): opening the workspace again draws it at
   // once and reads in the background (stale-while-revalidate), never a poll.
   const query = useQuery({ queryKey: workspaceKey(workspaceId), queryFn: () => readWorkspace(read, workspaceId), enabled, staleTime: 15_000, gcTime: DETAIL_KEEP_MS, refetchOnWindowFocus: false });
   const readAt = query.data?.workspace?.updatedAt ?? null;
+  const readRevision = query.data?.workspace ? query.data.revision : undefined;
   const { refetch, isFetching } = query;
   useEffect(() => {
-    if (enabled && listedAt && readAt && !isFetching && Date.parse(listedAt) > Date.parse(readAt)) void refetch();
-  }, [enabled, listedAt, readAt, isFetching, refetch]);
+    if (enabled && !isFetching && query.data?.workspace && detailBehind({ listedRevision, readRevision, listedAt, readAt })) void refetch();
+  }, [enabled, listedAt, readAt, listedRevision, readRevision, isFetching, refetch]); // eslint-disable-line react-hooks/exhaustive-deps
   // answering-is-optimistic: the full copy reads the developer's answers in flight as answered, as the list store does.
   const pending = useSyncExternalStore(subscribePendingAnswers, pendingAnswers, pendingAnswers);
   const read$ = enabled ? query.data?.workspace ?? null : null;

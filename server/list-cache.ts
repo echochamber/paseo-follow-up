@@ -88,7 +88,9 @@ export class ListCache {
    * stamps of every listed workspace (full) or of those whose stamps moved since (diff), whose entries the client
    * fills them into. `stampsOnly`: a diff that carries nothing but stamps.
    */
-  answer(state: State, since?: number, opts: { patch?: boolean } = {}): { revision: number; full: boolean; workspaces: ListEntry[]; patches?: EntryPatch[]; removed: string[]; reads: Record<string, ReadStamps>; stampsOnly: boolean } {
+  /** The list revision `state` is at: what follow.get names, so a client can tell its read from a newer list copy (invariant 290). */
+  revisionAt(state: State): number { this.update(state); return this.revision; }
+  answer(state: State, since?: number, opts: { patch?: boolean } = {}): { revision: number; since?: number; full: boolean; workspaces: ListEntry[]; patches?: EntryPatch[]; removed: string[]; reads: Record<string, ReadStamps>; stampsOnly: boolean } {
     this.update(state);
     if (since === undefined || since > this.revision || since < this.floor) return { revision: this.revision, full: true, workspaces: this.current, removed: [], reads: Object.fromEntries(this.stamps), stampsOnly: false };
     const changed = this.current.filter(w => (this.changedAt.get(w.id) ?? 0) > since);
@@ -101,7 +103,8 @@ export class ListCache {
     // stamps the client holds; they go only if they moved.
     const ids = new Set(workspaces.map(w => w.id));
     const reads = Object.fromEntries([...this.stamps].filter(([id]) => ids.has(id) || (this.stampsAt.get(id) ?? 0) > since));
-    return { revision: this.revision, full: false, workspaces, ...(opts.patch ? { patches } : {}), removed, reads, stampsOnly: !changed.length && !removed.length && Object.keys(reads).length > 0 };
+    // `since`: the copy this diff applies to (a-delta-feed-heals-itself): a client holding an older one reads whole.
+    return { revision: this.revision, since, full: false, workspaces, ...(opts.patch ? { patches } : {}), removed, reads, stampsOnly: !changed.length && !removed.length && Object.keys(reads).length > 0 };
   }
   /** The patch from the version a client held at `since` to the current one, or null (no such version kept, or the patch isn't smaller). */
   private patchFor(id: string, since: number): EntryPatch | null {

@@ -102,7 +102,7 @@ test("a-list-carries-only-what-lists-draw: agent tools and follow.get read the s
   for (const name of await readdir("server")) if (name.endsWith(".ts") && !allowed.has(name) && /from "\.\.\/shared\/list"/.test(await readFile(join("server", name), "utf8"))) users.push(name);
   assert.deepEqual(users, []);
   const worker = await readFile("index.server.ts", "utf8");
-  assert.match(worker, /handle\(rpc\.getRpc, [^\n]*\(await store\.snapshot\(\)\)\.workspaces\.find/, "follow.get answers the stored workspace");
+  assert.match(worker, /handle\(rpc\.getRpc, [^\n]*(\(await store\.snapshot\(\)\)|const state = await store\.snapshot\(\); const w = state)\.workspaces\.find/, "follow.get answers the stored workspace");
 });
 
 function listFixture() {

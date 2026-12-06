@@ -172,7 +172,10 @@ test("the button calls the plugin that sent it, and a failure stays on the row u
   assert.equal((await alerts.act(SOURCE, "disk")).ok, true);
   assert.equal(ws("ws-tracked").alerts![0]!.failed, null);
   assert.equal(ws("ws-tracked").alerts!.length, 1, "the row stays until the plugin clears it");
-  await assert.rejects(alerts.act(SOURCE, "missing"), /no longer in Needs you/);
+  // A press on a row already gone answers `gone` and runs nothing (a-delta-feed-heals-itself, invariant 290).
+  const gone = await alerts.act(SOURCE, "missing");
+  assert.deepEqual([gone.ok, gone.gone], [false, true]);
+  await assert.rejects(alerts.plan(SOURCE, "missing"), /no longer in Needs you/, "an agent's dry run still says it's gone");
   await alerts.set(set({ items: [{ key: "plain", title: "Check the backup", severity: "warning" }] }));
   await assert.rejects(alerts.act(SOURCE, "plain"), /has no button/);
 });

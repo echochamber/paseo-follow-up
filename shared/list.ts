@@ -283,3 +283,14 @@ export function applyEntryPatch(base: ListEntry, patch: Body): ListEntry {
   }
   return out as ListEntry;
 }
+
+/**
+ * Whether the open view's full read is behind its list copy (a-delta-feed-heals-itself, invariant 290): the list copy
+ * changed at a later list revision than the read was answered at. By revision, never by `updatedAt`: another plugin's
+ * row, a dismissal or a read stamp changes a workspace without moving `updatedAt`, and the view kept drawing a row the
+ * worker had dropped (2026-12-06). An older worker sends no revision, so `updatedAt` decides there, as before.
+ */
+export function detailBehind(o: { listedRevision: number | undefined; readRevision: number | undefined; listedAt: string | null; readAt: string | null }): boolean {
+  if (o.readRevision !== undefined) return o.listedRevision !== undefined && o.listedRevision > o.readRevision;
+  return !!o.listedAt && !!o.readAt && Date.parse(o.listedAt) > Date.parse(o.readAt);
+}
