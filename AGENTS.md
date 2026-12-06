@@ -3400,6 +3400,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 282. **One update per workspace** (`one-update-per-workspace`). A workspace keeps one update, the newest; while it
    needs the developer, its ask speaks and its news isn't also an update. Home (`buildHome`) and the workspace view
    (`updateEntry`) apply the same rule. Guarded by `tests/home.test.ts` and `tests/view-r.test.ts`.
+
 289. **The sidebar step shows only where it helps** (`the-sidebar-step-shows-only-where-it-helps`). Setup's "Use
    Follow-up as your sidebar" group shows only on a Paseo with sidebar views (Follow-up registered its view,
    `markSidebarViewOffered`) and only while Follow-up's view isn't on screen as the sidebar (`useSidebarViewActive`);
