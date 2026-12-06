@@ -4,7 +4,8 @@ A developer asks an agent to "report an issue about Follow-up" (a bug, a feature
 files a detailed issue in [tomgrin10/paseo-follow-up](https://github.com/tomgrin10/paseo-follow-up) through the
 developer's own GitHub sign-in. The agent interviews them, inspects or reproduces the problem, dry-runs, shows the
 exact issue, and files only after an explicit yes. A **Report an issue** button finds the same path for people looking
-for one: it doesn't file anything itself, it hands the developer's words to an agent.
+for one: it doesn't file anything itself, it opens a workspace for the report whose agent does the work, asks the
+developer in Needs you, and archives its workspace when the report is filed, cancelled or fails.
 
 ## The shared module: `server/report-issue/`
 
@@ -39,6 +40,18 @@ contributors (it changes nothing in Follow-up), never to recovery sessions.
    plan with screenshots refuses a confirm without `screenshot_consent` (true or false), so the choice is explicit
    for every report. Without GitHub auth (no token, or a 401), it returns a prefilled `issues/new` link and the full
    markdown to paste instead, and posts nothing.
+4. `{ end: "cancelled" | "failed", reason? }`: a report session only ([Report workspaces](#report-workspaces)). Posts
+   nothing; ends the session.
+
+### Report sessions
+
+The module's one hook for a caller that reports from a place of its own (`session: { of, end }`,
+`ReportPluginConfig`). `of(caller)` names the tool that reaches the developer (Follow-up: `follow_ask_question`), since
+they aren't watching that chat: the procedure then asks only through it, and the dry run carries `ask`, the exact
+question to pass on (`reportAsk`: "File this bug report?", the issue's title, its body as the background, and File it /
+Change it / Don't file it, File it recommended). `end(caller, outcome)` runs once: after a confirm that filed (or found
+it already filed) with the link, after one without GitHub sign-in with the prefilled link (`link`), and on `end`
+(`cancelled`, or `failed` with the reason). A caller with no session works as before.
 
 ### Filing once
 
@@ -55,9 +68,18 @@ nothing after a failure. A failure with no answer (a timeout, a dropped connecti
 confirm looks first and returns the issue if it's there. When GitHub can't be read either, the reply says it isn't
 known, and the same report won't post again until GitHub can be read.
 
-Required fields: a bug needs title, what happened, steps, expected and actual; a feature request title, problem and
-proposal; feedback a title and the feedback. Labels: `bug`, `enhancement` or `feedback`, plus `via-agent` (created
-in the repository; GitHub drops labels a reporter without push access sends, so triage may add them).
+Required fields: a bug needs title, what happened, steps, expected and actual (recommended: findings, ending with a
+suggested fix, and a workaround); a feature request title, problem and proposal; feedback a title and the feedback.
+Labels: `bug`, `enhancement` or `feedback`, plus `via-agent` (created in the repository; GitHub drops labels a
+reporter without push access sends, so triage may add them). The body's first line says the kind ("> Bug report filed
+by an agent…") for that reason. A title is plain text (`plainTitle`: no markdown marks, no trailing "…"). Diagnostics
+rows that say nothing ("unknown", empty) are left out, and a section with nothing left goes too.
+
+The template was checked against the issues people opened in the public plugin repositories (2026-12-05, 24 issues
+in 6 repositories): none of the template-made ones kept its kind label; half of all issues named a cause or a
+suggested fix and 7 a workaround, which the template had no place for; the link-made one's diagnostics said only
+"unknown" and its title carried markdown. Smart Session (`server/report-issue/render.ts`) and the plugin kit
+(`report-issue/render.ts`) carry copies of this module.
 
 ### Redaction (invariant `report-issue-never-carries-secrets`)
 
@@ -109,61 +131,81 @@ restores the console at stop.
 
 RPCs, for the sheet:
 
-- `follow.report-issue-targets`: who the sheet can send to. Directory metadata only, so nothing is loaded: the agent
-  in focus, then this workspace's agents (main first), then other main agents (most recently used first), at most 6; and the workspace a new
-  agent would start in.
-- `follow.report-issue-send`: sends the report prompt to the chosen agent, or starts a new one in that workspace with
-  the prompt (the Overseer role's provider, the default model).
+- `follow.report-issue-place`: where the report's workspace would open. Directory metadata only, so nothing is
+  loaded: the project of the workspace the sheet was opened from (else the most recently used workspace with a
+  project), and that workspace as the subject. No project, or a host without `features.workspaceMultiplicity`
+  (several directory workspaces can't share one root there): no place, and the sheet offers Open on GitHub.
+- `follow.report-issue-send`: opens the report's workspace and starts its agent ([Report workspaces](#report-workspaces)).
+- `follow.report-issue-outcomes`: reports that ended and haven't been shown, and how many are still open; `seen`
+  marks shown ones (the toast).
 - `follow.report-issue-link`: the prefilled new-issue link with the redacted versions block, for Open on GitHub.
 
-Parity: `follow.report-issue-send` and `follow.report-issue-targets` map to `report_issue` (an agent reports
-directly; it doesn't need to hand a prompt to itself), `follow.report-issue-link` is the tool's own no-auth fallback.
+Parity: `follow.report-issue-send` and `follow.report-issue-place` map to `report_send` (planned: the dry run reads
+the place, confirm opens it), `follow.report-issue-link` is `report_issue`'s own no-auth fallback, and
+`follow.report-issue-outcomes` is exempt (the toast; the report agent gets the link from `report_issue`).
+
+## Report workspaces
+
+`ReportWorkspaces` (`server/report-send.ts`). Send opens a `directory` workspace on the project's root with its
+`projectId` (Paseo's default New workspace, not a worktree), titled "<Kind>: <first words>" (`reportWorkspaceTitle`:
+Bug, Idea or Feedback, the first sentence of the text or else of the error, at most 60 characters cut at a word with
+"…"; no AI call), and starts one agent there with the report (`reportPrompt` with `session`), on the Overseer role's
+provider and its default model. Follow-up follows it at once (`engine.activate`, which waits for the new agent,
+invariant 25), so that agent is its main agent and can ask through the question card. When the agent can't start or
+the workspace can't be followed, it is archived again and the sheet shows Not sent with the text kept, so a retry
+never leaves empty workspaces behind. The report is a row in `reports.json` (the newest 50, at most 30 days).
+
+The agent is in a [report session](#report-sessions): it asks the developer everything with `ask_question`, so the
+questions, and the issue before filing, show in Needs you on every surface. File it files; Change it takes the note
+and dry-runs again; Don't file it ends it. Filed, cancelled or failed, the outcome is kept and the workspace is
+archived when that agent's turn ends (`turnEnded`, from `agent.turn_ended`), or at the next turn end anywhere or
+worker start if it couldn't be then (`sweep`). Dismissing the report agent's question (its latest closed one, with
+none open) is Don't file it too: once Undo's window has passed, the worker records it cancelled and archives the
+workspace itself (`questionsChanged`, from every store change), since the agent never hears of a dismissal. Those and
+the failed start's rollback are its only archives (invariant 87). The developer sees the outcome as one toast wherever they are: "Issue filed: <title>" with Open issue, "Ready to
+file on GitHub" with Open on GitHub (no sign-in on this machine), "Not filed", or "Couldn't file … : <reason>"
+(`outcomeToast`). One watcher per app reads `follow.report-issue-outcomes` when the app opens, then every 30 s only
+while a report is open, and marks what it showed.
 
 ## The UI: `client/report-issue.tsx`
 
 - **Settings → General → Help:** a **Report an issue** row ("Or an idea or feedback…") with Report.
 - **Command Center:** "Follow-up: Report an issue (bug, idea or feedback)" (keywords bug, issue, feature request, feedback,
   GitHub).
-- **`/report-issue`** in an agent's composer: with words, they go straight to that agent; without, the sheet opens
-  with that agent picked.
+- **`/report-issue`** in an agent's composer: the sheet, about that workspace, with the words already in.
 - **Error toasts:** every Follow-up error toast gets **Report this**, which opens the sheet with the error attached.
 - **The row menu:** **Report an issue…**, last in the menu the panel's ⋯, Home rows and the sidebar
   share. The sheet opens as a bug, already about that workspace ([About a workspace](#about-a-workspace)).
 - **The sheet** (`ReportSheet`, a Paseo Modal: a dialog on desktop, a bottom sheet on phones): Bug / Idea / Feedback,
-  one text box, **Send to**, the trust line, then Send. Sent shows who got it ("Started <title>" for a new agent or
-  workspace) with Open the chat. With nowhere to send it (no workspace at all), Open on GitHub opens the prefilled
-  issue instead. `openReportSheet()` opens it from anywhere; a host is mounted on Home, the panel and Settings.
+  the error (if any), About <workspace> (a bug only), one text box, one line saying where the report goes and the trust
+  line, then Start report. Its body is one height whatever it holds (`SHEET_BODY`; the text box takes what the other
+  lines leave), with no list or dropdown inside it. Sent shows "Started <title>" and what happens next, with Open the
+  chat. With no place for a report workspace, Open on GitHub opens the prefilled issue instead.
+  `openReportSheet()` opens it from anywhere; a host is mounted on Home, the panel and Settings.
 
-### Send to
+2026-12-05, the developer: the sheet grew and shrank with its content, its Send to dropdown popped out past its edge,
+and nobody needs to pick an agent for a report. What went:
 
-The picker (`pickerRows`, `shared/report-send.ts`) pins the new rows first, then an "Agents · N" label and the agents:
-
-1. **A new workspace** ("In <project>, with the default model"): the project the sheet's workspace belongs to (from
-   Home, the workspace the server picks for a new agent). It's a `directory` workspace on the project's root with its
-   `projectId`, the kind Paseo's own New workspace creates by default (its "local" isolation, not a worktree), titled
-   "<Kind>: <first words>" (`reportWorkspaceTitle`: Bug, Idea or Feedback, the first sentence of the text or else of
-   the error, at most 60 characters cut at a word with "…"; no AI call). An agent starts there with the report, on the
-   Overseer role's provider and its default model. When that agent can't start (a disabled provider), the workspace is
-   archived again and the sheet shows Not sent with the text kept, so a retry never leaves empty workspaces behind.
-   Follow-up then tracks it like any workspace, through the project's follow settings. The row is hidden without a project, and on a host without `features.workspaceMultiplicity`
-   (several directory workspaces can't share one root there; `newWorkspaceTarget`, `server/report-send.ts`).
-2. **A new agent in <workspace>** ("Starts there, with the default model").
-3. The agents: the default first (the agent the sheet opened for, then that workspace's, then main agents).
-
-The default pick is the best agent, else a new agent; a report about a workspace picks a new agent in it
-([About a workspace](#about-a-workspace)); a new workspace is never picked for the developer.
-On desktop the agents scroll inside the picker (about three and a half rows) under the pinned rows. On phones they
-don't scroll by themselves: Paseo's bottom sheet coordinates one scrollable, its body, so the sheet scrolls and the
-new rows come first (`pickerScrolls`, invariant `sheet-content-scrolls-with-the-sheet`).
+| Before | After |
+| --- | --- |
+| Send to: a new workspace, a new agent in this workspace, or one of up to 6 agents | Always a report workspace of its own |
+| Default-pick rules (`defaultChoice`: best agent, a new agent for a workspace report) | None |
+| Pinned "new" rows, an "Agents · N" header, a list that scrolls on desktop but not on phones (`pickerRows`, `PICKER_MAX`, `pickerScrolls`) | None |
+| `follow.report-issue-targets` (agents ranked from the directory) | `follow.report-issue-place` (one project) |
+| `/report-issue words` sent the words to that agent | Opens the sheet with the words, about that workspace |
+| The developer answered in the picked agent's chat | The questions and the issue arrive in Needs you |
+| The report's agent or workspace stayed after filing | Its workspace is archived once the report ends |
+| A sheet that grew with an error, the About line and the picker | One height |
 
 ### About a workspace
 
 Invariant 154 (`a-workspace-report-files-only-structure`). Opened from the row menu, the sheet shows "About
 <workspace>" above the text box: the agent reads that workspace's Follow-up state to diagnose, and the issue gets only
 counts and states. It applies to a bug only (switching to Idea or Feedback drops it); × removes it and leaves "Include
-<workspace>" to bring it back. Send to defaults to a new agent in that workspace (`defaultChoice` with `about`), so the
-main agent the workspace depends on isn't pulled into diagnosing Follow-up; the developer can still pick any agent. Send
-carries `workspaceId`, and the prompt asks the agent to pass `workspace_id` on every `report_issue` call.
+<workspace>" to bring it back. The sheet opened from a workspace (/report-issue, the panel) is about that workspace
+too (`reportSubject`). It is the subject, never the recipient: the report still opens a workspace of its own, so the
+main agent the workspace depends on isn't pulled into diagnosing Follow-up. Send carries `workspaceId`, and the prompt
+asks the agent to pass `workspace_id` on every `report_issue` call.
 
 The shared module has one optional hook for this, `subject: { param, read }` (`ReportPluginConfig`): the tool takes
 `param` (Follow-up: `workspace_id`) and `read(id)` returns three parts. Follow-up's is `workspaceSubject`
@@ -178,9 +220,9 @@ The shared module has one optional hook for this, `subject: { param, read }` (`R
 So a quote in a field, or a log line in the recent-errors block, is replaced as well. The section is built from
 structure only: nothing in it reads free text. A feature request or feedback carries no section (bugs only).
 
-An agent does the same with `report_send` (planned: the dry run shows `follow.report-issue-targets`' answer and the
-target; `confirm` runs the sheet's Send). Exactly one target: `agentId`, `newAgentWorkspaceId` or
-`newWorkspaceProjectId`; `workspaceId` names the workspace the report is about. An agent reporting for itself uses `report_issue` instead.
+An agent does the same with `report_send` (planned: the dry run shows `follow.report-issue-place`'s answer; `confirm`
+runs the sheet's Send). `fromWorkspaceId` picks the project, `workspaceId` names the workspace the report is about. An
+agent reporting for itself uses `report_issue` instead.
 
 The repository has issue forms for people filing by hand: `.github/ISSUE_TEMPLATE/bug_report.yml`,
 `feature_request.yml` and `config.yml`.
