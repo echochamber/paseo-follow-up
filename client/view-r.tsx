@@ -33,6 +33,7 @@ import { PrDetail } from "./pr-sheet";
 import { RecentSteps } from "./agent-card";
 import { ReplyBox } from "./home";
 import { NeedsYouList } from "./needs-you";
+import { DismissReveal } from "./dismiss";
 import { agentTreeRpc, sendRpc } from "../shared/contracts";
 import { freshLabel, pointedCards, stableOrder, startsFolded } from "../shared/card-view";
 import { ago, needsYou, stackOrder, type NeedItem } from "../shared/attention";
@@ -952,7 +953,9 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: pad, paddingTop: back && !nav ? 8 : compact ? 16 : 22, paddingBottom: 32 }}>
       {back && !nav && <BackButton theme={theme} compact={compact} onPress={back} top />}
       {/* Cards read at full width; everything else keeps a readable measure. */}
-      <View style={{ width: "100%", maxWidth: open.kind === "card" ? undefined : 760 }}>{body}</View>
+      {/* The item open here is the selected one, so its Remove x shows without hover, as on Home's detail pane and Catch
+          up's card (dismissing-anything-in-needs-you-sends-the-agent-nothing). */}
+      <DismissReveal.Provider value="always"><View style={{ width: "100%", maxWidth: open.kind === "card" ? undefined : 760 }}>{body}</View></DismissReveal.Provider>
     </ScrollView>
   </View>;
 }

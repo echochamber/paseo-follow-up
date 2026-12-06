@@ -68,7 +68,7 @@ test("270: history order is card -> the question that opened it -> overview; ste
   assert.deepEqual(h, []);
 });
 
-type Probe = { texts: number; views: number; rpcs: Record<string, number>; layouts: { testID?: string; onLayout: (e: unknown) => void }[]; inputs: unknown[]; presses: { label?: string; onPress?: () => void; onLongPress?: () => void; onHoverIn?: () => void }[]; icons: string[]; spinners: number; hovers: { testID?: string; onMouseEnter: () => void; onMouseLeave?: () => void }[] };
+type Probe = { texts: number; views: number; rpcs: Record<string, number>; layouts: { testID?: string; onLayout: (e: unknown) => void }[]; inputs: unknown[]; presses: { label?: string; onPress?: () => void; onLongPress?: () => void; onHoverIn?: () => void; style?: { opacity?: number } }[]; icons: string[]; spinners: number; hovers: { testID?: string; onMouseEnter: () => void; onMouseLeave?: () => void }[] };
 type Listener = (e: unknown) => void;
 
 async function renderView(width: number, place: "tab" | "panel", tag: string, patch: (w: ReturnType<typeof import("./support/view-r-cost").packed>) => unknown = w => w, compact = false, linkedPatch: (l: ReturnType<typeof import("./support/view-r-cost").linked>) => unknown = l => l) {
@@ -312,4 +312,20 @@ test("273: a found link reads as the Linked sheet names it, never its raw key; a
     await p.press(/more found/);
     assert.doesNotMatch(p.words(), /Resources · \d+ of \d+/, "the found row is no resource in the step-through");
   } finally { await p.done(); }
+});
+
+// ─── 59 (the new view) ──────────────────────────────────────────────────────────────────────────────────────────────
+
+// dismissing-anything-in-needs-you-sends-the-agent-nothing, where it shows: the item open in the reader is the selected
+// one, so its x shows without hover, as Home's detail pane and Catch up's card do. 2026-12-06, the developer on
+// 2.7.0-beta.23 with a question open in the new view: "where's the dismiss option?" (the x sat at opacity 0).
+for (const [place, width] of [["tab", 1440], ["panel", 420]] as const) test(`59: the reader's open question shows its Remove x without hover (${place}, desktop)`, { timeout: 240_000 }, async () => {
+  const v = await renderView(width, place, `view-r-dismiss-${place}`);
+  try {
+    if (place === "panel") await v.press(/^Where should retry state live.*, Q1,/);
+    assert.match(v.words(), /Where should retry state live/, "a question is open in the reader");
+    const xs = v.probe.presses.filter(p => /^Remove Q\d+: it no longer needs you/.test(p.label ?? ""));
+    assert.ok(xs.length > 0, "the open question has its x");
+    for (const x of xs) assert.equal(x.style?.opacity, 1, "shown, not opacity 0 until a hover nobody knows to make");
+  } finally { await v.done(); }
 });
