@@ -15,6 +15,7 @@ import { CardOpenContext, ShownCard } from "./shown-cards";
 import { useCards, type ViewCard } from "./card-data";
 import { useCardsOn } from "./display";
 import { useFold } from "./fold";
+import { useKept } from "./kept";
 import { useLinked, usePinResource, LinkedGlyph } from "./linked";
 import { linkedRow } from "../shared/linked-display";
 
@@ -95,7 +96,7 @@ type Row = { key: string; section: IndexSection; icon: string; color: string; ti
   /** A second line under the title: an answer's first line under its question (invariant 259). */
   sub?: string | null;
   /** A resource row's own Pin or Unpin (invariant 273): on hover on a desktop, in the long-press sheet on a phone. */
-  pin?: { label: "Pin" | "Unpin"; act: () => void } };
+  pin?: { label: "Pin" | "Unpin"; act: () => void; /** useKept key of its long-press sheet. */ kept: string } };
 type OnChip = (s: ChipRow, chip: RowChip) => void;
 
 /** What the view's Needs-you list is built from: the permissions, the brief (folding into its question) and the questions. */
@@ -134,7 +135,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const [openSubs, setOpenSubs] = useState<readonly string[]>([]);
   // Agents whose closed subagents show too ("Show all N", invariant 271).
   const [allSubs, setAllSubs] = useState<readonly string[]>([]);
-  const index = useIndexRows(w, theme, now, rows, wide, parts, openSubs, allSubs);
+  const index = useIndexRows(w, theme, now, rows, wide, parts, openSubs, allSubs, place);
   const needs = index.rows.filter(r => r.section === "needs" && r.open.kind !== "overview" && r.open.kind !== "questions");
   const [selKey, setSelKey] = useState<string | null>(null);
   const [opened, setOpened] = useState<Open | null>(null);
@@ -325,7 +326,7 @@ function useAgentTrees(ids: readonly string[], all: readonly string[]) {
 }
 
 /** Every row of the index, in the fixed section order. */
-function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readonly InboxRow[], wide: boolean, parts: ReaderParts, openSubs: readonly string[], allSubs: readonly string[]) {
+function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readonly InboxRow[], wide: boolean, parts: ReaderParts, openSubs: readonly string[], allSubs: readonly string[], place: ViewPlace) {
   const c = theme.colors;
   const on = useCardsOn();
   const data = useCards(w.id, on ? w.shownCards : undefined, on);
@@ -423,7 +424,7 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   const res = resourceRows(items, w.spec?.source);
   for (const i of res.pinned) out.push({ key: `link:${i.key}`, section: "resources", icon: i.spec ? "FileText" : `kind:${i.kind}`, color: i.spec ? c.foreground : c.foregroundMuted, title: resName(i, w.mainAgentId),
     meta: finishedLink(i) ? i.status?.toLowerCase() ?? null : i.spec ? "spec" : null, open: { kind: "link", key: i.key }, ...(finishedLink(i) ? { settled: true } : {}),
-    pin: i === res.detectedSpec ? { label: "Pin", act: () => pinner.pin(i) } : { label: "Unpin", act: () => pinner.unpin(i) } });
+    pin: { ...(i === res.detectedSpec ? { label: "Pin" as const, act: () => pinner.pin(i) } : { label: "Unpin" as const, act: () => pinner.unpin(i) }), kept: `view-r:${place}:${w.id}:pin:${i.key}` } });
   if (res.found.length) out.push({ key: "found", section: "resources", icon: "ChevronRight", color: c.foregroundMuted, title: foundWords(res.found.length, res.pinned.length), muted: true, open: { kind: "found" },
     a11y: `${foundWords(res.found.length, res.pinned.length)}: links seen in the work, not pinned` });
   // Tasks: a row each; done and waived ones are settled.
@@ -543,8 +544,9 @@ function IndexRowBody({ row: r, selected, theme, compact, lines = 1, onPress, on
   const anchor = useCallback(() => rowRef.current, []);
   // A resource row's Pin or Unpin (invariant 273): drawn only while the pointer is on the row (desktop), or in a
   // sheet a long-press opens (touch), so the index costs nothing more at rest.
-  const [hot, setHot] = useState(false); const [sheet, setSheet] = useState(false);
+  // The sheet is kept (useKept): a view rebuild (crossing 768 px) leaves it open.
   const pin = r.pin;
+  const [hot, setHot] = useState(false); const [sheet, setSheet] = useKept(pin?.kept ?? null, false);
   const pinHere = !!pin && !compact && hot;
   return <><Pressable ref={rowRef as never} accessibilityRole="button"
     onHoverIn={pin && !compact ? () => setHot(true) : undefined} onHoverOut={pin && !compact ? () => setHot(false) : undefined}
