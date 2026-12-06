@@ -50,7 +50,8 @@ function glyph(item: NeedItem, colors: Colors): { name: string; color: string } 
     case "alert": return item.severity === "critical" ? { name: "OctagonAlert", color: colors.statusDanger } : { name: "TriangleAlert", color: colors.statusWarning };
     case "question": return { name: item.state === "stopped" ? "CirclePause" : "MessageCircleQuestion", color: colors.statusWarning };
     case "answer": return item.waiting ? { name: item.waiting === "in-chat" ? "MessageSquareText" : "Copy", color: colors.statusWarning } : { name: "TriangleAlert", color: colors.statusWarning };
-    case "send": return { name: item.finish ? "ListChecks" : "Send", color: colors.statusWarning };
+    case "finish": return { name: "ListChecks", color: colors.statusWarning };
+    case "send": return { name: "Send", color: colors.statusWarning };
     case "merge": return { name: "GitMerge", color: colors.statusSuccess };
     case "reviewers": return { name: "UserPlus", color: colors.foregroundMuted };
   }
@@ -165,7 +166,8 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
           <Button theme={theme} compact={compact} kind="primary" icon="RotateCcw" title="Retry" accessibilityLabel={`Send your ${item.questionId} answer again`} loading={resendAnswer.isPending} disabled={busy} onPress={() => resendAnswer.mutate(item.questionId)} />
           {actions.openAgent && <Button theme={theme} compact={compact} kind="ghost" icon="MessageSquare" title="Open agent" accessibilityLabel={`Open the agent's chat to check for your ${item.questionId} answer`} onPress={() => { const q = allQuestions(w).find(x => x.id === item.questionId); actions.openAgent!(q?.askedBy ?? w.mainAgentId); }} />}
         </>;
-      case "send": return <Button theme={theme} compact={compact} kind="primary" icon="Send" title={item.finish ? "Ask to finish" : sendButton(item.what)} accessibilityLabel={item.finish ? `Ask to finish: ${FINISH_ASK}` : `Send ${item.what} to ${agentName(w)}`} accessibilityHint={item.blocker ?? undefined} loading={deliver.isPending} disabled={busy || !!item.blocker} onPress={() => deliver.mutate(item.batchId)} />;
+      case "finish": return <Button theme={theme} compact={compact} kind="primary" icon="Send" title="Ask to finish" accessibilityLabel={`Ask to finish: ${FINISH_ASK}`} accessibilityHint={item.blocker ?? undefined} loading={deliver.isPending} disabled={busy || !!item.blocker} onPress={() => deliver.mutate(item.batchId)} />;
+      case "send": return <Button theme={theme} compact={compact} kind="primary" icon="Send" title={sendButton(item.what)} accessibilityLabel={`Send ${item.what} to ${agentName(w)}`} accessibilityHint={item.blocker ?? undefined} loading={deliver.isPending} disabled={busy || !!item.blocker} onPress={() => deliver.mutate(item.batchId)} />;
       // One click merges what the button names (a-click-on-merge-merges); the sheet's confirm only when the scope can't be known.
       case "merge": return mergeControl(item.prKey, { theme, compact, fallback: actions.openPr ? () => actions.openPr!(item.prKey, "merge") : undefined }).button;
       // One click asks the people the row names (a-click-on-add-reviewers-asks); the sheet's picker only when nobody is set.
@@ -206,7 +208,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
       // A stack's scope line and a blocker need the row's full width, so those rows put their button under the text.
       // So does a reviewers row: its one click asks the people its title names, so the title shows them in full. Reviewers
       // and merge rows also carry "Let the agent merge in <repo>" under the text (NoReviewLink).
-      const inline = compact && button && item.kind !== "send" && !(item.kind === "retry" && !item.exhausted) && item.kind !== "person" && item.kind !== "reviewers" && item.kind !== "merge" && item.kind !== "stuck" && !(item.kind === "alert" && item.failed) && !scopeLine && !notice;
+      const inline = compact && button && item.kind !== "send" && item.kind !== "finish" && !(item.kind === "retry" && !item.exhausted) && item.kind !== "person" && item.kind !== "reviewers" && item.kind !== "merge" && item.kind !== "stuck" && !(item.kind === "alert" && item.failed) && !scopeLine && !notice;
       if (inline) return <CardRow key={item.key} theme={theme} compact first={index === 0 && flush} style={flush ? { paddingHorizontal: 0 } : undefined}>
         <RevealScope style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <View><Icon name={g.name} size={16} color={g.color} /></View>
@@ -230,9 +232,9 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
             {item.kind === "alert" && item.failed && <Text style={[t.small, { color: c.statusDanger }]}>{item.failed}</Text>}
             {item.kind === "question" && <QuestionState workspace={w} questionId={item.questionId} theme={theme} />}
             {(item.kind === "reviewers" || item.kind === "merge") && <NoReviewLink repo={item.prKey.split("#")[0]} theme={theme} compact={compact} />}
-            {(button || (item.kind === "send" && item.blocker)) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 5 }}>
+            {(button || ((item.kind === "send" || item.kind === "finish") && item.blocker)) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 5 }}>
               {button}
-              {item.kind === "send" && item.blocker && <Text style={[t.small, { flexShrink: 1 }]}>{item.blocker}</Text>}
+              {(item.kind === "send" || item.kind === "finish") && item.blocker && <Text style={[t.small, { flexShrink: 1 }]}>{item.blocker}</Text>}
             </View>}
             {notice ?? asked}
           </View>

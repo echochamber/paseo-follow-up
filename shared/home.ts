@@ -865,7 +865,7 @@ export function paneButtons(p: PaneInput): { buttons: PaneButton[]; primary: Pan
   buttons.push("open_full");
   if (p.hasAgent) buttons.push("reply");
   const primary = p.permissions ? "allow"
-    : p.items.some(k => k === "hold" || k === "send") ? "item"
+    : p.items.some(k => k === "hold" || k === "send" || k === "finish") ? "item"
     : p.decisions ? null
     : p.flagged ? "sign_off" : null;
   return { buttons, primary };

@@ -126,7 +126,7 @@ export function flagHeadline(row: Pick<InboxRow, "needs" | "snooze" | "brief">, 
   // it leads the workspace's Needs you list everywhere else (one-ask-reads-the-same-everywhere).
   if ((key === "flagged" || key === "review") && brief?.source === "agent" && briefAsks(brief, row)) items = items.filter(i => i.kind !== "send" && i.kind !== "person");
   // A failed check or review thread headlines as the developer's action: tasks ready to send.
-  const send = items.find((i): i is Extract<NeedItem, { kind: "send" }> => i.kind === "send" && !i.finish);
+  const send = items.find((i): i is Extract<NeedItem, { kind: "send" }> => i.kind === "send");
   // A person item ahead of it (the part only a person can move) headlines like any other Needs-you item.
   const person = items.find(i => i.kind === "person" || i === send);
   if ((key === "flagged" || key === "review") && person?.kind === "person") return { ...workspaceHeadline([person])!, source: "flag" };
@@ -253,7 +253,8 @@ export function workspaceHeadline(items: NeedItem[]): Headline | null {
       : { key: "action", label: "Action", line: top.title, source: "workspace", agentWords: true };
     case "stuck": return { key: "blocked", label: "Stuck", line: top.title.replace(/^Stuck · /, "") || top.detail, source: "workspace" };
     case "answer": return top.waiting ? { key: "decision", label: "Send answer", line: top.title, source: "workspace" } : { key: "blocked", label: "Check answer", line: top.title, source: "workspace" };
-    case "send": return top.finish ? { key: "finish", label: FINISH_WORD, line: FINISH_ASK[0].toUpperCase() + FINISH_ASK.slice(1), source: "workspace" } : { key: "repairs", label: sendButton(top.what), line: top.title, source: "workspace" };
+    case "finish": return { key: "finish", label: FINISH_WORD, line: FINISH_ASK[0].toUpperCase() + FINISH_ASK.slice(1), source: "workspace" };
+    case "send": return { key: "repairs", label: sendButton(top.what), line: top.title, source: "workspace" };
     // a-headline-says-only-what-is-new: the label names the PR, so the line is the PR's title or whom to ask.
     case "merge": return { key: "merge", label: `Merge #${top.number}`, line: top.detail || top.title, source: "workspace" };
     case "reviewers": return { key: "reviewers", label: `Add reviewers #${top.number}`, line: reviewersLine(top), source: "workspace" };

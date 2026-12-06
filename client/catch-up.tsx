@@ -1,3 +1,4 @@
+import { FINISH_WORD } from "../shared/status";
 import { useText } from "./i18n";
 import { allQuestions } from "../shared/outside-run";
 import { useKept } from "./kept";
@@ -94,7 +95,7 @@ function cardWord(card: DeckCard): string {
   if (card.kind === "answer") return "Your question";
   if (card.kind === "brief") return card.s.word ?? "Ask";
   switch (card.item?.kind) {
-    case "merge": return "Merge"; case "reviewers": return "Add reviewers"; case "send": return "Send"; case "answer": return "Your answer";
+    case "merge": return "Merge"; case "reviewers": return "Add reviewers"; case "send": return "Send"; case "finish": return FINISH_WORD; case "answer": return "Your answer";
     case "hold": return "Paused"; case "retry": case "capped": case "message": return "Retry"; case "check": return "Check"; case "stuck": return "Stuck";
     case "alert": return card.item.severity === "critical" ? "Urgent" : "Action";
     case "person": return card.item.review ? "Re-review" : "Someone else";
@@ -102,7 +103,7 @@ function cardWord(card: DeckCard): string {
   }
 }
 const cardIcon = (card: DeckCard) => card.kind === "permission" ? "ShieldQuestion" : card.kind === "question" ? "MessageCircleQuestion" : card.kind === "answer" ? "MessageSquareReply"
-  : card.item?.kind === "stuck" ? "OctagonAlert" : card.item?.kind === "alert" ? (card.item.severity === "critical" ? "OctagonAlert" : "TriangleAlert") : card.item?.kind === "merge" ? "GitMerge" : card.item?.kind === "reviewers" ? "UserPlus" : card.item?.kind === "person" ? "UserRound" : card.item?.kind === "send" ? "Send" : card.kind === "finished" ? "Flag" : card.s.icon;
+  : card.item?.kind === "stuck" ? "OctagonAlert" : card.item?.kind === "alert" ? (card.item.severity === "critical" ? "OctagonAlert" : "TriangleAlert") : card.item?.kind === "merge" ? "GitMerge" : card.item?.kind === "reviewers" ? "UserPlus" : card.item?.kind === "person" ? "UserRound" : card.item?.kind === "send" ? "Send" : card.item?.kind === "finish" ? "ListChecks" : card.kind === "finished" ? "Flag" : card.s.icon;
 /**
  * The card Skip names what it skips, so it never reads as the workspace (Tom, beta.3: "at first I thought it skips the
  * workspace"): the card's kind where one word says it, else "card", the deck's own word ("N skipped" counts cards).

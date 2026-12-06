@@ -570,7 +570,7 @@ export const INVARIANTS: Invariant[] = [
     check: (w, now) => {
       const check = w.batches.find(b => b.state === "pending" && completionCheck(b));
       if (!check || w.completion) return null;
-      if (!needsYou(w, now).some(i => i.kind === "send" && i.batchId === check.id)) return "the Done check is not in Needs you";
+      if (!needsYou(w, now).some(i => i.kind === "finish" && i.batchId === check.id)) return "the Done check is not in Needs you";
       return trackedGroup(w, now) === "needs" ? null : `Done check shown in ${trackedGroup(w, now)}`;
     },
   },
@@ -579,7 +579,7 @@ export const INVARIANTS: Invariant[] = [
     check: (w, now) => {
       const v = batchView(w, now);
       if (!v || v.phase !== "queued" || v.waitingOn !== "you" || w.hold || w.goneAgent || w.dormant || summary(w, now).status === "done") return null;
-      if (!needsYou(w, now).some(i => i.kind === "send" && i.batchId === v.batch.id)) return `"${v.line}" has no Send in Needs you`;
+      if (!needsYou(w, now).some(i => (i.kind === "send" || i.kind === "finish") && i.batchId === v.batch.id)) return `"${v.line}" has no Send in Needs you`;
       return trackedGroup(w, now) === "needs" ? null : `"${v.line}" shown in ${trackedGroup(w, now)}`;
     },
   },
@@ -590,7 +590,7 @@ export const INVARIANTS: Invariant[] = [
       if (trackedGroup(w, now) !== "quiet") return `Done but grouped ${trackedGroup(w, now)}`;
       if (liveLine(w, now).icon !== "done") return `Done but the live line says "${liveLine(w, now).text}"`;
       if (agentCard(w, now)) return "Done but an agent card is showing";
-      return needsYou(w, now).some(i => i.kind === "send" && i.finish) ? "Done but still asking to finish" : null;
+      return needsYou(w, now).some(i => i.kind === "finish") ? "Done but still asking to finish" : null;
     },
   },
   {
