@@ -13666,6 +13666,116 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
       if (!await link.count()) miss(`mc-prs-link-${theme}: no "See all pull requests" link under the PRs list`);
       else await link.first().evaluate(el => el.scrollIntoView({ block: "center" }));
     });
+    // pd: the side panel drives the tab (invariant 278). With the new view on, beside the workspace's Follow-up tab the
+    // sidebar's panel draws the view's column; a press there opens the row in the tab's reader, the tab's row is
+    // highlighted there, and the tab drops its own column while the panel's is on screen. Each check logs PASS/FAIL and
+    // the shot still saves.
+    const pdCheck = (name, ok, detail) => log(`${name}: ${ok ? "PASS" : "FAIL"} ${detail}`);
+    const vis = (page, id) => page.locator(`[data-testid="${id}"]`).filter({ visible: true });
+    const column = page => vis(page, "follow-up-panel-column").first();
+    const splitShown = async page => (await vis(page, "follow-up-index-split").count()) > 0;
+    const readerHead = async page => ((await reader(page).innerText().catch(() => "")) || "").replace(/\s+/g, " ").trim().slice(0, 90);
+    const colSelected = async page => { const b = column(page).locator('[aria-selected="true"]').first(); return await b.count() ? ((await b.getAttribute("aria-label")) || (await b.innerText())).replace(/\s+/g, " ").slice(0, 70) : null; };
+    const tabAndPanel = async (page, vp = TAB) => {
+      await openTab(page); await page.setViewportSize(vp); await page.waitForTimeout(800);
+      await page.keyboard.press("Control+k"); await page.keyboard.type("Follow-up: open in the side panel");
+      await page.getByText("Follow-up: open in the side panel").first().waitFor(); await page.keyboard.press("Enter");
+      await column(page).waitFor({ timeout: 30_000 }).catch(() => undefined); await page.waitForTimeout(1500);
+    };
+    const pdState = async (page, name) => {
+      const st = { column: await column(page).count() > 0, split: await splitShown(page), reader: await readerHead(page), highlighted: await colSelected(page) };
+      log(`${name}: panel column ${st.column ? "on screen" : "absent"}, tab's own column ${st.split ? "shown" : "dropped"}, reader "${st.reader}", panel highlight ${st.highlighted ? `"${st.highlighted}"` : "none"}`);
+      return st;
+    };
+    await shoot(`pd-both-${theme}`, TAB, theme, async page => {
+      await tabAndPanel(page); const st = await pdState(page, `pd-both-${theme}`);
+      pdCheck(`pd-both-${theme}`, st.column && !st.split && !!st.highlighted, "(column on screen, tab reader full width, the tab's row highlighted)");
+      await rest(page); await sideways(page, "pd-both").catch(e => log(`pd-both-${theme}: FAIL ${e.message}`));
+    });
+    await shoot(`pd-click-${theme}`, TAB, theme, async page => {
+      await tabAndPanel(page); const before = await pdState(page, `pd-click-${theme} before`);
+      const target = column(page).getByRole("button", { name: /^Payments data model/ }).first();
+      await target.click({ timeout: 15_000 }).catch(e => log(`pd-click-${theme}: FAIL no "Payments data model" row in the panel column (${e.message.split("\n")[0]})`));
+      await page.waitForTimeout(1500);
+      const after = await pdState(page, `pd-click-${theme} after`);
+      pdCheck(`pd-click-${theme}`, after.reader !== before.reader && /Payments data model/.test(after.reader) && /Payments data model/.test(after.highlighted ?? "") && !after.split,
+        `(reader "${before.reader.slice(0, 40)}" -> "${after.reader.slice(0, 40)}", highlight "${before.highlighted}" -> "${after.highlighted}")`);
+      await rest(page);
+    });
+    await shoot(`pd-files-${theme}`, TAB, theme, async page => {
+      await tabAndPanel(page);
+      const files = page.getByRole("tab", { name: /^Files/ }).or(page.getByRole("button", { name: /^Files$/ })).or(page.getByText("Files", { exact: true })).filter({ visible: true }).last();
+      await files.click({ timeout: 15_000 }); await page.waitForTimeout(1500);
+      const st = await pdState(page, `pd-files-${theme}`);
+      pdCheck(`pd-files-${theme}`, !st.column && st.split, "(sidebar on Files: the tab's own column is back)");
+      await rest(page);
+    });
+    await shoot(`pd-closed-${theme}`, TAB, theme, async page => {
+      await tabAndPanel(page);
+      await vis(page, "workspace-explorer-toggle").first().click({ timeout: 15_000 }); await page.waitForTimeout(1500);
+      const st = await pdState(page, `pd-closed-${theme}`);
+      pdCheck(`pd-closed-${theme}`, !st.column && st.split, "(sidebar closed: the tab's own column is back)");
+      const q1 = await page.evaluate(() => {
+        const r = [...document.querySelectorAll('[data-testid="follow-up-reader"]')].find(e => e.getBoundingClientRect().width > 0); if (!r) return "no reader";
+        const q = [...r.querySelectorAll("*")].find(e => e.children.length === 0 && e.textContent.trim() === "Q1"); if (!q) return "no Q1 element";
+        const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode()) && !/Where should retry state live/.test(n.textContent));
+        if (!n) return "no title text"; const rg = document.createRange(); rg.selectNodeContents(n); const rs = [...rg.getClientRects()]; const last = rs[rs.length - 1];
+        const qb = q.getBoundingClientRect(); return `${Math.abs(qb.top + qb.height / 2 - (last.top + last.height / 2)) < last.height / 2 ? "on the title's last line" : "on its own line"} (title ${rs.length} line rect(s), last mid ${Math.round(last.top + last.height / 2)}, Q1 mid ${Math.round(qb.top + qb.height / 2)})`;
+      });
+      log(`pd-closed-${theme}: Q1 ${q1}`);
+      await rest(page);
+    });
+    const NARROW = { width: 1000, height: 800 };
+    const Q1 = /Where should retry state live/;
+    // The tab's state at any width: its own index (the narrow tab's follow-up-index; the panel's column carries its own
+    // testID), the reader and its width against the tab's view, Back, "Showing in the tab" anywhere, sideways scroll.
+    const tabState = async (page, name) => {
+      const st = await pdState(page, name);
+      st.tabIndex = await vis(page, "follow-up-index").count() > 0;
+      st.readerOn = await vis(page, "follow-up-reader").count() > 0;
+      st.readerShare = await page.evaluate(() => {
+        const r = [...document.querySelectorAll('[data-testid="follow-up-reader"]')].find(e => e.getBoundingClientRect().width > 0);
+        const v = r?.closest('[data-testid="follow-up-view-r"]'); return r && v ? Math.round(100 * r.getBoundingClientRect().width / v.getBoundingClientRect().width) : 0;
+      });
+      st.back = await vis(page, "follow-up-back").count() > 0;
+      st.showing = /Showing in the tab/.test(await page.evaluate(() => document.body.innerText));
+      st.wide = await page.evaluate(() => document.documentElement.scrollWidth);
+      log(`${name}: tab index ${st.tabIndex ? "shown" : "absent"}, reader ${st.readerOn ? `on (${st.readerShare}% of the tab's view)` : "absent"}, Back ${st.back ? "shown" : "absent"}, "Showing in the tab" ${st.showing ? "PRESENT" : "absent"}, page ${st.wide} px wide`);
+      return st;
+    };
+    const filesTab = page => page.getByRole("tab", { name: /^Files/ }).or(page.getByRole("button", { name: /^Files$/ })).or(page.getByText("Files", { exact: true })).filter({ visible: true }).last();
+    const pressPdm = async (page, name) => {
+      await column(page).getByRole("button", { name: /^Payments data model/ }).first().click({ timeout: 15_000 })
+        .catch(e => log(`${name}: FAIL no "Payments data model" row in the panel column (${e.message.split("\n")[0]})`));
+      await page.waitForTimeout(1500);
+    };
+    await shoot(`pd-narrow-${theme}`, NARROW, theme, async page => {
+      await tabAndPanel(page, NARROW); const st = await tabState(page, `pd-narrow-${theme}`);
+      const ok = !st.tabIndex && st.readerOn && st.readerShare >= 95 && Q1.test(st.reader) && /\bQ1\b/.test(st.reader) && st.column && Q1.test(st.highlighted ?? "") && !st.showing && st.wide <= NARROW.width;
+      pdCheck(`pd-narrow-${theme}`, ok, `(1000 px: no tab index, reader full width showing Q1, panel column with Q1 highlighted ("${st.highlighted}"), no "Showing in the tab", page ${st.wide} px)`);
+      await rest(page);
+    });
+    await shoot(`pd-narrow-click-${theme}`, NARROW, theme, async page => {
+      await tabAndPanel(page, NARROW); const before = await tabState(page, `pd-narrow-click-${theme} before`);
+      await pressPdm(page, `pd-narrow-click-${theme}`);
+      const after = await tabState(page, `pd-narrow-click-${theme} after`);
+      pdCheck(`pd-narrow-click-${theme}`, after.reader !== before.reader && /Payments data model/.test(after.reader) && /Payments data model/.test(after.highlighted ?? "") && !after.tabIndex && after.wide <= NARROW.width,
+        `(reader "${before.reader.slice(0, 40)}" -> "${after.reader.slice(0, 40)}", highlight "${before.highlighted}" -> "${after.highlighted}")`);
+      await rest(page);
+    });
+    await shoot(`pd-narrow-hidden-index-${theme}`, NARROW, theme, async page => {
+      await tabAndPanel(page, NARROW); await pressPdm(page, `pd-narrow-hidden-${theme}`);
+      await filesTab(page).click({ timeout: 15_000 }); await page.waitForTimeout(1500);
+      const r = await tabState(page, `pd-narrow-hidden-reader-${theme}`);
+      await page.screenshot({ path: join(out, `follow-up-pd-narrow-hidden-reader-${theme}.png`), animations: "disabled", caret: "hide" });
+      pdCheck(`pd-narrow-hidden-reader-${theme}`, !r.column && r.readerOn && r.back && /Payments data model/.test(r.reader) && !r.tabIndex && r.wide <= NARROW.width,
+        `(sidebar on Files: reader keeps "${r.reader.slice(0, 40)}" with Back ${r.back ? "shown" : "absent"})`);
+      await vis(page, "follow-up-back").first().click({ timeout: 15_000 }).catch(e => log(`pd-narrow-hidden-${theme}: FAIL no Back (${e.message.split("\n")[0]})`));
+      await page.waitForTimeout(1500);
+      const i = await tabState(page, `pd-narrow-hidden-index-${theme}`);
+      pdCheck(`pd-narrow-hidden-index-${theme}`, i.tabIndex && !i.column && i.wide <= NARROW.width, "(after Back: the tab's own index is there)");
+      await rest(page);
+    });
   }
 
   // 9. A PR with a failing optional check: Add to repairs beside it (both themes first), then after the click.
