@@ -1,6 +1,7 @@
 import { prTone, stackOrder, type NeedItem, type PrTone } from "./attention";
 import type { Pr, Workspace } from "./model";
-import { agentRunning, type InboxRow } from "./inbox";
+import type { InboxRow } from "./inbox";
+import { workspaceNow, type NowRow } from "./now";
 import { rowChips, type RowChips } from "./row-chips";
 import { needsYouBlock, type BlockBrief } from "./needs-block";
 import { briefKey, flagHeadline, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspaceHeadline, type HeadlineKey, type HeadlineTone } from "./headline";
@@ -221,7 +222,7 @@ export function taskWord(status: string, waiting: boolean, answered: boolean): s
 }
 
 export function sectionSummary(s: IndexSection, w: Workspace, now: number, ctx: {
-  rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; resources?: number; resourcesAll?: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"]; answers?: EntriesExtra["answers"];
+  rows: readonly (Pick<InboxRow, "agentId" | "status" | "subagents"> & Partial<NowRow>)[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; resources?: number; resourcesAll?: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"]; answers?: EntriesExtra["answers"];
   tasks?: readonly (TaskRef & { status: string })[];
 }): SectionSummary {
   void now;
@@ -247,12 +248,15 @@ export function sectionSummary(s: IndexSection, w: Workspace, now: number, ctx: 
     case "agents": {
       const ids = [w.mainAgentId, ...(w.contributorAgentIds ?? []).filter(id => id !== w.mainAgentId)];
       const rows = ctx.rows.filter(r => ids.includes(r.agentId));
-      const working = rows.filter(agentRunning).length;
+      // One source with the Overview's agent rows (invariant 295): the same lines (workspaceNow), counted by what they say.
+      const lines = workspaceNow(w, rows as readonly NowRow[], now); // agentFacts reads every other field as optional
+      const compacting = lines.filter(n => n.state.kind === "compacting").length;
+      const working = lines.filter(n => n.state.kind === "working" || n.state.kind === "permission").length;
       // Unsettled subagents only: the inbox row's count leaves closed ones out (invariant 271, descendants).
       const subs = rows.reduce((n, r) => n + (r.subagents ?? 0), 0);
       // Closed, not idle, when discovery saw the main agent closed (mainClosed, the reader line's source; invariant 291).
       const rest = mainClosed(w) ? ids.length > 1 ? "main agent closed" : "closed" : "idle";
-      const state = [working ? `${working} working` : rest, subs ? plural(subs, "subagent") : null].filter(Boolean).join(" · ");
+      const state = [working || compacting ? [working ? `${working} working` : null, compacting ? `${compacting} compacting` : null].filter(Boolean).join(" · ") : rest, subs ? plural(subs, "subagent") : null].filter(Boolean).join(" · ");
       // The main agent always counts; a contributor Paseo closed is settled.
       const live = ids.filter(id => id === w.mainAgentId || !rows.some(r => r.agentId === id && finishedAgent(r))).length;
       return { count: live, state, tone: "plain", ...(ids.length > live ? { all: ids.length } : {}) };

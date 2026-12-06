@@ -3560,7 +3560,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    requests count and stack rows and the stack ladder paint a conflict or failed check red only when nobody handles it,
    through the Overview's own test (`fixHandled`, `shownTone`); a fix queued, with the agent, held by a task or the
    maintainers' keeps its count and reads calm. 2026-12-06 review: the head and the index said "1 to fix" in red beside
-   an Overview row that said the fix was queued.
+   an Overview row that said the fix was queued. On a phone the hold box puts Send now under the hold text, so the
+   sentence keeps the box's width; wide keeps it beside. **One source for agent state** (`one-source-for-agent-state`):
+   the index's Agents line counts the same lines the Overview draws (`workspaceNow` in `sectionSummary`), so a
+   compacting main agent reads "1 compacting" there and "compacting its context" on the Overview, never "idle" beside
+   it. 2026-12-06 review: the index said "AGENTS 1 idle" while the Overview said the main agent was compacting.
    Guarded by `tests/overview-waits.test.ts` and `scripts/screenshots.mjs --only view-r --shot ^ov-`.
 
 296. **A harness run leaves no process behind** (`a-harness-run-leaves-no-process-behind`,
