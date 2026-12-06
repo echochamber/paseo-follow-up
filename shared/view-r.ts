@@ -12,6 +12,7 @@ import type { LinkedViewItem } from "./linked";
 import type { SpecSource } from "./spec";
 import type { ContextRequest } from "./catch-up";
 import { unreadAnswers } from "./your-questions";
+import { shownTone } from "./overview-waits";
 import { mainClosed } from "./main-closed";
 
 /**
@@ -219,7 +220,7 @@ export function taskWord(status: string, waiting: boolean, answered: boolean): s
   return status === "waiting" ? "Waiting" : status === "pending" ? "Not started" : status === "working" ? "In progress" : status === "done" ? "Done" : status === "waived" ? "Waived" : status;
 }
 
-export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "mainAgentId" | "contributorAgentIds"> & { mainClosedSince?: string | null } & { obligations?: Workspace["obligations"] }, now: number, ctx: {
+export function sectionSummary(s: IndexSection, w: Workspace, now: number, ctx: {
   rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; resources?: number; resourcesAll?: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"]; answers?: EntriesExtra["answers"];
   tasks?: readonly (TaskRef & { status: string })[];
 }): SectionSummary {
@@ -234,12 +235,14 @@ export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "main
     case "prs": {
       const open = w.prs.filter(p => p.snapshot?.state === "OPEN");
       const fix = open.filter(p => prTone(p) === "danger").length;
+      // Red only when a fix is in nobody's hands (shared/overview-waits.ts fixHandled, invariant 295).
+      const unhandled = open.some(p => shownTone(p, w, now) === "danger");
       const look = open.filter(p => prTone(p) === "warning").length;
       const approved = open.filter(p => prTone(p) === "approved").length;
       const state = fix ? `${fix} to fix` : look ? `${plural(look, "needs", "need")} a look` : approved ? `${approved} approved` : open.length ? "in review" : w.prs.length ? "all merged" : null;
       // Open PRs only (invariant 271): a merged or closed PR is settled (finishedPr), behind "Show all N".
       const live = w.prs.filter(p => !finishedPr(p)).length;
-      return { count: live, state, tone: fix ? "danger" : look ? "warning" : "plain", ...(w.prs.length > live ? { all: w.prs.length } : {}) };
+      return { count: live, state, tone: unhandled ? "danger" : fix ? "plain" : look ? "warning" : "plain", ...(w.prs.length > live ? { all: w.prs.length } : {}) };
     }
     case "agents": {
       const ids = [w.mainAgentId, ...(w.contributorAgentIds ?? []).filter(id => id !== w.mainAgentId)];
@@ -275,20 +278,20 @@ export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "main
  * stacks and lone PRs that need something first (worst state), then the rest as they were tracked.
  */
 export type StackRow = { kind: "stack"; stack: string; prs: Pr[]; worst: PrTone; words: string } | { kind: "lone"; pr: Pr };
-export function stackRows(prs: readonly Pr[]): StackRow[] {
+export function stackRows(prs: readonly Pr[], toneOf: (p: Pr) => PrTone = prTone): StackRow[] {
   const names = [...new Set(prs.map(p => p.stack))];
   const out = names.map((stack, i): [StackRow, number] => {
     const mine = stackOrder(prs.filter(p => p.stack === stack));
     if (mine.length === 1) return [{ kind: "lone", pr: mine[0]! }, i];
-    const tones = mine.map(prTone);
+    const tones = mine.map(toneOf);
     const worst = STATE_RANK.find(t => tones.includes(t)) ?? "unknown";
-    const fix = tones.filter(t => t === "danger").length;
+    const fix = mine.filter(p => prTone(p) === "danger").length;
     const look = tones.filter(t => t === "warning").length;
     const merged = tones.filter(t => t === "merged").length;
     const words = [plural(mine.length, "PR"), fix ? `${fix} to fix` : look ? `${look} to look at` : merged === mine.length ? "all merged" : merged ? `${merged} merged` : null].filter(Boolean).join(" · ");
     return [{ kind: "stack", stack, prs: mine, worst, words }, i];
   });
-  const rank = (r: StackRow) => { const t = r.kind === "lone" ? prTone(r.pr) : r.worst; return t === "danger" ? 0 : t === "warning" ? 1 : 2; };
+  const rank = (r: StackRow) => { const t = r.kind === "lone" ? toneOf(r.pr) : r.worst; return t === "danger" ? 0 : t === "warning" ? 1 : 2; };
   return out.sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
 }
 

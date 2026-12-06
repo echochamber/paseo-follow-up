@@ -110,7 +110,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
-| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
+| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
@@ -996,7 +996,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Q113=B, "Two clicks, in place ... No pop-up, no accidental dismiss. Undo stays." Then, 2026-11-22 on 2.3.0-beta.4:
    "the word dismiss can also mean to 'dismiss' the operation, a user can click the x on accident, then the word
    dismiss pops up and a clicks it to cancel it": the lone red pill was the only thing on screen, so it read as the
-   way out. Q123=A, a red "Remove" and a quiet "Keep". Guarded by `tests/dismiss-question.test.ts`,
+   way out. Q123=A, a red "Remove" and a quiet "Keep". **Every Dismiss can be seen** (`every-dismiss-can-be-seen`): on
+   desktop the x hides until hover only inside a RevealScope (a list row); the selected item (Home's detail pane, Catch
+   up's card, the new view's reader: `DismissReveal` "always") and an x outside any RevealScope (a dialog, the pill, a
+   peek) always show it. 2026-12-06, on 2.7.0-beta.23 with a question open in the new view: "where's the dismiss
+   option?" (opacity 0, nothing to hover). Guarded by `tests/dismiss-reveal.test.ts`, `tests/view-r-tab.test.ts`,
+   `tests/dismiss-question.test.ts`,
    `tests/dismiss-everywhere.test.ts`, `tests/dismiss-two-click.test.ts` and `tests/dismiss-remove-keep.test.ts`.
 
 60. **Follow-up's GitHub reads scale with what changed, not with how many PRs it tracks**
@@ -2009,7 +2014,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    line cut with "…", then Paseo's meta line. Its status badges (under the filter bar, above Pinned) are Home's strip's
    one-group filter, never a second one, and count what that filter lists (`arrangedCounts`: Display's filters kept,
    pinned rows in their group). 2026-11-29, the developer: "show a small row above the Pinned workspaces, below the
-   filter bar, of small badges for each status". Guarded by `tests/home-arrange.test.ts` and `tests/status-badges.test.ts`.
+   filter bar, of small badges for each status". On a phone the badges are one row (Needs you first, the list's order,
+   zero counts hidden as before) that scrolls sideways under an edge fade on each side with more (`EdgeFade`,
+   `client/kit.tsx`; on web a mask, since the drawer's ground is no theme colour), each a 24 pill in a 44 touch box; the filter draws 40 tall in its 44 target (`FILTER_BOX`) and the
+   bar's padding is 4, so the first workspace row sits 56 px higher. The desktop sidebar still wraps. 2026-12-06, the
+   developer on beta.24's phone: the badges wrapped to two rows with a big gap, "vertical space is very important… make
+   them fit in one row". Guarded by `tests/home-arrange.test.ts`, `tests/status-badges.test.ts` and
+   `scripts/screenshots.mjs --only phone-sidebar`.
 145. **What an agent shows is data, bounded and kept** (`what-an-agent-shows-is-data`). A card (`show_card`,
    `server/cards.ts`) is typed blocks checked against a strict schema: no HTML, no styles, no scripts, links http(s)
    only, Markdown with HTML off. Media is a workspace-relative path that must stay inside the workspace after
@@ -2176,7 +2187,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 155. **Nothing hides past the edge** (`nothing-hides-past-the-edge`). A row of chips that doesn't fit its width wraps
    onto its own lines on every device; no client view scrolls sideways, where what lies past the edge is cut with
    nothing saying more is there (`tests/strip-wraps.test.ts` sweeps the client for a sideways `ScrollView` or
-   `FlatList`; one is allowed only with a visible sign of more, named with why). Home's phone status strip
+   `FlatList`; one is allowed only with a visible sign of more, named with why: a card's wide table and the sidebar's
+   phone status badges, each with an edge fade, invariant 144). Home's phone status strip
    (`StatusStrip`, `client/home-chrome.tsx`) and the pill's Later choices (`client/pill.tsx`) wrap. This widens invariant
    8's no-overflow rule, which only checked the page: a strip that scrolls inside the page never overflows it.
    2026-11-28, the search-wrap renders of 2.6.0-beta.5: Home's phone strip ran off the right edge ("4 W" at 360 wide
@@ -3524,6 +3536,45 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    and any row whose title another row shares shows its own detail (`needSubs`, `shared/view-r.ts`). 2026-12-06
    (2.7.0-beta.19 live, then the stale-rows renders): two "Deferred message not sent" rows with nothing else on them,
    so which was which, and which one Dismiss acted on, took opening each. Guarded by `tests/alike-rows.test.ts`.
+295. **An Overview row says what it waits on** (`an-overview-row-says-what-it-waits-on`). The new view's Overview (the
+   tab, the side panel, a phone) lists each open PR that isn't approved with what it waits on and who moves it, from
+   what Follow-up already holds, never GitHub's state alone ("draft"): a repair the agent has (sent, or queued for the
+   Send), an open task that names it ("held by a task:" and the task's own timing: a re-check date, a time, the PRs it
+   waits for), its repository's maintainers (to start its checks, or to merge it; `whoMerges`), running checks, then
+   the PR's own state. One source (`overviewWaits`, `prWait`, `shared/overview-waits.ts`); no surface words a PR's wait
+   its own way. Rows that wait on the same thing in the same repository collapse to one row with a count once there are
+   `GROUP_MIN` ("9 PRs on octo/engine · waiting for its maintainers to start their checks"), opened in place; what needs
+   action comes first, and only a conflict or failed check nobody handles is red. The goal shows two lines with Read
+   all, and the main agent's milestone under it ("Now: …"). The head's PR count shows whole or not at all: never a
+   count of nothing landed (the stack bar counts only stacks still open, so a busy day read "0 of 21"), never cut to
+   "0 of …" (`HEAD_COUNT_MIN`, `client/view-r-header.tsx`). 2026-12-06, the developer on 2.7.0-beta.22: the Overview
+   read like a raw dump, 21 flat rows of GitHub states, a parked PR and a conflict merging last in red, and a 7-line
+   goal. **A queued fix says why it waits** (`a-queued-fix-says-why-it-waits`): while a repair is queued to go out on
+   its own, the head (tab, side panel, phone), the Overview and the PR rows say so and why, in Home's Sending words
+   (`queuedFix` over `sendingOf`): "1 repair queued · next when auto-sends resume" while the resource governor holds
+   auto-sends, with Home's hold line (`autoSendHold`, "the machine's CPU is under sustained load") once on the Overview
+   and Send now where the server would take it. The hold is read through Home's shared `follow.usage` read, only while
+   a fix is queued (`client/send-hold.ts`), so an idle view adds no request; the hold box carries Send now, and the
+   queued line is said once in the head and once on the PR's row. 2026-12-06: a workspace showed "conflict"
+   and "1 to fix" while its conflict fix sat held by the governor, and nothing said why the agent got nothing.
+   **Red only when unhandled** (`red-only-when-unhandled`): the head's "N to fix", its stack bar, the index's Pull
+   requests count and stack rows and the stack ladder paint a conflict or failed check red only when nobody handles it,
+   through the Overview's own test (`fixHandled`, `shownTone`); a fix queued, with the agent, held by a task or the
+   maintainers' keeps its count and reads calm. 2026-12-06 review: the head and the index said "1 to fix" in red beside
+   an Overview row that said the fix was queued.
+   Guarded by `tests/overview-waits.test.ts` and `scripts/screenshots.mjs --only view-r --shot ^ov-`.
+
+296. **A harness run leaves no process behind** (`a-harness-run-leaves-no-process-behind`,
+   `a-test-run-never-outlives-its-launcher`). However a run ends, SIGKILL included (an agent's tool timeout,
+   `timeout -k`, the OOM killer), nothing it started keeps running. A daemon group from `spawnTracked`
+   (`scripts/harness.mjs`) is also listed with a small reaper shell in its own session that reads the group ids on a
+   pipe from the script; the kernel closes the pipe however the script ends, and the reaper sends the groups still
+   listed SIGTERM, then SIGKILL after 5 s. Under `npm test` and `tsx --test`, `tests/hermetic-env.mjs` watches the
+   run's launchers (every ancestor below the session leader, matched by start time): once one is gone the runner stops
+   through its own SIGTERM path and a test file exits. 2026-12-06 15:17Z: systemd-oomd killed all of Paseo at 28.7 GB
+   with 360 node and 259 esbuild processes alive; a killed launcher had left test runners going through every
+   remaining file and detached daemon groups running. Guarded by `tests/harness.test.ts` (SIGKILL) and
+   `tests/test-run-ends.test.ts`.
 
 299. **Hermes sees what V8 sees** (`hermes-sees-what-v8-sees`). The client the package ships runs the same on the
    phone app's Hermes as on web's V8. Paseo compiles a plugin's client from source and the phone evaluates it with
@@ -3704,3 +3755,16 @@ Search finds what you meant on either keyboard layout. Every workspace text filt
 uses shared/search.ts: direct hits rank before converted hits within the live/archived groups, archived rows stay
 last under their heading, and the typed query is never rewritten. Physical-key
 reconstruction is trusted only for verified append/backspace edits; paste, selection edits and IME discard it.
+294. **Each surface keeps its own Active filter** (`each-surface-keeps-its-own-active-filter`). Display's Active filter
+   (Any time, Last day, Last week, Last month) is per surface like the sort: Home's is the Display field `home_active`,
+   the sidebar view's `sidebar_active`. Each surface's Display menu (and its Settings → Chats & display row) writes only
+   its own key (`activeFilterPatch`), neither is seeded from the other, and unset or unreadable reads Any time
+   (`activeWindows`, invariant 7), so an upgrade shows everything. It thins only rows that ask nothing: Needs you,
+   Older, Sending, Working, Later (snoozed) and pinned rows always show (`keepsAnyway`, `shared/home-arrange.ts`), so
+   no badge or phone count moves and an old unanswered question never disappears. Active means the newest agent turn,
+   message to an agent or Paseo workspace activity (`Workstream.activeAt`), never Follow-up's own `updatedAt`, which its
+   PR polls move. A workspace with no Needs-you row still has its agents' own activity (`newestActivity`: the newest last prompt, last turn needing attention or `lastActivityAt`, never Paseo's `updatedAt`, which a sign-off, rename or label moves; the
+   worker's `follow.agent-titles` read, then Paseo's agent stream, re-rendering only when it moves an hour), since Paseo
+   0.19's workspace descriptor sends no `activityAt`; 2026-12-06 renders: without it every signed-off workspace hid. Without that map (an older worker, or before the first read) the filter fails open and hides nothing (`HomeModel.activityKnown`, invariant 7); with it, a workspace with no known activity counts as old. A filtered list says what it hides in one line ("Active in the last week · 19 hidden", Show all);
+   search ignores it. 2026-12-06, the developer (Q239): "give the option to change the filter for both the sidebar and
+   homepage, and don't sync them, like the sorting." Guarded by `tests/active-filter.test.ts`.

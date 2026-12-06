@@ -86,6 +86,6 @@ test("the sidebar's results say what a search covers: every workspace, past Disp
   assert.equal(searchFooter(true, false), "Searching all workspaces, past your filters · Esc clears");
   assert.equal(searchFooter(true, true), "Searching all workspaces, past your filters", "no Esc on touch");
   const sidebar = await readFile(new URL("../client/sidebar-view.tsx", import.meta.url), "utf8");
-  assert.match(sidebar, /searchFooter\(homeViewFiltered\(display\), touch\)/);
+  assert.match(sidebar, /searchFooter\(homeViewFiltered\(display\) \|\| within !== "any", touch\)/, "Display's filters include Active");
   assert.doesNotMatch(sidebar, /Filtering this list/, "the old in-place wording is gone");
 });

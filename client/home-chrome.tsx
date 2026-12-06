@@ -10,7 +10,7 @@ import { HOME_GROUPS, type HomeCounts, type HomeGroupId, type HomeModel } from "
 import { filterStop, layoutHint, homeSearchDocs, homeSearchResults, indexDocs, defaultActive, type OmniboxItem, type OmniboxProvider } from "../shared/search";
 import { fullPlaceholder, type Placeholder } from "../shared/placeholder-fit";
 import { DEFAULT_SORT, isMenuSort, MENU_SORTS, SORT_HINT, SORT_LABEL, type SortMode } from "../shared/sort";
-import { GROUPING_LABEL, GROUPINGS, homeViewFiltered, SHOW_ITEMS, SHOW_LABEL, TITLE_LABEL, TITLE_SOURCES, type HomeView } from "../shared/home-arrange";
+import { ACTIVE_LABEL, ACTIVE_SHORT, ACTIVE_WINDOWS, GROUPING_LABEL, GROUPINGS, homeViewFiltered, SHOW_ITEMS, SHOW_LABEL, TITLE_LABEL, TITLE_SOURCES, type ActiveWindow, type HomeView } from "../shared/home-arrange";
 import { PRIORITY_SOURCE_LABEL } from "../shared/priorities";
 import { rankFooter } from "../shared/ranker";
 import { meters, meterText, type Meter } from "../shared/usage";
@@ -19,7 +19,7 @@ import type { HomeSources } from "./home-data";
 import { useMinute } from "./home-data";
 import { Spinner } from "./motion";
 import { withAlpha, type Colors } from "./theme";
-import { focusRing, text, type Theme } from "./kit";
+import { EdgeFade, focusRing, text, type Theme } from "./kit";
 import { MenuItemContent, menuGlyph, menuItemRow } from "./menu-item";
 import { useFilterStepField, useSearchFocusField } from "./search-focus";
 import { filterAgainLine, filterChipTitle, homeSearchChipTitle } from "../shared/search-key";
@@ -136,7 +136,9 @@ export function useSlashToFocus(omnibox: Omnibox, enabled = true) {
  * The one query field: Home's omnibox (SearchField) and the sidebar view's filter (FilterField) are this with
  * different words. `dense` is the phone layout: a 44px field with a rounder shape and body-size text.
  */
-export function QueryField({ theme, value, onChange, placeholder, icon, dense, inputRef, slashHint, slashTitle, onSubmit, onArrow, listKeys = false, count, autoFocus = false, onEscape, onLayoutQuery, trailing, onLayout, onFocusChange }: {
+export function QueryField({ theme, value, onChange, placeholder, icon, dense, inputRef, slashHint, slashTitle, onSubmit, onArrow, listKeys = false, count, autoFocus = false, onEscape, onLayoutQuery, trailing, onLayout, onFocusChange, box }: {
+  /** A phone field drawn shorter than 44 (the sidebar's filter): the 44 target stays, its band above and below focuses the field. */
+  box?: number;
   /** Hears the field taking and losing the caret (the sidebar filter's "again" line). */
   onFocusChange?: (focused: boolean) => void;
   /** The field's own layout (Home's search: a waiting search request tries again). */
@@ -161,7 +163,8 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
 }) {
   const c = theme.colors;
   const [focused, setFocused] = useState(false);
-  return <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: dense ? 8 : 6, height: dense ? 44 : 32, paddingHorizontal: dense ? 12 : 8, borderRadius: dense ? 12 : 6,
+  const short = dense && box !== undefined && box < 44;
+  const field = <View style={{ ...(short ? {} : { flex: 1 }), minWidth: 0, flexDirection: "row", alignItems: "center", gap: dense ? 8 : 6, height: short ? box : dense ? 44 : 32, paddingHorizontal: dense ? 12 : 8, borderRadius: dense ? 12 : 6,
     borderWidth: 1, borderColor: focused ? withAlpha(c.foreground, 0.35) : c.border, backgroundColor: c.surface1 }}>
     <Icon name={icon as never} size={dense ? 16 : 13} color={c.foregroundMuted} />
     <Field ref={inputRef} onLayout={onLayout} value={value} onLayoutQuery={onLayoutQuery} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.foregroundMuted}
@@ -188,6 +191,8 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
       // React Native Web drops title props on Text; keep the existing chip's DOM title current directly.
       ref={node => { (node as unknown as { setAttribute?: (key: string, value: string) => void } | null)?.setAttribute?.("title", slashTitle ?? ""); }} style={{ color: c.foregroundMuted, fontSize: 11, paddingHorizontal: 4, borderRadius: 3, borderWidth: 1, borderColor: c.border, fontVariant: ["tabular-nums"] }}>{slashHint}</Text>}
   </View>;
+  if (!short) return field;
+  return <Pressable testID="follow-up-field-target" accessible={false} onPress={() => inputRef.current?.focus()} style={{ flex: 1, minWidth: 0, paddingVertical: (44 - box!) / 2 }}>{field}</Pressable>;
 }
 
 /** Home's search wordings, longest first: a phone's half-width field shows the longest that fits (invariant 153). */
@@ -267,10 +272,12 @@ export function FilterField({ theme, filter, dense, onEnter, step, searchKey, on
   const query = filter.query;
   useFilterStepField(step, filter.inputRef, () => query);
   const key = filterKey(dense, step, searchKey);
-  return <QueryField theme={theme} onLayoutQuery={filter.setPhysical} value={filter.query} onChange={filter.setQuery} placeholder={["Filter workspaces", "Filter"]} icon="ListFilter" dense={dense} inputRef={filter.inputRef}
+  return <QueryField theme={theme} onLayoutQuery={filter.setPhysical} value={filter.query} onChange={filter.setQuery} placeholder={["Filter workspaces", "Filter"]} icon="ListFilter" dense={dense} box={dense ? FILTER_BOX : undefined} inputRef={filter.inputRef}
     slashHint={key ?? false} slashTitle={key ? filterChipTitle(key) : undefined} onFocusChange={onFocusChange}
     onSubmit={() => { const key = filter.enterKey(); if (key) onEnter(key); }} onArrow={filter.move} listKeys={!filter.query.trim()} />;
 }
+/** The sidebar filter's drawn height on a phone, in its 44 target (2.7.0: "a tall field"). */
+export const FILTER_BOX = 40;
 /** The key the filter names: web at desktop width only, with a key set. */
 export const filterKey = (dense: boolean, step: FilterStepOwner | undefined, searchKey: string | null | undefined): string | null => !dense && Platform.OS === "web" && step ? searchKey ?? null : null;
 /** Under the sidebar's control row while the filter holds the caret: what the search key does next. */
@@ -290,7 +297,7 @@ export type RankState = { enabled: boolean; running: boolean; healthLine: string
 
 
 type Rerank = () => Promise<{ ok: boolean; skipped: string | null; error: string | null; top?: { title: string }[] }>;
-type DisplayPage = "root" | "grouping" | "sort" | "title" | "show" | "projects" | "labels";
+type DisplayPage = "root" | "grouping" | "sort" | "title" | "show" | "projects" | "labels" | "active";
 
 /**
  * Home's and the sidebar view's Display menu: Paseo's sidebar options button and menu shape (one row per decision with
@@ -298,7 +305,9 @@ type DisplayPage = "root" | "grouping" | "sort" | "title" | "show" | "projects" 
  * shared/home-arrange.ts). Sort keeps Follow-up's orders with Re-rank now and the ranking's age; Project and Labels
  * filter, and appear once there is something to filter by (or a filter is on). A filter on shows as a dot.
  */
-export function DisplayMenu({ theme, mode, onSort, view, onView, projects, labels, rankedAt, touch, rank = null, onRerank }: { theme: Theme; mode: SortMode; onSort: (m: SortMode) => void;
+export function DisplayMenu({ theme, mode, onSort, view, onView, projects, labels, rankedAt, touch, rank = null, onRerank, active = "any", onActive }: {
+  /** This surface's own Active filter (invariant 294), beside its own Sort. */ active?: ActiveWindow; onActive?: (w: ActiveWindow) => void;
+  theme: Theme; mode: SortMode; onSort: (m: SortMode) => void;
   view: HomeView; onView: (patch: Partial<HomeView>) => void; projects: readonly string[]; labels: readonly string[]; rankedAt: string | null; touch: boolean; rank?: RankState; onRerank?: Rerank }) {
   const c = theme.colors;
   const [page, setPage] = useState<DisplayPage | null>(null);
@@ -318,7 +327,7 @@ export function DisplayMenu({ theme, mode, onSort, view, onView, projects, label
   };
   // "Ranked 12m ago": only when the ranking last ran (and a failed run's reason); never its cost.
   const note = rankFooter({ rankedAt, now, rank });
-  const filtered = homeViewFiltered(view);
+  const filtered = homeViewFiltered(view) || active !== "any";
   const sort = isMenuSort(mode) ? mode : DEFAULT_SORT;
   const item = (key: string, label: string, onPress: () => void, opts: { glyph?: string | ReactNode | null; hint?: string | null; value?: string | null; next?: boolean; selected?: boolean; disabled?: boolean; muted?: boolean } = {}) =>
     <Pressable key={key} accessibilityRole="menuitem" accessibilityState={{ selected: opts.selected, disabled: opts.disabled }} disabled={opts.disabled} onPress={onPress}
@@ -353,11 +362,15 @@ export function DisplayMenu({ theme, mode, onSort, view, onView, projects, label
     case "show": body = <>{back("Show")}{SHOW_ITEMS.map(k => item(k, SHOW_LABEL[k], () => onView({ show: { ...view.show, [k]: !view.show[k] } }), { glyph: view.show[k] ? "Check" : null, selected: view.show[k] }))}</>; break;
     case "projects": body = <>{back("Project")}{item("all", "All projects", () => onView({ projects: [] }), { glyph: view.projects.length ? null : "Check", selected: !view.projects.length })}{sep("p1")}
       <ScrollView style={{ maxHeight: touch ? 360 : 280 }}>{[...new Set([...projects, ...view.projects])].map(p => choose(`p:${p}`, view.projects, p, p, () => onView({ projects: toggleIn(view.projects, p) })))}</ScrollView></>; break;
+    // Active (invariant 294): this surface's own, like Sort. Any time first: the default, what the line's Show all sets.
+    case "active": body = <>{back("Active")}{ACTIVE_WINDOWS.map(w => choose(`a:${w}`, active, w, ACTIVE_LABEL[w], () => { onActive?.(w); close(); }))}
+      <Text style={{ color: c.foregroundMuted, fontSize: 11, paddingHorizontal: touch ? 12 : 10, paddingTop: 6, paddingBottom: 6 }}>Workspaces that need you, are working or sending, snoozed or pinned always show.</Text></>; break;
     case "labels": body = <>{back("Labels")}{item("all", "All labels", () => onView({ labels: [] }), { glyph: view.labels.length ? null : "Check", selected: !view.labels.length })}{sep("l1")}
       <ScrollView style={{ maxHeight: touch ? 360 : 280 }}>{[...new Set([...labels, ...view.labels])].map(l => choose(`l:${l}`, view.labels, l, l, () => onView({ labels: toggleIn(view.labels, l) })))}</ScrollView></>; break;
     default: body = <>
       {item("grouping", "Grouping", () => setPage("grouping"), { glyph: "LayoutList", value: GROUPING_LABEL[view.grouping], next: true })}
       {item("sort", "Sort", () => setPage("sort"), { glyph: "ArrowUpDown", value: SORT_LABEL[sort], next: true })}
+      {onActive && item("active", "Active", () => setPage("active"), { glyph: "Clock", value: ACTIVE_LABEL[active], next: true })}
       {item("title", "Title", () => setPage("title"), { glyph: "Type", value: TITLE_LABEL[view.title], next: true })}
       {item("show", "Show", () => setPage("show"), { glyph: "Eye", value: shown.length === SHOW_ITEMS.length ? "All" : shown.length ? `${shown.length} on` : "None", next: true })}
       {(showProjects || showLabels) && sep("r1")}
@@ -381,15 +394,21 @@ export function DisplayMenu({ theme, mode, onSort, view, onView, projects, label
   </View>;
 }
 
-/** One line above the list while a Project or Labels filter is on: what narrows it, and Clear. */
-export function FilterLine({ theme, view, onView, touch }: { theme: Theme; view: HomeView; onView: (patch: Partial<HomeView>) => void; touch: boolean }) {
+/**
+ * One line above the list while a filter is on: what narrows it, and Clear. With this surface's Active filter on it
+ * says how many quiet workspaces it hides ("Active in the last week · 19 hidden"), so nothing leaves silently
+ * (invariant 294); Clear clears this surface's Active too.
+ */
+export function FilterLine({ theme, view, onView, touch, active = "any", inactive = 0, onActive }: { theme: Theme; view: HomeView; onView: (patch: Partial<HomeView>) => void; touch: boolean; active?: ActiveWindow; inactive?: number; onActive?: (w: ActiveWindow) => void }) {
   const c = theme.colors;
-  if (!homeViewFiltered(view)) return null;
-  const parts = [view.projects.length && `Project: ${view.projects.join(", ")}`, view.labels.length && `Labels: ${view.labels.join(", ")}`].filter(Boolean).join(" · ");
+  const on = active !== "any";
+  if (!homeViewFiltered(view) && !on) return null;
+  const parts = [on && `Active in ${ACTIVE_SHORT[active]}${inactive ? ` · ${inactive} hidden` : ""}`, view.projects.length && `Project: ${view.projects.join(", ")}`, view.labels.length && `Labels: ${view.labels.join(", ")}`].filter(Boolean).join(" · ");
+  const onlyActive = on && !homeViewFiltered(view);
   return <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: touch ? 8 : 6 }}>
     <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: c.foregroundMuted, fontSize: touch ? 13 : 12 }}>{parts}</Text>
-    <Pressable accessibilityRole="button" accessibilityLabel="Clear filters" onPress={() => onView({ projects: [], labels: [] })} hitSlop={8}>
-      <Text style={{ color: c.foreground, fontSize: touch ? 13 : 12, fontWeight: "500" }}>Clear</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={onlyActive ? "Show all workspaces" : "Clear filters"} onPress={() => { if (homeViewFiltered(view)) onView({ projects: [], labels: [] }); if (on) onActive?.("any"); }} hitSlop={8}>
+      <Text style={{ color: c.foreground, fontSize: touch ? 13 : 12, fontWeight: "500" }}>{onlyActive ? "Show all" : "Clear"}</Text>
     </Pressable>
   </View>;
 }
@@ -457,35 +476,57 @@ const BADGE_LABEL: Record<HomeGroupId, string> = { needs: "Needs you", updates: 
  */
 export function StatusBadges({ theme, counts, filter, onFilter, touch }: { theme: Theme; counts: HomeCounts; filter: HomeGroupId | null; onFilter: (g: HomeGroupId | null) => void; touch: boolean }) {
   const c = theme.colors;
+  // Phones: what the sideways row shows of itself (its width, its content's, how far it's scrolled), for the edge fades.
+  const [edge, setEdge] = useState({ w: 0, content: 0, x: 0 });
   const shown = HOME_GROUPS.filter(g => counts[g] > 0 || filter === g);
   if (!shown.length) return null;
-  const size = touch ? 13 : 11;
+  const size = touch ? 12 : 11;
   type St = { hovered?: boolean; pressed?: boolean; focused?: boolean };
-  return <View testID="follow-up-status-badges" accessibilityRole="toolbar" accessibilityLabel="Filter by status"
-    // Phones: each badge sits in a 44 touch box (react-native-web ignores hitSlop), 8 apart; the boxes' padding spaces the lines.
-    style={{ flexDirection: "row", flexWrap: "wrap", columnGap: touch ? 8 : 4, rowGap: touch ? 0 : 4, paddingTop: touch ? 0 : 6 }}>
-    {shown.map(g => {
-      const n = counts[g], on = filter === g, needs = g === "needs" && n > 0;
-      const pill = (st: St) => ({ flexDirection: "row" as const, alignItems: "center" as const, gap: 4, height: touch ? 28 : 20, paddingHorizontal: touch ? 10 : 7, borderRadius: 999, borderWidth: 1,
-        // The badge on is the one filled chip (inverted), so which filter is on reads at a glance; Needs you at rest keeps
-        // only its amber number and a faint amber edge, quieter than the badge on.
-        borderColor: on ? c.foreground : needs ? withAlpha(c.statusWarning, 0.3) : c.border,
-        backgroundColor: on ? (st.hovered || st.pressed ? withAlpha(c.foreground, 0.85) : c.foreground) : st.pressed ? c.surface2 : st.hovered ? c.surface1 : "transparent",
-        ...focusRing(st.focused, c) });
-      const inner = <>
-        <Text style={{ color: on ? c.surface0 : needs ? c.statusWarning : g === "updates" ? c.foregroundMuted : c.foreground, fontSize: size, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{n}</Text>
-        <Text numberOfLines={1} style={{ color: on ? c.surface0 : c.foregroundMuted, fontSize: size, fontWeight: on ? "500" : undefined }}>{BADGE_LABEL[g]}</Text>
-        {on && <Icon name="X" size={touch ? 12 : 10} color={c.surface0} />}
-      </>;
-      return <Pressable key={g} testID={`follow-up-status-badge-${g}`} accessibilityRole="button" accessibilityState={{ selected: on }}
-        accessibilityLabel={`${n} ${BADGE_LABEL[g]}${on ? ". Showing only these; press to show all" : ". Show only these"}`}
-        onPress={() => onFilter(on ? null : g)} hitSlop={touch ? undefined : 2}
-        style={touch ? { paddingVertical: 8 } : (st: St) => pill(st)}>
-        {(st: St) => touch ? <View style={pill(st)}>{inner}</View> : inner}
-      </Pressable>;
-    })}
+  const items = shown.map(g => {
+    const n = counts[g], on = filter === g, needs = g === "needs" && n > 0;
+    const pill = (st: St) => ({ flexDirection: "row" as const, alignItems: "center" as const, gap: 4, height: touch ? BADGE_PILL : 20, paddingHorizontal: touch ? 9 : 7, borderRadius: 999, borderWidth: 1,
+      // The badge on is the one filled chip (inverted), so which filter is on reads at a glance; Needs you at rest keeps
+      // only its amber number and a faint amber edge, quieter than the badge on.
+      borderColor: on ? c.foreground : needs ? withAlpha(c.statusWarning, 0.3) : c.border,
+      backgroundColor: on ? (st.hovered || st.pressed ? withAlpha(c.foreground, 0.85) : c.foreground) : st.pressed ? c.surface2 : st.hovered ? c.surface1 : "transparent",
+      ...focusRing(st.focused, c) });
+    const inner = <>
+      <Text style={{ color: on ? c.surface0 : needs ? c.statusWarning : g === "updates" ? c.foregroundMuted : c.foreground, fontSize: size, fontWeight: "600", fontVariant: ["tabular-nums"] }}>{n}</Text>
+      <Text numberOfLines={1} style={{ color: on ? c.surface0 : c.foregroundMuted, fontSize: size, fontWeight: on ? "500" : undefined }}>{BADGE_LABEL[g]}</Text>
+      {on && <Icon name="X" size={touch ? 11 : 10} color={c.surface0} />}
+    </>;
+    return <Pressable key={g} testID={`follow-up-status-badge-${g}`} accessibilityRole="button" accessibilityState={{ selected: on }}
+      accessibilityLabel={`${n} ${BADGE_LABEL[g]}${on ? ". Showing only these; press to show all" : ". Show only these"}`}
+      onPress={() => onFilter(on ? null : g)} hitSlop={touch ? undefined : 2}
+      // Phones: a 24 pill in a 44 touch box (react-native-web ignores hitSlop): the target grows, not the pill.
+      style={touch ? { paddingVertical: (44 - BADGE_PILL) / 2 } : (st: St) => pill(st)}>
+      {(st: St) => touch ? <View testID={`follow-up-status-badge-${g}-pill`} style={pill(st)}>{inner}</View> : inner}
+    </Pressable>;
+  });
+  if (!touch) return <View testID="follow-up-status-badges" accessibilityRole="toolbar" accessibilityLabel="Filter by status"
+    style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 4, paddingTop: 6 }}>{items}</View>;
+  // Phones: one row (2.7.0: two wrapped rows took a fifth of the screen). It runs edge to edge under the bar's 12 gutter
+  // and scrolls sideways; a fade marks each edge with more past it (nothing-hides-past-the-edge's visible sign).
+  const left = edge.w > 0 && edge.x > 1, right = edge.w > 0 && edge.content - edge.x - edge.w > 1;
+  return <View testID="follow-up-status-badges" accessibilityRole="toolbar" accessibilityLabel="Filter by status" style={{ marginHorizontal: -12, marginBottom: -BADGE_TUCK }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} scrollEventThrottle={32} style={Platform.OS === "web" ? edgeMask(left, right) : undefined} contentContainerStyle={{ flexDirection: "row", columnGap: 8, paddingHorizontal: 12 }}
+      onLayout={e => { const w = e.nativeEvent.layout.width; setEdge(p => p.w === w ? p : { ...p, w }); }}
+      onContentSizeChange={(content: number) => setEdge(p => p.content === content ? p : { ...p, content })}
+      onScroll={e => { const x = e.nativeEvent.contentOffset.x; setEdge(p => p.x === x ? p : { ...p, x }); }}>{items}</ScrollView>
+    {/* Web masks the row's own pixels (the drawer's ground isn't a theme colour); native fades with the page ground. */}
+    {left && <EdgeFade color={c.surface0} side="left" testID="follow-up-status-badges-fade-left" masked={Platform.OS === "web"} />}
+    {right && <EdgeFade color={c.surface0} testID="follow-up-status-badges-fade-right" masked={Platform.OS === "web"} />}
   </View>;
 }
+/** Web: the badges' row fades out at each edge with more past it, whatever the ground behind it. */
+const edgeMask = (left: boolean, right: boolean): object | undefined => {
+  if (!left && !right) return undefined;
+  const g = `linear-gradient(to right, ${left ? "transparent 0, #000 28px" : "#000 0"}, ${right ? "#000 calc(100% - 28px), transparent 100%" : "#000 100%"})`;
+  return { maskImage: g, WebkitMaskImage: g };
+};
+/** A phone badge's drawn height (beta.24: 28), and how far its touch box tucks into the bar's bottom padding. */
+const BADGE_PILL = 24;
+export const BADGE_TUCK = 4;
 
 // ---------- provider meters ----------
 
