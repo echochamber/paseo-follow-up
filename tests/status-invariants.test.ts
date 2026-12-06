@@ -63,14 +63,14 @@ test("brief-follows-questions: while a linked question is open, only the develop
   const card = (state: "open" | "answered" | "signed" | "superseded", outcome: string | null, questionIds = ["Q20", "Q21", "Q22"]) => ({ id: "brief:t9", state, outcome, questionIds });
   assert.deepEqual(briefViolations(card("open", null), open), []);
   assert.deepEqual(briefViolations(card("superseded", "The agent kept going"), open), [{ id: "brief-follows-questions", detail: "brief:t9 is superseded while Q20, Q21 are open" }]);
-  assert.deepEqual(briefViolations(card("answered", "You replied"), open), [], "a developer reply closes it");
+  // Invariant 280: a message never closes a card whose questions are open, so "You replied" there is a violation.
+  assert.deepEqual(briefViolations(card("answered", "You replied"), open), [{ id: "brief-follows-questions", detail: "brief:t9 is answered while Q20, Q21 are open" }]);
   assert.deepEqual(briefViolations(card("answered", "You picked B · Fix the network"), open), []);
   assert.deepEqual(briefViolations(card("signed", "Signed off"), open), []);
   assert.deepEqual(briefViolations(card("superseded", "The agent kept going"), new Set()), [], "its questions are closed");
-  // Fixture (2026-11-10, Q20–Q22): collapsed to "You replied" by another agent's message. The repair can't tell it
-  // from a real reply, so it reopens "You replied" cards whose questions are all still open.
-  assert.equal(shouldReopen(card("answered", "You replied"), open, false), true);
-  assert.equal(shouldReopen(card("answered", "You picked B · x"), open, false), false);
+  // Fixture (2026-11-10, Q20–Q22): collapsed to "You replied" by another agent's message; the repair reopens it.
+  assert.equal(shouldReopen(card("answered", "You replied"), open), true);
+  assert.equal(shouldReopen(card("answered", "You picked B · x"), open), false);
 });
 
 // Follow-up status surfaces (2026-11-10, wks_4b27f268): every surface reads shared/status.ts.

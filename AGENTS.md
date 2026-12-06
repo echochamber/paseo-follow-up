@@ -87,7 +87,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `shared/spin.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
-| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit) | [needs-you](docs/needs-you.md) |
+| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit) | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
@@ -112,7 +112,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
-| UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
+| UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
@@ -340,7 +340,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    - An action reached through `find_action`/`run_action` counts as an agent tool, with the same plan/confirm, audit
      and role check (invariant 139).
 4. **Agents act on others, not themselves.** An agent can't sign itself off, answer its own question through
-   `answer_question`, or act on its own brief. Goal, tasks, questions and Done belong to the main agent.
+   `answer_question`, or act on its own brief, except recording that the developer's chat message answered it
+   (`record_answer` id `"card"`, invariant 280). Goal, tasks, questions and Done belong to the main agent.
    Contributors get `workspace_status`, `workspace_now`, `register_pr`, `sync_workspace`, `show_card` (their cards say who wrote them), `link_item`, `unlink_item`, `wait_for_checks`,
    `context_reply` (only for questions asked of them) and `make_main_agent` (under its claim rules), plus `report_issue` (it changes nothing in Follow-up), and nothing else. `report_send` refuses to send a
    report to the calling agent itself.
@@ -3392,6 +3393,27 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    row ("Question · … · 1 running"), because invariant 240's fold dropped only Working rows. Guarded by
    `tests/one-row-per-workspace.test.ts` (the screenshot's case, and every pair of groups two root agents can land in,
    through `arrangeHome`'s Pinned and counts).
+
+280. **A card never says answered while its question is open** (`a-card-never-says-answered-while-its-question-is-open`).
+   A card, whatever its kind (question, Action, Review, decision), settles only three ways: the developer's Done (or a
+   pick on the card); the card's Reply with words (`brief-action` `reply`, sent tied to the card as `briefReply`;
+   it reads "You replied"); or the agent recording that the developer's chat message answered it (`record_answer` with
+   the question's id, or id `"card"`, `Inbox.recordReply`). Nothing else: a chat message, even a bare option letter,
+   leaves it open (`briefStep` `message`). Every card that asks and has no stored question shows a quiet Reply on every
+   surface; a card about a stored question takes words as that question's answer, so the two never disagree. The chat,
+   Home, the panel and the phone read cards through `shownBrief`, which shows a card stored as "You replied" open while
+   a question it links is open; `shouldReopen` treats that as wrong (`brief-follows-questions` and the one-time repair
+   `reopen-collapsed-briefs-2`). After free text leaves a card open, that turn's end check names it (`stillOpenLine`,
+   from `hook-state/replied-<agent>.json`, `server/replied-open.ts`), and only then (about 18 tokens on such a turn
+   end). Recording the developer's chat reply on its own card is the one thing an agent does to its own brief
+   (invariant 4); Done and Read stay the developer's. The row goes with the card: a developer message keeps an open
+   asking card's Needs-you row on Home, the side panel, the sidebar and the badge (`cardHoldsRow`, read by the
+   reducer's rule #11; only run-state flags go), shown with its running mark while the agent works, until Done, the
+   card's Reply or `record_answer` settles it. The Working count is separate. 2026-12-06: an agent's card pointed at an open question, the
+   developer wrote the agent about something else, and the chat card collapsed to "Answered · You replied" while the
+   question stayed open in Needs you; the developer saw the same on Action cards. Guarded by
+   `tests/replied-keeps-question-open.test.ts`, `tests/brief.test.ts`, `tests/status-invariants.test.ts` and `INVARIANTS`.
+
 281. **News is not an ask** (`news-is-not-an-ask`). Needs you holds only what the developer has to move, and only it
    counts: the sidebar badge, Home's brief line, the panel header, the workspace view's Needs-you number. A turn the
    developer started that ended (including one the agent declared done with `needs_you kind=done`), a PR that merged
@@ -3408,6 +3430,32 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 282. **One update per workspace** (`one-update-per-workspace`). A workspace keeps one update, the newest; while it
    needs the developer, its ask speaks and its news isn't also an update. Home (`buildHome`) and the workspace view
    (`updateEntry`) apply the same rule. Guarded by `tests/home.test.ts` and `tests/view-r.test.ts`.
+
+283. **Every search forgives the keyboard layout** (`every-search-forgives-the-keyboard-layout`). Every human search box
+   finds what was meant when the words were typed on the wrong keyboard layout, through one fallback
+   (`withLayouts`, `filterWithLayouts` and `layoutHint` in `shared/layout-swap.mjs`, plain JS so the bridge inlines
+   it): Home's search and the sidebar filter (`search`), Settings search and `find_action` (`searchSettings`), the
+   panel's section search (`filterItems`, Activity's worker search included), Your questions' history
+   (`searchQuestionHistory`) and the Linked sheet (`linkedFilter`). Home's rules everywhere: typed matches first and
+   converted ones after (a section filter keeps its list's order), a match is never shown twice, and the quiet
+   "Showing results for" line (`LayoutNotice`) shows only when a converted query finds more. On web every such box's
+   `Field` takes `onLayoutQuery`, the physical keys rebuilt as US QWERTY (`client/layout-capture.ts`); elsewhere the
+   Hebrew SI-1452 and Russian tables. No box copies the conversion or the merge. 2026-12-06, the developer: Settings
+   search should work like the workspace filter, so גשט on a Hebrew layout searches as "day". Guarded by
+   `tests/layout-everywhere.test.ts` (each box with a Hebrew and a Russian query, the order, the hint, and a scan that
+   every search box's field takes the physical keys) and `tests/layout-search.test.ts`.
+
+287. **A control shown on hover stays while the pointer or focus is on it** (`a-hover-control-stays-under-the-pointer`).
+   A control drawn only on hover (a resource row's …, a toast held while hovered, the agent peek) reveals through
+   `useHoverWithin` or `hoverWithinProps` (`client/hover-within.ts`) on a View that holds both the row and the control,
+   never through a Pressable's own `onHoverIn`/`onHoverOut`: React Native Web's Pressable hover is contained, so the
+   pointer entering a Pressable inside or over the hovered one runs the outer one's `onHoverOut`. A resource row's
+   press opens the resource; its one … (Details, Copy link, Pin or Unpin, `ROW_ACTIONS` `resource_*`) shows on hover or
+   focus, always on touch, and right-click and long-press open the same menu. 2026-12-06, the developer on a resource
+   row's Unpin: "when I put my mouse on it it disappears"; the same fault let a toast run out under its Undo and started
+   the peek closing over its own buttons. Guarded by `tests/hover-reveal.test.ts` (every Pressable `onHoverOut` left in
+   the client is listed with why nothing it takes away can be under the pointer) and `tests/view-r-tab.test.ts`.
+
 290. **A delta feed heals itself** (`a-delta-feed-heals-itself`). What a client holds never falls behind the worker
    for good, and no surface keeps drawing a row the worker dropped. The workspaces feed sends deltas (invariant 253),
    and a delta is right only on the copy it was made from, so every diff names the revision it starts from (`since`,
@@ -3438,20 +3486,6 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    idle." with no task and no button: the new view read the item's kind and not its `finish` flag, the Messages card
    (rightly) left the Done check out, and the Done check never auto-sends. Guarded by
    `tests/done-check-never-a-send.test.ts` and `INVARIANTS` (`done-check-waits-on-you`).
-
-283. **Every search forgives the keyboard layout** (`every-search-forgives-the-keyboard-layout`). Every human search box
-   finds what was meant when the words were typed on the wrong keyboard layout, through one fallback
-   (`withLayouts`, `filterWithLayouts` and `layoutHint` in `shared/layout-swap.mjs`, plain JS so the bridge inlines
-   it): Home's search and the sidebar filter (`search`), Settings search and `find_action` (`searchSettings`), the
-   panel's section search (`filterItems`, Activity's worker search included), Your questions' history
-   (`searchQuestionHistory`) and the Linked sheet (`linkedFilter`). Home's rules everywhere: typed matches first and
-   converted ones after (a section filter keeps its list's order), a match is never shown twice, and the quiet
-   "Showing results for" line (`LayoutNotice`) shows only when a converted query finds more. On web every such box's
-   `Field` takes `onLayoutQuery`, the physical keys rebuilt as US QWERTY (`client/layout-capture.ts`); elsewhere the
-   Hebrew SI-1452 and Russian tables. No box copies the conversion or the merge. 2026-12-06, the developer: Settings
-   search should work like the workspace filter, so גשט on a Hebrew layout searches as "day". Guarded by
-   `tests/layout-everywhere.test.ts` (each box with a Hebrew and a Russian query, the order, the hint, and a scan that
-   every search box's field takes the physical keys) and `tests/layout-search.test.ts`.
 
 ## Bugs
 

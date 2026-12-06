@@ -88,6 +88,7 @@ import { removeGlobalRegistrations } from "./server/mcp-registrations";
 import { TrustBypass } from "./server/trust-bypass";
 import { scopes } from "./server/scopes";
 import { TurnEnd, isTurnEndItem, turnEndDelivery, turnEndItemId } from "./server/turn-end";
+import { RepliedOpen, stillOpenAfterReply } from "./server/replied-open";
 import { ourSendCanceled } from "./shared/status";
 import { updateObligation } from "./server/obligations";
 import { Inbox, INBOX_WRITE_MS, type GuardPause } from "./server/inbox";
@@ -251,7 +252,9 @@ export default function contribute(server: PluginServerContext) {
   // path writes here, so one check covers them all; tests/stale-brief.test.ts).
   // Not awaited: onChanged runs inside the store's write queue, and resolving a brief can write the store again
   // (settled), which would wait on this very queue forever (harness 2026-11-11: follow.answer-question timed out).
-  store.onChanged = async state => { await writeScopes(state); void inbox.questionsChanged(state.workspaces).catch(() => undefined); feeds.workspaces(); };
+  // Invariant 280: the developer's free text left a card's questions open; the note for the turn-end check (server/replied-open.ts).
+  const repliedOpen = new RepliedOpen(directory);
+  store.onChanged = async state => { await writeScopes(state); void inbox.questionsChanged(state.workspaces).catch(() => undefined); void repliedOpen.prune(state.workspaces).catch(() => undefined); feeds.workspaces(); };
   const agentHooks = new AgentHooks(directory, clientEntry());
   // Whether Codex runs Follow-up's hooks (it skips one the developer hasn't reviewed in its /hooks): asked when a Codex
   // agent's turn starts, never at start-up (a-hook-codex-doesnt-run-falls-back).
@@ -436,6 +439,9 @@ export default function contribute(server: PluginServerContext) {
       async workspaceId(agentId) { return (await trackedMain(agentId))?.id ?? null; },
       // Decisions stored as questions follow the brief: a picked option is the developer's answer; a brief the agent
       // moved past closes its still-open questions so the panel doesn't keep stale ones.
+      async replied(agentId, ids) {
+        await repliedOpen.note(agentId, ids, (await trackedMain(agentId))?.questions ?? []);
+      },
       async settled(agentId, brief) {
         if (brief.state !== "answered" && brief.state !== "superseded") return;
         const latest = await readFile(needsYouPath(agentId), "utf8").then(t => JSON.parse(t) as NeedsYouRecord).catch(() => null);
@@ -539,7 +545,7 @@ export default function contribute(server: PluginServerContext) {
     return change.text ? agentText.named(change.text, true) : null;
   }
   const turnEnd = new TurnEnd({
-    input: async (agentId, _provider, _items, _startedAt) => {
+    input: async (agentId, _provider, items, startedAt) => {
       const w = agentTrackedWorkspace(await store.snapshot(), agentId);
       if (!w) return null;
       // Only this workspace's scopes (a-nudge-costs-its-workspace), never the whole state's.
@@ -554,6 +560,7 @@ export default function contribute(server: PluginServerContext) {
         syncedAt: synced && synced.workspaceId === w.id && typeof synced.at === "number" ? synced.at : null,
         needsYouAt: typeof called?.at === "number" ? called.at : null,
         nudge: settings.enable_inbox === true && settings.enable_brief_nudge === true && !inbox.pendingPermissions().includes(agentId),
+        stillOpen: w.mainAgentId === agentId ? stillOpenAfterReply(repliedOpen.get(agentId), startedAt, w.questions, items) : [],
       };
     },
     saveReceipt: async (workspaceId, receipt) => { if (/^[\w-]+$/.test(workspaceId)) await writeFile(join(directory, "hook-state", `task-nudges-${workspaceId}.json`), JSON.stringify(receipt), { mode: 0o600 }); },
@@ -685,7 +692,9 @@ export default function contribute(server: PluginServerContext) {
    * 1.4.0-beta.25: once, collapse open questions that were asked twice or more (see collapseDuplicateQuestions). The
    * oldest stays open; answered ones are never touched. Backed up first, like the other migrations.
    */
-  const BRIEF_REOPEN_MIGRATION = "reopen-collapsed-briefs-1";
+  // -2 (2.7, invariant 280): also every "You replied" card whose linked question is still open; it runs once more on
+  // hosts that ran -1.
+  const BRIEF_REOPEN_MIGRATION = "reopen-collapsed-briefs-2";
   const dedupeQuestions = async () => {
     if ((await store.snapshot()).migrations?.includes(QUESTION_DEDUPE_MIGRATION)) return;
     await copyFile(join(directory, "state.json"), join(directory, "state.before-question-dedupe.json.bak"), 1).catch(error => { if (!["ENOENT", "EEXIST"].includes((error as NodeJS.ErrnoException).code ?? "")) throw error; });
@@ -1099,6 +1108,8 @@ export default function contribute(server: PluginServerContext) {
   });
   handle(rpc.recordAnswerRpc, async ({ agentId, id, choice, words }, { paseo }) => {
     await requireReady();
+    // Invariant 280: "card" is the caller's own open card, in any workspace (the inbox holds it, not the workspace).
+    if (id === "card") return { workspaceId: (await trackedMain(agentId))?.id ?? null, brief: await inbox.recordReply(agentId) };
     const workspaceId = await callerWorkspaceId(agentId, paseo);
     return store.mutate(state => {
       const w = agentWorkspace(state, agentId, "write", workspaceId);
@@ -2562,10 +2573,10 @@ export default function contribute(server: PluginServerContext) {
   });
   // Replies once the answer is recorded; the send runs after (Inbox.briefAction), so a dormant agent's slow resume never
   // times the card out.
-  handle(rpc.briefActionRpc, async ({ agentId, briefId, decisionId, choice, words, choices, move, answerId, images }, context) => {
+  handle(rpc.briefActionRpc, async ({ agentId, briefId, decisionId, choice, words, choices, move, answerId, images, reply }, context) => {
     const { paseo } = context;
     await requireReady(); seen(paseo);
-    const brief = await withImages(move ? undefined : images, refs => inbox.briefAction(agentId, { briefId, decisionId, choice, words, choices, move, answerId, images: refs }, actorOf(context)));
+    const brief = await withImages(move ? undefined : images, refs => inbox.briefAction(agentId, { briefId, decisionId, choice, words, choices, move, answerId, images: refs, ...(reply !== undefined ? { reply } : {}) }, actorOf(context)));
     return { brief };
   });
 
