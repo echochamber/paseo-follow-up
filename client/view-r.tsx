@@ -37,7 +37,8 @@ import { followUpObligations } from "../shared/follow-up";
 import { workspaceNow, lowerLead } from "../shared/now";
 import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
 import type { RowChip, RowChips } from "../shared/row-chips";
-import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow } from "../shared/view-r";
+import { linkedQuestion } from "../shared/task-status";
+import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
 import { ResizableSplit } from "./split";
 import { readIndexFraction, writeIndexFraction } from "../shared/settings-nav";
 import { useViewVersion } from "./view-store";
@@ -52,7 +53,7 @@ import type { LinkedViewItem } from "../shared/linked";
 import { AnswerItem, YourQuestionsCard, answerMeta } from "./your-questions";
 import { useContextStore } from "./more-context";
 import type { ContextRequest } from "../shared/catch-up";
-import { answerLine, askingNow, questionLine, unreadAnswer } from "../shared/your-questions";
+import { answerLine, askingNow, questionLine, unreadAnswer, unreadAnswers } from "../shared/your-questions";
 import { CardBoundary, orLogged } from "./card-boundary";
 
 /**
@@ -342,8 +343,9 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   if (w.goal?.trim()) out.push({ key: "goal", section: "goal", icon: "Target", color: c.foregroundMuted, title: w.goal.trim(), muted: true, open: { kind: "overview" }, a11y: `Goal: ${w.goal.trim()}. Opens the overview` });
   // Needs you: pending permissions, the main agent's open brief, then one row per item in Needs you's own order.
   // One row per needsEntries entry (invariant 224, one-needs-you-count): every Needs-you number counts these rows.
+  // The task rows read the same entries (taskWaitsOnYou), so "waiting on you" never counts what Needs you doesn't list.
+  const entries = orLogged("the Needs you list", [] as NeedEntry[], () => needsEntries(needsYou(w, now), needsExtra(w, parts)), "needs");
   orLogged("the Needs you rows", undefined, () => {
-    const entries = needsEntries(needsYou(w, now), needsExtra(w, parts));
     // One icon and colour per kind, Home's (needLook): a Review never wears a question's glyph.
     const glyph = (e: Parameters<typeof needLook>[0]): [string, string] => { const l = needLook(e); return [l.icon, l.key === "merge" ? readable(c.statusSuccess, c) : headlineColor(l.tone, c)]; };
     for (const e of entries) {
@@ -366,7 +368,9 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
       out.push({ key: `need:${n.key}`, section: "needs", icon, color, title, ...(n.kind === "question" ? { number: n.questionId } : {}), meta, metaColor: n.kind === "question" && n.state === "stopped" ? readable(c.statusWarning, c) : undefined, open: { kind: "need", item: n }, chips: needChips(e, w) });
     }
     // Your questions: what isn't unread folds behind one row (settled, or still asking); it opens the whole card.
-    const quiet = parts.asked.filter(r => !unreadAnswer(r));
+    // Everything the answer rows don't hold (unreadAnswers, the one selector): folds behind the Your questions row.
+    const unread = new Set(unreadAnswers(parts.asked).map(r => r.id));
+    const quiet = parts.asked.filter(r => !unread.has(r.id));
     if (quiet.length) {
       const asking = quiet.filter(askingNow).length;
       out.push({ key: "questions", section: "needs", icon: "MessageSquareReply", color: c.foregroundMuted, title: "Your questions", muted: true, meta: asking ? `${asking} asking` : String(quiet.length),
@@ -435,8 +439,10 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
     for (const o of tasks) {
       const done = finishedTask(o);
       const after = o.afterPrs.map(k => `#${k.split("#").pop()}`).join(", ");
-      out.push({ key: `task:${o.id}`, section: "tasks", icon: done ? "CircleCheck" : o.status === "blocked" ? "CircleAlert" : "Circle", color: done ? readable(c.statusSuccess, c) : o.status === "blocked" ? c.statusWarning : c.foregroundMuted, title: o.title,
-        meta: !done && after ? `after ${after}` : statusWord(o.status).toLowerCase(), open: { kind: "task", id: o.id }, ...(done ? { settled: true } : {}) });
+      // Warning and "waiting on you" only while Needs you lists its ask (one-needs-you-count, taskWaitsOnYou).
+      const waiting = !done && taskWaitsOnYou(o, entries, w.questions);
+      out.push({ key: `task:${o.id}`, section: "tasks", icon: done ? "CircleCheck" : waiting ? "CircleAlert" : "Circle", color: done ? readable(c.statusSuccess, c) : waiting ? c.statusWarning : c.foregroundMuted, title: o.title,
+        meta: !done && after ? `after ${after}` : taskWordFor(o, w, entries).toLowerCase(), open: { kind: "task", id: o.id }, ...(done ? { settled: true } : {}) });
     }
   }, "tasks");
   // Cards: the current ones a line each (the existing card rules: an old card starts folded), older ones in one Earlier row.
@@ -736,9 +742,10 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
     }
     case "task": case "tasks-done": {
       const tasks = followUpObligations(w).filter(o => open.kind === "task" ? o.id === open.id : o.status === "done" || o.status === "waived");
+      const entries = open.kind === "task" ? needsEntries(needsYou(w, now), needsExtra(w, parts)) : [];
       body = <>{open.kind === "tasks-done" && head("CircleCheck", readable(c.statusSuccess, c), "Done tasks")}
         {tasks.map(o => <View key={o.id} style={{ marginBottom: 16 }}>
-          {open.kind === "task" ? head(o.status === "blocked" ? "CircleAlert" : "Circle", c.foregroundMuted, o.title, [statusWord(o.status), o.afterPrs.length ? `after ${o.afterPrs.map(k => `#${k.split("#").pop()}`).join(", ")} merges` : null].filter(Boolean).join(" · "))
+          {open.kind === "task" ? head(taskWaitsOnYou(o, entries, w.questions) ? "CircleAlert" : "Circle", c.foregroundMuted, o.title, [taskWordFor(o, w, entries), o.afterPrs.length ? `after ${o.afterPrs.map(k => `#${k.split("#").pop()}`).join(", ")} merges` : null].filter(Boolean).join(" · "))
             : <RichText plain style={t.label}>{o.title}</RichText>}
           {!!o.evidence && <RichText selectable style={[t.body, { color: c.foregroundMuted, paddingLeft: open.kind === "task" ? 26 : 0 }]}>{o.evidence}</RichText>}
         </View>)}</>;
@@ -833,7 +840,9 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
   </View>;
 }
 
-const statusWord = (s: string) => s === "waiting" ? "Waiting" : s === "pending" ? "Not started" : s === "working" ? "In progress" : s === "blocked" ? "Waiting on you" : s === "done" ? "Done" : s === "waived" ? "Waived" : s;
+/** A task's word (shared/view-r.ts taskWord): "Waiting on you" only while Needs you lists its ask; answered, the agent's turn. */
+const taskWordFor = (o: Workspace["obligations"][number], w: Workspace, entries: readonly NeedEntry[]) =>
+  taskWord(o.status, taskWaitsOnYou(o, entries, w.questions), !!linkedQuestion(o, w)?.answer);
 const repairing = (p: Pr) => !!p.snapshot && p.snapshot.state === "OPEN" && (p.snapshot.failedChecks.length > 0 || !!p.snapshot.otherFailedChecks?.length || !!p.snapshot.conflict || !!p.snapshot.threads.length);
 const failingPrs = (w: Workspace) => w.prs.filter(p => p.snapshot?.state === "OPEN" && (p.snapshot.failedChecks.length > 0 || !!p.snapshot.otherFailedChecks?.length || p.snapshot.conflict));
 
@@ -1077,6 +1086,8 @@ function NeedsFillBody(p: PanelProps) {
   const { index, theme, compact } = p;
   const c = theme.colors; const t = text(c, compact);
   const all = index.rows.filter(r => r.section === "needs");
+  // The folded Your questions row isn't an ask: it never makes Needs you look non-empty (one-needs-you-count).
+  const asks = all.filter(r => r.open.kind !== "questions");
   const sum = index.summary("needs");
   const [box, setBox] = useState(0);
   const [hs, setHs] = useState<Record<string, number>>({});
@@ -1087,10 +1098,10 @@ function NeedsFillBody(p: PanelProps) {
   const more = all.length - fit;
   const moreRow: Row = { key: "more:needs", section: "needs", icon: "Ellipsis", color: c.foregroundMuted, title: `${more} more`, open: { kind: "list", section: "needs" }, a11y: `${more} more that need you, the whole list in the reader` };
   return <View style={{ flex: 1, minHeight: 0 }}>
-    {all.length > 0 && <Text accessibilityRole="header" style={[t.section, { paddingHorizontal: compact ? 16 : 14, paddingTop: compact ? 10 : 8, paddingBottom: 4 }]}>
+    {asks.length > 0 && <Text accessibilityRole="header" style={[t.section, { paddingHorizontal: compact ? 16 : 14, paddingTop: compact ? 10 : 8, paddingBottom: 4 }]}>
       Needs you <Text style={{ color: readable(c.statusWarning, c) }}>{sum.count}</Text></Text>}
     <View testID="follow-up-needs-fill" onLayout={e => setBox(Math.floor(e.nativeEvent.layout.height))} style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
-      {!all.length && <NothingNeedsYou {...p} />}
+      {!asks.length && <NothingNeedsYou {...p} />}
       {all.map((r, i) => <View key={r.key} onLayout={e => { const h = Math.ceil(e.nativeEvent.layout.height); setHs(prev => prev[r.key] === h ? prev : { ...prev, [r.key]: h }); }}
         aria-hidden={i >= fit} pointerEvents={i >= fit ? "none" : "auto"} style={{ opacity: i >= fit ? 0 : 1 }}>
         <PanelRow row={r} p={p} lines={2} />

@@ -10,6 +10,7 @@ import { tasksFor } from "../server/tasks";
 import { controlAndSend, controlWorkspace } from "../server/agent-actions";
 import { inboxRowSchema } from "../shared/inbox";
 import type { State } from "../shared/model";
+import type { ContextRequest } from "../shared/catch-up";
 import { pr, snapshot, workspace } from "./fixtures";
 
 /**
@@ -168,6 +169,56 @@ test("221 agents-as-a-tree: a click on the \"N subagents\" row leaves the highli
   assert.deepEqual(rowSelect("subagents", "press"), { fold: true, select: false, read: false }, "a click (or Enter on it) only folds");
   assert.deepEqual(rowSelect("subagents", "step"), { fold: false, select: true, read: false }, "j/k lands on it without changing the reader");
   for (const how of ["press", "step"] as const) assert.deepEqual(rowSelect("agent", how), { fold: false, select: true, read: true }, "every other row selects and reads");
+});
+
+test("224 one-needs-you-count: a task counts as waiting on you only while Needs you lists its ask; answered, it is the agent's turn", async () => {
+  const { askQuestion, developerAnswer, syncTaskQuestions } = await import("../server/questions");
+  const { updateObligation } = await import("../server/obligations");
+  const { summary } = await import("../shared/model");
+  const { followUpObligations } = await import("../shared/follow-up");
+  const { taskWaitsOnYou } = await import("../shared/view-r");
+  const now = Date.parse("2026-12-01T12:00:00Z");
+  const tasksSaid = (w: ReturnType<typeof workspace>) => {
+    const items = needsYou(w, now);
+    const extra = { permissions: 0, brief: null, questions: w.questions };
+    const tasks = followUpObligations(w);
+    const s = sectionSummary("tasks", w, now, { rows: [], cards: [], needs: items, ...extra, tasks });
+    return { s, needs: needsCount(items, extra), waiting: tasks.filter(o => taskWaitsOnYou(o, needsEntries(items, extra), w.questions)).length };
+  };
+  const block = (w: ReturnType<typeof workspace>, ask: string) => updateObligation(w, { title: "Rename the export column", status: "blocked", evidence: "Migration drafted.", ask, caller: "main-agent" });
+  // The server's own card for the task (no question asked first): open, then answered.
+  const mirrored = workspace({ prs: [] });
+  block(mirrored, "Keep the old column name for one release?");
+  syncTaskQuestions(mirrored, now);
+  assert.deepEqual(tasksSaid(mirrored), { s: { count: 1, state: "1 waiting on you", tone: "warning" }, needs: 1, waiting: 1 }, "open: the header and Needs you name the same one");
+  developerAnswer(mirrored, mirrored.questions[0]!.id, "Yes, keep it one release.", undefined, "send", now);
+  assert.deepEqual(tasksSaid(mirrored), { s: { count: 1, state: null, tone: "plain" }, needs: 0, waiting: 0 }, "answered: 0 waiting on you, nothing in Needs you");
+  assert.notEqual(summary(mirrored, now).status, "needs-you", "the workspace's status agrees: the agent's move now");
+  // A task covered by a question the agent asked first, then answered.
+  const covered = workspace({ prs: [] });
+  const q = askQuestion(covered, "main-agent", { title: "Export column name", question: "Keep the old export column name for one release?", options: [{ letter: "A", label: "Keep it" }, { letter: "B", label: "Rename now" }], recommend: "A" }, "work-around", now).question;
+  block(covered, `${q.id}: keep the old column name?`);
+  syncTaskQuestions(covered, now);
+  assert.equal(tasksSaid(covered).waiting, 1);
+  developerAnswer(covered, q.id, "A", undefined, "send", now);
+  assert.deepEqual(tasksSaid(covered), { s: { count: 1, state: null, tone: "plain" }, needs: 0, waiting: 0 });
+});
+
+test("224 one-needs-you-count: an unread answer to your own question is in Home's Needs you and the view's, from one selector; read, in neither", async () => {
+  const { buildHome } = await import("../shared/home");
+  const { unreadAnswers } = await import("../shared/your-questions");
+  const now = Date.parse("2026-12-05T10:00:00Z");
+  const w = workspace({ id: "ws-quiet", prs: [] });
+  const request = (readAt: string | null) => ({ id: "ctx-7f3e", workspaceId: w.id, agentId: null, cardKey: null, card: "", target: "agent", ask: "Why does the export batch at 500 rows?", via: "field",
+    parentId: null, askedOf: w.mainAgentId, state: "answered", answer: "The warehouse API caps a page at 500.", error: null, askedAt: "2026-12-05T09:00:00Z", settledAt: "2026-12-05T09:03:00Z",
+    deliveredAt: "2026-12-05T09:00:00Z", by: "developer", readAt, done: null, task: null }) as ContextRequest;
+  const both = (requests: ContextRequest[]) => {
+    const home = buildHome({ rows: [], tracked: [w], paseo: [], now, questions: requests }).groups.flatMap(g => g.items.map(s => ({ ...s, group: g.id }))).find(s => s.workspaceId === w.id);
+    const entries = needsEntries(needsYou(w, now), { permissions: 0, brief: null, answers: requests });
+    return { home: home?.group === "needs" ? home.word : null, view: entries.filter(e => e.kind === "answer").map(e => (e as { id: string }).id), count: needsCount(needsYou(w, now), { permissions: 0, brief: null, answers: requests }), selector: unreadAnswers(requests, w.id).map(r => r.id) };
+  };
+  assert.deepEqual(both([request(null)]), { home: "Answer", view: ["ctx-7f3e"], count: 1, selector: ["ctx-7f3e"] }, "unread: Home's Answer row and the view's Needs you both have it");
+  assert.deepEqual(both([request("2026-12-05T09:30:00Z")]), { home: null, view: [], count: 0, selector: [] }, "read: in neither");
 });
 
 test("273 one-resources-section: pinned rows first, found ones behind one row, a detected spec only when nothing is pinned", () => {
