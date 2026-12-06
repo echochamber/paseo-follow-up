@@ -14,8 +14,18 @@
 import { writeFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-/** What Paseo's client compile leaves external (its runtime injects them): the same list, so nothing is bundled twice. */
-export const CLIENT_EXTERNALS = ["@getpaseo/plugin", "@getpaseo/plugin/*", "@tanstack/react-query", "react", "react/*", "react-native", "zod"];
+/**
+ * What Paseo's client compile leaves external (its runtime injects them), exactly: a module missing here would be
+ * bundled twice (a second React), one extra would be imported from a host that never supplies it. Mirrors Paseo's
+ * `compileTarget` in packages/server/src/server/plugins/compiler.ts (dist: compiler-build.js), whose client list is
+ * `PLUGIN_SDK_SPECIFIERS` (plugin-sdk-specifiers.ts) plus five names. tests/hermes-sees-what-v8-sees.test.ts reads that
+ * list from the installed Paseo and fails when the two differ.
+ */
+export const CLIENT_EXTERNALS = [
+  "@getpaseo/plugin", "@getpaseo/plugin/server", "@getpaseo/plugin/server/provider", "@getpaseo/plugin/server/usage",
+  "@getpaseo/plugin/server/acp", "@getpaseo/plugin/client", "@getpaseo/plugin/client/ui", "@getpaseo/plugin/client/react-native",
+  "@tanstack/react-query", "react", "react/jsx-runtime", "react-native", "zod",
+];
 export const SHIPPED_ENTRY = "index.client.ts";
 const root = fileURLToPath(new URL("..", import.meta.url));
 

@@ -3588,7 +3588,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    Android app: Catch up showed only "Plugin failed: Cannot convert undefined value to object" while web drew the same
    deck; the throw didn't reproduce on fictional data (the native stand-in, and Hermes 0.13 with block scoping off), so
    the boundaries' drop reports name it next time. Guarded by `tests/hermes-sees-what-v8-sees.test.ts` (the built
-   entry has no `let` or `const`, imports only Paseo's externals, and is built at pack time) and
+   entry has no `let` or `const`, imports only Paseo's externals, and is built at pack time; `CLIENT_EXTERNALS` equals the list the installed Paseo's compiler reads, `compileTarget` in its `compiler-build.js`, so a change there fails CI) and
    `tests/catch-up-phone.test.ts` (the whole Catch up deck under the native stand-in; a card that throws is one line
    with Skip, reported, and the deck goes on; the inbox's rows keep one identity while it is off).
 
