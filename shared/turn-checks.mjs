@@ -16,6 +16,11 @@ const tcAsks = v => tcRecord(v) && typeof v.question === "string" && v.question.
  * or `{questions: [{question, options[]}, …]}`, told by shape, never by tool name. A bare `question` with no choices is
  * a lookup (a docs or code search), not an ask.
  */
+/**
+ * A tool that only reads or loads tool schemas: calling it changes nothing, so it doesn't make a turn "changed"
+ * (sync-only-after-a-changing-turn). A closed list: any other tool, Codex's code-mode exec included, counts as a change.
+ */
+export const READ_ONLY_TOOL = /^(ToolSearch|Read|Grep|Glob|LS|WebFetch|WebSearch|view_image)$/;
 export function isAskInput(input) {
   if (tcAsks(input)) return true;
   return tcRecord(input) && Array.isArray(input.questions) && input.questions.length > 0 && input.questions.every(tcAsks);

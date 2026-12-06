@@ -7799,8 +7799,9 @@ async function attentionShots({ shoot: shootAny, call, seeded }) {
   };
   const sidebarView = async (page, on) => {
     await page.goto(`${ORIGIN}/settings/sidebar`);
-    await page.getByText("Default view", { exact: true }).first().click();
-    await page.getByText(on ? "Follow-up: Needs you" : "Workspaces", { exact: true }).last().click();
+    // The picker opens from "Default view"; once a plugin view is set, the row reads "View" and opens from its value.
+    if (!await page.getByText("Default view", { exact: true }).first().click({ timeout: 5000 }).then(() => true, () => false)) await page.getByText(/^(Follow-up: Needs you|Default view)$/).first().click();
+    await page.getByText(on ? "Follow-up: Needs you" : "Default view", { exact: true }).last().click();
   };
   const ramRow = page => page.getByText("RAM at 96%", { exact: true }).filter({ visible: true }).first();
   for (const theme of ["light", "dark"]) {
@@ -7833,7 +7834,6 @@ async function attentionShots({ shoot: shootAny, call, seeded }) {
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click().catch(() => log(`at-sidebar-workspace-1440-${theme}: no Follow-up button`));
       await page.getByRole("button", { name: /^Clear image cache/ }).filter({ visible: true }).first().waitFor({ timeout: 30_000 }).catch(() => log(`at-sidebar-workspace-1440-${theme}: no button in the workspace view`));
       await page.waitForTimeout(1200); await park(page, size); await report(page, `at-sidebar-workspace-1440-${theme}`);
-      await sidebarView(page, false);
     });
     await shoot(`at-phone-390-${theme}`, PHONE, theme, async page => {
       await openHome(page); await page.setViewportSize(PHONE); await ramRow(page).waitFor({ timeout: 60_000 }); await page.waitForTimeout(600); await report(page, `at-phone-390-${theme}`);
