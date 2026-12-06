@@ -75,6 +75,7 @@ Want the previous workspace view back? Turn on Previous workspace view in Settin
 - A waiting task names the agent it waits on while that agent is running, next to its PR or re-check date.
 - A workspace moved to another host with Transfer keeps its Follow-up tasks (timed ones too), linked items and PRs; the old host says where they went instead of "Didn't go out". A copy brings the links.
 - The workspace view's Overview says what each PR waits on and who moves it, groups alike PRs, folds the goal to two lines, never cuts the PR count to "0 of …", says why a queued fix waits, and paints a fix red only when nobody handles it.
+- On a phone, the Overview's auto-send pause box puts Send now under its text, and the Agents list says a compacting main agent is compacting, as the Overview does.
 
 ### Agents and tools
 
@@ -118,6 +119,8 @@ Want the previous workspace view back? Turn on Previous workspace view in Settin
 - A chat message no longer marks an agent's card answered or done. Every card (questions, Actions, Reviews) has Reply, and settles only on Done, your Reply, or the agent recording that your message answered it.
 - A resource row in the workspace view opens the resource; Details, Copy link and Unpin sit in one … at its end. Controls shown on hover no longer vanish under the pointer (that Unpin, a toast's Undo, the agent peek).
 - A finished workspace no longer shows "Send 1 task" with nothing to press. It shows Ready to finish with Ask to finish; with the main agent closed, it says so, the button opens it again, and Agents reads closed, not idle.
+- Catch up on the Android app no longer goes blank when one card fails: that card shows one line with Skip and the rest of the deck works. The phone app now runs the same code as web.
+- Home: a pinned update's Read button no longer draws over the row's time. The title and line now leave room for it.
 
 </details>
 

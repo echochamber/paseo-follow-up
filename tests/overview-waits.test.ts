@@ -195,3 +195,29 @@ test("295: the hold box carries Send now; the queued line is said once in the ov
   assert.doesNotMatch(box, /fix\.line/, "the header and the PR row already say it is queued");
   assert.match(box, /SendFixNow/);
 });
+
+test("295: one source for agent state: a compacting main agent reads compacting in the index's Agents line and the Overview", async () => {
+  const { sectionSummary } = await import("../shared/view-r");
+  const { workspaceNow } = await import("../shared/now");
+  const ctx = { needs: [], cards: [], permissions: 0, brief: null };
+  const w = workspace({ repo: "acme/shop", mainBusy: "compacting" } as never);
+  for (const status of ["idle", "running"]) {
+    const rows = [{ agentId: w.mainAgentId, title: "Main", status, subagents: 0 }] as never[];
+    const main = workspaceNow(w, rows, clock).find(n => n.role === "main")!;
+    assert.equal(main.state.kind, "compacting", `${status}: the Overview's main agent row`);
+    assert.equal(sectionSummary("agents", w, clock, { ...ctx, rows }).state, "1 compacting", `${status}: the index's Agents line says what the Overview says`);
+  }
+  const free = workspace({ repo: "acme/shop" });
+  assert.equal(sectionSummary("agents", free, clock, { ...ctx, rows: [{ agentId: free.mainAgentId, title: "Main", status: "idle", subagents: 0 }] as never[] }).state, "idle");
+  assert.equal(sectionSummary("agents", free, clock, { ...ctx, rows: [{ agentId: free.mainAgentId, title: "Main", status: "running", subagents: 2 }] as never[] }).state, "1 working · 2 subagents");
+  const src = await readFile(new URL("../shared/view-r.ts", import.meta.url), "utf8");
+  const agents = src.slice(src.indexOf('case "agents"'), src.indexOf('case "tasks"'));
+  assert.match(agents, /workspaceNow\(/, "the Agents line counts the same lines the Overview draws");
+  assert.doesNotMatch(agents, /agentRunning/, "never a second reading of the inbox row's status");
+});
+
+test("295: on a phone the hold box puts Send now under the hold text; wide keeps it beside", async () => {
+  const view = await readFile(new URL("../client/view-r.tsx", import.meta.url), "utf8");
+  const box = view.slice(view.indexOf("function FixQueued"), view.indexOf("function SendFixNow"));
+  assert.match(box, /flexDirection: compact \? "column" : "row"/, "phone (compact): text, then Send now under it");
+});

@@ -4,7 +4,7 @@ import { NEW_NAME } from "../shared/new-name";
 import { Platform, View, type FlatList as NativeFlatList } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, FlatList } from "@getpaseo/plugin/client/ui";
-import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, hiddenChips, lineBasis, LINE_SHOWS, lineFloor, lineFloorCss, markFloorCss, titleMaxCss, lineWidth, rowReserve, titleFloor, prChipSpoken, prLabelText, railChips, railKeeps, runningMark } from "../shared/home";
+import { type Badge, type HomeGroupId, type HomeModel, type Workstream, blocksOn, hiddenChips, lineBasis, LINE_SHOWS, lineFloor, lineFloorCss, markFloorCss, titleMaxCss, titleRoom, lineWidth, rowReserve, titleFloor, prChipSpoken, prLabelText, railChips, railKeeps, runningMark } from "../shared/home";
 import { ASK_KEY, excerpt, FIELD_LABEL, type OmniboxItem, type Range, type RowHit, type SearchHit, sameHit } from "../shared/search";
 import { AskRow, PriorityLine } from "./home-chrome";
 import { age, wakeLabel, wakeShort } from "../shared/inbox";
@@ -592,7 +592,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
           title never flex-shrinks (beside Send now it does): its max-width is the room the rest of the row leaves
           (titleMaxCss), since any shrink factor loses it a pixel and an ellipsis. The line (100000) gives way before the
           rail (10000), and the running mark keeps its whole width until the row lacks room (markFloorCss). */}
-      <Text numberOfLines={1} style={{ flexShrink: sendNow ? 1 : 0, minWidth: titleFloor(titleText), maxWidth: Platform.OS === "web" ? titleMaxCss(titleText, 10 + (!via && leads(s.group) && s.word ? s.word.length * 7 + 10 : 0) + lineFloor(lineText(s, hit)) + (runningMark(s) ? runningMark(s)!.length * 7 + 31 : 0) + (railChips(rail).length > 0 ? 40 : 0) + (sendNow ? 100 : 0)) as unknown as number : "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
+      <Text numberOfLines={1} style={{ flexShrink: sendNow ? 1 : 0, minWidth: titleFloor(titleText), maxWidth: Platform.OS === "web" ? titleMaxCss(titleText, titleRoom({ word: !via && leads(s.group) ? s.word : null, line: lineText(s, hit), mark: runningMark(s), rail: railChips(rail).length > 0, sendNow: !!sendNow, read: !!readChip })) as unknown as number : "55%", color: muted ? c.foregroundMuted : c.foreground, fontSize: 13, fontWeight: muted ? "400" : "500" }}>{title}</Text>
       {/* A Needs-you row's word (Permission, Question…) is why it's there: it keeps its place, the chips yield first. */}
       {!via && s.word && leads(s.group) ? <Text numberOfLines={1} style={{ flexShrink: 0, color, fontSize: 12 }}>{s.word}</Text> : null}
       {/* -10 takes back the row gap and the separator opens with a no-break space (a leading plain space is trimmed), so
@@ -604,14 +604,14 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
           beside blank line; spare room goes to the line first (flexGrow 1000). */}
       {/* Squeezed below LINE_SHOWS, the line shows nothing rather than a lone "·" or "· …": its words sit after a
           zero-width spacer in a one-line-high wrapping box, so they wrap onto the hidden second line instead. */}
-      <View testID="follow-up-row-line" style={{ flexGrow: 1000, flexShrink: 100000, flexBasis: lineBasis(lineText(s, hit)), maxWidth: lineWidth(lineText(s, hit)), minWidth: Platform.OS === "web" ? lineFloorCss(lineText(s, hit), rowReserve({ title: titleText, word: !via && leads(s.group) ? s.word : null, mark: via ? null : runningMark(s), rail: railChips(rail).length > 0, sendNow: !!sendNow })) as unknown as number : lineFloor(lineText(s, hit)), marginLeft: !via && s.word && leads(s.group) ? -10 : 0,
+      <View testID="follow-up-row-line" style={{ flexGrow: 1000, flexShrink: 100000, flexBasis: lineBasis(lineText(s, hit)), maxWidth: lineWidth(lineText(s, hit)), minWidth: Platform.OS === "web" ? lineFloorCss(lineText(s, hit), rowReserve({ title: titleText, word: !via && leads(s.group) ? s.word : null, mark: via ? null : runningMark(s), rail: railChips(rail).length > 0, sendNow: !!sendNow, read: !!readChip })) as unknown as number : lineFloor(lineText(s, hit)), marginLeft: !via && s.word && leads(s.group) ? -10 : 0,
         flexDirection: "row", flexWrap: "wrap", alignContent: "flex-start", height: 16, overflow: "hidden" }}>
         <View style={{ width: 0, height: 16 }} />
         <Text ref={lineRef as never} numberOfLines={1} style={{ flexGrow: 1, flexShrink: 1, flexBasis: LINE_SHOWS, minWidth: LINE_SHOWS, lineHeight: 16, color: c.foregroundMuted, fontSize: 12 }}>
           {via ?? <>{s.word && leads(s.group) && s.line ? "\u00a0· " : ""}{line}</>}
         </Text>
       </View>
-      {!via && <RunningMark s={s} c={c} size={12} lineHeight={16} tight reserve={rowReserve({ title: titleText, word: leads(s.group) ? s.word : null, mark: null, rail: railChips(rail).length > 0, sendNow: !!sendNow })} />}
+      {!via && <RunningMark s={s} c={c} size={12} lineHeight={16} tight reserve={rowReserve({ title: titleText, word: leads(s.group) ? s.word : null, mark: null, rail: railChips(rail).length > 0, sendNow: !!sendNow, read: !!readChip })} />}
       <ChipRail s={rail} c={c} dim={older} />
       {sendNow}
       {readChip && <ReadPill c={c} label={`Mark read: ${titleText}`} onPress={() => onChip!(s, readChip)} />}

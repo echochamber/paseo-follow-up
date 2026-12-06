@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { lineFloorCss, markFloorCss, railChips, rowReserve, titleFloor, titleMaxCss, TITLE_KEEPS, type Workstream } from "../shared/home";
+import { lineFloorCss, markFloorCss, railChips, READ_PX, rowReserve, titleFloor, titleMaxCss, titleRoom, TITLE_KEEPS, type Workstream } from "../shared/home";
 
 /**
  * row-chips-never-cover-the-time (2026-11-16): a desktop Home row's badges and PR chip yield (shrink, drop the
@@ -51,7 +51,7 @@ test("nothing runs onto the time: the rail keeps \"+N\" whole and the title give
   assert.equal(titleFloor("Search filters for the saved views"), TITLE_KEEPS, "a long title keeps 80 px");
   assert.equal(titleFloor("SSO"), 21, "a short one its own width");
   assert.equal(titleMaxCss("acme-split-shipments", 300), "max(80px, min(55%, 100% - 300px))", "the room the row leaves, never under its floor");
-  const wide = rowReserve({ title: "Search filters", word: "Question", mark: "1 running", rail: true, sendNow: false });
+  const wide = rowReserve({ title: "Search filters", word: "Question", mark: "1 running", rail: true, sendNow: false, read: false });
   assert.ok(wide >= 80 + 8 * 7 + 9 * 7 + 30 + 40 && wide <= 320, `the reserve covers title floor, word, mark and "+N" (${wide})`);
 });
 
@@ -91,4 +91,27 @@ test("a squeezed line shows words or nothing, and the running mark's words show 
   const mark = block(s, "function RunningMark(");
   assert.match(mark, /web \? \{ flexWrap: "wrap"[^}]*overflow: "hidden"/);
   assert.match(mark, /testID="follow-up-row-running-text" numberOfLines=\{1\} style=\{\{ flexShrink: web \? 0 : 1/, "the count never ellipsizes on the web");
+});
+
+/** A CSS min()/max() width from shared/home.ts, resolved in a box `w` px wide. */
+const resolve = (css: string, w: number): number =>
+  Function(`return ${css.replace(/(\d+(?:\.\d+)?)%/g, (_, p) => String(Number(p) / 100 * w)).replace(/px/g, "").replace(/\b(min|max)\(/g, "Math.$1(")}`)() as number;
+
+test("an update's Read pill is in the row's reserve: the title and line give way before it reaches the time (invariant 34)", async () => {
+  // 2026-12-06, Home's Pinned at 1440: a merged-PR update read "+1", then its Read pill drawn over "2m". The pill sat
+  // in the row's line but in neither the title's room (titleMaxCss) nor the line's floor (rowReserve), so the row's
+  // floors overran it by the pill's width. Its parts as laid out: title, word, line, "+N", the pill, 10 px apart.
+  const title = "acme-order-export-to-the-warehouse", word = "Merged", line = "Order export runs nightly at 01:00 and the warehouse gets every order";
+  const pill = 10 + 8 + 59, more = 6 + 8 * 2 + 2;
+  for (let w = 380; w <= 900; w += 20) {
+    const t = Math.min(title.length * 7, resolve(titleMaxCss(title, titleRoom({ word, line, mark: null, rail: true, sendNow: false, read: true })), w));
+    const l = resolve(lineFloorCss(line, rowReserve({ title, word, mark: null, rail: true, sendNow: false, read: true })), w);
+    const drawn = t + 10 + word.length * 7 + 10 + l + 10 + more + pill;
+    assert.ok(drawn <= w + 0.5, `a ${w} px row draws ${Math.round(drawn)} px: the pill runs onto the time`);
+  }
+  assert.ok(READ_PX >= pill, `READ_PX (${READ_PX}) covers the pill, its margin and the gap (${pill})`);
+  // Both floors on the row read the pill: the title's room and the line's (and the running mark's) reserve.
+  const row = block(await src(), "const Row = memo(");
+  assert.match(row, /titleMaxCss\(titleText, titleRoom\(\{[^}]*read: !!readChip \}\)\)/, "the title's room leaves the pill");
+  assert.equal((row.match(/rowReserve\(\{[^}]*read: !!readChip \}\)/g) ?? []).length, 2, "the line's floor and the running mark's reserve leave the pill");
 });

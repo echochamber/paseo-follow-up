@@ -629,13 +629,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    nothing; then the rail (10000), which keeps the "+N" count's width (`morePx`); the title never flex-shrinks, its
    max-width is the room the rest of the row leaves (`titleMaxCss`, 55 % cap, never under `TITLE_KEEPS`, 80 px); the
    running mark stays whole while the row has room (`markFloorCss`) and only in a list like 320 px gives way, down to
-   its spinner ("· ◌"; the row's label still says "N running"). Floors are CSS min() values rather than shrink
+   its spinner ("· ◌"; the row's label still says "N running"). An update's Read pill sits in the same line, so the
+   title's room (`titleRoom`) and the line's floor (`rowReserve`) both leave `READ_PX` for it (2026-12-06: a pinned
+   update's Read was drawn over its "2m" at 1440). Floors are CSS min() values rather than shrink
    factors, since flexbox shares overflow by factor times width (any nonzero factor loses a pixel and an ellipsis)
    and factors summing below 1 absorb only that share of it.
    2026-11-16: in a 1024 px window the
-   list is about 400 px and a row's chips were drawn over its age. Guarded by `tests/row-chips.test.ts` and
+   list is about 400 px and a row's chips were drawn over its age. Guarded by `tests/row-chips.test.ts`,
    `scripts/screenshots.mjs --only rowchips` (CDP box models at list widths 320, 360 and 400; writes
-   `rowchips.json`).
+   `rowchips.json`) and `--only read-pill` (a pinned update's Read beside its time; writes `read-pill.json`).
 35. **Follow-up has one mark** (`follow-up-has-one-mark`). Every surface that stands for Follow-up itself (the
    sidebar row, the header button, the workspace panel tab, Settings, the "open for this workspace" command and the
    larger view's empty state) draws `FOLLOW_UP_ICON` (`client/follow-up-icon.ts`): one 24-unit glyph in
@@ -2500,7 +2502,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the trigger was gone by the time it was read (its data, its live replies and every sheet it could keep open rendered
    under the native stand-in and under Hermes, on main and beta.12). Guarded by `tests/phone-tab.test.ts` (a card whose
    data its renderer can't draw becomes one line and the PR card still draws; a permission choice with no label; the whole tab of a busy fictional
-   workspace, every fold open, and every sheet it keeps open, under the native stand-in).
+   workspace, every fold open, and every sheet it keeps open, under the native stand-in). Catch up too: each card (Skip under its line) and the whole screen (Back to Home), reported as section
+   `catch-up` (invariant 299).
 190. **The search key tries the sidebar filter first** (`the-search-key-tries-the-sidebar-filter-first`). With
    Follow-up's sidebar view on screen (`surfaceVisible`, no menu or dialog over it), the search key (`search_shortcut`)
    puts the caret in its "Filter workspaces", selecting the query; pressed with the caret already there it opens Home's
@@ -3560,7 +3563,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    requests count and stack rows and the stack ladder paint a conflict or failed check red only when nobody handles it,
    through the Overview's own test (`fixHandled`, `shownTone`); a fix queued, with the agent, held by a task or the
    maintainers' keeps its count and reads calm. 2026-12-06 review: the head and the index said "1 to fix" in red beside
-   an Overview row that said the fix was queued.
+   an Overview row that said the fix was queued. On a phone the hold box puts Send now under the hold text, so the
+   sentence keeps the box's width; wide keeps it beside. **One source for agent state** (`one-source-for-agent-state`):
+   the index's Agents line counts the same lines the Overview draws (`workspaceNow` in `sectionSummary`), so a
+   compacting main agent reads "1 compacting" there and "compacting its context" on the Overview, never "idle" beside
+   it. 2026-12-06 review: the index said "AGENTS 1 idle" while the Overview said the main agent was compacting.
    Guarded by `tests/overview-waits.test.ts` and `scripts/screenshots.mjs --only view-r --shot ^ov-`.
 
 296. **A harness run leaves no process behind** (`a-harness-run-leaves-no-process-behind`,
@@ -3574,6 +3581,22 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    with 360 node and 259 esbuild processes alive; a killed launcher had left test runners going through every
    remaining file and detached daemon groups running. Guarded by `tests/harness.test.ts` (SIGKILL) and
    `tests/test-run-ends.test.ts`.
+
+299. **Hermes sees what V8 sees** (`hermes-sees-what-v8-sees`). The client the package ships runs the same on the
+   phone app's Hermes as on web's V8. Paseo compiles a plugin's client from source and the phone evaluates it with
+   Hermes without Metro, so block scoping is off there: every `let` and `const` is a `var`, and a closure made in a
+   loop keeps the loop's last value (four did: the workspace view's tree reads and resource pins, New's Undo toast,
+   the chat-seen retry). So the package ships `index.client.ts`, which Paseo prefers over `index.client.tsx`: the
+   client bundled with Paseo's own externals and lowered by Babel's block-scoping transform (`scripts/build-client.mjs`,
+   run by `prepack`, removed by `postpack` and gitignored, so it never shadows the source in a working tree; a packed
+   install in the harness runs it). Catch up draws each card and the whole screen inside `CardBoundary` (invariant
+   189), and both report to the drop log (`section` `catch-up`). 2026-12-06, the developer on 2.7.0-beta.24 in the
+   Android app: Catch up showed only "Plugin failed: Cannot convert undefined value to object" while web drew the same
+   deck; the throw didn't reproduce on fictional data (the native stand-in, and Hermes 0.13 with block scoping off), so
+   the boundaries' drop reports name it next time. Guarded by `tests/hermes-sees-what-v8-sees.test.ts` (the built
+   entry has no `let` or `const`, imports only Paseo's externals, and is built at pack time; `CLIENT_EXTERNALS` equals the list the installed Paseo's compiler reads, `compileTarget` in its `compiler-build.js`, so a change there fails CI) and
+   `tests/catch-up-phone.test.ts` (the whole Catch up deck under the native stand-in; a card that throws is one line
+   with Skip, reported, and the deck goes on; the inbox's rows keep one identity while it is off).
 
 ## Bugs
 

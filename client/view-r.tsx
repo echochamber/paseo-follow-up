@@ -1324,12 +1324,15 @@ function PaneListBody(p: PanelProps & { section: PaneKey }) {
  */
 function FixQueued({ fix, w, theme, compact }: { fix: QueuedFix; w: Workspace; theme: Theme; compact: boolean }) {
   const c = theme.colors; const t = text(c, compact);
-  // Said once: the head and the PR's row already say the repair is queued and why; here only the machine-wide hold, with Send now beside it.
-  const send = fix.canSendNow && <View style={{ flexShrink: 0 }}><SendFixNow fix={fix} w={w} theme={theme} compact={compact} /></View>;
+  // Said once: the head and the PR's row already say the repair is queued and why; here only the machine-wide hold, with
+  // Send now beside it, or under it on a phone so the sentence keeps the box's width.
+  const send = fix.canSendNow && <View style={{ flexShrink: 0, alignSelf: compact ? "flex-start" : "auto" }}><SendFixNow fix={fix} w={w} theme={theme} compact={compact} /></View>;
   if (!fix.hold) return send ? <View style={{ marginTop: 10, flexDirection: "row" }}>{send}</View> : null;
-  return <View accessibilityRole="summary" style={{ marginTop: 10, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6, backgroundColor: withAlpha(c.statusWarning, 0.1) }}>
-    <Icon name="CirclePause" size={14} color={c.statusWarning} />
-    <Text style={[t.body, { flex: 1, minWidth: 0 }]}>{fix.hold}</Text>
+  return <View accessibilityRole="summary" style={{ marginTop: 10, flexDirection: compact ? "column" : "row", alignItems: compact ? "stretch" : "center", gap: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6, backgroundColor: withAlpha(c.statusWarning, 0.1) }}>
+    <View style={{ flexDirection: "row", alignItems: compact ? "flex-start" : "center", gap: 10, flex: compact ? undefined : 1, minWidth: 0 }}>
+      <View style={{ paddingTop: compact ? 3 : 0 }}><Icon name="CirclePause" size={14} color={c.statusWarning} /></View>
+      <Text style={[t.body, { flex: 1, minWidth: 0 }]}>{fix.hold}</Text>
+    </View>
     {send}
   </View>;
 }

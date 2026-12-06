@@ -52,6 +52,7 @@ import { MorePanel, MoveResult, ContextAnswer } from "./more-context";
 import { AnswerActions, AnswerView, ReplyForm, useQuestionActs } from "./your-questions";
 import { questionLine, questionsByWorkspace } from "../shared/your-questions";
 import { Field } from "./field";
+import { CardBoundary } from "./card-boundary";
 
 export { MorePanel, MoveResult, ContextAnswer };
 
@@ -396,10 +397,20 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
   </View>;
 }
 
-/** One card: who and what, the ask through its own surface's component, then the deck's moves pinned to the bottom. */
+/**
+ * One card that can't be drawn stays one card (one-card-never-takes-the-view-down, invariant 189, here for Catch up):
+ * it becomes "This card couldn't be shown · <error>" with Skip under it, the deck moves on, and the throw goes to the
+ * daemon's drop report (section `catch-up`). Without it one card's throw blanked the whole screen on a phone
+ * (2.7.0-beta.24: "Plugin failed: Cannot convert undefined value to object").
+ */
 function CardView(props: Parameters<typeof CardViewBody>[0]) {
-  return <LinkWorkspaceProvider workspaceId={props.card.s.workspaceId ?? props.w?.id}><CardViewBody {...props} /></LinkWorkspaceProvider>;
+  const { theme, compact, card, onSkip } = props;
+  return <CardBoundary theme={theme} compact={compact} name={`catch-up-${card.kind}`} resetKey={card.key} report={{ part: "card", section: "catch-up" }}
+    after={<View style={{ flexDirection: "row", gap: 8, marginHorizontal: compact ? 16 : 12, marginTop: 10 }}><Button theme={theme} compact={compact} kind="primary" icon="ArrowRight" title="Skip" accessibilityLabel={skipCardHint(skipNoun(card))} onPress={onSkip} /></View>}>
+    <LinkWorkspaceProvider workspaceId={card.s.workspaceId ?? props.w?.id}><CardViewBody {...props} /></LinkWorkspaceProvider>
+  </CardBoundary>;
 }
+/** One card: who and what, the ask through its own surface's component, then the deck's moves pinned to the bottom. */
 function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, setMore, request, answer, waiting, onAsk, sameWorkspace, onDone, onSkip, onSkipWorkspace, wsLeft, onBack, onLater }: {
   card: DeckCard; w: ListWorkspace | undefined; theme: Theme; compact: boolean; deps: CatchUpDeps; navigation: Nav; gone: boolean; more: boolean; setMore: (v: boolean | ((v: boolean) => boolean)) => void;
   request: ContextRequest | null; /** An `answer` card's question (Your questions). */ answer: ContextRequest | null; waiting: boolean; onAsk: (words: string, images?: ImageUpload[]) => Promise<void>;
