@@ -51,7 +51,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "view-r-resources", "daily-brief", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check"];
+const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "view-r-resources", "daily-brief", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -133,7 +133,7 @@ if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Pase
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 /** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
 const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("needs-you-chips") ? PASEO_015_OR_LATER : only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("settings-search") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") || only.includes("one-row") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("sidebar-setup") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("question-answers") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("copy-workspace") || only.includes("running-needs") || only.includes("working-filter") || only.includes("config-options") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("tasks-waiting") || only.includes("question-number") || only.includes("question-layout") || only.includes("phone-answer") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") || only.includes("question-hover") || only.includes("attention") || only.includes("done-check") || only.includes("stale-rows") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") || only.includes("put-in-chat") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("needs-you-chips") ? PASEO_015_OR_LATER : only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("settings-search") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") || only.includes("one-row") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("sidebar-setup") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("question-answers") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("copy-workspace") || only.includes("running-needs") || only.includes("working-filter") || only.includes("config-options") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("tasks-waiting") || only.includes("question-number") || only.includes("question-layout") || only.includes("phone-answer") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") || only.includes("question-hover") || only.includes("attention") || only.includes("done-check") || only.includes("stale-rows") || only.includes("activity-filter") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") || only.includes("put-in-chat") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -900,6 +900,41 @@ const DONE_CHECK_STATES = [
     steps: [rpc("follow.enroll", { goal: "ACME-534 Loyalty points on gift cards" }), rpc("follow.register-pr", { repo: "example/app", number: 482, stack: "Loyalty points" }),
       msg("#482 is merged; gift card orders now earn loyalty points.")] },
 ];
+
+/**
+ * activity-filter only (Display's Active filter, invariant 294): 30 invented workspaces, 8 active this week (2
+ * working), 22 older (9 to 40 days): 2 old ones asking a question, 1 old pinned one. Every age is real: each workspace
+ * is seeded at the daemon clock that many hours before the shot's now (`AF_NOW_MIN`, where its pages freeze the
+ * browser's clock), oldest first, since the harness clock only moves forward. Every name and number is invented.
+ */
+const AF_RECENT = [
+  ["acme-checkout-retry", "app", 0.3, "run"], ["acme-stock-alerts", "ops", 1.5, "run"], ["acme-promo-banner", "web", 4, null], ["acme-order-search", "app", 11, null],
+  ["acme-sitemap-refresh", "web", 26, null], ["acme-refund-audit", "app", 50, null], ["acme-queue-metrics", "ops", 97, null], ["acme-cookie-consent", "web", 150, null],
+];
+const AF_OLD = [
+  ["acme-address-lookup", "app", 9], ["acme-image-cdn", "web", 10], ["acme-backup-rotation", "ops", 11], ["acme-wishlist-share", "web", 13], ["acme-invoice-numbers", "app", 14],
+  ["acme-font-subset", "web", 15], ["acme-log-retention", "ops", 16], ["acme-guest-checkout", "app", 17], ["acme-product-reviews", "web", 18], ["acme-currency-rounding", "app", 19],
+  ["acme-dns-records", "ops", 21], ["acme-footer-links", "web", 22], ["acme-tax-exemptions", "app", 24], ["acme-alt-text", "web", 26], ["acme-cron-cleanup", "ops", 28],
+  ["acme-coupon-stacking", "app", 31], ["acme-dark-emails", "web", 34], ["acme-cert-renewal", "ops", 37], ["acme-legacy-carts", "app", 40],
+];
+const AF_ASK = [["acme-return-labels", "app", 12, "Print return labels in the parcel or by email?", ["In the parcel", "By email"]], ["acme-staging-db", "ops", 20, "Shrink the staging database to 20 GB or keep 80 GB?", ["Shrink to 20 GB", "Keep 80 GB"]]];
+const AF_PINNED = ["acme-payments-runbook", "ops", 25];
+/** The shot's now, in minutes after BASE: 41 days on from VIEW, so the oldest workspace is seeded forward of the clock's start. */
+const AF_NOW_MIN = Math.round(VIEW / 60_000) + 41 * 1440;
+const afGoal = t => t.replace(/^acme-/, "").replace(/-/g, " ").replace(/^./, c => c.toUpperCase());
+const AF_STATES = [
+  ...AF_OLD.map(([title, project, days]) => ({ title, project, hours: days * 24, kind: "quiet" })),
+  ...AF_ASK.map(([title, project, days, q, opts]) => ({ title, project, hours: days * 24, kind: "ask", q, opts })),
+  { title: AF_PINNED[0], project: AF_PINNED[1], hours: AF_PINNED[2] * 24, kind: "pinned" },
+  ...AF_RECENT.map(([title, project, hours, run]) => ({ title, project, hours, kind: run ? "run" : "quiet" })),
+].sort((a, b) => b.hours - a.hours).map((w, i) => {
+  const goal = afGoal(w.title);
+  // Its turn ends a couple of minutes after it starts, so the row reads its age.
+  const base = { key: `af-${i + 1}`, project: w.project, title: w.title, minute: Math.round(AF_NOW_MIN - w.hours * 60) - 2, prompt: `${goal}.`, afKind: w.kind };
+  if (w.kind === "ask") return { ...base, steps: [rpc("follow.enroll", { goal }), ask(w.q, w.q, w.opts), msg(`${goal} is ready behind a flag; Q1 decides the rest.`)] };
+  if (w.kind === "run") return { ...base, waitFor: "running", flag: false, steps: [rpc("follow.enroll", { goal }), think(`${goal}: reproduce first.`), bash("pnpm test", "pass 42"), { hold: true }] };
+  return { ...base, after: "signoff", steps: [rpc("follow.enroll", { goal }), msg(`${goal} is done for now.`)] };
+});
 
 /**
  * attention only (invariant 262, another-plugin-s-ask-is-one-needs-you-row): two tracked workspaces; three invented
@@ -2089,7 +2124,7 @@ async function seed({ call, home }) {
   // Two projects, so the sidebar and Quiet's folds don't read as one repo.
   const repos = {};
   // New (`--only new`) starts worktrees, so its projects are Git repositories on main, in folders of their own.
-  for (const name of ["app", "web", ...(only.includes("needs-you-rows") ? ["ops"] : []), ...(only.includes("updates") ? ["lab", "ops", "docs"] : [])]) {
+  for (const name of ["app", "web", ...(only.includes("needs-you-rows") || only.includes("activity-filter") ? ["ops"] : []), ...(only.includes("updates") ? ["lab", "ops", "docs"] : [])]) {
     repos[name] = join(tmpdir(), only.includes("pr-now") ? "follow-up-shots-fixture-pr-now" : only.includes("new") ? "follow-up-shots-fixture-new" : "follow-up-shots-fixture", name); await fs.mkdir(repos[name], { recursive: true });
     if ((only.includes("new") || only.includes("pr-now")) && !existsSync(join(repos[name], ".git"))) {
       const git = (...a) => exec("git", ["-C", repos[name], ...a], { timeout: 30000 });
@@ -2111,6 +2146,8 @@ async function seed({ call, home }) {
   if (only.includes("needs-you-rows")) specs.splice(0, specs.length, ...specs.filter(w => w === R_STATES[0] || NEEDS_YOU_ROWS_STATES.includes(w)));
   // attention too: its own workspaces only.
   if (only.includes("attention")) specs.splice(0, specs.length, ...specs.filter(w => ATTENTION_STATES.includes(w)));
+  // activity-filter: its own aged workspaces only, oldest first.
+  if (only.includes("activity-filter")) specs.splice(0, specs.length, ...AF_STATES);
   if (only.includes("stale-rows")) specs.splice(0, specs.length, ...specs.filter(w => STALE_ROWS_STATES.includes(w)));
   if (only.includes("question-layout")) specs.splice(0, specs.length, ...QL_LAYOUT_STATES);
   if (only.includes("phone-answer")) specs.splice(0, specs.length, ...PA_STATES);
@@ -4133,6 +4170,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("one-row")) await oneRowShots({ shoot, call, seeded });
   if (only.includes("needs-you-rows")) await needsYouRowsShots({ shoot, call, seeded, home });
   if (only.includes("attention")) await attentionShots({ shoot, call, seeded });
+  if (only.includes("activity-filter")) await activityFilterShots({ shoot, call, seeded });
   if (only.includes("stale-rows")) await staleRowsShots({ shoot, call, seeded });
   if (only.includes("tasks-waiting")) await tasksWaitingShots({ shoot, call, seeded });
   if (only.includes("updates")) await updatesShots({ shoot, call, seeded, home, cli });
@@ -8202,6 +8240,83 @@ async function staleRowsShots({ shoot: shootAny, call, seeded }) {
         await until("the gone row leaves", async () => await page.getByText(/Check the staging deploy/).filter({ visible: true }).count() === 0, { tries: 20, every: 500 }).catch(() => failures.push(`stale-rows: sr-already-gone-${tag}-${theme} kept the gone row`));
         page.keepPointer = true; await report(page, `sr-already-gone-${tag}-${theme}`);
       }, { ws: proxy });
+    }
+  }
+}
+
+/**
+ * Display's Active filter (`--only activity-filter`, invariant 294), review only: Home on Last month and the sidebar
+ * view on Last week at once (each surface its own), Home on a 390 phone, the Display menu on its root and on the
+ * Active page (desktop and phone), and Settings → Chats & display's two Active rows, light and dark, the full Paseo
+ * window. Logs each surface's Active line and status counts; fails on sideways scroll.
+ */
+async function activityFilterShots({ shoot: shootAny, call, seeded }) {
+  // Every page reads the shot's now, the ages' reference (seeded minutes are AF_NOW_MIN less each age).
+  const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, async page => { await page.clock.setFixedTime(BASE + AF_NOW_MIN * 60_000); return drive(page); }, { init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
+  // The run sets the daemon back to BASE + VIEW after seeding; this shot's now is later, so the worker agrees with the pages.
+  await setDaemonClock(BASE + AF_NOW_MIN * 60_000);
+  const caller = seeded.workspaces[0].agentId;
+  const pinned = seeded.workspaces.find(w => w.title === AF_PINNED[0]);
+  await client.setWorkspacePinned(pinned.workspaceId, true);
+  await actPlanned(call, caller, "set_display", { values: { home_active: "30", sidebar_active: "7" } });
+  await new Promise(r => setTimeout(r, 2500));
+  const size = { ...DESKTOP, height: 1000 };
+  const visible = l => l.filter({ visible: true }).first();
+  const park = async (page, vp) => { page.keepPointer = true; await page.mouse.move(Math.round(vp.width / 2), 6); await page.waitForTimeout(500); };
+  const sidebarView = async (page, on) => {
+    await page.goto(`${ORIGIN}/settings/sidebar`);
+    // Paseo 0.19: the picker's button shows the current choice; "Default view" is Paseo's own list.
+    await page.getByText(/^(Follow-up: Needs you|Default view)$/).first().click();
+    await page.getByText(on ? "Follow-up: Needs you" : "Default view", { exact: true }).last().click();
+    await page.waitForTimeout(300);
+  };
+  // Signed-off rows sit in Quiet, folded by default (and per project in narrow lists): open them, then every list back
+  // to its top, since a fold's click scrolls it into view.
+  const unfoldQuiet = async page => {
+    await page.getByRole("button", { name: /^Quiet, \d+\. (Expand|Collapse)$/i }).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+    for (const b of await page.getByRole("button", { name: /^Quiet, \d+\. Expand$/i }).filter({ visible: true }).all()) { await b.click().catch(() => {}); await page.waitForTimeout(300); }
+    for (let i = 0; i < 12; i++) {
+      const b = page.getByRole("button", { name: /^(app|web|ops), \d+\. Expand$/ }).filter({ visible: true }).first();
+      if (!await b.count()) break;
+      await b.click().catch(() => {}); await page.waitForTimeout(300);
+    }
+    await page.evaluate(() => { for (const el of document.querySelectorAll("*")) if (el.scrollTop > 0) el.scrollTop = 0; });
+    await page.waitForTimeout(400);
+  };
+  const report = async (page, name) => {
+    const r = await page.evaluate(() => {
+      const shown = el => el.getClientRects().length > 0;
+      const where = el => el.closest('[data-testid="plugin-sidebar-view"]') ? "sidebar" : "home";
+      const line = [...new Set([...document.querySelectorAll("div")].filter(el => shown(el) && el.children.length === 0 && /^Active in /.test(el.textContent ?? "")).map(el => `${where(el)}: ${el.textContent}`))];
+      const counts = [...new Set([...document.querySelectorAll("[aria-label]")].filter(shown).map(el => `${where(el)}: ${el.getAttribute("aria-label")}`).filter(l => /Show only these/.test(l)))];
+      return { line, counts, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    });
+    log(`${name}: line ${JSON.stringify(r.line)} | counts ${JSON.stringify(r.counts)}`);
+    if (r.overflow > 1) failures.push(`activity-filter: ${name} scrolls sideways (${r.overflow}px)`);
+  };
+  const recentRow = AF_RECENT[2][0];
+  const homeReady = async page => { await unfoldQuiet(page); await visible(page.getByText(recentRow, { exact: true })).waitFor({ timeout: 30_000 }); await page.waitForTimeout(800); };
+  const homeDisplay = async page => { for (const b of await page.getByRole("button", { name: /^Display: / }).all()) if (await b.isVisible() && !await b.evaluate(e => !!e.closest('[data-testid="plugin-sidebar-view"]'))) { await b.click(); return; } throw new Error("no Home Display button"); };
+  for (const theme of ["light", "dark"]) {
+    await shoot(`af-build-home-1440-${theme}`, size, theme, async page => { await page.setViewportSize(size); await sidebarView(page, false); await openHome(page); await homeReady(page); await park(page, size); await report(page, `af-build-home-1440-${theme}`); });
+    await shoot(`af-build-sidebar-1440-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await sidebarView(page, true); await openHome(page); await homeReady(page);
+      await visible(page.getByTestId("plugin-sidebar-view").getByText(recentRow, { exact: true })).waitFor({ timeout: 30_000 }); await park(page, size); await report(page, `af-build-sidebar-1440-${theme}`);
+    });
+    await shoot(`af-build-home-390-${theme}`, PHONE, theme, async page => { await sidebarView(page, false); await openHome(page); await page.setViewportSize(PHONE); await homeReady(page); await report(page, `af-build-home-390-${theme}`); });
+    for (const [w, vp] of [["1440", size], ["390", PHONE]]) {
+      const open = async page => { await sidebarView(page, false); await openHome(page); if (vp === PHONE) await page.setViewportSize(PHONE); await homeReady(page); await homeDisplay(page); await visible(page.getByRole("menuitem", { name: /^Active/ })).waitFor({ timeout: 15_000 }); await page.waitForTimeout(500); };
+      await shoot(`af-build-menu-root-${w}-${theme}`, vp, theme, async page => { await open(page); page.keepPointer = true; await report(page, `af-build-menu-root-${w}-${theme}`); });
+      await shoot(`af-build-menu-active-${w}-${theme}`, vp, theme, async page => {
+        await open(page); await visible(page.getByRole("menuitem", { name: /^Active/ })).click();
+        await visible(page.getByText("Last month", { exact: true })).waitFor({ timeout: 15_000 }); await page.waitForTimeout(500); page.keepPointer = true; await report(page, `af-build-menu-active-${w}-${theme}`);
+      });
+      await shoot(`af-build-settings-${w}-${theme}`, vp, theme, async page => {
+        await page.setViewportSize(vp); await openSettingsAt(page, "display", vp);
+        const row = visible(page.getByText("Home shows workspaces active", { exact: true }));
+        await row.waitFor({ timeout: 60_000 }); await row.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(800);
+        await report(page, `af-build-settings-${w}-${theme}`);
+      });
     }
   }
 }
