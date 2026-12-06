@@ -2066,6 +2066,8 @@ const INIT = ({ seen }) => {
   try {
     localStorage.setItem("@paseo:onboarding", JSON.stringify({ completedAt: "2026-03-04T09:00:00.000Z" }));
     if (seen) localStorage.setItem("follow-up.whats-new.seen", seen);
+    // Paseo 0.19 asks "Allow plugin in this app?" before any plugin runs; the harness trusts it (older Paseo ignores it).
+    localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true");
   } catch {}
 };
 
@@ -8582,7 +8584,9 @@ async function switchesMeasure({ call, home, data, record, writeDispatch, setFea
     const by = {}; for (const l of mcp) { const k = caller(l); by[k] = (by[k] ?? 0) + 1; }
     const jobs = b.usage.slice(a.usage.length).filter(r => r.kind === "job");
     const jobBy = {}; for (const j of jobs) jobBy[j.name] = (jobBy[j.name] ?? 0) + 1;
-    return { mcpproxy: mcp.length, linearReads: mcp.filter(l => /--tool-name=issues:/.test(l)).length, mcpproxyBy: by, aiJobs: jobs.length, aiJobsBy: jobBy, claudeRuns: b.claude.length - a.claude.length };
+    // Each claude run by its arguments' start (an agent's turn, a model call), so a run is never counted unexplained.
+    const claudeBy = {}; for (const l of b.claude.slice(a.claude.length)) { const k = l.split(" ").slice(1, 5).join(" ").slice(0, 80); claudeBy[k] = (claudeBy[k] ?? 0) + 1; }
+    return { mcpproxy: mcp.length, linearReads: mcp.filter(l => /--tool-name=issues:/.test(l)).length, mcpproxyBy: by, aiJobs: jobs.length, aiJobsBy: jobBy, claudeRuns: b.claude.length - a.claude.length, claudeBy };
   };
   const nextDay = Date.parse("2026-03-05T09:30:00.000Z");
   // Compass reads only on a provider Follow-up keeps read-only (Summaries' pick): the fake claude, so a read is a model call.
