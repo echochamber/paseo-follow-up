@@ -486,9 +486,9 @@ waiting one, and a waiting one says what moves it ("Check alert emails in stagin
 - `server/questions.ts` and `shared/questions.ts` (adapted from Progress): refs Q1, Q2…, lettered options, a
   recommendation, and what the agent does while it waits.
 - The question mode (Stop, Work around, Keep building) is a host setting, `questionPreferences`.
-- Answers from the UI go through `follow.answer-question`: Send, Copy, Put in chat (`chat`, Paseo 0.16) or Resend.
-  Copy and Put in chat record the answer as `copied` or `in-chat` and send nothing; it waits in Needs you until it is
-  delivered ([needs-you.md](needs-you.md#answers-waiting-to-be-sent)). Send and Resend go through the message queue
+- Answers from the UI go through `follow.answer-question`: Send or Resend. Copy and Put in chat are client-only
+  drafts that record nothing; a sent message carrying the pick settles the question
+  ([needs-you.md](needs-you.md#a-draft-is-not-an-answer)). Send and Resend go through the message queue
   (below): an answer the agent can't take yet waits there and goes out on its own.
 - Answers given in chat are recorded with `record_answer`.
 - **Something else on every question with options.** A built-in last choice, recorded as `choice: "other"` with

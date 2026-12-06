@@ -59,9 +59,13 @@ test("no dialog primary action awaits its RPC before closing (quick actions clos
   assert.deepEqual(found, [], "Close first and run the work through runAction (client/toast-store.ts), or add a BLOCKING reason");
 });
 
-test("Send, Copy and Put in chat on a question close the dialog before the server answers", async () => {
+test("Send on a question closes the dialog before the server answers; Copy and Put in chat close it and record nothing (invariant 292)", async () => {
   const source = await readFile(join(import.meta.dirname, "..", "client", "questions.tsx"), "utf8");
-  const quick = /const quick = \(action: "send" \| "copy" \| "chat", pick\?: \{ choice: string; words\?: string \}\) => \{([\s\S]*?)\n  \};/.exec(source);
+  const putIn = /const putIn = \(\) => \{([\s\S]*?)\n  \};/.exec(source);
+  assert.ok(putIn, "QuestionBody has its Put in chat");
+  assert.match(putIn[1], /onClose\?\.\(\);\s*void putInChatOrCopy\(/, "the dialog closes first and the insert isn't awaited");
+  assert.doesNotMatch(putIn[1], /setPendingAnswer|run\.mutate|quick\(/, "a draft is never held or sent as an answer");
+  const quick = /const quick = \(action: "send", pick\?: \{ choice: string; words\?: string \}\) => \{([\s\S]*?)\n  \};/.exec(source);
   assert.ok(quick, "QuestionBody has its quick send");
   assert.match(quick[1], /setPendingAnswer\([\s\S]*void runAction\([\s\S]*\}\);\s*onClose\?\.\(\); onAnswered\?\.\(\);$/, "the answer is kept, the work starts, and the dialog closes without awaiting it");
   assert.match(source, /onPress=\{\(\) => quick\("send"\)\}/);
@@ -90,7 +94,7 @@ test("on web, toasts render in a layer on document.body, not inside a Follow-up 
   assert.match(source, /AppRegistry\.runApplication\(LAYER_KEY, \{ rootTag: root/);
   assert.match(source, /pointer-events:none/, "the layer never blocks the page under it");
   assert.match(source, /if \(layered\) return null;/, "the root itself draws nothing inline on web");
-  assert.match(source, /<Pressable pointerEvents="auto" accessibilityRole="alert"[^>]*focusable=\{false\}/, "pointer-events is inherited: each toast takes clicks back, or Undo and Retry can't be pressed");
+  assert.ok(/<View pointerEvents="auto" accessibilityRole="alert"/.test(source), "pointer-events is inherited: each toast takes clicks back, or Undo and Retry can't be pressed (a View: it takes no focus)");
 });
 
 // ---------- runAction and the toast store ----------
