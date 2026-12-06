@@ -7,7 +7,9 @@ import { Pressable, Text } from "./text";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, Modal, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { linkedIndexRpc, linkedItemsRpc, setLinkedItemsRpc } from "../shared/contracts";
+import { linkedIndexRpc, linkedItemsRpc, setLinkedItemsRpc, workspaceSpecRpc } from "../shared/contracts";
+import { runAction } from "./toast-store";
+import { workspaceKey } from "./keys";
 import type { LinkedKind, LinkedView, LinkedViewItem } from "../shared/linked";
 import type { ListWorkspace as Workspace } from "../shared/list";
 import { CHIP_MAX, LINKED_EMPTY, linkedChip, linkedGroups, linkedRow, linkedSpec, pasteToAdd, referencesShown, type LinkedChipModel, type RowGlyph } from "../shared/linked-display";
@@ -311,4 +313,30 @@ function LinkedRow({ item: i, mainAgentId, theme, compact, gutter, menuOpen, onM
         : <Button theme={theme} compact={compact} kind="danger" icon="Trash2" title="Remove" accessibilityLabel={`Remove ${r.label}`} onPress={() => onRemove(r.label)} />}
     </View>}
   </View>;
+}
+
+/**
+ * Pin and Unpin on a resource row (invariant 273): the same paths an agent takes. Pin is the developer's Add (an agent's
+ * link_item; both run `LinkedItems.link`), so a found item becomes pinned. Unpin is Remove (unlink_item; remembered, so
+ * detection never brings it back; Undo stays in Edit); a spec set by an agent or the developer, which isn't stored as a
+ * linked item, is unpinned by removing the spec link (set_workspace_spec remove).
+ */
+export function usePinResource(workspaceId: string): { pin: (i: Pick<LinkedViewItem, "key" | "url" | "title">) => void; unpin: (i: Pick<LinkedViewItem, "key" | "url" | "title" | "origin" | "spec">) => void } {
+  const cache = useQueryClient(); const toast = useToast();
+  const write = useRpc(setLinkedItemsRpc); const spec = useRpc(workspaceSpecRpc);
+  const label = (i: { key: string; title: string | null }) => i.title ?? i.key;
+  const settle = (view?: LinkedView) => {
+    if (view) cache.setQueryData(linkedKey(workspaceId), view); else void cache.invalidateQueries({ queryKey: linkedKey(workspaceId) });
+    void cache.invalidateQueries({ queryKey: linkedIndexKey });
+  };
+  return {
+    pin: i => void runAction({ label: "Pin", toast, run: () => write({ workspaceId, action: "add", ref: i.url ?? i.key, ...(i.title ? { title: i.title } : {}) }),
+      success: r => r.message ?? `Pinned ${label(i)}`, onSuccess: ({ message: _m, ...view }) => settle(view as LinkedView), failure: `${label(i)} not pinned` }, `pin:${i.key}`),
+    unpin: i => {
+      if (i.origin === "spec") void runAction({ label: "Unpin", toast, run: () => spec({ workspaceId, action: "remove" }), success: `Unpinned ${label(i)}`,
+        onSuccess: () => { settle(); void cache.invalidateQueries({ queryKey: workspaceKey(workspaceId) }); }, failure: `${label(i)} not unpinned` }, `pin:${i.key}`);
+      else void runAction({ label: "Unpin", toast, run: () => write({ workspaceId, action: "remove", ref: i.key }), success: `Unpinned ${label(i)}`,
+        onSuccess: ({ message: _m, ...view }) => settle(view as LinkedView), failure: `${label(i)} not unpinned` }, `pin:${i.key}`);
+    },
+  };
 }

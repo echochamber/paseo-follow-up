@@ -204,7 +204,7 @@ export function rowMenu(input: RowMenuInput): RowMenuSection[] {
 
   // 2. Answer the open questions, stopped ones first (needsYou's order).
   add("answer", needs.filter(i => i.kind === "question").slice(0, MAX_ANSWERS).map(i => i.kind === "question" && {
-    key: `answer:${i.questionId}`, action: "answer" as const, label: `Answer ${i.questionId}`, icon: "MessageCircleReply", arg: i.questionId, hint: i.title.replace(/^Q\d+ · /, ""),
+    key: `answer:${i.questionId}`, action: "answer" as const, label: `Answer ${i.questionId}`, icon: "MessageCircleReply", arg: i.questionId, hint: i.title,
   }));
 
   // 3. What Follow-up itself is stuck on, only when it applies.

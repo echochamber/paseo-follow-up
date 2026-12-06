@@ -13,10 +13,12 @@ import { agentName, needsYou, workspaceSnoozed, type NeedItem } from "../shared/
 import { laterLabel } from "./inbox";
 import { sameText } from "../shared/home";
 import type { ListWorkspace as Workspace } from "../shared/list";
-import { Button, Card, CardRow, Chip, PrLinkButton, errorText, text, type Theme } from "./kit";
+import { Button, Card, CardRow, PrLinkButton, errorText, text, type Theme } from "./kit";
 import type { Colors } from "./theme";
 import { QuestionBody, QuestionDismissX, StateLine, blockState, meanwhile } from "./questions";
 import { useQuestionTarget } from "./card-data";
+import { QuestionTitle } from "./question-title";
+import { questionSpoken } from "../shared/question-title";
 import { needsYouBlock } from "../shared/needs-block";
 import { age } from "../shared/inbox";
 import { isDoneOnly, questionState } from "../shared/questions";
@@ -153,7 +155,7 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
       case "alert": return item.label
         ? <Button theme={theme} compact={compact} kind={item.severity === "critical" ? "primary" : "secondary"} title={item.label} accessibilityLabel={`${item.label}: ${item.title}`} loading={runAlert.isPending && runAlert.variables === item.key.slice("alert:".length)} disabled={busy} onPress={() => runAlert.mutate(item.key.slice("alert:".length))} />
         : item.agentId && actions.openAgent ? <Button theme={theme} compact={compact} icon="MessageSquare" title="Open chat" onPress={() => actions.openAgent!(item.agentId!)} /> : null;
-      case "question": return actions.openQuestion && <Button theme={theme} compact={compact} icon="MessageCircleReply" title="Answer" accessibilityLabel={`Answer ${item.title}`} onPress={() => actions.openQuestion!(item.questionId)} />;
+      case "question": return actions.openQuestion && <Button theme={theme} compact={compact} icon="MessageCircleReply" title="Answer" accessibilityLabel={`Answer ${questionSpoken({ id: item.questionId, title: item.title })}`} onPress={() => actions.openQuestion!(item.questionId)} />;
       case "answer": return item.waiting
         ? <>
           <Button theme={theme} compact={compact} icon="Send" title="Send" accessibilityLabel={`Send your ${item.questionId} answer to ${agentName(w)}`} loading={sendAnswer.isPending} disabled={busy} onPress={() => sendAnswer.mutate(item.questionId)} />
@@ -209,8 +211,8 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
         <RevealScope style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <View><Icon name={g.name} size={16} color={g.color} /></View>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            {!said && <RichText numberOfLines={2} style={titleStyle(t.label)}>{item.title}</RichText>}
-            {"detail" in item && !!item.detail && !sameText(item.detail, item.title.replace(/^Q\d+ · /, "")) && <RichText linkColor={c.foreground} numberOfLines={item.kind === "answer" || item.kind === "message" ? 3 : 1} style={t.meta}>{item.detail}</RichText>}
+            {!said && (item.kind === "question" ? <QuestionTitle question={{ id: item.questionId, title: item.title }} colors={c} numberOfLines={2} style={titleStyle(t.label)} /> : <RichText numberOfLines={2} style={titleStyle(t.label)}>{item.title}</RichText>)}
+            {"detail" in item && !!item.detail && !sameText(item.detail, item.title) && <RichText linkColor={c.foreground} numberOfLines={item.kind === "answer" || item.kind === "message" ? 3 : 1} style={t.meta}>{item.detail}</RichText>}
           </View>
           <View>{pair ?? button}</View>
           {/* Top right, a step away from the action so a thumb aimed at it doesn't land here. */}
@@ -222,8 +224,8 @@ export function NeedsYouList({ workspace: w, theme, compact, actions, now = Date
         <RevealScope style={{ flexDirection: "row", gap: 9 }}>
           <View style={{ paddingTop: 2 }}><Icon name={g.name} size={14} color={g.color} /></View>
           <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-            {!said && <RichText style={titleStyle(compact ? t.label : t.body)}>{item.title}</RichText>}
-            {"detail" in item && !!item.detail && !sameText(item.detail, item.title.replace(/^Q\d+ · /, "")) && <RichText linkColor={c.foreground} numberOfLines={item.kind === "question" ? 2 : 3} style={t.meta}>{item.detail}</RichText>}
+            {!said && (item.kind === "question" ? <QuestionTitle question={{ id: item.questionId, title: item.title }} colors={c} style={titleStyle(compact ? t.label : t.body)} /> : <RichText style={titleStyle(compact ? t.label : t.body)}>{item.title}</RichText>)}
+            {"detail" in item && !!item.detail && !sameText(item.detail, item.title) && <RichText linkColor={c.foreground} numberOfLines={item.kind === "question" ? 2 : 3} style={t.meta}>{item.detail}</RichText>}
             {scopeLine && <RichText style={t.meta}>{scopeLine}</RichText>}
             {item.kind === "alert" && item.failed && <Text style={[t.small, { color: c.statusDanger }]}>{item.failed}</Text>}
             {item.kind === "question" && <QuestionState workspace={w} questionId={item.questionId} theme={theme} />}
@@ -328,18 +330,19 @@ function QuestionAsk({ workspace: w, questionId, context, theme, compact, now, o
   // An agent stopped for this question is said by the view's header ("Main agent stopped until you answer Q1"), so the
   // block doesn't say it again; only a big question's reason stays.
   const state = pending && !pending.error ? meanwhile(w, q, pending) : blockState(q, { stoppedSaid: true });
-  // "Q1 · title" (DESIGN.md): the chip leads so a long title wraps under itself. The age stays on the right, except where
+  // The title leads; its number is reference, muted after it, or opening the meta line where the card has one (invariant
+  // 274, a-question-number-stays-quiet). The age stays on the right, except where
   // the card is narrow (a phone, the 320 panel): there it moves to a meta line under the title, so the title keeps the
   // width instead of squeezing to 2-3 lines beside chip, age, chevron and x (2026-11-29 polish audit P2-5).
   const narrow = compact || (width > 0 && width < NARROW_ASK_PX);
   const ageText = age(q.askedAt, now);
   const header = <View ref={target} onLayout={e => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
     <View style={{ paddingTop: 2 }}><Icon name={questionState(q) === "stopped" ? "CirclePause" : q.need === "action" ? "Hand" : "MessageCircleQuestion"} size={compact ? 16 : 14} color={c.statusWarning} /></View>
-    {/* An action card carries no Q chip (one-done-button): there is nothing to cite, only something to do. */}
-    {!isDoneOnly(q) && <View style={{ paddingTop: 1 }}><Chip theme={theme} label={q.id} color={c.foregroundMuted} /></View>}
+    {/* An action card carries no number (one-done-button): there is nothing to cite, only something to do. */}
     <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-      <RichText accessibilityRole="header" numberOfLines={open ? undefined : narrow ? 2 : 1} style={open ? t.ask : t.label}>{q.title}</RichText>
-      {narrow && !!ageText && <Text style={t.meta}>{`Asked ${ageText === "now" ? "just now" : `${ageText} ago`}`}</Text>}
+      {isDoneOnly(q) || narrow ? <RichText accessibilityRole="header" numberOfLines={open ? undefined : narrow ? 2 : 1} style={open ? t.ask : t.label}>{q.title}</RichText>
+        : <QuestionTitle accessibilityRole="header" numberOfLines={open ? undefined : 1} question={q} colors={c} style={open ? t.ask : t.label} />}
+      {narrow && (!!ageText || !isDoneOnly(q)) && <Text style={t.meta}>{[isDoneOnly(q) ? "" : q.id, ageText ? `Asked ${ageText === "now" ? "just now" : `${ageText} ago`}` : ""].filter(Boolean).join(" · ")}</Text>}
     </View>
     {!narrow && <Text style={[t.meta, { paddingTop: 1 }]}>{ageText}</Text>}
     <View style={{ paddingTop: 1 }}><Icon name={open ? "ChevronUp" : "ChevronDown"} size={14} color={c.foregroundMuted} /></View>
@@ -348,14 +351,14 @@ function QuestionAsk({ workspace: w, questionId, context, theme, compact, now, o
   const x = <View style={{ marginTop: compact ? -4 : -3, marginRight: compact ? -8 : -6 }}><QuestionDismissX workspaceId={w.id} questionId={q.id} theme={theme} compact={compact} dismiss={dismiss} /></View>;
   if (!open) return <CardRow theme={theme} compact={compact} style={{ minHeight: compact ? 48 : undefined, justifyContent: "center" }}>
     <RevealScope style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Show ${q.id}: ${q.title}`} onPress={onToggle} style={{ flex: 1, minWidth: 0, minHeight: compact ? 44 : undefined, justifyContent: "center" }}>{header}</Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Show ${questionSpoken(q)}`} onPress={onToggle} style={{ flex: 1, minWidth: 0, minHeight: compact ? 44 : undefined, justifyContent: "center" }}>{header}</Pressable>
       {x}
     </RevealScope>
   </CardRow>;
   return <CardRow theme={theme} compact={compact} style={{ paddingVertical: compact ? 14 : 12 }}>
     <RevealScope style={{ gap: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
-        <Pressable accessibilityRole="button" aria-expanded accessibilityState={{ expanded: true }} accessibilityLabel={`Hide ${q.id}: ${q.title}`} onPress={onToggle} style={{ flex: 1, minWidth: 0, minHeight: compact ? 44 : undefined }}>{header}</Pressable>
+        <Pressable accessibilityRole="button" aria-expanded accessibilityState={{ expanded: true }} accessibilityLabel={`Hide ${questionSpoken(q)}`} onPress={onToggle} style={{ flex: 1, minWidth: 0, minHeight: compact ? 44 : undefined }}>{header}</Pressable>
         {x}
       </View>
       {/* The ask first (as in the chat's card), then the brief's context and what the agent does meanwhile under it;

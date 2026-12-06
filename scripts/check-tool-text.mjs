@@ -24,7 +24,7 @@ import { chmod, access, mkdtemp, mkdir, writeFile, readFile, readdir, rm, realpa
 import { join, dirname, delimiter, resolve } from "node:path";
 import { tmpdir, homedir } from "node:os";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { createServer } from "node:net";
+import { freePort } from "./free-port.mjs";
 import { harness, onShutdown, waitUntil } from "./harness.mjs";
 import { fakeGithub } from "./fake-github.mjs";
 import { harnessEnv, applyEnv, harnessConfig, harnessDaemonProviders, assertProviderStubsUnused } from "./harness-env.mjs";
@@ -58,7 +58,7 @@ const home = join(root, "paseo"); const userHome = join(root, "user"); const pac
 await Promise.all([home, userHome, packedDirectory, bin, out].map(path => mkdir(path, { recursive: true })));
 const hookLog = join(out, "hooks.jsonl");
 const original = { ...process.env };
-const reservation = createServer(); await new Promise(r => reservation.listen(0, "127.0.0.1", r)); const port = reservation.address().port; await new Promise(r => reservation.close(r));
+const port = await freePort();
 const url = `ws://127.0.0.1:${port}/ws`;
 const pluginId = "follow-up";
 const REAL = ["claude"];

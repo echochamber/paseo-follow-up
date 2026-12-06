@@ -10,7 +10,7 @@ import { Platform, View, type StyleProp, type TextStyle } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, Modal, copyText } from "@getpaseo/plugin/client/ui";
 import type { ContextRequest } from "../shared/catch-up";
-import { ANSWER_LINES, HISTORY_FILTERS, askingLine, clampsAnswer, askingNow, questionCounts, questionHistory, questionOutcome, questionSource, unreadAnswer, type HistoryFilter, type QuestionAction } from "../shared/your-questions";
+import { ANSWER_LINES, HISTORY_FILTERS, askingLine, clampsAnswer, askingNow, questionCounts, questionHistory, questionOutcome, questionSource, unreadAnswer, unreadAnswers, type HistoryFilter, type QuestionAction } from "../shared/your-questions";
 import { ago } from "../shared/attention";
 import { errorText } from "../shared/errors";
 import { Button, IconButton, SubmitScope, text, useNow, type Theme } from "./kit";
@@ -38,7 +38,7 @@ export function useWorkspaceQuestions(workspaceId: string) {
   return useMemo(() => {
     const mine = requests.filter(r => r.workspaceId === workspaceId);
     const newest = [...mine].reverse();
-    return { source, all: mine, unread: newest.filter(unreadAnswer), asking: newest.filter(askingNow) };
+    return { source, all: mine, unread: unreadAnswers(mine), asking: newest.filter(askingNow) };
   }, [source, requests, workspaceId]);
 }
 

@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { openSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
+import { freePort } from "./free-port.mjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -33,8 +33,7 @@ try { await exec("paseo", ["--version"], { timeout: 30_000 }); } catch {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const root = await mkdtemp(join(tmpdir(), "follow-trust-"));
 const home = join(root, "home"); const fixture = join(root, "fixture"); const plugin = join(root, "plugin");
-const free = async () => { const s = createServer(); await new Promise(r => s.listen(0, "127.0.0.1", r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; };
-const port = await free(); const url = `ws://127.0.0.1:${port}/ws`;
+const port = await freePort(); const url = `ws://127.0.0.1:${port}/ws`;
 const env = harnessEnv(root, { home, set: { PASEO_DAEMON_URL: url, PASEO_RELAY_ENABLED: "false" } });
 const cli = async (...args) => JSON.parse((await exec("paseo", ["--home", home, "--json", ...args], { env, timeout: 120_000, maxBuffer: 8 << 20 })).stdout);
 let daemon = null; let client = null;

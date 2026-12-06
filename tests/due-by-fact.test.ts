@@ -100,6 +100,12 @@ test("due-by-fact: a task blocked on a question the developer answered (or close
   const t = updateObligation(w, { title: "Drop the old table", status: "blocked", question: "Q7", now: NOW });
   assert.equal(t.coveredBy, "Q7"); assert.equal(t.recheckAt, undefined);
   assert.equal(maintainTasks(workspace({ questions: [q()], obligations: [task({ status: "blocked", ask: "Q7: May I drop the old table?", coveredBy: "Q7" })] }), NOW, null, false), false);
+  // #528 render crash: the card the server mirrors from a blocked task (taskId, no coveredBy) is the task's question too
+  // (linkedQuestion, waitsOnDeveloper): answered, the task comes due on it, the same as a covering one, and Home doesn't throw.
+  const asked = task({ status: "blocked", ask: "May I drop the old table?" });
+  const mirrored = workspace({ questions: [q({ taskId: "t1", taskRevision: 0, answer })], obligations: [asked] });
+  assert.equal(taskDue(asked, mirrored, NOW)!.label, "Due · Q7 answered");
+  assert.equal(taskSchedule(asked, mirrored, NOW).label, "Due · Q7 answered");
 });
 
 test("due-by-fact: at most 3 a turn end, each at most twice and once a day; zero words when nothing is due", () => {

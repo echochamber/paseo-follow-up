@@ -68,17 +68,17 @@ test("270: history order is card -> the question that opened it -> overview; ste
   assert.deepEqual(h, []);
 });
 
-type Probe = { texts: number; views: number; rpcs: Record<string, number>; layouts: { testID?: string; onLayout: (e: unknown) => void }[]; inputs: unknown[]; presses: { label?: string; onPress?: () => void }[]; icons: string[]; spinners: number };
+type Probe = { texts: number; views: number; rpcs: Record<string, number>; layouts: { testID?: string; onLayout: (e: unknown) => void }[]; inputs: unknown[]; presses: { label?: string; onPress?: () => void; onLongPress?: () => void; onHoverIn?: () => void }[]; icons: string[]; spinners: number };
 type Listener = (e: unknown) => void;
 
-async function renderView(width: number, place: "tab" | "panel", tag: string, patch: (w: ReturnType<typeof import("./support/view-r-cost").packed>) => unknown = w => w) {
+async function renderView(width: number, place: "tab" | "panel", tag: string, patch: (w: ReturnType<typeof import("./support/view-r-cost").packed>) => unknown = w => w, compact = false, linkedPatch: (l: ReturnType<typeof import("./support/view-r-cost").linked>) => unknown = l => l) {
   const { bundleView, newProbe } = await import("./support/view-probe");
   const { viewCards, linked, packed } = await import("./support/view-r-cost");
   const { testQueryClient } = await import("./support/query-client");
   const { create } = await import("react-test-renderer" as string) as { create: (el: unknown) => { toJSON(): unknown; unmount(): void } };
   const probe = { ...newProbe(), presses: [], icons: [], spinners: 0 } as Probe;
   (globalThis as { __viewProbe?: unknown }).__viewProbe = probe;
-  (globalThis as { __viewProbeRpc?: unknown }).__viewProbeRpc = { "follow.cards": () => ({ cards: viewCards(), removed: [] }), "follow.linked-items": () => linked(), "follow.updates": () => ({ version: "2.6.0", phase: { kind: "current" } }),
+  (globalThis as { __viewProbeRpc?: unknown }).__viewProbeRpc = { "follow.cards": () => ({ cards: viewCards(), removed: [] }), "follow.linked-items": () => linkedPatch(linked()), "follow.updates": () => ({ version: "2.6.0", phase: { kind: "current" } }),
     "follow.reviewer-settings": () => ({ config: { defaults: [], repos: {} }, noReviewRepos: [] }) };
   // The keys' document: the view's listeners, latest render's, so Esc can be pressed.
   const listeners = new Map<string, Listener>();
@@ -86,7 +86,7 @@ async function renderView(width: number, place: "tab" | "panel", tag: string, pa
   const { WorkspaceView, display } = await bundleView(root, tag);
   display?.publishDisplay?.({ enable_new_workspace_view: true, enable_cards: true });
   const theme = { colors: new Proxy({}, { get: () => "#000" }) };
-  const props = { theme, layout: { compact: false }, workspace: patch(packed()), folds: { isOpen: () => true, toggle: () => undefined, version: "" }, openSettings: () => undefined, openOverview: () => undefined, resize: null, place };
+  const props = { theme, layout: { compact }, workspace: patch(packed()), folds: { isOpen: () => true, toggle: () => undefined, version: "" }, openSettings: () => undefined, openOverview: () => undefined, resize: null, place };
   const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
   let r!: { toJSON(): unknown; unmount(): void };
   // Outside act throughout: a reader drawing an agent's steps (the overview) keeps act from ever settling; React's own
@@ -118,8 +118,16 @@ async function renderView(width: number, place: "tab" | "panel", tag: string, pa
     listeners.get("keydown:false")?.({ key: k, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, target, preventDefault() {} }); await settle(`the view after ${k}`);
   };
   const backs = () => probe.presses.filter(p => p.label === "Back").length;
+  /** Hovers or long-presses the latest row whose label matches, then lets the view settle. */
+  const gesture = async (kind: "onHoverIn" | "onLongPress", label: RegExp) => {
+    const hit = [...probe.presses].reverse().find(p => label.test(p.label ?? "") && p[kind]);
+    assert.ok(hit, `nothing to ${kind}: ${label}`);
+    probe.presses = []; hit[kind]!(); await settle(`the view after ${kind} on ${label}`);
+  };
+  /** The finger that opened a sheet lifts, past the sheet's tail (sheetArmed), so its items take a press. */
+  const lift = () => { listeners.get("pointerup:true")?.({}); const real = Date.now; Date.now = () => real() + 1000; return () => { Date.now = real; }; };
   const done = async () => { r.unmount(); client.clear(); delete (globalThis as { document?: unknown }).document; };
-  return { press, key, backs, words, done, probe };
+  return { press, key, backs, words, done, probe, gesture, lift };
 }
 
 test("270: the tab has one plain Back that follows history; Esc follows it; stepping adds nothing", { timeout: 240_000 }, async () => {
@@ -127,6 +135,9 @@ test("270: the tab has one plain Back that follows history; Esc follows it; step
   try {
     // The first ask opens on its own: one Back, to the overview.
     assert.match(v.words(), /Where should retry state live/);
+    // Pull requests is machinery: it starts folded (invariant 272), so open it first.
+    assert.doesNotMatch(v.words(), /Checkout retries/, "Pull requests starts folded");
+    await v.press(/^Pull requests, /);
     await v.press(/^Stack Checkout retries/);
     assert.equal(v.backs(), 1, "one Back on screen");
     await v.press(/^#2143 Show retry progress/);
@@ -197,8 +208,8 @@ test("271 the 'N subagents' bug: Paseo closes a finished subagent and never arch
 test("271: section counts are what isn't settled; 'Show all N' counts everything", () => {
   const w = workspace({ prs: [pr({ key: "example/app#1", number: 1, snapshot: snapshot({ state: "MERGED" }) }), pr({ key: "example/app#2", number: 2, snapshot: snapshot({ state: "OPEN" }) }),
     pr({ key: "example/app#3", number: 3, snapshot: snapshot({ state: "CLOSED" }) })] });
-  const ctx = { rows: [{ agentId: w.mainAgentId, status: "running", subagents: 4 }, { agentId: "helper", status: "closed" }], needs: [], cards: [], links: 2, linksAll: 5, permissions: 0, brief: null,
-    tasks: [{ status: "done" }, { status: "waiting" }, { status: "waived" }] };
+  const ctx = { rows: [{ agentId: w.mainAgentId, status: "running", subagents: 4 }, { agentId: "helper", status: "closed" }], needs: [], cards: [], resources: 2, resourcesAll: 5, permissions: 0, brief: null,
+    tasks: [{ id: "t1", status: "done" }, { id: "t2", status: "waiting" }, { id: "t3", status: "waived" }] };
   const prs = sectionSummary("prs", w, 0, ctx);
   assert.equal(prs.count, 1, "open PRs only"); assert.equal(prs.all, 3);
   const agents = sectionSummary("agents", { ...w, contributorAgentIds: ["helper"] }, 0, ctx);
@@ -206,7 +217,7 @@ test("271: section counts are what isn't settled; 'Show all N' counts everything
   assert.equal(agents.state, "1 working · 4 subagents", "the subagent count is the inbox row's unsettled one");
   const tasks = sectionSummary("tasks", w, 0, ctx);
   assert.equal(tasks.count, 1); assert.equal(tasks.all, 3);
-  const links = sectionSummary("links", w, 0, ctx);
+  const links = sectionSummary("resources", w, 0, ctx);
   assert.equal(links.count, 2); assert.equal(links.all, 5);
   assert.equal(sectionSummary("prs", workspace({ prs: [pr({ snapshot: snapshot({ state: "OPEN" }) })] }), 0, ctx).all, undefined, "nothing settled: no Show all");
 });
@@ -229,6 +240,8 @@ test("271: a list shows its unsettled rows, then one 'Show all N' whenever anyth
 test("207: a working agent's row in the view draws the shared Spinner, never a still LoaderCircle", { timeout: 240_000 }, async () => {
   const v = await renderView(1440, "tab", "view-r-tab-spinner", w => ({ ...w, questions: [], taskAgents: { ...w.taskAgents, [w.mainAgentId]: { title: null, state: "working" } } }));
   try {
+    assert.doesNotMatch(v.words(), /"Main agent","Chat"[^]*"Agents"," 1","Main agent"/, "Agents starts folded (invariant 272)");
+    await v.press(/^Agents, /);
     assert.match(v.words(), /"Agents"," 1","Main agent"/, "the main agent is listed, working");
     assert.ok(v.probe.spinners > 0, "its row turns: the Spinner (the system spinner, in step)");
     assert.ok(!v.probe.icons.includes("LoaderCircle"), "no still LoaderCircle outside reduced motion");
@@ -242,4 +255,45 @@ test("207: under reduced motion the Spinner holds still: the same LoaderCircle m
   assert.match(spinner, /reduced \? <Icon name="LoaderCircle" size=\{size\} color=\{color\} \/>/);
   const view = await readFile(join(root, "client/view-r.tsx"), "utf8");
   assert.doesNotMatch(view, /"LoaderCircle"/, "the view draws working agents through Spinner only");
+});
+
+test("273: a resource row's own Unpin, on hover in the tab and in the long-press sheet on a phone, takes the same path as the page's", async () => {
+  const v = await renderView(1440, "tab", "view-r-tab-row-pin");
+  try {
+    assert.equal(v.probe.presses.filter(p => /^Unpin /.test(p.label ?? "")).length, 0, "at rest no row draws a pin");
+    await v.gesture("onHoverIn", /Payments data model/);
+    const before = v.probe.rpcs["follow.set-linked-items"] ?? 0;
+    await v.press(/^Unpin Payments data model$/);
+    assert.equal((v.probe.rpcs["follow.set-linked-items"] ?? 0) - before, 1, "hover Unpin: the one set-linked-items remove, unlink_item's path");
+  } finally { await v.done(); }
+  const p = await renderView(390, "panel", "view-r-tab-row-pin-phone", w => w, true);
+  try {
+    await p.press(/^Resources /);
+    await p.gesture("onLongPress", /Payments data model/);
+    assert.ok(p.probe.presses.some(x => x.label === "Open Payments data model"), "the sheet also opens the resource");
+    const restore = p.lift();
+    try {
+      const before = p.probe.rpcs["follow.set-linked-items"] ?? 0;
+      await p.press(/^Unpin Payments data model$/);
+      assert.equal((p.probe.rpcs["follow.set-linked-items"] ?? 0) - before, 1, "sheet Unpin: the same remove");
+    } finally { restore(); }
+  } finally { await p.done(); }
+});
+
+test("273: a found link reads as the Linked sheet names it, never its raw key; a phone's found page isn't counted as a resource", async () => {
+  // Two links only seen in the work (extracted, no title): a Slack thread and an artifact.
+  const found = (l: ReturnType<typeof import("./support/view-r-cost").linked>) => ({ ...l, items: [...l.items, ...[["slack:C0RISK/1772618400.000300", "slack", "https://example.slack.com/archives/C0RISK/p1772618400000300"], ["https://claude.ai/artifact/acme-decline-table", "artifact", "https://claude.ai/artifact/acme-decline-table"]]
+    .map(([key, kind, url]) => ({ ...l.items[0]!, key: key!, kind: kind!, url: url!, title: null, why: null, origin: "extracted", by: null }))] });
+  const v = await renderView(1440, "tab", "view-r-tab-found-titles", w => w, false, found);
+  try {
+    await v.press(/more found/);
+    assert.doesNotMatch(v.words(), /"slack:C0RISK/, "a Slack thread's key is never its title");
+    assert.match(v.words(), /Slack thread/, "the Linked sheet's name for it");
+  } finally { await v.done(); }
+  const p = await renderView(390, "panel", "view-r-tab-found-phone", w => w, true, found);
+  try {
+    await p.press(/^Resources /);
+    await p.press(/more found/);
+    assert.doesNotMatch(p.words(), /Resources · \d+ of \d+/, "the found row is no resource in the step-through");
+  } finally { await p.done(); }
 });

@@ -23,6 +23,7 @@ import { AttachImageButton, ImageField, PICKER_ON, useImageAttachments } from ".
 import type { ImageTarget, ImageUpload } from "../shared/images";
 import { Field } from "./field";
 import { HintBubble, HintIcon, useHint } from "./hint";
+import { questionRefForAgent } from "../shared/question-title";
 
 const CATCH_UP_FOOTNOTE = "This workspace steps aside while you keep going, and comes back as your next card with the answer. Back reaches it any time.";
 const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test((navigator as { platform?: string }).platform ?? "");
@@ -83,7 +84,7 @@ export function QuestionMoreContext({ workspace: w, question: q, theme, compact,
   const asking = request?.state === "asking";
   const agentId = q.askedBy ?? w.mainAgentId ?? null;
   const chatOf = request?.askedOf ?? w.mainAgentId ?? null;
-  const onAsk = async (words: string, images?: ImageUpload[]) => { await ask!(words, `${q.id} · ${q.title}`, agentId, images); setOpen(false); };
+  const onAsk = async (words: string, images?: ImageUpload[]) => { await ask!(words, questionRefForAgent(q), agentId, images); setOpen(false); };
   const link = !controlled && !!ask && !asking && !open && <Pressable accessibilityRole="button" accessibilityLabel={`More context on ${q.id}`} accessibilityHint="Ask the agent to explain this question" hitSlop={6} onPress={() => setOpen(true)}
     style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => ({ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", minHeight: compact ? 44 : 28, paddingHorizontal: 4, marginLeft: -4, borderRadius: 6, opacity: pressed ? 0.7 : 1, backgroundColor: hovered ? withAlpha(c.foreground, 0.05) : "transparent" })}>
     <Icon name="Sparkles" size={14} color={c.foregroundMuted} />
