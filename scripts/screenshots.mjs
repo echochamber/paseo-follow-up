@@ -7141,7 +7141,11 @@ async function qnShots({ shoot: shootAny, call, seeded, home, cli }) {
     if (vp === PHONE) await page.setViewportSize(PHONE);
     // The Activity card re-renders as it loads, so the tab is found afresh on each try (click scrolls it into view).
     for (let i = 0; ; i++) {
-      try { await visible(page.getByRole("tab", { name: /^Questions/ })).click({ timeout: 15_000 }); break; } catch (e) { if (i >= 3) throw e; await page.waitForTimeout(1000); }
+      // A click before the card settles can land without switching the tab, so it counts only once the tab is selected.
+      try {
+        const tab = visible(page.getByRole("tab", { name: /^Questions/ })); await tab.click({ timeout: 15_000 }); await page.waitForTimeout(600);
+        if (await tab.getAttribute("aria-selected") === "true") break; if (i >= 5) throw new Error("question-number sheet: the Questions tab never selected");
+      } catch (e) { if (i >= 5) throw e; await page.waitForTimeout(1000); }
     }
     await page.waitForTimeout(800);
     await visible(page.getByRole("button", { name: new RegExp(`${longRe.source}.*Open$`) })).click({ timeout: 30_000 });
