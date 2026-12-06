@@ -1,5 +1,7 @@
 import { boundHistory } from "./history";
-import { finishedBatch, finishedPrAction, finishedTask } from "./finished";
+import { leadsWithQuestionNumber } from "./question-title";
+import { questionFields } from "./section-search";
+import { finishedBatch, finishedPr, finishedPrAction, finishedTask } from "./finished";
 import { recoveryBatch } from "./follow-up";
 import { oneReading } from "./status";
 import type { Actor } from "./actor";
@@ -16,9 +18,8 @@ import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from ".
 import { isDismissedNeed, liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
 import { alertLive, alertNeedKey } from "./alerts";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from "./home";
-import { INDEX_SPLIT, indexDefaultFraction, navBack, navGo, needsEntries, sectionSummary } from "./view-r";
+import { dockTiles, INDEX_ORDER, INDEX_SPLIT, indexDefaultFraction, indexSections, MACHINERY, navBack, navGo, needsEntries, resourceRows, sectionSummary, startsOpen } from "./view-r";
 import { sideWidth } from "./split";
-import { finishedPr } from "./finished";
 import { freshPriorities, type Priority } from "./priorities";
 import { agentCard, automaticHold, batchView, finishLine, holdSuperseded } from "./status";
 import { conditionId, isCapped, mainWait, NO_PROGRESS_CAP, personHeld, personPart, sendDecision, stuckRepair, taskGone } from "./send-decision";
@@ -60,6 +61,43 @@ const keptList = z.array(listEntrySchema);
 
 export const INVARIANTS: Invariant[] = [
   {
+    id: "what-you-reach-for-first",
+    why: "2026-12-05, the developer, on the new view's side panel and tab: order it by what I reach for first, machinery last: Needs you on top, then the key resources (specs etc.), then cards, then Agents, PRs and Tasks; the same in the dock; one good default order, never user-sortable.",
+    check(w, now) {
+      const order = indexSections();
+      if (order[0] !== "needs") return `the index starts with ${order[0]}, not Needs you`;
+      if (order.join() !== INDEX_ORDER.join()) return "a surface has its own section order";
+      if (order.slice(-MACHINERY.length).join() !== MACHINERY.join()) return `the machinery isn't last: ${order.join(", ")}`;
+      const open = order.filter(startsOpen);
+      if (open.some(s => MACHINERY.includes(s)) || open.length + MACHINERY.length !== order.length) return "the machinery doesn't start folded, or something else does";
+      const ctx = { rows: [], needs: [], cards: [], permissions: 0, brief: null };
+      const tiles = dockTiles({ prs: sectionSummary("prs", w as never, now, ctx), tasks: sectionSummary("tasks", w as never, now, ctx), resources: 1, found: 0, agents: 1, cards: 0 }).map(t => t.key as string);
+      if (tiles.join() !== order.filter(s => s !== "needs" && s !== "goal").join()) return `the dock reads ${tiles.join(", ")}, unlike the index`;
+      const dock = (resources: number, found: number) => dockTiles({ prs: sectionSummary("prs", w as never, now, ctx), tasks: sectionSummary("tasks", w as never, now, ctx), resources, found, agents: 1, cards: 0 });
+      const onlyFound = dock(0, 2)[0];
+      if (onlyFound?.key !== "resources" || onlyFound.count !== null || onlyFound.words !== "2 found") return "with nothing pinned the Resources tile isn't first reading \"2 found\"";
+      if (dock(0, 0).some(t => t.key === "resources")) return "a Resources tile with nothing pinned or found";
+      return null;
+    },
+  },
+  {
+    id: "one-resources-section",
+    why: "2026-12-05, the developer: merge Spec and Links into one resources section. A workspace can have several specs, and a spec may be a site, a file, a doc or an artifact the agent decided matters; show what was pinned, as many as there are; auto-detected links mean little, so they go under it as 'N more found', and a detected spec shows only when nothing is pinned.",
+    check(w) {
+      if (!w.spec?.url) return null;
+      const at = w.spec.at;
+      const spec = { key: w.spec.url, origin: "spec" as const, spec: true, firstSeen: at, lastSeen: at };
+      const found = { key: "https://example.com/seen", origin: "extracted" as const, spec: false, firstSeen: at, lastSeen: at };
+      const doc = { key: "https://example.com/doc", origin: "registered" as const, spec: false, firstSeen: at, lastSeen: at };
+      const alone = resourceRows([found, spec], w.spec.source);
+      if (alone.pinned[0] !== spec) return `a ${w.spec.source} spec isn't the first resource row`;
+      if (alone.found.includes(spec) || !alone.found.includes(found)) return "a found link is a resource row, or the spec is under found";
+      const withDoc = resourceRows([found, spec, doc], w.spec.source);
+      if (w.spec.source === "detected" ? withDoc.pinned.includes(spec) || !withDoc.found.includes(spec) : withDoc.pinned[0] !== spec) return `a ${w.spec.source} spec beside a pinned doc is in the wrong place`;
+      return null;
+    },
+  },
+  {
     id: "the-index-is-on-the-right-and-resizable",
     why: "2026-12-05, the developer, on the new view in a tab: its column of Needs you, Agents, PRs, Spec and linked and Tasks sat on the left, so it read as Paseo's sidebar and then a second sidebar, and its width was fixed. The index is the right side of a ResizableSplit, its share kept per device inside INDEX_SPLIT's bounds.",
     check() {
@@ -91,12 +129,12 @@ export const INVARIANTS: Invariant[] = [
     id: "only-unsettled-by-default",
     why: "2026-12-05, the developer: the tab read 'Pull requests 531' and '531 subagents': every PR ever tracked, and every subagent Paseo had closed but never archived. A list shows what isn't settled (open PRs, open tasks, unsettled agents, live links) and 'Show all N' for the rest; every count is the unsettled one.",
     check(w, now) {
-      const prs = sectionSummary("prs", w as never, now, { rows: [], needs: [], cards: [], links: 0, permissions: 0, brief: null });
+      const prs = sectionSummary("prs", w as never, now, { rows: [], needs: [], cards: [], permissions: 0, brief: null });
       const open = w.prs.filter(p => !finishedPr(p)).length;
       if (prs.count !== open) return `the PRs count says ${prs.count} with ${open} open`;
       if (open < w.prs.length && prs.all !== w.prs.length) return `Show all says ${prs.all} of ${w.prs.length} PRs`;
       const tasks = followUpObligations(w);
-      const t = sectionSummary("tasks", w as never, now, { rows: [], needs: [], cards: [], links: 0, permissions: 0, brief: null, tasks });
+      const t = sectionSummary("tasks", w as never, now, { rows: [], needs: [], cards: [], permissions: 0, brief: null, tasks });
       if (t.count !== tasks.filter(o => !finishedTask(o)).length) return `the Tasks count says ${t.count}`;
       return null;
     },
@@ -1007,6 +1045,18 @@ export const INVARIANTS: Invariant[] = [
           if (whole.replace(/\s+/g, " ") !== text.replace(/\s+/g, " ")) return `${q.id}: the lead and the rest don't make the question at ${width}px`;
           if (!l.lead) return `${q.id}: an empty lead at ${width}px`;
         }
+      }
+      return null;
+    },
+  },
+  {
+    id: "a-question-number-stays-quiet",
+    why: "2026-12-05 (AGENTS.md invariant 274): Needs you read \"Q232 · Make Needs you the one inbox?\" in bold, the reference number first. The developer: the number is nice for reference, not the most important thing. A question's title leads; its number follows in small muted text (QuestionTitle).",
+    check(w, now) {
+      for (const i of needsYou(w, now)) if (i.kind === "question" && leadsWithQuestionNumber(i.title)) return `Needs you titles ${i.questionId} "${i.title}"`;
+      for (const q of (w.questions ?? []).slice(0, 5)) {
+        const [title, number] = questionFields(q as Parameters<typeof questionFields>[0]);
+        if (leadsWithQuestionNumber(title!.text) || number!.text !== q.id) return `the Questions list's row for ${q.id} reads "${title!.text}"`;
       }
       return null;
     },

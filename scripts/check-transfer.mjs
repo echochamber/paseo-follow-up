@@ -14,7 +14,7 @@ import { openSync, existsSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { createServer } from "node:net";
+import { freePort } from "./free-port.mjs";
 import { randomUUID } from "node:crypto";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { harness, spawnDaemon } from "./harness.mjs";
@@ -31,7 +31,6 @@ const root = await fs.mkdtemp(join(tmpdir(), "follow-transfer-"));
 // isolated homes have no login.
 const REAL = ["claude"];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const freePort = async () => { const s = createServer(); await new Promise(r => s.listen(0, "127.0.0.1", r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; };
 const hosts = [];
 const clients = [];
 try {
