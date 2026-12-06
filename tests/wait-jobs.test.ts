@@ -28,6 +28,30 @@ async function waitForFile(path: string) {
     await new Promise(r => setTimeout(r, 25));
   }
 }
+/**
+ * Waits for the job's receipt, never for a fixed time (`a-test-waits-on-the-event`): wait_for_job again until it isn't
+ * still_pending. The budget is a hang guard for a loaded runner, not the expected wait; a stop that never reached the
+ * job still fails, as `completed` once its sleep ends. 2026-12-05 (#527, run 47580073649): a fixed 5 s ceiling read
+ * `still_pending` for a stop the job only acted on at 8 s.
+ */
+async function settled(f: Awaited<ReturnType<typeof fixture>>, jobId: string, budgetMs = 60_000) {
+  const end = Date.now() + budgetMs;
+  for (;;) {
+    const receipt = await f.jobs.wait(f.owner, { jobId, max_wait_seconds: 1 });
+    if (receipt.outcome !== 'still_pending') return receipt;
+    assert.ok(Date.now() < end, `the job's receipt settles within ${budgetMs} ms`);
+  }
+}
+
+/**
+ * A job that marks `ready`, then sleeps 8 s unless stopped. The sleep runs in the background under `wait`, which a
+ * trapped signal interrupts at once. A foreground `sleep 8` lost the stop now and then: a TERM that lands while bash
+ * is forking it reaches the child before the child resets bash's handlers and execs sleep, so sleep never sees it,
+ * and bash runs its own trap only once the foreground sleep ends, 8 s later (reproduced under load: 6 of 480 runs).
+ */
+const stoppable = (ready: string, stopped: string) =>
+  `trap 'kill $! 2>/dev/null; printf stopped > "${stopped}"; exit 143' TERM INT HUP; printf ready > "${ready}"; sleep 8 & wait $!; printf escaped > "${stopped}"`;
+
 async function shellEnv(directory: string, noTimeout: boolean) {
   const env = { ...process.env };
   if (noTimeout) {
@@ -205,7 +229,7 @@ for (const [shell, native, noTimeout] of [['sh', false, false], ['bash', false, 
         assert.equal((error as NodeJS.ErrnoException).code, 'ESRCH', 'the launch group may already be empty');
       }
       await writeFile(release, 'go');
-      const receipt = await f.jobs.wait(f.owner, { jobId: job.jobId, max_wait_seconds: 2 });
+      const receipt = await settled(f, job.jobId);
       assert.equal(receipt.outcome, 'failed');
       assert.equal(receipt.exitCode, 7, 'the runner survives and records the actual command exit');
       if (!native) {
@@ -236,7 +260,7 @@ exec ${node} "$@"
       const job = await f.jobs.prepare(f.owner, { description: 'desktop runner', command: 'printf desktop; exit 7' }, mode);
       assert.match(job.bashCommand, /^'env' 'ELECTRON_RUN_AS_NODE=1'/);
       assert.equal(await run(job.bashCommand).finished, mode === 'detached' ? 0 : 7);
-      const receipt = await f.jobs.wait(f.owner, { jobId: job.jobId, max_wait_seconds: 5 });
+      const receipt = await settled(f, job.jobId);
       assert.equal(receipt.exitCode, 7);
       if (mode === 'detached') {
         assert.ok(job.outputPath);
@@ -254,13 +278,13 @@ for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) for (const group 
       const ready = join(f.directory, 'ready'); const stopped = join(f.directory, 'stopped');
       const job = await f.jobs.prepare(f.owner, {
         description: 'native termination', timeoutSeconds: 15,
-        command: `trap 'printf stopped > "${stopped}"; exit 143' TERM INT HUP; printf ready > "${ready}"; sleep 8; printf escaped > "${stopped}"`,
+        command: stoppable(ready, stopped),
       }, 'background-bash');
       launcher = spawn('bash', ['-c', job.bashCommand], { detached: true, stdio: 'ignore', cwd: f.owner.cwd, env: await shellEnv(f.directory, noTimeout) });
       const exited = new Promise<number | null>((resolve, reject) => { launcher!.once('exit', resolve); launcher!.once('error', reject); });
       await waitForFile(ready);
       process.kill(group ? -launcher.pid! : launcher.pid!, signal);
-      const receipt = await f.jobs.wait(f.owner, { jobId: job.jobId, max_wait_seconds: 5 });
+      const receipt = await settled(f, job.jobId);
       assert.equal(receipt.outcome, 'failed');
       assert.equal(receipt.exitCode, noTimeout && signal === 'SIGINT' ? 130 : 143);
       assert.equal(receipt.timedOut, undefined, 'deliberate termination is not a timeout');
@@ -294,13 +318,13 @@ cp.spawn = (...args) => { const child = spawn(...args); const until = Date.now()
 `);
       const job = await f.jobs.prepare(f.owner, {
         description: 'early termination', timeoutSeconds: 15,
-        command: `trap 'printf stopped > "${stopped}"; exit 143' TERM INT HUP; printf ready > "${ready}"; sleep 8; printf escaped > "${stopped}"`,
+        command: stoppable(ready, stopped),
       }, 'background-bash');
       launcher = spawn('bash', ['-c', job.bashCommand], { detached: true, stdio: 'ignore', cwd: f.owner.cwd, env: { ...process.env, NODE_OPTIONS: `--require ${stall}` } });
       const exited = new Promise<number | null>((resolve, reject) => { launcher!.once('exit', resolve); launcher!.once('error', reject); });
       await waitForFile(ready);
       process.kill(-launcher.pid!, signal);
-      const receipt = await f.jobs.wait(f.owner, { jobId: job.jobId, max_wait_seconds: 5 });
+      const receipt = await settled(f, job.jobId);
       assert.equal(receipt.outcome, 'failed', 'the stop reached the job');
       assert.equal(await exited, receipt.exitCode, 'native Bash gets the runner exit');
       assert.equal(await readFile(stopped, 'utf8'), 'stopped', 'the command receives the signal and exits');

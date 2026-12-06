@@ -6,26 +6,54 @@ import { needsYouBlock, type BlockBrief } from "./needs-block";
 import { briefKey, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, rowWord, workspaceHeadline, type HeadlineKey, type HeadlineTone } from "./headline";
 import type { BriefKind } from "./brief";
 import type { Question } from "./questions";
+import { ANSWERED_TASK } from "./task-status";
+import { finishedAgent, finishedPr, finishedTask } from "./finished";
+import type { LinkedViewItem } from "./linked";
+import type { SpecSource } from "./spec";
 import type { ContextRequest } from "./catch-up";
-import { unreadAnswer } from "./your-questions";
+import { unreadAnswers } from "./your-questions";
 
 /**
  * The new workspace view's pure parts (client/view-r.tsx, invariants 220-223): the index's section order, what a
  * folded section header says, how PRs group into rows, and which key does what. The client draws; this decides.
  */
 
-export type IndexSection = "goal" | "needs" | "agents" | "prs" | "links" | "tasks" | "cards";
+export type IndexSection = "goal" | "needs" | "resources" | "cards" | "agents" | "prs" | "tasks";
 
 /**
- * The index's sections in order. Wide (the tab, Home's pane): the goal first, so every screen says what the workspace
- * is for. Narrow (the side panel, a phone): Needs you first and the goal under it, so the first screen is the decision.
+ * The index's sections in one order on every surface (invariant 272, what-you-reach-for-first): what the developer
+ * reaches for first, the machinery last. Needs you on top, the goal under it, then the resources (specs, docs, sites,
+ * artifacts), then the cards; Agents, Pull requests and Tasks are the deep dive and start folded (`MACHINERY`). The
+ * order isn't sortable: one good default, the same in the tab, the side panel's dock and on a phone.
  */
-export function indexSections(wide: boolean): IndexSection[] {
-  return wide ? ["goal", "needs", "agents", "prs", "links", "tasks", "cards"] : ["needs", "goal", "agents", "prs", "links", "tasks", "cards"];
+export const INDEX_ORDER: readonly IndexSection[] = ["needs", "goal", "resources", "cards", "agents", "prs", "tasks"];
+export const indexSections = (): IndexSection[] => [...INDEX_ORDER];
+/** The deep-dive sections: folded until the developer opens one (per device), their header keeping count and state. */
+export const MACHINERY: readonly IndexSection[] = ["agents", "prs", "tasks"];
+export const startsOpen = (s: IndexSection) => !MACHINERY.includes(s);
+
+/**
+ * One resources section (invariant 273, one-resources-section): what was pinned (an agent's link_item, the
+ * developer's Add or Pin, a spec an agent or the developer set) as rows, as many as there are; what Follow-up only
+ * found (links seen in the work, artifacts published, a spec it detected) behind one "N more found" row. A detected
+ * spec is a row only while nothing is pinned. Pinned rows: the spec first, then in the order they were pinned.
+ */
+export type ResourceItem = Pick<LinkedViewItem, "key" | "origin" | "spec" | "firstSeen" | "lastSeen"> & Partial<Pick<LinkedViewItem, "statusTone">>;
+export const pinnedItem = (i: ResourceItem, specSource: SpecSource | null | undefined) => i.origin === "registered" || i.origin === "manual" || (i.spec && !!specSource && specSource !== "detected");
+export function resourceRows<T extends ResourceItem>(items: readonly T[], specSource: SpecSource | null | undefined): { pinned: T[]; found: T[]; detectedSpec: T | null } {
+  const pinned = items.filter(i => pinnedItem(i, specSource)).map((i, n) => [i, n] as const)
+    .sort((a, b) => Number(b[0].spec) - Number(a[0].spec) || a[0].firstSeen.localeCompare(b[0].firstSeen) || a[1] - b[1]).map(x => x[0]);
+  const rest = items.filter(i => !pinned.includes(i));
+  const detected = pinned.length ? null : rest.find(i => i.spec) ?? null;
+  const found = rest.filter(i => i !== detected).sort((a, b) => b.lastSeen.localeCompare(a.lastSeen));
+  return { pinned: detected ? [detected] : pinned, found, detectedSpec: detected };
 }
+/** "3 more found" (or "3 found" when nothing is pinned): the found links' one row. */
+export const foundWords = (n: number, pinned: number) => `${n} ${pinned ? "more " : ""}found`;
 
 /** A section header's count and the most urgent thing in it, in words, for when it is folded. */
-export type SectionSummary = { count: number; state: string | null; tone: "danger" | "warning" | "plain" };
+/** `count` is what isn't settled (invariant 271); `all` everything, settled included, when that is more. */
+export type SectionSummary = { count: number; state: string | null; tone: "danger" | "warning" | "plain"; all?: number };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const STATE_RANK: PrTone[] = ["danger", "warning", "pending", "draft", "approved", "unknown", "merged", "closed"];
@@ -43,7 +71,7 @@ export type NeedEntry = { kind: "permissions"; count: number } | { kind: "brief"
   | { kind: "item"; item: NeedItem; /** This row carries the brief's context: the question it points at, or the Send or reviewers row it folded into. */ withBrief?: boolean }
   /** An answer to the developer's own question they haven't opened (Your questions; Home's ANSWER_TIER row): last, never a blocker. */
   | { kind: "answer"; id: string; ask: string };
-export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | null; questions?: readonly Pick<Question, "id" | "answer" | "closed">[];
+export type EntriesExtra = { permissions: number; brief: BlockBrief | boolean | null; questions?: readonly (Pick<Question, "id" | "answer" | "closed"> & { taskId?: string | null })[];
   /** This workspace's questions (Your questions, oldest first, as the store keeps them): the unread answers become rows. */
   answers?: readonly Pick<ContextRequest, "id" | "ask" | "state" | "readAt">[] };
 export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): NeedEntry[] {
@@ -54,7 +82,8 @@ export function needsEntries(items: readonly NeedItem[], extra: EntriesExtra): N
     const item = items.find(i => i.kind === "question" && i.questionId === c.questionId);
     return item ? [{ kind: "item", item, ...(c.brief ? { withBrief: true } : {}) }] : [];
   });
-  const answers = (extra.answers ?? []).filter(unreadAnswer).reverse().map(r => ({ kind: "answer" as const, id: r.id, ask: r.ask }));
+  // The same selector as Home's Answer row (unreadAnswers, one-needs-you-count).
+  const answers = unreadAnswers(extra.answers ?? []).map(r => ({ kind: "answer" as const, id: r.id, ask: r.ask }));
   return [...(extra.permissions ? [{ kind: "permissions" as const, count: extra.permissions }] : []), ...asks, ...block.rows.map(item => ({ kind: "item" as const, item, ...(item.key === block.foldedInto ? { withBrief: true } : {}) })), ...answers];
 }
 export const needsCount = (items: readonly NeedItem[], extra: EntriesExtra): number => needsEntries(items, extra).length;
@@ -91,9 +120,32 @@ export function needChips(e: NeedEntry, w: Pick<Workspace, "id" | "questions">):
   return q ? rowChips({ key: "question", agentId: null, workspaceId: w.id, questions: [q] }) : null;
 }
 
+/**
+ * Whether a task waits on you (one-needs-you-count): Needs you lists its ask, as its question (the one that covers
+ * it, or the card made from it; a task's ask always has one) or that question's unsent answer. Every "waiting on you" about a task (the
+ * Tasks header and tile, a task row and its reader) reads this, so none names a task Needs you doesn't list. A blocked
+ * task whose question is answered is the agent's turn: it reads "Answered · waits on the agent" until the agent moves it.
+ */
+export type TaskRef = { id: string; coveredBy?: string };
+export type TaskQuestion = { id: string; taskId?: string | null };
+export function taskWaitsOnYou(o: TaskRef, entries: readonly NeedEntry[], questions: readonly TaskQuestion[]): boolean {
+  return entries.some(e => {
+    if (e.kind !== "item") return false;
+    const i = e.item;
+    if (!("questionId" in i)) return false;
+    return i.questionId === o.coveredBy || questions.some(q => q.id === i.questionId && q.taskId === o.id);
+  });
+}
+/** A task's status word in the new view: "Waiting on you" only through taskWaitsOnYou. */
+export function taskWord(status: string, waiting: boolean, answered: boolean): string {
+  if (waiting) return "Waiting on you";
+  if (status === "blocked") return answered ? ANSWERED_TASK : "Blocked";
+  return status === "waiting" ? "Waiting" : status === "pending" ? "Not started" : status === "working" ? "In progress" : status === "done" ? "Done" : status === "waived" ? "Waived" : status;
+}
+
 export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "mainAgentId" | "contributorAgentIds"> & { obligations?: Workspace["obligations"] }, now: number, ctx: {
-  rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; links: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"]; answers?: EntriesExtra["answers"];
-  tasks?: readonly { status: string }[];
+  rows: readonly Pick<InboxRow, "agentId" | "status" | "subagents">[]; needs: readonly NeedItem[]; cards: readonly { freshness: { kind: string } }[]; resources?: number; resourcesAll?: number; permissions: number; brief: EntriesExtra["brief"]; questions?: EntriesExtra["questions"]; answers?: EntriesExtra["answers"];
+  tasks?: readonly (TaskRef & { status: string })[];
 }): SectionSummary {
   void now;
   switch (s) {
@@ -109,27 +161,33 @@ export function sectionSummary(s: IndexSection, w: Pick<Workspace, "prs" | "main
       const look = open.filter(p => prTone(p) === "warning").length;
       const approved = open.filter(p => prTone(p) === "approved").length;
       const state = fix ? `${fix} to fix` : look ? `${plural(look, "needs", "need")} a look` : approved ? `${approved} approved` : open.length ? "in review" : w.prs.length ? "all merged" : null;
-      return { count: w.prs.length, state, tone: fix ? "danger" : look ? "warning" : "plain" };
+      // Open PRs only (invariant 271): a merged or closed PR is settled (finishedPr), behind "Show all N".
+      const live = w.prs.filter(p => !finishedPr(p)).length;
+      return { count: live, state, tone: fix ? "danger" : look ? "warning" : "plain", ...(w.prs.length > live ? { all: w.prs.length } : {}) };
     }
     case "agents": {
       const ids = [w.mainAgentId, ...(w.contributorAgentIds ?? []).filter(id => id !== w.mainAgentId)];
       const rows = ctx.rows.filter(r => ids.includes(r.agentId));
       const working = rows.filter(agentRunning).length;
+      // Unsettled subagents only: the inbox row's count leaves closed ones out (invariant 271, descendants).
       const subs = rows.reduce((n, r) => n + (r.subagents ?? 0), 0);
       const state = [working ? `${working} working` : "idle", subs ? plural(subs, "subagent") : null].filter(Boolean).join(" · ");
-      return { count: ids.length, state, tone: "plain" };
+      // The main agent always counts; a contributor Paseo closed is settled.
+      const live = ids.filter(id => id === w.mainAgentId || !rows.some(r => r.agentId === id && finishedAgent(r))).length;
+      return { count: live, state, tone: "plain", ...(ids.length > live ? { all: ids.length } : {}) };
     }
     case "tasks": {
       const tasks = ctx.tasks ?? w.obligations ?? [];
-      const open = tasks.filter(t => t.status !== "done" && t.status !== "waived");
-      const blocked = open.filter(t => t.status === "blocked").length;
-      return { count: open.length, state: blocked ? `${blocked} waiting on you` : open.length ? null : tasks.length ? "all done" : null, tone: blocked ? "warning" : "plain" };
+      const open = tasks.filter(t => !finishedTask(t));
+      const entries = needsEntries(ctx.needs, { permissions: ctx.permissions, brief: ctx.brief, questions: ctx.questions });
+      const waiting = open.filter(t => taskWaitsOnYou(t, entries, ctx.questions ?? [])).length;
+      return { count: open.length, state: waiting ? `${waiting} waiting on you` : open.length ? null : tasks.length ? "all done" : null, tone: waiting ? "warning" : "plain", ...(tasks.length > open.length ? { all: tasks.length } : {}) };
     }
     case "cards": {
       const live = ctx.cards.filter(c => c.freshness.kind === "live").length;
       return { count: ctx.cards.length, state: live ? `${live} live` : null, tone: "plain" };
     }
-    case "links": return { count: ctx.links, state: null, tone: "plain" };
+    case "resources": return { count: ctx.resources ?? 0, state: null, tone: "plain", ...((ctx.resourcesAll ?? 0) > (ctx.resources ?? 0) ? { all: ctx.resourcesAll } : {}) };
     default: return { count: 0, state: null, tone: "plain" };
   }
 }
@@ -227,19 +285,41 @@ export function capRows<T>(rows: readonly T[]): { shown: T[]; more: number } {
   return { shown: rows.slice(0, CAP - 1), more: rows.length - (CAP - 1) };
 }
 
-export type DockTile = { key: "prs" | "spec" | "links" | "agents" | "tasks" | "cards"; label: string; icon: string; count: number | null; words: string | null; tone: SectionSummary["tone"]; muted: boolean };
-/** The dock: six tiles in two fixed rows, the same at any count; a tile's words are its most urgent state, plain says none. */
-export function dockTiles(s: { prs: SectionSummary; tasks: SectionSummary; links: number; agents: number; cards: number; spec: boolean }): DockTile[] {
+/**
+ * Only what isn't settled, by default (invariant 271, only-unsettled-by-default): a list (a tab section, a side panel
+ * tile's list, an agent's subagents) shows its unsettled rows, at most CAP in a tab section, then one "Show all N" row
+ * (N: every row, settled included) whenever anything is left out. One settled rule per kind, shared/finished.ts: a
+ * merged or closed PR, a done or waived task, a closed agent, a done or cancelled linked item.
+ */
+export function unsettledRows<T extends { settled?: boolean }>(rows: readonly T[], cap = Infinity): { shown: T[]; all: number } {
+  const live = rows.filter(r => !r.settled);
+  const shown = live.length > cap ? live.slice(0, cap - 1) : live;
+  return { shown, all: shown.length < rows.length ? rows.length : 0 };
+}
+export const showAllWords = (n: number) => `Show all ${n}`;
+
+export type DockTile = { key: "resources" | "cards" | "agents" | "prs" | "tasks"; label: string; icon: string; count: number | null; words: string | null; tone: SectionSummary["tone"]; muted: boolean };
+/**
+ * The dock: five tiles in two rows, the same at any count, in the index's order (invariant 272): what you reach for
+ * (Resources, Cards), then the machinery (Agents, PRs, Tasks). A tile's words are its most urgent state; plain says
+ * none. Resources counts the pinned ones; none pinned, "2 found" and muted; nothing pinned or found, no tile.
+ */
+export function dockTiles(s: { prs: SectionSummary; tasks: SectionSummary; resources: number; found: number; agents: number; cards: number }): DockTile[] {
   const urgent = (x: SectionSummary) => x.tone === "plain" ? null : x.state;
+  // Resources: its pinned count; nothing pinned, "Resources · 2 found" (muted); nothing pinned or found, no tile.
+  const resources: DockTile[] = s.resources ? [{ key: "resources", label: "Resources", icon: "Pin", count: s.resources, words: null, tone: "plain", muted: false }]
+    : s.found ? [{ key: "resources", label: "Resources", icon: "Pin", count: null, words: `${s.found} found`, tone: "plain", muted: true }] : [];
   return [
-    { key: "prs", label: "PRs", icon: "GitPullRequest", count: s.prs.count, words: urgent(s.prs), tone: s.prs.tone, muted: false },
-    { key: "spec", label: "Spec", icon: "FileText", count: null, words: null, tone: "plain", muted: !s.spec },
-    { key: "links", label: "Links", icon: "Link", count: s.links, words: null, tone: "plain", muted: false },
-    { key: "agents", label: "Agents", icon: "Bot", count: s.agents, words: null, tone: "plain", muted: false },
-    { key: "tasks", label: "Tasks", icon: "ListChecks", count: s.tasks.count, words: urgent(s.tasks), tone: s.tasks.tone, muted: false },
+    ...resources,
     { key: "cards", label: "Cards", icon: "LayoutList", count: s.cards, words: null, tone: "plain", muted: false },
+    { key: "agents", label: "Agents", icon: "Bot", count: s.agents, words: null, tone: "plain", muted: false },
+    { key: "prs", label: "PRs", icon: "GitPullRequest", count: s.prs.count, words: urgent(s.prs), tone: s.prs.tone, muted: false },
+    { key: "tasks", label: "Tasks", icon: "ListChecks", count: s.tasks.count, words: urgent(s.tasks), tone: s.tasks.tone, muted: false },
   ];
 }
+/** The dock's two rows: what you reach for, then the machinery (`MACHINERY`), whichever tiles there are. */
+export const dockRows = (tiles: readonly DockTile[]): [DockTile[], DockTile[]] =>
+  [tiles.filter(t => !MACHINERY.includes(t.key as IndexSection)), tiles.filter(t => MACHINERY.includes(t.key as IndexSection))];
 
 /** How many measured rows fit `box` px, keeping room for an "N more" line when not all do; unmeasured (0) draws all. */
 export function fitCount(heights: readonly number[], box: number, moreH: number): number {
@@ -259,4 +339,35 @@ export function lastActivityWords(at: string | null, now: number): string {
   const m = Math.max(0, Math.floor(ms / 60_000));
   const age = m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 60 * 24 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`;
   return `Nothing needs you · last activity ${age}`;
+}
+
+/**
+ * The tab's index column (invariant 269, the-index-is-on-the-right-and-resizable): on the right, so the view isn't
+ * Paseo's sidebar and then a second sidebar; its share of the width is dragged (ResizableSplit), per device. The
+ * default is the old fixed column (272, 300 or 320 px by the view's width, `indexDefaultFraction`); it never goes under
+ * 240 px (a row keeps its title and state) and the reader keeps at least 420 px.
+ */
+export const INDEX_SPLIT = { range: [0.15, 0.5] as [number, number], minSide: 240, minMain: 420 };
+/** The index's default share of a view `width` px wide: the old fixed column's width, as a share in INDEX_SPLIT's range. */
+export function indexDefaultFraction(width: number): number {
+  const px = width >= 1400 ? 320 : width >= 1100 ? 300 : 272;
+  const [lo, hi] = INDEX_SPLIT.range;
+  return width > 0 ? Math.min(hi, Math.max(lo, px / width)) : lo;
+}
+
+/**
+ * One Back (invariant 270, one-back-follows-history): every way into a page in the view (a row's press, a card link in
+ * a question, a tile, a chat card's tap) is a step in one history; Back, Esc and ← go one step back, like any back
+ * button. Walking the index with ↑/↓ or j/k (or the reader's Previous and Next) moves the selection without adding a
+ * step. Opening the page already shown adds nothing. With no step left, Back goes to the start: the overview (the tab),
+ * or the index or Needs you (the side panel and a phone).
+ */
+export type NavHow = "press" | "step";
+export function navGo<P>(hist: readonly P[], from: P, to: P, how: NavHow, same: (a: P, b: P) => boolean): P[] {
+  if (how === "step" || same(from, to)) return [...hist];
+  return [...hist, from];
+}
+export function navBack<P>(hist: readonly P[], start: P): { to: P; hist: P[] } {
+  if (!hist.length) return { to: start, hist: [] };
+  return { to: hist[hist.length - 1]!, hist: hist.slice(0, -1) };
 }

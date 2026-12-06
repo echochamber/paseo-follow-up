@@ -1,64 +1,12 @@
 /**
- * Report an issue's Send to (client/report-issue.tsx, docs/report-issue.md): who the developer's words can go to,
- * in the order the picker draws them, and the title a report's new workspace gets.
- *
- * The "new" rows come first and are pinned above the scrolling agent list, so a phone reaches them without scrolling
- * (2026-11-15: "A new agent" was drawn after every agent and couldn't be reached on a phone). The default pick is the
- * best agent, else a new agent in this workspace; a new workspace is never picked for the developer.
+ * Report an issue's sheet (client/report-issue.tsx, docs/report-issue.md): what the report is about, the line saying
+ * where it goes, and the title its workspace gets. Every report opens a workspace of its own (server/report-send.ts);
+ * there is no Send to (2026-12-05: nobody needs to pick an agent for a report).
  */
 export type ReportKind = "bug" | "feature" | "feedback";
-export type SendTarget = { id: string; title: string; provider: string; status: string; workspaceId: string | null; workspaceTitle: string | null; main: boolean };
-export type SendTargets = {
-  agents: SendTarget[];
-  defaultId: string | null;
-  newAgentWorkspace: { id: string; title: string } | null;
-  /** The project a new workspace would start in; absent from servers before 2.1. */
-  newWorkspace?: { projectId: string; title: string } | null;
-};
-export type PickerRow = { id: string; lines: [string, string]; provider: string | null; mark: "workspace" | "agent" | null };
-
-export const NEW_AGENT = "new";
-/**
- * The agent list's height on desktop: about three and a half rows (52 each), so it's clear the list scrolls; the new
- * rows sit above it, pinned. On phones the list doesn't scroll by itself (`pickerScrolls`): a Paseo bottom sheet
- * coordinates one scrollable, its body, and a second one inside it would fight the sheet for the pan gesture
- * (sheet-content-scrolls-with-the-sheet). There the whole sheet scrolls, and the new rows come first.
- */
-export const PICKER_MAX = (compact: boolean) => Math.round((compact ? 54 : 52) * 3.5);
-export const pickerScrolls = (compact: boolean) => !compact;
-export const NEW_WORKSPACE = "new-workspace";
 /** The word a kind goes by in the sheet (its segmented control) and in a new workspace's title. */
 export const KIND_WORD: Record<ReportKind, string> = { bug: "Bug", feature: "Idea", feedback: "Feedback" };
 export const WORKSPACE_TITLE_MAX = 60;
-
-/** "Billing retries · main agent", "Claude Code · idle". */
-export function targetLines(t: SendTarget): [string, string] {
-  const provider = t.provider === "claude" ? "Claude Code" : t.provider === "codex" ? "Codex" : t.provider;
-  const head = t.workspaceTitle ? `${t.workspaceTitle} · ${t.main ? "main agent" : t.title}` : t.title;
-  return [head, `${provider} · ${t.status === "running" ? "working" : t.status}`];
-}
-
-export function newWorkspaceLines(project: string): [string, string] { return ["A new workspace", `In ${project}, with the default model`]; }
-export function newAgentLines(workspace: string | null | undefined): [string, string] { return [workspace ? `A new agent in ${workspace}` : "A new agent", "Starts there, with the default model"]; }
-
-/** The picker's rows: `pinned` (new workspace, then new agent) above the scrolling `agents`. */
-export function pickerRows(t: SendTargets): { pinned: PickerRow[]; agents: PickerRow[] } {
-  const pinned: PickerRow[] = [];
-  if (t.newWorkspace) pinned.push({ id: NEW_WORKSPACE, lines: newWorkspaceLines(t.newWorkspace.title), provider: null, mark: "workspace" });
-  if (t.newAgentWorkspace) pinned.push({ id: NEW_AGENT, lines: newAgentLines(t.newAgentWorkspace.title), provider: null, mark: "agent" });
-  return { pinned, agents: t.agents.map(a => ({ id: a.id, lines: targetLines(a), provider: a.provider, mark: null })) };
-}
-
-/** What Send goes to before the developer picks: today's rule, unchanged. */
-/**
- * The default pick: the best agent, else a new agent. A report about a workspace (`about`) starts a new agent in that
- * workspace instead, so the agent the workspace depends on isn't pulled into diagnosing Follow-up; with no workspace
- * to start one in, the best agent as usual.
- */
-export function defaultChoice(t: SendTargets, about: string | null = null): string | null {
-  if (about && t.newAgentWorkspace?.id === about) return NEW_AGENT;
-  return t.defaultId ?? (t.newAgentWorkspace ? NEW_AGENT : null);
-}
 
 /**
  * A report's new workspace: "<Kind>: <first words>", at most 60 characters, cut at a word with "…". The words are the
@@ -79,12 +27,22 @@ export function reportWorkspaceTitle(kind: ReportKind, text: string, error?: str
 }
 
 /**
- * The workspace a report is about (the row menu's Report an issue…), while it applies: only for a bug
- * ("if needed": an idea or feedback isn't about one workspace's state) and until the developer removes it. Its id goes
- * with Send, and the agent reads that workspace's Follow-up state locally; the public issue gets only structural rows.
+ * The workspace a report is about: the one the row menu named, else the one the sheet was opened from, while it
+ * applies: only for a bug (an idea or feedback isn't about one workspace's state) and until the developer removes it.
+ * Its id goes with Send as the report's subject; the agent reads that workspace's Follow-up state locally and the
+ * public issue gets only structural rows (invariant 154). It is never where the report is sent.
  */
-export function reportAbout(request: { about?: string | null }, kind: "bug" | "feature" | "feedback", removed: boolean): string | null {
-  return request.about && kind === "bug" && !removed ? request.about : null;
+export function reportSubject(request: { about?: string | null; workspaceId?: string | null }, kind: "bug" | "feature" | "feedback", removed: boolean): string | null {
+  const id = request.about ?? request.workspaceId ?? null;
+  return id && kind === "bug" && !removed ? id : null;
 }
 /** The About line's words: what goes where, in one breath. */
-export const ABOUT_LINE = "The agent reads this workspace's Follow-up state. The issue gets only its counts and states, never its titles or text.";
+export const ABOUT_LINE = "The issue gets its counts and states, never titles or text.";
+/** The sheet's line under the text: where the report goes and what happens there. */
+export const placeLine = (project: string) => `Opens a report workspace in ${project}. Its agent drops private names, asks you in Needs you and posts only after your yes.`;
+/**
+ * The sheet's body height, whatever it holds (2026-12-05: it grew and shrank with its content); the text box takes what
+ * the other lines leave. On a phone it fits between the sheet's title and its docked footer (420 hid the last line under
+ * Start report on a 390x844 phone).
+ */
+export const SHEET_BODY = (compact: boolean) => compact ? 320 : 360;

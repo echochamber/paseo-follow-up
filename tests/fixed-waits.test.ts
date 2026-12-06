@@ -26,7 +26,7 @@ const KEPT: Record<string, { count: number; why: string }> = {
   "github-rate-limit.test.ts": { count: 1, why: "a fake request takes 5 ms so concurrent ones overlap (the peak is measured)" },
   "harness.test.ts": { count: 3, why: "its own deadline poll, and two windows where nothing may happen" },
   "more-context-everywhere.test.ts": { count: 1, why: "flushes the native stand-in's renders inside act" },
-  "new-dialog.test.ts": { count: 9, why: "flushes renders inside act, a keystroke debounce, and a window where a hung read must not end the polling" },
+  "new-dialog.test.ts": { count: 8, why: "flushes renders inside act, a keystroke debounce, and the windows where a hung read must not end the toast's follow and nothing reads once it settled" },
   "new-settings.test.ts": { count: 1, why: "flushes the native stand-in's renders inside act" },
   "outside-run-hook.test.ts": { count: 3, why: "mtime resolution between run-file writes, and the turn start's print settling" },
   "optimistic-answers.test.ts": { count: 1, why: "flushes the native stand-in's renders inside act" },

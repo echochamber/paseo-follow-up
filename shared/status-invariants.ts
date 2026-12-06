@@ -1,11 +1,13 @@
 import { boundHistory } from "./history";
-import { finishedBatch, finishedPrAction, finishedTask } from "./finished";
+import { leadsWithQuestionNumber } from "./question-title";
+import { questionFields } from "./section-search";
+import { finishedBatch, finishedPr, finishedPrAction, finishedTask } from "./finished";
 import { recoveryBatch } from "./follow-up";
 import { oneReading } from "./status";
 import type { Actor } from "./actor";
 import { ANY_HOOK_TEXT_PREFIXES } from "./message-sender";
 import { BATCH_PREFIXES, RECOVERY_TITLES } from "./legacy";
-import { applyEntryPatch, diffEntry, listEntrySchema, type ListWorkspace as Workspace } from "./list";
+import { applyEntryPatch, diffEntry, listEntrySchema, sameJson, type ListWorkspace as Workspace } from "./list";
 import { z } from "zod";
 import { decodeLastKnown, encodeLastKnown } from "./last-known";
 import { answerMessage, awaitingSend, duplicateOpenQuestions, findTaskCover, isOpen, isOther, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
@@ -16,7 +18,9 @@ import { blockedOnDeveloper, completionCheck, liveWorkingTask, summary } from ".
 import { isDismissedNeed, liveLine, needsYou, reviewersAskStands, type NeedItem } from "./attention";
 import { alertLive, alertNeedKey } from "./alerts";
 import { HOME_GROUPS, homeCounts, prChip, trackedGroup, type HomeModel } from "./home";
-import { needsEntries } from "./view-r";
+import { dockTiles, INDEX_ORDER, INDEX_SPLIT, indexDefaultFraction, indexSections, MACHINERY, navBack, navGo, needsEntries, resourceRows, sectionSummary, startsOpen } from "./view-r";
+import { sideWidth } from "./split";
+import { withLiveStatus } from "./agent-load";
 import { freshPriorities, type Priority } from "./priorities";
 import { agentCard, automaticHold, batchView, finishLine, holdSuperseded } from "./status";
 import { conditionId, isCapped, mainWait, NO_PROGRESS_CAP, personHeld, personPart, sendDecision, stuckRepair, taskGone } from "./send-decision";
@@ -41,7 +45,7 @@ import { emptyDraft, patchDraft, questionDraftKey, readDraft, seedDraft } from "
 import { fieldNotes, workspaceText } from "./agent-text.mjs";
 import { spinAngle, spinStart } from "./spin";
 import { questionText } from "./questions";
-import { questionLayout } from "./question-layout";
+import { estFormHeight, footPin, pinnedHeight, PIN_SHARE, questionLayout } from "./question-layout";
 export { reopenViolations } from "./reopen";
 
 /**
@@ -55,8 +59,104 @@ const inFlight = (w: Workspace) => w.batches.some(b => ["sending", "sent"].inclu
 const lines = (w: Workspace, now: number) => [liveLine(w, now).text, agentCard(w, now)?.line ?? "", batchView(w, now)?.line ?? "", ...needsYou(w, now).flatMap(i => [i.title, "blocker" in i ? i.blocker ?? "" : ""])];
 
 const keptList = z.array(listEntrySchema);
+/** a-change-sends-only-what-changed checks a sample of the entry: this many items of each list. */
+export const CHANGE_SAMPLE = 3;
 
 export const INVARIANTS: Invariant[] = [
+  {
+    id: "status-never-waits-on-a-cache-ttl",
+    why: "2026-12-05 (#506's running-needs render): follow.inbox-list copied the agent list before another agent's note was sent and kept the copy for LIST_FRESH_MS, so the note's turn starting inside that window never reached the list: the working main agent read idle and Finished after agent.turn_started had already patched the directory to running.",
+    check() {
+      const statuses = ["running", "initializing", "idle", "closed", "error"];
+      for (const listed of statuses) for (const live of [...statuses, null]) {
+        const row = { id: "a1", status: listed };
+        const out = withLiveStatus(row, live);
+        if (live && out.status !== live) return `listed ${listed}, live ${live}: the row read ${out.status}`;
+        if (!live && out.status !== listed) return `listed ${listed} with no live answer: the row read ${out.status}`;
+        if ((!live || live === listed) && out !== row) return `listed ${listed}, live ${live}: a row whose status didn't move was copied`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "what-you-reach-for-first",
+    why: "2026-12-05, the developer, on the new view's side panel and tab: order it by what I reach for first, machinery last: Needs you on top, then the key resources (specs etc.), then cards, then Agents, PRs and Tasks; the same in the dock; one good default order, never user-sortable.",
+    check(w, now) {
+      const order = indexSections();
+      if (order[0] !== "needs") return `the index starts with ${order[0]}, not Needs you`;
+      if (order.join() !== INDEX_ORDER.join()) return "a surface has its own section order";
+      if (order.slice(-MACHINERY.length).join() !== MACHINERY.join()) return `the machinery isn't last: ${order.join(", ")}`;
+      const open = order.filter(startsOpen);
+      if (open.some(s => MACHINERY.includes(s)) || open.length + MACHINERY.length !== order.length) return "the machinery doesn't start folded, or something else does";
+      const ctx = { rows: [], needs: [], cards: [], permissions: 0, brief: null };
+      const tiles = dockTiles({ prs: sectionSummary("prs", w as never, now, ctx), tasks: sectionSummary("tasks", w as never, now, ctx), resources: 1, found: 0, agents: 1, cards: 0 }).map(t => t.key as string);
+      if (tiles.join() !== order.filter(s => s !== "needs" && s !== "goal").join()) return `the dock reads ${tiles.join(", ")}, unlike the index`;
+      const dock = (resources: number, found: number) => dockTiles({ prs: sectionSummary("prs", w as never, now, ctx), tasks: sectionSummary("tasks", w as never, now, ctx), resources, found, agents: 1, cards: 0 });
+      const onlyFound = dock(0, 2)[0];
+      if (onlyFound?.key !== "resources" || onlyFound.count !== null || onlyFound.words !== "2 found") return "with nothing pinned the Resources tile isn't first reading \"2 found\"";
+      if (dock(0, 0).some(t => t.key === "resources")) return "a Resources tile with nothing pinned or found";
+      return null;
+    },
+  },
+  {
+    id: "one-resources-section",
+    why: "2026-12-05, the developer: merge Spec and Links into one resources section. A workspace can have several specs, and a spec may be a site, a file, a doc or an artifact the agent decided matters; show what was pinned, as many as there are; auto-detected links mean little, so they go under it as 'N more found', and a detected spec shows only when nothing is pinned.",
+    check(w) {
+      if (!w.spec?.url) return null;
+      const at = w.spec.at;
+      const spec = { key: w.spec.url, origin: "spec" as const, spec: true, firstSeen: at, lastSeen: at };
+      const found = { key: "https://example.com/seen", origin: "extracted" as const, spec: false, firstSeen: at, lastSeen: at };
+      const doc = { key: "https://example.com/doc", origin: "registered" as const, spec: false, firstSeen: at, lastSeen: at };
+      const alone = resourceRows([found, spec], w.spec.source);
+      if (alone.pinned[0] !== spec) return `a ${w.spec.source} spec isn't the first resource row`;
+      if (alone.found.includes(spec) || !alone.found.includes(found)) return "a found link is a resource row, or the spec is under found";
+      const withDoc = resourceRows([found, spec, doc], w.spec.source);
+      if (w.spec.source === "detected" ? withDoc.pinned.includes(spec) || !withDoc.found.includes(spec) : withDoc.pinned[0] !== spec) return `a ${w.spec.source} spec beside a pinned doc is in the wrong place`;
+      return null;
+    },
+  },
+  {
+    id: "the-index-is-on-the-right-and-resizable",
+    why: "2026-12-05, the developer, on the new view in a tab: its column of Needs you, Agents, PRs, Spec and linked and Tasks sat on the left, so it read as Paseo's sidebar and then a second sidebar, and its width was fixed. The index is the right side of a ResizableSplit, its share kept per device inside INDEX_SPLIT's bounds.",
+    check() {
+      for (const total of [900, 1100, 1440, 2200]) {
+        const side = sideWidth(indexDefaultFraction(total), total, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain);
+        if (side < INDEX_SPLIT.minSide || total - side < INDEX_SPLIT.minMain) return `at ${total} px the index is ${side} px and the reader ${total - side} px`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "one-back-follows-history",
+    why: "2026-12-05, the developer: one plain Back that follows history like any back button (a card, then the question that opened it, then the overview), never a second 'Back to Q1' line or a bar naming where it goes; Esc and ← are the same Back, and walking between rows adds no step.",
+    check(w, now) {
+      const same = (a: string, b: string) => a === b;
+      const rows = needsYou(w, now).map(n => n.key);
+      // Walking every ask leaves no step; pressing each then going back retraces them in reverse, then the start.
+      let h: string[] = [];
+      for (let i = 1; i < rows.length; i++) h = navGo(h, rows[i - 1]!, rows[i]!, "step", same);
+      if (h.length) return `walking ${rows.length} asks left ${h.length} history steps`;
+      let at = "overview";
+      for (const r of rows) { h = navGo(h, at, r, "press", same); at = r; }
+      for (const want of [...rows.slice(0, -1)].reverse()) { const b = navBack(h, "overview"); if (b.to !== want) return `Back went to ${b.to}, not ${want}`; h = b.hist; }
+      if (rows.length && navBack(h, "overview").to !== "overview") return "Back with nothing left didn't reach the overview";
+      return null;
+    },
+  },
+  {
+    id: "only-unsettled-by-default",
+    why: "2026-12-05, the developer: the tab read 'Pull requests 531' and '531 subagents': every PR ever tracked, and every subagent Paseo had closed but never archived. A list shows what isn't settled (open PRs, open tasks, unsettled agents, live links) and 'Show all N' for the rest; every count is the unsettled one.",
+    check(w, now) {
+      const prs = sectionSummary("prs", w as never, now, { rows: [], needs: [], cards: [], permissions: 0, brief: null });
+      const open = w.prs.filter(p => !finishedPr(p)).length;
+      if (prs.count !== open) return `the PRs count says ${prs.count} with ${open} open`;
+      if (open < w.prs.length && prs.all !== w.prs.length) return `Show all says ${prs.all} of ${w.prs.length} PRs`;
+      const tasks = followUpObligations(w);
+      const t = sectionSummary("tasks", w as never, now, { rows: [], needs: [], cards: [], permissions: 0, brief: null, tasks });
+      if (t.count !== tasks.filter(o => !finishedTask(o)).length) return `the Tasks count says ${t.count}`;
+      return null;
+    },
+  },
   {
     id: "one-question-block",
     why: "2026-12-02, the developer: \"The artifact link is also in the question and in the 'attachment'\". The question block shows a link its text names by the link's title and never again below it; every other link stays below, none is lost.",
@@ -923,10 +1023,11 @@ export const INVARIANTS: Invariant[] = [
     id: "a-change-sends-only-what-changed",
     why: "2026-12-05 (AGENTS.md invariant 253, issue #503): one task changed in a busy workspace resent its whole list entry (its settled history, every merged PR's title) to every client on every change, megabytes on a slow phone link. A client that asks for patches gets the items that moved; applying the patch to the entry it holds must give exactly the new entry, or a feed would draw something other than what the worker holds.",
     check(whole) {
-      // A bounded sample of the entry (a few items of each list), so the check costs the same for any workspace
+      // A bounded sample of the entry (a few items of every list), so the check costs the same for any workspace
       // (a-check-costs-linear-in-its-workspace); the diff works item by item, so a sample exercises the same paths.
-      const w: Workspace = { ...whole, prs: whole.prs.slice(0, 3), obligations: whole.obligations.slice(0, 3), questions: whole.questions.slice(0, 3), batches: whole.batches.slice(0, 3) };
-      const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, (x as Record<string, unknown>)[k]])) : x);
+      // Compared with sameJson, never a key-sorted stringify: 2026-12-06 that allocated ~190 MB in test:scale's
+      // cold-start tick (140 workspaces) and moved CI's judged peak ~+5 MB (a-check-costs-linear-in-its-workspace).
+      const w = Object.fromEntries(Object.entries(whole).map(([k, v]) => [k, Array.isArray(v) ? v.slice(0, CHANGE_SAMPLE) : v])) as Workspace;
       const changes: Workspace[] = [
         { ...w, title: `${w.title} (renamed)` },
         w.obligations.length ? { ...w, obligations: [{ ...w.obligations[0]!, title: `${w.obligations[0]!.title} again` }, ...w.obligations.slice(1)] } : w,
@@ -935,15 +1036,15 @@ export const INVARIANTS: Invariant[] = [
       ];
       for (const next of changes) {
         const body = diffEntry(w, next);
-        if (!body) { if (canon(next) !== canon(w)) return "a changed entry made no patch"; continue; }
-        if (canon(applyEntryPatch(w, body)) !== canon(next)) return "a patch applied to the entry it was made from isn't the new entry";
+        if (!body) { if (!sameJson(next, w)) return "a changed entry made no patch"; continue; }
+        if (!sameJson(applyEntryPatch(w, body), next)) return "a patch applied to the entry it was made from isn't the new entry";
       }
       return diffEntry(w, JSON.parse(JSON.stringify(w)) as Workspace) ? "an unchanged entry made a patch" : null;
     },
   },
   {
     id: "a-question-reads-whole-in-either-layout",
-    why: "2026-12-05 (AGENTS.md invariant 254): the new view's reader always split a question beside its answers, which looked wrong when the text was short. Short questions now stack and long ones get the newspaper (a full-width lead, the rest beside the answers); the cut must never drop, reorder or break the question's words, and a phone must always stack.",
+    why: "2026-12-05 (AGENTS.md invariant 254): the new view's reader always split a question beside its answers, which looked wrong when the text was short. Short questions now stack and long ones get the newspaper (a full-width lead, the rest beside the answers); the cut must never drop, reorder or break the question's words, and a phone must always stack. 2026-12-05: on a phone the pinned answers covered a long question, so the answers pin only while they fit a small share of the screen (else only the Send row).",
     check(w) {
       // At most a few questions and widths, so the check costs the same for any workspace.
       for (const q of w.questions.slice(-5)) {
@@ -951,6 +1052,11 @@ export const INVARIANTS: Invariant[] = [
         if (!text) continue;
         const options = q.options.map(o => ({ label: o.label, consequence: o.consequence ?? null }));
         if (questionLayout({ width: 1200, phone: true, text, contextLines: 0, options }).kind !== "stacked") return `${q.id}: a phone got two columns`;
+        // The narrow reader: whatever pins to the bottom leaves the question most of the screen.
+        for (const [width, height] of [[360, 640], [390, 844]] as const) {
+          const form = estFormHeight(width, options);
+          if (height - pinnedHeight(footPin(form, height), form) < height * (1 - PIN_SHARE)) return `${q.id}: the pinned answers cover the question on a ${width}x${height} phone`;
+        }
         for (const width of [720, 960, 1280]) {
           const l = questionLayout({ width, phone: false, text, contextLines: 2, options });
           if (l.kind !== "newspaper") continue;
@@ -958,6 +1064,18 @@ export const INVARIANTS: Invariant[] = [
           if (whole.replace(/\s+/g, " ") !== text.replace(/\s+/g, " ")) return `${q.id}: the lead and the rest don't make the question at ${width}px`;
           if (!l.lead) return `${q.id}: an empty lead at ${width}px`;
         }
+      }
+      return null;
+    },
+  },
+  {
+    id: "a-question-number-stays-quiet",
+    why: "2026-12-05 (AGENTS.md invariant 274): Needs you read \"Q232 · Make Needs you the one inbox?\" in bold, the reference number first. The developer: the number is nice for reference, not the most important thing. A question's title leads; its number follows in small muted text (QuestionTitle).",
+    check(w, now) {
+      for (const i of needsYou(w, now)) if (i.kind === "question" && leadsWithQuestionNumber(i.title)) return `Needs you titles ${i.questionId} "${i.title}"`;
+      for (const q of (w.questions ?? []).slice(0, 5)) {
+        const [title, number] = questionFields(q as Parameters<typeof questionFields>[0]);
+        if (leadsWithQuestionNumber(title!.text) || number!.text !== q.id) return `the Questions list's row for ${q.id} reads "${title!.text}"`;
       }
       return null;
     },

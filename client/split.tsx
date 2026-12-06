@@ -30,6 +30,10 @@ export type SplitProps = {
   /** What the side pane is, for the handle's label ("Resize the detail pane"). */
   label: string;
   testID?: string;
+  /** The side pane's own testID (default `<testID>-side`), so a caller needs no wrapper view of its own. */
+  sideTestID?: string;
+  /** The main pane's testID, so a caller needs no wrapper view of its own. */
+  mainTestID?: string;
 };
 
 type Doc = { body: { style: { cursor: string; userSelect: string } } };
@@ -38,7 +42,7 @@ const STEP = 0.02;
 const BIG_STEP = 0.1;
 const HIT = 11;
 
-export function ResizableSplit({ theme, main, side, fraction, defaultFraction, minSide, minMain, range, onCommit, label, testID }: SplitProps) {
+export function ResizableSplit({ theme, main, side, fraction, defaultFraction, minSide, minMain, range, onCommit, label, testID, sideTestID, mainTestID }: SplitProps) {
   const c = theme.colors;
   const [total, setTotal] = useState(0);
   const [live, setLive] = useState<number | null>(null);
@@ -132,19 +136,23 @@ export function ResizableSplit({ theme, main, side, fraction, defaultFraction, m
       accessibilityActions: [{ name: "increment" }, { name: "decrement" }, { name: "activate", label: "Reset" }],
       onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => { const n = e.nativeEvent.actionName; if (n === "increment") step(1, false); else if (n === "decrement") step(-1, false); else if (n === "activate") reset(); } };
 
+  // At rest the divider is the side pane's own 1px border and no grip is drawn: two views fewer on every render of a
+  // busy pane (the new view's tab redraws on each question; invariant 220's cost).
+  const rest = fixed || !(dragging || hover || focus);
+  // The divider's views ride on the side pane (no wrapper of their own): absolutely placed over its left edge, drawn
+  // after the main pane so they sit on top of it.
   return <View testID={testID} onLayout={(e: LayoutChangeEvent) => setTotal(e.nativeEvent.layout.width)} style={{ flex: 1, flexDirection: "row", minWidth: 0 }}>
-    <View style={{ flex: 1, minWidth: 0 }}>{main}</View>
-    {/* The divider: a 1px border at rest; the hit area is wider than the line and sits on top of both edges. */}
-    <View style={{ width: 0, zIndex: 3 }}>
-      {/* A 2px line straddles the column (-1..+1); the hit area is centred on it, so the line sits in its middle. */}
-      <View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, left: lineWidth === 2 ? -1 : 0, width: lineWidth, backgroundColor: fixed ? c.border : lineColor }} />
+    <View testID={mainTestID} style={{ flex: 1, minWidth: 0, minHeight: 0 }}>{main}</View>
+    <View testID={sideTestID ?? (testID ? `${testID}-side` : undefined)} style={{ width, minWidth: 0, ...(rest ? { borderLeftWidth: 1, borderLeftColor: c.border } : null) }}>
+      {side}
+      {/* A 2px line straddles the edge (-1..+1); the hit area is centred on it, so the line sits in its middle. */}
+      {!rest && <View pointerEvents="none" style={{ position: "absolute", top: 0, bottom: 0, left: lineWidth === 2 ? -1 : 0, width: lineWidth, backgroundColor: lineColor, zIndex: 3 }} />}
       {!fixed && <>
-      <View pointerEvents="none" style={{ position: "absolute", top: "50%", left: -2, marginTop: -16, width: 5, height: 32, borderRadius: 3, backgroundColor: grip,
-        ...(web && focus ? { outlineStyle: "solid", outlineWidth: 2, outlineColor: c.accent, outlineOffset: 2 } as object : null) }} />
+      {grip !== "transparent" && <View pointerEvents="none" style={{ position: "absolute", top: "50%", left: -2, marginTop: -16, width: 5, height: 32, borderRadius: 3, backgroundColor: grip, zIndex: 3,
+        ...(web && focus ? { outlineStyle: "solid", outlineWidth: 2, outlineColor: c.accent, outlineOffset: 2 } as object : null) }} />}
       <View {...responder.panHandlers} {...(a11y as object)} testID={testID ? `${testID}-handle` : undefined}
-        style={{ position: "absolute", top: 0, bottom: 0, left: -Math.floor(HIT / 2), width: HIT, ...(web ? { cursor: "col-resize", outlineStyle: "none" } as object : null) }} />
+        style={{ position: "absolute", top: 0, bottom: 0, left: -Math.floor(HIT / 2), width: HIT, zIndex: 3, ...(web ? { cursor: "col-resize", outlineStyle: "none" } as object : null) }} />
       </>}
     </View>
-    <View testID={testID ? `${testID}-side` : undefined} style={{ width, minWidth: 0 }}>{side}</View>
   </View>;
 }

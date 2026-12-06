@@ -97,7 +97,7 @@ test("the new workspace view's index says both: its Needs-you count and its agen
   const { sectionSummary } = await import("../shared/view-r");
   const w = ws("busy", { mainAgentId: "ask", contributorAgentIds: ["helper"], prs: mergeReady() });
   const rows = [flagged("ask", "review", 4, { workspaceId: "busy", status: "running" }), row("helper", { workspaceId: "busy", status: "initializing" })];
-  const ctx = { rows, needs: [{ kind: "merge" }] as never, cards: [], links: 0, permissions: 0, brief: true };
+  const ctx = { rows, needs: [{ kind: "merge" }] as never, cards: [], resources: 0, permissions: 0, brief: true };
   assert.match(sectionSummary("needs", w, NOW, ctx).state ?? "", /./, "Needs you has its own line");
   assert.equal(sectionSummary("needs", w, NOW, ctx).count, 2);
   assert.match(sectionSummary("agents", w, NOW, ctx).state ?? "", /^2 working/);

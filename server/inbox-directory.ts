@@ -32,6 +32,7 @@ export function daemonDirectory(shared: DaemonDirectory = new DaemonDirectory(),
   return {
     agents: async () => (await all()).agents,
     workspaces: async () => (await all()).workspaces,
+    status(id) { const known = shared.cached(id); return known ? liveStatus(known as Snapshot) : null; },
     async agent(id) {
       await shared.read().catch(() => null);
       const known = shared.cached(id);

@@ -87,7 +87,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
 | Needs-you inbox, brief, Home | `server/inbox.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit) | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
-| Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
+| Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
 | The daily brief: the day's headline, today's meetings on a line, Needs you today (Home's brief pane, `daily_brief`) | `shared/daily-brief.ts`, `client/daily-brief.tsx` | [morning-brief](docs/morning-brief.md#the-daily-brief) |
 | Settings → Compass (was Morning brief): this week's plan (from Compass, a link, off; the one-time import and the move into Compass), the queue's settings and the brief's When | `shared/morning-brief.ts`, `server/morning-brief.ts`, `client/morning-brief-settings.tsx` | [morning-brief](docs/morning-brief.md#settings) |
@@ -107,9 +107,9 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
-| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/question-layout.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
+| The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
-| UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
+| UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
@@ -147,9 +147,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    - `test:scale` budgets (the gate in `verify`), on the realistic seed (`--realistic`: 140 workspaces, ~280 agents,
      three PRs with full snapshots per workspace, a fake GitHub with live-sized PR bodies): **`REALISTIC_PEAK_BUDGET_MB` peak RSS**
      of the worker's cold start (VmHWM 30 s after it appears, so the cold-start tick counts), judged as the median of
-     `PEAK_COLD_STARTS` (5) starts on the same seed (`peak-is-judged-on-several-cold-starts`, `peakVerdict`; 330.5: CI's
-     median 318.5 plus 4 standard deviations of that median, `medianSpreadMb` over CI's own readings, at least
-     `MIN_READINGS` of them, checked against `tests/fixtures/ci-peak-rss.txt`). One start is allocator luck
+     `PEAK_COLD_STARTS` (5) starts on the same seed (`peak-is-judged-on-several-cold-starts`, `peakVerdict`; 336.4: CI's
+     median 328 plus 4 standard deviations of that median, `medianSpreadMb` over CI's own readings, at least
+     `MIN_READINGS` of them, checked against `tests/fixtures/ci-peak-rss.txt`). 2026-12-06 it was re-derived for 2.7.0's
+     intended code cost, not noise: paired probes on the same runners read the 11-30 tree 313 (its fixture's level),
+     beta.0 316.5, beta.4 321, beta.11 329.5 and main 324.5, and what grew is code (the worker bundle +13 %, the
+     retained heap +5 MB of source, compiled code and native, no single merge). One start is allocator luck
      (2026-11-30: one run's five starts read 314-324 MB); judged on one start the gate never failed at a steady level
      but caught 2026-11-28's real +13 MB step in only 7 of 58 runs, so a regression looked like a flake. When CI's level
      moves without the code (2026-11-30: 79b9994f read 308, then 314-317 hours later), the budget is re-derived from
@@ -376,7 +379,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `report-issue-never-carries-secrets`). `report_issue`'s description is one line of at most 150 chars; its procedure
    comes back from the first call, and nothing is added to hooks or instructions. The dry run only reads; filing needs
    `confirm` with the plan id (and `screenshot_consent` when there are screenshots). Everything an issue carries goes
-   through one Redactor. A report about one workspace files only its structure (invariant 154). The same report files once (invariant 165). Guarded by `tests/report-issue.test.ts` and `tests/report-issue-redact.test.ts`
+   through one Redactor. A report about one workspace files only its structure (invariant 154). The same report files once (invariant 165). A report session (invariant 263) files only after the developer's File it on the question card the dry run hands over. Guarded by `tests/report-issue.test.ts` and `tests/report-issue-redact.test.ts`
    ([docs/report-issue.md](docs/report-issue.md)).
 12. **A rename is always undoable and never wakes an agent** (`rename-is-always-undoable`,
    `rename-never-wakes-an-agent`). Rename title with AI renames only on the developer's Rename (or an agent's confirmed
@@ -555,7 +558,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    FlatList comes from the kit (`@getpaseo/plugin/client/ui`), which hands the pan gesture to the list inside a Paseo
    bottom sheet or popover and is React Native's own everywhere else; a React Native one stays only in
    `client/scroll-allowlist.ts`, with why it never renders inside a sheet. A sheet coordinates one scrollable, so
-   nothing nests a second scroll view in a sheet's body on phones (Report an issue's Send to: `pickerScrolls`). A field
+   nothing nests a second scroll view in a sheet's body on phones (Report an issue's sheet has none since 2.7: no Send to). A field
    inside a Modal is the kit's TextInput, which keeps it above the keyboard. 2026-11-15: on a phone, Send to showed
    about six agents and nothing below them, "A new agent" included, could be reached. Guarded by
    `tests/sheet-scroll.test.ts` and `tests/report-send.test.ts`.
@@ -644,7 +647,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    surface close up, light and dark, into `docs/evidence/follow-up-icon/`.
 36. **A message is saved before it is sent and reaches its agent exactly once**
    (`a-message-is-saved-before-sent-and-arrives-once`). Every message Follow-up sends an agent (Q and brief answers,
-   repairs, Done checks, recovery, Overseer forwards, reports handed to an agent) is a `queue.json` item before anything
+   repairs, Done checks, recovery, Overseer forwards) is a `queue.json` item before anything
    talks to Paseo (`server/message-queue.ts`). Everything due for one agent goes as one message, a part per item, each
    with its own header, separated by a line holding only `---`; answers first, and repairs only to an idle agent. The action
    replies once it is saved, never after a Paseo call, and so does Retry or Try now on a queued item: a channel's
@@ -1351,7 +1354,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    worktree Paseo owns is deleted, uncommitted changes in it are lost (named as possible while its git status is
    unread), unpushed commits stay on the branch, and Paseo can restore it (`archiveConfirm`). No timer, rule or
    tool archives merged or done work. The only other archive calls undo a workspace Follow-up itself just created
-   (Report an issue's and New's rollback, New's Undo). Guarded by `tests/archive-on-click.test.ts` (every archive call
+   (Report an issue's and New's rollback, New's Undo), and close a report workspace Follow-up opened for one report
+   once that report is filed, cancelled or failed (`ReportWorkspaces`, `server/report-send.ts`: after its agent's turn
+   ends, once, or when the developer dismissed its question; it has no other work in it, and Paseo can restore it). Guarded by `tests/archive-on-click.test.ts` (every archive call
    in the plugin is allowed by name) and `tests/row-menu.test.ts`.
 89. **Tasks are the agent's** (`tasks-are-the-agent-s`). The panel's Tasks card is the agent's to-do list as the
    developer reads it: "Agent's tasks", folded to one line by default in every state ("6 open · 2 due · 1 stale"; due
@@ -1392,9 +1397,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    again blind. Guarded by `tests/dispatch-flow.test.ts`.
 94. **New reads nothing while closed** (`new-reads-nothing-while-closed`). Closed, New makes no request: no feed, no
    timer, no mcpproxy call. Open, it reads the Linear list once (shared for 60 s), one issue per paste, and a search
-   only on an explicit press. Home reads dispatches from its own feed (on Paseo 0.15, once at start and when New
-   closes). Settings → New work reads New's own settings once when the tab opens, never Linear. The only timer is a
-   queued dispatch's retry. Guarded by `tests/new-dialog.test.ts` and `tests/new-settings.test.ts`.
+   only on an explicit press. Home reads dispatches from its own feed (on Paseo 0.15, once at start, when New
+   closes and once when a dispatch its toast follows settles, `onDispatchSettled`). Settings → New work reads New's own settings once when the tab opens, never Linear. The only timers are a
+   queued dispatch's retry and the toast that follows a dispatch just picked (invariant 265), which reads that one
+   record a second only while it starts and stops once it settles, is queued for Paseo, or after three minutes.
+   Guarded by `tests/new-dialog.test.ts` and `tests/new-settings.test.ts`.
 95. **A taken issue is not a suggestion** (`a-taken-issue-is-not-a-suggestion`). One predicate decides whether an issue
    already has a workspace, `issueWorkspaces` (`shared/issue-workspace.ts`): a live (unarchived) workspace that links it,
    or one tracking a PR whose branch or title names its key as a whole token, the PR's workspace first, then the most
@@ -2153,7 +2160,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    and dark; every visible placeholder measured against its room; writes `search-wrap.json`).
 154. **A workspace report files only structure** (`a-workspace-report-files-only-structure`). Report a bug… (the last
    item of the shared row menu, so the panel's ⋯, Home and the sidebar all have it) opens the one Report sheet with an
-   "About <workspace>" line (bugs only, removable) and a new agent in that workspace as the default Send to; Send
+   "About <workspace>" line (bugs only, removable); the sheet opened from a workspace is about it too. That workspace is
+   the report's subject, never its recipient (the report opens a workspace of its own, invariant 263); Send
    carries the workspace id and the prompt tells the agent to pass `workspace_id` to `report_issue`. The agent gets
    Follow-up's view of that workspace locally to diagnose (status, PRs, tasks, questions, agents, recent warnings
    naming it). The public issue gets one "This workspace" section built from structure only (states, counts, timings,
@@ -2705,12 +2713,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    later joins the shared phase instead of starting its own turn. On the web each `Spinner` (`client/motion.tsx`)
    sets its CSS animation's `startTime` to one origin, `spinStart` (`shared/spin.ts`), the document timeline's zero,
    so its angle depends on the page's clock alone. Native spinners are the platform's own and keep their own phase.
-   Position and layout are unchanged. 2026-12-02, the developer: "the \"working\" icon animation is not lined up …
+   Position and layout are unchanged. Under reduced motion every `Spinner` holds still: the same LoaderCircle mark in
+   the same colour and size (`useReducedMotion`), for every caller. A working agent in the new workspace view (its
+   Agents rows, a subagent, the reader's head, the overview's main agent) draws this `Spinner`, never a still
+   LoaderCircle (2026-12-05, the developer: the Agents list's working icon didn't spin). 2026-12-02, the developer: "the \"working\" icon animation is not lined up …
    it's lined up, just the animation itself of the icon is at different times for each workspace": react-native-web's
    `ActivityIndicator` starts its spin when its element mounts, so rows that turned Working at different times spun at
    different angles. Guarded by `tests/spinner-phase.test.ts`, `INVARIANTS` and `scripts/screenshots.mjs --only
    spinner-phase` (spinners mounted half a turn apart within 4° of each other, no wobble; writes
-   `spinner-phase-after.json`).
+   `spinner-phase-after.json`), and `tests/view-r-tab.test.ts` (the view's working agent row, reduced motion).
 
 208. **Each rule Follow-up tells agents has one home** (`agent-text-has-one-home`). A rule lives in exactly one of
    three places: a tool's description, only when the agent needs it to decide whether or how to call that tool (what it
@@ -2815,19 +2826,30 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 224. **One Needs-you count** (`one-needs-you-count`). In the new view, every Needs-you number (the section header,
    open or folded, the header's "N need you", the overview's "N things need you") is `needsCount` of one list,
    `needsEntries` (`shared/view-r.ts`): one entry per index row, the tool asks as one row, then the asks and rows of
-   the workspace's one Needs you block (`needsYouBlock`), so the count is the panel block's too. Guarded by
-   `tests/view-r.test.ts`.
+   the workspace's one Needs you block (`needsYouBlock`), so the count is the panel block's too. A task waits on you
+   only while that list holds its ask (`taskWaitsOnYou`): the Tasks header and tile's "N waiting on you", a task row's
+   warning and its reader's word read it, and the workspace's status reads the same rule (`waitsOnDeveloper`,
+   `shared/questions.ts`: the covering question, else the card made from the task). A blocked task whose question is
+   answered is the agent's turn ("Answered · waits on the agent") until the agent moves it; no new number. 2026-12-05,
+   the header said "1 waiting on you" over an empty Needs you. An unread answer to the developer's own question (Your
+   questions, `an-answer-is-never-hidden`) is one selector too (`unreadAnswers`, `shared/your-questions.ts`, unsettled
+   by `questionSettled` and not asking): Home's and the sidebar's Answer row (`questionsByWorkspace`), the view's
+   Needs-you answer entry (`needsEntries`, so every Needs-you count), its folded Your questions row and the Your
+   questions card's count all read it, so the sidebar never says Answer while the view says nothing needs you; read,
+   it leaves both. A folded Your questions row is no ask: the panel's Needs you stays empty with it. 2026-12-05, the
+   sidebar said Answer over "Nothing needs you right now". Guarded by `tests/view-r.test.ts`.
 225. **The panel is Needs you and a dock** (`the-panel-is-needs-you-and-a-dock`). In the new view on a narrow surface
    (the side panel, a phone), the header is two short lines whose status keeps every number ("3/20 merged") and puts
-   what waits first, then the dock: six one-line tiles in two rows (PRs, Spec, Links; Agents, Tasks, Cards;
-   `dockTiles`, `shared/view-r.ts`) that never move, appear or drop with a count; the count and the most urgent state
-   change in place, and Spec is muted with no spec. Under them the goal on one line, then Needs you filling what is left:
+   what waits first, then the dock: five one-line tiles in two rows in the index's order (Resources, Cards; Agents,
+   PRs, Tasks; `dockTiles`, `shared/view-r.ts`, invariant 272) that never move, appear or drop with a count; the count
+   and the most urgent state change in place. Resources is the one exception: with nothing pinned it reads "Resources ·
+   2 found", muted, still first; with nothing pinned or found there is no Resources tile. Under them the goal on one line, then Needs you filling what is left:
    every entry that fits its height and "N more" (`fitCount`), so at rest the panel never scrolls. A tile opens its list
-   in Needs you's place with a Back bar that names Needs you and its count; a stack row opens its PRs in place and an
+   in Needs you's place under the view's one plain Back (invariant 270); a stack row opens its PRs in place and an
    agent row has its own Open chat. Nothing needs you is never a blank box: one line, then what is moving in the Agents
    and Pull requests lists' own rows (`quietRows`: running agents, then PRs in checks or review, at most 5), else the
    last activity's age in one unit (`lastActivityWords`). The tab's index shows at most 5 rows a section (`capRows`:
-   the 4 first and "N more", which opens the whole list in the reader). It costs less than the index it replaces
+   the 4 first and "Show all N", which opens the whole list in the reader; invariant 271). It costs less than the index it replaces
    (`tests/support/view-r-cost.ts`, 2026-12-05: side panel 440 open 58 texts · 86 views · 5 reads against 92 · 115 · 5;
    tab 207 · 263 · 5 against 219 · 272 · 5). 2026-12-04, the developer picked the dock on top (Q226). Guarded by
    `tests/view-r-panel.test.ts` and `tests/view-r.test.ts`.
@@ -3005,8 +3027,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`questionLayout`, `shared/question-layout.ts`) from the measured width and estimated line counts; the lead is cut at a
    paragraph, else a sentence, else a word, never inside a link, code, emphasis or a list, so the lead and the rest are
    the question's words, whole and in order. 2026-12-05, the developer: the reader always split a question beside its
-   answers, "which looks wrong when the text is short". Guarded by `tests/question-layout.test.ts` and the status
-   invariant of the same id.
+   answers, "which looks wrong when the text is short". Stacked in a wide reader, the answers stop at `STACK_MAX`
+   (720 px), and the reader shows every option's consequence whole (`consequenceLines`). Narrow (a phone, the side
+   panel) the question's text always shows: the answers pin to the bottom only while their measured height is at most
+   `PIN_SHARE` of the screen (`footPin`), else they follow the text in the scroll and only the Send row pins. 2026-12-05:
+   Q5's five answers, pinned on a phone, covered the question. Guarded by `tests/question-layout.test.ts` and the
+   status invariant of the same id (its phone check uses `estFormHeight` at 360x640 and 390x844).
 255. **A card reads back as show_card takes it** (`card-reads-back-as-input`). `show_card {id}` alone returns the shown
    card as `card`, in show_card's own input form (`cardAsInput`, `shared/cards.ts`): show it again unchanged and nothing
    changes, or change one block and send the card back. Media keep the workspace path they were shown from; a read
@@ -3123,6 +3149,19 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    2026-12-05, the attention-inbox proposal (idea 1): five plugins flagged must-act items five ways (a pill on every
    composer, a chat card, a list row, a red dot, a toast); Tom: "everything the plugins need the user for, it makes
    sense will go through follow-up". Guarded by `tests/attention-set.test.ts` and the status invariant of the same id.
+263. **A report runs in its own workspace and leaves none behind** (`a-report-runs-in-its-own-workspace`). Report an
+   issue's Send always opens a workspace for the report (a directory workspace in the project it was opened from,
+   followed at once) with one agent that does the work; there is no Send to, and the workspace it was opened from is
+   only the report's subject (invariant 154). The developer isn't in that chat, so the agent asks everything through
+   the question card (`report_issue`'s report session: the procedure says so, and the dry run hands over the exact
+   File it / Change it / Don't file it question), files only after File it, and every way out (filed, a prefilled link
+   without sign-in, cancelled, failed, the question dismissed: Don't file it, recorded and archived by the worker past
+   Undo's window since the agent never hears of it) is recorded once, shown as one toast with the link, and archives the workspace
+   when the agent's turn ends (a worker stop in between: at the next turn end or start). A start that fails archives
+   what it made. The sheet keeps one height whatever it holds, with no list inside. 2026-12-05, the developer: the
+   sheet grew and shrank, its dropdown popped out past its edge, and "nobody needs to pick an existing agent for a
+   report". Guarded by `tests/report-send.test.ts`, `tests/report-session.test.ts`, `tests/report-from-panel.test.ts`
+   and `tests/archive-on-click.test.ts`.
 264. **A planned action returns only what changes** (`a-planned-action-returns-only-what-changes`). A planned agent
    action's dry run shows the rows its change touches as they are now (`touchedBefore`, `shared/plan-change.ts`: list
    rows the input names by repo, id or key, fields it sets by name, and a count of the rest), and its confirm answers
@@ -3133,6 +3172,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    echoed the whole Shipping PRs config (every repository) twice per change; on 24 repositories a set_pr_workflow
    assign's dry run is now about 1,000 characters and its confirm about 500, against 11,800 each. Guarded by
    `tests/plan-change.test.ts`.
+
+265. **Dispatch is quick** (`dispatch-is-quick`). Picking an action closes Dispatch as soon as `follow.dispatch`
+   accepts it; nothing waits on Paseo with the sheet open, and there is no result screen (no step list, no Start
+   another: reopening Dispatch is the same). One toast follows the dispatch, updated in place
+   (`followDispatch`, `client/dispatch-toast.ts`; its words are `dispatchToast`, `shared/new-view.ts`): "Starting
+   <short title>…", then "Started" with Open workspace and Undo (inside the Undo window), or "<short title> didn't
+   start: <why>" with the failure's remedy (Change agent, Change base, else Try again), which reopens Dispatch on the
+   source with that field open. A failure also stays on Home's dispatch row for the hour, so a missed toast loses
+   nothing, and Home's row never toasts a dispatch the toast follows; on a Paseo without the home feed the row re-reads
+   once when the toast's follow settles (it read on close, before the dispatch finished). Keys run actions from anywhere in the sheet:
+   ⌘↵ (Ctrl+↵ off a Mac) the first, green action (Open it on a source with a workspace), ⌥↵ the second, ⌥⇧↵ the
+   third; plain ↵ also runs the first, but only when no other control has focus: in the note or an edit field it types, and on a focused button (the second action, More, a row) it runs that button (`keyTarget`). Each button and More's list show their chord
+   on desktop web. No digit chords: Paseo binds every Cmd/Ctrl/Alt digit at window capture. 2.7.0-beta.7, the
+   developer: "I want the dispatch feature to be quick". Guarded by `tests/new-dialog.test.ts`,
+   `tests/new-view.test.ts` and `tests/new-settings.test.ts`.
 
 266. **One row never blanks the view** (`one-row-never-blanks-the-view`). The new workspace view
    (`client/view-r.tsx`) draws each index row, section, the dock and the side panel's lists inside `CardBoundary` with
@@ -3178,6 +3232,93 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the developer: "We have a lot of settings now, add an option to search through all the settings easily". Guarded by
    `tests/settings-search.test.ts` (the committed index is a fresh build, every static settings row in `client/` is in
    it, every setting is found by its label, matching, picking, the row reveal and its mark on a fake page, find_action).
+269. **The index is on the right and resizable** (`the-index-is-on-the-right-and-resizable`). In the new view's wide
+   layout (the tab, Home's pane) the index (Needs you, Agents, Pull requests, Spec and linked, Tasks, Cards) is the
+   right side of a `ResizableSplit` (invariant 32) and the reader the main side, so the view never reads as Paseo's
+   sidebar and then a second sidebar, Paseo's explorer open or not. The divider drags, ← → move it (Shift for big
+   steps), Enter or a double-click resets, and it is a focusable separator. Its share is view state, per device
+   (`INDEX_FRACTION_KEY` in the device document, `readIndexFraction`), never a host setting, inside `INDEX_SPLIT`'s
+   bounds (default the old fixed column, 272/300/320 px by the view's width, `indexDefaultFraction`; never under 240 px; the reader keeps 420 px; at most half). 2026-12-05,
+   the developer on the tab: "put the column on the right ... draggable". It costs no more than the fixed column: at
+   rest the divider is the side pane's border with no grip, and the split's panes are the reader and the index
+   themselves (`mainTestID`, `sideTestID`); 2026-12-05 tab 1440 open 199 texts · 255 views · 5 reads against
+   207 · 263 · 5, a new question 92 · 119 against 96 · 123 (`tests/support/view-r-cost.ts`). Guarded by `tests/view-r-tab.test.ts`,
+   `tests/side-panes.test.ts` and `INVARIANTS`.
+270. **One Back follows history** (`one-back-follows-history`). The new view has one Back, plain "Back", that never
+   names where it goes and goes one step back in the view's history, like any back button: a card opened from a
+   question goes back to that question, then to the overview (the tab) or the index and Needs you (the side panel, a
+   phone). Every press that opens a page (a row, a card link in a question, a tile, a chat card's tap) is a step
+   (`navGo`); walking with ↑/↓ or j/k, the reader's Previous and Next, and the next ask after an answer add none, and
+   opening the page already shown adds nothing. Esc and ← in the reader are the same Back (`navBack`). Only one Back
+   is drawn at a time (`BackButton`): the narrow reader's bar, a tile list's bar, or the top of the tab's reader once
+   there is somewhere to go back to; the old "Back to Q1" line and "Needs you N" bar are gone. 2026-12-05, the
+   developer: one Back that follows history. Guarded by `tests/view-r-tab.test.ts` (the real view: history order, Esc,
+   stepping, one Back on screen) and `INVARIANTS`.
+271. **Only what isn't settled, by default** (`only-unsettled-by-default`). The new view's lists show what isn't
+   settled, each with "Show all N" for the rest (`unsettledRows`, `showAllWords`): open PRs (a merged or closed PR or
+   a stack of them is settled, `finishedPr`), open tasks (`finishedTask`), unsettled agents (a closed contributor or
+   subagent, `finishedAgent`), relevant links (a linked item whose status ended, `finishedLink`); questions follow
+   `questionSettled` (invariant 259: an unread answer is a row, the rest folds behind "Your questions"). Every count (the section headers, the side panel's tiles and their lists) is the
+   unsettled one; `all` carries the total. The tab's index ends a section with "Show all N" when it caps or leaves a
+   settled row out; a tile's list expands in place. Subagents: the inbox row's `subagents` counts unsettled
+   descendants and `subagentsAll` every live one (`descendants`, `server/inbox.ts`); `follow.agent-tree` lists
+   unsettled ones (and a closed parent above one) unless `all`. 2026-12-05, the developer: the tab read "Pull requests
+   531" (every PR the workspace ever tracked) and "531 subagents"; live, that main agent had 555 live descendants, 528
+   of them closed, because Paseo closes a finished subagent (idle unload) and never archives it, so the old count only
+   grew. Guarded by `tests/view-r-tab.test.ts` and `INVARIANTS`.
+272. **What you reach for first** (`what-you-reach-for-first`). The new view's index has one order on every surface (the
+   tab, Home's pane, the side panel, a phone): Needs you on top, the goal, Resources, Cards, then the machinery
+   (Agents, Pull requests, Tasks) last, which starts folded with its header's count and most urgent state
+   (`INDEX_ORDER`, `MACHINERY`, `startsOpen`, `shared/view-r.ts`). The side panel's dock reads in the same order, two
+   rows: what you reach for, then the machinery (`dockTiles`, `dockRows`). No section is sortable and no surface has
+   its own order: one good default. 2026-12-05, the developer, on the side panel and the tab: "Needs you on top, then
+   key resources (specs etc.), then cards, then Agents, PRs, Tasks". Guarded by `tests/view-r.test.ts`,
+   `tests/view-r-panel.test.ts` and `INVARIANTS`.
+273. **One resources section** (`one-resources-section`). Spec and Links are one section, Resources: what was pinned
+   (a spec an agent or the developer set, first; then what an agent pinned with `link_item` or the developer pinned or
+   added, in the order they came), a compact row each with its kind's icon, as many as there are (the tab folds past 5,
+   capRows). What Follow-up only found (links seen in the work, published artifacts, a detected spec) is one
+   "N more found" row under it, never counted as a resource; a detected spec is a row only while nothing is pinned
+   (`resourceRows`). Pin and Unpin are on the row itself (a pin on hover on a desktop; a long-press sheet with Pin or
+   Unpin and Open on a phone, drawn only then, so the index costs nothing more at rest), on a resource's page and on
+   the found list, all through the same paths an agent takes
+   (`usePinResource`: Pin is Add, the server's `LinkedItems.link` that `link_item` runs; Unpin is Remove, which
+   `unlink_item` runs, or the spec link's remove, `set_workspace_spec`). The agent text says what to pin: the spec, a
+   doc or site the work follows, an artifact published for the developer, the issue or thread it starts from, never
+   what it only mentions (`linkInstruction`, `link_item`). 2026-12-05, the developer: "a spec may be a site, a file, a
+   doc or an artifact the agent decided matters ... auto-detected links mean little". With the machinery folded it costs
+   less (`tests/support/view-r-cost.ts`, 2026-12-05: tab 1440 open 172 texts · 245 views · 5 reads against
+   199 · 255 · 5; side panel 440 56 · 86 · 5 against 58 · 86 · 5; the row pin added nothing: tab 172 · 286 · 5 and
+   panel 56 · 88 · 5 before and after). Guarded by `tests/view-r.test.ts`, `tests/view-r-tab.test.ts` (the row's
+   Unpin on hover and in the phone's sheet), `tests/view-r-panel.test.ts` and `INVARIANTS`.
+274. **A question's number stays quiet** (`a-question-number-stays-quiet`). A question's title is its heading; its
+   number (Q12) is a reference. Every surface draws the title through `QuestionTitle` (`client/question-title.tsx`): the
+   title in the surface's own style, then the number small, muted and regular in the same line box, so a one-line row's
+   clamp drops the number before any of the title and a screen reader hears the title, then the number
+   (`questionSpoken`). Where a row has a meta line under the title (the narrow Needs you block) the number opens it
+   instead; where a title bar takes only a string and cuts it to one line (the question sheet) the body opens with
+   the whole title and its number. The workspace view's index rows carry the number as `Row.number`, and Activity timeline rows as `Activity.number`. Needs you items
+   carry the plain title (`NeedItem.title`) and the number as `questionId`; the Questions list searches the number as
+   its own shown field, so "Q12" still finds and highlights it. Text an agent reads (a More context ask, its
+   instructions) keeps "Q12 · title" through `questionRefForAgent` (`shared/question-title.ts`), where the
+   number is how it finds the question. 2026-12-05, the developer, about "Q232 · Make Needs you the one inbox for your
+   other plugins?" in bold: the number is nice for reference but not the most important thing; about a dozen surfaces
+   built the title as `${q.id} · ${q.title}`. Guarded by `tests/question-number-quiet.test.ts` (a scan of `client/` and
+   `shared/` for that shape, the Needs you items, search, the rendered `QuestionTitle`) and the status invariant of the
+   same id.
+276. **Status never waits on a cache TTL** (`status-never-waits-on-a-cache-ttl`). Wherever Follow-up serves an agent's
+   running or idle from a copy it keeps (the inbox list's copy of Paseo's agents, `LIST_FRESH_MS`), it reads the status
+   live from the shared directory (`DaemonDirectory`, `server/directory.ts`), which lifecycle events patch at once:
+   `withLiveStatus` (`shared/agent-load.ts`) over `Directory.status` (`server/inbox-directory.ts`), one map read per
+   row (`cached` is indexed once per agent list) and a new object only for a row whose status moved, never a rebuild
+   of the copy on every change. So `inbox_list`, Home, the panel, the pill and the agent tree say running the moment
+   Paseo's turn starts, on any clock. 2026-12-05 (#506's running-needs render): the list copied the agents before
+   another agent's note (sent with `sourceAgentId`) was sent and kept the copy for `LIST_FRESH_MS`, so the note's turn
+   starting inside that window never reached the list: the working main agent read idle and "Finished" after
+   `agent.turn_started` had already patched the directory to running (the harness slows Follow-up's clock 1000×, so
+   there the window outlived the whole render).
+   Guarded by `tests/status-never-waits-on-a-cache-ttl.test.ts` and `INVARIANTS`.
+
 ## Bugs
 
 Every bug is fixed for its whole class:

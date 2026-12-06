@@ -25,6 +25,7 @@ import * as fs from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { createServer, connect } from "node:net";
+import { freePort } from "./free-port.mjs";
 import { performance } from "node:perf_hooks";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { createPaseoApi } from "@getpaseo/client";
@@ -73,7 +74,6 @@ const out = resolve(arg("--out", "docs/evidence/message-queue"));
 const root = await fs.mkdtemp(join(tmpdir(), "follow-message-queue-"));
 const home = join(root, "home"); const plugin = join(root, "plugin"); const fixture = join(root, "fixture");
 await Promise.all([home, plugin, fixture, out].map(p => fs.mkdir(p, { recursive: true })));
-const freePort = async () => { const s = createServer(); await new Promise(r => s.listen(0, "127.0.0.1", r)); const p = s.address().port; await new Promise(r => s.close(r)); return p; };
 const port = await freePort(); const proxyPort = await freePort();
 // A socket path must stay under ~104 bytes, so it lives in a short directory of its own.
 const socketDir = socketMode ? await fs.mkdtemp("/tmp/fu-mq-") : null;

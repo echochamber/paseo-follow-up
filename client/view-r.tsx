@@ -1,18 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLineHover } from "./line-hover";
-import { Platform, View } from "react-native";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Platform, View, type TextStyle } from "react-native";
+import { Icon, Modal } from "@getpaseo/plugin/client/ui";
+import { MenuItemContent, menuItemRow } from "./menu-item";
+import { sheetArmed } from "../shared/row-menu";
 import { usePaseo, useRpc } from "@getpaseo/plugin/client";
 import { Pressable, Text } from "./text";
 import { ScrollView } from "./keyboard";
 import { RichText } from "./rich-text";
+import { QuestionTitle } from "./question-title";
+import { questionSpoken } from "../shared/question-title";
 import { Button, IconButton, focusRing, text, type Theme } from "./kit";
+import { Spinner } from "./motion";
 import { headlineColor, readable, runningColor, toneColor } from "./theme";
 import { CardOpenContext, ShownCard } from "./shown-cards";
 import { useCards, type ViewCard } from "./card-data";
 import { useCardsOn } from "./display";
 import { useFold } from "./fold";
-import { useLinked, LinkedGlyph } from "./linked";
+import { useKept } from "./kept";
+import { useLinked, usePinResource, LinkedGlyph } from "./linked";
+import { linkedRow } from "../shared/linked-display";
+
+/** A resource's name, the Linked sheet's (`linkedRow`): "Slack thread", a doc's host and page, never a raw key. */
+const resName = (i: LinkedViewItem, mainAgentId: string | null) => linkedRow(i, mainAgentId).title;
 import { openLinkQuietly } from "./open-link";
 import { QuestionBody } from "./questions";
 import { PrDetail } from "./pr-sheet";
@@ -27,17 +37,23 @@ import { followUpObligations } from "../shared/follow-up";
 import { workspaceNow, lowerLead } from "../shared/now";
 import { ChipLine, useRowChipActions, type ChipRow } from "./row-chips";
 import type { RowChip, RowChips } from "../shared/row-chips";
-import { capRows, dockTiles, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, viewAtRow, type DockTile, type IndexSection } from "../shared/view-r";
+import { linkedQuestion } from "../shared/task-status";
+import { capRows, unsettledRows, showAllWords, dockTiles, dockRows, foundWords, resourceRows, startsOpen, fitCount, indexSections, lastActivityWords, needChips, needLook, needsCount, needsEntries, quietRows, sectionSummary, stackRows, keyIntent, queuedWords, readerFor, rowSelect, taskWaitsOnYou, taskWord, viewAtRow, navBack, navGo, INDEX_SPLIT, indexDefaultFraction, type DockTile, type IndexSection, type NavHow, type NeedEntry } from "../shared/view-r";
+import { ResizableSplit } from "./split";
+import { readIndexFraction, writeIndexFraction } from "../shared/settings-nav";
+import { useViewVersion } from "./view-store";
 import { takeViewAt, useViewAt } from "./view-at";
 import type { AgentTreeNode, InboxRow } from "../shared/inbox";
 import type { Pr, Workspace } from "../shared/model";
 import type { ViewPlace } from "./agent-card";
 import type { BlockBrief } from "../shared/needs-block";
 import { allQuestions } from "../shared/outside-run";
+import { finishedAgent, finishedLink, finishedPr, finishedTask } from "../shared/finished";
+import type { LinkedViewItem } from "../shared/linked";
 import { AnswerItem, YourQuestionsCard, answerMeta } from "./your-questions";
 import { useContextStore } from "./more-context";
 import type { ContextRequest } from "../shared/catch-up";
-import { answerLine, askingNow, questionLine, unreadAnswer } from "../shared/your-questions";
+import { answerLine, askingNow, questionLine, unreadAnswer, unreadAnswers } from "../shared/your-questions";
 import { CardBoundary, orLogged } from "./card-boundary";
 
 /**
@@ -45,10 +61,12 @@ import { CardBoundary, orLogged } from "./card-boundary";
  * index lists everything in the workspace as one-line rows under today's section names; the reader shows the selected
  * row whole. Off, the view draws as it always did (client/panel.tsx); nothing here runs.
  *
- * - Index order (shared/view-r.ts `indexSections`): the goal, Needs you, Agents, Pull requests, Spec and linked,
- *   Tasks, Cards. On narrow surfaces (the side panel, a phone) the goal sits below Needs you. Every section folds from
+ * - Index order (shared/view-r.ts `indexSections`, invariant 272): Needs you, the goal, Resources, Cards, then the
+ *   machinery: Agents, Pull requests, Tasks, which start folded. One order on every surface. Every section folds from
  *   its header (click or Enter); folded, the header keeps its count and its most urgent state in words. Folds are
- *   remembered per device (`useFold`); Needs you starts open.
+ *   remembered per device (`useFold`).
+ * - Resources (invariant 273): what was pinned, a row each with its kind's icon; what was only found behind one
+ *   "N more found" row. A resource's page in the reader opens it and has Pin or Unpin.
  * - Agents are a tree: an agent with subagents (Paseo's parentAgentId, the inbox row's `subagents`) has a folded
  *   "N subagents" row; opening it reads follow.agent-tree (the worker's directory snapshot, never a wake) and shows
  *   them nested, each with its state; any opens in the reader. That row only folds: the reader keeps what it shows.
@@ -69,23 +87,25 @@ type Open =
   | { kind: "card"; id: string; from?: Open } | { kind: "earlier" }
   | { kind: "pr"; key: string } | { kind: "stack"; stack: string } | { kind: "prs-all" }
   | { kind: "task"; id: string } | { kind: "tasks-done" }
-  | { kind: "spec" } | { kind: "link"; key: string } | { kind: "links-all" }
-  | { kind: "agent"; id: string; node?: AgentTreeNode } | { kind: "subagents"; id: string }
+  | { kind: "link"; key: string } | { kind: "found" }
+  | { kind: "agent"; id: string; node?: AgentTreeNode } | { kind: "subagents"; id: string; all?: boolean }
   | { kind: "answer"; id: string } | { kind: "questions" }
   | { kind: "overview" } | { kind: "list"; section: IndexSection };
-type Row = { key: string; section: IndexSection; icon: string; color: string; title: string; meta?: string | null; metaColor?: string; open: Open; a11y?: string; muted?: boolean; depth?: number; expanded?: boolean;
+type Row = { key: string; section: IndexSection; icon: string; color: string; title: string; /** A question's number, drawn muted after the title (QuestionTitle, invariant 274). */ number?: string; meta?: string | null; metaColor?: string; open: Open; a11y?: string; muted?: boolean; depth?: number; expanded?: boolean;
+  /** Settled (invariant 271): left out by default, listed behind its section's "Show all N". */
+  settled?: boolean;
   /** A Needs-you question's one-click chips (invariant 200, needChips): answer from the index; Read opens it in the reader. */
   chips?: RowChips | null;
   /** A second line under the title: an answer's first line under its question (invariant 259). */
-  sub?: string | null };
+  sub?: string | null;
+  /** A resource row's own Pin or Unpin (invariant 273): on hover on a desktop, in the long-press sheet on a phone. */
+  pin?: { label: "Pin" | "Unpin"; act: () => void; /** useKept key of its long-press sheet. */ kept: string } };
 type OnChip = (s: ChipRow, chip: RowChip) => void;
 
 /** What the view's Needs-you list is built from: the permissions, the brief (folding into its question) and the questions. */
 export const needsExtra = (w: Workspace, parts: Pick<ReaderParts, "permissionCount" | "brief" | "asked">) => ({ permissions: parts.permissionCount, brief: parts.brief?.ask ?? null, questions: allQuestions(w), answers: parts.asked });
 
-export const INDEX_W = (width: number) => width >= 1400 ? 320 : width >= 1100 ? 300 : 272;
-const LINKS_SHOWN = 3;
-const SECTION_LABEL: Record<IndexSection, string> = { goal: "", needs: "Needs you", prs: "Pull requests", cards: "Cards", tasks: "Tasks", links: "Spec and linked", agents: "Agents" };
+const SECTION_LABEL: Record<IndexSection, string> = { goal: "", needs: "Needs you", prs: "Pull requests", cards: "Cards", tasks: "Tasks", resources: "Resources", agents: "Agents" };
 
 export type ReaderParts = {
   /** The send queue and its repairs (MessagesCard). */
@@ -95,14 +115,18 @@ export type ReaderParts = {
   permissionCount: number;
   /** The main agent's open brief and its card; `ask` is what folds it into its question (shared/needs-block.ts). */
   brief: { title: string; card: ReactNode; ask: BlockBrief } | null;
-  /** Spec and linked's sheet (edit the spec link and the linked items). */
+  /** The Linked sheet: add a link by hand, remove one, undo a removal, edit the spec link. */
   editLinks: () => void;
   /** This workspace's questions (Your questions, the client's one store): unread answers are Needs-you rows. */
   asked: readonly ContextRequest[];
 };
 
+/** Where the view is: one step of its history (invariant 270, one-back-follows-history). */
+type Place = { selKey: string | null; opened: Open | null; narrowOpen: boolean; pane: PaneKey | null };
+const samePlace = (a: Place, b: Place) => a.selKey === b.selKey && a.narrowOpen === b.narrowOpen && a.pane === b.pane && (a.opened ? openKey(a.opened) : "") === (b.opened ? openKey(b.opened) : "");
+
 const openKey = (o: Open): string => o.kind === "need" ? `need:${o.item.key}` : o.kind === "card" ? `card:${o.id}` : o.kind === "pr" ? `pr:${o.key}` : o.kind === "stack" ? `stack:${o.stack}`
-  : o.kind === "task" ? `task:${o.id}` : o.kind === "link" ? `link:${o.key}` : o.kind === "answer" ? `answer:${o.id}` : o.kind === "agent" ? `agent:${o.id}` : o.kind === "subagents" ? `subagents:${o.id}` : o.kind;
+  : o.kind === "task" ? `task:${o.id}` : o.kind === "link" ? `link:${o.key}` : o.kind === "answer" ? `answer:${o.id}` : o.kind === "agent" ? `agent:${o.id}` : o.kind === "subagents" ? `subagents:${o.id}${o.all ? ":all" : ""}` : o.kind;
 
 export function ViewR({ workspace: w, theme, compact, now, place, wide, width, header, top, rows, openAgent, browserReady, parts, jump }: {
   /** The header's "5 need you" / "1 to fix", pressed: select the first ask, or the first PR to fix. */
@@ -112,7 +136,9 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
 }) {
   const c = theme.colors;
   const [openSubs, setOpenSubs] = useState<readonly string[]>([]);
-  const index = useIndexRows(w, theme, now, rows, wide, parts, openSubs);
+  // Agents whose closed subagents show too ("Show all N", invariant 271).
+  const [allSubs, setAllSubs] = useState<readonly string[]>([]);
+  const index = useIndexRows(w, theme, now, rows, wide, parts, openSubs, allSubs, place);
   const needs = index.rows.filter(r => r.section === "needs" && r.open.kind !== "overview" && r.open.kind !== "questions");
   const [selKey, setSelKey] = useState<string | null>(null);
   const [opened, setOpened] = useState<Open | null>(null);
@@ -120,7 +146,6 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   // The side panel's open tile (invariant 225): its list sits in Needs you's place until Back.
   const [pane, setPane] = useState<PaneKey | null>(null);
   const lastNeed = useRef(0);
-  const readerRef = useRef<View>(null);
   const byKey = new Map(index.rows.map(r => [r.key, r]));
   let sel: Row | null = selKey ? byKey.get(selKey) ?? null : null;
   // The selected ask left the index (answered, merged, sent): the next ask in its place, else the overview.
@@ -135,11 +160,25 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
   const onChip = useRowChipActions(null, useCallback((s: ChipRow) => pickRef.current(s.key), []));
   const toggleSubs = (id: string) => setOpenSubs(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   pickRef.current = key => { const r = byKey.get(key); if (r) pick(r); };
-  const pick = (row: Row | null, o?: Open, how: "press" | "step" = "press") => {
+  // One Back (invariant 270): every press is a step in one history; walking (↑/↓, j/k, Previous/Next) adds none.
+  const [hist, setHist] = useState<readonly Place[]>([]);
+  const here = (): Place => ({ selKey: sel?.key ?? null, opened: open, narrowOpen, pane });
+  const restore = (p: Place) => { setSelKey(p.selKey); setOpened(p.opened); setNarrowOpen(p.narrowOpen); setPane(p.pane); };
+  const go = (to: Place, how: NavHow) => { const from = here(); setHist(h => navGo(h, from, to, how, samePlace)); restore(to); };
+  const back = () => {
+    const start: Place = { selKey: null, opened: wide ? { kind: "overview" } : null, narrowOpen: false, pane: null };
+    const b = navBack(hist, start); setHist(b.hist); restore(b.to);
+  };
+  const openPane = (p: PaneKey | null) => { if (p === null || p === pane) back(); else go({ ...here(), selKey: sel?.key ?? null, pane: p }, "press"); };
+  const pick = (row: Row | null, o?: Open, how: NavHow = "press") => {
     const does = rowSelect(row?.open.kind ?? "", how);
-    if (row?.open.kind === "subagents") { if (does.fold) toggleSubs(row.open.id); if (does.select) { setOpened(open); setSelKey(row.key); } return; }
+    if (row?.open.kind === "subagents") {
+      // "Show all N" under a tree: the closed ones join it, folded open; never a step of the history.
+      if (row.open.all && does.fold) { const id = row.open.id; setAllSubs(prev => prev.includes(id) ? prev : [...prev, id]); setOpenSubs(prev => prev.includes(id) ? prev : [...prev, id]); return; }
+      if (does.fold) toggleSubs(row.open.id); if (does.select) { setOpened(open); setSelKey(row.key); } return;
+    }
     if (row?.section === "needs") lastNeed.current = Math.max(0, needs.indexOf(row));
-    setSelKey(row?.key ?? null); setOpened(o ?? row?.open ?? null); if (!wide) setNarrowOpen(true);
+    go({ selKey: row?.key ?? null, opened: o ?? row?.open ?? null, narrowOpen: wide ? narrowOpen : true, pane }, how);
   };
   useEffect(() => {
     if (!jump) return;
@@ -190,7 +229,7 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
       const el = e.target as El | null;
       const typing = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || !!el.isContentEditable);
       const inReader = !!el?.closest?.(`[data-testid="follow-up-reader"]`);
-      const intent = keyIntent({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, typing, inReader, narrowOpen: !wide && narrowOpen, question: open.kind === "need" && open.item.kind === "question" });
+      const intent = keyIntent({ key: e.key, meta: e.metaKey, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, typing, inReader, narrowOpen: !wide && (narrowOpen || !!pane), question: open.kind === "need" && open.item.kind === "question" });
       if (!intent) return;
       const r = root();
       if (intent.kind === "step") { e.preventDefault(); step(intent.by); }
@@ -208,44 +247,54 @@ export function ViewR({ workspace: w, theme, compact, now, place, wide, width, h
         const send = Array.from(r?.querySelectorAll?.(`[role="button"], button`) ?? []).find(x => /^Send/.test(x.getAttribute?.("aria-label") ?? ""));
         if (send?.click) { e.preventDefault(); send.click(); }
       } else if (intent.kind === "back") {
+        // Esc and ← are the one Back: one step of the view's history (invariant 270).
         e.preventDefault();
-        if (!wide && narrowOpen) setNarrowOpen(false);
-        else doc.querySelector?.(`[data-testid="follow-up-index"] [aria-selected="true"]`)?.focus?.();
+        back();
       }
     };
     doc.addEventListener("keydown", down, true); doc.addEventListener("keydown", on);
     return () => { doc.removeEventListener("keydown", down, true); doc.removeEventListener("keydown", on); };
   });
-  const advance = () => { const i = needs.findIndex(r => r.key === sel?.key); const next = needs[i + 1] ?? needs[i - 1] ?? null; lastNeed.current = Math.max(0, i); if (next) pick(next); else { setSelKey(null); setOpened({ kind: "overview" }); } };
-  const sectionRows = sel ? index.rows.filter(r => r.section === sel!.section) : [];
-  const reader = <View ref={readerRef} testID="follow-up-reader" style={{ flex: 1, minWidth: 0, minHeight: 0, backgroundColor: c.surface0 }}>
-    <CardBoundary key={sel?.key ?? openKey(open)} theme={theme} compact={compact} name={`reader:${sel?.key ?? openKey(open)}`} report={{ part: "reader", section: sel?.section ?? open.kind }}
-      after={!wide ? <BackTo label="Back" theme={theme} compact={compact} onPress={() => setNarrowOpen(false)} /> : null}>
-    <Reader open={open} listRows={sec => listRows(index, w, theme, sec)} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wide} rows={rows} cards={index.cards} linked={index.linked}
+  // Answered: the next ask takes its place, a walk rather than a step (Back never returns to an answered ask).
+  const advance = () => { const i = needs.findIndex(r => r.key === sel?.key); const next = needs[i + 1] ?? needs[i - 1] ?? null; lastNeed.current = Math.max(0, i); if (next) pick(next, undefined, "step"); else { setSelKey(null); setOpened({ kind: "overview" }); } };
+  // The one Back: the narrow reader's bar, else the tab's reader once there is somewhere to go back to.
+  const readerBack = !wide || hist.length > 0 || open.kind !== "overview" ? back : null;
+  // The found row is no resource: it isn't counted in "Resources · 2 of 3" and its page reads "Resources · found".
+  const sectionRows = sel ? index.rows.filter(r => r.section === sel!.section && r.open.kind !== "found") : [];
+  // Its own boundary (invariant 266): a page that throws draws one line, under the one Back on a narrow view.
+  const readerBody = <CardBoundary key={sel?.key ?? openKey(open)} theme={theme} compact={compact} name={`reader:${sel?.key ?? openKey(open)}`} report={{ part: "reader", section: sel?.section ?? open.kind }}
+      after={!wide ? <BackButton theme={theme} compact={compact} onPress={back} /> : null}>
+    <Reader open={open} listRows={sec => listRows(index, w, theme, sec)} workspace={w} theme={theme} compact={compact} now={now} place={place} wide={wide} rows={rows} cards={index.cards} linked={index.linked} res={index.res}
       openAgent={openAgent} browserReady={browserReady} parts={parts} onAnswered={advance} onPick={(o) => { const r = index.rows.find(x => openKey(x.open) === openKey(o)) ?? null; pick(r, o); }}
-      nav={!wide ? { back: () => setNarrowOpen(false), prev: at > 0 ? () => step(-1) : null, next: at < index.rows.length - 1 ? () => step(1) : null, where: sel && SECTION_LABEL[sel.section] ? `${SECTION_LABEL[sel.section]} · ${sectionRows.indexOf(sel) + 1} of ${sectionRows.length}` : open.kind === "list" ? `${SECTION_LABEL[open.section]} · all` : open.kind === "prs-all" ? "Pull requests · all" : "Overview" } : null}
-      position={sel?.section === "needs" && needs.length > 1 && needs.includes(sel) ? { at: needs.indexOf(sel) + 1, of: needs.length, prev: needs.indexOf(sel) > 0 ? () => pick(needs[needs.indexOf(sel!) - 1]!) : null, next: needs.indexOf(sel) < needs.length - 1 ? () => pick(needs[needs.indexOf(sel!) + 1]!) : null } : null} />
-    </CardBoundary>
-  </View>;
+      back={readerBack}
+      nav={!wide ? { prev: at > 0 ? () => step(-1) : null, next: at < index.rows.length - 1 ? () => step(1) : null, where: sel?.open.kind === "found" ? `${SECTION_LABEL.resources} · found` : sel && SECTION_LABEL[sel.section] ? `${SECTION_LABEL[sel.section]} · ${sectionRows.indexOf(sel) + 1} of ${sectionRows.length}` : open.kind === "list" ? `${SECTION_LABEL[open.section]} · all` : open.kind === "prs-all" ? "Pull requests · all" : "Overview" } : null}
+      position={sel?.section === "needs" && needs.length > 1 && needs.includes(sel) ? { at: needs.indexOf(sel) + 1, of: needs.length, prev: needs.indexOf(sel) > 0 ? () => pick(needs[needs.indexOf(sel!) - 1]!, undefined, "step") : null, next: needs.indexOf(sel) < needs.length - 1 ? () => pick(needs[needs.indexOf(sel!) + 1]!, undefined, "step") : null } : null} />
+    </CardBoundary>;
+  const reader = <View testID="follow-up-reader" style={{ flex: 1, minWidth: 0, minHeight: 0, backgroundColor: c.surface0 }}>{readerBody}</View>;
   const list = <IndexList index={index} selected={sel?.key ?? null} theme={theme} compact={compact} onPick={r => pick(r)} wide={wide} openAll={() => pick(null, { kind: "prs-all" })} onChip={onChip} openList={s => pick(null, { kind: "list", section: s })} />;
+  // The tab: the reader, then the index on the right behind a divider the developer drags (invariant 269), so the view
+  // isn't Paseo's sidebar and then a second sidebar; its share is kept per device.
   if (wide) return <View testID="follow-up-view-r" style={{ flex: 1, minHeight: 0 }}>
     {place !== "panel" && top}
     {header}
-    <View style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
-      <View testID="follow-up-index" style={{ width: INDEX_W(width), flexShrink: 0, borderRightWidth: 1, borderRightColor: c.border, backgroundColor: c.surface0 }}>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }}>{list}</ScrollView>
-      </View>
-      {reader}
-    </View>
+    <IndexSplit theme={theme} width={width} main={readerBody} side={<ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }}>{list}</ScrollView>} />
   </View>;
   return <View testID="follow-up-view-r" style={{ flex: 1, minHeight: 0 }}>
     {(!compact || place !== "panel") && top}
     {narrowOpen ? <View style={{ flex: 1, minHeight: 0 }}>{header}{reader}</View>
       : <View style={{ flex: 1, minHeight: 0 }}>{header}<View testID="follow-up-index" style={{ flex: 1, minHeight: 0 }}>
-        <PanelBody index={index} w={w} theme={theme} compact={compact} selected={sel?.key ?? null} pane={pane} setPane={setPane} onChip={onChip}
+        <PanelBody index={index} w={w} theme={theme} compact={compact} selected={sel?.key ?? null} pane={pane} setPane={openPane} back={back} onChip={onChip} editLinks={parts.editLinks}
           onPick={r => pick(r)} openOpen={o => pick(null, o)} openAgent={openAgent} />
       </View></View>}
   </View>;
+}
+
+/** The index column's divider: dragged, ← → on it, Enter or a double-click resets; its share is this device's. */
+function IndexSplit({ theme, width, main, side }: { theme: Theme; width: number; main: ReactNode; side: ReactNode }) {
+  useViewVersion();
+  return <ResizableSplit theme={theme} main={main} side={side} testID="follow-up-index-split" mainTestID="follow-up-reader" sideTestID="follow-up-index" label="Resize the list"
+    fraction={readIndexFraction(INDEX_SPLIT.range)} defaultFraction={indexDefaultFraction(width)} range={INDEX_SPLIT.range}
+    minSide={INDEX_SPLIT.minSide} minMain={INDEX_SPLIT.minMain} onCommit={f => writeIndexFraction(f)} />;
 }
 
 /**
@@ -261,28 +310,32 @@ const NeedsFill = (p: PanelProps) => <CardBoundary drop theme={p.theme} compact=
 const PaneList = (p: PanelProps & { section: PaneKey }) => <CardBoundary drop theme={p.theme} compact={p.compact} name={`section:${p.section}`} report={{ part: "section", section: p.section }}><PaneListBody {...p} /></CardBoundary>;
 
 /** An agent's subagents, read when its "N subagents" row is open (follow.agent-tree; never a wake). */
-function useAgentTrees(ids: readonly string[]) {
+function useAgentTrees(ids: readonly string[], all: readonly string[]) {
   const read = useRpc(agentTreeRpc);
   const [trees, setTrees] = useState<Record<string, { nodes: AgentTreeNode[]; more: number } | "loading" | "error">>({});
-  const key = ids.join(",");
+  // One entry per agent and scope: unsettled only, or every subagent once "Show all N" was pressed.
+  const keys = ids.map(id => all.includes(id) ? `${id}:all` : id);
+  const key = keys.join(",");
   useEffect(() => {
     let live = true;
-    for (const id of ids) {
-      setTrees(prev => prev[id] && prev[id] !== "error" ? prev : { ...prev, [id]: "loading" });
-      read({ agentId: id }).then(t => { if (live) setTrees(prev => ({ ...prev, [id]: t })); }, () => { if (live) setTrees(prev => ({ ...prev, [id]: "error" })); });
+    for (const k of keys) {
+      const [id, scope] = k.split(":") as [string, string | undefined];
+      setTrees(prev => prev[k] && prev[k] !== "error" ? prev : { ...prev, [k]: "loading" });
+      read({ agentId: id, ...(scope ? { all: true } : {}) }).then(t => { if (live) setTrees(prev => ({ ...prev, [k]: t })); }, () => { if (live) setTrees(prev => ({ ...prev, [k]: "error" })); });
     }
     return () => { live = false; };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return trees;
+  return (id: string) => trees[all.includes(id) ? `${id}:all` : id];
 }
 
 /** Every row of the index, in the fixed section order. */
-function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readonly InboxRow[], wide: boolean, parts: ReaderParts, openSubs: readonly string[]) {
+function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readonly InboxRow[], wide: boolean, parts: ReaderParts, openSubs: readonly string[], allSubs: readonly string[], place: ViewPlace) {
   const c = theme.colors;
   const on = useCardsOn();
   const data = useCards(w.id, on ? w.shownCards : undefined, on);
   const linked = useLinked(w.id);
-  const trees = useAgentTrees(openSubs);
+  const pinner = usePinResource(w.id);
+  const treeOf = useAgentTrees(openSubs, allSubs);
   const order = useRef<string[] | null>(null);
   const asked = useMemo(() => pointedCards(w.questions), [w.questions]);
   const out: Row[] = [];
@@ -290,8 +343,9 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   if (w.goal?.trim()) out.push({ key: "goal", section: "goal", icon: "Target", color: c.foregroundMuted, title: w.goal.trim(), muted: true, open: { kind: "overview" }, a11y: `Goal: ${w.goal.trim()}. Opens the overview` });
   // Needs you: pending permissions, the main agent's open brief, then one row per item in Needs you's own order.
   // One row per needsEntries entry (invariant 224, one-needs-you-count): every Needs-you number counts these rows.
+  // The task rows read the same entries (taskWaitsOnYou), so "waiting on you" never counts what Needs you doesn't list.
+  const entries = orLogged("the Needs you list", [] as NeedEntry[], () => needsEntries(needsYou(w, now), needsExtra(w, parts)), "needs");
   orLogged("the Needs you rows", undefined, () => {
-    const entries = needsEntries(needsYou(w, now), needsExtra(w, parts));
     // One icon and colour per kind, Home's (needLook): a Review never wears a question's glyph.
     const glyph = (e: Parameters<typeof needLook>[0]): [string, string] => { const l = needLook(e); return [l.icon, l.key === "merge" ? readable(c.statusSuccess, c) : headlineColor(l.tone, c)]; };
     for (const e of entries) {
@@ -311,10 +365,12 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
       const about = batch ? [...new Set(batch.tasks.map(t => t.target.includes("#") ? `#${t.target.split("#").pop()}` : null).filter(Boolean))].join(", ") : "";
       const title = n.kind === "send" ? `Send ${n.what}${about ? ` · ${about}` : ""}` : n.title;
       const meta = n.kind === "question" ? (n.state === "stopped" ? "stopped" : null) : n.kind === "merge" ? (title.includes(`#${n.number}`) ? null : `#${n.number}`) : n.kind === "send" ? (w.enable_auto_sends ? "auto" : null) : null;
-      out.push({ key: `need:${n.key}`, section: "needs", icon, color, title, meta, metaColor: n.kind === "question" && n.state === "stopped" ? readable(c.statusWarning, c) : undefined, open: { kind: "need", item: n }, chips: needChips(e, w) });
+      out.push({ key: `need:${n.key}`, section: "needs", icon, color, title, ...(n.kind === "question" ? { number: n.questionId } : {}), meta, metaColor: n.kind === "question" && n.state === "stopped" ? readable(c.statusWarning, c) : undefined, open: { kind: "need", item: n }, chips: needChips(e, w) });
     }
     // Your questions: what isn't unread folds behind one row (settled, or still asking); it opens the whole card.
-    const quiet = parts.asked.filter(r => !unreadAnswer(r));
+    // Everything the answer rows don't hold (unreadAnswers, the one selector): folds behind the Your questions row.
+    const unread = new Set(unreadAnswers(parts.asked).map(r => r.id));
+    const quiet = parts.asked.filter(r => !unread.has(r.id));
     if (quiet.length) {
       const asking = quiet.filter(askingNow).length;
       out.push({ key: "questions", section: "needs", icon: "MessageSquareReply", color: c.foregroundMuted, title: "Your questions", muted: true, meta: asking ? `${asking} asking` : String(quiet.length),
@@ -324,24 +380,33 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
   // Agents: one row each, main first, with what it is doing now; its subagents fold under it as a tree.
   orLogged("the agents rows", undefined, () => {
     const byAgent = new Map(inboxRows.map(r => [r.agentId, r]));
-    for (const n of workspaceNow(w, inboxRows, now).filter(n => n.role === "main" || n.state.kind !== "closed")) {
+    // A contributor Paseo closed is settled (invariant 271): behind the section's "Show all N".
+    for (const n of workspaceNow(w, inboxRows, now)) {
+      const settled = n.role !== "main" && n.state.kind === "closed";
       const who = n.role === "main" ? "Main agent" : byAgent.get(n.agentId)?.title?.trim() || w.taskAgents?.[n.agentId]?.title?.trim() || "Another agent";
       const running = n.state.kind === "working" || n.state.kind === "compacting";
-      out.push({ key: `agent:${n.agentId}`, section: "agents", icon: running ? "LoaderCircle" : "Bot", color: running ? runningColor(c) : c.foregroundMuted, title: who,
-        meta: (n.work?.text && n.work.text !== who ? n.work.text : null) ?? (n.state.text ? lowerLead(n.state.text) : null), open: { kind: "agent", id: n.agentId } });
-      const subs = byAgent.get(n.agentId)?.subagents ?? 0;
-      if (!subs) continue;
+      out.push({ key: `agent:${n.agentId}`, section: "agents", icon: running ? SPIN : "Bot", color: running ? runningColor(c) : c.foregroundMuted, title: who,
+        meta: (n.work?.text && n.work.text !== who ? n.work.text : null) ?? (n.state.text ? lowerLead(n.state.text) : null), open: { kind: "agent", id: n.agentId }, ...(settled ? { settled } : {}) });
+      // Its unsettled subagents (invariant 271); closed ones join the tree on "Show all N".
+      const ib = byAgent.get(n.agentId);
+      const subs = ib?.subagents ?? 0; const everyone = Math.max(subs, ib?.subagentsAll ?? 0);
+      if (!everyone) continue;
+      const showsAll = allSubs.includes(n.agentId);
       const expanded = openSubs.includes(n.agentId);
-      const tree = trees[n.agentId];
-      out.push({ key: `subagents:${n.agentId}`, section: "agents", icon: expanded ? "ChevronDown" : "ChevronRight", color: c.foregroundMuted, title: `${subs} subagent${subs === 1 ? "" : "s"}`, depth: 1, expanded,
-        meta: expanded && tree === "loading" ? "loading" : expanded && tree === "error" ? "couldn't load" : null, open: { kind: "subagents", id: n.agentId }, a11y: `${subs} subagent${subs === 1 ? "" : "s"} of ${who}` });
+      const tree = treeOf(n.agentId);
+      const shownN = showsAll ? everyone : subs;
+      out.push({ key: `subagents:${n.agentId}`, section: "agents", icon: expanded ? "ChevronDown" : "ChevronRight", color: c.foregroundMuted, depth: 1, expanded, ...(settled ? { settled } : {}),
+        title: shownN ? `${shownN} subagent${shownN === 1 ? "" : "s"}` : `${showAllWords(everyone)} subagents`,
+        meta: expanded && tree === "loading" ? "loading" : expanded && tree === "error" ? "couldn't load" : null, open: { kind: "subagents", id: n.agentId, ...(shownN ? {} : { all: true }) }, a11y: shownN ? `${shownN} subagent${shownN === 1 ? "" : "s"} of ${who}` : `${showAllWords(everyone)} subagents of ${who}, every one closed` });
       if (expanded && tree && typeof tree === "object") {
         for (const node of tree.nodes) {
           const busy = node.status === "running" || node.status === "initializing";
-          out.push({ key: `agent:${node.agentId}`, section: "agents", icon: busy ? "LoaderCircle" : "Bot", color: busy ? runningColor(c) : c.foregroundMuted, title: node.title ?? "Subagent", depth: node.depth + 1,
+          out.push({ key: `agent:${node.agentId}`, section: "agents", icon: busy ? SPIN : "Bot", color: busy ? runningColor(c) : c.foregroundMuted, title: node.title ?? "Subagent", depth: node.depth + 1,
             meta: nodeLine(node, now), open: { kind: "agent", id: node.agentId, node } });
         }
         if (tree.more) out.push({ key: `subagents-more:${n.agentId}`, section: "agents", icon: "Ellipsis", color: c.foregroundMuted, title: `${tree.more} more`, depth: 2, open: { kind: "agent", id: n.agentId } });
+        if (!showsAll && everyone > subs) out.push({ key: `subagents-all:${n.agentId}`, section: "agents", icon: "ChevronsDown", color: c.foregroundMuted, title: showAllWords(everyone), muted: true, depth: 2,
+          open: { kind: "subagents", id: n.agentId, all: true }, a11y: `${showAllWords(everyone)} subagents of ${who}, closed ones too` });
       }
     }
   }, "agents");
@@ -351,28 +416,34 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
       if (s.kind === "lone") {
         const p = s.pr; const tone = prTone(p); const st = prWord(compactPrStatus(p).label);
         out.push({ key: `pr:${p.key}`, section: "prs", icon: tone === "merged" ? "GitMerge" : tone === "draft" ? "GitPullRequestDraft" : "GitPullRequest", color: toneColor(c, tone), title: p.snapshot?.title ?? `#${p.number}`,
-          meta: st, metaColor: tone === "danger" || tone === "warning" || tone === "approved" ? toneColor(c, tone) : undefined, a11y: `#${p.number} ${p.snapshot?.title ?? ""}, ${st}`, open: { kind: "pr", key: p.key } });
+          meta: st, metaColor: tone === "danger" || tone === "warning" || tone === "approved" ? toneColor(c, tone) : undefined, a11y: `#${p.number} ${p.snapshot?.title ?? ""}, ${st}`, open: { kind: "pr", key: p.key }, ...(finishedPr(p) ? { settled: true } : {}) });
       } else {
         const tone = s.worst;
         out.push({ key: `stack:${s.stack}`, section: "prs", icon: "Layers", color: toneColor(c, tone), title: s.stack, meta: s.words, metaColor: tone === "danger" || tone === "warning" ? toneColor(c, tone) : undefined,
-          a11y: `Stack ${s.stack}, ${s.words}`, open: { kind: "stack", stack: s.stack } });
+          a11y: `Stack ${s.stack}, ${s.words}`, open: { kind: "stack", stack: s.stack }, ...(s.prs.every(finishedPr) ? { settled: true } : {}) });
       }
     }
   }, "prs");
-  // Spec and linked: the spec, then three linked items, then "N more".
-  if (w.spec?.url) out.push({ key: "spec", section: "links", icon: "FileText", color: c.foreground, title: w.spec.title || "Spec", meta: "spec", open: { kind: "spec" } });
-  const items = (linked.data?.items ?? []).filter(i => !(w.spec?.url && i.url === w.spec.url) && i.origin !== "spec");
-  for (const i of items.slice(0, LINKS_SHOWN)) out.push({ key: `link:${i.key}`, section: "links", icon: `kind:${i.kind}`, color: c.foregroundMuted, title: i.title ?? i.key, open: { kind: "link", key: i.key } });
-  if (items.length > LINKS_SHOWN) out.push({ key: "links-all", section: "links", icon: "Ellipsis", color: c.foregroundMuted, title: `${items.length - LINKS_SHOWN} more`, open: { kind: "links-all" } });
-  // Tasks: the open ones a row each; done ones fold into one row.
-const tasks = followUpObligations(w);
+  // Resources (invariant 273): what was pinned, a row each, icon by kind (the spec its own); one whose own status ended
+  // (finishedLink) is settled. What was only found sits behind one "N more found" row.
+  const items = linked.data?.items ?? specOnly(w);
+  const res = resourceRows(items, w.spec?.source);
+  for (const i of res.pinned) out.push({ key: `link:${i.key}`, section: "resources", icon: i.spec ? "FileText" : `kind:${i.kind}`, color: i.spec ? c.foreground : c.foregroundMuted, title: resName(i, w.mainAgentId),
+    meta: finishedLink(i) ? i.status?.toLowerCase() ?? null : i.spec ? "spec" : null, open: { kind: "link", key: i.key }, ...(finishedLink(i) ? { settled: true } : {}),
+    pin: { ...(i === res.detectedSpec ? { label: "Pin" as const, act: () => pinner.pin(i) } : { label: "Unpin" as const, act: () => pinner.unpin(i) }), kept: `view-r:${place}:${w.id}:pin:${i.key}` } });
+  if (res.found.length) out.push({ key: "found", section: "resources", icon: "ChevronRight", color: c.foregroundMuted, title: foundWords(res.found.length, res.pinned.length), muted: true, open: { kind: "found" },
+    a11y: `${foundWords(res.found.length, res.pinned.length)}: links seen in the work, not pinned` });
+  // Tasks: a row each; done and waived ones are settled.
+  const tasks = followUpObligations(w);
   orLogged("the task rows", undefined, () => {
-    const doneTasks = tasks.filter(o => o.status === "done" || o.status === "waived");
-    for (const o of tasks.filter(o => !doneTasks.includes(o))) {
+    for (const o of tasks) {
+      const done = finishedTask(o);
       const after = o.afterPrs.map(k => `#${k.split("#").pop()}`).join(", ");
-      out.push({ key: `task:${o.id}`, section: "tasks", icon: o.status === "blocked" ? "CircleAlert" : "Circle", color: o.status === "blocked" ? c.statusWarning : c.foregroundMuted, title: o.title, meta: after ? `after ${after}` : statusWord(o.status).toLowerCase(), open: { kind: "task", id: o.id } });
+      // Warning and "waiting on you" only while Needs you lists its ask (one-needs-you-count, taskWaitsOnYou).
+      const waiting = !done && taskWaitsOnYou(o, entries, w.questions);
+      out.push({ key: `task:${o.id}`, section: "tasks", icon: done ? "CircleCheck" : waiting ? "CircleAlert" : "Circle", color: done ? readable(c.statusSuccess, c) : waiting ? c.statusWarning : c.foregroundMuted, title: o.title,
+        meta: !done && after ? `after ${after}` : taskWordFor(o, w, entries).toLowerCase(), open: { kind: "task", id: o.id }, ...(done ? { settled: true } : {}) });
     }
-    if (doneTasks.length) out.push({ key: "tasks-done", section: "tasks", icon: "CircleCheck", color: readable(c.statusSuccess, c), title: `${doneTasks.length} done`, open: { kind: "tasks-done" } });
   }, "tasks");
   // Cards: the current ones a line each (the existing card rules: an old card starts folded), older ones in one Earlier row.
   let cards: { current: ViewCard[]; earlier: ViewCard[]; byId: Map<string, ViewCard> } = { current: [], earlier: [], byId: new Map() };
@@ -386,7 +457,7 @@ const tasks = followUpObligations(w);
       meta: card.freshness.kind === "live" ? "live" : freshLabel(card.freshness.kind, card.freshness.label, card.updatedAt, now).replace(/^Updated /, ""), metaColor: card.freshness.kind === "live" ? readable(c.statusSuccess, c) : undefined, open: { kind: "card", id: card.id } });
     if (cards.earlier.length) out.push({ key: "earlier", section: "cards", icon: "History", color: c.foregroundMuted, title: "Earlier", meta: String(cards.earlier.length), open: { kind: "earlier" } });
   }
-  const sections = indexSections(wide);
+  const sections = indexSections();
   const rank = (r: Row) => sections.indexOf(r.section);
   const sorted = out.map((r, i) => [r, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
   // The workspace's latest activity, for "Nothing needs you · last activity 2h ago" (invariant 225).
@@ -394,10 +465,18 @@ const tasks = followUpObligations(w);
   // Its agents' last activity, else (no inbox row yet) the last merge or question Follow-up recorded.
   const lastAt = [...inboxRows.filter(r => r.workspaceId === w.id || mine.has(r.agentId)).map(r => r.lastActivityAt ?? ""),
     ...w.prs.map(x => x.snapshot?.mergedAt ?? ""), ...w.questions.map(q => q.askedAt ?? "")].sort().pop() || null;
-  return { now, lastAt, all: sorted, rows: sorted, cards, linked: items, sections, summary: (s: IndexSection) => sectionSummary(s, w, now, { rows: inboxRows, cards: cards.current, links: items.length + (w.spec?.url ? 1 : 0), needs: needsYou(w, now), ...needsExtra(w, parts), tasks }) };
+  // Unsettled rows by default (invariant 271); `all` keeps the settled ones for "Show all N".
+  const resources = res.pinned.filter(i => !finishedLink(i)).length;
+  return { now, lastAt, all: sorted, rows: sorted.filter(r => !r.settled), cards, linked: items, res, sections, summary: (s: IndexSection) => sectionSummary(s, w, now, { rows: inboxRows, cards: cards.current, resources, resourcesAll: res.pinned.length, needs: needsYou(w, now), ...needsExtra(w, parts), tasks }) };
 }
 
 type Index = ReturnType<typeof useIndexRows>;
+
+/** Before the linked view loads: the spec alone, so its row doesn't wait on a read. */
+function specOnly(w: Workspace): LinkedViewItem[] {
+  if (!w.spec?.url) return [];
+  return [{ key: w.spec.url, kind: "artifact", url: w.spec.url, title: w.spec.title, status: null, statusTone: null, origin: "spec", by: w.spec.by, why: null, firstSeen: w.spec.at, lastSeen: w.spec.at, checkedAt: null, spec: true }];
+}
 
 /** The index: the sections in order, each folding from its header; a folded one is left out of j/k too. */
 function IndexList({ index, selected, theme, compact, onPick, wide, openAll, onChip, openList }: { index: Index; selected: string | null; theme: Theme; compact: boolean; onPick: (r: Row) => void; wide: boolean; openAll: () => void; onChip: OnChip; openList: (s: IndexSection) => void }) {
@@ -409,35 +488,53 @@ function IndexList({ index, selected, theme, compact, onPick, wide, openAll, onC
 function IndexSectionBlockBody({ section: s, index, selected, theme, compact, onPick, wide, openAll, onChip, openList }: { section: IndexSection; index: Index; selected: string | null; theme: Theme; compact: boolean; onPick: (r: Row) => void; wide: boolean; openAll: () => void; onChip: OnChip; openList: (s: IndexSection) => void }) {
   const c = theme.colors; const t = text(c, compact);
   // Remembered per device (invariant 132's one fold); Needs you starts open, as every section does.
-  const fold = useFold(`view-r.${s}`, true);
+  // The machinery (Agents, Pull requests, Tasks) starts folded; its header keeps the count and the urgent state.
+  const fold = useFold(`view-r.${s}`, startsOpen(s));
   const rows = index.rows.filter(r => r.section === s);
-  if (!rows.length && s !== "needs") return null;
+  const allTop = index.all.filter(r => r.section === s && !r.depth).length;
+  if (!rows.length && !allTop && s !== "needs") return null;
   const label = SECTION_LABEL[s];
   const sum = label ? index.summary(s) : null;
   const pad = compact ? 16 : 14;
+  const head = (
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: fold.open }} aria-expanded={fold.open} accessibilityLabel={`${label}${sum ? `, ${sum.count}${sum.state ? `, ${sum.state}` : ""}` : ""}`} onPress={fold.toggle}
+      style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), ...(s === "prs" ? { flex: 1, minWidth: 0 } : null), flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: pad, paddingRight: 8, minHeight: compact ? 40 : 26, borderRadius: 6,
+        backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
+      <Icon name={fold.open ? "ChevronDown" : "ChevronRight"} size={12} color={c.foregroundMuted} />
+      {/* A plain section's count reads in the label's own ink, so it is the label's text (one Text a header; invariant 220's cost). */}
+      <Text accessibilityRole="header" style={t.section}>{label}{s !== "needs" && !!sum?.count && ` ${sum.count}`}</Text>
+      {s === "needs" && !!sum?.count && <Text style={[t.section, { color: readable(c.statusWarning, c) }]}>{sum.count}</Text>}
+      {/* Folded, the header still says the most urgent thing in it. */}
+      {!fold.open && !!sum?.state && <Text numberOfLines={1} style={[t.small, { flexShrink: 1, color: sum.tone === "danger" ? c.statusDanger : sum.tone === "warning" ? readable(c.statusWarning, c) : c.foregroundMuted }]}>{sum.state}</Text>}
+    </Pressable>
+  );
+  const all = fold.open ? <Pressable accessibilityRole="button" accessibilityLabel="All pull requests, in the reader" onPress={openAll}
+      style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), paddingHorizontal: 8, minHeight: compact ? 40 : 26, justifyContent: "center", borderRadius: 6, marginRight: compact ? 8 : 6, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
+      <Text style={[t.small, { color: c.foreground }]}>All</Text>
+    </Pressable> : null;
   return <View style={{ marginTop: s === "goal" ? (compact ? 8 : 6) : compact ? 14 : 10 }}>
-    {!!label && <View style={{ flexDirection: "row", alignItems: "center" }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: fold.open }} aria-expanded={fold.open} accessibilityLabel={`${label}${sum ? `, ${sum.count}${sum.state ? `, ${sum.state}` : ""}` : ""}`} onPress={fold.toggle}
-        style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: pad, paddingRight: 8, minHeight: compact ? 40 : 26, borderRadius: 6,
-          backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
-        <Icon name={fold.open ? "ChevronDown" : "ChevronRight"} size={12} color={c.foregroundMuted} />
-        <Text accessibilityRole="header" style={t.section}>{label}</Text>
-        {!!sum?.count && <Text style={[t.section, { color: s === "needs" ? readable(c.statusWarning, c) : c.foregroundMuted }]}>{sum.count}</Text>}
-        {/* Folded, the header still says the most urgent thing in it. */}
-        {!fold.open && !!sum?.state && <Text numberOfLines={1} style={[t.small, { flexShrink: 1, color: sum.tone === "danger" ? c.statusDanger : sum.tone === "warning" ? readable(c.statusWarning, c) : c.foregroundMuted }]}>{sum.state}</Text>}
-      </Pressable>
-      {s === "prs" && fold.open && <Pressable accessibilityRole="button" accessibilityLabel="All pull requests, in the reader" onPress={openAll}
-        style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), paddingHorizontal: 8, minHeight: compact ? 40 : 26, justifyContent: "center", borderRadius: 6, marginRight: compact ? 8 : 6, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
-        <Text style={[t.small, { color: c.foreground }]}>All</Text>
-      </Pressable>}
-    </View>}
+    {/* Only Pull requests has a control beside its header (All): the others draw the header alone, no row view. */}
+    {!!label && (s === "prs" ? <View style={{ flexDirection: "row", alignItems: "center" }}>{head}{all}</View> : head)}
     {fold.open && s === "needs" && !rows.some(r => r.open.kind !== "questions") && <Text style={[t.meta, { paddingHorizontal: pad, paddingVertical: 6 }]}>Nothing needs you right now</Text>}
-    {fold.open && capped(rows, s, selected).map(r => r.key === `more:${s}` ? <IndexRow key={r.key} row={r} selected={false} theme={theme} compact={compact} onPress={() => openList(s)} />
+    {fold.open && capped(rows, s, selected, allTop).map(r => r.key === `more:${s}` ? <IndexRow key={r.key} row={r} selected={false} theme={theme} compact={compact} onPress={() => openList(s)} />
       : <IndexRow key={r.key} row={r} selected={selected === r.key} theme={theme} compact={compact} lines={r.muted || (!wide && r.section === "needs") ? 2 : 1} onPress={() => onPick(r)} onChip={onChip} />)}
   </View>;
 }
 
+/** A working agent's glyph: the shared Spinner (it turns in step and holds still under reduced motion; invariant 207). */
+const SPIN = "spinner";
+
+/** Who put a resource here, in a few words: the spec, pinned by you or an agent, or found in the work. */
+function resourceWho(i: LinkedViewItem, pinned: boolean, mainId: string | null): string {
+  const kind = i.spec ? "Spec" : KIND_WORD[i.kind];
+  if (!pinned) return `${kind} · found in the work`;
+  if (i.origin === "manual") return `${kind} · pinned by you`;
+  const by = i.by && i.by !== "developer" ? (i.by === mainId ? "the main agent" : "an agent") : "you";
+  return `${kind} · pinned by ${by}`;
+}
+const KIND_WORD: Record<LinkedViewItem["kind"], string> = { linear: "Linear issue", slack: "Slack thread", artifact: "Artifact", doc: "Doc", issue: "GitHub issue", link: "Site" };
 function RowGlyph({ icon, color, size, theme }: { icon: string; color: string; size: number; theme: Theme }) {
+  if (icon === SPIN) return <Spinner color={color} size={size} />;
   if (icon.startsWith("kind:")) return <LinkedGlyph glyph={{ type: "kind", kind: icon.slice(5) as never }} colors={theme.colors} size={size} />;
   return <Icon name={icon} size={size} color={color} />;
 }
@@ -453,35 +550,79 @@ function IndexRowBody({ row: r, selected, theme, compact, lines = 1, onPress, on
   const hovers = !compact && r.section === "needs";
   useLineHover({ on: hovers, row: rowRef, text: textRef, skip: "[data-follow-chip]", line: r.title, color: r.color, theme });
   const anchor = useCallback(() => rowRef.current, []);
-  return <Pressable ref={rowRef as never} accessibilityRole="button" accessibilityState={{ selected, ...(r.expanded !== undefined ? { expanded: r.expanded } : {}) }} aria-selected={selected} accessibilityLabel={r.a11y ?? [r.title, r.meta].filter(Boolean).join(", ")} onPress={onPress}
+  // A resource row's Pin or Unpin (invariant 273): drawn only while the pointer is on the row (desktop), or in a
+  // sheet a long-press opens (touch), so the index costs nothing more at rest.
+  // The sheet is kept (useKept): a view rebuild (crossing 768 px) leaves it open.
+  const pin = r.pin;
+  const [hot, setHot] = useState(false); const [sheet, setSheet] = useKept(pin?.kept ?? null, false);
+  const pinHere = !!pin && !compact && hot;
+  // A question's row: the title, then its number muted after it (QuestionTitle, invariant 274).
+  const rowTitle = (style: TextStyle, n: number) => r.number ? <QuestionTitle plain numberOfLines={n} question={{ id: r.number, title: r.title }} colors={c} style={style} />
+    : <RichText plain numberOfLines={n} style={style}>{r.title}</RichText>;
+  return <><Pressable ref={rowRef as never} accessibilityRole="button"
+    onHoverIn={pin && !compact ? () => setHot(true) : undefined} onHoverOut={pin && !compact ? () => setHot(false) : undefined}
+    onLongPress={pin && compact ? () => setSheet(true) : undefined} delayLongPress={pin && compact ? 450 : undefined} accessibilityState={{ selected, ...(r.expanded !== undefined ? { expanded: r.expanded } : {}) }} aria-selected={selected} accessibilityLabel={r.a11y ?? [r.number ? questionSpoken({ id: r.number, title: r.title }) : r.title, r.meta].filter(Boolean).join(", ")} onPress={onPress}
     style={state => ({ ...focusRing((state as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: shownLines > 1 ? "flex-start" : "center", gap: 9, marginHorizontal: compact ? 8 : 6, paddingLeft: 8 + indent, paddingRight: 8,
       paddingVertical: shownLines > 1 ? (compact ? 10 : 6) : 0, minHeight: compact ? 44 : 30, borderRadius: 6, backgroundColor: selected ? c.surface2 : state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     {/* A subagent's tree line: a thin rule down the left, so the nesting reads without a box. */}
     {!!r.depth && <View style={{ position: "absolute", left: 8 + indent - 8, top: 0, bottom: 0, width: 1, backgroundColor: c.border }} />}
     <View style={{ width: 16, alignItems: "center", paddingTop: shownLines > 1 ? (compact ? 3 : 2) : 0 }}><RowGlyph icon={r.icon} color={r.color} size={14} theme={theme} /></View>
     {chipRow ? <View ref={textRef as never} style={{ flex: 1, minWidth: 0 }}>
-      <RichText plain numberOfLines={lines} style={{ color: c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText>
+      {rowTitle({ color: c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }, lines)}
       <ChipLine s={chipRow} theme={theme} layout={compact ? "touch" : "dense"} onChip={onChip!} anchor={anchor} hover={!compact} top={compact ? 8 : 5} />
     </View>
     : r.sub ? <View ref={textRef as never} style={{ flex: 1, minWidth: 0 }}>
-      <RichText plain numberOfLines={1} style={{ color: c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText>
+      {rowTitle({ color: c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }, 1)}
       <RichText plain numberOfLines={compact ? 2 : 1} style={{ color: c.foregroundMuted, fontSize: compact ? 14 : 12, lineHeight: compact ? 19 : 16 }}>{r.sub}</RichText>
     </View>
-    : <View ref={textRef as never} style={{ flex: 1, minWidth: 0 }}><RichText plain numberOfLines={lines} style={{ minWidth: 0, color: r.muted || r.open.kind === "subagents" ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }}>{r.title}</RichText></View>}
-    {!!r.meta && <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "46%", color: r.metaColor ?? c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{r.meta}</Text>}
-  </Pressable>;
+    : <View ref={textRef as never} style={{ flex: 1, minWidth: 0 }}>{rowTitle({ minWidth: 0, color: r.muted || r.open.kind === "subagents" ? c.foregroundMuted : c.foreground, fontSize: compact ? 15 : 13, lineHeight: compact ? 20 : 18, fontWeight: selected ? "600" : "400" }, lines)}</View>}
+    {pinHere ? <View style={{ marginVertical: -4, marginRight: -6 }}><IconButton icon={pin!.label === "Pin" ? "Pin" : "PinOff"} label={`${pin!.label} ${r.title}`} tooltip onPress={pin!.act} theme={theme} compact={compact} /></View>
+      : !!r.meta && <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "46%", color: r.metaColor ?? c.foregroundMuted, fontSize: compact ? 13 : 12, lineHeight: 16, fontVariant: ["tabular-nums"] }}>{r.meta}</Text>}
+  </Pressable>
+  {sheet && pin && <RowPinSheet title={r.title} pin={pin} theme={theme} onOpen={onPress} onClose={() => setSheet(false)} />}</>;
 }
 
-function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide, rows, cards, linked, openAgent, browserReady, parts, onAnswered, onPick, nav, position }: {
+/** A resource row's long-press sheet on touch (invariant 273): Pin or Unpin, and Open, the row's own press. */
+function RowPinSheet({ title, pin, theme, onOpen, onClose }: { title: string; pin: NonNullable<Row["pin"]>; theme: Theme; onOpen: () => void; onClose: () => void }) {
+  const c = theme.colors;
+  // The long-press that opened the sheet must not also pick the item that slid up under the finger (sheetArmed, the
+  // row menu's guard): no pick until that touch is released, plus a short tail.
+  const released = useRef<number | null>(Platform.OS === "web" ? null : 0);
+  useEffect(() => {
+    const d = (globalThis as { document?: { addEventListener(t: string, f: () => void, c?: boolean): void; removeEventListener(t: string, f: () => void, c?: boolean): void } }).document;
+    if (Platform.OS !== "web" || !d) return;
+    const lift = () => { if (released.current === null) released.current = Date.now(); };
+    d.addEventListener("touchend", lift, true); d.addEventListener("pointerup", lift, true);
+    return () => { d.removeEventListener("touchend", lift, true); d.removeEventListener("pointerup", lift, true); };
+  }, []);
+  const pick = (f: () => void) => () => { if (!sheetArmed(released.current, Date.now())) return; onClose(); f(); };
+  const item = (key: string, glyph: string, label: string, f: () => void) => <Pressable key={key} accessibilityRole="menuitem" accessibilityLabel={`${label} ${title}`} onPress={pick(f)}
+    style={s => ({ ...menuItemRow(true), minHeight: 48, paddingHorizontal: 16, backgroundColor: s.pressed ? c.surface2 : "transparent" })}>
+    <MenuItemContent theme={theme} touch glyph={glyph} label={label} quietGlyph />
+  </Pressable>;
+  return <Modal title={title} open onOpenChange={o => { if (!o) onClose(); }}>
+    <Modal.Content contentContainerStyle={{ paddingVertical: 8, paddingHorizontal: 0, gap: 0 }}>
+      <View role="menu" aria-label={`Actions for ${title}`}>
+        {item("pin", pin.label === "Pin" ? "Pin" : "PinOff", pin.label, pin.act)}
+        {item("open", "ArrowUpRight", "Open", onOpen)}
+      </View>
+    </Modal.Content>
+  </Modal>;
+}
+
+function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide, rows, cards, linked, res, openAgent, browserReady, parts, onAnswered, onPick, back, nav, position }: {
   /** A section's whole list, for "N more" (the tab's capped sections and the panel's Needs you). */ listRows: (s: IndexSection) => Row[];
   open: Open; workspace: Workspace; theme: Theme; compact: boolean; now: number; place: ViewPlace; wide: boolean; rows: readonly InboxRow[];
-  cards: Index["cards"]; linked: Index["linked"]; openAgent?: (id: string) => void; browserReady: boolean; parts: ReaderParts;
+  cards: Index["cards"]; linked: Index["linked"]; res: Index["res"]; openAgent?: (id: string) => void; browserReady: boolean; parts: ReaderParts;
   onAnswered: () => void; onPick: (o: Open) => void;
-  nav: { back: () => void; prev: (() => void) | null; next: (() => void) | null; where: string } | null;
+  /** The view's one Back (invariant 270): one step of its history; null at the start of the tab (the overview). */
+  back: (() => void) | null;
+  nav: { prev: (() => void) | null; next: (() => void) | null; where: string } | null;
   position: { at: number; of: number; prev: (() => void) | null; next: (() => void) | null } | null;
 }) {
   const c = theme.colors; const t = text(c, compact);
   const paseo = usePaseo();
+  const pin = usePinResource(w.id);
   const pad = compact ? 16 : 28;
   const beside = place === "panel";
   const [replying, setReplying] = useState(false);
@@ -491,10 +632,11 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
     <ReplyBox theme={theme} compact={compact} agentName={name} hint={null} placeholder={`Reply to ${name}`} target={{ kind: "agent", agentId }} docked={false}
       onSend={async (words, images) => { await paseo.agents.ref(agentId).send(about ? `About ${about}: ${words}` : words, images?.length ? { images } : undefined); }} />
   </View>;
-  const head = (icon: string, color: string, title: string, meta?: ReactNode) => <View style={{ gap: 4, marginBottom: 14 }}>
+  const head = (icon: string, color: string, title: string | { id: string; title: string }, meta?: ReactNode) => <View style={{ gap: 4, marginBottom: 14 }}>
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
       <View style={{ paddingTop: compact ? 4 : 3 }}><RowGlyph icon={icon} color={color} size={16} theme={theme} /></View>
-      <RichText plain style={[bigTitle, { flex: 1, minWidth: 0 }]}>{title}</RichText>
+      {typeof title === "string" ? <RichText plain style={[bigTitle, { flex: 1, minWidth: 0 }]}>{title}</RichText>
+        : <QuestionTitle plain question={title} colors={c} style={[bigTitle, { flex: 1, minWidth: 0 }]} />}
       {position && !nav && <View style={{ flexDirection: "row", alignItems: "center", gap: 2, flexShrink: 0 }}>
         <Text style={[t.meta, { marginRight: 4 }]}>{position.at} of {position.of}</Text>
         <IconButton icon="ChevronUp" label="Previous" tooltip disabled={!position.prev} onPress={() => position.prev?.()} theme={theme} compact={compact} />
@@ -517,7 +659,7 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
       </View> : null;
       if (n.kind === "question") {
         const q = (w.questions ?? []).find(x => x.id === n.questionId);
-        body = q ? <>{head("MessageCircleQuestion", c.statusWarning, `${q.id} · ${q.title}`)}{briefWords}
+        body = q ? <>{head("MessageCircleQuestion", c.statusWarning, q)}{briefWords}
           <CardOpenContext.Provider value={id => onPick({ kind: "card", id, from: open })}>
             <QuestionBody key={q.id} workspace={w} question={q} theme={theme} compact={compact} now={now} openAgent={openAgent} onAnswered={onAnswered} dismissAt="foot"
               split={wide} footSticky={!wide} footExtra={wide ? null : <View style={{ gap: 8 }}>
@@ -592,9 +734,7 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
         break;
       }
       const card = cards.byId.get(open.id);
-      const from = open.from?.kind === "need" && open.from.item.kind === "question" ? open.from : null;
       body = card ? <>
-        {from && <BackTo label={`Back to ${from.item.kind === "question" ? from.item.questionId : "the ask"}`} theme={theme} compact={compact} onPress={() => onPick(from)} />}
         <View style={{ marginHorizontal: compact ? -16 : 0 }}><ShownCard card={card} workspace={w} theme={theme} compact={compact} now={now} place="large" openQuestion={id => { const it = needsYou(w, now).find(x => x.kind === "question" && x.questionId === id); if (it) onPick({ kind: "need", item: it }); }} /></View>
         {reply(card.by, `"${card.title}"`, card.by === w.mainAgentId ? "the main agent" : card.byTitle?.trim() || "the agent")}
       </> : <Text style={t.meta}>This card is no longer shown.</Text>;
@@ -602,20 +742,33 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
     }
     case "task": case "tasks-done": {
       const tasks = followUpObligations(w).filter(o => open.kind === "task" ? o.id === open.id : o.status === "done" || o.status === "waived");
+      const entries = open.kind === "task" ? needsEntries(needsYou(w, now), needsExtra(w, parts)) : [];
       body = <>{open.kind === "tasks-done" && head("CircleCheck", readable(c.statusSuccess, c), "Done tasks")}
         {tasks.map(o => <View key={o.id} style={{ marginBottom: 16 }}>
-          {open.kind === "task" ? head(o.status === "blocked" ? "CircleAlert" : "Circle", c.foregroundMuted, o.title, [statusWord(o.status), o.afterPrs.length ? `after ${o.afterPrs.map(k => `#${k.split("#").pop()}`).join(", ")} merges` : null].filter(Boolean).join(" · "))
+          {open.kind === "task" ? head(taskWaitsOnYou(o, entries, w.questions) ? "CircleAlert" : "Circle", c.foregroundMuted, o.title, [taskWordFor(o, w, entries), o.afterPrs.length ? `after ${o.afterPrs.map(k => `#${k.split("#").pop()}`).join(", ")} merges` : null].filter(Boolean).join(" · "))
             : <RichText plain style={t.label}>{o.title}</RichText>}
           {!!o.evidence && <RichText selectable style={[t.body, { color: c.foregroundMuted, paddingLeft: open.kind === "task" ? 26 : 0 }]}>{o.evidence}</RichText>}
         </View>)}</>;
       break;
     }
-    case "spec": case "link": case "links-all": {
-      const shown = open.kind === "link" ? linked.filter(i => i.key === open.key) : linked;
-      body = <>{head(open.kind === "spec" ? "FileText" : "Link", c.foreground, open.kind === "spec" ? w.spec?.title || "Spec" : open.kind === "link" ? shown[0]?.title ?? "Linked" : "Spec and linked")}
-        {(open.kind !== "link") && w.spec?.url && <LinkLine theme={theme} compact={compact} icon="FileText" title={w.spec.title || "Spec"} url={w.spec.url} onPress={() => w.spec?.url && openLinkQuietly(w.spec.url, { workspaceId: w.id })} />}
-        {(open.kind !== "spec" ? shown : []).map(i => <LinkLine key={i.key} theme={theme} compact={compact} glyph={`kind:${i.kind}`} title={i.title ?? i.key} url={i.url ?? i.key} onPress={() => i.url && openLinkQuietly(i.url, { workspaceId: w.id })} />)}
-        <View style={{ flexDirection: "row", marginTop: 12 }}><Button theme={theme} compact={compact} kind="ghost" icon="Pencil" title="Edit spec and linked" onPress={parts.editLinks} /></View></>;
+    case "link": case "found": {
+      // A resource's page: what it is, who pinned it and why, Open, and Pin or Unpin (invariant 273). Found: every link
+      // seen in the work and not pinned, each with Pin.
+      const i = open.kind === "link" ? linked.find(x => x.key === open.key) : null;
+      const pinned = !!i && res.pinned.includes(i) && i !== res.detectedSpec;
+      body = open.kind === "link" ? <>{head(i?.spec ? "FileText" : "Link", c.foreground, (i ? resName(i, w.mainAgentId) : "Resource"), i ? resourceWho(i, pinned, w.mainAgentId) : null)}
+        {!!i?.why && <RichText selectable style={[t.body, { color: c.foregroundMuted, marginBottom: 8 }]}>{i.why}</RichText>}
+        {i && <LinkLine theme={theme} compact={compact} glyph={i.spec ? "FileText" : `kind:${i.kind}`} title={resName(i, w.mainAgentId)} url={i.url ?? i.key} onPress={() => i.url && openLinkQuietly(i.url, { workspaceId: w.id })} />}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+          {i && (pinned ? <Button theme={theme} compact={compact} kind="secondary" icon="PinOff" title="Unpin" accessibilityLabel={`Unpin ${resName(i, w.mainAgentId)}`} onPress={() => pin.unpin(i)} />
+            : <Button theme={theme} compact={compact} kind="secondary" icon="Pin" title="Pin" accessibilityLabel={`Pin ${resName(i, w.mainAgentId)}`} onPress={() => pin.pin(i)} />)}
+          <Button theme={theme} compact={compact} kind="ghost" icon="Pencil" title="Edit resources" onPress={parts.editLinks} />
+        </View></>
+      : <>{head("Search", c.foreground, "Found", "Links seen in the work. Pin the ones that matter.")}
+        {res.found.map(x => <View key={x.key} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <View style={{ flex: 1, minWidth: 0 }}><LinkLine theme={theme} compact={compact} glyph={x.spec ? "FileText" : `kind:${x.kind}`} title={resName(x, w.mainAgentId)} url={x.url ?? x.key} onPress={() => x.url && openLinkQuietly(x.url, { workspaceId: w.id })} /></View>
+          <IconButton icon="Pin" label={`Pin ${resName(x, w.mainAgentId)}`} tooltip onPress={() => pin.pin(x)} theme={theme} compact={compact} />
+        </View>)}</>;
       break;
     }
     case "agent": case "subagents": {
@@ -625,7 +778,7 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
       const main = id === w.mainAgentId;
       const who = main ? "Main agent" : node?.title ?? rows.find(r => r.agentId === id)?.title?.trim() ?? w.taskAgents?.[id]?.title?.trim() ?? "Agent";
       const busy = n ? n.state.kind === "working" : node?.status === "running";
-      body = <>{head(busy ? "LoaderCircle" : "Bot", busy ? runningColor(c) : c.foregroundMuted, who, node ? nodeLine(node, now) : [n?.work?.text === who ? null : n?.work?.text, n?.state.text ? lowerLead(n.state.text) : null].filter(Boolean).join(" · "))}
+      body = <>{head(busy ? SPIN : "Bot", busy ? runningColor(c) : c.foregroundMuted, who, node ? nodeLine(node, now) : [n?.work?.text === who ? null : n?.work?.text, n?.state.text ? lowerLead(n.state.text) : null].filter(Boolean).join(" · "))}
         <View style={{ marginHorizontal: compact ? -16 : -12 }}>
           <RecentSteps agentId={id} name={main ? "the main agent" : who} theme={theme} compact={compact} steps={wide ? 18 : 10} place={place} reply={!beside} prs={w.prs} openAgent={openAgent} />
         </View></>;
@@ -657,7 +810,7 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
         {!!w.goal?.trim() && <RichText plain style={[t.body, { paddingLeft: 26, color: c.foregroundMuted, marginBottom: 18 }]}>{w.goal.trim()}</RichText>}
         {(waits.length > 0 || !!main) && <><Text accessibilityRole="header" style={[t.section, { marginBottom: 6 }]}>Waiting on</Text>
           {main && <View style={{ flexDirection: "row", gap: 10, paddingVertical: 4 }}>
-            <View style={{ paddingTop: 2 }}><Icon name={main.state.kind === "working" ? "LoaderCircle" : "Bot"} size={14} color={main.state.kind === "working" ? runningColor(c) : c.foregroundMuted} /></View>
+            <View style={{ paddingTop: 2 }}><RowGlyph icon={main.state.kind === "working" ? SPIN : "Bot"} size={14} color={main.state.kind === "working" ? runningColor(c) : c.foregroundMuted} theme={theme} /></View>
             <Text style={[t.body, { flex: 1 }]}>The main agent{main.work?.text && main.work.text !== "Main agent" ? `: ${lowerLead(main.work.text)}` : ""}{main.state.text ? ` · ${lowerLead(main.state.text)}` : ""}</Text>
           </View>}
           {waits.map(x => <Pressable key={x.key} accessibilityRole="button" onPress={() => onPick({ kind: "pr", key: x.key })} style={{ flexDirection: "row", gap: 10, paddingVertical: 4 }}>
@@ -674,21 +827,22 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
   }
   return <View style={{ flex: 1, minHeight: 0 }}>
     {nav && <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, minHeight: 48, borderBottomWidth: 1, borderBottomColor: c.border }}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Back to everything in this workspace" onPress={nav.back} style={{ flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44, paddingHorizontal: 6 }}>
-        <Icon name="ChevronLeft" size={18} color={c.foreground} /><Text style={[t.label, { fontWeight: "500" }]}>Back</Text>
-      </Pressable>
+      {back && <BackButton theme={theme} compact={compact} onPress={back} />}
       <Text numberOfLines={1} style={[t.meta, { flex: 1, textAlign: "center" }]}>{nav.where}</Text>
       <IconButton icon="ChevronUp" label="Previous" disabled={!nav.prev} onPress={() => nav.prev?.()} theme={theme} compact={compact} />
       <IconButton icon="ChevronDown" label="Next" disabled={!nav.next} onPress={() => nav.next?.()} theme={theme} compact={compact} />
     </View>}
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: pad, paddingTop: compact ? 16 : 22, paddingBottom: 32 }}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: pad, paddingTop: back && !nav ? 8 : compact ? 16 : 22, paddingBottom: 32 }}>
+      {back && !nav && <BackButton theme={theme} compact={compact} onPress={back} top />}
       {/* Cards read at full width; everything else keeps a readable measure. */}
       <View style={{ width: "100%", maxWidth: open.kind === "card" ? undefined : 760 }}>{body}</View>
     </ScrollView>
   </View>;
 }
 
-const statusWord = (s: string) => s === "waiting" ? "Waiting" : s === "pending" ? "Not started" : s === "working" ? "In progress" : s === "blocked" ? "Waiting on you" : s === "done" ? "Done" : s === "waived" ? "Waived" : s;
+/** A task's word (shared/view-r.ts taskWord): "Waiting on you" only while Needs you lists its ask; answered, the agent's turn. */
+const taskWordFor = (o: Workspace["obligations"][number], w: Workspace, entries: readonly NeedEntry[]) =>
+  taskWord(o.status, taskWaitsOnYou(o, entries, w.questions), !!linkedQuestion(o, w)?.answer);
 const repairing = (p: Pr) => !!p.snapshot && p.snapshot.state === "OPEN" && (p.snapshot.failedChecks.length > 0 || !!p.snapshot.otherFailedChecks?.length || !!p.snapshot.conflict || !!p.snapshot.threads.length);
 const failingPrs = (w: Workspace) => w.prs.filter(p => p.snapshot?.state === "OPEN" && (p.snapshot.failedChecks.length > 0 || !!p.snapshot.otherFailedChecks?.length || p.snapshot.conflict));
 
@@ -762,6 +916,18 @@ function checksLine(p: Pr): string | null {
 }
 
 /**
+ * The view's one Back (invariant 270, one-back-follows-history): plain "Back", never where it goes; it goes one step
+ * back in the view's history, as Esc and ← do. Every back in the view is this one.
+ */
+function BackButton({ theme, compact, onPress, top }: { theme: Theme; compact: boolean; onPress: () => void; /** At the top of the tab's reader, on its own line. */ top?: boolean }) {
+  const c = theme.colors; const t = text(c, compact);
+  return <Pressable testID="follow-up-back" accessibilityRole="button" accessibilityLabel="Back" onPress={onPress}
+    style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), ...(top ? { alignSelf: "flex-start" as const, marginLeft: -10, marginBottom: 6 } : null), flexDirection: "row", alignItems: "center", gap: 2, minHeight: compact ? 44 : 28, paddingHorizontal: 6, borderRadius: 6, backgroundColor: s.pressed ? c.surface2 : (s as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
+    <Icon name="ChevronLeft" size={compact ? 18 : 16} color={c.foreground} /><Text style={[t.label, { fontWeight: "500" }]}>Back</Text>
+  </Pressable>;
+}
+
+/**
  * An answer to the developer's own question, opened: the question, the whole answer, Done · Reply · Make a task · Open
  * chat (Your questions' own item). Opening it reads it (`seen`, invariant 259), so it settles: the index row folds into
  * Your questions while the reader keeps it.
@@ -776,8 +942,8 @@ function AnswerReader({ r, w, theme, compact, now, openAgent, head }: { r: Conte
   </>;
 }
 
-/** Above a card opened from a question's link: the way back to that question. */
-function BackTo({ label, theme, compact, onPress, icon = "ChevronLeft" }: { label: string; theme: Theme; compact: boolean; onPress: () => void; icon?: string }) {
+/** A quiet inline link under a tile's list (All pull requests, Edit resources). */
+function InlineLink({ label, theme, compact, onPress, icon }: { label: string; theme: Theme; compact: boolean; onPress: () => void; icon: string }) {
   const c = theme.colors; const t = text(c, compact);
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
     style={s => ({ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 12, marginLeft: -6, paddingVertical: compact ? 10 : 4, paddingHorizontal: 6, borderRadius: 6, backgroundColor: s.pressed ? c.surface2 : (s as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
@@ -834,35 +1000,38 @@ export type { Row as ViewRRow };
 
 // ─── The tab's 5-row cap and the side panel (invariant 225, the-panel-is-needs-you-and-a-dock) ───────────────────────
 
-/** A section's rows under the cap: top-level rows count, a shown row keeps its nested rows; past it, "N more". */
-function capped(rows: Row[], s: IndexSection, selected: string | null): Row[] {
+/**
+ * A section's unsettled rows under the cap: top-level rows count, a shown row keeps its nested rows; past it, or with
+ * settled rows left out (`allTop`: every top-level row), one "Show all N" (invariant 271).
+ */
+function capped(listed: Row[], s: IndexSection, selected: string | null, allTopIn: number): Row[] {
+  // Resources' "N more found" row stays last and outside the cap and its count (it is never a resource itself).
+  const tail = listed.filter(r => r.open.kind === "found");
+  const rows = tail.length ? listed.filter(r => !tail.includes(r)) : listed;
+  const allTop = allTopIn - tail.length;
   const top = rows.filter(r => !r.depth);
   const { shown, more } = capRows(top);
-  if (!more) return rows;
+  const showAll = (n: number): Row => ({ key: `more:${s}`, section: s, icon: "Ellipsis", color: "", title: showAllWords(n), open: { kind: "list", section: s }, a11y: `${showAllWords(n)} in ${SECTION_LABEL[s] || "this section"}, the whole list in the reader` });
+  if (!more) return [...(allTop > top.length ? [...rows, showAll(allTop)] : rows), ...tail];
   // The selected row stays in view: it takes the last shown slot.
   const sel = top.find(r => r.key === selected);
   const keep = sel && !shown.includes(sel) ? [...shown.slice(0, -1), sel] : shown;
   const out: Row[] = []; let on = false;
   for (const r of rows) { if (!r.depth) on = keep.includes(r); if (on) out.push(r); }
-  const left = top.length - keep.length;
-  return [...out, { key: `more:${s}`, section: s, icon: "Ellipsis", color: "", title: `${left} more`, open: { kind: "list", section: s }, a11y: `${left} more in ${SECTION_LABEL[s] || "this section"}, the whole list in the reader` }];
+  return [...out, showAll(Math.max(allTop, top.length)), ...tail];
 }
 
-/** A section's whole list: the panel's tile lists and the reader's "N more". Links lists the spec and every linked item. */
+/** A section's whole list: the panel's tile lists and the reader's "N more". Resources lists the pinned ones and the found row. */
 function listRows(index: Index, w: Workspace, theme: Theme, s: IndexSection): Row[] {
   const c = theme.colors;
-  const rows = index.rows.filter(r => r.section === s && r.open.kind !== "overview");
-  if (s === "links") return [
-    ...rows.filter(r => r.key === "spec"),
-    ...index.linked.map((i): Row => ({ key: `link:${i.key}`, section: "links", icon: `kind:${i.kind}`, color: c.foregroundMuted, title: i.title ?? i.key, open: { kind: "link", key: i.key } })),
-  ];
-  return rows;
+  void c;
+  return index.all.filter(r => r.section === s && r.open.kind !== "overview");
 }
 
-type PaneKey = "prs" | "links" | "agents" | "tasks" | "cards";
+type PaneKey = "resources" | "cards" | "agents" | "prs" | "tasks";
 type PanelProps = {
-  index: Index; w: Workspace; theme: Theme; compact: boolean; selected: string | null; pane: PaneKey | null; setPane: (p: PaneKey | null) => void;
-  onPick: (r: Row) => void; openOpen: (o: Open) => void; openAgent?: (id: string) => void; onChip: OnChip;
+  index: Index; w: Workspace; theme: Theme; compact: boolean; selected: string | null; pane: PaneKey | null; setPane: (p: PaneKey | null) => void; back: () => void;
+  onPick: (r: Row) => void; openOpen: (o: Open) => void; openAgent?: (id: string) => void; onChip: OnChip; editLinks: () => void;
   /** Stacks opened in place. */ stacks?: readonly string[]; toggleStack?: (stack: string) => void;
 };
 
@@ -897,9 +1066,9 @@ function expandRows(rows: Row[], w: Workspace, theme: Theme, open: readonly stri
 }
 
 /** A panel row: a stack row opens its PRs in place; an agent row carries its own Open chat (an agent's chat in two clicks). */
-function PanelRow({ row: r, p, lines = 1 }: { row: Row; p: PanelProps; lines?: number }) {
+function PanelRow({ row: r, p, lines = 1, onPress }: { row: Row; p: PanelProps; lines?: number; onPress?: () => void }) {
   const { theme, compact, selected, onPick, openAgent, toggleStack, onChip } = p;
-  const press = () => r.open.kind === "stack" && toggleStack ? toggleStack(r.open.stack) : onPick(r);
+  const press = onPress ?? (() => r.open.kind === "stack" && toggleStack ? toggleStack(r.open.stack) : onPick(r));
   const row = <IndexRow row={r} selected={selected === r.key} theme={theme} compact={compact} lines={lines} onPress={press} onChip={onChip} />;
   if (r.open.kind !== "agent" || r.depth || !openAgent) return row;
   const id = r.open.id;
@@ -917,6 +1086,8 @@ function NeedsFillBody(p: PanelProps) {
   const { index, theme, compact } = p;
   const c = theme.colors; const t = text(c, compact);
   const all = index.rows.filter(r => r.section === "needs");
+  // The folded Your questions row isn't an ask: it never makes Needs you look non-empty (one-needs-you-count).
+  const asks = all.filter(r => r.open.kind !== "questions");
   const sum = index.summary("needs");
   const [box, setBox] = useState(0);
   const [hs, setHs] = useState<Record<string, number>>({});
@@ -927,10 +1098,10 @@ function NeedsFillBody(p: PanelProps) {
   const more = all.length - fit;
   const moreRow: Row = { key: "more:needs", section: "needs", icon: "Ellipsis", color: c.foregroundMuted, title: `${more} more`, open: { kind: "list", section: "needs" }, a11y: `${more} more that need you, the whole list in the reader` };
   return <View style={{ flex: 1, minHeight: 0 }}>
-    {all.length > 0 && <Text accessibilityRole="header" style={[t.section, { paddingHorizontal: compact ? 16 : 14, paddingTop: compact ? 10 : 8, paddingBottom: 4 }]}>
+    {asks.length > 0 && <Text accessibilityRole="header" style={[t.section, { paddingHorizontal: compact ? 16 : 14, paddingTop: compact ? 10 : 8, paddingBottom: 4 }]}>
       Needs you <Text style={{ color: readable(c.statusWarning, c) }}>{sum.count}</Text></Text>}
     <View testID="follow-up-needs-fill" onLayout={e => setBox(Math.floor(e.nativeEvent.layout.height))} style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
-      {!all.length && <NothingNeedsYou {...p} />}
+      {!asks.length && <NothingNeedsYou {...p} />}
       {all.map((r, i) => <View key={r.key} onLayout={e => { const h = Math.ceil(e.nativeEvent.layout.height); setHs(prev => prev[r.key] === h ? prev : { ...prev, [r.key]: h }); }}
         aria-hidden={i >= fit} pointerEvents={i >= fit ? "none" : "auto"} style={{ opacity: i >= fit ? 0 : 1 }}>
         <PanelRow row={r} p={p} lines={2} />
@@ -946,7 +1117,7 @@ function NeedsFillBody(p: PanelProps) {
 function NothingNeedsYou(p: PanelProps) {
   const { index, w, theme, compact } = p;
   const c = theme.colors; const t = text(c, compact);
-  const running = index.rows.filter(r => r.section === "agents" && r.open.kind === "agent" && !r.depth && r.icon === "LoaderCircle");
+  const running = index.rows.filter(r => r.section === "agents" && r.open.kind === "agent" && !r.depth && r.icon === SPIN);
   const waiting = w.prs.filter(x => prTone(x) === "pending").map((x): Row => {
     const word = prWord(compactPrStatus(x).label);
     return { key: `pr:${x.key}`, section: "prs", icon: "GitPullRequest", color: toneColor(c, "pending"), title: x.snapshot?.title ?? `#${x.number}`, meta: word, a11y: `#${x.number} ${x.snapshot?.title ?? ""}, ${word}`, open: { kind: "pr", key: x.key } };
@@ -962,60 +1133,58 @@ function NothingNeedsYou(p: PanelProps) {
   </View>;
 }
 
-/** The dock: six one-line tiles in two rows under the header, the same at any count; a tile opens its list here, Spec the doc. */
+/** The dock: one-line tiles in two rows under the header (what you reach for, then the machinery), the same at any count but Resources (none pinned or found: no tile); a tile opens its list here. */
 function DockBody(p: PanelProps) {
-  const { index, w, theme, compact, pane, setPane, openOpen } = p;
+  const { index, theme, compact, pane, setPane } = p;
   const c = theme.colors;
-  const tiles = dockTiles({ prs: index.summary("prs"), tasks: index.summary("tasks"), links: index.linked.length, agents: index.summary("agents").count, cards: index.summary("cards").count, spec: !!w.spec?.url });
-  const press = (d: DockTile) => {
-    if (d.key === "spec") { if (w.spec?.url) openLinkQuietly(w.spec.url, { workspaceId: w.id }); else openOpen({ kind: "spec" }); return; }
-    setPane(pane === d.key ? null : d.key);
-  };
+  const tiles = dockTiles({ prs: index.summary("prs"), tasks: index.summary("tasks"), resources: index.summary("resources").count, found: index.res.found.length, agents: index.summary("agents").count, cards: index.summary("cards").count });
+  const press = (d: DockTile) => setPane(pane === d.key ? null : d.key);
   const ink = (d: DockTile) => d.tone === "danger" ? c.statusDanger : d.tone === "warning" ? readable(c.statusWarning, c) : c.foregroundMuted;
   const grow = (d: DockTile) => d.key === "prs" ? 1.7 : 1;
   return <View testID="follow-up-dock" style={{ flexShrink: 0, gap: 6, paddingHorizontal: compact ? 10 : 8, paddingTop: 8, paddingBottom: compact ? 10 : 8, borderBottomWidth: 1, borderBottomColor: c.border, backgroundColor: c.surface0 }}>
-    {[tiles.slice(0, 3), tiles.slice(3)].map((line, i) => <View key={i} style={{ flexDirection: "row", gap: 6 }}>
+    {dockRows(tiles).map((line, i) => <View key={i} style={{ flexDirection: "row", gap: 6 }}>
       {line.map(d => {
         const on = pane === d.key;
         const words = [d.label, d.count != null ? String(d.count) : null, d.words].filter(Boolean).join(" · ");
         return <Pressable key={d.key} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => press(d)}
-          accessibilityLabel={d.key === "spec" ? (w.spec?.url ? `Spec: ${w.spec.title || "the spec"}, opens the doc` : "Spec: no spec yet, add one") : `${words}, the list here`}
-          style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), flex: grow(d), minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, height: compact ? 44 : 32, paddingHorizontal: 8, borderRadius: 7, borderWidth: 1,
+          accessibilityLabel={`${words}, the list here`}
+          style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), flexGrow: grow(d), flexShrink: 1, flexBasis: "auto", minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, height: compact ? 44 : 32, paddingHorizontal: 8, borderRadius: 7, borderWidth: 1,
             borderColor: on ? c.foregroundMuted : c.border, backgroundColor: on ? c.surface2 : (s as { hovered?: boolean }).hovered ? c.surface2 : d.muted ? c.surface0 : c.surface1 })}>
           <Icon name={d.icon} size={13} color={d.tone === "plain" ? c.foregroundMuted : ink(d)} />
           <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: compact ? 13 : 12, lineHeight: 16, color: d.muted ? c.foregroundMuted : c.foreground, fontWeight: on ? "600" : "500" }}>
             {d.label}{d.count != null && <Text style={{ color: c.foregroundMuted, fontVariant: ["tabular-nums"] }}>{` ${d.count}`}</Text>}
             {!!d.words && <Text style={{ color: ink(d), fontWeight: "500" }}>{` · ${d.words}`}</Text>}
           </Text>
-          {d.key === "spec" && !d.muted && <Icon name="ArrowUpRight" size={12} color={c.foregroundMuted} />}
         </Pressable>;
       })}
     </View>)}
   </View>;
 }
 
-/** A tile's whole list in Needs you's place; its Back bar names Needs you and its count, so what waits stays in sight. */
+/** A tile's whole list in Needs you's place, under the view's one plain Back (invariant 270). */
 function PaneListBody(p: PanelProps & { section: PaneKey }) {
-  const { index, w, theme, compact, openOpen, section, setPane } = p;
+  const { index, w, theme, compact, openOpen, section, back } = p;
   const c = theme.colors; const t = text(c, compact);
-  const rows = expandRows(listRows(index, w, theme, section), w, theme, p.stacks);
-  const sum = index.summary(section); const needsN = index.summary("needs").count;
-  const label = section === "links" ? "Spec and linked" : SECTION_LABEL[section];
+  // Unsettled only, then "Show all N" in place (invariant 271).
+  const [everything, setEverything] = useState(false);
+  const list = listRows(index, w, theme, section);
+  const cut = unsettledRows(list.filter(r => !r.depth));
+  const rows = expandRows(everything ? list : list.filter(r => !r.settled), w, theme, p.stacks);
+  const allN = everything ? 0 : cut.all;
+  const sum = index.summary(section);
+  const label = SECTION_LABEL[section];
   return <View style={{ flex: 1, minHeight: 0 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, minHeight: compact ? 48 : 36, borderBottomWidth: 1, borderBottomColor: c.border }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Back to Needs you${needsN ? `, ${needsN}` : ""}`} onPress={() => setPane(null)}
-        style={s => ({ ...focusRing((s as { focused?: boolean }).focused, c, true), flexDirection: "row", alignItems: "center", gap: 2, minHeight: compact ? 44 : 28, paddingHorizontal: 6, borderRadius: 6, backgroundColor: (s as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
-        <Icon name="ChevronLeft" size={16} color={c.foreground} />
-        <Text style={[t.label, { fontWeight: "500" }]}>Needs you{needsN ? <Text style={{ color: readable(c.statusWarning, c), fontWeight: "600" }}>{` ${needsN}`}</Text> : null}</Text>
-      </Pressable>
-      <Text numberOfLines={1} style={[t.label, { flex: 1, textAlign: "right", marginRight: 6, fontWeight: "600" }]}>{label} <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{section === "links" ? rows.length : sum.count}</Text>
+      <BackButton theme={theme} compact={compact} onPress={back} />
+      <Text numberOfLines={1} style={[t.label, { flex: 1, textAlign: "right", marginRight: 6, fontWeight: "600" }]}>{label}{!!sum.count && <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` ${sum.count}`}</Text>}
         {!!sum.state && sum.tone !== "plain" && <Text style={{ color: sum.tone === "danger" ? c.statusDanger : readable(c.statusWarning, c), fontWeight: "400" }}>{` · ${sum.state}`}</Text>}</Text>
     </View>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 6, paddingBottom: 16 }}>
       {!rows.length && <Text style={[t.meta, { paddingHorizontal: compact ? 16 : 14, paddingVertical: 8 }]}>Nothing here yet</Text>}
       {rows.map(r => <PanelRow key={r.key} row={r} p={p} />)}
-      {section === "prs" && rows.length > 0 && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><BackTo icon="ArrowRight" label="All pull requests, base to top" theme={theme} compact={compact} onPress={() => openOpen({ kind: "prs-all" })} /></View>}
-      {section === "links" && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><BackTo icon="Pencil" label="Edit spec and linked" theme={theme} compact={compact} onPress={() => openOpen({ kind: "links-all" })} /></View>}
+      {allN > 0 && <PanelRow p={p} row={{ key: `all:${section}`, section, icon: "ChevronsDown", color: c.foregroundMuted, title: showAllWords(allN), muted: true, open: { kind: "list", section }, a11y: `${showAllWords(allN)} in ${label}, settled ones too` }} onPress={() => setEverything(true)} />}
+      {section === "prs" && rows.length > 0 && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><InlineLink icon="ArrowRight" label="All pull requests, base to top" theme={theme} compact={compact} onPress={() => openOpen({ kind: "prs-all" })} /></View>}
+      {section === "resources" && <View style={{ flexDirection: "row", paddingHorizontal: compact ? 8 : 6, paddingTop: 6 }}><InlineLink icon="Pencil" label="Edit resources" theme={theme} compact={compact} onPress={p.editLinks} /></View>}
     </ScrollView>
   </View>;
 }

@@ -15,7 +15,7 @@ import { access, chmod, mkdtemp, mkdir, writeFile, readFile, rm, realpath } from
 import { join, dirname, delimiter } from "node:path";
 import { tmpdir, homedir } from "node:os";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { createServer } from "node:net";
+import { freePort } from "./free-port.mjs";
 import { harness, onShutdown } from "./harness.mjs";
 import { claudeLoginOrExit, claudeDirFor, timelineReader, agentMcpGuard, agentVersions, claudeEnv, PROVIDER_REFRESH_MS, runPluginTool } from "./harness-agents.mjs";
 import { harnessEnv, applyEnv, harnessConfig, harnessDaemonProviders, assertProviderStubsUnused } from "./harness-env.mjs";
@@ -56,7 +56,7 @@ const root = await mkdtemp(join(tmpdir(), "follow-wait-checks-"));
 const home = join(root, "paseo"); const userHome = join(root, "user"); const packedDirectory = join(root, "plugin"); const cwd = join(root, "work");
 await Promise.all([home, userHome, packedDirectory, cwd].map(path => mkdir(path, { recursive: true })));
 const original = { ...process.env };
-const reservation = createServer(); await new Promise(resolve => reservation.listen(0, "127.0.0.1", resolve)); const port = reservation.address().port; await new Promise(resolve => reservation.close(resolve));
+const port = await freePort();
 const url = `ws://127.0.0.1:${port}/ws`;
 const pluginId = "follow-up";
 const configFile = join(home, "config.json");

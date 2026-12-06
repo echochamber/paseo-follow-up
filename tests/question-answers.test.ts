@@ -60,7 +60,7 @@ test("the workspace view: an unread answer is a Needs-you row, last, newest firs
   assert.equal(needsCount([], { permissions: 1, brief: null, answers }), 3, "one count: the header, the section and the overview count the rows");
   const look = needLook(entries[1]!);
   assert.deepEqual([look.icon, look.word, look.tone], ["MessageSquareReply", "Answer", "warning"], "Home's answer row look");
-  const sum = sectionSummary("needs", { prs: [], mainAgentId: "agt_main" }, 0, { rows: [], needs: [], cards: [], links: 0, permissions: 0, brief: null, answers });
+  const sum = sectionSummary("needs", { prs: [], mainAgentId: "agt_main" }, 0, { rows: [], needs: [], cards: [], permissions: 0, brief: null, answers });
   assert.deepEqual([sum.count, sum.state], [2, "an answer to read"]);
   assert.equal(needsCount([], { permissions: 0, brief: null, answers: answers.map(r => ({ ...r, readAt: "2026-12-05T10:00:00Z" })) }), 0, "opened: settled, no row");
 });

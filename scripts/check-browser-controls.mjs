@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createServer } from 'node:net';
+import { freePort } from "./free-port.mjs";
 import { DaemonClient } from '@getpaseo/client/internal/daemon-client';
 import { harness } from "./harness.mjs";
 import { harnessEnv } from "./harness-env.mjs";
@@ -19,7 +19,7 @@ const source = process.env.SEND_TO_PASEO_SOURCE;
 if(!source)throw new Error('SEND_TO_PASEO_SOURCE must point to the companion source checkout.');
 const fixtureUrl=process.env.FOLLOW_TEST_GRAPHITE_URL;
 if(!fixtureUrl?.startsWith('http://127.0.0.1:'))throw new Error('An isolated Graphite fixture is required.');
-const net=createServer();await new Promise(r=>net.listen(0,'127.0.0.1',r));const bridgePort=net.address().port;await new Promise(r=>net.close(r));
+const bridgePort = await freePort();
 const env=harnessEnv(preview.root,{home:preview.home,set:{PASEO_DAEMON_URL:`ws://127.0.0.1:${preview.port}/ws`},strip:['NODE_OPTIONS']});
 const cli=async(...args)=>JSON.parse((await exec('paseo',['--home',preview.home,'--json',...args],{env,timeout:120_000})).stdout);
 if (!standalone) {
