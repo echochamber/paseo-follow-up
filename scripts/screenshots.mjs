@@ -7762,13 +7762,14 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
       log(`${name} check ${okay ? "ok" : "FAILED"}: ${what} ${JSON.stringify({ rows: rows.length, sidebarRows: sidebar, rails: rows.filter(r => r.total).length, running: rows.filter(r => r.running).length, more: rows.filter(r => r.moreBox).length, bad })}`);
     }
   };
-  // A workspace opens on whichever agent tab Paseo picks; the main agent's tab holds its prompt.
+  // A workspace opens on whichever agent tab Paseo picks; the main agent's tab (titled agentTitleFor, not the
+  // workspace's name) holds its prompt.
   const openWorkspace = async (page, key) => {
     const s = spec(key);
     await page.getByText(s.title, { exact: true }).first().click({ timeout: 30_000 });
     const prompt = page.getByText(s.prompt).filter({ visible: true }).first();
     if (!await prompt.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
-      for (const el of await page.getByText(s.title, { exact: true }).filter({ visible: true }).all()) {
+      for (const el of await page.getByText(agentTitleFor(s), { exact: true }).filter({ visible: true }).all()) {
         const b = await el.boundingBox(); if (b && b.x > 400 && b.y > 46 && b.y < 95) { await el.click(); break; }
       }
       // A long chat (acme-invoice-pdf's, after the other agent's note) scrolls its first prompt out of view.
@@ -7971,7 +7972,7 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
     await page.getByText(spec.title, { exact: true }).first().click({ timeout: 30_000 });
     const prompt = page.getByText(spec.prompt).filter({ visible: true }).first();
     if (!await prompt.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
-      for (const el of await page.getByText(spec.title, { exact: true }).filter({ visible: true }).all()) {
+      for (const el of await page.getByText(agentTitleFor(spec), { exact: true }).filter({ visible: true }).all()) {
         const b = await el.boundingBox(); if (b && b.x > 400 && b.y > 46 && b.y < 95) { await el.click(); break; }
       }
       await prompt.waitFor({ timeout: 30_000 });
