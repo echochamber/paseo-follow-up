@@ -617,7 +617,7 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
       {readChip && <ReadPill c={c} label={`Mark read: ${titleText}`} onPress={() => onChip!(s, readChip)} />}
     </View>{!!why && <View style={{ paddingRight: 40 }}><PriorityLine reason={why.reason} source={why.source} c={c} /></View>}
       {chips && !readChip && <ChipLine s={s} theme={theme} layout="wide" onChip={onChip!} anchor={anchor} top={4} above={16} hover={!touch} />}</View>}
-    {!touch && !dense && showTime && <RowTime s={s} c={c} size={12} top={chips && !readChip ? 7 : 0} />}
+    {!touch && !dense && showTime && <RowTime s={s} c={c} size={12} top={chips ? 7 : 0} />}
   </Pressable>;
 }, (a, b) => a.sig === b.sig && a.selected === b.selected && a.theme === b.theme && a.dense === b.dense && a.touch === b.touch && a.onSelect === b.onSelect && a.onOpen === b.onOpen && a.onMenu === b.onMenu && a.menuOpen === b.menuOpen && sameHit(a.hit, b.hit) && a.onSendNow === b.onSendNow && a.selectedBg === b.selectedBg && a.detailSig === b.detailSig && a.onChip === b.onChip);
 
