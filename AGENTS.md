@@ -109,7 +109,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
 | The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
-| UI | `index.client.tsx`, `client/`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
+| UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
 | Pasted images in every field whose words reach an agent (caps, the store, who takes them, the one component) | `shared/images.ts`, `server/image-store.ts`, `server/image-support.ts`, `client/image-attach.tsx`, `client/unsent-images.ts` | [client](docs/client.md#pasted-images), [rpcs-and-tools](docs/rpcs-and-tools.md#pasted-images) |
@@ -3239,6 +3239,22 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    199 · 255 · 5; side panel 440 56 · 86 · 5 against 58 · 86 · 5; the row pin added nothing: tab 172 · 286 · 5 and
    panel 56 · 88 · 5 before and after). Guarded by `tests/view-r.test.ts`, `tests/view-r-tab.test.ts` (the row's
    Unpin on hover and in the phone's sheet), `tests/view-r-panel.test.ts` and `INVARIANTS`.
+274. **A question's number stays quiet** (`a-question-number-stays-quiet`). A question's title is its heading; its
+   number (Q12) is a reference. Every surface draws the title through `QuestionTitle` (`client/question-title.tsx`): the
+   title in the surface's own style, then the number small, muted and regular in the same line box, so a one-line row's
+   clamp drops the number before any of the title and a screen reader hears the title, then the number
+   (`questionSpoken`). Where a row has a meta line under the title (the narrow Needs you block) the number opens it
+   instead; where a title bar takes only a string and cuts it to one line (the question sheet) the body opens with
+   the whole title and its number. The workspace view's index rows carry the number as `Row.number`, and Activity timeline rows as `Activity.number`. Needs you items
+   carry the plain title (`NeedItem.title`) and the number as `questionId`; the Questions list searches the number as
+   its own shown field, so "Q12" still finds and highlights it. Text an agent reads (a More context ask, its
+   instructions) keeps "Q12 · title" through `questionRefForAgent` (`shared/question-title.ts`), where the
+   number is how it finds the question. 2026-12-05, the developer, about "Q232 · Make Needs you the one inbox for your
+   other plugins?" in bold: the number is nice for reference but not the most important thing; about a dozen surfaces
+   built the title as `${q.id} · ${q.title}`. Guarded by `tests/question-number-quiet.test.ts` (a scan of `client/` and
+   `shared/` for that shape, the Needs you items, search, the rendered `QuestionTitle`) and the status invariant of the
+   same id.
+
 ## Bugs
 
 Every bug is fixed for its whole class:

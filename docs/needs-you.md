@@ -542,7 +542,7 @@ card beside a question list.
   row (`needsYouBlock`), so the PR asks once and counts 1; a reviewers brief for a PR without a row keeps its card
   (`reviewersBriefViolations` in `shared/status-invariants.ts`, `tests/fold-reviewers.test.ts`).
 - **Asks first.** The agent's open brief that points at open questions (`questionIds`) becomes the first of those
-  questions' cards: the question's title, its Q chip and asked age, the brief's context, the options with Send, and
+  questions' cards: the question's title with its number muted after it (invariant 274) and asked age, the brief's context, the options with Send, and
   what the agent does meanwhile as the footer. A brief that points at no open question keeps its own card, drawn bare
   as the block's first section (unless every question it points at is settled: it is resolving).
   A `needs_you` that reports a blocked task points at that task's card even when the agent didn't name it: cards it
