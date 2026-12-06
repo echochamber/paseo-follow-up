@@ -1,0 +1,1 @@
+- Home: a pinned update's Read button no longer draws over the row's time. The title and line now leave room for it.

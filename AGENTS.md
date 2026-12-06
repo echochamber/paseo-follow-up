@@ -629,13 +629,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    nothing; then the rail (10000), which keeps the "+N" count's width (`morePx`); the title never flex-shrinks, its
    max-width is the room the rest of the row leaves (`titleMaxCss`, 55 % cap, never under `TITLE_KEEPS`, 80 px); the
    running mark stays whole while the row has room (`markFloorCss`) and only in a list like 320 px gives way, down to
-   its spinner ("· ◌"; the row's label still says "N running"). Floors are CSS min() values rather than shrink
+   its spinner ("· ◌"; the row's label still says "N running"). An update's Read pill sits in the same line, so the
+   title's room (`titleRoom`) and the line's floor (`rowReserve`) both leave `READ_PX` for it (2026-12-06: a pinned
+   update's Read was drawn over its "2m" at 1440). Floors are CSS min() values rather than shrink
    factors, since flexbox shares overflow by factor times width (any nonzero factor loses a pixel and an ellipsis)
    and factors summing below 1 absorb only that share of it.
    2026-11-16: in a 1024 px window the
-   list is about 400 px and a row's chips were drawn over its age. Guarded by `tests/row-chips.test.ts` and
+   list is about 400 px and a row's chips were drawn over its age. Guarded by `tests/row-chips.test.ts`,
    `scripts/screenshots.mjs --only rowchips` (CDP box models at list widths 320, 360 and 400; writes
-   `rowchips.json`).
+   `rowchips.json`) and `--only read-pill` (a pinned update's Read beside its time; writes `read-pill.json`).
 35. **Follow-up has one mark** (`follow-up-has-one-mark`). Every surface that stands for Follow-up itself (the
    sidebar row, the header button, the workspace panel tab, Settings, the "open for this workspace" command and the
    larger view's empty state) draws `FOLLOW_UP_ICON` (`client/follow-up-icon.ts`): one 24-unit glyph in
