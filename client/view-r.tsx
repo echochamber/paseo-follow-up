@@ -58,7 +58,7 @@ import { answerLine, askingNow, questionLine, unreadAnswer, unreadAnswers } from
 import { CardBoundary, orLogged } from "./card-boundary";
 
 /**
- * The new workspace view (Display `enable_new_workspace_view`, beta; invariant 220): an index and a reader. A narrow
+ * The new workspace view (the default since 2.7; Display `use_previous_workspace_view` brings back the previous one; invariant 220): an index and a reader. A narrow
  * index lists everything in the workspace as one-line rows under today's section names; the reader shows the selected
  * row whole. Off, the view draws as it always did (client/panel.tsx); nothing here runs.
  *

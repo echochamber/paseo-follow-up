@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { displayPreferences, DISPLAY_KEYS } from "../shared/display";
+import { displayPreferences, DISPLAY_KEYS, newViewOn } from "../shared/display";
+import { readFileSync } from "node:fs";
 import { foundWords, indexSections, MACHINERY, resourceRows, startsOpen, keyIntent, needsCount, needsEntries, queuedWords, readerFor, rowSelect, sectionSummary, stackRows } from "../shared/view-r";
 import { headline, needsYou } from "../shared/attention";
 import { agentTree, childrenOf, descendants, type AgentInfo } from "../server/inbox";
@@ -14,18 +15,39 @@ import type { ContextRequest } from "../shared/catch-up";
 import { pr, snapshot, workspace } from "./fixtures";
 
 /**
- * The new workspace view (Display enable_new_workspace_view, beta): an index and a reader, client/view-r.tsx.
- * Invariants 220 (new-view-is-opt-in), 221 (agents-as-a-tree), 222 (an-added-check-is-repaired) and 223
+ * The workspace view: an index and a reader, client/view-r.tsx, the default since 2.7 (Display
+ * use_previous_workspace_view brings back the previous view for one version).
+ * Invariants 220 (new-view-is-the-default), 221 (agents-as-a-tree), 222 (an-added-check-is-repaired) and 223
  * (keys-reach-the-reader) and 224 (one-needs-you-count).
  */
 
-test("220 new-view-is-opt-in: off by default, unknown reads off, and set_display takes it", () => {
-  assert.equal(displayPreferences.schema.parse({}).enable_new_workspace_view, false);
-  assert.equal(displayPreferences.schema.parse({ enable_new_workspace_view: true }).enable_new_workspace_view, true);
-  assert.ok(DISPLAY_KEYS.includes("enable_new_workspace_view"), "set_display takes enable_new_workspace_view (agent parity)");
+test("220 new-view-is-the-default: a fresh install, the betas' switch off and on all get the new view; the opt-out brings back the previous one", () => {
+  const read = (stored: unknown) => newViewOn(displayPreferences.schema.parse(stored));
+  assert.equal(read({}), true, "fresh install: nothing stored");
+  assert.equal(read({ enable_new_workspace_view: false }), true, "updated from a 2.7 beta with the old switch off (or never touched)");
+  assert.equal(read({ enable_new_workspace_view: true }), true, "updated from a 2.7 beta with the old switch on");
+  assert.equal(read({ enable_new_workspace_view: true, use_previous_workspace_view: true }), false, "the way back");
+  assert.equal(read({ use_previous_workspace_view: false }), true);
+  assert.equal(newViewOn(null), true, "not read yet reads as the default (invariant 7)");
+  assert.equal(newViewOn({ use_previous_workspace_view: "yes" } as never), true, "unreadable reads as the default");
+  assert.equal("enable_new_workspace_view" in displayPreferences.schema.parse({ enable_new_workspace_view: false }), false, "the old key is dropped on read");
+  assert.ok(DISPLAY_KEYS.includes("use_previous_workspace_view"), "set_display takes use_previous_workspace_view (agent parity)");
+  assert.ok(!DISPLAY_KEYS.includes("enable_new_workspace_view"));
 });
 
-test("220 new-view-is-opt-in: the new view costs no more to open than today's, and off draws today's", { timeout: 240_000 }, async () => {
+test("220 new-view-is-the-default: every client and agent surface reads the view through newViewOn, never the betas' key", () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  for (const file of ["client/display.tsx", "index.client.tsx", "client/panel.tsx", "server/mcp.mjs", "server/mcp-source.ts", "shared/settings-index.mjs"]) {
+    assert.doesNotMatch(readFileSync(join(root, file), "utf8"), /enable_new_workspace_view/, `${file} names the betas' key`);
+  }
+  assert.match(readFileSync(join(root, "client/display.tsx"), "utf8"), /newViewOn\(latest\)/, "useNewView reads newViewOn");
+  assert.match(readFileSync(join(root, "index.client.tsx"), "utf8"), /newViewOn\(displayValues\(\)\)/, "a chat card's open reads newViewOn");
+  const settings = readFileSync(join(root, "client/display.tsx"), "utf8");
+  assert.doesNotMatch(settings, /workspace view \(beta\)/i, "no (beta) on the view");
+  assert.match(settings, /label="Previous workspace view"/);
+});
+
+test("220 new-view-is-the-default: the new view costs no more to open than the previous one, and the opt-out draws the previous one", { timeout: 240_000 }, async () => {
   const { measure } = await import("./support/view-r-cost");
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   for (const [width, place] of [[1440, "tab"], [440, "panel"]] as const) {

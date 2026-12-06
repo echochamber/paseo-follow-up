@@ -1,0 +1,1 @@
+- The new workspace view is now the default for everyone: a list of everything in the workspace, the item you pick read beside it. Want the old one for now? Turn on Previous workspace view in Settings → Inbox & display.

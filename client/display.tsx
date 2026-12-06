@@ -10,7 +10,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { Text } from "./text";
 import { sharedRead } from "./shared-read";
-import { BRIEF_NUDGE_HINT, DEFAULT_OPEN_WORKSPACE_ON, displayPreferences, displayRpc, trustCountText, type OpenWorkspaceOn } from "../shared/display";
+import { BRIEF_NUDGE_HINT, DEFAULT_OPEN_WORKSPACE_ON, displayPreferences, displayRpc, newViewOn, trustCountText, type OpenWorkspaceOn } from "../shared/display";
 import { sidebarVisibility } from "./sidebar-visibility";
 import { appVisible, onVisible } from "./visibility";
 import { NEW_NAME } from "../shared/new-name";
@@ -31,9 +31,9 @@ export function publishDisplay(values: Display) { for (const listener of listene
  * Display enable_cards as this client last read it, live: false only once a read said off (unknown is on, invariant 7).
  * Every place that draws an agent's card, or a link to one, asks this, so off draws none (docs/cards.md).
  */
-/** Display enable_new_workspace_view (invariant 220): the index-and-reader view. Off until the document says on. */
+/** The workspace view as the index and reader (invariant 220): yes unless Display use_previous_workspace_view is on. */
 export function useNewView(): boolean {
-  return useSyncExternalStore(subscribeDisplay, () => latest?.enable_new_workspace_view === true, () => false);
+  return useSyncExternalStore(subscribeDisplay, () => newViewOn(latest), () => true);
 }
 export function useCardsOn(): boolean {
   return useSyncExternalStore(subscribeDisplay, () => latest?.enable_cards !== false, () => true);
@@ -175,7 +175,7 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
           value={settings.values.open_workspace_on ?? DEFAULT_OPEN_WORKSPACE_ON} options={[{ value: "view", label: "Workspace view" }, { value: "chat", label: "Main agent's chat" }]} disabled={settings.saving}
           onValueChange={(open_workspace_on: OpenWorkspaceOn) => save({ open_workspace_on })} />
         <SettingsSwitch label="Show Follow-up beside the chat" hint="Opening a chat from Follow-up also opens its workspace view in the side panel. Off: just the chat." value={settings.values.enable_dock_beside_chat} disabled={settings.saving} onValueChange={(enable_dock_beside_chat) => save({ enable_dock_beside_chat })} />
-        <SettingsSwitch label="New workspace view (beta)" hint="Everything in the workspace as a list on the left, the item you pick read whole on the right. Off: the view you have today." value={settings.values.enable_new_workspace_view} disabled={settings.saving} onValueChange={(enable_new_workspace_view) => save({ enable_new_workspace_view })} />
+        <SettingsSwitch label="Previous workspace view" hint="Go back to the workspace view from before 2.7. This switch goes away in the next version." value={settings.values.use_previous_workspace_view} disabled={settings.saving} onValueChange={(use_previous_workspace_view) => save({ use_previous_workspace_view })} />
       </SettingsCard>
       {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
     </SettingsSection>

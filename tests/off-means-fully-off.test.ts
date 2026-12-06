@@ -107,7 +107,7 @@ test("Composer pill off: no pill is registered with Paseo, for any agent, until 
   } finally { dispose(); display.publishDisplay(values({})); }
 });
 
-test("the new workspace view (beta) honours the same switches: no Summary read, no card while Agent cards is off", async () => {
+test("the new workspace view honours the same switches: no Summary read, no card while Agent cards is off", async () => {
   // 2.7 #489's index-and-reader view: it shows the goal, never the Summary, so it never asks the worker for one.
   for (const f of ["client/view-r.tsx", "client/view-r-header.tsx", "shared/view-r.ts"]) {
     const text = await src(f);

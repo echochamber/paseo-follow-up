@@ -50,7 +50,7 @@ export const SYNONYMS = {
   "display.where-it-shows.needs-you-inbox": "notifications alerts flag",
   "display.keyboard.search-from-anywhere": "shortcut hotkey keybinding key",
   "display.keyboard": "shortcut hotkey keybinding keys",
-  "display.opening-from-the-sidebar-and-home.new-workspace-view-beta": "layout reader index",
+  "display.opening-from-the-sidebar-and-home.previous-workspace-view": "layout reader index old view new workspace view",
   "brief.when.morning-read-at": "schedule time sweep morning brief",
   "brief.what-sets-your-priorities": "sources priorities linear slack calendar",
 };

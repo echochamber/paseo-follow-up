@@ -84,7 +84,7 @@ async function renderView(width: number, place: "tab" | "panel", tag: string, pa
   const listeners = new Map<string, Listener>();
   (globalThis as { document?: unknown }).document = { addEventListener: (t: string, f: Listener, cap?: boolean) => listeners.set(`${t}:${!!cap}`, f), removeEventListener: (t: string, f: Listener, cap?: boolean) => { if (listeners.get(`${t}:${!!cap}`) === f) listeners.delete(`${t}:${!!cap}`); }, querySelector: () => null, body: { style: {} } };
   const { WorkspaceView, display } = await bundleView(root, tag);
-  display?.publishDisplay?.({ enable_new_workspace_view: true, enable_cards: true });
+  display?.publishDisplay?.({ use_previous_workspace_view: false, enable_cards: true });
   const theme = { colors: new Proxy({}, { get: () => "#000" }) };
   const props = { theme, layout: { compact }, workspace: patch(packed()), folds: { isOpen: () => true, toggle: () => undefined, version: "" }, openSettings: () => undefined, openOverview: () => undefined, resize: null, place };
   const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
