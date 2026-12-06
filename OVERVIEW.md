@@ -9,9 +9,11 @@ you, in one place, ranked.
 ## What it does
 
 - **Every workspace in one place.** All your workspaces, across every project, on one screen, each with its state, a
-  one-line summary, and the issues, threads and docs it's about.
+  one-line summary, and the issues, threads and docs it's about. Click one for its view: everything in it as one list,
+  what needs you first, and the item you pick open beside it.
 - **One inbox of what needs you, ranked by AI.** Questions, failed checks, reviews and merges from every workspace in
-  one list. Agents ask for decisions as cards with lettered options and a recommendation, so you answer in seconds.
+  one list. Agents ask for decisions as cards with lettered options and a recommendation, so you answer in seconds, right from the
+  row. Your other Paseo plugins can put what they need from you there too.
 - **Automatic follow-ups, through merge, deploy and after.** Failed checks, conflicts and review comments go back to
   the agent that made the PR. After the merge, its tasks come due when the PR deploys or on a set day.
 - **Dispatch starts new work** from a Linear issue, a link or a sentence: Follow-up makes the workspace, starts the

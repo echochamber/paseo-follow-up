@@ -1,1 +1,0 @@
-- New workspace view (beta): a short question shows its answers right under it. A long one runs its first lines full width, then the rest beside the answers. Phones and the side panel always stack.

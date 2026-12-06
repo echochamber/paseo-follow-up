@@ -38,9 +38,12 @@ sidebar, with your pinned workspaces on top and status counts you tap to filter.
 
 <img alt="Follow-up as Paseo's sidebar: status counts under the filter, the Overseer and two pinned workspaces on top, then Needs you" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-260-sidebar.png" width="321">
 
-Click a workspace and its view has everything you need to run it: PRs and checks, what needs you, each agent's chat
-with a reply box, the questions you asked, tasks and activity. Rest the pointer on an agent's line for its latest
-steps.
+Click a workspace and its view lists everything in it, what needs you first, then the resources and cards you pinned,
+its agents, PRs and tasks. Pick a line and it opens whole beside the list: a question to answer, a card, an agent's
+chat with a reply box. In the side panel and on a phone, Needs you sits under a row of tiles that open the rest.
+
+Dispatch starts new work from a Linear issue, a link or a sentence: Follow-up makes the workspace, starts the agent and
+tracks it. Pick an action and Dispatch closes at once, with a toast to open the workspace or undo.
 
 <img alt="The workspace view: the workspace's PRs and their progress, a question waiting in Needs you, and the main agent's chat" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-260-view.png">
 
@@ -48,7 +51,8 @@ steps.
 
 Before the merge, failed checks, merge conflicts and review comments go back to the agent that made the PR by
 themselves. Where your team wants every GitHub comment written by a person, set review comments to Fix only (the agent
-pushes the fix and never replies) or Off, per repository, in Settings → Following → Shipping PRs. After it, the tasks an agent recorded come due when the PR merges, when it's deployed, a set number of days
+pushes the fix and never replies) or Off. Workflows in Settings → Following → Shipping PRs bundle that with the merge
+method and review, one per repository, and a repository you can't merge in never asks you to. After it, the tasks an agent recorded come due when the PR merges, when it's deployed, a set number of days
 later or at a time you pick, and go back to the agent that owns them: verify it in production, reply in the Slack
 thread once it's live, check the numbers again next week. Work isn't done when the agent stops, or even when the PR merges. Merging
 and answering stay yours: see [what it never does on its own](#what-it-never-does-on-its-own).
@@ -59,8 +63,12 @@ Questions, failed checks, reviews and merges from every workspace, in one list. 
 issues, Slack mentions and review requests say matters most. Agents ask for decisions as cards with lettered options
 and a recommendation, so you answer in seconds without opening the chat or loading its context.
 
-Using the Progress plugin too? Its runs show on the agent's line, and its questions and stuck tickets land in Needs
-you, answerable right there.
+Answer a question right from its row, with a few seconds to Undo. News that doesn't need you, like a finished turn, a
+merge or an answer to your question, goes to a quiet Updates group that doesn't count toward the badge.
+
+Your other Paseo plugins can put what they need from you in Needs you too, one row each with a button that fixes it.
+Using the Progress plugin? Its runs show on the agent's line, and its questions and stuck tickets land in Needs you,
+answerable right there.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-frame-home-dark.png">
@@ -79,8 +87,8 @@ and it answers or passes your words to the agent doing the work. It can re-rank 
 
 ### Agents show their work, and you can ask them
 
-Screenshots, benchmarks, tables or a report an agent wants you to see show up as cards in the workspace view, next to
-the question they're about. Ask any agent something from its workspace view, from Home, or with /ask in its chat; the
+Screenshots, benchmarks, tables or a report an agent wants you to see show up as cards in the workspace view, and a
+question that's about one links to it. Ask any agent something from its workspace view, from Home, or with /ask in its chat; the
 answer stays in Your questions.
 
 <img alt="An agent's card in the workspace view: before and after latency as bars for p50, p95 and p99, a table of endpoints with the change, and a link to a flame graph" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-260-cards.png" width="550">
@@ -111,8 +119,8 @@ I built it for myself, to keep up with my own agents, and it made me a lot more 
 Everything it adds can be turned off, and off means off: Settings → Chats & display has what it adds to your chats
 (the pill, its cards in chats, agent cards, questions you ask in chat, the nudge to say what an agent needs) and where
 it shows; Settings → Agents has the jobs that use your model usage on their own (Summaries, AI priority, which starts off
-on a new install), each with what it costs; Settings → Following has auto-send. The search field on top of every
-settings screen finds any setting by its words.
+on a new install), each with what it costs; Settings → Following has auto-send. Dispatch and Compass each have one switch that turns the whole feature off. The
+search field on top of every settings screen finds any setting by its words, even typed on the wrong keyboard layout.
 
 It runs on your machine with your own GitHub sign-in. [Data and access](docs/data-access.md) says exactly what it reads and
 writes.

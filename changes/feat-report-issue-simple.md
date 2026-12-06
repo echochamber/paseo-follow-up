@@ -1,1 +1,0 @@
-- Report an issue is simpler: no agent to pick. Each report gets its own workspace that asks you in Needs you, files after your yes, shows you the link and tidies itself away.

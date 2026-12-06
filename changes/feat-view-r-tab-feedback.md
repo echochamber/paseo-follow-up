@@ -1,1 +1,0 @@
-- New workspace view (beta): the list sits on the right and resizes, one plain Back follows history, lists show only unsettled items with "Show all N", and working agents spin.
