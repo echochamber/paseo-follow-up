@@ -7923,15 +7923,14 @@ async function needsYouRowsShots({ shoot: shootAny, call, seeded, home }) {
     }
   };
   // A workspace opens on whichever agent tab Paseo picks; the main agent's tab (titled agentTitleFor, not the
-  // workspace's name) holds its prompt.
+  // workspace's name) holds its prompt. Found in Paseo's tab row, never by position: a tab label's top sits on the
+  // header's edge, so a y window missed it.
   const openWorkspace = async (page, key) => {
     const s = spec(key);
     await page.getByText(s.title, { exact: true }).first().click({ timeout: 30_000 });
     const prompt = page.getByText(s.prompt).filter({ visible: true }).first();
     if (!await prompt.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
-      for (const el of await page.getByText(agentTitleFor(s), { exact: true }).filter({ visible: true }).all()) {
-        const b = await el.boundingBox(); if (b && b.x > 400 && b.y > 46 && b.y < 95) { await el.click(); break; }
-      }
+      await page.getByTestId("workspace-tabs-row").getByText(agentTitleFor(s), { exact: true }).filter({ visible: true }).first().click({ timeout: 10_000 });
       // A long chat (acme-invoice-pdf's, after the other agent's note) scrolls its first prompt out of view.
       await prompt.waitFor({ timeout: 8000 }).catch(() => page.waitForTimeout(1500));
     }
@@ -8132,9 +8131,7 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
     await page.getByText(spec.title, { exact: true }).first().click({ timeout: 30_000 });
     const prompt = page.getByText(spec.prompt).filter({ visible: true }).first();
     if (!await prompt.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
-      for (const el of await page.getByText(agentTitleFor(spec), { exact: true }).filter({ visible: true }).all()) {
-        const b = await el.boundingBox(); if (b && b.x > 400 && b.y > 46 && b.y < 95) { await el.click(); break; }
-      }
+      await page.getByTestId("workspace-tabs-row").getByText(agentTitleFor(spec), { exact: true }).filter({ visible: true }).first().click({ timeout: 10_000 });
       await prompt.waitFor({ timeout: 30_000 });
     }
   };
