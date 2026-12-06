@@ -13,7 +13,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text } from "./text";
 import { answerQuestionRpc } from "../shared/contracts";
-import { CHIP_LABEL_MAX, CHIP_ROW_GAP, chipSpoken, chipsSig, fitChips, type RowChip, type RowChips } from "../shared/row-chips";
+import { CHIP_HEIGHT, CHIP_LABEL_MAX, CHIP_ROW_GAP, CHIP_SLOP_DOWN, chipLineTop, chipSpoken, chipsSig, fitChips, type RowChip, type RowChips } from "../shared/row-chips";
 import { questionPeekId } from "../shared/peek";
 import { usePeekClose, usePeekOpen, type PeekQuestion } from "./turn-view";
 import type { LiveStore } from "./live";
@@ -109,7 +109,7 @@ export function useRowChipActions(inbox: InboxStore | null, open: (s: ChipRow) =
 
 type Layout = "wide" | "touch" | "dense";
 /** Per layout: chip height, type size, gap, and the label budget before "…" (shared/row-chips.ts fitChips). */
-const SIZES = { wide: { height: 24, size: 12, gap: 6 }, touch: { height: 32, size: 13, gap: 10 }, dense: { height: 22, size: 11, gap: 6 } } as const;
+const SIZES = { wide: { height: CHIP_HEIGHT.wide, size: 12, gap: 6 }, touch: { height: CHIP_HEIGHT.touch, size: 13, gap: 10 }, dense: { height: CHIP_HEIGHT.dense, size: 11, gap: 6 } } as const;
 /** New chips on a row that just sent (its next ask) ignore presses this long, and until the pointer leaves the line. */
 export const FRESH_CHIPS_MS = 700;
 /** A chip's keyboard ring: the full accent, so it stands apart from the pill's own hairline border. */
@@ -129,23 +129,35 @@ function ChipCard({ chip, els, beside, theme }: { chip: Extract<RowChip, { kind:
 }
 
 /** The chip line, under the row's text. */
-export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, anchor, top = 0, hover = false }: { s: ChipRow; theme: Theme; layout: Layout; onChip: (s: ChipRow, chip: RowChip) => void;
+export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, anchor, top: base = 0, above, hover = false }: { s: ChipRow; theme: Theme; layout: Layout; onChip: (s: ChipRow, chip: RowChip) => void;
   /** The row's element: Read's peek hangs beside it on desktop Home. */
   anchor?: () => unknown;
   /** A cut option shows its whole label (and consequence) on hover or focus (client/line-hover.tsx): every desktop row. */
   hover?: boolean;
-  /** The space above the line (it sits under the row's text). */
-  top?: number }) {
+  /** The surface's own space above the line (it sits under the row's text); the gap is never smaller than this. */
+  top?: number;
+  /**
+   * How tall the row's content over the line is at its shortest (one line of title, plus any line always under it):
+   * the gap keeps a single chip line clear of the row's centre (invariant 275, chipLineTop).
+   */
+  above: number }) {
   const c = theme.colors;
   const peekOpen = usePeekOpen();
   const h = useHeldChip(heldKey(s));
   const [width, setWidth] = useState(lineWidth[layout]);
   // The chip line's last drawn height: a held pick keeps it, so a two-line phone row doesn't shrink under the pointer.
   const lineH = useRef(0);
+  // Each option's element and its label's (what the hover card measures), and the row it sits beside. Before the held
+  // branch's return, like every hook here (hooks-run-before-any-return, invariant 277: a held pick once blanked Home, React #300).
+  const els = useRef(new Map<number, { row: { current: unknown }; text: { current: unknown } }>());
+  const besideRef = useRef<{ current: unknown }>({ get current() { return anchor?.() ?? null; } } as { current: unknown });
   const r = s.chips as RowChips;
   const touch = layout === "touch"; const dense = layout === "dense";
   const { height, size, gap } = SIZES[layout];
-  const slop = touch ? { top: 6, bottom: 6, left: 0, right: 0 } : { top: 4, bottom: 4, left: 0, right: 0 };
+  // a-row-s-title-line-is-the-row-s (invariant 275): a chip's target never reaches up into the row's text (its slop is
+  // downward only), and a single chip line also sits clear of the row's centre, so a press in the middle opens the row.
+  // On a phone the target reaches 44 px downward (CHIP_SLOP_DOWN), never up into the title line.
+  const slop = { top: 0, bottom: CHIP_SLOP_DOWN[touch ? "touch" : "pointer"], left: 0, right: 0 };
   // The lines of a wrapped chip line sit CHIP_ROW_GAP apart; toward each other a chip reaches half that gap, never into the next line.
   const rowGap = CHIP_ROW_GAP[touch ? "touch" : "pointer"];
   // The next ask's chips arrive where the last click was (the row holds its place): they don't take a press until
@@ -162,6 +174,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
     return () => clearTimeout(t);
   }, [showing, sig]);
   const pointer = { onMouseEnter: () => { inside.current = true; }, onMouseLeave: () => { inside.current = false; if (Date.now() - freshAt.current >= FRESH_CHIPS_MS) setFresh(false); } };
+  const top = chipLineTop(layout, above, base);
   if (h) {
     // The row holds its place and says what is about to go; Undo sits where the chips were.
     const word = h.state === "holding" ? (h.what === "Sign off" ? "Signing off" : "Sending") : h.state === "sent" ? (h.what === "Signed off" ? "" : "Sent") : "Not sent";
@@ -199,10 +212,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   // replaces it (a click aimed at C once opened Read).
   const measured = width > 0;
   const wraps = fitted.some(f => f.brk); let secondLine = false;
-  // Each option's element and its label's (what the hover card measures), and the row it sits beside.
-  const els = useRef(new Map<number, { row: { current: unknown }; text: { current: unknown } }>());
   const elsOf = (i: number) => { let e = els.current.get(i); if (!e) { e = { row: { current: null }, text: { current: null } }; els.current.set(i, e); } return e; };
-  const besideRef = useRef<{ current: unknown }>({ get current() { return anchor?.() ?? null; } } as { current: unknown });
   return <View {...pointer} onLayout={e => { const w = Math.round(e.nativeEvent.layout.width); lineWidth[layout] = w; if (w !== width) setWidth(w); lineH.current = Math.round(e.nativeEvent.layout.height); }}
     style={{ marginTop: top, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: gap, rowGap: rowGap / 2, // the break spacer adds a second gap: lines sit rowGap apart
  minHeight: height, minWidth: 0, alignSelf: "stretch", ...(fresh ? { opacity: 0.55 } : {}) }}>

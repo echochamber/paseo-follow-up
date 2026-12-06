@@ -13224,6 +13224,111 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
       if (!spinning) miss("rt-agents: no working agent's Spinner in the index");
       await rest(page);
     });
+    // mc: a row's title line is the row's (invariant 275). A press at a question row's centre (Playwright's element click)
+    // opens the row and never answers it; the side panel's PRs list ends with "See all pull requests".
+    // RT_BEFORE=1: a missed check is logged and the shot still saves (the before render shows the bug).
+    const openQs = async (w = ws) => ((await call("follow.get", { workspaceId: w.workspaceId }))?.workspace?.questions ?? []).filter(q => !q.answer && !q.closed);
+    // A question the click answered is asked again (same words), so the next shot still has it to click.
+    const reask = async (q, w = ws) => { await call("follow.ask-question", { agentId: w.agentId, title: q.title, question: q.question, options: q.options.map(o => ({ letter: o.letter, label: o.label, ...(o.consequence ? { consequence: o.consequence } : {}) })), recommend: q.recommend ?? undefined }); await new Promise(r => setTimeout(r, 2000)); };
+    const MC_Q = /Show the retry banner to guest shoppers too\?/;
+    /** Clicks `target`'s centre, then checks nothing answered: no Sending/Sent on it, and every open question still open. */
+    // `w`: the workspace whose questions the row carries; `pageWord`: also look for Sending/Sent anywhere on the page
+    // (off on Home, whose status strip and Sending group always say it).
+    // `at`: click this element's centre instead of the row's (Home: the title line, invariant 275).
+    const centreCheck = async (page, name, target, opened, { w = ws, pageWord = true, at = null } = {}) => {
+      const before = await openQs(w); const box = await target.boundingBox();
+      const hit = at ? await at.boundingBox() : box;
+      log(`${name}: clicking ${at ? "the title line's centre" : "the row's centre"} at (${Math.round(hit.x + hit.width / 2)}, ${Math.round(hit.y + hit.height / 2)}), row ${Math.round(box.width)}x${Math.round(box.height)}`);
+      await (at ?? target).click(); await page.waitForTimeout(900);
+      const held = (await target.innerText().catch(() => "")).match(/\b(Sending|Sent|Signing off)\b/)?.[0];
+      const pageHeld = pageWord ? (await page.evaluate(() => document.body.innerText)).match(/\b(Sending|Sent)\b/)?.[0] : undefined;
+      // The moment after the click (a chip answer shows "Sending" while it holds), then the record once any hold is over.
+      await page.screenshot({ path: join(out, `follow-up-${name}-moment.png`), animations: "disabled", caret: "hide" });
+      const crash = (await page.evaluate(() => document.body.innerText)).match(/Plugin failed[^\n]*/)?.[0];
+      let openErr = null; if (opened) try { await opened(); } catch (e) { openErr = e; }
+      await page.waitForTimeout(7000);
+      const after = await openQs(w); const gone = before.filter(q => !after.some(a => a.id === q.id));
+      const ok = !held && !pageHeld && !gone.length && !crash;
+      log(`${name}: check ${ok ? "PASS" : "FAIL"}: row ${Math.round(box.height)} px, row word ${held ?? "none"}, page word ${pageHeld ?? "none"}, answered ${gone.map(q => `"${q.title}"`).join(", ") || "none"}, ${crash ? `blanked: ${crash.slice(0, 100)}` : "no Plugin failed"}`);
+      for (const q of gone) await reask(q, w);
+      if (!ok) miss(`${name}: ${crash ? `the click blanked the surface (${crash.slice(0, 100)})` : `a press at the row's centre answered (${held ?? pageHeld ?? "answer recorded"})`}`);
+      if (openErr) throw openErr;
+    };
+    const mcShoot = (name, vp, drive) => shoot(name, vp, theme, async page => { await drive(page); await rest(page); });
+    // 1. The index in the tab: Needs you's question rows with their chips.
+    await mcShoot(`mc-index-${theme}`, TAB, async page => {
+      await openTab(page); await resetSplit(page);
+      const rows = await index(page).getByRole("button", { name: /\bQ\d+\b/ }).count();
+      log(`mc-index-${theme}: ${rows} question row(s) in the index`); await sideways(page, "mc-index");
+    });
+    // 2. The centre of an index question row that isn't selected (Q1 is): the question opens in the reader, unanswered.
+    await mcShoot(`mc-index-click-${theme}`, TAB, async page => {
+      await openTab(page); await resetSplit(page);
+      const row = index(page).getByRole("button", { name: MC_Q }).first();
+      await row.waitFor({ timeout: 20_000 });
+      if (await row.getAttribute("aria-selected") === "true") throw new Error("mc-index-click: the row is selected before the click");
+      await centreCheck(page, `mc-index-click-${theme}`, row, async () => {
+        const shown = await reader(page).getByText(MC_Q).first().isVisible().catch(() => false);
+        if (!shown) miss(`mc-index-click-${theme}: the reader didn't open the question`); else log(`mc-index-click-${theme}: the reader shows the question`);
+      });
+    });
+    // 3. The phone (390x844): the index's question rows with chips, a centre tap on one.
+    await mcShoot(`mc-phone-${theme}`, PHONE, async page => {
+      await openPhone(page);
+      const row = page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first().getByRole("button", { name: MC_Q }).first();
+      await row.waitFor({ timeout: 20_000 }); await row.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400);
+      await centreCheck(page, `mc-phone-${theme}`, row, async () => {
+        const shown = await reader(page).getByText(MC_Q).first().isVisible().catch(() => false);
+        if (!shown) miss(`mc-phone-${theme}: the tap didn't open the question`); else log(`mc-phone-${theme}: the reader shows the question`);
+      });
+      await sideways(page, "mc-phone");
+    });
+    // 3b. The phone with a one-line title (Q3 "Alert threshold for retry spikes?"): the chip line right under one line.
+    const MC_SHORT = /Alert threshold for retry spikes\?/;
+    await mcShoot(`mc-phone-short-${theme}`, PHONE, async page => {
+      await openPhone(page);
+      const row = page.locator('[data-testid="follow-up-index"]').filter({ visible: true }).first().getByRole("button", { name: MC_SHORT }).first();
+      await row.waitFor({ timeout: 20_000 }); await row.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(400);
+      await centreCheck(page, `mc-phone-short-${theme}`, row, async () => {
+        const shown = await reader(page).getByText(MC_SHORT).first().isVisible().catch(() => false);
+        if (!shown) miss(`mc-phone-short-${theme}: the tap didn't open the question`); else log(`mc-phone-short-${theme}: the reader shows the question`);
+      });
+      await sideways(page, "mc-phone-short");
+    });
+    // 4. Desktop Home: a Needs-you question row in the wide layout (Billing retries: a one-line title over its chip
+    // line), a centre click on it. The view-r workspace's own Home row is a repairs row with no chips.
+    const billing = seeded.workspaces.find(w => w.key === "billing");
+    await mcShoot(`mc-home-${theme}`, TAB, async page => {
+      // Fresh state: the seeded card_declined question is open (asked again if an earlier click answered it).
+      const qs = await openQs(billing); const q = qs.find(x => /card_declined/.test(x.question ?? x.title));
+      if (q) billing.mcQ ??= q; else if (billing.mcQ) { log(`mc-home-${theme}: asking the Billing retries question again`); await reask(billing.mcQ, billing); await new Promise(r => setTimeout(r, 3000)); }
+      else throw new Error("mc-home: Billing retries has no card_declined question to click");
+      await openHome(page); await page.setViewportSize(TAB); await page.waitForTimeout(1500);
+      const row = await homeRow(page, billing.title);
+      log(`mc-home-${theme}: row text ${JSON.stringify((await row.innerText()).replace(/\s+/g, " ").slice(0, 220))}`);
+      // What sits at the row's centre (no click there): a wrapped chip line may reach it (invariant 275).
+      const rb = await row.boundingBox();
+      const atCentre = await page.evaluate(([x, y]) => {
+        const el = document.elementFromPoint(x, y); if (!el) return "nothing";
+        const btn = el.closest('[role="button"],button'); const label = btn?.getAttribute("aria-label") ?? "";
+        return `<${el.tagName.toLowerCase()}> "${(el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60)}" in ${btn ? `button "${label.slice(0, 80)}"` : "no button"}`;
+      }, [rb.x + rb.width / 2, rb.y + rb.height / 2]);
+      log(`mc-home-${theme}: row ${Math.round(rb.height)} px; at its centre (${Math.round(rb.x + rb.width / 2)}, ${Math.round(rb.y + rb.height / 2)}): ${atCentre}`);
+      const title = row.getByText(billing.title, { exact: true }).first();
+      await centreCheck(page, `mc-home-${theme}`, row, async () => {
+        const selected = await row.getAttribute("aria-selected", { timeout: 3000 }).catch(() => "gone");
+        log(`mc-home-${theme}: the row is ${selected === "true" ? "selected (its pane open)" : `not selected (aria-selected ${selected})`}`);
+      }, { w: billing, pageWord: false, at: title });
+    });
+    // 5. The side panel's PRs tile list, ending with the link to every PR.
+    await mcShoot(`mc-prs-link-${theme}`, TAB, async page => {
+      await openPanel(page); await rest(page); await tile(page, "PRs").click({ timeout: 15_000 }); await page.waitForTimeout(1200);
+      const link = page.getByText("See all pull requests", { exact: true }).filter({ visible: true });
+      const old = await page.getByText("All pull requests, base to top", { exact: true }).filter({ visible: true }).count();
+      log(`mc-prs-link-${theme}: "See all pull requests" ${await link.count()}, "All pull requests, base to top" ${old}`);
+      if (!await link.count()) miss(`mc-prs-link-${theme}: no "See all pull requests" link under the PRs list`);
+      else await link.first().evaluate(el => el.scrollIntoView({ block: "center" }));
+    });
   }
 
   // 9. A PR with a failing optional check: Add to repairs beside it (both themes first), then after the click.
