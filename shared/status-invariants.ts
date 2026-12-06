@@ -765,7 +765,7 @@ export const INVARIANTS: Invariant[] = [
   },
   {
     id: "a-card-never-says-answered-while-its-question-is-open",
-    why: "Invariant 280. 2026-12-06: an agent's end-of-turn card pointed at an open stored question; the developer then wrote the agent about something else, and the chat card collapsed to \"Answered · You replied\" while the question stayed open in Needs you (its answer null on the server). A message never settles any card by itself (Action, Review, decision, question): only an exact option on its one undecided decision picks, and a card that links stored questions follows them, and a card stored as \"You replied\" reads open on every surface while a question it links is open (shownBrief, shouldReopen, the repair).",
+    why: "Invariant 280. 2026-12-06: an agent's end-of-turn card pointed at an open stored question; the developer then wrote the agent about something else, and the chat card collapsed to \"Answered · You replied\" while the question stayed open in Needs you (its answer null on the server). A message never settles any card by itself (Action, Review, decision, question): it settles only on Done (or a pick on the card), its Reply, or record_answer; its Needs-you row stays on every surface until then (cardHoldsRow), and a card stored as \"You replied\" reads open on every surface while a question it links is open (shownBrief, shouldReopen, the repair).",
     check(_w, now) {
       const at = new Date(now).toISOString();
       const call = { ask: "Pick the archive bucket", kind: "decision" as const, decisions: [{ question: "Which bucket?", options: [{ label: "Cold" }, { label: "Shared" }] }] };
@@ -778,6 +778,9 @@ export const INVARIANTS: Invariant[] = [
       const action = briefStep(null, { type: "create", id: "brief:a", turnId: "t2", content: pickBrief({ agent: { ask: "Rotate the staging key", kind: "action" } }), flagged: true, seq: 2 }, at).brief;
       const after = action && briefStep(action, { type: "message", text: "Unrelated: bump the banner copy" }, at).brief;
       if (after?.state !== "open") return `a message turned an Action card into ${after?.state} "${after?.outcome}"`;
+      // The row goes with the card: a developer message keeps an open Action card's Needs-you flag (cardHoldsRow).
+      const flagged = { ...newEntry("agent"), brief: after, needs: { reasons: [{ reason: "finished" as const, at, detail: "No ask stated", dedupeKey: "finished" }], since: at } };
+      if (!reduce(flagged as never, { type: "message", from: "tom" }, at).needs) return "a developer message cleared the Needs-you row of an open Action card";
       const q = { id: "Q9", question: "Which bucket?", options: [{ letter: "A", label: "Cold" }, { letter: "B", label: "Shared" }], answer: null, closed: null };
       const stored: Brief = { ...open, state: "answered", outcome: "You replied", outcomeAt: at };
       const shown = shownBrief(stored, { brief: stored }, [q as never]).brief;

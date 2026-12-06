@@ -399,6 +399,13 @@ export class Inbox {
     if (event.type === "create" && e.goneAt) return;
     const result = briefStep(e.brief, event, at);
     if (result.brief === e.brief) return;
+    // Invariant 280: a card the agent's record_answer settled (its question, or "card") takes its row's finish flag
+    // with it, since no developer message follows to clear it. Done and the card's Reply send one, which does.
+    if (e.brief?.state === "open" && result.brief?.state !== "open" && (event.type === "reply" || event.type === "questions") && e.needs) {
+      const reasons = e.needs.reasons.filter(r => r.reason !== "finished");
+      e.needs = reasons.length ? { reasons, since: reasons.map(r => r.at).sort()[0]! } : null;
+      if (!e.needs) e.snooze = null;
+    }
     e.brief = result.brief;
     for (const b of result.appends) appends.push({ agentId, brief: b });
     if (event.type === "create" && event.flagged) state.briefOrigins = [...state.briefOrigins, { at, origin: briefOrigin(event.content.source) }].slice(-BRIEF_ORIGINS_MAX);

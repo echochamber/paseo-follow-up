@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { briefAsks, briefSchema, BRIEF_KINDS, BRIEF_SOURCES, BRIEF_STATES, reviewersBriefPr, reviewersBriefWithdrawn } from "./brief";
+import { briefAsks, briefSchema, cardHoldsRow, BRIEF_KINDS, BRIEF_SOURCES, BRIEF_STATES, reviewersBriefPr, reviewersBriefWithdrawn } from "./brief";
 export { reviewersBriefPr, reviewersBriefWithdrawn };
 import { agentMergesKey, developerMerges } from "./pr-workflow";
 
@@ -373,7 +373,9 @@ export function reduce(prev: Entry, event: InboxEvent, now: string): Entry {
     case "message":
       // #11 clears everything. #12 automation changes nothing, except that its turn supersedes the last turn's
       // failure or pause (RUN_STATE_REASONS): the agent is running again.
-      if (event.from === "tom") { e.needs = null; e.snooze = null; e.muteTurn = false; e.dismissedAsk = null; e.lastTomMessageAt = now; }
+      // Invariant 280: an open card that asks keeps its row through the developer's message (cardHoldsRow): a chat
+      // message settles nothing, so only its run-state flags go; Done, the card's Reply or record_answer clear it.
+      if (event.from === "tom") { e.needs = cardHoldsRow(e.brief) ? withoutRunState(e.needs) : null; e.snooze = null; e.muteTurn = false; e.dismissedAsk = null; e.lastTomMessageAt = now; }
       else { e.needs = withoutRunState(e.needs); if (!e.needs) e.snooze = null; }
       break;
     case "permission": flag("permission", event.detail, `permission:${event.requestId}`); break; // #4

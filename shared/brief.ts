@@ -741,6 +741,18 @@ export function briefAsks<B extends Pick<Brief, "state" | "kind" | "source">>(br
 }
 
 /**
+ * Invariant 280: whether the agent's open card keeps its Needs-you row through a developer message. A card that asks
+ * (an agent's decision, action or review, or Follow-up's own card) settles only on Done, its Reply or record_answer,
+ * so a chat message never clears its row on Home, the side panel, the sidebar or the badge; while the agent works on
+ * that message the row stays, with its running mark. A failed or paused turn's card, a permission (Paseo's prompt is
+ * the control), a done card and the honest fallback ("No ask stated") don't hold it.
+ */
+export function cardHoldsRow<B extends Pick<Brief, "state" | "kind" | "source">>(brief: B | null | undefined): boolean {
+  const b = liveBrief(brief);
+  return !!b && b.source !== "none" && b.source !== "permission" && !["done", "unknown", "error", "paused", "permission"].includes(b.kind);
+}
+
+/**
  * a-brief-without-an-ask-never-sits-beside-needs-you: whether a surface draws the agent's open brief as a card. A real
  * ask always draws (`briefAsks`). One that isn't ("No ask stated", or a done brief's "Nothing needed") draws only while
  * nothing in Needs you speaks for the row: beside a drawn item (a question, an answer waiting to be sent) it would say

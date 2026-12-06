@@ -3381,7 +3381,10 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `reopen-collapsed-briefs-2`). After free text leaves a card open, that turn's end check names it (`stillOpenLine`,
    from `hook-state/replied-<agent>.json`, `server/replied-open.ts`), and only then (about 18 tokens on such a turn
    end). Recording the developer's chat reply on its own card is the one thing an agent does to its own brief
-   (invariant 4); Done and sign-off stay the developer's. 2026-12-06: an agent's card pointed at an open question, the
+   (invariant 4); Done and sign-off stay the developer's. The row goes with the card: a developer message keeps an open
+   asking card's Needs-you row on Home, the side panel, the sidebar and the badge (`cardHoldsRow`, read by the
+   reducer's rule #11; only run-state flags go), shown with its running mark while the agent works, until Done, the
+   card's Reply or `record_answer` settles it. The Working count is separate. 2026-12-06: an agent's card pointed at an open question, the
    developer wrote the agent about something else, and the chat card collapsed to "Answered · You replied" while the
    question stayed open in Needs you; the developer saw the same on Action cards. Guarded by
    `tests/replied-keeps-question-open.test.ts`, `tests/brief.test.ts`, `tests/status-invariants.test.ts` and `INVARIANTS`.

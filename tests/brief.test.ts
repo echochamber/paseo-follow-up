@@ -434,6 +434,33 @@ test("invariant 280, Tom's three paths on an Action card: an unrelated message l
   assert.equal((await q.entry()).brief?.state, "open");
   await q.done();
 });
+test("invariant 280: an unrelated message while an Action card is open keeps its Needs-you row and the count through the agent's turn", async () => {
+  const actionCall = { ask: "Rotate the staging API key", kind: "action" as const };
+  const main0 = agent({ id: "main" });
+  const s = await service([main0], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: actionCall } }, tails: { main: [{ type: "user_message", text: "Unrelated: bump the banner copy" }] } });
+  await s.inbox.turnEnded(main, { kind: "completed" }, "t1");
+  const flagged = async () => (await s.inbox.list()).rows.filter(r => r.needs && r.agentId === "main");
+  assert.equal((await flagged()).length, 1, "the Action card flags its row");
+  await s.inbox.turnStarted(main, "t2");
+  main0.status = "running";
+  const during = await flagged();
+  assert.equal(during.length, 1, "the row and the count stay while the agent works on the unrelated message");
+  assert.equal(during[0].brief?.state, "open");
+  // Done settles it: the row goes with the developer's "Done: <ask>" turn.
+  await s.inbox.briefAction("main", { briefId: (await s.entry()).brief!.id, move: "done" });
+  await s.inbox.idle();
+  await s.inbox.turnStarted(main, "t3");
+  assert.equal((await flagged()).length, 0, "Done clears the row");
+  await s.done();
+  // record_answer card settles it with no developer message after: its row goes too.
+  const r = await service([agent({ id: "main" })], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: actionCall } }, tails: { main: [{ type: "user_message", text: "Rotated it already this morning" }] } });
+  await r.inbox.turnEnded(main, { kind: "completed" }, "t1");
+  await r.inbox.turnStarted(main, "t2");
+  assert.equal((await r.inbox.list()).rows.filter(x => x.needs && x.agentId === "main").length, 1);
+  await r.inbox.recordReply("main");
+  assert.equal((await r.inbox.list()).rows.filter(x => x.needs && x.agentId === "main").length, 0, "record_answer card clears the row");
+  await r.done();
+});
 test("Done sends \"Done: <ask>\" as the developer, clears the flag's source, and is refused on any other card", async () => {
   const s = await service([agent({ id: "main" })], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: { ask: "Rotate the staging API key", kind: "action" } } } });
   await s.inbox.turnEnded(main, { kind: "completed" }, "t1");

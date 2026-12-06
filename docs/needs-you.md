@@ -246,7 +246,9 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   open, that turn's end check names it ("Q7 is still open: if their message answered it, call record_answer.", or
   "Your card is still open: … record_answer with id "card"", `stillOpenLine`), only then, from the worker's note
   `hook-state/replied-<agent>.json` (`server/replied-open.ts`), which drops an id the moment its question or card
-  settles. A card stored as "You replied" while its question is open reads open (`shownBrief`), and the one-time
+  settles. The row goes with the card: a developer message keeps an open asking card's Needs-you row on Home, the
+  side panel, the sidebar and the badge (`cardHoldsRow`), shown with its running mark while the agent works on that
+  message, until Done, the card's Reply or `record_answer` settles it. A card stored as "You replied" while its question is open reads open (`shownBrief`), and the one-time
   repair `reopen-collapsed-briefs-2` reopens it on the server. 2026-12-06: an unrelated message collapsed a card to
   "Answered · You replied" while its question stayed open in Needs you; the same on Action cards.
 - **A moot refusal reconciles.** "Already answered", "replaced" and "withdrawn" refusals (`isMoot` in
