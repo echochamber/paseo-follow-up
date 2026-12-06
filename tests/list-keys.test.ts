@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { listMove, overlayOver, ownsKey, stepKey, surfaceVisible, walkOrder, walkTarget } from "../shared/list-keys";
-import { listEntries, type ListEntriesInput } from "../shared/list-entries";
+import { listEntries, type ListEntriesInput, UPDATES_MORE } from "../shared/list-entries";
 import { sidebarSelected } from "../client/theme";
 
 // one-keyboard-walk: Home and the sidebar view walk their rows with the same keys, through one hook.
@@ -163,4 +163,16 @@ test("phones and native draw no listener; the sidebar's selected row wears Paseo
   const dark = { surface0: "#18181b", surface1: "#1f1f23", surface2: "#27272a", foreground: "#fafafa" } as never;
   assert.equal(sidebarSelected(dark), "#27272a");
   assert.match(await src("sidebar-view.tsx"), /selectedBg=\{sidebarSelected\(c\)\}/);
+});
+
+test("Updates fold after 3 with \"N more\" in the whole list; its filter, a search and the open fold walk them all (invariant 281)", () => {
+  const news = Array.from({ length: 5 }, (_, i) => ws(`ws:news-${i}`, "updates"));
+  const model = { ...input().model, groups: [groups[0], { id: "updates", title: "UPDATES", items: news }] } as never;
+  const all = listEntries(input({ model, briefLine: undefined, overseer: false }));
+  assert.deepEqual(walkOrder(all), ["ws:search", "ws:contact", "ws:news-0", "ws:news-1", "ws:news-2"], "three shown, the fold isn't a row");
+  assert.deepEqual(all.filter(e => e.type === "more").map(e => e.type === "more" && [e.project, e.left]), [[UPDATES_MORE, 2]]);
+  const header = all.find(e => e.type === "header" && e.group === "updates");
+  assert.equal(header?.type === "header" && header.rows?.length, 5, "Read all counts the group's own rows, not only the shown three");
+  assert.equal(walkOrder(listEntries(input({ model, briefLine: undefined, overseer: false, pages: { [UPDATES_MORE]: 2 } }))).length, 7, "N more opens them all");
+  assert.deepEqual(walkOrder(listEntries(input({ model, briefLine: undefined, overseer: false, filter: "updates" }))), news.map((_, i) => `ws:news-${i}`), "the Updates filter lists every update");
 });

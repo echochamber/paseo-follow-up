@@ -1,3 +1,4 @@
+import { FEATURE_IDS, type FeatureId } from "../shared/features.mjs";
 import { CARDS_NOTE, cardAsInput } from "../shared/cards";
 import { MAX_IMAGES } from "../shared/images";
 import { QUESTION_REF } from "../shared/outside-run";
@@ -79,6 +80,10 @@ export const RPC_TOOLS: readonly RpcTool[] = [
     input: z.strictObject({ role: z.enum(AGENT_ROLES).optional(), entry: savedRoleSchema.nullable().optional(), ...confirm }) },
   { name: "set_wait_for_jobs", rpc: "follow.set-wait", kind: "planned", before: { rpc: "follow.agent-settings", input: () => ({}) },
     input: z.strictObject({ enable_wait: z.boolean().optional(), ...confirm }) },
+  // The big features' switches (shared/features.mjs, invariant 242): the same RPC Settings and the usage page call.
+  { name: "features", rpc: "follow.features", kind: "read", input: none },
+  { name: "set_feature", rpc: "follow.set-feature", kind: "planned", before: { rpc: "follow.features" },
+    input: z.strictObject({ id: z.enum(FEATURE_IDS as [FeatureId, ...FeatureId[]]).optional(), on: z.boolean().optional(), ...confirm }) },
   { name: "set_outside_runs", rpc: "follow.set-outside-runs", kind: "planned", before: { rpc: "follow.agent-settings", input: () => ({}) },
     input: z.strictObject({ progress: z.boolean().optional(), ...confirm }) },
   // Onboarding
@@ -229,7 +234,7 @@ export const DISPLAY_TOOLS = ["display_settings", "set_display"] as const;
 export const PARITY: Record<string, { tools: readonly string[]; note?: string } | { exempt: string } | { pending: string }> = {
   "follow.list": { tools: ["list_prs", "workspace_status"] },
   // The daily brief (invariant 197): daily_brief answers from the same dailyBrief(); each line's click is its `tool`.
-  "follow.daily-brief": { tools: ["daily_brief", "answer_question", "merge", "sign_off", "dispatch", "inbox_act"] },
+  "follow.daily-brief": { tools: ["daily_brief", "answer_question", "merge", "read", "sign_off", "dispatch", "inbox_act"] },
   "follow.get": { tools: ["list_prs", "workspace_status"] },
   // The Activity card's pages: workspace_status pages the same history (questions, batches) with its own offset.
   "follow.activity": { tools: ["workspace_status"] },
@@ -259,8 +264,8 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.save-reviewers": { tools: ["save_reviewers"] },
   "follow.agent-settings": { tools: ["agent_settings"] },
   "follow.set-agent-setting": { tools: ["set_agent_setting"] },
-  "follow.set-wait": { tools: ["set_wait_for_jobs"] },
-  "follow.set-outside-runs": { tools: ["set_outside_runs"] },
+  "follow.features": { tools: ["features"] },
+  "follow.set-feature": { tools: ["set_feature"] },
   "follow.onboarding": { tools: ["onboarding_status"] },
   "follow.onboarding-checks": { tools: ["onboarding_checks"] },
   "follow.set-onboarding": { tools: ["set_onboarding"] },
@@ -291,7 +296,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.inbox-brief": { tools: ["inbox_brief"] },
   "follow.queue-action": { tools: ["queue_action"] },
   "follow.alert-act": { tools: ["alert_action"], note: "The button on another plugin's Needs-you row; the dry run lists every live item (follow.alerts)." },
-  "follow.inbox-act": { tools: ["sign_off", "snooze", "set_finish_flags", "inbox_act"] },
+  "follow.inbox-act": { tools: ["read", "sign_off", "snooze", "set_finish_flags", "inbox_act"] },
   "follow.brief-action": { tools: ["brief_action"] },
   "follow.dismiss": { tools: ["dismiss_item", "dismiss_question"], note: "The small x on every Needs-you item and brief. The server refuses an agent's own brief, question or workspace; undo: true is the toast's Undo. dismiss_question (follow.dismiss-question, which the client no longer calls) stays as the question-only alias of dismiss_item with key question:Qn." },
   "follow.answer-question": { tools: ["answer_question"], note: "The tool sends (action send). Copy and Put in chat (action copy, chat) only move the developer's own words into their clipboard or their composer for them to send; an agent answers by sending, so it has no Put in chat." },

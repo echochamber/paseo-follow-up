@@ -123,6 +123,7 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `refresh` | `follow.refresh` | write (cheap) |
 | `run_recovery` | `follow.recover` | planned |
 | `workspace_about` | `follow.workspace-about` | read (writes a Summary when none is cached) |
+| `features`, `set_feature` | `follow.features`, `follow.set-feature` (the big features' one switch each: [settings.md](settings.md#feature-switches)) | read / planned |
 | `agent_settings`, `set_agent_setting`, `set_wait_for_jobs`, `set_outside_runs` | `follow.agent-settings`, `follow.set-agent-setting`, `follow.set-wait`, `follow.set-outside-runs`, `follow.set-outside-runs` | read / planned |
 | `display_settings`, `set_display` | the host's `settings.display` document, Home's order (`home_sort`; alone it sets the sidebar's too) and the sidebar view's (`sidebar_sort`), how its list is arranged (`home_view`: grouping, title, show, filters), Home's right pane width (`home_detail_fraction`), Catch up's queue rail width (`catch_up_rail_fraction`) and the search-from-anywhere key (`search_shortcut`) among it | read / planned |
 | `follow_settings`, `set_follow_settings` | `follow.follow-settings`, `follow.set-follow-settings` | read / planned |
@@ -137,7 +138,7 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `usage` | `follow.usage` | read |
 | `overseer_status`, `overseer_start`, `overseer_restart`, `overseer_ask` | `follow.overseer-status`, `follow.overseer-start`, `follow.overseer-restart`, `follow.overseer-ask` | read / planned |
 | `inbox_list`, `inbox_brief` | `follow.inbox-list`, `follow.inbox-brief` | read (`inbox_list` rows carry `prs`: each PR the row is about, with its url) |
-| `sign_off`, `snooze`, `set_finish_flags`, `inbox_act` | `follow.inbox-act` | planned; other agents only |
+| `read` (`sign_off`: its alias for one release), `snooze`, `set_finish_flags`, `inbox_act` | `follow.inbox-act` | planned; other agents only |
 | `brief_action` | `follow.brief-action` | planned; never your own brief |
 | `queue_list` | `follow.queue-list` | read: the message queue per workspace or agent (state, why it waits, next try), plus the newest sent |
 | `queue_action` | `follow.queue-action` | planned: retry a queued or failed message now, or cancel it (a card's Retry, Needs you's message row) |

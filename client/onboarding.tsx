@@ -11,6 +11,8 @@ import { BRIEF_NUDGE_HINT, displayPreferences } from "../shared/display";
 import { ONBOARDING_STEPS, autoSendWrites, checksSummary, type Check, type Checks, type OnboardingStep, type OnboardingView } from "../shared/onboarding";
 import { Button, IconButton, errorText, text, type Theme } from "./kit";
 import { JobRows } from "./job-rows";
+import { useFeature } from "./features";
+import { featureById, type FeatureId } from "../shared/features.mjs";
 import { SETUP_JOBS } from "../shared/job-rows";
 import { Spinner, useReducedMotion } from "./motion";
 import { isLight, raised, runningColor, tint, withAlpha, type Colors } from "./theme";
@@ -263,6 +265,21 @@ function SettingsLink({ theme, before, label, after = ".", category, deps }: { t
 }
 
 /**
+ * The big features setup asks about (one-switch-per-big-feature, invariant 242): only the ones that start agents or
+ * model calls (invariant 243). Each row is the feature's one switch, read and written through follow.set-feature like
+ * Settings' FeatureSwitch and the agent action set_feature; the line says what it costs.
+ */
+const SETUP_FEATURES: readonly { id: FeatureId; hint: string }[] = [
+  { id: "dispatch", hint: "Start an agent on an issue, a PR or your words from Home, the sidebar or ⌘K. Each dispatch is a new agent's turns, only when you start it." },
+  { id: "compass", hint: "Reads your sources and Linear queue each workday to set your priorities. A few small model calls a day." },
+  { id: "overseer", hint: "A coordinating agent with a digest of every workspace each turn. Its turns use your model usage while it runs." },
+];
+function FeatureRow({ theme, compact, id, hint, first }: { theme: Theme; compact: boolean; id: FeatureId; hint: string; first?: boolean }) {
+  const f = useFeature(id);
+  return <SwitchRow first={first} theme={theme} compact={compact} label={featureById(id)?.label ?? id} hint={hint} value={f.on} disabled={f.busy} onChange={v => f.set(v)} />;
+}
+
+/**
  * The one step (setup-asks-only-what-must-be-chosen): what Follow-up needs (the checks), then the choices that change
  * the developer's chats, then the ones that spend their model usage, each with its cost in plain words. Every switch
  * writes what Settings writes (CHOICE_WRITES). The rest is a line that says where it is.
@@ -307,6 +324,12 @@ function SetupStep({ theme, compact, checks, deps, held }: { theme: Theme; compa
         <SwitchRow theme={theme} compact={compact} label="Trust bypass agents" value={flag("enable_trust_bypass")}
           hint="An agent you started in bypass or full access sometimes still stops on a tool prompt. Follow-up approves those and logs each one."
           onChange={v => saveDisplay({ enable_trust_bypass: v })} />
+      </Panel>
+    </View>
+    <View style={{ gap: 8 }}>
+      <GroupTitle c={c} title="Features" line="Each turns a whole feature on or off, as its switch in Settings does. Off keeps its settings." />
+      <Panel c={c}>
+        {SETUP_FEATURES.map((f, i) => <FeatureRow key={f.id} first={i === 0} theme={theme} compact={compact} {...f} />)}
       </Panel>
     </View>
     <View style={{ gap: 8 }}>
