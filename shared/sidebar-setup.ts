@@ -13,7 +13,7 @@ export const SIDEBAR_SETUP_IMAGE = {
   light: "https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-sidebar-setup-light.png",
   dark: "https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-sidebar-setup-dark.png",
   /** Its pixel size, so the frame holds its shape before it loads. */
-  width: 1200, height: 300,
+  width: 1440, height: 248,
   alt: "Paseo's Settings, Sidebar page: the View setting set to Follow-up: Needs you",
 } as const;
 
