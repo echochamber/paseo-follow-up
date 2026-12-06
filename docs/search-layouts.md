@@ -1,11 +1,27 @@
 # Searching with another keyboard layout
 
-`shared/layout-swap.ts` owns layout conversion and physical-key reconstruction; `shared/search.ts` owns matching
-and ranking. Direct matches rank first within live and archived results; archived workspaces stay under their
-own heading at the bottom. `tests/layout-search.test.ts` covers both.
+`shared/layout-swap.mjs` owns layout conversion, physical-key reconstruction and the one fallback every human
+search box uses (invariant 283, `every-search-forgives-the-keyboard-layout`): `withLayouts` runs a search for the
+typed query, then for each converted one, typed matches first and converted ones after, never twice; `filterWithLayouts`
+does the same for a list filtered by a predicate; `layoutHint` decides the quiet "Showing results for" line (only
+when a converted query finds more than the typed one). It is plain JS, so the stdio bridge inlines it with Settings
+search for `find_action`. Each search keeps its own matcher and ranking. `tests/layout-search.test.ts` and
+`tests/layout-everywhere.test.ts` cover it.
 
-Home, the sidebar's workspace filter, the Follow-up Search command (which opens Home), and the agent tools
-`workstreams` and `list_prs` share the workspace matcher. Catch up and `inbox_list` have no workspace text filter.
+Who uses it:
+
+| Search box | Where | Physical keys (web) | Hint |
+| --- | --- | --- | --- |
+| Home's search, the sidebar's workspace filter | `search` (`shared/search.ts`) | yes | yes |
+| Settings search (and `find_action`'s settings) | `searchSettings` (`shared/settings-search.mjs`) | yes | yes |
+| The panel's section search (Pull requests, Tasks, Activity) | `filterItems` (`shared/search.ts`) | yes (Activity, searched on the worker: tables only) | yes, local sections |
+| Your questions' history search (and the history agent tool) | `searchQuestionHistory` (`shared/your-questions.ts`) | yes | yes |
+| The Linked sheet's filter | `linkedFilter` (`shared/linked-display.ts`) | yes | yes |
+
+A section search is a filter, so its hits keep the list's own order; ranked searches put typed matches first.
+Physical capture is one hook in the shared `Field` (`onLayoutQuery`, `client/layout-capture.ts`); `usePhysicalQuery`
+keeps the rebuilt query with the value it was rebuilt for, so a query set any other way searches as typed.
+The `workstreams` and `list_prs` agent tools share the workspace matcher. Catch up and `inbox_list` have no workspace text filter.
 The Overseer ask keeps the words as typed; conversion only affects workspace results.
 
 Desktop/web search captures `KeyboardEvent.code` while the field is focused and reconstructs US QWERTY positions
