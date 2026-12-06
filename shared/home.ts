@@ -584,10 +584,7 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
   const newest = new Map<string, Workstream>();
   for (const s of out) if (s.group === "updates" && s.workspaceId && (newest.get(s.workspaceId)?.at ?? "") <= (s.at ?? "")) newest.set(s.workspaceId, s);
   const kept = out.filter(s => s.group !== "updates" || !s.workspaceId || (!asking.has(s.workspaceId) && newest.get(s.workspaceId) === s));
-  // One row per workspace (invariant 240): a workspace in Needs you (or with an update) keeps its other root agents'
-  // Working rows off the list; they run, and its row says so with its count. Sending rows stay: they say what is about to be sent.
-  const needing = new Set(kept.filter(s => (s.group === "needs" || s.group === "updates") && s.workspaceId).map(s => s.workspaceId!));
-  const listed = needing.size ? kept.filter(s => !(s.group === "running" && s.workspaceId && needing.has(s.workspaceId))) : kept;
+  const listed = oneRowPerWorkspace(kept, id => { const w = tracked.get(id); return w ? sendingOf(w, now, { held }) : null; }, id => tracked.get(id)?.mainAgentId ?? null);
   const running = runningIn(rows, tracked.values());
   // The mark says an agent really runs (invariant 240, one-ask-reads-the-same-everywhere): another root agent's own row
   // counts only that agent, and a Finished row whose agent is idle carries none ("Finished · No ask stated · 1 running"
@@ -655,6 +652,47 @@ function updateRow(base: Pick<Workstream, "key" | "agentId" | "workspaceId" | "t
  */
 const updateRank = (s: Workstream): number => s.chips?.target.kind === "answer" ? 0 : s.word === "Done" || s.word === HEADLINE_WORD.pr_merged ? 1 : 2;
 export const compareUpdates = (a: Workstream, b: Workstream): number => updateRank(a) - updateRank(b) || (b.at ?? "").localeCompare(a.at ?? "") || a.key.localeCompare(b.key);
+
+/**
+ * Which of a workspace's rows speaks for it when they'd sit in different groups: what it needs, then its news (an
+ * update stays visible while another of its agents runs: invariants 279, 282), then live work.
+ */
+const SPEAKS: readonly HomeGroupId[] = ["needs", "updates", "sending", "running", "waiting", "later", "older", "quiet"];
+
+/**
+ * One row per workspace (invariants 240 and 279), whatever groups its root agents' rows would fall into: the row in
+ * the first group of `SPEAKS` stays and the others fold into it, so Pinned, every group, the badge, the strip and
+ * Needs you list and count the workspace once. The one exception is another agent's own ask (invariant 250: an ask, an
+ * error, a pause or a permission keeps its own row): Needs-you rows of different agents each stay, since folding one
+ * would hide an ask. A folded row's news rides on the row that stays only where it says something the developer can't
+ * read there: a Sending row's "1 repair queued" (or "sent") becomes a quiet badge; running agents already show as
+ * "· N running", and a Waiting, Later, Older or Quiet row says nothing the workspace's view doesn't.
+ * 2026-12-06: a pinned workspace showed twice, its Sending row beside its Needs-you row.
+ */
+export function oneRowPerWorkspace(rows: readonly Workstream[], sendingFor: (workspaceId: string) => Sending | null, mainAgentFor: (workspaceId: string) => string | null = () => null): Workstream[] {
+  const byWs = new Map<string, Workstream[]>();
+  for (const s of rows) if (s.workspaceId) byWs.set(s.workspaceId, [...byWs.get(s.workspaceId) ?? [], s]);
+  const drop = new Set<string>(), replace = new Map<string, Workstream>();
+  for (const [id, mine] of byWs) {
+    if (mine.length < 2) continue;
+    const rank = (s: Workstream) => SPEAKS.indexOf(s.group);
+    const top = Math.min(...mine.map(rank));
+    // In one group the workspace's own row speaks first, then its main agent's.
+    const main = mainAgentFor(id);
+    const voice = (s: Workstream) => s.key.startsWith("ws:") ? 0 : s.agentId && s.agentId === main ? 1 : 2;
+    const keep = top === 0 ? mine.filter(s => s.group === "needs") : [mine.filter(s => rank(s) === top).sort((a, b) => voice(a) - voice(b))[0]!];
+    const folded = mine.filter(s => !keep.includes(s));
+    if (!folded.length) continue;
+    for (const s of folded) drop.add(s.key);
+    if (folded.some(s => s.group === "sending")) {
+      const sending = sendingFor(id);
+      const lead = keep[0]!;
+      const text = sending && `${sending.what} ${sending.state === "sent" ? "sent" : "queued"}`;
+      if (text && !lead.badges.some(b => b.text === text)) replace.set(lead.key, make({ ...stripSig(lead), badges: [...lead.badges, { text, tone: "muted" as const }].slice(0, 2) }));
+    }
+  }
+  return rows.filter(s => !drop.has(s.key)).map(s => replace.get(s.key) ?? s);
+}
 
 /** One group in a sort's order. Quiet folds by project; each fold keeps the chosen order. Updates keep their feed order. */
 function sortGroup(items: Workstream[], sort: SortMode, id: HomeGroupId, priorities: Map<string, Priority>): Workstream[] {
