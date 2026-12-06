@@ -5,7 +5,7 @@ import { oneReading } from "./status";
 import type { Actor } from "./actor";
 import { ANY_HOOK_TEXT_PREFIXES } from "./message-sender";
 import { BATCH_PREFIXES, RECOVERY_TITLES } from "./legacy";
-import { applyEntryPatch, diffEntry, listEntrySchema, type ListWorkspace as Workspace } from "./list";
+import { applyEntryPatch, diffEntry, listEntrySchema, sameJson, type ListWorkspace as Workspace } from "./list";
 import { z } from "zod";
 import { decodeLastKnown, encodeLastKnown } from "./last-known";
 import { answerMessage, awaitingSend, duplicateOpenQuestions, findTaskCover, isOpen, isOther, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
@@ -57,6 +57,8 @@ const inFlight = (w: Workspace) => w.batches.some(b => ["sending", "sent"].inclu
 const lines = (w: Workspace, now: number) => [liveLine(w, now).text, agentCard(w, now)?.line ?? "", batchView(w, now)?.line ?? "", ...needsYou(w, now).flatMap(i => [i.title, "blocker" in i ? i.blocker ?? "" : ""])];
 
 const keptList = z.array(listEntrySchema);
+/** a-change-sends-only-what-changed checks a sample of the entry: this many items of each list. */
+export const CHANGE_SAMPLE = 3;
 
 export const INVARIANTS: Invariant[] = [
   {
@@ -967,10 +969,11 @@ export const INVARIANTS: Invariant[] = [
     id: "a-change-sends-only-what-changed",
     why: "2026-12-05 (AGENTS.md invariant 253, issue #503): one task changed in a busy workspace resent its whole list entry (its settled history, every merged PR's title) to every client on every change, megabytes on a slow phone link. A client that asks for patches gets the items that moved; applying the patch to the entry it holds must give exactly the new entry, or a feed would draw something other than what the worker holds.",
     check(whole) {
-      // A bounded sample of the entry (a few items of each list), so the check costs the same for any workspace
+      // A bounded sample of the entry (a few items of every list), so the check costs the same for any workspace
       // (a-check-costs-linear-in-its-workspace); the diff works item by item, so a sample exercises the same paths.
-      const w: Workspace = { ...whole, prs: whole.prs.slice(0, 3), obligations: whole.obligations.slice(0, 3), questions: whole.questions.slice(0, 3), batches: whole.batches.slice(0, 3) };
-      const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, (x as Record<string, unknown>)[k]])) : x);
+      // Compared with sameJson, never a key-sorted stringify: 2026-12-06 that allocated ~190 MB in test:scale's
+      // cold-start tick (140 workspaces) and moved CI's judged peak ~+5 MB (a-check-costs-linear-in-its-workspace).
+      const w = Object.fromEntries(Object.entries(whole).map(([k, v]) => [k, Array.isArray(v) ? v.slice(0, CHANGE_SAMPLE) : v])) as Workspace;
       const changes: Workspace[] = [
         { ...w, title: `${w.title} (renamed)` },
         w.obligations.length ? { ...w, obligations: [{ ...w.obligations[0]!, title: `${w.obligations[0]!.title} again` }, ...w.obligations.slice(1)] } : w,
@@ -979,8 +982,8 @@ export const INVARIANTS: Invariant[] = [
       ];
       for (const next of changes) {
         const body = diffEntry(w, next);
-        if (!body) { if (canon(next) !== canon(w)) return "a changed entry made no patch"; continue; }
-        if (canon(applyEntryPatch(w, body)) !== canon(next)) return "a patch applied to the entry it was made from isn't the new entry";
+        if (!body) { if (!sameJson(next, w)) return "a changed entry made no patch"; continue; }
+        if (!sameJson(applyEntryPatch(w, body), next)) return "a patch applied to the entry it was made from isn't the new entry";
       }
       return diffEntry(w, JSON.parse(JSON.stringify(w)) as Workspace) ? "an unchanged entry made a patch" : null;
     },

@@ -213,6 +213,35 @@ const keyedIds = (value: unknown): string[] | null => {
 };
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+/**
+ * `JSON.stringify(a) === JSON.stringify(b)` with key order ignored, without building either string or a key-sorted
+ * copy: undefined and function members are skipped and undefined array slots read as null, as JSON does. The status
+ * check a-change-sends-only-what-changed compares entries with it on every workspace, cold-start tick included, where a
+ * sorted-key stringify allocated ~190 MB on test:scale's seed (2026-12-06).
+ */
+export function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a === "number" && typeof b === "number") return !Number.isFinite(a) && !Number.isFinite(b);
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) {
+    const y = b as unknown[];
+    if (a.length !== y.length) return false;
+    for (let i = 0; i < a.length; i++) if (!sameJson(slot(a[i]), slot(y[i]))) return false;
+    return true;
+  }
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
+  let n = 0;
+  for (const k in x) {
+    if (!Object.hasOwn(x, k) || absent(x[k])) continue;
+    n++;
+    if (!Object.hasOwn(y, k) || absent(y[k]) || !sameJson(x[k], y[k])) return false;
+  }
+  for (const k in y) if (Object.hasOwn(y, k) && !absent(y[k])) n--;
+  return n === 0;
+}
+const absent = (v: unknown) => v === undefined || typeof v === "function" || typeof v === "symbol";
+const slot = (v: unknown) => absent(v) ? null : v;
+
 /** What changed from `prev` to `next` (both list entries of one workspace); null when nothing did. Pure. */
 export function diffEntry(prev: ListEntry, next: ListEntry): Body | null {
   const a = prev as Record<string, unknown>, b = next as Record<string, unknown>;
