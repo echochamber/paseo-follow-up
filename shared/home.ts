@@ -132,6 +132,11 @@ export type Workstream = {
   backlog?: number;
   /** Latest activity anywhere on the workstream, for the Recent sort. */
   activityAt?: string | null;
+  /**
+   * The newest thing a person or an agent did here (an agent's turn, a message to it, Paseo's own workspace activity),
+   * without Follow-up's own bookkeeping (a PR poll moves `updatedAt`): what Display's Active filter reads (invariant 294).
+   */
+  activeAt?: string | null;
   /** Existing importance data: a big open question. */
   urgent?: boolean;
   /** The nearest task deadline, when a scheduled task has one. */
@@ -167,6 +172,8 @@ export type HomeModel = {
   hold: string | null;
   /** The sort the groups are in, and when fresh external priorities were ranked (null: "By urgency"). */
   sort: SortMode; rankedAt: string | null;
+  /** False when the agents' activity map is absent (an older worker, or not read yet): Display's Active filter hides nothing then (invariant 294, fail open). */
+  activityKnown?: boolean;
   /** The fresh external priorities the Priority sort read, so `resortHome` orders the same rows the same way. */
   priorities?: Map<string, Priority>;
   /** How many workspaces have a running agent, in any group (invariant 240): what a summary's "N running" counts. */
@@ -448,6 +455,8 @@ export function rowFlagHeadline(row: Pick<InboxRow, "agentId" | "needs" | "snooz
 
 /** Build every group from the inbox rows, Follow-up's tracked workspaces and Paseo's workspace list. */
 export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo: PaseoWorkspaceLite[]; now: number; sort?: SortMode; priorities?: readonly Priority[]; hidden?: readonly string[];
+  /** Each workspace's newest agent activity (`newestActivity`, shared/home-arrange.ts): what Display's Active filter reads for a workspace with no row. */
+  agentActivity?: Readonly<Record<string, string>> | null;
   /** The machine-wide hold line (autoSendHold in shared/sending.ts), null when auto-sends aren't held. */
   hold?: string | null;
   /** The machine holds auto-sends without a line to show (the agent tools): queued Sending rows still say so. */
@@ -606,6 +615,9 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
   const bump = (key: string | null, at: string | null | undefined) => { if (key && at && (!lastActivity.has(key) || lastActivity.get(key)! < at)) lastActivity.set(key, at); };
   for (const r of rows) { bump(r.workspaceId, r.lastActivityAt); bump(`agent:${r.agentId}`, r.lastActivityAt); }
   for (const p of paseo.values()) bump(p.id, p.activityAt);
+  // Display's Active filter reads the same facts without `updatedAt`, which Follow-up's own polls move (invariant 294).
+  const lastActive = new Map(lastActivity);
+  for (const [id, at] of Object.entries(input.agentActivity ?? {})) if (!(lastActive.get(id)! >= at)) lastActive.set(id, at);
   for (const w of tracked.values()) bump(w.id, w.updatedAt);
   // A priority is per workspace, its reason about one row: only that row shows it (`row-lines-own-row`).
   const rowsOf = new Map<string, Workstream[]>();
@@ -617,6 +629,7 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     const w = s.workspaceId ? tracked.get(s.workspaceId) : undefined;
     const p = s.workspaceId && owner.get(s.workspaceId) === s.key ? fresh.byWorkspace.get(s.workspaceId) : undefined;
     const activityAt = [s.at, lastActivity.get(s.key) ?? null, s.workspaceId ? lastActivity.get(s.workspaceId) ?? null : null].filter((x): x is string => !!x).sort().at(-1) ?? null;
+    const activeAt = [lastActive.get(s.key) ?? null, s.workspaceId ? lastActive.get(s.workspaceId) ?? null : null].filter((x): x is string => !!x).sort().at(-1) ?? null;
     const urgent = !!w?.questions.some(q => questionOpen(q) && !!q.big);
     const due = w ? followUpObligations(w).filter(o => !finishedTask(o)).map(o => taskSchedule(o, w, now).dueAt).filter((x): x is string => !!x).sort()[0] ?? null : null;
     const priority = p ? { score: p.score, reason: p.reason, source: p.sources[0] ? { kind: p.sources[0].kind, label: p.sources[0].label } : null } : null;
@@ -625,14 +638,14 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     const badges = w && recentMainChange(w, now) ? [...s.badges, { text: "Main agent changed", tone: "muted" as const }].slice(0, 2) : s.badges;
     const compass = s.workspaceId && noteOwner.get(s.workspaceId) === s.key ? input.compass![s.workspaceId] : null;
     const n = runningMarkOf(s, w);
-    return make({ ...stripSig(s), badges, activityAt, urgent, due, priority, compass, ...(n ? { running: n } : {}) });
+    return make({ ...stripSig(s), badges, activityAt, activeAt, urgent, due, priority, compass, ...(n ? { running: n } : {}) });
   });
   const byGroup = new Map<HomeGroupId, Workstream[]>(HOME_GROUPS.map(g => [g, []]));
   for (const s of finished) byGroup.get(s.group)!.push(s);
   for (const id of HOME_GROUPS) byGroup.set(id, sortGroup(byGroup.get(id)!, sort, id, fresh.byWorkspace));
   const groups = HOME_GROUPS.map(id => ({ id, title: GROUP_TITLE[id], items: byGroup.get(id)! })).filter(g => g.items.length > 0);
   const hold = input.hold && byGroup.get("sending")!.length ? input.hold : null;
-  return { groups, needs: groupLines(byGroup.get("needs")!), running: new Set(finished.filter(s => s.running || s.group === "running").map(s => s.workspaceId ?? s.key)).size, byKey: new Map(finished.map(s => [s.key, s])), hold, sort, rankedAt: fresh.rankedAt, priorities: fresh.byWorkspace, ...(input.raised ? { raised: input.raised } : {}) };
+  return { groups, needs: groupLines(byGroup.get("needs")!), running: new Set(finished.filter(s => s.running || s.group === "running").map(s => s.workspaceId ?? s.key)).size, byKey: new Map(finished.map(s => [s.key, s])), hold, sort, rankedAt: fresh.rankedAt, priorities: fresh.byWorkspace, activityKnown: !!input.agentActivity, ...(input.raised ? { raised: input.raised } : {}) };
 }
 
 /** The words a done turn's brief opens with ("Nothing needed. Shipped the sitemap"): the row's word already says Done. */
