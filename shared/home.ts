@@ -502,8 +502,9 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
       // news-is-not-an-ask (invariant 281): a finished turn, a merge or a closed PR is an update, never Needs you.
       // A live item about the workspace (another plugin's row among them) keeps it in Needs you (isNewsOnly). Another
       // root agent's finish is still its own update, but leaves the workspace's row to carry what the workspace needs.
-      const wsItems = w ? needsYou(w, now) : [];
-      if (group === "needs" && isNewsOnly(h, items)) { out.push(updateRow(base, h, row, w, chip, line, items)); if (row.workspaceId && !wsItems.length) covered.add(row.workspaceId); continue; }
+      // Live means not put off: a workspace's own Later (activeNeeds) leaves its news an update.
+      const wsItems = w ? activeNeeds(w, now) : [];
+      if (group === "needs" && isNewsOnly(h, wsItems.length ? items : [])) { out.push(updateRow(base, h, row, w, chip, line, items)); if (row.workspaceId && !wsItems.length) covered.add(row.workspaceId); continue; }
       out.push(make({ ...base, group, tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: rowWord(h),
         line: line === rowWord(h) ? "" : line, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: askedAt(h, items, w) ?? row.needs!.since,
         chips: group === "needs" ? chipsOf(h.key, row.agentId, w, w ? needsYou(w, now) : [], row.brief, chip) : null }));
@@ -891,6 +892,8 @@ export type PaneInput = {
   flagged: boolean;
   /** The flag only reports news (a finished turn, a merge): Read and Read & next only while it is all there is (isNewsOnly). */
   news?: boolean;
+  /** The workspace's live items (not put off by its Later, activeNeeds); defaults to `items`. */
+  liveItems?: number;
   hasAgent: boolean;
 };
 export type PaneButton = "allow" | "deny" | "sign_off" | "sign_off_next" | "later" | "open_full" | "reply";
@@ -903,7 +906,7 @@ export function paneButtons(p: PaneInput): { buttons: PaneButton[]; primary: Pan
   const buttons: PaneButton[] = [];
   if (p.permissions) buttons.push("deny", "allow");
   // Read on news beside a live item would clear nothing visible: the row stays in Needs you for the item (isNewsOnly).
-  const read = p.flagged && !(p.news && p.items.length);
+  const read = p.flagged && !(p.news && (p.liveItems ?? p.items.length));
   if (read) buttons.push("sign_off", "sign_off_next");
   if (p.flagged) buttons.push("later");
   buttons.push("open_full");

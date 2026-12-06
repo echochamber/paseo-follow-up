@@ -580,7 +580,7 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   const signOffIcon = actionOpen ? "X" : "Check";
   // The flag only reports news (a finished turn, a merge): beside a live item its Read would leave the row in place.
   const flagKey = row?.needs ? flagHeadline(row, Date.now())?.key : undefined;
-  const planned = paneButtons({ permissions: agent.permissions.length, decisions: !!b?.decisions.some(d => d.options.length), items, flagged, news: !!flagKey && FYI_KEYS.has(flagKey), hasAgent: !!s.agentId });
+  const planned = paneButtons({ permissions: agent.permissions.length, decisions: !!b?.decisions.some(d => d.options.length), items, flagged, news: !!flagKey && FYI_KEYS.has(flagKey), liveItems: w && workspaceSnoozed(w as never, asks, Date.now()) ? 0 : asks.length, hasAgent: !!s.agentId });
   const plan = actionOpen && planned.primary === "sign_off" ? { ...planned, primary: "item" as const } : planned;
   const run = async (key: string, work: () => Promise<unknown>, done?: string) => {
     if (busy) return; setBusy(key);
