@@ -12723,7 +12723,8 @@ async function viewRPanelShots({ shoot: shootAny, call, seeded, out }) {
  * One Resources section (`--only view-r-resources`, invariants 272 and 273) on view-r's packed workspace (R_STATES[0]),
  * light and dark, each the whole Paseo window: the tab (1440x900), the side panel (1440, beside the chat) and the
  * phone (390x844) with 3, 1 and 0 pinned resources; the side panel's Resources tile; the "N more found" row and its
- * page (Pin on each found link); a pinned resource's page (Unpin); a row's hover Unpin (tab) and long-press sheet (phone). Pinned counts come from the developer's own RPCs:
+ * page (Pin on each found link); a pinned resource's page (Unpin, the …'s Details); a row's hover with the pointer on its control, its … menu
+ * and right-click menu (tab), and its long-press sheet (phone). Pinned counts come from the developer's own RPCs:
  * the spec through follow.workspace-spec, the seed's link_items through follow.set-linked-items remove. The found
  * links are the Decline code audit helper's prose (passive extraction). Drivers fall back to the old Spec and linked
  * section, so the same function shoots the before. Fails on sideways scroll.
@@ -12832,18 +12833,40 @@ async function viewRResourcesShots({ shoot: shootAny, call, seeded }) {
         if (await found.count()) { await found.click(); await page.getByRole("button", { name: /^Pin / }).first().waitFor({ timeout: 20_000 }); }
         await sideways(page, "rr-found-phone");
       });
-      // A resource row hovered in the tab: its Unpin icon shows on the row.
-      await shoot(`rr-hover-pin-${theme}`, TAB, theme, async page => {
-        await openTab(page); await toResources(page);
-        const row = index(page).getByRole("button", { name: /Payments data model/ }).first();
-        await row.hover(); await index(page).getByRole("button", { name: /^Unpin / }).filter({ visible: true }).first().waitFor({ timeout: 10_000 });
-        // The hover is the point of this shot: capture keeps the pointer where it is.
-        page.keepPointer = true; await sideways(page, "rr-hover-pin");
+      // A resource row hovered in the tab, then the pointer moved onto the control it shows (the … since invariant 287;
+      // the base's Unpin icon). Logs whether the control is still there with the pointer on it: the base's vanished.
+      const control = page => index(page).getByRole("button", { name: /^(Actions for|Unpin) Payments data model$/ }).filter({ visible: true }).first();
+      const hoverRow = async page => {
+        const row = index(page).getByRole("link", { name: /Payments data model/ }).or(index(page).getByRole("button", { name: /^Payments data model/ })).first();
+        await row.hover(); await control(page).waitFor({ timeout: 10_000 });
+      };
+      await shoot(`rr-hover-${theme}`, TAB, theme, async page => {
+        await openTab(page); await toResources(page); await hoverRow(page);
+        const box = await control(page).boundingBox();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 }); await page.waitForTimeout(800);
+        log(`view-r-resources: rr-hover-${theme}: the control with the pointer on it: ${await control(page).count() ? "still shown" : "GONE"}`);
+        page.keepPointer = true; await sideways(page, "rr-hover");
+      });
+      // The … pressed: its menu (Details, Copy link, Unpin) at the button. The base has no … (logged).
+      await shoot(`rr-menu-${theme}`, TAB, theme, async page => {
+        await openTab(page); await toResources(page); await hoverRow(page);
+        const dots = index(page).getByRole("button", { name: "Actions for Payments data model" });
+        if (await dots.count()) { await dots.click(); await page.getByRole("menuitem", { name: /^Unpin/ }).waitFor({ timeout: 10_000 }); await page.getByRole("menuitem", { name: /^Details/ }).hover(); }
+        else log("view-r-resources: no … (base)");
+        page.keepPointer = true; await sideways(page, "rr-menu");
+      });
+      // A right-click on the row: the same menu at the pointer.
+      await shoot(`rr-context-${theme}`, TAB, theme, async page => {
+        await openTab(page); await toResources(page); await hoverRow(page);
+        const row = index(page).getByRole("link", { name: /Payments data model/ }).first();
+        if (await row.count()) { await row.click({ button: "right" }); await page.getByRole("menuitem", { name: /^Unpin/ }).waitFor({ timeout: 10_000 }); }
+        else log("view-r-resources: no menu on right-click (base)");
+        page.keepPointer = true; await sideways(page, "rr-context");
       });
       // A long-press (~600 ms) on a resource row on the phone: its sheet (title, Unpin, Open).
       await shoot(`rr-phone-menu-${theme}`, PHONE, theme, async page => {
         await openPhone(page); await toResources(page);
-        const box = await index(page).getByRole("button", { name: /Payments data model/ }).first().boundingBox();
+        const box = await index(page).getByRole("link", { name: /Payments data model/ }).or(index(page).getByRole("button", { name: /^Payments data model/ })).first().boundingBox();
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(600); await page.mouse.up();
         await page.getByText("Unpin", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 10_000 }); await page.waitForTimeout(500);
         await sideways(page, "rr-phone-menu");
@@ -12851,7 +12874,12 @@ async function viewRResourcesShots({ shoot: shootAny, call, seeded }) {
       // A pinned resource's page: what it is, why it was pinned, Open, and Unpin.
       await shoot(`rr-page-${theme}`, TAB, theme, async page => {
         await openTab(page); await toResources(page);
-        await index(page).getByRole("button", { name: /Payments data model/ }).first().click(); await page.waitForTimeout(1500);
+        // Since invariant 287 the row opens the resource itself; its page is the …'s Details.
+        const dots = index(page).getByRole("button", { name: "Actions for Payments data model" });
+        await hoverRow(page).catch(() => undefined);
+        if (await dots.count()) { await dots.click(); await page.getByRole("menuitem", { name: /^Details/ }).click(); }
+        else await index(page).getByRole("button", { name: /Payments data model/ }).first().click();
+        await page.waitForTimeout(1500);
         const un = reader(page).getByRole("button", { name: /^Unpin / }).first();
         if (await un.count()) await un.waitFor(); else log("view-r-resources: no Unpin (base)");
         await rest(page); await sideways(page, "rr-page");
