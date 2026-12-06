@@ -12034,11 +12034,14 @@ try {
     };
     for (const theme of ["light", "dark"]) await shoot(`sidebar-setup-picture-${theme}`, DESKTOP, theme, async page => {
       await pick(page);
+      // The section's heading and its card, whole: the card is the first bordered box around the "View" row.
       const head = await page.getByText("Sidebar view", { exact: true }).first().boundingBox();
-      const value = await page.getByText("Follow-up: Needs you", { exact: true }).first().boundingBox();
-      const view = await page.getByText("View", { exact: true }).first().boundingBox();
-      const x = Math.min(head.x, view.x) - 16, y = head.y - 16, right = value.x + value.width + 40, bottom = Math.max(value.y + value.height, view.y + view.height) + 24;
-      const clip = { x, y, width: Math.round(Math.max(right - x, 600)), height: Math.round(bottom - y) };
+      const card = await page.getByText("View", { exact: true }).first().evaluate(el => {
+        for (let n = el; n; n = n.parentElement) if (parseFloat(getComputedStyle(n).borderTopWidth) > 0) { const r = n.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }
+        throw new Error("no bordered card around View");
+      });
+      const pad = 16;
+      const clip = { x: Math.round(card.x - pad), y: Math.round(head.y - pad), width: Math.round(card.width + 2 * pad), height: Math.round(card.y + card.height + pad - (head.y - pad)) };
       await page.screenshot({ clip, path: join(out, `follow-up-sidebar-setup-${theme}.png`) });
       log(`sidebar-setup: picture ${theme} ${clip.width * 2}x${clip.height * 2} (constant ${SIDEBAR_SETUP_IMAGE.width}x${SIDEBAR_SETUP_IMAGE.height})`);
     }, { scale: 2 });

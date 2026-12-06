@@ -325,7 +325,7 @@ function SetupStep({ theme, compact, checks, deps, held }: { theme: Theme; compa
     {sidebarStep && <View style={{ gap: 8 }}>
       <GroupTitle c={c} title="Use Follow-up as your sidebar" line="Optional. Needs you and your workspaces in place of Paseo's workspace list." />
       <SidebarPicture c={c} compact={compact} />
-      <Text style={t.meta}>In Paseo, pick it in <Text style={{ color: c.foreground }}>{SIDEBAR_SETUP_PLACE}</Text>.</Text>
+      <Text style={[t.meta, { paddingHorizontal: 2 }]}>In Paseo, pick it in <Text style={{ color: c.foreground }}>{SIDEBAR_SETUP_PLACE}</Text>.</Text>
     </View>}
     <View style={{ gap: 8 }}>
       <GroupTitle c={c} title="On the pull request" line="Optional. Leave it and nothing else changes; it's in Settings → Chats & display too." />
