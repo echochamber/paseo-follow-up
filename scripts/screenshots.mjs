@@ -8409,7 +8409,7 @@ async function updatesShots({ shoot: shootAny, call, seeded, home, cli }) {
     log(`${name}: index ${heads.join(" | ") || "empty"}`);
   };
   const agent = ws("up-decision").agentId;
-  const setView = on => actPlanned(call, agent, "set_display", { values: { enable_new_workspace_view: on } });
+  const setView = on => actPlanned(call, agent, "set_display", { values: { use_previous_workspace_view: !on } });
   const viewTab = (key, name, theme) => shoot(name, size, theme, async page => {
     await page.setViewportSize(size); await openWorkspace(page, key);
     await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
@@ -8588,7 +8588,7 @@ async function updatesShots({ shoot: shootAny, call, seeded, home, cli }) {
       await viewPanel("up-answer", `${n("newview-answer-panel-1440")}-${theme}`, theme);
     }
     await actPlanned(call, agent, "set_display", { values: { home_view: { projects: ["app", "web"] } } });
-    await setView(false);
+    await setView(true);
   }
   await volumeShots("A", true);
 }
