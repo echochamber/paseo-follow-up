@@ -7,10 +7,11 @@ import { shortRefs } from "./attention";
 import { isGithubFlow, prRefs } from "./pr-actions";
 import { answerLabel, answerStatus, closedLine } from "./questions";
 import { runActivity } from "./outside-run";
-import { questionRefForAgent } from "./question-title";
 
 export type ActivityTone = "merged" | "success" | "warning" | "danger" | "muted";
-export type Activity = { key: string; at: string; icon: string; tone: ActivityTone; text: string; detail: string | null; took: string | null };
+export type Activity = { key: string; at: string; icon: string; tone: ActivityTone; text: string; detail: string | null; took: string | null;
+  /** A question's number: its row's text is the title, and the number is drawn muted after it (QuestionTitle, invariant 254). */
+  number?: string };
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 /** "12m", "1h 05m", "3d": how long something took, for the activity log. */
@@ -68,9 +69,11 @@ export function activity(w: Workspace): Activity[] {
     rows.push({ key: `action:${a.id}`, at: a.createdAt, icon: a.kind === "request_reviewers" ? "UserPlus" : "GitMerge", tone: a.state === "failed" ? "danger" : a.state === "uncertain" ? "warning" : "muted", text: what, detail: a.state === "submitted" ? null : a.result || null, took: null });
   }
   for (const q of w.questions ?? []) {
-    // An action card ("tell me when you've done it") never shows a question id, so its rows don't either.
-    const ref = q.need === "action" ? `Action · ${q.title}` : questionRefForAgent(q);
-    rows.push({ key: `asked:${q.id}`, at: q.askedAt, icon: q.need === "action" ? "Hand" : "MessageCircleQuestion", tone: "warning", text: ref, detail: q.need === "action" ? "Requested" : "Asked", took: null });
+    // An action card ("tell me when you've done it") never shows a question id, so its rows don't either. A question's
+    // row reads its title; its number rides beside it, drawn muted after the title (invariant 254).
+    const ref = q.need === "action" ? `Action · ${q.title}` : q.title;
+    const number = q.need === "action" ? {} : { number: q.id };
+    rows.push({ key: `asked:${q.id}`, at: q.askedAt, icon: q.need === "action" ? "Hand" : "MessageCircleQuestion", tone: "warning", text: ref, ...number, detail: q.need === "action" ? "Requested" : "Asked", took: null });
     if (q.answer) {
       // "Answered" only once it reached the agent; until then the shared state ("Copied · not sent yet"…), answerStatus.
       const s = answerStatus(q)!;
@@ -78,9 +81,9 @@ export function activity(w: Workspace): Activity[] {
       // the state as a word (no "Sending…:" ellipsis and colon) and no "took", since nothing is done yet.
       const label = answerLabel(q, q.answer.choice, q.answer.words);
       const detail = s.delivered ? `${q.answer.by === "agent" ? "Answered in chat" : "Answered"}: ${label}` : `${s.label.replace(/…$/, "")} · ${label}`;
-      rows.push({ key: `answered:${q.id}`, at: q.answer.at, icon: "MessageCircleReply", tone: s.delivered ? "success" : "muted", text: ref, detail, took: s.delivered ? duration(q.askedAt, q.answer.at) : null });
+      rows.push({ key: `answered:${q.id}`, at: q.answer.at, icon: "MessageCircleReply", tone: s.delivered ? "success" : "muted", text: ref, ...number, detail, took: s.delivered ? duration(q.askedAt, q.answer.at) : null });
     }
-    if (q.closed) rows.push({ key: `withdrawn:${q.id}`, at: q.closed.at, icon: "MessageCircleOff", tone: "muted", text: ref, detail: closedLine(q), took: null });
+    if (q.closed) rows.push({ key: `withdrawn:${q.id}`, at: q.closed.at, icon: "MessageCircleOff", tone: "muted", text: ref, ...number, detail: closedLine(q), took: null });
   }
   // Finished tasks live here, not in Tasks (the Tasks card's footer points here): when, and the agent's evidence.
   for (const o of followUpObligations(w)) if (finishedTask(o) && o.finishedAt)

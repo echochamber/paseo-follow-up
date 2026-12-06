@@ -9,7 +9,7 @@ type Titled = { id: string; title: string };
 export const questionSpoken = (q: Titled): string => `${q.title}, ${q.id}`;
 
 /**
- * "Q12 · Retry declined cards?": only for text an agent reads (a More context ask, the activity log), where the number
+ * "Q12 · Retry declined cards?": only for text an agent reads (a More context ask), where the number
  * is how it finds the question. Never drawn as a title.
  */
 export const questionRefForAgent = (q: Titled): string => `${q.id} · ${q.title}`;

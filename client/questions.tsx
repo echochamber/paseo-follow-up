@@ -651,7 +651,8 @@ export function ActivityCard({ workspace: w, theme, compact, now, open, toggle, 
           </View>
           <View style={{ flex: 1, minWidth: 0, gap: 2, paddingTop: 6, paddingBottom: 8 }}>
             <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-              {hit ? <Marked numberOfLines={2} text={r.text} ranges={hit.ranges[0]} theme={theme} style={[t.body, { flex: 1 }]} /> : <RichText numberOfLines={2} style={[t.body, { flex: 1 }]}>{r.text}</RichText>}
+              {r.number ? <QuestionTitle plain numberOfLines={2} question={{ id: r.number, title: r.text }} colors={c} style={[t.body, { flex: 1 }]} marks={hit ? { title: hit.ranges[0], number: hit.ranges[r.detail ? 2 : 1] } : undefined} />
+                : hit ? <Marked numberOfLines={2} text={r.text} ranges={hit.ranges[0]} theme={theme} style={[t.body, { flex: 1 }]} /> : <RichText numberOfLines={2} style={[t.body, { flex: 1 }]}>{r.text}</RichText>}
               <Text style={t.small}>{ago(r.at, now)}</Text>
             </View>
             {(r.detail || r.took) && <RichText marks={hit && r.detail ? { ranges: hit.ranges[1], colors: c } : undefined} linkColor={c.foreground} numberOfLines={2} style={t.meta}>{[r.detail, r.took ? `took ${r.took}` : null].filter(Boolean).join(" · ")}</RichText>}

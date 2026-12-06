@@ -40,9 +40,9 @@ export function repairFields(r: RepairRow): ItemField[] {
   return [{ label: "Title", text: shortTitle(r.task), shown: true }, { label: "PR", text: r.pr, shown: true }];
 }
 
-/** A timeline entry: its line and its detail, both on the row. */
-export function activityFields(r: Pick<Activity, "text" | "detail">): ItemField[] {
-  return [{ label: "Text", text: r.text, shown: true }, ...(r.detail ? [{ label: "Detail", text: r.detail, shown: true }] : [])];
+/** A timeline entry: its line, its detail and a question's number, all on the row (the number last, so the detail keeps index 1). */
+export function activityFields(r: Pick<Activity, "text" | "detail" | "number">): ItemField[] {
+  return [{ label: "Text", text: r.text, shown: true }, ...(r.detail ? [{ label: "Detail", text: r.detail, shown: true }] : []), ...(r.number ? [{ label: "Number", text: r.number, shown: true }] : [])];
 }
 
 /** The Questions tab's line 2: the answer, where it is on its way, or why it was withdrawn. */

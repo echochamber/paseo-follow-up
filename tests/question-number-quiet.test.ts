@@ -11,7 +11,8 @@ import { register } from "node:module";
 import { createElement as ce } from "react";
 import { needsYou } from "../shared/attention";
 import { questionSchema, type Question } from "../shared/questions";
-import { questionFields } from "../shared/section-search";
+import { activityFields, questionFields } from "../shared/section-search";
+import { activity } from "../shared/activity";
 import { filterItems } from "../shared/search";
 import { INVARIANTS } from "../shared/status-invariants";
 import { leadsWithQuestionNumber, questionRefForAgent, questionSpoken } from "../shared/question-title";
@@ -61,6 +62,14 @@ test("search still finds a question by its number, and highlights it in the numb
   assert.deepEqual(hits[0]!.hit.ranges[0], [], "nothing in the title matched");
   assert.deepEqual(hits[0]!.hit.ranges[1], [[0, 3]], "the number did");
   assert.equal(filterItems([q], questionFields, "export")!.length, 1);
+});
+
+test("the Activity timeline reads a question's title, its number beside it, and search finds the number", () => {
+  const rows = activity(workspace({ questions: [question()] })).filter(r => r.key === "asked:Q47");
+  assert.deepEqual(rows.map(r => [r.text, r.number]), [["Keep the old export button for a release?", "Q47"]]);
+  const hits = filterItems(rows, activityFields, "q47")!;
+  assert.equal(hits.length, 1);
+  assert.deepEqual(hits[0]!.hit.ranges[2], [[0, 3]], "the number is the field after the detail");
 });
 
 test("spoken and agent forms: title then number for people, number first only for agents", () => {
