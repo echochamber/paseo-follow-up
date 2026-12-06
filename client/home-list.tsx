@@ -225,7 +225,7 @@ export function HomeList({ model, theme, dense = false, touch, selectedKey, onSe
       </Pressable>;
       case "more": return <Pressable accessibilityRole="button" onPress={() => setPages(p => ({ ...p, [item.project]: (p[item.project] ?? 1) + 1 }))}
         style={{ minHeight: touch ? 44 : 30, justifyContent: "center", paddingHorizontal: dense ? 30 : 42 }}>
-        <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{item.project === UPDATES_MORE ? `${item.left} more` : `Show ${Math.min(QUIET_PAGE, item.left)} more of ${item.left}`}</Text>
+        <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{item.project === UPDATES_MORE ? <>{item.left} more</> : <>Show {Math.min(QUIET_PAGE, item.left)} more of {item.left}</>}</Text>
       </Pressable>;
       case "section": return <SectionHeader theme={theme} title={item.title} count={item.count} open={item.open} project={item.project} dense={dense} touch={touch} onPress={item.project ? () => toggle(item.key.slice(2)) : undefined} />;
       case "row": {
