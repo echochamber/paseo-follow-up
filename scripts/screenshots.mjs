@@ -7630,6 +7630,21 @@ async function qnShots({ shoot: shootAny, call, seeded, home, cli }) {
       await shoot(`qn-chat-card-${tag}-${theme}`, vp, theme, async page => { await chat(page, vp); await sideways(page, `chat-card-${tag}`); });
     }
   }
+  // The Follow-up tab's Activity card on its Timeline tab (the default): each question's "Asked" row draws its title.
+  const activity = async (page, vp) => {
+    await page.setViewportSize(DESKTOP);
+    await openChat(page, spec("qn-long").title, spec("qn-long").prompt);
+    await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+    if (vp === PHONE) await page.setViewportSize(PHONE);
+    const tab = visible(page.getByRole("tab", { name: /^Timeline/ }));
+    await tab.waitFor({ timeout: 60_000 });
+    if (await tab.getAttribute("aria-selected") !== "true") await tab.click();
+    await page.waitForTimeout(1000);
+    await visible(page.getByRole("tab", { name: /^Timeline/ })).evaluate(el => el.scrollIntoView({ block: "start" }));
+    await rest(page); await page.waitForTimeout(600);
+  };
+  await shoot("qn-activity-desktop-light", DESKTOP, "light", async page => { await activity(page, DESKTOP); await sideways(page, "activity-desktop"); });
+  await shoot("qn-activity-phone-dark", PHONE, "dark", async page => { await activity(page, PHONE); await sideways(page, "activity-phone"); });
   // The new workspace view: the tab with Q1 in the reader beside the index, and the phone's index.
   await actPlanned(call, long.agentId, "set_display", { values: { enable_new_workspace_view: true } });
   const index = page => visible(page.locator('[data-testid="follow-up-index"]'));
