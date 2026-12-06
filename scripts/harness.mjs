@@ -142,12 +142,43 @@ const groups = new Set();
 const cleanups = new Set();
 /** Runs `work` before the process ends on a signal (e.g. an in-process daemon's stop), at most 10 s. */
 export function onShutdown(work) { cleanups.add(work); return () => cleanups.delete(work); }
-const killGroups = signal => { for (const pid of groups) { try { process.kill(-pid, signal); } catch { groups.delete(pid); } } };
+const killGroups = signal => { for (const pid of groups) { try { process.kill(-pid, signal); } catch { groups.delete(pid); reaper?.stdin.write(`-${pid}\n`); } } };
 
-/** spawn() in its own process group, killed with the script. */
+// The reaper: a kill no handler sees (SIGKILL from an agent's tool timeout, `timeout -k`, the OOM killer) skips the
+// handlers below, and a detached group outlives its script. 2026-12-06: such groups piled up to hundreds of node and
+// esbuild processes until systemd-oomd killed all of Paseo. So each script that tracks a group also starts one small
+// shell in its own session that reads the group ids on a pipe from the script. The kernel closes that pipe however
+// the script ends; on EOF the shell sends the groups still listed SIGTERM, then SIGKILL after 5 s.
+// Invariant 296, a-harness-run-leaves-no-process-behind (tests/harness.test.ts).
+const REAPER = `trap '' INT TERM HUP; groups=" "
+while read -r line; do case "$line" in
+  +*) groups="$groups\${line#+} " ;;
+  -*) groups=$(printf '%s' "$groups" | sed "s/ \${line#-} / /") ;;
+esac; done
+[ -z "\${groups# }" ] && exit 0
+for g in $groups; do kill -s TERM -- "-$g" 2>/dev/null; done
+i=0; while [ $i -lt 20 ]; do
+  left=; for g in $groups; do kill -s 0 -- "-$g" 2>/dev/null && left=1; done
+  [ -z "$left" ] && exit 0; sleep 0.25; i=$((i+1))
+done
+for g in $groups; do kill -s KILL -- "-$g" 2>/dev/null; done`;
+let reaper = null;
+const tellReaper = line => {
+  if (!reaper) {
+    reaper = spawn("sh", ["-c", REAPER], { detached: true, stdio: ["pipe", "ignore", "ignore"] });
+    reaper.on("error", () => {}); reaper.stdin.on("error", () => {});
+    reaper.unref(); reaper.stdin.unref?.();
+  }
+  reaper.stdin.write(line + "\n");
+};
+
+/** spawn() in its own process group, killed with the script, however the script ends. */
 export function spawnTracked(command, args, options = {}) {
   const child = spawn(command, args, { ...options, detached: true });
-  if (child.pid) { groups.add(child.pid); child.once("exit", () => { try { process.kill(-child.pid, 0); } catch { groups.delete(child.pid); } }); }
+  if (child.pid) {
+    groups.add(child.pid); tellReaper(`+${child.pid}`);
+    child.once("exit", () => { try { process.kill(-child.pid, 0); } catch { groups.delete(child.pid); tellReaper(`-${child.pid}`); } });
+  }
   return child;
 }
 /** `paseo …` (normally `daemon run --home <isolated home>`), killed with the script. */
