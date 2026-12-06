@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeFilterPatch, activeWindows, arrangeHome, DEFAULT_HOME_VIEW, type ActiveWindow } from "../shared/home-arrange";
+import { activeFilterPatch, activeWindows, arrangeHome, DEFAULT_HOME_VIEW, newestActivity, type ActiveWindow } from "../shared/home-arrange";
 import { displayPreferences } from "../shared/display";
-import { GROUP_TITLE, HOME_GROUPS, type HomeModel, type PaseoWorkspaceLite, type Workstream } from "../shared/home";
+import { buildHome, GROUP_TITLE, HOME_GROUPS, type HomeModel, type PaseoWorkspaceLite, type Workstream } from "../shared/home";
 
 /**
  * each-surface-keeps-its-own-active-filter (invariant 294): Display's Active filter (Any time, Last day, Last week,
@@ -54,4 +54,24 @@ test("each surface keeps its own Active: a choice on one never changes the other
   assert.deepEqual(activeWindows({ home_active: "bogus", sidebar_active: 7 }), { home: "any", sidebar: "any" }, "unknown is not off: an unreadable value reads Any time");
   const parsed = displayPreferences.schema.parse({ home_active: "30", sidebar_active: "7" });
   assert.deepEqual([parsed.home_active, parsed.sidebar_active], ["30", "7"], "both are Display fields, so set_display and display_settings reach them");
+});
+
+test("a signed-off workspace counts its agents' activity: no Needs-you row and no Paseo activityAt is not 'never active'", () => {
+  // Paseo 0.19's workspace descriptor sends activityAt: null, and a signed-off agent has no inbox row, so the agents'
+  // own lastActivityAt (newestActivity) is the only fact left. 2026-12-06 renders: every signed-off workspace hid.
+  const paseo = [
+    { id: "ws-recent", name: "acme-sitemap", project: "acme", activityAt: null },
+    { id: "ws-stale", name: "acme-old-docs", project: "acme", activityAt: null },
+  ] as PaseoWorkspaceLite[];
+  const agentActivity = newestActivity([
+    { workspaceId: "ws-recent", lastActivityAt: ago(0.2) }, { workspaceId: "ws-recent", lastActivityAt: ago(12) },
+    { workspaceId: "ws-stale", lastActivityAt: ago(20), updatedAt: ago(0.1) },
+  ]);
+  assert.deepEqual(agentActivity, { "ws-recent": ago(0.2), "ws-stale": ago(20) }, "the newest per workspace, lastActivityAt over updatedAt");
+  const m = buildHome({ rows: [], tracked: [], paseo, now: NOW, agentActivity });
+  const byId = new Map(paseo.map(p => [p.id, p]));
+  const a = arrangeHome(m, DEFAULT_HOME_VIEW, id => byId.get(id), { within: "7", now: NOW });
+  const ids = a.sections.flatMap(s => s.items).map(s => s.workspaceId);
+  assert.deepEqual(ids, ["ws-recent"], "active 5 hours ago shows under Last week; 20 days ago is hidden");
+  assert.equal(a.inactive, 1);
 });

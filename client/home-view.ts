@@ -10,7 +10,7 @@ import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 import type { Priority } from "../shared/priorities";
 import { DEFAULT_SORT, isSortMode, type SortMode } from "../shared/sort";
 import { displayRpc, homeSortSync, writeDisplay } from "../shared/display";
-import { activeFilterPatch, activeWindows, DEFAULT_HOME_VIEW, parseHomeView, type ActiveWindow, type HomeView, type Surface } from "../shared/home-arrange";
+import { activeFilterPatch, activeWindows, DEFAULT_HOME_VIEW, parseHomeView, type ActiveWindow, type HomeView, type Surface, newestActivity } from "../shared/home-arrange";
 import type { AgentLite } from "../shared/search";
 import { NO_USAGE, USAGE_POLL_MS, type Usage } from "../shared/usage";
 import type { z } from "zod";
@@ -55,7 +55,9 @@ const storage = {
   set(key: string, value: string) { try { (globalThis as { localStorage?: Storage }).localStorage?.setItem(key, value); } catch { /* memory only */ } },
 };
 
-type AgentEntry = { agent?: { id?: string; title?: string | null; workspaceId?: string | null; archivedAt?: string | null } };
+type AgentEntry = { agent?: { id?: string; title?: string | null; workspaceId?: string | null; archivedAt?: string | null; lastActivityAt?: string | null; updatedAt?: string | null } };
+/** Display's Active filter counts days, so a workspace's activity re-renders Home only when it moves this much. */
+export const ACTIVITY_STEP_MS = 3_600_000;
 
 export function createHomeExtras(client: PluginClientContext) {
   const saved = storage.get(SORT_KEY);
@@ -250,8 +252,20 @@ export function createHomeExtras(client: PluginClientContext) {
 
   /** Agents Paseo said are archived or removed: a titles read that answers after it doesn't bring them back. */
   const gone = new Set<string>();
+  // Each workspace's newest agent activity (Display's Active filter, invariant 294): the worker's read, then Paseo's
+  // stream. Replaced (never mutated) only when a workspace's time moves ACTIVITY_STEP_MS, so agent turns don't rebuild Home.
+  let wsActivity: Readonly<Record<string, string>> = {};
+  const noteActivityAt = (next: Readonly<Record<string, string>>) => {
+    let out: Record<string, string> | null = null;
+    for (const [id, at] of Object.entries(next)) {
+      const was = (out ?? wsActivity)[id];
+      if (!was || Date.parse(at) - Date.parse(was) >= ACTIVITY_STEP_MS) (out ??= { ...wsActivity })[id] = at;
+    }
+    if (out) { wsActivity = out; emitSoon(); }
+  };
   const putAgent = (a: AgentEntry["agent"]) => {
     if (!a?.id) return;
+    if (!a.archivedAt) noteActivityAt(newestActivity([a]));
     if (a.archivedAt) { gone.add(a.id); if (agents.delete(a.id)) emitSoon(); return; }
     gone.delete(a.id);
     const prior = agents.get(a.id);
@@ -299,6 +313,7 @@ export function createHomeExtras(client: PluginClientContext) {
     let added = false;
     for (const [id, title, workspaceId] of r.agents) if (!agents.has(id) && !gone.has(id)) { agents.set(id, { id, title, workspaceId }); added = true; }
     if (added) emitSoon();
+    if (r.active) noteActivityAt(r.active);
     if (!r.ready && attempt < TITLES_RETRIES) { const t = setTimeout(() => { timers.delete(t); readTitles(attempt + 1); }, TITLES_RETRY_MS); timers.add(t); }
   }).catch(() => undefined);
   readTitles(0);
@@ -397,6 +412,7 @@ export function createHomeExtras(client: PluginClientContext) {
       return out;
     },
     agents: () => [...agents.values()],
+    agentActivity: () => wsActivity,
     /**
      * The one owner of "put the caret in Home's search" (every-search-request-lands-in-the-visible-search): the search
      * key, ⌘K "Follow-up: Search" and `/` ask it; the search field on screen takes it (client/search-focus.ts).

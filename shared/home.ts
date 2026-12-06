@@ -453,6 +453,8 @@ export function rowFlagHeadline(row: Pick<InboxRow, "agentId" | "needs" | "snooz
 
 /** Build every group from the inbox rows, Follow-up's tracked workspaces and Paseo's workspace list. */
 export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo: PaseoWorkspaceLite[]; now: number; sort?: SortMode; priorities?: readonly Priority[]; hidden?: readonly string[];
+  /** Each workspace's newest agent activity (`newestActivity`, shared/home-arrange.ts): what Display's Active filter reads for a workspace with no row. */
+  agentActivity?: Readonly<Record<string, string>>;
   /** The machine-wide hold line (autoSendHold in shared/sending.ts), null when auto-sends aren't held. */
   hold?: string | null;
   /** The machine holds auto-sends without a line to show (the agent tools): queued Sending rows still say so. */
@@ -613,6 +615,7 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
   for (const p of paseo.values()) bump(p.id, p.activityAt);
   // Display's Active filter reads the same facts without `updatedAt`, which Follow-up's own polls move (invariant 294).
   const lastActive = new Map(lastActivity);
+  for (const [id, at] of Object.entries(input.agentActivity ?? {})) if (!(lastActive.get(id)! >= at)) lastActive.set(id, at);
   for (const w of tracked.values()) bump(w.id, w.updatedAt);
   // A priority is per workspace, its reason about one row: only that row shows it (`row-lines-own-row`).
   const rowsOf = new Map<string, Workstream[]>();

@@ -37,6 +37,20 @@ export type Surface = "home" | "sidebar";
 export const activeWindows = (values: { home_active?: unknown; sidebar_active?: unknown }): Record<Surface, ActiveWindow> =>
   ({ home: isActiveWindow(values.home_active) ? values.home_active : "any", sidebar: isActiveWindow(values.sidebar_active) ? values.sidebar_active : "any" });
 /** The patch one surface's Active choice writes: only its own key, never the other surface's. */
+/**
+ * Each workspace's newest agent activity, for Display's Active filter (invariant 294): Paseo's own `lastActivityAt`
+ * per agent (its `updatedAt` when absent), the newest per workspace. A signed-off workspace has no Needs-you row, and
+ * Paseo's workspace descriptor sends no `activityAt`, so without this every quiet workspace read as never active.
+ */
+export function newestActivity(agents: Iterable<{ workspaceId?: string | null; lastActivityAt?: string | null; updatedAt?: string | null }>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const a of agents) {
+    const at = a.lastActivityAt || a.updatedAt;
+    if (a.workspaceId && at && !(out[a.workspaceId] >= at)) out[a.workspaceId] = at;
+  }
+  return out;
+}
+
 export const activeFilterPatch = (surface: Surface, next: ActiveWindow): { home_active: ActiveWindow } | { sidebar_active: ActiveWindow } =>
   surface === "home" ? { home_active: next } : { sidebar_active: next };
 const ALWAYS_SHOWN = new Set<HomeGroupId>(["needs", "older", "sending", "running", "later"]);
