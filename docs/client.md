@@ -120,7 +120,7 @@ still controls focus. `tests/move-testids.test.ts` pins the strings, every rende
 | `client/home-view.ts` | Home's derived model: sort choice, priorities, titles for search, limits. |
 | `client/home-data.ts` | Paseo's own workspace list, for untracked rows (Quiet) and header buttons; `useHomeModel`, Home's model for every surface that draws it (Home, Catch up, the sidebar view, the sidebar item's badge), built once per store change and shared (`sharedHome`, invariant 141). |
 | `client/sidebar-view.tsx`, `client/sidebar-visibility.ts` | Home's list as Paseo's sidebar (on hosts that support it), and its registration. |
-| `client/tab-showing.ts` | Whether a workspace's Follow-up tab is on screen (`useTabShowing`); the tab reports its root (`useReportTabShowing`, web only), and the side panel then draws one line instead of a second copy (invariant 135). Pure part: `shared/tab-showing.ts`. |
+| `client/tab-showing.ts` | Whether a workspace's Follow-up tab is on screen (`useTabShowing`) and whether the side panel's column is (`useColumnShowing`); each reports its own root (web only). Beside the tab the side panel draws the new view's column, which drives the tab's reader (`tabLink`: the tab publishes its row, the panel sends picks); the tab gives the reader its whole width while the column shows (invariant 278). Pure part: `shared/tab-showing.ts`. |
 | `client/open-steps.ts` | Runs a picked row's open steps (`rowOpenSteps`, invariant 135): the workspace view's tab alone, or the agent's chat with the view docked in the side panel; `openRowChat` is Open chat's plan wherever it's offered (the view's More, the tab's Open chat). |
 | `client/row-badges.tsx`, `shared/row-badges.ts` | Paseo 0.17.1+: Follow-up's badges on Paseo's own sidebar workspace rows (`addWorkspaceRowBadgeItem`). One item, "Follow-up: Done" in the sidebar's Show menu: a green Done where Home shows the workspace as Done, read from the live store (no poll of its own). It replaces the worker's Done label there; older hosts register nothing and keep the label (invariant 113). |
 | `client/panel.tsx` | The workspace view (`WorkspaceView`) and its two panels: this workspace only. In more than one column the cards' measured heights and placement live in `Columns`, so a card that changes height (a question picked or closed) redraws the columns and no other card (invariant `a-card-resize-redraws-no-other-card`, `tests/card-resize.test.ts`). |
@@ -617,6 +617,16 @@ activity (`noteActivity`), so a permission request on an agent outside the first
 pills. Paseo's own workspace listing (`client/home-data.ts`) still pages through every workspace: each one is a Home
 row (Quiet), so there is nothing to leave out. Guarded by `tests/feed-bandwidth.test.ts`.
 
+
+**A delta feed heals itself** (invariant 290, `a-delta-feed-heals-itself`, `tests/feed-heals.test.ts`). Every diff the
+workspaces feed or `follow.list` sends names the revision it starts from (`since`). The live store applies a diff only
+on that copy: one that starts past the revision it holds (an event it never got), or arrives while it holds none, reads
+the list whole once (`resync`); one older than what it holds is skipped. On the worker, a push that didn't go out makes
+that subscriber's next push whole, and a feed's first value goes out through the same pass as every change, so it never
+lands after a newer one. `follow.get` names the list revision it was read at: the live store's `accept` ignores a read
+older than its list copy, and `useWorkspace` reads again when the list copy changed at a later revision (`revisionOf`,
+`detailBehind`), never by `updatedAt`. A press on a row that is already gone reads every list whole (`resyncLists` in
+`client/live-copies.ts`) and says so in a toast.
 ## A client restart
 
 Paseo stops and starts a plugin's client on a plugin reload and, on Paseo 0.19's web app, on every popstate

@@ -1,3 +1,4 @@
+import { FEATURE_IDS, type FeatureId } from "./features.mjs";
 import { workspaceBundleSchema } from "./workspace-transfer";
 import { queueViewSchema } from "./queue";
 import { QUESTION_REF } from "./outside-run";
@@ -55,8 +56,8 @@ const agentCommunicationSchema = z.strictObject({
  * Tracked workspaces. 1.3.0-beta.4: pass the `revision` you hold as `since` to get only what changed (`full` false,
  * plus `removed` ids). Without it, or when it's too old, the answer is the full list.
  */
-export const listRpc = defineRpc({ name: "follow.list", input: z.object({ since: z.number().optional(), patch: z.boolean().optional() }), output: z.object({ workspaces: z.array(listEntrySchema), patches: z.array(entryPatchSchema).optional(), error: z.string().nullable(), revision: z.number().optional(), full: z.boolean().optional(), removed: z.array(z.string()).optional(), reads: readStampsSchema.optional() }) });
-export const getRpc = defineRpc({ name: "follow.get", input: z.object({ workspaceId: idSchema }), output: z.object({ workspace: workspaceSchema.nullable(), error: z.string().nullable() }) });
+export const listRpc = defineRpc({ name: "follow.list", input: z.object({ since: z.number().optional(), patch: z.boolean().optional() }), output: z.object({ workspaces: z.array(listEntrySchema), patches: z.array(entryPatchSchema).optional(), error: z.string().nullable(), revision: z.number().optional(), since: z.number().optional(), full: z.boolean().optional(), removed: z.array(z.string()).optional(), reads: readStampsSchema.optional() }) });
+export const getRpc = defineRpc({ name: "follow.get", input: z.object({ workspaceId: idSchema }), output: z.object({ workspace: workspaceSchema.nullable(), revision: z.number().optional(), error: z.string().nullable() }) });
 const hitSchema = z.object({ ranges: z.array(z.array(z.tuple([z.number(), z.number()]))), via: z.object({ label: z.string(), text: z.string(), ranges: z.array(z.tuple([z.number(), z.number()])) }).nullable() }).nullable();
 const activityRowSchema = z.object({ key: z.string(), at: z.string(), icon: z.string(), tone: z.enum(["merged", "success", "warning", "danger", "muted"]), text: z.string(), detail: z.string().nullable(), took: z.string().nullable(), number: z.string().optional() });
 /**
@@ -406,6 +407,14 @@ export const setAgentSettingRpc = defineRpc({ name: "follow.set-agent-setting", 
 export const setWaitRpc = defineRpc({ name: "follow.set-wait", input: z.strictObject({ enable_wait: z.boolean() }), output: agentSettingsViewSchema });
 /** Settings → Agents → "Show Progress runs" (agents.json `enable_outside_runs`, docs/outside-runs.md). */
 export const setOutsideRunsRpc = defineRpc({ name: "follow.set-outside-runs", input: z.strictObject({ progress: z.boolean() }), output: agentSettingsViewSchema });
+/**
+ * The big features' one switch each (shared/features.mjs, invariant 242): Settings, the usage page and the agent action
+ * `set_feature` read and write them here, and nowhere else. The switch lives in the field it always had.
+ */
+export const featureStateSchema = z.object({ id: z.enum(FEATURE_IDS as [FeatureId, ...FeatureId[]]), label: z.string(), category: z.enum(["new", "brief", "agents"]), on: z.boolean(), does: z.string(), off: z.string() });
+export const featuresViewSchema = z.object({ features: z.array(featureStateSchema) });
+export const featuresRpc = defineRpc({ name: "follow.features", input: z.object({}), output: featuresViewSchema });
+export const setFeatureRpc = defineRpc({ name: "follow.set-feature", input: z.strictObject({ id: z.enum(FEATURE_IDS as [FeatureId, ...FeatureId[]]), on: z.boolean() }), output: featuresViewSchema });
 
 // Getting started (1.4.0-beta.10): the setup flow's progress and its readiness checks. Choices write through the
 // Settings screen's own RPCs and settings documents; these only hold where the flow is.
@@ -562,7 +571,7 @@ export const attentionSetRpc = defineRpc({ name: "follow.attention-set", input: 
 export const alertsRpc = defineRpc({ name: "follow.alerts", input: z.object({}), output: z.object({
   home: z.array(alertSchema), workspaces: z.array(z.object({ workspaceId: idSchema, title: z.string().nullable(), alerts: z.array(alertSchema) })) }) });
 /** The row's one button: runs the item's action on the plugin that sent it. `id` is `<source>/<key>`. */
-export const alertActRpc = defineRpc({ name: "follow.alert-act", input: z.strictObject({ id: z.string().min(3).max(200) }), output: z.object({ ok: z.boolean(), text: z.string() }) });
+export const alertActRpc = defineRpc({ name: "follow.alert-act", input: z.strictObject({ id: z.string().min(3).max(200) }), output: z.object({ ok: z.boolean(), gone: z.boolean().optional(), text: z.string() }) });
 
 /**
  * Subscriptions (Paseo 0.16, `client.subscribe`): the polled reads above as pushes from the worker's own state
@@ -571,7 +580,7 @@ export const alertActRpc = defineRpc({ name: "follow.alert-act", input: z.strict
  */
 const subscription = <I extends z.ZodType, E extends z.ZodType>(name: string, input: I, event: E): PluginSubscriptionContract<I, E> => ({ name, input, event });
 export const workspacesFeed = subscription("follow.workspaces-feed", z.object({ since: z.number().optional(), patch: z.boolean().optional() }),
-  z.object({ revision: z.number(), full: z.boolean(), workspaces: z.array(listEntrySchema), patches: z.array(entryPatchSchema).optional(), removed: z.array(z.string()), reads: readStampsSchema.optional(), error: z.string().nullable() }));
+  z.object({ revision: z.number(), since: z.number().optional(), full: z.boolean(), workspaces: z.array(listEntrySchema), patches: z.array(entryPatchSchema).optional(), removed: z.array(z.string()), reads: readStampsSchema.optional(), error: z.string().nullable() }));
 export const inboxFeed = subscription("follow.inbox-feed", z.object({}), inboxListRpc.output);
 /** Home's extras: priorities, the ranker, the Overseer and the usage meters (without the worker's live resources). */
 export const homeFeed = subscription("follow.home-feed", z.object({}), z.object({

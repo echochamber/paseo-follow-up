@@ -1,3 +1,4 @@
+import { useFeatureOn } from "./features";
 import { useState } from "react";
 import { openLinkQuietly } from "./open-link";
 import { View } from "react-native";
@@ -44,9 +45,11 @@ function dateChoices(now = new Date()): { label: string; day: string | null }[] 
 export function WhyItMatters({ workspace, theme, compact, openAgent }: { workspace: { id: string; title: string }; theme: Theme; compact: boolean; openAgent?: (agentId: string) => void }) {
   const c = theme.colors; const t = text(c, compact);
   const read = useRpc(compassRpc);
-  const query = useQuery({ queryKey: [...compassKey, workspace.id], queryFn: async () => await read({ workspace: workspace.id }) as View_, staleTime: 60_000 });
+  // Compass off (invariant 242): nothing is asked for and nothing is drawn.
+  const on = useFeatureOn("compass");
+  const query = useQuery({ queryKey: [...compassKey, workspace.id], queryFn: async () => await read({ workspace: workspace.id }) as View_, staleTime: 60_000, enabled: on });
   const [more, setMore] = useState(false);
-  const v = query.data;
+  const v = on ? query.data : undefined;
   const notes = v?.notes ?? [];
   if (!v || (!v.priority && !notes.length)) return null;
   const shown = more ? notes : notes.slice(0, 1);

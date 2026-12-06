@@ -56,7 +56,8 @@ and answering stay yours: see [what it never does on its own](#what-it-never-doe
 ### One inbox of what needs you, ranked by AI
 
 Questions, failed checks, reviews and merges from every workspace, in one list. AI orders it by what your Linear
-issues, Slack mentions and review requests say matters most. Agents ask for decisions as cards with lettered options
+issues, Slack mentions and review requests say matters most. News sits in a quiet Updates group under it (a turn you
+asked for that finished, a merge, an answer to your question): it never counts toward the badge, and one Read clears it. Agents ask for decisions as cards with lettered options
 and a recommendation, so you answer in seconds without opening the chat or loading its context.
 
 Using the Progress plugin too? Its runs show on the agent's line, and its questions and stuck tickets land in Needs
@@ -111,8 +112,9 @@ I built it for myself, to keep up with my own agents, and it made me a lot more 
 Everything it adds can be turned off, and off means off: Settings → Chats & display has what it adds to your chats
 (the pill, its cards in chats, agent cards, questions you ask in chat, the nudge to say what an agent needs) and where
 it shows; Settings → Agents has the jobs that use your model usage on their own (Summaries, AI priority, which starts off
-on a new install), each with what it costs; Settings → Following has auto-send. The search field on top of every
-settings screen finds any setting by its words.
+on a new install), each with what it costs; Settings → Following has auto-send. Big features have one switch at the
+top of their settings tab: Dispatch and Compass off stop everything they run and show, and keep their settings for later.
+The search field on top of every settings screen finds any setting by its words.
 
 It runs on your machine with your own GitHub sign-in. [Data and access](docs/data-access.md) says exactly what it reads and
 writes.

@@ -120,7 +120,7 @@ test("workstreams pages, filters by group and query, and orders what needs Tom f
 // ---------- the Overseer stays out of Needs you and tracking ----------
 
 test("workstreams and Home leave the Overseer's own workspace out", () => {
-  const rows = [row("ov", { workspaceId: "w-ov", needs: { reasons: [{ reason: "finished", at: at(3), detail: "Done", dedupeKey: "f" }], since: at(3) } }), row("a1", { status: "running" })];
+  const rows = [row("ov", { workspaceId: "w-ov", needs: { reasons: [{ reason: "permission", at: at(3), detail: "Run the migration?", dedupeKey: "permission:p1" }], since: at(3) } }), row("a1", { status: "running" })];
   const paseo = [{ id: "w-ov", name: "Overseer", project: null, activityAt: at(1) }, { id: "w-a1", name: "SCIM", project: "atlas", activityAt: at(2), branch: "tom/scim" }];
   const list = workstreams({ rows, tracked: [], paseo, now: NOW, exclude: { agentId: "ov", workspaceId: "w-ov" } });
   assert.deepEqual(list.map(r => r.workspaceId), ["w-a1"]); assert.equal(list[0].branch, "tom/scim");
@@ -242,7 +242,7 @@ test("the Overseer is created once in its own labelled workspace, its digest is 
 });
 
 test("route_candidates, workstreams and agent_digest answer from Follow-up's state", async t => {
-  const f = await overseerFixture(t, [row("a1", { workspaceId: "w1", needs: { reasons: [{ reason: "finished", at: at(3), detail: "Ready for review", dedupeKey: "f" }], since: at(3) } }), row("a2", { workspaceId: "w2" })],
+  const f = await overseerFixture(t, [row("a1", { workspaceId: "w1", needs: { reasons: [{ reason: "review", at: at(3), detail: "Ready for review", dedupeKey: "review" }], since: at(3) } }), row("a2", { workspaceId: "w2" })],
     { a1: [{ type: "user_message", text: "fix the sync" }, { type: "tool_call", name: "Bash", detail: { command: "pnpm test" } }, { type: "assistant_message", text: "Fixed and pushed." }] });
   const route = await f.overseer.act(f.paseo, f.ov, "route_candidates", { ask: "merge plan for ACME-1282?" }) as { confident: boolean; candidates: { workspaceId: string }[] };
   assert.equal(route.confident, true); assert.equal(route.candidates[0].workspaceId, "w1");

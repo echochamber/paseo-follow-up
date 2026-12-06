@@ -24,7 +24,7 @@ export function laterChoices(now: Date, t: Tr = english): [LaterChoice, string][
 export const ROW_ACTIONS = {
   later: { tool: "snooze" },
   bring_back: { tool: "inbox_act", note: "action: \"unsnooze\"." },
-  sign_off: { tool: "sign_off" },
+  sign_off: { tool: "read" },
   later_ws: { tool: "snooze_workspace" },
   bring_back_ws: { tool: "snooze_workspace", note: "bring_back=true." },
   answer: { exempt: "Opens the question card; sending the answer is answer_question." },
