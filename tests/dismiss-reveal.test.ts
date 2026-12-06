@@ -62,3 +62,26 @@ test("phone: always shown, a row too", async () => {
   assert.equal(opacity(), 1);
   await act(() => { r.unmount(); });
 });
+
+// The question card's own x (dismissAt "top" or "foot") is drawn on every size. On a phone the "Asked … by …" footnote
+// moves up under the question as meta, and with it went the foot's x: the new view's reader on a phone and the peek
+// (dismissAt "foot") had no Remove at all.
+const { QueryClientProvider } = await import("@tanstack/react-query");
+const { testQueryClient } = await import("./support/query-client");
+const { questionSchema } = await import("../shared/questions");
+const { clock, workspace } = await import("./fixtures");
+const { QuestionBody } = await import("../client/questions");
+const question = questionSchema.parse({
+  id: "Q7", title: "Which export format?", question: "Should the nightly export write CSV or JSON lines?", askedBy: "main-agent",
+  askedAt: new Date(clock).toISOString(), mode: "stop", options: [{ letter: "A", label: "CSV" }, { letter: "B", label: "JSON lines" }],
+});
+for (const compact of [true, false]) for (const dismissAt of ["top", "foot"] as const) test(`the question card draws its x: ${compact ? "phone" : "desktop"}, dismissAt ${dismissAt}`, async () => {
+  Platform.OS = "android";
+  let r!: Root;
+  const orig = console.error; console.error = () => {};
+  try { await act(() => { r = create(createElement(QueryClientProvider, { client: testQueryClient() }, createElement(QuestionBody, { workspace: workspace({ questions: [question] }), question, theme, compact, now: clock, dismissAt }))); }); }
+  finally { console.error = orig; }
+  const xs = r.root.findAll(n => n.type === "Pressable" && /^Remove Q7: /.test(String(n.props.accessibilityLabel)));
+  assert.equal(xs.length, 1, "one x, wherever the card puts it");
+  await act(() => { r.unmount(); });
+});
