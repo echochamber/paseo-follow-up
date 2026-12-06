@@ -1,4 +1,4 @@
-import { layoutQueries } from "./layout-swap";
+import { layoutHint, withLayouts } from "./layout-swap.mjs";
 import { queryTokens, tokenize, tokenMatch, withinOneEdit, type Token } from "./match.mjs";
 import type { HomeGroupId, HomeModel, PaseoWorkspaceLite } from "./home";
 import type { ArchivedListWorkspace, ListWorkspace as Workspace } from "./list";
@@ -86,25 +86,14 @@ const DAY = 86_400_000;
  */
 export function search(index: SearchIndex, query: string, now = Date.now(), limit = 60, physical?: string | null): SearchHit[] {
   if (!queryTokens(query).length) return [];
-  const direct = searchTyped(index, query, now, Infinity);
-  const seen = new Set(direct.map(h => h.key));
-  const converted: SearchHit[] = [];
-  for (const variant of layoutQueries(query, physical)) for (const hit of searchTyped(index, variant, now, Infinity)) {
-    if (seen.has(hit.key)) continue;
-    seen.add(hit.key); converted.push({ ...hit, layoutQuery: variant });
-  }
+  const all = withLayouts(query, q => searchTyped(index, q, now, Infinity), { keyOf: h => h.key, physical })
+    .map(r => r.layoutQuery ? { ...r.hit, layoutQuery: r.layoutQuery } : r.hit);
   // Keep archived rows under their own heading at the bottom. Inside each group, direct matches come first.
-  return [...direct, ...converted].sort((a, b) => Number(a.group === "archived") - Number(b.group === "archived") || byScore(a, b)).slice(0, limit);
+  return all.sort((a, b) => Number(a.group === "archived") - Number(b.group === "archived") || byScore(a, b)).slice(0, limit);
 }
 
-/** Quiet explanation only when a converted query finds more rows than the typed query. */
-export function layoutHint(hits: readonly SearchHit[]): string | null {
-  const direct = hits.filter(h => !h.layoutQuery).length;
-  const counts = new Map<string, number>();
-  for (const h of hits) if (h.layoutQuery) counts.set(h.layoutQuery, (counts.get(h.layoutQuery) ?? 0) + 1);
-  const best = [...counts].sort((a, b) => b[1] - a[1])[0];
-  return best && best[1] > direct ? best[0] : null;
-}
+/** The quiet "Showing results for" line (shared/layout-swap.mjs): only when a converted query finds more. */
+export { layoutHint };
 
 /** Reuse the workspace matcher for agent-tool filters too. */
 export function searchRows<T>(rows: readonly T[], fields: (row: T) => SearchDoc["fields"], query: string, now = Date.now()): T[] {
@@ -298,15 +287,26 @@ export type ItemHit = {
   ranges: Range[][];
   /** The hidden field to show as line 2 when the shown fields don't explain the match. */
   via: { label: string; text: string; ranges: Range[] } | null;
+  /** The query as typed on another keyboard layout that found it; absent on typed matches. */
+  layoutQuery?: string;
 };
 /**
  * The workspace panel's section search: the same matcher as every workspace search (`tokenMatch`, invariant
  * one-ranking-for-every-workspace-search), applied as a filter. Every query token must match a word of some field.
  * It never re-ranks: an item list keeps its own order. An empty query returns null (not searching).
  */
-export function filterItems<T>(items: readonly T[], fieldsOf: (item: T) => readonly ItemField[], query: string): { item: T; hit: ItemHit }[] | null {
+export function filterItems<T>(items: readonly T[], fieldsOf: (item: T) => readonly ItemField[], query: string, physical?: string | null): { item: T; hit: ItemHit }[] | null {
+  if (!queryTokens(query).length) return null;
+  // Typed matches, then what the query typed on another layout finds (invariant 283), back in the list's own order.
+  const found = withLayouts(query, q => filterTyped(items, fieldsOf, q), { keyOf: r => r.item, physical });
+  const order = new Map(items.map((item, i) => [item, i]));
+  return found.map(r => r.layoutQuery ? { item: r.hit.item, hit: { ...r.hit.hit, layoutQuery: r.layoutQuery } } : r.hit)
+    .sort((a, b) => order.get(a.item)! - order.get(b.item)!);
+}
+
+function filterTyped<T>(items: readonly T[], fieldsOf: (item: T) => readonly ItemField[], query: string): { item: T; hit: ItemHit }[] {
   const qs = queryTokens(query);
-  if (!qs.length) return null;
+  if (!qs.length) return [];
   const out: { item: T; hit: ItemHit }[] = [];
   for (const item of items) {
     const fields = fieldsOf(item);

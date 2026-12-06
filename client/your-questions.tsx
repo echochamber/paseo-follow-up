@@ -4,13 +4,15 @@
 // questions (Home's extras, kept current by the home feed; client/more-context.tsx), so nothing polls, and every act is
 // one request (`follow.question-action`, which the agent tool `question_action` also makes).
 import { PagedRows } from "./paged-list";
+import { LayoutNotice } from "./home-chrome";
+import { usePhysicalQuery } from "./layout-capture";
 import { useKept } from "./kept";
 import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Platform, View, type StyleProp, type TextStyle } from "react-native";
 import { Pressable, Text } from "./text";
 import { Icon, Modal, copyText } from "@getpaseo/plugin/client/ui";
 import type { ContextRequest } from "../shared/catch-up";
-import { ANSWER_LINES, HISTORY_FILTERS, askingLine, clampsAnswer, askingNow, questionCounts, questionHistory, questionOutcome, questionSource, unreadAnswer, unreadAnswers, type HistoryFilter, type QuestionAction } from "../shared/your-questions";
+import { ANSWER_LINES, HISTORY_FILTERS, askingLine, clampsAnswer, askingNow, questionCounts, questionHistory, questionOutcome, searchQuestionHistory, questionSource, unreadAnswer, unreadAnswers, type HistoryFilter, type QuestionAction } from "../shared/your-questions";
 import { ago } from "../shared/attention";
 import { errorText } from "../shared/errors";
 import { Button, IconButton, SubmitScope, text, useNow, type Theme } from "./kit";
@@ -351,7 +353,8 @@ export function QuestionHistory({ workspaceId, theme, compact }: { workspaceId: 
   const [query, setQuery] = useKept(`your-questions:${workspaceId}:search`, "");
   const [filter, setFilter] = useState<HistoryFilter>("all");
   const counts = useMemo(() => Object.fromEntries(HISTORY_FILTERS.map(f => [f, questionHistory(all, { filter: f }).length])) as Record<HistoryFilter, number>, [all]);
-  const shown = questionHistory(all, { filter, query });
+  const [physical, onLayoutQuery] = usePhysicalQuery(query);
+  const { rows: shown, layoutHint } = searchQuestionHistory(all, { filter, query, physical });
   // A thread: a reply sits under its question when both are shown; otherwise it stands on its own.
   const ids = new Set(shown.map(r => r.id));
   const replies = new Map<string, ContextRequest[]>();
@@ -360,10 +363,11 @@ export function QuestionHistory({ workspaceId, theme, compact }: { workspaceId: 
   return <View style={{ gap: 10 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, minHeight: compact ? 44 : 34, borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface0 }}>
       <Icon name="Search" size={14} color={c.foregroundMuted} />
-      <Field accessibilityLabel="Search questions and answers" placeholder="Search questions and answers" placeholderTextColor={c.foregroundMuted} value={query} onChangeText={setQuery}
+      <Field accessibilityLabel="Search questions and answers" placeholder="Search questions and answers" placeholderTextColor={c.foregroundMuted} value={query} onChangeText={setQuery} onLayoutQuery={onLayoutQuery}
         style={{ flex: 1, minWidth: 0, paddingVertical: 6, color: c.foreground, fontSize: compact ? 15 : 13, outlineStyle: "none" } as object} />
       {!!query && <IconButton theme={theme} compact={compact} icon="X" label="Clear the search" onPress={() => setQuery("")} />}
     </View>
+    {!!query.trim() && <LayoutNotice theme={theme} query={layoutHint} dense={compact} />}
     <View accessibilityRole="radiogroup" accessibilityLabel="Show" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
       {HISTORY_FILTERS.map(f => <Pressable key={f} accessibilityRole="radio" accessibilityState={{ checked: filter === f }} accessibilityLabel={`${FILTER_LABEL[f]}, ${counts[f]}`} onPress={() => setFilter(f)}
         style={{ minHeight: compact ? 44 : 26, justifyContent: "center", paddingHorizontal: 10, borderRadius: 999, backgroundColor: filter === f ? c.foreground : c.surface2 }}>
