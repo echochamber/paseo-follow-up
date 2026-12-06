@@ -116,30 +116,34 @@ export function idleBudgetMb(value) {
 }
 
 /**
- * test:scale's worker peak budget (realistic seed), derived from CI's own distribution the same way. 2026-11-30: 34
- * one-start readings at today's level (tests/fixtures/ci-peak-rss.txt): 24 verify runs of main and PRs from 07:00 to
- * 11:45 UTC and the ten cold starts of #445's two runs. CI moved that morning: 79b9994f read 308 at 04:26 and 317 and
- * 314 at 10:00 (probe PRs), on the same runner image, Node and dependencies, with the bare plugin process unchanged
- * (117 → 116 MB) and the step all in the worker's anonymous memory (peakSplit anon 241 → 253). The cause outside the
- * code is unknown; the readings before it (2026-11-25, 36 of main, median 304, SD 4.7, budget 322.8) no longer describe
- * CI, so this is a re-derivation, not a budget raised to pass. Earlier: 2026-11-23 (median 302.5, SD 3.7, 317.3) and
- * 2026-11-16 (median 278, SD 10.8, 321.2, before the allocator env). The peak is the ~2 s cold-start tick.
+ * test:scale's worker peak budget (realistic seed), derived from CI's own distribution the same way. 2026-12-06: 210
+ * one-start readings at main's level (tests/fixtures/ci-peak-rss.txt): every cold start of the 42 verify runs of main
+ * and PRs from 2026-12-05 20:25 UTC (2.7.0-beta.11) to 2026-12-06 03:05, every attempt, probe/* runs excluded. This is
+ * 2.7.0's intended code cost, not CI moving: paired probes on the same day's runners (each old tree committed on top of
+ * main, test:scale four times) read the 11-30 tree 313, beta.0 316.5, beta.4 321, beta.8 321.5, beta.11 329.5, main
+ * 324.5, so the old code still reads its own fixture's level. What grew is code: the worker bundle 2.41 → 2.73 MB
+ * (+13 %) and the retained heap +5 MB, all code (source string, compiled code, native), no single merge.
+ * Earlier: 2026-11-30 (34 readings, median 318.5, SD 4.9, budget 330.5, after CI moved without the code), 2026-11-25
+ * (median 304, SD 4.7, 322.8), 2026-11-23 (median 302.5, SD 3.7, 317.3) and 2026-11-16 (median 278, SD 10.8, 321.2,
+ * before the allocator env). The peak is the ~2 s cold-start tick.
  *   CI_PEAK_P50_MB: the median of those readings. CI_PEAK_SD_MB: one start's standard deviation. SPREAD_SDS as above.
  * #283's pre-fix head (28881bc4), the last large regression, read 412-413; 2026-11-28's #386 (+13 MB) is the small one.
  * tests/scale-budget.test.ts checks these constants against the fixture (drift over 1 MB fails).
  */
-export const CI_PEAK_P50_MB = 318.5;
-export const CI_PEAK_SD_MB = 4.9;
+export const CI_PEAK_P50_MB = 328;
+export const CI_PEAK_SD_MB = 4.1;
 /**
  * CI_PEAK_MEDIAN_SD_MB: the spread of the judged peak, the median of PEAK_COLD_STARTS starts (medianSpreadMb over the
- * fixture: 3.0 against one start's 4.9). The budget is SPREAD_SDS of it over the median (330.5), so noise still never
+ * fixture: 2.1 against one start's 4.1). The budget is SPREAD_SDS of it over the median (336.4), so noise still never
  * fails while a real step fails more runs, and sooner. With the fixture shifted by a step (stepFailRate), one start
- * against 338.1 or five against 330.5: +10 MB fails 6 % of runs → 39 %, +12 9 % → 50 %, +15 24 % → 91 %, +18 44 % →
- * all. 2026-11-28's real regression (+13 MB, one git spawn per project) failed 7 of 58 runs on one start.
+ * against 344.4 or five against 336.4: +10 MB fails 4 % of runs → 76 %, +12 9 % → 94 %, +15 33 % → 99 %, +18 65 % →
+ * all. medianSpreadMb takes the starts as independent; the 42 runs' own judged medians spread 2.8 (starts in one run
+ * share a runner), so a steady main reaches 336.4 about once in several hundred runs (2026-12-06: the highest read 336).
+ * 2026-11-28's real regression (+13 MB, one git spawn per project) failed 7 of 58 runs on one start.
  */
-export const CI_PEAK_MEDIAN_SD_MB = 3.0;
+export const CI_PEAK_MEDIAN_SD_MB = 2.1;
 export const REALISTIC_PEAK_BUDGET_MB = CI_PEAK_P50_MB + SPREAD_SDS * CI_PEAK_MEDIAN_SD_MB;
-/** One start's limit, for a probe that can read only one (scale-check --title-index): 4 sd of one start, 338.1. */
+/** One start's limit, for a probe that can read only one (scale-check --title-index): 4 sd of one start, 344.4. */
 export const ONE_START_PEAK_MB = CI_PEAK_P50_MB + SPREAD_SDS * CI_PEAK_SD_MB;
 /**
  * The peak is judged on several cold starts (peak-is-judged-on-several-cold-starts): test:scale starts the worker
