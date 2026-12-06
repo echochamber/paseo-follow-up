@@ -148,11 +148,12 @@ test("§6 option clicked: answered, the choice recorded, the row replaced in pla
   assert.equal(r.brief!.decisions[0].chosen, "B"); assert.equal(r.appends[0].id, b.id);
   assert.equal(briefStep(b, { type: "option", decisionId: "D1", choice: "Z" }, at(3)).brief, b, "an unknown option changes nothing");
 });
-test("§6 the developer's message from anywhere answers it: a bare letter or a label picks, other words reply", () => {
+test("§6 the developer's message from anywhere leaves the card open, a bare letter or a label too (invariant 280)", () => {
   const b = open();
-  assert.equal(briefStep(b, { type: "message", text: "c" }, at(1)).brief!.outcome, "You picked C · Per-tenant, behind a flag");
-  assert.equal(briefStep(b, { type: "message", text: "One global bucket." }, at(1)).brief!.outcome, "You picked B · One global bucket");
-  assert.equal(briefStep(b, { type: "message", text: "Let's talk about this first" }, at(1)).brief!.outcome, "You replied");
+  assert.equal(briefStep(b, { type: "message", text: "c" }, at(1)).brief, b);
+  assert.equal(briefStep(b, { type: "message", text: "One global bucket." }, at(1)).brief, b);
+  assert.equal(matchOption(b, "c")?.letter, "C", "matchOption still reads a letter (for callers that need it)");
+  assert.equal(briefStep(b, { type: "message", text: "Let's talk about this first" }, at(1)).brief, b);
   assert.equal(matchOption(b, "Absolutely"), null);
 });
 test("§6 Read (sign off) collapses to 'Read'; undo reopens it", () => {
@@ -338,12 +339,12 @@ test("§6 new turn: only the developer's own message answers; anything else leav
   const s = await service([agent({ id: "main" })], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: decision } }, tails: { main: [{ type: "user_message", text: "B" }] } });
   await s.inbox.turnEnded(main, { kind: "completed" }, "t1");
   await s.inbox.turnStarted(main, "t2");
-  assert.equal((await s.entry()).brief?.outcome, "You picked B · One global bucket", "a developer option pick");
+  assert.equal((await s.entry()).brief?.state, "open", "a typed letter is the agent's to record (invariant 280)");
   await s.done();
   const reply = await service([agent({ id: "main" })], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: decision } }, tails: { main: [{ type: "assistant_message", text: "Which one?" }, { type: "user_message", text: "Let me think, ask me after lunch" }] } });
   await reply.inbox.turnEnded(main, { kind: "completed" }, "t1");
   await reply.inbox.turnStarted(main, "t2");
-  assert.equal((await reply.entry()).brief?.outcome, "You replied", "a developer reply");
+  assert.equal((await reply.entry()).brief?.state, "open", "a developer reply leaves it open (invariant 280)");
   await reply.done();
   // Tom, 2026-11-10: another agent's message collapsed the card as "You replied". Paseo 0.15 stores it as an
   // agent_message tool call after the developer's previous message, which was mistaken for the reply.
@@ -363,10 +364,23 @@ test("§6 new turn: only the developer's own message answers; anything else leav
     await other.done();
   }
 });
-test("repair: a card wrongly collapsed while its questions are open comes back open, in the inbox and the chat", async () => {
-  const s = await service([agent({ id: "main" })], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: decision, questionIds: ["Q20"] } }, tails: { main: [{ type: "user_message", text: "Looks good" }] } });
+test("a developer message on a card with an open stored question leaves it open and notes the reply (invariant 280)", async () => {
+  const replied: [string, string[]][] = [];
+  const s = await service([agent({ id: "main" })], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: decision, questionIds: ["Q20"] } }, tails: { main: [{ type: "user_message", text: "Unrelated: rename the staging banner" }] } });
+  (s.inbox as unknown as { o: { briefs: { replied(a: string, ids: string[]): Promise<void> } } }).o.briefs.replied = async (a, ids) => { replied.push([a, ids]); };
   await s.inbox.turnEnded(main, { kind: "completed" }, "t1");
+  const before = s.appended.length;
   await s.inbox.turnStarted(main, "t2");
+  assert.equal((await s.entry()).brief?.state, "open");
+  assert.equal(s.appended.length, before, "the chat card isn't re-appended");
+  assert.deepEqual(replied, [["main", ["Q20"]]]);
+  await s.done();
+});
+test("repair: a card wrongly collapsed while its questions are open comes back open, in the inbox and the chat", async () => {
+  const s = await service([agent({ id: "main" })], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: decision, questionIds: ["Q20"] } } });
+  await s.inbox.turnEnded(main, { kind: "completed" }, "t1");
+  // As a version before 2.7 stored it: any message collapsed the card to "You replied".
+  await s.inbox.store.mutate(st => { const b = st.entries.main!.brief!; st.entries.main!.brief = { ...b, state: "answered", outcome: "You replied", outcomeAt: at(2) }; });
   assert.equal((await s.entry()).brief?.outcome, "You replied");
   assert.deepEqual(await s.inbox.reopenCollapsed(async () => new Set<string>()), [], "its questions are closed: stays answered");
   assert.deepEqual(await s.inbox.reopenCollapsed(async () => new Set(["Q20"])), ["main"]);
@@ -391,6 +405,61 @@ test("an Action brief made while the agent's PR is in flight shows none of that 
   const b = (await s.entry()).brief!;
   assert.equal(b.kind, "action"); assert.deepEqual(b.facts, []); assert.equal(b.sourceLine, null);
   await s.done();
+});
+test("invariant 280, Tom's three paths on an Action card: an unrelated message leaves it open; Reply settles it (You replied, words tied to the card); record_answer card settles it", async () => {
+  const actionCall = { ask: "Rotate the staging API key", kind: "action" as const };
+  const s = await service([agent({ id: "main" })], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: actionCall } }, tails: { main: [{ type: "user_message", text: "Unrelated: bump the banner copy" }] } });
+  await s.inbox.turnEnded(main, { kind: "completed" }, "t1");
+  await s.inbox.turnStarted(main, "t2");
+  const open = (await s.entry()).brief!;
+  assert.equal(open.state, "open", "an unrelated chat message leaves the Action card open");
+  const sent = await sentOf(s.inbox, s.dir);
+  const after = await s.inbox.briefAction("main", { briefId: open.id, reply: "Rotated, but keep the old key for a day" });
+  await s.inbox.idle();
+  assert.equal(after.state, "answered"); assert.equal(after.outcome, "You replied");
+  assert.deepEqual(sent.map(m => m.text), ["Reply to your card \"Rotate the staging API key\":\nRotated, but keep the old key for a day"]);
+  await s.done();
+  // Path 3: the agent records that the chat message answered its card.
+  const r = await service([agent({ id: "main" })], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: actionCall } } });
+  await r.inbox.turnEnded(main, { kind: "completed" }, "t1");
+  const recorded = await r.inbox.recordReply("main");
+  assert.equal(recorded.state, "answered"); assert.equal(recorded.outcome, "You replied"); assert.equal(recorded.answeredBy, "developer");
+  await assert.rejects(r.inbox.recordReply("main"), /no open card/);
+  await r.done();
+  // A card about a stored question is answered through the question, never as a bare reply.
+  const q = await service([agent({ id: "main" })], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: decision, questionIds: ["Q20"] } } });
+  await q.inbox.turnEnded(main, { kind: "completed" }, "t1");
+  await assert.rejects(q.inbox.briefAction("main", { briefId: (await q.entry()).brief!.id, reply: "Let's talk first" }), /asks Q20/);
+  await assert.rejects(q.inbox.recordReply("main"), /record_answer with that question's id/);
+  assert.equal((await q.entry()).brief?.state, "open");
+  await q.done();
+});
+test("invariant 280: an unrelated message while an Action card is open keeps its Needs-you row and the count through the agent's turn", async () => {
+  const actionCall = { ask: "Rotate the staging API key", kind: "action" as const };
+  const main0 = agent({ id: "main" });
+  const s = await service([main0], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: actionCall } }, tails: { main: [{ type: "user_message", text: "Unrelated: bump the banner copy" }] } });
+  await s.inbox.turnEnded(main, { kind: "completed" }, "t1");
+  const flagged = async () => (await s.inbox.list()).rows.filter(r => r.needs && r.agentId === "main");
+  assert.equal((await flagged()).length, 1, "the Action card flags its row");
+  await s.inbox.turnStarted(main, "t2");
+  main0.status = "running";
+  const during = await flagged();
+  assert.equal(during.length, 1, "the row and the count stay while the agent works on the unrelated message");
+  assert.equal(during[0].brief?.state, "open");
+  // Done settles it: the row goes with the developer's "Done: <ask>" turn.
+  await s.inbox.briefAction("main", { briefId: (await s.entry()).brief!.id, move: "done" });
+  await s.inbox.idle();
+  await s.inbox.turnStarted(main, "t3");
+  assert.equal((await flagged()).length, 0, "Done clears the row");
+  await s.done();
+  // record_answer card settles it with no developer message after: its row goes too.
+  const r = await service([agent({ id: "main" })], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: actionCall } }, tails: { main: [{ type: "user_message", text: "Rotated it already this morning" }] } });
+  await r.inbox.turnEnded(main, { kind: "completed" }, "t1");
+  await r.inbox.turnStarted(main, "t2");
+  assert.equal((await r.inbox.list()).rows.filter(x => x.needs && x.agentId === "main").length, 1);
+  await r.inbox.recordReply("main");
+  assert.equal((await r.inbox.list()).rows.filter(x => x.needs && x.agentId === "main").length, 0, "record_answer card clears the row");
+  await r.done();
 });
 test("Done sends \"Done: <ask>\" as the developer, clears the flag's source, and is refused on any other card", async () => {
   const s = await service([agent({ id: "main" })], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: { ask: "Rotate the staging API key", kind: "action" } } } });

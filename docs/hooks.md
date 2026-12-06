@@ -76,6 +76,15 @@ this path the SessionStart hook adds nothing.
 - **The Stop hook's sync reminder** is one line naming `syncCall` on every path; it never re-sends the workspace text
   (the hook already gave it this session; the old path re-sent ~5.8k chars per continuation). A turn that settled its
   batch (`acknowledge_batch` completed or blocked, `AgentHooks.acknowledged`) counts as synced and as its `needs_you`, so it draws no reminder and no nudge (`settled-<agent>.json`).
+- **A question still open after the developer's free text** (invariant 280): when the developer wrote this turn while
+  the agent's card was open (its linked questions, or the card itself as `card`), the worker notes them
+  (`hook-state/replied-<agent>.json`, `server/replied-open.ts`, kept current as questions settle) and the turn end says
+  one line, `stillOpenLine` ("Q7 is still open: if their message answered it, call record_answer.", or for a card
+  without stored questions "Your card is still open: if their message answered it, call record_answer with id
+  "card"."): the Stop hook from
+  the note (skipped once the turn called `record_answer`, `answeredAt`), the turn-end event from the note and the
+  workspace's questions (`stillOpen` in `turnEndDecision`). Ordinary turns read one missing file and say nothing; an
+  affected turn end costs the line (about 18 tokens) plus the continuation it opens.
 - **Who gets what doesn't change**: `tests/session-prompt.test.ts` runs every role (main native and stdio, contributor,
   untracked root, the Overseer, a subagent, recovery, a background helper) on both paths and checks that the system
   prompt plus the hook equal what the hook alone added, each part once. Recovery and background agents get nothing

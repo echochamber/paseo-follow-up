@@ -5,6 +5,7 @@ export function named(text: string, isNative: boolean): string;
 export const detachedNotice: string;
 export const quietInstruction: string;
 export const stopReason: string;
+export function stillOpenLine(ids: readonly string[]): string;
 export const nudgeReason: string;
 export const turnEndPrefix: string;
 export const dueHeader: string;

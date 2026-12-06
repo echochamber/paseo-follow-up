@@ -12,6 +12,7 @@ const AGENT_BOUND: Record<string, string> = {
   "questions.tsx|{draft.label}": "QuestionBody's answer or note (every question surface and Catch up)",
   "brief.tsx|{`Your answer${numbered ? ` to question ${i + 1}": "the brief card's own answer",
   "brief.tsx|{`Note for the agent${numbered ? ` on decision ${i + 1}": "the brief card's note",
+  "brief.tsx|\"Your reply to this card\"": "the brief card's Reply (invariant 280): sent to the agent tied to the card",
   "more-context.tsx|\"What do you want to know?\"": "More context's ask (Catch up and every question card)",
   "catch-up.tsx|\"Tell the agent something\"": "Catch up's note to the card's agent",
   "home.tsx|{`Reply to ${agentName}`}": "Home's reply box: an agent's, and the Overseer's pane",

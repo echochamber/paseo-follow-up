@@ -29,8 +29,10 @@ export type TurnEndFacts = {
   due?: readonly DueLine[];
   receipt?: NudgeReceipt;
   now: number;
+  /** Invariant 280: questions the agent's card links, still open after the developer's free text this turn. */
+  stillOpen?: readonly string[];
 };
-export type TurnEndDecision = { sync: boolean; nudge: boolean; due: string[]; receipt: NudgeReceipt | null; any: boolean };
+export type TurnEndDecision = { sync: boolean; nudge: boolean; due: string[]; receipt: NudgeReceipt | null; stillOpen: readonly string[]; any: boolean };
 export function turnEndDecision(f: TurnEndFacts): TurnEndDecision;
 export function dueBlock(lines: readonly string[], native: boolean): string;
 export function turnEndMessage(d: TurnEndDecision, native?: boolean): string;

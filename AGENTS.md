@@ -87,7 +87,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Batches, repairs, tasks, questions, spec, Done, status invariants | `server/engine.ts`, `shared/status.ts`, `shared/send-decision.ts`, `shared/task-rows.ts`, `shared/send-words.ts`, `shared/task-status.ts`, `shared/status-invariants.ts`, `shared/spin.ts`, `server/status-check.ts`, `server/tasks.ts`, `server/obligations.ts`, `server/batch-archive.ts`, `server/questions.ts`, `server/spec.ts`, `server/delivery.ts`, `server/message-queue.ts`, `shared/queue.ts`, `server/session-guard.ts`, `shared/follow-up.ts`, `shared/model.ts`, `shared/questions.ts`, `shared/put-in-chat.ts`, `shared/spec.ts`, `shared/task-trigger.ts`, `server/scheduled-tasks.ts`, `shared/task-due.ts`, `shared/task-view.ts`, `shared/task-dup.ts`, `shared/communication.ts`, `shared/activity.ts` | [workspaces](docs/workspaces.md) |
 | What each agent is working on now (the agent line on the panel and Home rows; sync_workspace `milestone`, `workspace_now`); what a PR's checks are doing (`checksState`) | `shared/now.ts`, `shared/pr-status.ts`, `client/now-lines.tsx` | [workspaces](docs/workspaces.md#what-each-agent-is-working-on) |
 | Agent peek: an agent's current turn on hover (panel lines, Home rows) or a phone sheet; `TurnView` rows, "timeline already on screen" | `shared/turn.ts`, `shared/peek.ts`, `client/turn-view.tsx`, `client/on-screen.tsx`, `server/transcript.ts` | [client](docs/client.md#agent-peek) |
-| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit) | [needs-you](docs/needs-you.md) |
+| Needs-you inbox, brief, Home | `server/inbox.ts`, `server/replied-open.ts`, `server/brief-timeline.ts`, `server/inbox-classifier.ts`, `shared/message-sender.ts`, `server/inbox-directory.ts`, `server/turn-timeline.ts`, `shared/inbox.ts`, `shared/brief.ts`, `shared/headline.ts`, `shared/optimistic-answers.ts`, `shared/optimistic-removals.ts`, `client/pending-removals.ts`, `shared/home.ts`, `shared/home-arrange.ts`, `shared/sending.ts`, `shared/needs-block.ts`, `shared/search.ts`, `shared/match.mjs`, `shared/layout-swap.mjs`, `shared/sort.ts`, `shared/attention.ts`, `server/dismiss.ts`, `client/dismiss.tsx`, `shared/catch-up.ts`, `client/catch-up.tsx`, `client/more-context.tsx`, `client/question-context.tsx`, `shared/question-draft.ts`, `client/question-draft.ts`, `shared/dictation.ts`, `client/dictation.tsx`, `server/context-requests.ts`, `shared/your-questions.ts`, `client/chat-seen.tsx`, `shared/row-chips.ts`, `client/row-chips.tsx`, `shared/alerts.ts`, `server/alerts.ts`, `client/alert-rows.tsx`, `server/call-plugin/index.ts` (vendored from paseo-plugin-kit) | [needs-you](docs/needs-you.md) |
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
@@ -340,7 +340,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    - An action reached through `find_action`/`run_action` counts as an agent tool, with the same plan/confirm, audit
      and role check (invariant 139).
 4. **Agents act on others, not themselves.** An agent can't sign itself off, answer its own question through
-   `answer_question`, or act on its own brief. Goal, tasks, questions and Done belong to the main agent.
+   `answer_question`, or act on its own brief, except recording that the developer's chat message answered it
+   (`record_answer` id `"card"`, invariant 280). Goal, tasks, questions and Done belong to the main agent.
    Contributors get `workspace_status`, `workspace_now`, `register_pr`, `sync_workspace`, `show_card` (their cards say who wrote them), `link_item`, `unlink_item`, `wait_for_checks`,
    `context_reply` (only for questions asked of them) and `make_main_agent` (under its claim rules), plus `report_issue` (it changes nothing in Follow-up), and nothing else. `report_send` refuses to send a
    report to the calling agent itself.
@@ -3392,6 +3393,27 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    row ("Question · … · 1 running"), because invariant 240's fold dropped only Working rows. Guarded by
    `tests/one-row-per-workspace.test.ts` (the screenshot's case, and every pair of groups two root agents can land in,
    through `arrangeHome`'s Pinned and counts).
+
+280. **A card never says answered while its question is open** (`a-card-never-says-answered-while-its-question-is-open`).
+   A card, whatever its kind (question, Action, Review, decision), settles only three ways: the developer's Done (or a
+   pick on the card); the card's Reply with words (`brief-action` `reply`, sent tied to the card as `briefReply`;
+   it reads "You replied"); or the agent recording that the developer's chat message answered it (`record_answer` with
+   the question's id, or id `"card"`, `Inbox.recordReply`). Nothing else: a chat message, even a bare option letter,
+   leaves it open (`briefStep` `message`). Every card that asks and has no stored question shows a quiet Reply on every
+   surface; a card about a stored question takes words as that question's answer, so the two never disagree. The chat,
+   Home, the panel and the phone read cards through `shownBrief`, which shows a card stored as "You replied" open while
+   a question it links is open; `shouldReopen` treats that as wrong (`brief-follows-questions` and the one-time repair
+   `reopen-collapsed-briefs-2`). After free text leaves a card open, that turn's end check names it (`stillOpenLine`,
+   from `hook-state/replied-<agent>.json`, `server/replied-open.ts`), and only then (about 18 tokens on such a turn
+   end). Recording the developer's chat reply on its own card is the one thing an agent does to its own brief
+   (invariant 4); Done and Read stay the developer's. The row goes with the card: a developer message keeps an open
+   asking card's Needs-you row on Home, the side panel, the sidebar and the badge (`cardHoldsRow`, read by the
+   reducer's rule #11; only run-state flags go), shown with its running mark while the agent works, until Done, the
+   card's Reply or `record_answer` settles it. The Working count is separate. 2026-12-06: an agent's card pointed at an open question, the
+   developer wrote the agent about something else, and the chat card collapsed to "Answered · You replied" while the
+   question stayed open in Needs you; the developer saw the same on Action cards. Guarded by
+   `tests/replied-keeps-question-open.test.ts`, `tests/brief.test.ts`, `tests/status-invariants.test.ts` and `INVARIANTS`.
+
 281. **News is not an ask** (`news-is-not-an-ask`). Needs you holds only what the developer has to move, and only it
    counts: the sidebar badge, Home's brief line, the panel header, the workspace view's Needs-you number. A turn the
    developer started that ended (including one the agent declared done with `needs_you kind=done`), a PR that merged
