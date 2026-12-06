@@ -62,7 +62,9 @@ test("the shell wrapper and the scripts share lock files; a script inside the wr
   await until(() => outside.out.stdout.includes("slot 1"), "and runs when the wrapper ends");
 });
 
-for (const signal of ["SIGINT", "SIGTERM"] as const) test(`${signal} (Ctrl+C, a timeout) kills the script's daemon and frees the slot`, async t => {
+// SIGKILL: 2026-12-06 a kill no handler sees (an agent's tool timeout, `timeout -k`, the OOM killer) left every
+// daemon group behind; hundreds of node and esbuild processes piled up until systemd-oomd killed all of Paseo.
+for (const signal of ["SIGINT", "SIGTERM", "SIGKILL"] as const) test(`${signal} (Ctrl+C, a timeout, a kill no handler sees) kills the script's daemon and frees the slot`, async t => {
   const f = await fixture(t);
   const a = f.run(["daemon"]); await until(() => /daemon \d+/.test(a.out.stdout), "daemon started");
   const pid = Number(/daemon (\d+)/.exec(a.out.stdout)![1]);

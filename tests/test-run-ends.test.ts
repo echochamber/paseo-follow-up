@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { tempDir } from "./support/store-temp-dir";
 import { fileURLToPath } from "node:url";
 
 // 2026-12-06: #554 made the new workspace view the default. Three render tests still assumed the previous view, failed
@@ -23,6 +25,30 @@ test("a test file that leaves a timer behind fails within seconds, it never hang
   assert.notEqual(code, 0, "and failed");
   assert.ok(Date.now() - started < 40_000, `it ended in ${Date.now() - started} ms`);
   assert.match(out, /fails here/, "its own failure is reported");
+});
+
+// Invariant 296, a-test-run-never-outlives-its-launcher. 2026-12-06: systemd-oomd killed all of Paseo with ~260 tsx
+// processes alive (one esbuild each). A launcher killed by a signal no handler sees (an agent's tool timeout, the OOM
+// killer) left node's test runner running: it went on through every remaining file, an orphan nobody waited for.
+test("a test run whose launcher is SIGKILLed ends within seconds, runner and test files alike", { timeout: 60_000 }, async t => {
+  const dir = await tempDir(t, "follow-run-ends-");
+  const pidsFile = join(dir, "pids");
+  const { NODE_TEST_CONTEXT: _ours, ...env } = process.env;
+  const launcher = spawn(process.execPath, [join(root, "node_modules/tsx/dist/cli.mjs"), "--test", "--import", "./tests/hermetic-env.mjs", "tests/fixtures/waits-for-a-kill.mjs"],
+    { cwd: root, env: { ...env, TEST_PIDS_FILE: pidsFile }, stdio: "ignore" });
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  let pids: number[] = [];
+  try {
+    for (const end = Date.now() + 30_000; !pids.length; await new Promise(r => setTimeout(r, 100))) {
+      try { pids = readFileSync(pidsFile, "utf8").split(" ").map(Number); } catch { assert.ok(Date.now() < end, "the test file started"); }
+    }
+    launcher.kill("SIGKILL");
+    const killedAt = Date.now();
+    while (pids.some(alive) && Date.now() - killedAt < 20_000) await new Promise(r => setTimeout(r, 100));
+    assert.deepEqual(pids.filter(alive), [], `the test file and its runner outlived the launcher by ${Date.now() - killedAt} ms`);
+  } finally {
+    for (const pid of pids) try { process.kill(pid, "SIGKILL"); } catch { /* gone */ }
+  }
 });
 
 test("npm test gives every test a timeout, so one that never settles fails", () => {
