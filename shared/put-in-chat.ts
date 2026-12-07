@@ -9,8 +9,9 @@
  * there and only focuses. When the composer can't be reached, nothing is inserted and the caller falls back to Copy.
  * The hook that finds the composer is client/put-in-chat.ts. Guarded by tests/put-in-chat.test.ts.
  */
-export type ChatComposer = {
-  readonly prompt: string;
+import { composerText, type HostComposer } from "./composer-text";
+
+export type ChatComposer = HostComposer & {
   insertText(text: string): void;
   focus(options?: { selection?: { start: number; end: number } }): Promise<void>;
 };
@@ -26,9 +27,9 @@ export function separator(draft: string): string {
  * the composer can't be focused: the agent is gone, or its chat didn't come on screen.
  */
 export async function putInChat(composer: ChatComposer, text: string): Promise<"inserted" | "already-there"> {
-  const before = composer.prompt;
+  const before = composerText(composer);
   await composer.focus({ selection: { start: before.length, end: before.length } });
-  const draft = composer.prompt;
+  const draft = composerText(composer);
   if (draft.includes(text)) return "already-there";
   composer.insertText(`${separator(draft)}${text}`);
   return "inserted";

@@ -34,3 +34,11 @@ export const dictationHost = { set(hook) { usePaseoDictation = hook; } };
 export let useTranslation = undefined;
 export const defineTranslations = definition => ({ resources: definition.resources, message: () => ({}) });
 export const translationHost = { set(locale) { useTranslation = locale === undefined ? undefined : () => ({ locale, t: () => "" }); } };
+/**
+ * Paseo 0.16's `useComposers`: present, and by default it knows no agent (`[]`), as for an agent the app hasn't
+ * loaded. `composersHost.set(fn)` serves other composers, e.g. one without a `prompt` as the Android app handed over
+ * (tests/composer-text.test.ts); `set(null)` goes back to none.
+ */
+let composersImpl = null;
+export const useComposers = selector => composersImpl ? composersImpl(selector) : [];
+export const composersHost = { set(fn) { composersImpl = fn; } };
