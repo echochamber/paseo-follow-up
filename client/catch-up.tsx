@@ -24,7 +24,7 @@ import { liveBrief } from "../shared/brief";
 import { age, snoozeUntil } from "../shared/inbox";
 import { laterChoices } from "../shared/row-menu";
 import { CATCH_UP_RAIL_DEFAULT, CATCH_UP_RAIL_MAX, CATCH_UP_RAIL_MIN } from "../shared/display";
-import { CATCH_UP_KEYS, MODE, catchUpKey, contextFor, keyLabel, deckCards, groupOf, openInWorkspace, park, prevPos, applySwipe, skipWorkspace, swipeLock, swipeOutcome, settle as settleCard, startSession, statsOf, sync, type ContextRequest, type DeckCard, type Outcome, type Session } from "../shared/catch-up";
+import { CATCH_UP_KEYS, MODE, catchUpKey, contextFor, keyLabel, deckCards, groupOf, needsSource, openInWorkspace, park, prevPos, applySwipe, skipWorkspace, swipeLock, swipeOutcome, settle as settleCard, startSession, statsOf, sync, type ContextRequest, type DeckCard, type Outcome, type Session } from "../shared/catch-up";
 import type { Workspace } from "../shared/model";
 import type { ListWorkspace } from "../shared/list";
 import { bottomInset, Button, errorText, focusSoon, IconButton, SubmitScope, text, type Theme } from "./kit";
@@ -131,7 +131,7 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
   // Everything comes from what the client already holds: Home's model, the inbox rows, the listed workspaces.
   // Your questions: each unread answer is a card, last in its workstream (shared deckCards).
   const unread = useMemo(() => questionsByWorkspace(context), [context]);
-  const liveCards = useMemo(() => deckCards({ model, rows, items: id => { const w = live.get(id); return w ? needsYou(w as unknown as Workspace) : []; }, answers: id => unread.get(id)?.unread ?? [] }),
+  const liveCards = useMemo(() => deckCards({ model, ...needsSource(rows, id => live.get(id) as never, Date.now(), id => unread.get(id)?.unread ?? []) }),
     [model, rows, version, live, unread]); // eslint-disable-line react-hooks/exhaustive-deps
   const byKey = useMemo(() => new Map(liveCards.map(x => [x.key, x])), [liveCards]);
   // A card that left Needs you keeps its last copy, so it can say "Handled elsewhere" in place.

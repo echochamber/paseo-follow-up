@@ -5,7 +5,8 @@
 import { z } from "zod";
 import type { HomeModel, Workstream } from "./home";
 import type { InboxRow } from "./inbox";
-import type { NeedItem } from "./attention";
+import { eligibleNeeds, needsYou, type NeedItem } from "./attention";
+import type { ListWorkspace as Workspace } from "./list";
 import { repairBriefPrs } from "./brief";
 
 export type CardKind = "permission" | "question" | "item" | "brief" | "finished" | "answer";
@@ -20,8 +21,16 @@ export type DeckCard = { key: string; kind: CardKind; s: Workstream; questionId?
 type Source = {
   model: Pick<HomeModel, "groups">;
   rows: readonly Pick<InboxRow, "agentId" | "needs" | "brief">[];
-  /** The workspace's Needs-you items in block order (stopped questions first), from `needsYou`. */
+  /** The workspace's Needs-you items in block order (stopped questions first): `eligibleNeeds` (`needsSource`). */
   items: (workspaceId: string) => readonly NeedItem[];
+  /**
+   * Every open item of the workspace, put off or not (`needsYou`): a brief that links one of its questions is answered
+   * through that question, never as a card of its own, so a question one Later put off is never dealt through another
+   * row's brief (invariant 300). Absent: `items`.
+   */
+  open?: (workspaceId: string) => readonly NeedItem[];
+  /** The workspace's main agent: only its row (or the workspace's own) deals the workspace's items. Absent: every row. */
+  mainAgent?: (workspaceId: string) => string | null;
   /** The workspace's unread answers to the developer's questions, newest first: one card each, last in the workstream. */
   answers?: (workspaceId: string) => readonly { id: string; ask?: string }[];
 };
@@ -51,16 +60,20 @@ export function deckCards(source: Source): DeckCard[] {
 }
 
 /** Every card one Needs-you row holds, its lead first (the workspace block's order). */
-export function rowCards(s: Workstream, { rows, items, answers }: Source): DeckCard[] {
+export function rowCards(s: Workstream, { rows, items, answers, open, mainAgent }: Source): DeckCard[] {
   const out: DeckCard[] = [];
   {
     const row = s.agentId ? rows.find(r => r.agentId === s.agentId) ?? null : null;
     const reasons = row?.needs?.reasons.map(r => r.reason) ?? [];
     const before = out.length;
     if (reasons.includes("permission")) out.push({ key: `${s.key}|permission`, kind: "permission", s });
-    const asks = s.workspaceId ? items(s.workspaceId) : [];
+    // one-eligibility-for-needs-you (invariant 300): the workspace's items go with the row that carries them on Home,
+    // its own or its main agent's; another root agent's row deals only its own ask.
+    const owns = !!s.workspaceId && (s.key.startsWith("ws:") || !mainAgent || s.agentId === mainAgent(s.workspaceId));
+    const asks = owns ? items(s.workspaceId!) : [];
+    const linkable = s.workspaceId ? (open ?? items)(s.workspaceId) : [];
     const brief = row?.brief as { kind?: string; source?: string; ask?: string; questionIds?: string[] } | null | undefined;
-    const pointsAtQuestion = !!brief?.questionIds?.some(id => asks.some(i => i.kind === "question" && i.questionId === id));
+    const pointsAtQuestion = !!brief?.questionIds?.some(id => linkable.some(i => i.kind === "question" && i.questionId === id));
     // Follow-up's own PR-event brief folds into the Send row that holds its repair (shared/needs-block.ts): no card of its own.
     const repair = brief ? repairBriefPrs(brief as never) : null;
     const folded = !!repair && asks.some(i => i.kind === "send" && (i.prKeys ?? []).some(repair));
@@ -75,6 +88,21 @@ export function rowCards(s: Workstream, { rows, items, answers }: Source): DeckC
     for (const a of read) out.push({ key: `${s.key}|${a.id}`, kind: "answer", s, requestId: a.id, ...(a.ask ? { ask: a.ask } : {}) });
   }
   return out;
+}
+
+/**
+ * The deck's inputs from the workspaces and inbox rows a surface holds, so the client's deck, Home's count and the
+ * worker's `catch_up_deck` read one eligibility (invariant 300).
+ */
+export function needsSource(rows: Source["rows"] & readonly { agentId: string; workspaceId: string | null; needs: { since: string } | null; snooze: { at: string } | null }[], workspace: (id: string) => Workspace | undefined, now = Date.now(), answers?: Source["answers"]): Omit<Source, "model"> {
+  const memo = new Map<string, NeedItem[]>();
+  return {
+    rows,
+    items: id => { const w = workspace(id); if (!w) return []; let e = memo.get(id); if (!e) memo.set(id, e = eligibleNeeds(w, rows, now)); return e; },
+    open: id => { const w = workspace(id); return w ? needsYou(w, now) : []; },
+    mainAgent: id => workspace(id)?.mainAgentId ?? null,
+    ...(answers ? { answers } : {}),
+  };
 }
 
 /** The workstream a card key belongs to (`agent:<id>` or `ws:<id>`): cards of one workstream move together. */

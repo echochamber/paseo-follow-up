@@ -264,6 +264,39 @@ export function activeNeeds(w: Workspace, now = Date.now()): NeedItem[] {
   return workspaceSnoozed(w, items, now) ? [] : items;
 }
 
+/** What `eligibleNeeds` reads of an inbox row: whose it is, whether it is in Later and what its open brief links. */
+export type ParkingRow = { agentId: string; workspaceId: string | null; needs: { since: string } | null; snooze: { at: string } | null; brief?: { state: string; questionIds?: string[] } | null };
+
+/**
+ * one-eligibility-for-needs-you (invariant 300, #570): what a workspace asks of the developer in Needs you right now.
+ * Home, the sidebar, Catch up's deck (the client's and the worker's `catch_up_deck`) all read this one rule, so a
+ * question is never dropped by one surface and dealt by another. It is `activeNeeds` (the workspace's own Later) less
+ * what an agent's Later put off:
+ * - the main agent's row in Later carries the workspace's items, so they wait with it, except a question asked after
+ *   that Later was set: a new ask is news, and it shows on its own (the parked items stay parked);
+ * - another root agent's row in Later puts off the questions its open brief links, and nothing else.
+ * A question that waits for one Later is never dealt through another row's brief: a brief that links it is no card of
+ * its own (`rowCards`). The workspace view still lists every open item, as before, under its own Later line.
+ */
+export function eligibleNeeds(w: Workspace, rows: readonly ParkingRow[], now = Date.now()): NeedItem[] {
+  const items = activeNeeds(w, now);
+  if (!items.length) return items;
+  const later = rows.filter(r => r.workspaceId === w.id && r.needs && r.snooze);
+  if (!later.length) return items;
+  const askedAt = new Map(w.questions.map(q => [q.id, Date.parse(q.askedAt)]));
+  const parked = new Set<string>();
+  let mainSince: number | null = null;
+  for (const r of later) {
+    if (r.agentId === w.mainAgentId) mainSince = Date.parse(r.snooze!.at);
+    if (r.brief?.state === "open") for (const id of r.brief.questionIds ?? []) parked.add(id);
+  }
+  return items.filter(i => {
+    if (i.kind === "question" && parked.has(i.questionId)) return false;
+    if (mainSince === null) return true;
+    return i.kind === "question" && (askedAt.get(i.questionId) ?? -Infinity) > mainSince;
+  });
+}
+
 /**
  * Whether a PR asks the developer to add reviewers. The one predicate for Needs you's reviewers item and the inbox's
  * "Add reviewers" flag (server/inbox.ts followUpEvents), so the two never disagree: an open, non-draft PR with no
