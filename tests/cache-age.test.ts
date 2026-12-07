@@ -33,6 +33,7 @@ test("no cache age in server/ is a bare `now - x.at` compared with a limit", asy
   // The browser bridge's sweep drops a client not heard from in a minute: a clock stepping back only keeps it a while
   // longer (its own heartbeat restamps it), and dropping a live client on a step back would be worse. The updater's
   // "Updated to X" line is a display window over a recorded event, not a cache: a step back shows it a while longer.
-  const allowed = [/server\/browser-bridge\.ts:.*Date\.now\(\) - client\.at > 60_000/, /server\/updater\.ts:.*now - terminal\.at < UPDATED_SHOWN_MS/];
+  // server/report-issue/ imports nothing from the host (it can move into its own package), so it guards inline.
+  const allowed = [/server\/report-issue\/github\.ts:.*hit\.at <= now && now - hit\.at </, /server\/browser-bridge\.ts:.*Date\.now\(\) - client\.at > 60_000/, /server\/updater\.ts:.*now - terminal\.at < UPDATED_SHOWN_MS/];
   assert.deepEqual(hits.filter(h => !allowed.some(a => a.test(h))), [], "use cacheAge(now, x.at) (shared/cache-age.ts)");
 });
