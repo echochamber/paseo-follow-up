@@ -470,6 +470,17 @@ The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-
 - **Not beside its own chat.** In the side panel next to Paseo's view of the same agent, the card leaves Chat out and
   keeps its agent rows (`useChatBeside`, `client/composers.ts`: Paseo's focused composer is that agent's; the panel
   draws no reply box anyway). Another agent's Chat still shows.
+- **Paseo's own chat while awake (0.20+).** Where the app has `<AgentChat>` (`hostAgentChat`, `client/agent-chat.tsx`),
+  a loaded agent's body is Paseo's conversation as its tab shows it, at the same steady height (`EmbeddedChat`;
+  `the-chat-is-paseo-s-own-while-awake`). It brings Paseo's own scroll-back, full messages, images, the working state
+  and Follow-up's chat cards; Follow-up's Show earlier, Show more and Latest don't draw there. It never gets the
+  embed's composer: that composer lists the agent's slash commands at mount (a request that loads an unloaded agent)
+  and edits a draft of its own, so the reply box below stays Follow-up's (the agent composer's own draft, images). The
+  decision rides useTurn's one snapshot (`useTurn(…, embed)` says `embedded` and reads nothing more), so the embed
+  replaces Follow-up's live read rather than adding to it. An unloaded agent keeps the saved read below (reading its
+  history through Paseo's chat can load it, invariant 1), and Paseo before 0.20 keeps Follow-up's body throughout.
+  What the embed can't do: hide Follow-up's hook bookkeeping (it shows what the agent's tab shows), or keep Follow-up's
+  "couldn't refresh" caption (Paseo shows its own load and error states).
 - **Every message in full.** The Chat section folds with `full` (`shared/turn.ts`): every row, and each message's whole
   text up to `FULL_MESSAGE_CHARS` / `FULL_REPLY_CHARS`. A long message shows its first lines (`CLAMP`,
   `shared/turn-clamp.ts`) with Show more, which opens it in place. The peek stays bounded and clamped.

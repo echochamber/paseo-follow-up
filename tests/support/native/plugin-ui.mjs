@@ -13,3 +13,10 @@ export const copyText = async () => {};
 export const useToast = () => ({ show() {}, success() {}, error() {}, info() {} });
 export { Text };
 export const WorkspaceRowBadge = props => createElement(View, { testID: "row-badge", accessibilityLabel: props.accessibilityLabel }, createElement(Text, null, props.label ?? ""));
+/**
+ * Paseo 0.20's `<AgentChat>`: absent by default, as in apps older than 0.20. `agentChatHost.set(true)` adds a stand-in
+ * that records each mount's props (tests/agent-chat.test.ts); the live binding is what `import * as ui` reads.
+ */
+export let AgentChat = undefined;
+export const agentChatMounts = [];
+export const agentChatHost = { set(on) { AgentChat = on ? props => { agentChatMounts.push(props); return createElement(View, { testID: props.testID ?? "agent-chat", accessibilityLabel: `AgentChat ${props.agentId}` }); } : undefined; } };

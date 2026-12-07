@@ -22,6 +22,7 @@ import type { InboxRow } from "../shared/inbox";
 import { MAX_TURNS, NO_SAVED_TURN, turnPhase, turnSource, type Turn } from "../shared/turn";
 import { useChatBeside } from "./composers";
 import { IconButton } from "./kit";
+import { hostAgentChat } from "./agent-chat";
 
 /** Where the workspace view is mounted. Only two things differ by place: the head's own controls and the reply box. */
 export type ViewPlace = "home" | "panel" | "tab";
@@ -97,13 +98,15 @@ function useChat(agentId: string | null, place: ViewPlace, shown = true, onHint?
   // How many turns back it reads (Show earlier messages), per agent for the app session, so a remount keeps it.
   const [turns, setTurns] = useState(() => readBack(agentId));
   useEffect(() => { setTurns(readBack(agentId)); }, [agentId]);
-  const turn = useTurn(agentId, open && shown, turns);
+  // On Paseo 0.20+ a loaded agent's body is Paseo's own chat (the-chat-is-paseo-s-own-while-awake): useTurn's one
+  // snapshot decides, and then reads nothing; an unloaded agent keeps its saved read, never woken (invariant 1).
+  const turn = useTurn(agentId, open && shown, turns, 0, !!hostAgentChat());
   const earlier = () => { if (!agentId) return; const next = Math.min(MAX_TURNS, turns + 1); turnsBack.set(agentId, next); setTurns(next); };
   const [hintOpen, setHintOpen] = useState(false);
   const help = useHint(next => { setHintOpen(next); onHint?.(next); });
   // A failed refresh keeps the rows it has and says so in the caption; with nothing read yet, the error takes their place.
   const stale = !!turn.error && !!turn.turn;
-  const caption = stale ? "couldn't refresh" : turn.running ? "live" : turnSource(turn);
+  const caption = turn.embedded ? null : stale ? "couldn't refresh" : turn.running ? "live" : turnSource(turn);
   return { fold, open, turn, turns, earlier, help, hintOpen, stale, caption, place };
 }
 type ChatState = ReturnType<typeof useChat>;
@@ -131,7 +134,7 @@ function ChatControls({ chat, agentId, name, theme, compact, openAgent, reply = 
         style={(hovered, pressed) => ({ flexShrink: 1, minWidth: compact ? 44 : 28, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 5, paddingHorizontal: compact ? 10 : 6, minHeight: compact ? 44 : 28, borderRadius: 6, backgroundColor: pressed ? c.surface2 : hovered ? c.surface1 : "transparent" })}>
         {named && <Text numberOfLines={1} style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: 12, fontWeight: "500" }}>Chat</Text>}
         {named && !!chat.caption && <Text style={{ flexShrink: 0, color: c.foregroundMuted, fontSize: 12 }}>·</Text>}
-        {chat.turn.running && !chat.stale && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: runningColor(c) }} />}
+        {chat.turn.running && !chat.stale && !chat.turn.embedded && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: runningColor(c) }} />}
         {!!chat.caption && <Text numberOfLines={1} style={{ flexShrink: 1, color: c.foregroundMuted, fontSize: 12 }}>{chat.caption}</Text>}
       </FoldButton>
       {openAgent && agentId && <IconButton icon="Maximize2" label={`Open ${name}'s chat`} theme={theme} compact={compact} tooltip onPress={() => openAgent(agentId)} />}
@@ -156,11 +159,12 @@ function ChatBody({ chat, agentId, name, theme, compact, steps, reply, prs = [],
   const paseo = usePaseo();
   // a-read-with-nothing-saved-says-so: a finished read with no saved transcript says so, never a spinner.
   const phase = turnPhase(chat.turn);
+  const Embed = chat.turn.embedded && agentId ? hostAgentChat() : null;
   return <>
     <View style={{ paddingHorizontal: compact ? 14 : 12, paddingBottom: reply ? 0 : 12 }}>
-      <StepsBody key={agentId ?? ""} height={stepsHeight(steps, compact)} theme={theme} compact={compact} turn={chat.turn.turn} error={chat.turn.turn ? null : chat.turn.error} waiting={!!agentId && phase === "reading"} none={phase === "none"}
+      {Embed ? <EmbeddedChat Chat={Embed} agentId={agentId!} height={stepsHeight(steps, compact)} /> : <StepsBody key={agentId ?? ""} height={stepsHeight(steps, compact)} theme={theme} compact={compact} turn={chat.turn.turn} error={chat.turn.turn ? null : chat.turn.error} waiting={!!agentId && phase === "reading"} none={phase === "none"}
         empty={empty ?? (reply ? "No messages yet. Write to the agent below, or open its chat." : "No messages yet. Open its chat to write to it.")}
-        prs={prs} turns={chat.turns} onEarlier={chat.earlier} />
+        prs={prs} turns={chat.turns} onEarlier={chat.earlier} />}
     </View>
     {reply && agentId && <ReplyBox theme={theme} compact={compact} agentName={name} hint={null} placeholder={`Reply to ${name}`} target={{ kind: "agent", agentId }} draft={agentId}
       onSend={async (text, images) => { await paseo.agents.ref(agentId).send(text, images?.length ? { images } : undefined); onSent?.(); }} />}
@@ -187,6 +191,17 @@ export function RecentSteps({ agentId, name, theme, compact, steps, place, reply
       <ChatControls chat={chat} agentId={agentId} name={name} theme={theme} compact={compact} openAgent={openAgent} reply={reply} named={false} />
     </ChatHeader>
     {chat.open && <ChatBody chat={chat} agentId={agentId} name={name} theme={theme} compact={compact} steps={steps} reply={reply} prs={prs} onSent={onSent} empty={empty} />}
+  </View>;
+}
+
+/**
+ * A loaded agent's Chat on Paseo 0.20+: Paseo's own chat at the section's steady height (it fills its parent and scrolls
+ * inside, opening at the newest message; its own scroll-back, Show more, images and Follow-up's chat cards come with it).
+ * Never its composer: the reply box under it stays Follow-up's (client/agent-chat.tsx says why).
+ */
+function EmbeddedChat({ Chat, agentId, height }: { Chat: NonNullable<ReturnType<typeof hostAgentChat>>; agentId: string; height: number }) {
+  return <View style={{ height, marginHorizontal: -4 }} {...({ dataSet: { followSteps: "", followEmbed: "" } } as object)}>
+    <Chat key={agentId} agentId={agentId} composer={false} testID="follow-agent-chat" />
   </View>;
 }
 
