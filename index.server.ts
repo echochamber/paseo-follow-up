@@ -5,6 +5,8 @@ import { TranscriptTitleLookup, TranscriptTitleStore, trackedTitleTranscripts } 
 import { fillLinkedTitles, fillWorkspaceTitles, localTitles, workspaceNeedsTitles, type TitleIndex } from "./shared/local-titles";
 import { stopWorker } from "./server/teardown";
 import { Alerts } from "./server/alerts";
+import { AgentApprovals } from "./server/approvals";
+import { rpcBridge as makeRpcBridge } from "./server/rpc-bridge";
 import { pluginCaller } from "./server/call-plugin/index";
 import { parseAlertId } from "./shared/alerts";
 import { WriteHealth } from "./server/write-behind";
@@ -2282,14 +2284,13 @@ export default function contribute(server: PluginServerContext) {
     if (!stopped) titleTimer = setTimeout(() => void titleLoop(), 30_000);
   };
   titleTimer = setTimeout(() => void titleLoop(), 30_000);
-  // Developer RPCs as agent tools (server/agent-parity.ts): the same handler the button's RPC runs.
-  const rpcBridge = {
-    async validate(method: string, input: unknown) { const h = handlers.get(method); if (!h) throw new Error(`Unknown Follow-up method ${method}.`); return h.input.parseAsync(input); },
-    // Agent tools reach handlers only here, so the acting agent rides along (shared/actor.ts): without it a call is the app's.
-    async call(method: string, input: unknown, actor?: Actor) { const h = handlers.get(method); if (!h) throw new Error(`Unknown Follow-up method ${method}.`); return h.run(await h.input.parseAsync(input), { paseo: api, ...(actor ? { actor } : {}) } as PluginHandlerContext); },
-  };
-  // Home-level Needs-you rows, the one list Home, the brief and daily_brief read (invariant 311).
-  const homeAlerts = async () => alerts.homeRows();
+  // Developer RPCs as agent tools (server/rpc-bridge.ts): the same handler the button's RPC runs; outside code is gated.
+  const rpcBridge = makeRpcBridge(handlers as never, () => ({ paseo: api }));
+  const agentApprovals = new AgentApprovals({ run: rpcBridge.callApproved, onChange: () => feeds.home() });
+  // Home-level Needs-you rows: Follow-up's own approval requests first, then other plugins' asks. The one list Home,
+  // the brief and daily_brief read (invariant 311).
+  const homeAlerts = async () => [...agentApprovals.rows(), ...await alerts.homeRows()];
+  handle(rpc.approvalActRpc, async ({ id, decision }, context) => { await requireReady(); return agentApprovals.act(id, decision, actorOf(context)); });
   // Settings → Display is host-scoped: read it here, write it through the host's settings RPC, as the screen does.
   const displayBridge = {
     async read() { const state = await displaySettings.read(); if (state.status !== "ready") throw new Error(`Display preferences can't be read: ${state.error}`); return { revision: state.revision, values: state.values as Record<string, unknown> }; },
@@ -2329,7 +2330,7 @@ export default function contribute(server: PluginServerContext) {
     agents: async workspaceId => ((await gateway.directory.read().catch(() => null))?.agents ?? []).map(r => r.agent).filter(a => a.workspaceId === workspaceId && !a.background)
       .map(a => ({ id: a.id, title: a.title ?? null, provider: a.provider, status: a.status, archived: !!a.archivedAt, lastActivityAt: a.lastUserMessageAt ?? a.createdAt })),
   });
-  const agentActions = new AgentActions({ timeZone: () => clientTimeZone, autoSendsHeld: () => !governor.allowsBackground(), store, prActions: actions, engine, inbox, priorities: priorityStore, about, agentSettings, wait: { status: currentWait }, outsideRuns, prWorkflows: () => prWorkflowView(), rpc: rpcBridge, display: displayBridge, installKind: () => onboarding.init().then(f => f.install, () => null), report: { run: (caller, args) => reportKit.reporter.run(caller, args) }, agentTitle: async id => (await api?.agents.ref(id).refresh().catch(() => null))?.agent?.title ?? null,
+  const agentActions = new AgentActions({ timeZone: () => clientTimeZone, autoSendsHeld: () => !governor.allowsBackground(), store, prActions: actions, engine, inbox, priorities: priorityStore, about, agentSettings, wait: { status: currentWait }, outsideRuns, prWorkflows: () => prWorkflowView(), rpc: rpcBridge, approvals: agentApprovals, display: displayBridge, installKind: () => onboarding.init().then(f => f.install, () => null), report: { run: (caller, args) => reportKit.reporter.run(caller, args) }, agentTitle: async id => (await api?.agents.ref(id).refresh().catch(() => null))?.agent?.title ?? null,
     pins: {
       async read(workspaceId) {
         const w = await api?.workspaces.ref(workspaceId).refresh().catch(() => null) as { name?: string; title?: string | null; pinnedAt?: string | null } | null | undefined;

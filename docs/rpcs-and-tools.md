@@ -169,11 +169,11 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `link_items` (per workspace) | `follow.linked-index` | read. Home's search over every workspace's linked keys and titles, fetched only while the search field has text. |
 | `pr_controls`, `browser_status` | `follow.pr-control-status`, `follow.browser-status` | read |
 | `send_to_paseo_status` | `follow.send-to-paseo` (Send to Paseo's setup state: absent, installing, off, unpaired, working, unknown, checking; [prs.md](prs.md#setting-it-up)) | read |
-| `set_up_send_to_paseo` | `follow.set-up-send-to-paseo` (`install`: Paseo installs the plugin from npm; `turn-on`: an installed plugin turned off in Paseo) | planned |
+| `set_up_send_to_paseo` | `follow.set-up-send-to-paseo` (`install`: Paseo installs the plugin from npm; `turn-on`: an installed plugin turned off in Paseo) | planned, behind the developer's approval. Its confirm doesn't run it: it installs or starts code from outside Follow-up, so it becomes an Approve/Decline row in Needs you, and only the developer's Approve runs it ([invariant 310](../AGENTS.md), `shared/approvals.ts`). |
 | `release_notes` | `follow.release-notes` | read (notes since `previous` in full, older ones bounded: `older`, `offset`/`limit`) |
 | `updates_status`, `check_updates` | `follow.updates` | read / write (no plan) |
-| `set_updates`, `install_update` | `follow.set-updates`, `follow.install-update` | planned ([updates.md](updates.md)) |
-| `retry_move` | `follow.retry-move` | planned ([updates.md](updates.md#moving-from-1x)) |
+| `set_updates`, `install_update` | `follow.set-updates`, `follow.install-update` | planned ([updates.md](updates.md)); `install_update`, and `set_updates` turning on mode auto or channel beta, behind the developer's approval. Its confirm doesn't run it: it installs or starts code from outside Follow-up, so it becomes an Approve/Decline row in Needs you, and only the developer's Approve runs it ([invariant 310](../AGENTS.md), `shared/approvals.ts`). |
+| `retry_move` | `follow.retry-move` | planned ([updates.md](updates.md#moving-from-1x)), behind the developer's approval. Its confirm doesn't run it: it installs or starts code from outside Follow-up, so it becomes an Approve/Decline row in Needs you, and only the developer's Approve runs it ([invariant 310](../AGENTS.md), `shared/approvals.ts`). |
 | `report_issue` | `follow.report-issue-send`, `follow.report-issue-link` | its own dry run and confirm (`SELF_PLANNED_TOOLS`); files a bug, feature request or feedback in Follow-up's repository after the developer's yes. In a report workspace it asks through the question card and `end` closes the report ([report sessions](report-issue.md#report-sessions)). `workspace_id`: a report about that workspace (its view comes back locally; the issue gets only structural rows, invariant 154). Served to contributors too. [report-issue.md](report-issue.md) |
 | `report_send` | `follow.report-issue-place` (the dry run), `follow.report-issue-send` | planned; opens a workspace for the developer's report, like Report an issue's Send: its agent asks them in Needs you and files after their yes; `fromWorkspaceId` picks the project, `workspaceId` names the workspace it's about. [report-issue.md](report-issue.md#report-workspaces) |
 | `workspace_status` | `follow.created-items` | read. The chat's created-agent / created-workspace cards: live states from the engine's cached directory rows and Follow-up's line for the workspace ([client.md](client.md#created-agent-and-workspace-cards)). |
@@ -274,6 +274,7 @@ These have no tool because only another component calls them:
 | `follow.client-drop` | The client (`client/drop-report.ts`), fire and forget: a part of the workspace view a boundary left out (invariant 266), appended to `client-drops.jsonl` (`server/client-drops.ts`). Code-side facts only. |
 | `follow.browser-exchange` | The Send to Paseo extension's job exchange ([prs.md](prs.md)). |
 | `follow.attention-set` | Other plugins' servers (the kit's `callPlugin`): replaces the caller's set of what it needs the developer for ([needs-you.md](needs-you.md#other-plugins)). Follow-up never names a caller. |
+| `follow.approval-act` | The developer's Approve or Decline on an agent's request to install or start outside code (Home-level Needs-you row, `client/alert-rows.tsx`). Never an agent tool: an agent's call is refused (`AgentApprovals.act`). The requests live in memory (`server/approvals.ts`) and reach Needs you with Home's other rows (`follow.priorities`, `follow.home-feed`). The worker's RPC bridge (`server/rpc-bridge.ts`) refuses an agent's call to any `OUTSIDE_CODE` RPC without that approval. |
 | `follow.alerts` | `alert_action`'s dry run: every live item another plugin sent, Home-level and per workspace. |
 | `follow.workspace-export`, `follow.workspace-import`, `follow.workspace-moved` | Another plugin moving or copying a workspace between hosts (Transfer): the versioned bundle out of the source, into the destination with an agent map, then the source's open tasks marked moved ([workspaces.md](workspaces.md#moving-to-another-host)). |
 | `follow.pr-owner`, `follow.pr-workspaces` | Send to Paseo: who owns a PR, and the read-only browser view of it (each row's `group`, one-line `state` and its `tone`; a closed main agent reads "Needs you · Agent closed"; [prs.md](prs.md#send-to-paseo-browser-companion)). |
@@ -336,3 +337,20 @@ Agent tools take `images: [<local file path>]` on `dispatch`, `overseer_ask`, `a
 under the caps; the dry run refuses the whole call with the reason otherwise, and its plan names each image by name and
 size (`images`, never the bytes). Home's reply boxes and Catch up's note send straight through Paseo's own
 `agent.send(text, { images })`, as their words already did.
+
+## Actions that install or start outside code
+
+An agent can ask for every action the developer can click, but one that installs, updates, downloads or starts code
+from outside Follow-up runs only after the developer approves it (invariant 310). The list is `OUTSIDE_CODE` in
+`shared/approvals.ts`, keyed by RPC: `follow.set-up-send-to-paseo` (install or turn on Send to Paseo),
+`follow.install-update`, `follow.retry-move`, and `follow.set-updates` when it turns on mode auto or channel beta.
+
+- The tool's dry run says what would run and from where (`needsApproval`); its confirm files a request
+  (`AgentApprovals.request`, `server/approvals.ts`) and runs nothing. The same agent, RPC and input again is the same
+  request; at most 10 wait, each for a day; a reload drops them.
+- Each request is a Home-level Needs-you row with Approve and Decline (`approvalAlert`, `client/alert-rows.tsx`).
+  Approve runs the RPC once through `rpcBridge.callApproved`, as the asking agent; Decline drops it. A failed Approve
+  stays on the row with its reason. `follow.approval-act` refuses any caller but the developer, and `alert_action`
+  can't press these rows (they have no generic action and aren't in `follow.alerts`).
+- `server/rpc-bridge.ts` refuses an agent's direct call to any of these RPCs, so a new path can't skip the request.
+- The developer's own buttons call the RPCs directly, as before.

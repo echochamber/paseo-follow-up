@@ -7,6 +7,7 @@ import { finishedPr } from "../shared/finished";
 import { searchRows } from "../shared/search";
 import { sendingOf } from "../shared/sending";
 import { agentActor, type Actor } from "../shared/actor";
+import { approvalReply, outsideCode } from "../shared/approvals";
 import { conditionId, noProgressSends, personPart } from "../shared/send-decision";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -217,6 +218,11 @@ export type AgentActionDeps = {
   prWorkflows?: () => Promise<{ default: string; repos: { repo: string; effective: string; setting: string; reason: string; reviewFix: unknown; reviewComments?: unknown }[]; reviewFix: unknown; reviewComments?: unknown }>;
   /** Runs a developer RPC's own handler (the button's path), and checks an input against its contract. */
   rpc?: { call(method: string, input: unknown, actor?: Actor): Promise<unknown>; validate(method: string, input: unknown): Promise<unknown> };
+  /**
+   * Requests for actions that install or start code from outside Follow-up (shared/approvals.ts, invariant 310): the
+   * confirm files one here and runs nothing. Without it those confirms are refused.
+   */
+  approvals?: { request(r: { tool: string; rpc: string; input: unknown; agentId: string; agentTitle: string | null; what: string; from: string }): { id: string; what: string; from: string } };
   /** The acting agent's title, for the "on the developer's behalf" record (shared/actor.ts). The caller is live, so reading it wakes nothing. */
   agentTitle?: (agentId: string) => Promise<string | null>;
   /**
@@ -397,6 +403,20 @@ export class AgentActions {
     const reader = t.before ? RPC_TOOLS.find(r => r.kind === "read" && r.rpc === t.before!.rpc && r.view) : undefined;
     const readBefore = () => this.d.rpc!.call(t.before!.rpc, t.before!.input ? t.before!.input(given) : {});
     const before = t.before ? await readBefore().then(out => reader?.view ? reader.view(out, {}) : out).catch(() => null) : undefined;
+    // Invariant 310: code from outside Follow-up (an install, an update, a plugin started) runs only on the developer's
+    // Approve. The confirm files the request in Needs you and runs nothing; the dry run says so up front.
+    const outside = outsideCode(t.rpc, checked);
+    if (outside) {
+      const planId = this.plan(caller, t.name as AgentTool, async () => {
+        if (!this.d.approvals) throw new Error(`${t.name} installs or starts code, and this Follow-up can't ask the developer to approve it. Ask them to use the button.`);
+        const a = this.d.approvals.request({ tool: t.name, rpc: t.rpc, input: checked, agentId: caller, agentTitle: actor.kind === "agent" ? actor.title : null, what: outside.what, from: outside.from });
+        await this.note(caller, caller, t.name);
+        return approvalReply(a);
+      });
+      return { dryRun: true, planId, tool: t.name, change: checked, ...(before !== undefined ? { before: touchedBefore(before, given) } : {}),
+        needsApproval: `${outside.what}: installs or starts outside code (${outside.from}). Your confirm only asks: the developer approves or declines it in Needs you, and nothing runs until they approve.`,
+        next: `Only when the developer asked for this: call ${t.name} with confirm=true and planId=${planId} within 5 minutes to send them the request.` };
+    }
     // Invariant 264: the confirm answers with what changed against the read just before it ran, never the whole config.
     const planId = this.plan(caller, t.name as AgentTool, async () => {
       const was = t.before ? await readBefore().catch(() => null) : undefined;

@@ -101,7 +101,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | PR workflow (Graphite or GitHub), PR actions, reviewers, deployments, Send to Paseo | `server/pr-workflow.ts`, `server/github.ts`, `server/github-api.ts`, `shared/poll.ts`, `server/graphite.ts`, `server/pr-actions.ts`, `server/browser-bridge.ts`, `server/reviewer-config.ts`, `server/deployments.ts`, `server/deployment-anchor.ts`, `shared/pr-workflow.ts`, `shared/workflows.ts`, `shared/pr-actions.ts`, `shared/reviewers.ts`, `shared/reviewers-click.ts`, `shared/keep-in-place.ts`, `client/reviewers-button.tsx`, `server/github-setup.ts`, `shared/github-setup.ts`, `server/send-to-paseo.ts`, `shared/send-to-paseo.ts`, `client/send-to-paseo.tsx`, `scripts/send-to-paseo-stub.ts` | [prs](docs/prs.md) |
 | PR statistics (records, store, sync, the GitHub budget gate, metrics, settings, tools and the page) | `shared/pr-stats-records.ts`, `shared/pr-stats.ts`, `shared/pr-stats-settings.ts`, `shared/pr-stats-page.ts`, `shared/workweek.ts`, `server/pr-stats.ts`, `client/pr-stats-settings.tsx`, `client/pr-stats.tsx`, `server/pr-stats-gate.ts`, `server/pr-stats-store.ts`, `server/pr-stats-sync.ts` | [pr-stats](docs/pr-stats.md) |
 | Outside runs: another plugin's run (Progress first) read-only, its asks and stuck items, answers to it, the run line and bookkeeping turns; the pill rule, the notice and Settings words | `shared/outside-run.ts`, `shared/progress-run.mjs`, `server/outside-runs/index.ts`, `server/outside-runs/progress.ts`, `server/outside-runs/turn-print.ts`, `server/outside-answers.ts`, `scripts/scale-progress.mjs` | [outside-runs](docs/outside-runs.md), [progress](docs/progress.md) (the developer's page) |
-| Agent tools and agent parity | `server/mcp.mjs`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
+| Agent tools and agent parity; agent requests to install or start outside code (Approve/Decline in Needs you) | `server/mcp.mjs`, `server/rpc-bridge.ts`, `server/approvals.ts`, `shared/approvals.ts`, `server/native-tools.ts`, `server/session-mcp.ts`, `server/agent-mcp.ts`, `server/mcp-registrations.ts`, `server/scopes.ts`, `server/agent-actions.ts`, `server/agent-parity.ts`, `shared/plan-change.ts`, `shared/actor.ts`, `shared/chat.ts` | [rpcs-and-tools](docs/rpcs-and-tools.md) |
 | Provider hooks, static text in the system prompt, what each provider gets, turn-end checks without a hook, another plugin's ask; what Follow-up says to agents and the one turn-end decision; whether Codex runs the hooks | `server/agent-hooks.ts`, `server/codex-hooks.ts`, `server/agent-hook.mjs`, `server/session-prompt.ts`, `shared/provider-support.ts`, `server/turn-end.ts`, `shared/ask-shape.ts`, `shared/agent-text.mjs`, `shared/turn-checks.mjs`, `scripts/inline.mjs` | [hooks](docs/hooks.md) |
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
@@ -3696,6 +3696,34 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the pill's popover drew flush to its edges on desktop and phones. Paseo 0.20's New Tab launcher also lists every
    parameterless workspace panel by title (#12327), so the side panel is titled "Follow-up side panel", apart from the
    "Follow-up" tab. Guarded by `tests/popover-canvas.test.ts`.
+
+307. **A docked half scrolls on its own** (`a-docked-half-scrolls-on-its-own`). Every pane split into a scrolling
+   part and a part docked under it (`DockedPane`: a card with its question docked below, Catch up's phone bar and its
+   More context or Later sheet, Home's and the Overseer's dock, the side panel's, dialogs) bounds the dock to a share
+   of the pane (`dockMaxHeight` in `client/dock.ts`: 60 %, 85 % while a field in the dock has focus) and scrolls the
+   dock on its own when what it holds is taller, on the web and the native app. No dock caps its own height: a cap with
+   no scroller cuts off what is past it. 2026-12-07, the developer on 2.7.0-beta.33 in the Paseo Android app: in Catch
+   up a question's card link opened the card on top and the question docked under it, and a long question's options
+   and Send ran past the screen with no way to scroll to them. `DockedPane` drew the dock as a plain View and
+   `CardScreen` capped it at 420 px (360 on desktop). The workspace view's reader keeps its own rule (a sticky foot
+   inside the reader's scroller, `footPin`), and Catch up on desktop has no dock. Guarded by
+   `tests/dock-scrolls.test.ts` (the real `DockedPane` under the native stand-in: the last option and Send sit in the
+   dock's own scroller, the dock's frame is capped at its share; no dock in `CardScreen` sets a `maxHeight`) and
+   `scripts/screenshots.mjs --only split-scroll` (Catch up at 390×844 and 390×640, light and dark: the card link opens
+   the split, and scrolling the question's half brings its last option and Send fully on screen).
+
+310. **Outside code waits for the developer** (`outside-code-waits-for-the-developer`). Agent parity stays (an agent
+   can ask for every action the developer can click), but an action that installs, updates, downloads or starts code
+   from outside Follow-up runs only on the developer's Approve. The one list is `OUTSIDE_CODE` in `shared/approvals.ts`,
+   keyed by RPC: `follow.set-up-send-to-paseo` (install and turn-on), `follow.install-update`, `follow.retry-move`, and
+   `follow.set-updates` when it turns on mode auto or channel beta. The agent tool's dry run says what and from where;
+   its confirm files a request (`server/approvals.ts`) shown as a Home-level Needs-you row with Approve and Decline
+   (`client/alert-rows.tsx`), and runs nothing. Approve runs it once as the asking agent; Decline drops it;
+   `follow.approval-act` refuses any caller but the developer. The worker's RPC bridge (`server/rpc-bridge.ts`) refuses
+   an agent's direct call to any listed RPC, so no other path skips the request. The developer's own buttons run
+   directly, as before. A new RPC that installs or starts code joins `OUTSIDE_CODE`. 2026-12-07, Paseo's plugin review
+   of 2.7.0: the agent that planned "install Send to Paseo" could confirm it itself, which installed and started the
+   `send-to-paseo` npm package with no action by the developer. Guarded by `tests/agent-install-approval.test.ts`.
 
 311. **The brief counts and lists what Needs you lists** (`the-brief-counts-and-lists-what-needs-you-lists`). Home's brief pane headline
    (and `daily_brief`'s, from the same `briefPane`) starts where Needs you starts and counts the same rows: Home-level

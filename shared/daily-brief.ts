@@ -9,6 +9,7 @@ import type { BriefPaneModel, HomeModel, Workstream } from "./home";
 import { zoned } from "./linear-queue";
 import { nobodyRow, type NobodyNeed } from "./nobody";
 import { alertId, type Alert } from "./alerts";
+import { approvalIdOf } from "./approvals";
 
 /** A meeting as the morning read kept it: an ISO start (or "HH:MM" from a text reply), maybe an end. */
 export type BriefMeetingInput = { title: string; start: string | null; end?: string | null; url: string | null };
@@ -172,11 +173,10 @@ function nobodyItem(n: NobodyNeed, now: number, timeZone: string): TodayItem {
   return { id: `issue:${n.key}`, kind: "nobody", title: `${n.key}: ${n.title}`, why: `${row.word} · ${row.reason}`, where: "Start…", open: { kind: "issue", key: n.key, url: n.url }, tool: "dispatch", section: null };
 }
 
-const isApproval = (a: Pick<Alert, "source" | "key">) => a.source === "follow-up" && a.key.startsWith("approval/");
 function alertItem(a: BriefAlert): TodayItem {
   const why = [a.severity === "critical" ? "Urgent" : null, a.detail].filter(Boolean).join(" · ");
   return { id: `alert:${alertId(a)}`, kind: "alert", title: a.title, why, where: a.action?.label ?? "Needs you", open: { kind: "alert", id: alertId(a) },
-    tool: isApproval(a) ? "none" : a.action ? "alert_action" : "dismiss_item", section: null };
+    tool: approvalIdOf(a) ? "none" : a.action ? "alert_action" : "dismiss_item", section: null };
 }
 
 /**

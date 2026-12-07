@@ -81,3 +81,16 @@ test("every caller hands the brief Home's Home-level rows: Home's pane and daily
   assert.match(handler, /homeAlerts\(\)/, "daily_brief reads Home's one list of Home-level rows, approval requests included");
   assert.doesNotMatch(handler, /alerts\.homeRows\(\)/, "not a narrower source of its own");
 });
+
+test("an approval request as AgentApprovals files it heads the brief's list, and only the developer acts on it", async () => {
+  const { AgentApprovals } = await import("../server/approvals");
+  const approvals = new AgentApprovals({ run: async () => undefined });
+  approvals.request({ tool: "install_update", rpc: "follow.install-update", agentId: "agent-acme-1", agentTitle: "Release helper", input: { version: "9.9.9" },
+    what: "Install Follow-up 9.9.9", from: "paseo-follow-up from npm" });
+  const rows = approvals.rows();
+  const model = buildHome({ now: NOW, rows: [], tracked: [], paseo: [], raised: rows.length });
+  const pane = briefPane({ model, rows: [], tracked: [], now: NOW, raised: raisedLeads(rows, []) });
+  const b = dailyBrief({ model, pane, alerts: rows, nobody: [], meetings: null, now: NOW, timeZone: "UTC" });
+  assert.equal(pane.headline, "Start with Install Follow-up 9.9.9. It needs you.");
+  assert.deepEqual(b.today.map(i => [i.title, i.why, i.tool]), [["Install Follow-up 9.9.9?", "paseo-follow-up from npm · asked by “Release helper”", "none"]]);
+});
