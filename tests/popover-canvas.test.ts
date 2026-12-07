@@ -28,12 +28,15 @@ test("every host popover draws in the popover canvas", async () => {
   assert.match(pill, /<Canvas testID="follow-up-pill-popover" footer=\{footer\}>/, "the footer is pinned below the scroller on 0.20+");
 });
 
-test("the vendored canvas is the kit's, unedited", async () => {
+test("the vendored canvas is the kit's, checked in CI against the kit tag", async () => {
   const pkg = JSON.parse(await read("package.json"));
-  assert.match(pkg.scripts.verify, /node scripts\/check-vendored\.mjs/);
   assert.ok(!pkg.devDependencies?.["paseo-plugin-kit"], "the kit is vendored, never installed (.npmrc allow-git=none)");
-  const { check } = await import("../scripts/check-vendored.mjs");
-  assert.deepEqual(check(), []);
+  const first = (await read("client/popover-canvas/index.ts")).split("\n", 1)[0];
+  const m = /^\/\/ Vendored from paseo-plugin-kit v(\S+) \(popover-canvas\//.exec(first);
+  assert.ok(m, "client/popover-canvas/index.ts starts with the kit's vendored header");
+  const ci = await read(".github/workflows/ci.yml");
+  assert.match(ci, new RegExp(`repository: tomgrin10/paseo-plugin-kit\\n\\s+ref: v${m[1].replace(/\./g, "\\.")}\\n`), "CI checks out the kit at the header's tag");
+  assert.match(ci, /run: node \.paseo-plugin-kit\/bin\/paseo-kit\.mjs vendor --check popover-canvas client\/popover-canvas$/m);
 });
 
 // Paseo 0.20's New Tab launcher lists every parameterless workspace panel by its title (#12327). Two panels named
