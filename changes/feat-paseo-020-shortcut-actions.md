@@ -1,1 +1,2 @@
 - On Paseo 0.20 and later, Search from anywhere and New from anywhere are listed in Paseo's Settings → Shortcuts, where you can change their keys, and their Command Center rows show the key.
+- On Paseo 0.20, the Search key (Ctrl/Cmd+Shift+K) wins over the file editor's delete line. Change it in Paseo's Settings → Shortcuts.
