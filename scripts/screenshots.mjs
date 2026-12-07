@@ -63,7 +63,15 @@ const changelogArg = arg("--whats-new-changelog");
 const keep = argv.includes("--keep");
 const asVersion = arg("--as-version");
 if (asVersion && !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(asVersion)) fail("--as-version is a version like 2.0.0");
-const log = (...a) => console.log("[shots]", ...a);
+/** The wide copy being shot (makeShooter's `shoot`): its log lines say so, so a wide copy's FAIL never reads as the base shot's. */
+let widePass = null;
+const log = (...a) => console.log(widePass ? `[shots w${widePass}]` : "[shots]", ...a);
+/**
+ * The page scrolls sideways: wider than the window it is drawn in, read from the page itself. Never compare with a
+ * size constant: the wide pass widens a shot's 1440 window, so a constant flags every wide copy (2026-12-07: ov-tab's
+ * 2000 copy logged "FAIL scrolls sideways" with nothing past the edge).
+ */
+const scrollsSideways = page => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
 /**
  * `--only onboarding --variant <v>`: a stranger's first run, setup's every step from a packed tarball on a fresh
  * PASEO_HOME with no mcpproxy (no Linear, Slack or Compass sources). One variant per run, because what the host has
@@ -2643,11 +2651,11 @@ function makeShooter({ browser, port, out, scheme: forced, optimiser, results, c
     try { await one(name, viewport, theme, drive, options); } catch (error) { base = error; }
     if (viewport.width !== BASE_DESKTOP.width || options?.noWide) { if (base) throw base; return; }
     for (const size of WIDE) for (const t of WIDE_THEMES === "both" ? ["light", "dark"] : [theme]) {
-      Object.assign(DESKTOP, size);
+      Object.assign(DESKTOP, size); widePass = size.width;
       try {
         await one(`${name}-w${size.width}${WIDE_THEMES === "both" ? `-${t}` : ""}`, { width: size.width, height: Math.max(size.height, viewport.height === BASE_DESKTOP.height ? size.height : viewport.height) }, t, drive, options);
       } catch (error) { failures.push(`${name}-w${size.width}`); console.error(`[shots] ${name}-w${size.width} FAILED: ${error.message.split("\n")[0]}`); }
-      finally { Object.assign(DESKTOP, BASE_DESKTOP); }
+      finally { Object.assign(DESKTOP, BASE_DESKTOP); widePass = null; }
     }
     if (base) throw base;
   });
@@ -14733,6 +14741,16 @@ async function overviewShots({ shoot: shootAny, call, seeded }) {
   const reader = page => vis(page, '[data-testid="follow-up-reader"]').first();
   const rest = async page => { await page.mouse.move(Math.round(page.viewportSize().width / 2), 8); await page.waitForTimeout(500); };
   const wide = page => page.evaluate(() => document.documentElement.scrollWidth);
+  // What sticks out past the window's right edge: the deepest elements, so a sideways scroll names its cause.
+  const overflow = page => page.evaluate(() => {
+    const vw = document.documentElement.clientWidth; const out = [];
+    for (const e of document.querySelectorAll("body *")) {
+      const r = e.getBoundingClientRect(); if (r.width <= 0 || r.right <= vw + 1) continue;
+      if ([...e.children].some(k => k.getBoundingClientRect().right > vw + 1)) continue;
+      out.push(`${e.tagName.toLowerCase()}[${Math.round(r.left)}-${Math.round(r.right)}] ${(e.getAttribute("data-testid") || "")} ${(e.innerText || e.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().slice(0, 60)}`);
+    }
+    return out.slice(0, 12);
+  });
   const openWs = async page => {
     const name = page.getByText(spec.title, { exact: true }).filter({ visible: true }).first();
     if (!await name.waitFor({ timeout: 5000 }).then(() => true, () => false))
@@ -14824,7 +14842,8 @@ async function overviewShots({ shoot: shootAny, call, seeded }) {
     await shoot(`ov-tab-${theme}`, TAB, theme, async page => {
       await openTab(page); await overview(page, `ov-tab-${theme}`); await rest(page);
       const s = await state(page); describe(`ov-tab-${theme}`, s);
-      check(`ov-tab-${theme}`, s, [...(s.readAll && !s.goalEnd ? [] : ["the goal isn't folded to two lines with Read all"]), ...(await wide(page) > TAB.width ? ["scrolls sideways"] : [])]);
+      if (await scrollsSideways(page)) log(`ov-tab-${theme}: past the right edge: ${(await overflow(page)).join(" | ") || "nothing"}`);
+      check(`ov-tab-${theme}`, s, [...(s.readAll && !s.goalEnd ? [] : ["the goal isn't folded to two lines with Read all"]), ...(await scrollsSideways(page) ? ["scrolls sideways"] : [])]);
     });
     await shoot(`ov-tab-group-${theme}`, TAB, theme, async page => {
       await openTab(page); await overview(page, `ov-tab-group-${theme}`);
@@ -14850,7 +14869,7 @@ async function overviewShots({ shoot: shootAny, call, seeded }) {
       const s = await state(page); describe(`ov-head-narrow-${theme}`, s);
       const count = /\b\d+ of (\d+|…)/.exec(s.head.join(" "));
       log(`ov-head-narrow-${theme}: head count ${count ? JSON.stringify(count[0]) : "none"}; page ${await wide(page)} px wide`);
-      log(`ov-head-narrow-${theme}: ${count && /^0 of|…/.test(count[0]) ? `FAIL the head shows ${JSON.stringify(count[0])}` : await wide(page) > NARROW.width ? "FAIL scrolls sideways" : "PASS (no \"0 of …\" in the head)"}`);
+      log(`ov-head-narrow-${theme}: ${count && /^0 of|…/.test(count[0]) ? `FAIL the head shows ${JSON.stringify(count[0])}` : await scrollsSideways(page) ? "FAIL scrolls sideways" : "PASS (no \"0 of …\" in the head)"}`);
     });
     await shoot(`ov-panel-${theme}`, TAB, theme, async page => {
       await openPanel(page); await overview(page, `ov-panel-${theme}`); await rest(page);
@@ -14859,7 +14878,7 @@ async function overviewShots({ shoot: shootAny, call, seeded }) {
     await shoot(`ov-phone-${theme}`, PHONE, theme, async page => {
       await openPhone(page); await overview(page, `ov-phone-${theme}`);
       const s = await state(page); describe(`ov-phone-${theme}`, s);
-      check(`ov-phone-${theme}`, s, await wide(page) > PHONE.width ? ["scrolls sideways"] : []);
+      check(`ov-phone-${theme}`, s, await scrollsSideways(page) ? ["scrolls sideways"] : []);
     });
   }
 }
@@ -15006,7 +15025,7 @@ async function overviewHeldShots({ shoot: shootAny, call, seeded }) {
       await shoot(`ov-held-tab-${theme}`, TAB, theme, async page => {
         await openTab(page); await overview(page, `ov-held-tab-${theme}`); await rest(page);
         const s = await state(page); describe(`ov-held-tab-${theme}`, s);
-        verdict(`ov-held-tab-${theme}`, [...headFails(s), ...overviewFails(s), ...(await wide(page) > TAB.width ? ["scrolls sideways"] : [])]);
+        verdict(`ov-held-tab-${theme}`, [...headFails(s), ...overviewFails(s), ...(await scrollsSideways(page) ? ["scrolls sideways"] : [])]);
       });
       await shoot(`ov-held-prs-${theme}`, TAB, theme, async page => {
         await openTab(page);
@@ -15025,7 +15044,7 @@ async function overviewHeldShots({ shoot: shootAny, call, seeded }) {
       await shoot(`ov-held-phone-${theme}`, PHONE, theme, async page => {
         await openPhone(page); await overview(page, `ov-held-phone-${theme}`);
         const s = await state(page); describe(`ov-held-phone-${theme}`, s);
-        verdict(`ov-held-phone-${theme}`, [...headFails(s), ...overviewFails(s), ...(await wide(page) > PHONE.width ? ["scrolls sideways"] : [])]);
+        verdict(`ov-held-phone-${theme}`, [...headFails(s), ...overviewFails(s), ...(await scrollsSideways(page) ? ["scrolls sideways"] : [])]);
       });
     }
   } finally {

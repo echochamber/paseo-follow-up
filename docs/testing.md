@@ -371,7 +371,9 @@ PLAYWRIGHT_CORE=<playwright-core dir> CHROMIUM=<chromium binary> ~/paseo-harness
 - **Wide screens** (invariant 301). Every desktop shot (one as wide as the 1440×900 desktop) is shot again at each
   `--wide` size, default `2000x1050` (`--wide 2000x1050,2560x1440` for more, `--wide none` to skip), saved as
   `<shot>-w<width>`. The drive runs with the desktop size widened, and a drive's own 1440-wide size (a tab, a tall
-  window) becomes the wide one. `--wide-themes both` adds the other theme (`-light`, `-dark` suffixes) for an audit.
+  window) becomes the wide one. `--wide-themes both` adds the other theme (`-light`, `-dark` suffixes) for an audit. A wide copy's
+  log lines start `[shots w2000]`. Check sideways scroll with `scrollsSideways(page)`, which reads the window the page is
+  drawn in; a size constant (`TAB.width`) flags every wide copy.
 - **README images and plugin media.** `npm run shots:readme` (`scripts/readme-shots.sh`) re-renders every README image,
   the plugin page's `media` slides and the [guide](guide.md)'s phone and sidebar shots, into `docs/screenshots/`:
   `home` and `phone` on Paseo 0.15, `sidebar` on the global Paseo CLI (`HARNESS_PASEO=0.16`: 0.16 or later), then the

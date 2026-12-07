@@ -74,3 +74,14 @@ test("wide: the render harness shoots every desktop shot again at 2000x1050 by d
   assert.match(src, /arg\("--wide", "2000x1050"\)/, "the default wide size");
   assert.match(src, /viewport\.width !== BASE_DESKTOP\.width/, "every desktop-width shot gets its wide copies");
 });
+
+test("wide: a wide copy's sideways check measures the window it is drawn in, and its log names the width", () => {
+  // 2026-12-07: ov-tab's 2000 copy logged "FAIL scrolls sideways" with nothing past the edge: the check compared the page
+  // with the shot's 1440 size constant, and the line read as the 1440 shot's (no width in it).
+  const src = readFileSync(new URL("../scripts/screenshots.mjs", import.meta.url), "utf8");
+  const fixed = src.split("\n").map((l, i) => [i + 1, l] as const)
+    .filter(([, l]) => /(scrollWidth\)?|\bwide\(page\)) *> *(?!PHONE\b)[A-Z][A-Z_]*\.width\b/.test(l));
+  assert.deepEqual(fixed.map(([n, l]) => `${n}: ${l.trim().slice(0, 90)}`), [], "a desktop sideways check compares with a size constant, not the window");
+  assert.match(src, /const log = \(\.\.\.a\) => console\.log\(widePass \? `\[shots w\$\{widePass\}\]`/, "a wide copy's log lines carry its width");
+});
+
