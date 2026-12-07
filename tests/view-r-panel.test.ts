@@ -70,3 +70,15 @@ test("225, 272: a dock tile is as wide as its words first, so three tiles in a 3
   assert.doesNotMatch(dock, /\bflex: grow\(d\)/, "a tile never starts from zero width");
   assert.match(dock, /flexBasis: "auto"/, "a tile starts at its content's width; only the spare room is shared");
 });
+
+test("225: on a phone a dock tile never cuts its name, count or status", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../client/view-r.tsx", import.meta.url), "utf8");
+  const dock = src.slice(src.indexOf("function DockBody("), src.indexOf("\n}\n", src.indexOf("function DockBody(")));
+  // Beta.28 on a 390 px phone: three one-line tiles read "Agent…", "PRs 13 · 1 t…" and "Tasks 46 · 1 waiting o…".
+  const phone = dock.slice(dock.indexOf("{compact ? <>"), dock.indexOf("</> : <>"));
+  assert.ok(phone.length > 0, "the phone draws its own tile");
+  assert.doesNotMatch(phone, /numberOfLines/, "no line clamp on a phone tile: its words wrap instead");
+  assert.match(phone, /\{d\.words\}<\/Text>/, "the status is its own line under the name and count");
+  assert.match(dock, /minHeight: 44/, "a phone tile grows with a wrapped status, never shorter than a touch target");
+});

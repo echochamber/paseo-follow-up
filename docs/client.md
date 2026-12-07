@@ -402,8 +402,9 @@ same sheets and actions.
 - **One Back** (invariant 270): plain "Back", one step of the view's history (a card, the question that opened it,
   the overview); Esc and ← do the same, walking rows adds no step, and only one Back is ever drawn.
 - **The side panel and a phone** (invariant 225): Needs you and a dock. The header is two short lines (the status keeps
-  every number, what waits first). Under it the dock (`Dock`, `dockTiles`, `dockRows`): five one-line tiles in two
-  rows, in the index's order, Resources · Cards and Agents · PRs · Tasks, that never move with a count; Resources counts
+  every number, what waits first). Under it the dock (`Dock`, `dockTiles`, `dockRows`): five tiles in two
+  rows, in the index's order, Resources · Cards and Agents · PRs · Tasks, that never move with a count (one line each
+  in the side panel; on a phone the status sits under the name and count and wraps, never cut); Resources counts
   the pinned ones, reads "Resources · 2 found" (muted) with none pinned, and is left out with nothing pinned or found. A tile opens its list in Needs you's place under the one plain Back,
   unsettled rows first and "Show all N" in place. Then the goal on one line and
   Needs you filling the rest (`NeedsFill`, `fitCount`): every entry that fits, then "N more". A stack row opens its PRs
