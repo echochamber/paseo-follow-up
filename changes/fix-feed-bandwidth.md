@@ -1,1 +1,0 @@
-- Follow-up uses far less data on slow connections: a change in a busy workspace sends only what changed, and opening the app no longer downloads every agent's details.

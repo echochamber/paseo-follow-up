@@ -1,1 +1,0 @@
-- A finished workspace no longer shows "Send 1 task" with nothing to press. It shows Ready to finish with Ask to finish; with the main agent closed, it says so, the button opens it again, and Agents reads closed, not idle.

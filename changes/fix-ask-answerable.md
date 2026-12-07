@@ -1,1 +1,0 @@
-- A task waiting on you always comes with a way to answer it in Follow-up (Done, its options or your own words), including tasks saved by older versions, instead of only "Answer in chat".

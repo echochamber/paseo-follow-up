@@ -1,1 +1,0 @@
-- Setup now offers "Use Follow-up as your sidebar": a picture of the spot and where to pick it (Settings → Sidebar → View). Shown only on Paseo versions with sidebar views, until Follow-up is the sidebar.

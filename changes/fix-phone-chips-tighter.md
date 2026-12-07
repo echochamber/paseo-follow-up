@@ -1,1 +1,0 @@
-- Phone sidebar status badges sit closer together, fitting more in view before you swipe.

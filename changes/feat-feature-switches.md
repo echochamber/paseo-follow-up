@@ -1,1 +1,0 @@
-- Dispatch and Compass each have one switch at the top of their settings tab. Off turns the whole feature off: nothing runs, nothing shows, and its settings wait for you.

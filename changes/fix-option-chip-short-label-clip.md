@@ -1,1 +1,0 @@
-- Short answer chips such as "CSV" now always show in full on Home and in the workspace view, instead of being cut to "C…".
