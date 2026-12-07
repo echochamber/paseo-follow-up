@@ -47,6 +47,13 @@
   main agent's chat; Cmd/Ctrl-click opens the other one (`rowOpens`, `shared/display.ts`). Enter on a Home row still
   opens the chat (invariant 57). Settings → Chats & display → Opening from the sidebar and Home picks it; `set_display` sets it with
   `{ values: { open_workspace_on: "chat" } }`.
+- **What the header button opens** is the Display field `header_button_opens` (invariant 304): `view` (the default
+  when absent) opens the workspace view as a tab in the main area, and `side` docks it in the side panel beside the
+  chat. A second press goes back to the tab that was in front (`view`) or hides the side panel (`side`), as Paseo's own
+  side panel button does (`pressHeader`, `shared/header-press.ts`, on Paseo 0.19's workspace layout; older Paseo opens
+  on every press). Follow-up's list as Paseo's sidebar view isn't a choice: Paseo lets a plugin register a sidebar view
+  but not switch to it. Settings → Chats & display → Where it shows, under Workspace header button (greyed out while
+  the button is off); `set_display` sets it with `{ values: { header_button_opens: "side" } }`.
 - **Language** is the Display field `language` (invariant 199, [translations](translations.md)): `app`, Same as Paseo
   (the default when absent), or a language Follow-up ships, each listed in its own name. It changes only Follow-up's
   screens. Settings → General → Language picks it, a row shown only once Follow-up ships a second language (with

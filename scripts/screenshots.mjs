@@ -51,7 +51,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "view-r-resources", "daily-brief", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill"];
+const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "view-r-resources", "daily-brief", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "header-button"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -133,7 +133,7 @@ if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Pase
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
 /** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
 const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("needs-you-chips") ? PASEO_015_OR_LATER : only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("settings-search") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") || only.includes("one-row") || only.includes("read-pill") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("sidebar-setup") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("question-answers") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("copy-workspace") || only.includes("running-needs") || only.includes("working-filter") || only.includes("phone-sidebar") || only.includes("config-options") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("tasks-waiting") || only.includes("question-number") || only.includes("question-layout") || only.includes("phone-answer") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") || only.includes("question-hover") || only.includes("attention") || only.includes("done-check") || only.includes("stale-rows") || only.includes("activity-filter") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") || only.includes("put-in-chat") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
+const paseoOk = only.includes("needs-you-chips") ? PASEO_015_OR_LATER : only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("settings-search") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") || only.includes("one-row") || only.includes("read-pill") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("sidebar-setup") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("switches") || only.includes("side-panel") || only.includes("header-button") || only.includes("agent-card") || only.includes("view-r") || only.includes("question-answers") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("copy-workspace") || only.includes("running-needs") || only.includes("working-filter") || only.includes("phone-sidebar") || only.includes("config-options") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("tasks-waiting") || only.includes("question-number") || only.includes("question-layout") || only.includes("phone-answer") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") || only.includes("question-hover") || only.includes("attention") || only.includes("done-check") || only.includes("stale-rows") || only.includes("activity-filter") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") || only.includes("put-in-chat") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
 if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
@@ -4588,6 +4588,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("question-hover")) await questionHoverShots({ shoot });
   if (only.includes("cards")) await cardsShots({ shoot, call, seeded });
   if (only.includes("side-panel")) await sidePanelShots({ shoot, call, seeded });
+  if (only.includes("header-button")) await headerButtonShots({ shoot, call, seeded });
   if (only.includes("feature-switches")) await featureSwitchShots({ shoot, call, seeded });
   if (only.includes("switches")) await switchesShots({ shoot, call, seeded, home });
   if (only.includes("config-options")) await configOptionShots({ shoot, call, seeded });
@@ -9404,6 +9405,74 @@ async function runningNeedsShots({ shoot: shootAny, call, seeded, home }) {
       log(`rn-brief-1440-${theme}: brief pane "${said.join(" / ")}"; brief row "${row}"`); await report(page, `rn-brief-1440-${theme}`);
     });
   }
+}
+/**
+ * What the header button opens (`--only header-button`, invariant 304), desktop 1440 light and dark, on Paseo 0.19
+ * (HARNESS_PASEO=0.16, the ~/.local CLI): Settings → Chats & display → Where it shows with Header button opens and its
+ * choices open; then from a chat, each choice after one press and after a second press. Workspace view: the tab in
+ * front, then the chat again. Side panel: the chat with Follow-up docked beside it, then the side panel hidden. Each
+ * fails when a press shows the wrong place, and on sideways scroll. Fictional only (example/app).
+ */
+async function headerButtonShots({ shoot, call, seeded }) {
+  const spec = WORKSPACES.find(w => w.key === "billing");
+  const agent = seeded.workspaces.find(w => w.key === "billing").agentId;
+  const size = DESKTOP;
+  const shown = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true });
+  const chatShown = page => page.getByText(spec.prompt).or(page.getByPlaceholder(/^Message the agent/)).filter({ visible: true });
+  const press = page => page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+  const noSideways = async (page, name) => { if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`); };
+  const vis = (page, text) => page.getByText(text, { exact: true }).filter({ visible: true }).first();
+  const fromChat = async page => { await page.setViewportSize(size); await openChat(page, spec.title, spec.prompt); await chatShown(page).first().waitFor({ timeout: 60_000 }); };
+  for (const theme of ["light", "dark"]) {
+    await actPlanned(call, agent, "set_display", { values: { header_button_opens: "side" } });
+    await shoot(`hb-settings-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await openSettingsAt(page, "display", size);
+      await vis(page, "Header button opens").waitFor({ timeout: 60_000 });
+      await vis(page, "Where it shows").evaluate(el => el.scrollIntoView({ block: "start" }));
+      await page.waitForTimeout(600); await noSideways(page, "hb-settings");
+    });
+    await shoot(`hb-settings-choices-${theme}`, size, theme, async page => {
+      await page.setViewportSize(size); await openSettingsAt(page, "display", size);
+      await vis(page, "Header button opens").waitFor({ timeout: 60_000 });
+      await vis(page, "Where it shows").evaluate(el => el.scrollIntoView({ block: "start" }));
+      await vis(page, "Side panel").click();
+      await page.getByText("Workspace view", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 10_000 });
+      await page.waitForTimeout(600);
+    });
+    await actPlanned(call, agent, "set_display", { values: { header_button_opens: "view" } });
+    await shoot(`hb-view-press-${theme}`, size, theme, async page => {
+      await fromChat(page); await press(page);
+      await shown(page, "tab").first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(1200);
+      if (await shown(page, "panel").count()) throw new Error("hb-view-press: Workspace view docked the side panel");
+      await noSideways(page, "hb-view-press");
+    });
+    await shoot(`hb-view-press-again-${theme}`, size, theme, async page => {
+      await fromChat(page); await press(page);
+      await shown(page, "tab").first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+      await press(page);
+      await chatShown(page).first().waitFor({ timeout: 30_000 }); await page.waitForTimeout(1200);
+      if (await shown(page, "tab").count()) throw new Error("hb-view-press-again: the second press left the tab in front");
+      await noSideways(page, "hb-view-press-again");
+    });
+    await actPlanned(call, agent, "set_display", { values: { header_button_opens: "side" } });
+    await shoot(`hb-side-press-${theme}`, size, theme, async page => {
+      await fromChat(page); await press(page);
+      await shown(page, "panel").first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(1200);
+      if (await shown(page, "tab").count()) throw new Error("hb-side-press: Side panel opened the tab");
+      if (!await chatShown(page).count()) throw new Error("hb-side-press: the chat left the front");
+      await noSideways(page, "hb-side-press");
+    });
+    await shoot(`hb-side-press-again-${theme}`, size, theme, async page => {
+      await fromChat(page); await press(page);
+      await shown(page, "panel").first().waitFor({ timeout: 60_000 }); await page.waitForTimeout(800);
+      await press(page);
+      await page.waitForTimeout(1500);
+      if (await shown(page, "panel").count()) throw new Error("hb-side-press-again: the second press left the side panel open");
+      if (!await chatShown(page).count()) throw new Error("hb-side-press-again: the chat isn't showing");
+      await noSideways(page, "hb-side-press-again");
+    });
+  }
+  await actPlanned(call, agent, "set_display", { values: { header_button_opens: "view" } });
 }
 /**
  * Where a picked row opens (`--only side-panel`, invariant 135) at 1280, light and dark: the workspace view's tab alone

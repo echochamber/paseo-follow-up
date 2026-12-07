@@ -106,7 +106,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Wait for checks (one message when a PR's checks finish; the polling nudge) | `shared/check-watch.ts`, `server/check-watches.ts`, `server/wait-for-checks.ts` | [wait-for-checks](docs/wait-for-checks.md) |
 | Wait for background jobs | `server/wait.ts`, `server/host-features.ts`, `server/wait-jobs.ts`, `server/wait-runner.sh`, `shared/wait.ts` | [wait](docs/wait.md) |
 | Feature switches: one switch per big feature (the registry, the worker's gates, the screens' hooks and the header switch) | `shared/features.mjs`, `shared/features.d.mts`, `server/features.ts`, `client/features.tsx` | [settings](docs/settings.md#feature-switches) |
-| Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `shared/sidebar-setup.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
+| Onboarding, release notes and What's new, display settings, trust bypass | `server/onboarding.ts`, `shared/sidebar-setup.ts`, `server/release-notes.ts`, `server/trust-bypass.ts`, `shared/onboarding.ts`, `shared/setup-popup.ts`, `shared/changelog.ts`, `shared/version.ts`, `shared/display.ts`, `shared/header-press.ts`, `shared/settings-nav.ts`, `shared/settings-search.mjs`, `shared/settings-index.mjs` (generated), `client/settings-search.tsx`, `client/settings-reveal.ts` | [settings](docs/settings.md), [search](docs/settings.md#search) |
 | Translations: Follow-up's own Language setting, the one text layer, the translators' export | `shared/i18n.ts`, `client/i18n.tsx`, `scripts/i18n-export.ts`, `locales/` | [translations](docs/translations.md) |
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
@@ -3612,6 +3612,17 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`HISTORY_KEPT`) held. The workspace view still lists every open item. 2026-12-07 (#570): a contributor's Later hid a
    question while the main agent worked, a put-off question was dealt through a linked brief, and a removed question's
    old options came back once 30 newer questions cut it from the screen. Guarded by `tests/needs-you-eligibility.test.ts`.
+304. **The header button opens what Settings says** (`header-button-opens-what-settings-say`). The Follow-up button in a
+   workspace's header opens the target Display `header_button_opens` names, read at press time: `view` (the default;
+   unset or unknown reads it, invariant 7) the workspace view's main-area tab, `side` the side panel beside the chat.
+   A second press does what Paseo's own side panel button does: `side` hides the side panel while Follow-up is the tab
+   in front there (another tab in front: Follow-up comes to the front instead), and `view` goes back to the tab that was
+   in front before the first press (none, or closed since: the view stays). Opening goes through the same calls as
+   before; only the second press reads Paseo 0.19's workspace layout (`client.workspaceLayout`), and without it, or when
+   it throws, every press opens (`pressHeader`, `shared/header-press.ts`). Follow-up's list as Paseo's sidebar view is
+   not a choice: Paseo has no plugin call that switches the sidebar view. Agents read and set it through
+   `display_settings`/`set_display`. 2026-12-07, a teammate of the developer's wanted the button to open Follow-up beside
+   the chat. Guarded by `tests/header-button.test.ts` and `tests/agent-parity.test.ts`.
 
 ## Bugs
 
