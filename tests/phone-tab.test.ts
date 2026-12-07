@@ -45,9 +45,9 @@ function busyWorkspace() {
   };
 }
 
-/** previous: Display use_previous_workspace_view (the view before 2.7); each test names the view it renders. */
+/** previous: the previous view, the default (Display enable_workspace_view_beta off); each test names its view. */
 async function renderTab(w: ReturnType<typeof busyWorkspace>, cards: unknown[], previous = true) {
-  publishDisplay({ use_previous_workspace_view: previous } as never);
+  publishDisplay({ enable_workspace_view_beta: !previous } as never);
   native.rpc.reply = (name: string) => name === "follow.cards" ? { cards, removed: [] } : null;
   const props = { workspaceId: w.id, workspace: w, theme, layout: { compact: true, platform: "android" }, host: { id: "h", label: "h" }, place: "tab", tab: "t",
     openView: () => {}, openOverview: () => {}, openSettings: () => {}, dockSide: () => {}, navigation: { openAgent: () => {}, openWorkspace: () => {} } };

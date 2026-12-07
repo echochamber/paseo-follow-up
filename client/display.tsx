@@ -35,9 +35,9 @@ export function publishDisplay(values: Display) { for (const listener of listene
  * Display enable_cards as this client last read it, live: false only once a read said off (unknown is on, invariant 7).
  * Every place that draws an agent's card, or a link to one, asks this, so off draws none (docs/cards.md).
  */
-/** The workspace view as the index and reader (invariant 220): yes unless Display use_previous_workspace_view is on. */
+/** The workspace view as the index and reader (invariant 220): only while Display enable_workspace_view_beta is on. */
 export function useNewView(): boolean {
-  return useSyncExternalStore(subscribeDisplay, () => newViewOn(latest), () => true);
+  return useSyncExternalStore(subscribeDisplay, () => newViewOn(latest), () => false);
 }
 export function useCardsOn(): boolean {
   return useSyncExternalStore(subscribeDisplay, () => latest?.enable_cards !== false, () => true);
@@ -184,7 +184,7 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
           options={ACTIVE_WINDOWS.map(w => ({ value: w, label: ACTIVE_LABEL[w] }))} disabled={settings.saving} onValueChange={(home_active: ActiveWindow) => save({ home_active })} />
         <SettingsSelect label="Sidebar list shows workspaces active" hint={ACTIVE_HINT.sidebar} value={activeWindows(settings.values).sidebar}
           options={ACTIVE_WINDOWS.map(w => ({ value: w, label: ACTIVE_LABEL[w] }))} disabled={settings.saving} onValueChange={(sidebar_active: ActiveWindow) => save({ sidebar_active })} />
-        <SettingsSwitch label="Previous workspace view" hint="Go back to the workspace view from before 2.7. This switch goes away in the next version." value={settings.values.use_previous_workspace_view} disabled={settings.saving} onValueChange={(use_previous_workspace_view) => save({ use_previous_workspace_view })} />
+        <SettingsSwitch label="New workspace view (beta)" hint="Everything in the workspace as a list, the item you pick read whole beside it. Off: the workspace view you know." value={settings.values.enable_workspace_view_beta} disabled={settings.saving} onValueChange={(enable_workspace_view_beta) => save({ enable_workspace_view_beta })} />
       </SettingsCard>
       {settings.saveError && <Text accessibilityRole="alert" style={{ color: theme.colors.statusDanger }}>{settings.saveError}</Text>}
     </SettingsSection>
