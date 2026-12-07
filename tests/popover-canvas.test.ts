@@ -30,8 +30,10 @@ test("every host popover draws in the popover canvas", async () => {
 
 test("the vendored canvas is the kit's, unedited", async () => {
   const pkg = JSON.parse(await read("package.json"));
-  assert.match(pkg.scripts.verify, /paseo-kit vendor --check popover-canvas client\/popover-canvas/);
-  assert.match(await read("client/popover-canvas/index.ts"), /^\/\/ Vendored from paseo-plugin-kit/);
+  assert.match(pkg.scripts.verify, /node scripts\/check-vendored\.mjs/);
+  assert.ok(!pkg.devDependencies?.["paseo-plugin-kit"], "the kit is vendored, never installed (.npmrc allow-git=none)");
+  const { check } = await import("../scripts/check-vendored.mjs");
+  assert.deepEqual(check(), []);
 });
 
 // Paseo 0.20's New Tab launcher lists every parameterless workspace panel by its title (#12327). Two panels named

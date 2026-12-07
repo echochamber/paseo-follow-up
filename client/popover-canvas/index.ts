@@ -1,4 +1,5 @@
-// Vendored from paseo-plugin-kit v0.5.0-beta.0 (popover-canvas/index.ts). Do not edit; change the kit and run `paseo-kit vendor popover-canvas <dir>`.
+// Vendored from paseo-plugin-kit commit 503a0a74 (popover-canvas/index.ts). Do not edit: copy the kit's file again and update
+// its hash in scripts/check-vendored.mjs. Everything below this header is the kit's file, byte for byte.
 /**
  * Plugin popovers on Paseo 0.20+ are a raw bounded canvas (getpaseo/paseo#12088): the host no longer wraps the body
  * in a ScrollView or pads it, a wide popover is capped at 440px with overflow hidden, and a compact sheet at 80% of
