@@ -4100,7 +4100,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
     await fs.writeFile(file, JSON.stringify({ ...JSON.parse(await fs.readFile(file, "utf8")), error: "the agent was archived" }));
     await shoot("sidebar-overseer-error-dark", SIDEBAR, "dark", async page => { await sidebarView(page, "Couldn't bring it back", false); });
   }
-  if (only.includes("gallery") || only.includes("frames") || only.includes("i18n")) await galleryShots({ shoot, call, home, billing });
+  if (only.includes("gallery") || only.includes("frames") || only.includes("i18n")) await galleryShots({ shoot, call, home, billing, seeded });
   if (only.includes("dialog-fit")) await dialogFitShots({ shoot, billing });
   for (const name of [...SHOTS, "local-titles"]) {
     if (!only.includes(name) || name === "setup") continue;
@@ -12741,8 +12741,14 @@ async function dialogFitShots({ shoot, billing }) {
   await writeDialogFit();
 }
 
-async function galleryShots({ shoot, call, home, billing }) {
+async function galleryShots({ shoot, call, home, billing, seeded }) {
   const G = only.includes("gallery"), F = only.includes("frames"), I = only.includes("i18n");
+  // 2.7.0 ships the new workspace view as an opt-in beta, so the README's frames and slides show the default, previous
+  // view; slide 5 alone switches the new view on (newView(true)). The Display key that switches it, in one place:
+  const NEW_VIEW = on => ({ use_previous_workspace_view: !on }); // with #585: ({ enable_workspace_view_beta: on })
+  const viewCaller = (seeded.workspaces.find(w => w.key === "audit") ?? seeded.workspaces[0]).agentId;
+  const newView = on => actPlanned(call, viewCaller, "set_display", { values: NEW_VIEW(on) });
+  if (F) await newView(false);
   // `--only i18n` (invariant 199): the Language setting and the moves it translates, at 1440 and 390, light and dark.
   const quad = async (name, drive, options) => { if (I) for (const vp of [DESKTOP, PHONE]) for (const theme of ["light", "dark"]) await shoot(`i18n-${name}-${vp.width}-${theme}`, vp, theme, async page => {
     const clip = await drive(page, vp);
@@ -12801,32 +12807,17 @@ async function galleryShots({ shoot, call, home, billing }) {
     const x = Math.max(0, r.left - pad), y = Math.max(0, r.top - pad);
     return { x, y, width: Math.min(innerWidth - x, r.width + 2 * pad), height: r.height + 2 * pad };
   }, [text, pad, minWidth]);
-  // Billing retries' Follow-up tab: the workspace view (the default since 2.7.0).
   const openPanel = async page => {
     await openChat(page, "Billing retries", billing.prompt);
     await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
-    await page.locator('[data-testid="follow-up-view-r"]').filter({ visible: true }).first().waitFor();
+    // The previous view's PR row, or the new view (slide 5 switches it on).
+    await page.getByRole("button", { name: /^Pull request 142: / }).or(page.locator('[data-testid="follow-up-view-r"]')).filter({ visible: true }).first().waitFor();
   };
   // Home: the list with Billing retries' question open beside it; on a phone, the list.
   const homeDrive = async (page, vp) => {
     await openHome(page); await narrow(page, vp);
     // By its title: Billing retries' options wrap at frame widths, so the row's centre is chip B (openHomeRow).
-    if (vp.width >= 768) {
-      await openHomeRow(page, "Billing retries"); await page.getByText("Only network failures").first().waitFor();
-      // 2.7.0's pane lists Q1 as a row with its recommended chip; its title opens Q1 in the pane's reader, with every
-      // option. The question only counts once it shows inside the pane (a hidden peek elsewhere can carry its text too).
-      const split = await page.locator('[data-testid="follow-up-home-split"]').boundingBox();
-      const paneX = split.x + split.width * 0.45;
-      const inPaneCount = async re => { let n = 0; for (const t of await page.getByText(re).filter({ visible: true }).all()) { const b = await t.boundingBox(); const seen = await t.evaluate(el => { for (let e = el; e; e = e.parentElement) if (getComputedStyle(e).opacity === "0") return false; return true; }); if (b && b.x > paneX && b.width > 0 && seen) n++; } return n; };
-      const question = /^Should charges that fail with card_declined retry, or only network failures\?$/;
-      if (!(await inPaneCount(question))) {
-        for (const t of await page.getByText(/^Fail with card_declined retry/).filter({ visible: true }).all()) {
-          const b = await t.boundingBox(); if (b && b.x > paneX) { await t.click(); break; }
-        }
-        for (let i = 0; !(await inPaneCount(question)); i++) { if (i > 40) throw new Error("home: Q1 didn't open in the pane"); await page.waitForTimeout(250); }
-      }
-      await page.waitForTimeout(600);
-    }
+    if (vp.width >= 768) { await openHomeRow(page, "Billing retries"); await page.getByText("Only network failures").first().waitFor(); }
     else await homeRow(page, "Billing retries");
   };
   await both("home", homeDrive);
@@ -12861,32 +12852,37 @@ async function galleryShots({ shoot, call, home, billing }) {
   const SLIDE = { scale: 8 };
   // A tall phone window, so the whole element fits above the bottom dock.
   const TALL = { width: PHONE.width, height: 1600 };
-  // The decision as the workspace view's reader shows it: Billing retries' Q1, the question over its lettered options, A
-  // marked Recommended, and Send. A desktop window, so the options sit in their own column beside the context.
-  const DECISION = { width: 1600, height: 1100 };
+  // The decision as Home's pane shows it: the Needs you box, its Q1 card's question and lettered options, A marked
+  // Recommended. (The chat folds its copy once Follow-up's turn-end check starts a new turn, and a folded card reads
+  // without Recommended.) The card's context lines (the hold note, background, links) are hidden so the options fit.
+  const DECISION = { width: 1920, height: 1300 };
   if (F) await shoot("slide-decision", DECISION, "dark", async page => {
-    await openPanel(page);
+    await homeDrive(page, DECISION);
     const question = "Should charges that fail with card_declined retry, or only network failures?";
     await page.getByText(question, { exact: true }).filter({ visible: true }).first().waitFor();
     await page.getByText("Recommended", { exact: true }).filter({ visible: true }).first().waitFor();
-    await page.waitForTimeout(600);
-    // The reader's Q1: its title and question over the lettered options and Send, the context column left out.
     return page.evaluate(question => {
       const own = e => [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join("").trim();
-      const view = document.querySelector('[data-testid="follow-up-view-r"]');
-      const all = [...view.querySelectorAll("*")].filter(e => e.checkVisibility());
+      const all = [...document.querySelectorAll("body *")].filter(e => e.checkVisibility());
       const q = all.find(e => own(e) === question);
-      const title = all.filter(e => own(e) === "Fail with card_declined retry").sort((a, b) => parseFloat(getComputedStyle(b).fontSize) - parseFloat(getComputedStyle(a).fontSize))[0];
-      const a = all.find(e => own(e) === "Only network failures" && e.getBoundingClientRect().top > q.getBoundingClientRect().bottom);
-      const send = all.find(e => own(e) === "Send to agent");
-      if (!q || !title || !a || !send) throw new Error(`slide-decision: missing ${!q ? "question" : !title ? "title" : !a ? "option A" : "Send"}`);
-      let opts = a; while (opts.parentElement && opts.getBoundingClientRect().height < 200) opts = opts.parentElement;
-      const t = title.getBoundingClientRect(), qr = q.getBoundingClientRect(), o = opts.getBoundingClientRect(), sr = send.getBoundingClientRect();
-      // A small top pad: Back sits just above the title.
-      const pad = 20, x = Math.min(t.left, qr.left) - pad, right = Math.max(qr.right, o.right) + pad, y = t.top - 8;
-      return { x, y, width: right - x, height: sr.bottom + pad - y };
+      if (!q) throw new Error("slide-decision: no question");
+      let box = q; while (box && !/^Needs you/.test(box.innerText ?? "")) box = box.parentElement;
+      if (!box) throw new Error("slide-decision: no Needs you box around the question");
+      const keep = e => e.contains(q) || /Only network failures/.test(e.innerText);
+      for (const start of [/^The agent holds/, /^card_declined is about/, /^Retry notes/, /^About/, /^More context/]) {
+        const el = all.find(e => box.contains(e) && start.test(own(e)));
+        if (!el) continue;
+        let row = el; while (row.parentElement && !keep(row.parentElement)) row = row.parentElement;
+        row.style.display = "none";
+      }
+      const c = [...box.querySelectorAll("*")].find(e => e.checkVisibility() && own(e).startsWith("Highest recovery"));
+      if (!c) throw new Error("slide-decision: no option C");
+      const rb = box.getBoundingClientRect();
+      let opt = c; while (opt.parentElement && opt.getBoundingClientRect().width < rb.width * 0.9) opt = opt.parentElement;
+      const pad = 10, x = Math.max(0, rb.left - pad), y = Math.max(0, rb.top - pad);
+      return { x, y, width: Math.min(innerWidth - x, rb.width + 2 * pad), height: opt.getBoundingClientRect().bottom + 5 - y };
     }, question);
-  }, { scale: 4 });
+  }, { scale: 4.5 });
   // Automatic repairs: Home's Sending group, each workspace's main agent already working on the repairs sent to it.
   if (F) await shoot("slide-repairs", TALL, "dark", async page => {
     await openHome(page); await narrow(page, TALL); await homeRow(page, "Saved views");
@@ -12901,15 +12897,15 @@ async function galleryShots({ shoot, call, home, billing }) {
     else {
       await openChat(page, "Invoice PDFs", invoices.prompt);
       await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      await page.getByRole("button", { name: /^Pull request 188: / }).first().waitFor();
     }
     await narrow(page, vp);
-    // The workspace view (the default since 2.7.0): Tasks is a section of its index and can start folded (invariant
-    // 132's one fold); open it if the task's row is not showing yet.
-    const view = page.locator('[data-testid="follow-up-view-r"]').filter({ visible: true }).first();
-    await view.waitFor();
-    const rows = () => view.getByRole("button", { name: new RegExp(`^${task}`) }).filter({ visible: true });
-    if (!(await rows().count())) await view.getByRole("button", { name: /^Tasks, / }).first().click();
-    for (let i = 0; !(await rows().count()); i++) { if (i > 20) throw new Error(`deploy: no "${task}" row in the view's Tasks`); await page.waitForTimeout(250); }
+    // The Tasks card can start folded (invariant 89); open it if the task's own row (its "After #N deploys" line) is
+    // not showing yet, so the row shows, not just the header's line.
+    const rows = () => page.getByText(new RegExp(`^${task}`)).filter({ visible: true });
+    const open = () => page.getByText(/^After #\d+ deploys/).filter({ visible: true }).count();
+    if (!(await open())) await page.getByText("Agent's tasks", { exact: true }).last().click();
+    for (let i = 0; !(await open()); i++) { if (i > 20) throw new Error("deploy: the Tasks card didn't open"); await page.waitForTimeout(250); }
     await rows().last().evaluate(el => el.scrollIntoView({ block: "center" }));
     await page.waitForTimeout(400);
   };
@@ -12924,9 +12920,10 @@ async function galleryShots({ shoot, call, home, billing }) {
     await page.waitForTimeout(300);
   };
   await pair("deploy", deployDrive);
-  // Slide 5: the workspace view (the default since 2.7.0), Billing retries in its tab with Q1 open in the reader beside
+  // Slide 5: the new workspace view (2.7.0's opt-in beta, switched on for this shot alone), Billing retries in its tab,
   // the index (Needs you, the goal, Resources, Cards, Agents, PRs, Tasks). The view alone, at 3×.
-  if (F) await shoot("slide-view", DESKTOP, "dark", async page => {
+  if (F) await newView(true);
+  if (F) try { await shoot("slide-view", DESKTOP, "dark", async page => {
     await openPanel(page);
     const view = page.locator('[data-testid="follow-up-view-r"]').filter({ visible: true }).first();
     await view.waitFor();
@@ -12943,7 +12940,7 @@ async function galleryShots({ shoot, call, home, billing }) {
     const tab = page.locator('[data-testid="follow-up-view-tab"]').filter({ visible: true }).first();
     const b = await ((await tab.count()) ? tab : view).boundingBox();
     return { x: b.x, y: b.y, width: b.width, height: Math.min(b.height, page.viewportSize().height - b.y) };
-  }, { scale: 3 });
+  }, { scale: 3 }); } finally { await newView(false); }
   // The question as a decision card: Home's detail pane (desktop) and the phone's full-height detail.
   await both("decision-card", async (page, vp) => {
     await openHome(page); await narrow(page, vp);
