@@ -3697,6 +3697,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    parameterless workspace panel by title (#12327), so the side panel is titled "Follow-up side panel", apart from the
    "Follow-up" tab. Guarded by `tests/popover-canvas.test.ts`.
 
+311. **The brief counts what Needs you lists** (`the-brief-counts-what-needs-you-lists`). Home's brief pane headline
+   (and `daily_brief`'s, from the same `briefPane`) starts where Needs you starts and counts the same rows: Home-level
+   rows with no workspace (another plugin's ask, an agent's request for approval, an issue nobody's on; `raisedLeads`,
+   in the order they head the group) lead it ("Start with Disk at 97%. It's urgent."), then the first workspace row, and
+   "N other things after that" is the strip's one Needs-you number. It never says "Nothing needs you" while Needs you
+   counts a row; a count it has no row for reads "1 thing needs you." 2026-12-07, renders of an agent's approval
+   request: the strip read "1 Needs you" and listed the row while the pane said "Nothing needs you.", since `briefPane`
+   read workspace rows only. Guarded by `tests/brief-counts-raised.test.ts`.
+
 ## Bugs
 
 Every bug is fixed for its whole class:

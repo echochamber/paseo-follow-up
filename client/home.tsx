@@ -23,7 +23,7 @@ import { browserStatusRpc, controlRpc, inboxBriefRpc, sendRpc } from "../shared/
 import { needsYou, workspaceSnoozed } from "../shared/attention";
 import { briefAsks, briefCardShown, liveBrief } from "../shared/brief";
 import { flagHeadline, FYI_KEYS } from "../shared/headline";
-import { HOME_GROUPS, briefPane, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, prChipSpoken, sameText, sinceLabel, type HomeGroupId, type HomeModel, type LogLine, type Workstream } from "../shared/home";
+import { HOME_GROUPS, briefPane, raisedLeads, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, prChipSpoken, sameText, sinceLabel, type HomeGroupId, type HomeModel, type LogLine, type Workstream } from "../shared/home";
 import { age, backLabel, snoozeUntil, type InboxRow } from "../shared/inbox";
 import { errorText } from "../shared/errors";
 import { prLinksByNumber } from "../shared/presentation";
@@ -214,7 +214,9 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // Your questions: each unread answer is a card too (shared deckCards), so the button counts what Catch up deals.
   const questions = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.context, deps.sources.extras.context);
   const deckSize = useMemo(() => { const unread = questionsByWorkspace(questions); return deckCards({ model: { groups: arranged.byGroup }, ...needsSource(rows, id => deps.sources.live.get(id) as never, Date.now(), id => unread.get(id)?.unread ?? []) }).length; }, [arranged, rows, tracked, deps.sources.live, questions]);
-  const pane = useMemo(() => briefPane({ model, rows, tracked: deps.sources.live.all(), now: Date.now(), counts: stripCounts }), [model, rows, tracked, deps.sources.live, stripCounts]);
+  // Invariant 311: the headline starts where Needs you starts, Home-level rows (other plugins' asks, Nobody's on it) first.
+  const raisedRows = useMemo(() => raisedLeads(alerts, queue.needs), [alerts, queue.needs]);
+  const pane = useMemo(() => briefPane({ model, rows, tracked: deps.sources.live.all(), now: Date.now(), counts: stripCounts, raised: raisedRows }), [model, rows, tracked, deps.sources.live, stripCounts, raisedRows]);
   const rank = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.rank, deps.sources.extras.rank);
   // The daily brief (invariant 197): Home's live model plus the morning read's meetings, re-read when a ranking or the queue moves.
   const day = useDailyMeetings(`${queue.revision ?? ""}|${rank?.lastRunAt ?? ""}`);
