@@ -1,1 +1,0 @@
-- The Working filter shows every workspace with an agent at work, including ones that also need you; its count matches. Each workspace is still one row in the list.

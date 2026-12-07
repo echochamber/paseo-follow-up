@@ -1,1 +1,0 @@
-- Search in Settings, a workspace's sections, your question history and Linked now finds what you meant when you typed on the wrong keyboard layout, like Home's search.

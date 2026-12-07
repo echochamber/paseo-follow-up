@@ -1,1 +1,0 @@
-- On the Android app, Catch up's question cards draw again instead of "This card couldn't be shown": Follow-up no longer assumes the chat's message box always reports its text.

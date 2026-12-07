@@ -1,1 +1,0 @@
-- Answering a question on a phone no longer blanks the Follow-up tab, and an item Follow-up can't draw now leaves out just its row, not the whole view.

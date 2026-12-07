@@ -1,1 +1,0 @@
-- Catch up on the Android app no longer goes blank when one card fails: that card shows one line with Skip and the rest of the deck works. The phone app now runs the same code as web.

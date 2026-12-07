@@ -1,1 +1,0 @@
-- Needs you no longer keeps showing a row that's already gone, such as a Deferred message not sent after Defer cleared it, and pressing a row that's gone now says so and refreshes the list instead of doing nothing.
