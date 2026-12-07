@@ -1,1 +1,0 @@
-- Dispatch is quicker: picking an action closes it at once, and a toast follows the work with Open workspace and Undo, or says what went wrong. ⌘↵ runs the green action from anywhere; ⌥↵ and ⌥⇧↵ run the next two.

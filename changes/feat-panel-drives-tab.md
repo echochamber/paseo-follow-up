@@ -1,1 +1,0 @@
-- Beside a workspace's Follow-up tab, the sidebar's Follow-up panel shows the view's list (Needs you, Resources, Cards, Agents, PRs, Tasks) instead of "Showing in the tab"; a click opens it in the tab, whose reader takes the full width.

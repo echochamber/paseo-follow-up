@@ -1,1 +1,0 @@
-- With Follow-up's sidebar list showing, ⌘⇧K (Ctrl+Shift+K) first puts the cursor in its filter. Press it again to search all of Home with what you typed.

@@ -1,1 +1,0 @@
-- An agent that starts working on another agent's message reads as working in Needs you, on Home and in the panel at once, instead of idle or Finished for a few seconds.
