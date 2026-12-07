@@ -1,6 +1,6 @@
 import { FloatingSurface } from "./floating-surface";
 import { useKept } from "./kept";
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { Platform, View, type TextInput } from "react-native";
 import { AttachImageButton, ImageField, useImageAttachments, type ImageAttachments } from "./image-attach";
 import { OVERSEER_ASK_KEY } from "./unsent-images";
@@ -23,6 +23,8 @@ import { EdgeFade, focusRing, text, type Theme } from "./kit";
 import { MenuItemContent, menuGlyph, menuItemRow } from "./menu-item";
 import { useFilterStepField, useSearchFocusField } from "./search-focus";
 import { filterAgainLine, filterChipTitle, homeSearchChipTitle } from "../shared/search-key";
+import { useKeyBadge } from "./key-badge";
+import { SEARCH_ACTION } from "./anywhere-actions";
 import type { FilterStepOwner } from "../shared/search-focus";
 import { useLinkedIndex } from "./linked";
 import { Field } from "./field";
@@ -159,7 +161,7 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
   /** The key chip at the field's end (web, desktop width): "/" or the search-from-anywhere key; false for none. */
   /** The chip's hover title (web): what each key does. */
   slashTitle?: string;
-  inputRef: { current: TextInput | null }; slashHint: string | false; onSubmit?: () => void; onArrow?: (delta: number) => void;
+  inputRef: { current: TextInput | null }; /** The key chip: a label, or Paseo 0.20's own badge (keys-are-paseo-actions-on-0-20). */ slashHint: string | false | ReactElement; onSubmit?: () => void; onArrow?: (delta: number) => void;
 }) {
   const c = theme.colors;
   const [focused, setFocused] = useState(false);
@@ -187,7 +189,9 @@ export function QueryField({ theme, value, onChange, placeholder, icon, dense, i
       : !!value && <Pressable accessibilityRole="button" accessibilityLabel={`Clear ${fullPlaceholder(placeholder).toLowerCase()}`} hitSlop={dense ? 14 : 8} onPress={() => { onChange(""); inputRef.current?.focus(); }}>
       <Icon name="X" size={dense ? 16 : 13} color={c.foregroundMuted} />
     </Pressable>}
-    {slashHint && !value && !focused && !dense && Platform.OS === "web" && <Text accessibilityElementsHidden importantForAccessibility="no"
+    {slashHint && typeof slashHint !== "string" && !value && !focused && !dense && Platform.OS === "web" && <View accessibilityElementsHidden importantForAccessibility="no"
+      ref={node => { (node as unknown as { setAttribute?: (key: string, value: string) => void } | null)?.setAttribute?.("title", slashTitle ?? ""); }}>{slashHint}</View>}
+    {typeof slashHint === "string" && !value && !focused && !dense && Platform.OS === "web" && <Text accessibilityElementsHidden importantForAccessibility="no"
       // React Native Web drops title props on Text; keep the existing chip's DOM title current directly.
       ref={node => { (node as unknown as { setAttribute?: (key: string, value: string) => void } | null)?.setAttribute?.("title", slashTitle ?? ""); }} style={{ color: c.foregroundMuted, fontSize: 11, paddingHorizontal: 4, borderRadius: 3, borderWidth: 1, borderColor: c.border, fontVariant: ["tabular-nums"] }}>{slashHint}</Text>}
   </View>;
@@ -210,13 +214,17 @@ export function SearchField({ theme, omnibox, dense, onEnter, anywhereKey, sideb
   sidebarView?: boolean }) {
   const { query, setQuery, move, inputRef, askOn } = omnibox;
   const placeholder = searchPlaceholder(askOn, dense);
+  // Paseo 0.20: Paseo's badge for the key, which follows a change in Settings → Shortcuts.
+  const badge = useKeyBadge(SEARCH_ACTION);
+  const chip = badge ?? (anywhereKey || "/");
+  const chipTitle = badge ? homeSearchChipTitle(ANY_KEY, sidebarView) : anywhereKey ? homeSearchChipTitle(anywhereKey, sidebarView) : "/ focuses the search";
   // The bar stays one line: a paste or drop lands here, and Home draws the thumbnails on their own line under it.
-  if (askOn) return <ImageField model={omnibox.images} theme={theme} compact={dense} row={false} attach="inline" style={{ flex: 1, minWidth: 0 }}><QueryField theme={theme} onLayoutQuery={omnibox.setPhysical} value={query} onChange={setQuery} placeholder={placeholder} icon="Search" dense={dense} inputRef={inputRef} onLayout={omnibox.onSearchLayout} slashHint={anywhereKey || "/"}
+  if (askOn) return <ImageField model={omnibox.images} theme={theme} compact={dense} row={false} attach="inline" style={{ flex: 1, minWidth: 0 }}><QueryField theme={theme} onLayoutQuery={omnibox.setPhysical} value={query} onChange={setQuery} placeholder={placeholder} icon="Search" dense={dense} inputRef={inputRef} onLayout={omnibox.onSearchLayout} slashHint={chip}
     trailing={<AttachImageButton model={omnibox.images} theme={theme} compact={dense} label="Add image for the Overseer" />}
-    slashTitle={anywhereKey ? homeSearchChipTitle(anywhereKey, sidebarView) : "/ focuses the search"}
+    slashTitle={chipTitle}
     onSubmit={() => { const item = omnibox.enterItem(); if (item || !query.trim()) onEnter(item ?? null); }} onArrow={move} listKeys={!query.trim()} /></ImageField>;
-  return <QueryField theme={theme} onLayoutQuery={omnibox.setPhysical} value={query} onChange={setQuery} placeholder={placeholder} icon="Search" dense={dense} inputRef={inputRef} onLayout={omnibox.onSearchLayout} slashHint={anywhereKey || "/"}
-    slashTitle={anywhereKey ? homeSearchChipTitle(anywhereKey, sidebarView) : "/ focuses the search"}
+  return <QueryField theme={theme} onLayoutQuery={omnibox.setPhysical} value={query} onChange={setQuery} placeholder={placeholder} icon="Search" dense={dense} inputRef={inputRef} onLayout={omnibox.onSearchLayout} slashHint={chip}
+    slashTitle={chipTitle}
     onSubmit={() => { const item = omnibox.enterItem(); if (item || !query.trim()) onEnter(item ?? null); }} onArrow={move} listKeys={!query.trim()} />;
 }
 
@@ -271,9 +279,10 @@ export function FilterField({ theme, filter, dense, onEnter, step, searchKey, on
   step?: FilterStepOwner; searchKey?: string | null; onFocusChange?: (focused: boolean) => void }) {
   const query = filter.query;
   useFilterStepField(step, filter.inputRef, () => query);
-  const key = filterKey(dense, step, searchKey);
+  const badge = useKeyBadge(SEARCH_ACTION);
+  const key = filterKey(dense, step, badge ? ANY_KEY : searchKey);
   return <QueryField theme={theme} onLayoutQuery={filter.setPhysical} value={filter.query} onChange={filter.setQuery} placeholder={["Filter workspaces", "Filter"]} icon="ListFilter" dense={dense} box={dense ? FILTER_BOX : undefined} inputRef={filter.inputRef}
-    slashHint={key ?? false} slashTitle={key ? filterChipTitle(key) : undefined} onFocusChange={onFocusChange}
+    slashHint={key ? badge ?? key : false} slashTitle={key ? filterChipTitle(key) : undefined} onFocusChange={onFocusChange}
     onSubmit={() => { const key = filter.enterKey(); if (key) onEnter(key); }} onArrow={filter.move} listKeys={!filter.query.trim()} />;
 }
 /** The sidebar filter's drawn height on a phone, in its 44 target (2.7.0: "a tall field"). */
@@ -282,9 +291,19 @@ export const FILTER_BOX = 40;
 export const filterKey = (dense: boolean, step: FilterStepOwner | undefined, searchKey: string | null | undefined): string | null => !dense && Platform.OS === "web" && step ? searchKey ?? null : null;
 /** Under the sidebar's control row while the filter holds the caret: what the search key does next. */
 export function FilterAgainLine({ theme, keyLabel, shown }: { theme: Theme; keyLabel: string | null; shown: boolean }) {
+  const badge = useKeyBadge(SEARCH_ACTION);
+  // Paseo 0.20: Paseo's badge, then the words; with no key there (its badge draws nothing) there's no line.
+  const [badgeWidth, setBadgeWidth] = useState(0);
+  if (badge && shown) return <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingTop: 4, paddingHorizontal: 2, opacity: badgeWidth ? 1 : 0 }}>
+    <View onLayout={e => setBadgeWidth(e.nativeEvent.layout.width)}>{badge}</View>
+    {!!badgeWidth && <Text numberOfLines={1} style={{ ...text(theme.colors, false).meta, flexShrink: 1 }}>{filterAgainLine("").trim()}</Text>}
+  </View>;
   if (!keyLabel || !shown) return null;
   return <Text numberOfLines={1} style={{ ...text(theme.colors, false).meta, paddingTop: 4, paddingHorizontal: 2 }}>{filterAgainLine(keyLabel)}</Text>;
 }
+
+/** Names the key where Paseo 0.20 draws the key itself as a badge (hover titles). */
+const ANY_KEY = "The search key";
 
 /** Kept outside the textbox: never changes the query or adds a decision to the search flow. */
 export function LayoutNotice({ theme, query, dense }: { theme: Theme; query?: string | null; dense: boolean }) {

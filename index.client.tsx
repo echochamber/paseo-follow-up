@@ -4,7 +4,8 @@ import { announceWorkspaceState } from "./client/workspace-state";
 import { openLinkQuietly, LinkBrowser } from "./client/open-link";
 import { contributeDisplay, displayValues } from "./client/display";
 import { newViewOn } from "./shared/display";
-import { createNewKey, createSearchKey, installSearchShortcut } from "./client/search-key";
+import { createNewKey, createSearchKey, followDisplayKeys, installSearchShortcut, searchPress } from "./client/search-key";
+import { actionsHost, installAnywhereActions, SEARCH_KEYWORDS } from "./client/anywhere-actions";
 import { requestSearch } from "./client/search-focus";
 import { contributeNewRow } from "./client/new-entry";
 import { NEW_NAME, OLD_NAMES } from "./shared/new-name";
@@ -245,16 +246,22 @@ export default function contribute(host: PluginClientContext) {
     else if (!on && removeAsk) { void removeAsk(); removeAsk = null; }
   };
   removers.push(extras.subscribe(syncAsk), () => removeAsk?.());
+  // keys-are-paseo-actions-on-0-20: on Paseo 0.20+ Search and New from anywhere are Paseo actions (Settings → Shortcuts,
+  // their ⌘K rows with the key); the developer's pick in Display is the default key. Older Paseo keeps the ⌘K items
+  // below and the one global listener (client/search-key.ts).
+  const actions = actionsHost(client);
+  const NEW_KEYWORDS = [...OLD_NAMES, "dispatch", "start", "workspace", "issue", "linear", "task", "create"];
+  const pressSearch = searchPress(client, { screenId: OVERVIEW, focus: extras.searchFocus, filter: extras.filterStep });
+  if (actions) removers.push(followDisplayKeys(searchKey, newKey));
   // ⌘K "Follow-up: Search" opens Home and focuses its search; its title names the search-from-anywhere key
   // (Settings → Display), re-listed when that key changes. The key itself is one global listener.
   let removeSearch: (() => unknown) | null = null;
   const syncSearch = () => {
     void removeSearch?.();
     const label = searchKey.label();
-    removeSearch = client.addCommandCenterItem({ id: "follow-up-search", title: label ? `Follow-up: Search (${label})` : "Follow-up: Search", icon: "Search", keywords: ["search", "find", "workspace", "branch", "PR", "omnibox", "shortcut"], context: "global",
+    removeSearch = client.addCommandCenterItem({ id: "follow-up-search", title: label ? `Follow-up: Search (${label})` : "Follow-up: Search", icon: "Search", keywords: SEARCH_KEYWORDS, context: "global",
       onSelect({ openScreen }) { requestSearch(extras.searchFocus, () => openScreen({ screenId: OVERVIEW })); } });
   };
-  syncSearch();
   // ⌘K "Follow-up: New…" names New's key the same way, re-listed when it changes.
   let removeNew: (() => unknown) | null = null;
   const syncNew = () => {
@@ -262,14 +269,21 @@ export default function contribute(host: PluginClientContext) {
     // Dispatch off (invariant 242): no ⌘K item until it's on again.
     if (!featureOnNow("dispatch")) return;
     const label = newKey.label();
-    removeNew = client.addCommandCenterItem({ id: "follow-up-new", title: label ? `Follow-up: ${NEW_NAME}… (${label})` : `Follow-up: ${NEW_NAME}…`, icon: "Plus", keywords: [...OLD_NAMES, "dispatch", "start", "workspace", "issue", "linear", "task", "create"], context: "global",
+    removeNew = client.addCommandCenterItem({ id: "follow-up-new", title: label ? `Follow-up: ${NEW_NAME}… (${label})` : `Follow-up: ${NEW_NAME}…`, icon: "Plus", keywords: NEW_KEYWORDS, context: "global",
       onSelect({ openScreen }) { enterNew(openScreen); } });
   };
-  removers.push(followFeature("dispatch", syncNew), newKey.subscribe(syncNew), () => removeNew?.());
+  if (!actions) {
+    syncSearch();
+    removers.push(followFeature("dispatch", syncNew), newKey.subscribe(syncNew), () => removeNew?.());
+    removers.push(searchKey.subscribe(syncSearch), () => removeSearch?.());
+  }
   // The sidebar's New row, optional (its Display switch, new-row-is-optional). Paseo also lists it under its title in Settings →
   // Sidebar → Header, beside its own "New workspace".
   removers.push(contributeNewRow(client, newKey, enterNew));
-  removers.push(searchKey.subscribe(syncSearch), () => removeSearch?.(), installSearchShortcut(client, searchKey, { screenId: OVERVIEW, focus: extras.searchFocus, filter: extras.filterStep }, { key: newKey, open: openNewAnywhere }));
+  removers.push(actions ? installAnywhereActions(actions, {
+    search: { key: searchKey, run: pressSearch },
+    new: { key: newKey, title: `Follow-up: ${NEW_NAME}…`, keywords: NEW_KEYWORDS, run: openNewAnywhere, on: () => featureOnNow("dispatch"), follow: on => followFeature("dispatch", on) },
+  }) : installSearchShortcut(client, searchKey, { screenId: OVERVIEW, focus: extras.searchFocus, filter: extras.filterStep }, { key: newKey, open: openNewAnywhere }));
   // Phase 2: only on hosts with the sidebar-view API (Paseo main after 2026-11-07).
   const views = sidebarViewHost(host);
   // Setup offers "Use Follow-up as your sidebar" only once the view is registered (invariant 289).

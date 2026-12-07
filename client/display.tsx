@@ -4,9 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { displayFeed, inboxListRpc, trustBypassRpc } from "../shared/contracts";
 import { openFeed } from "./feeds";
 import { SendToPaseoCard } from "./send-to-paseo";
-import { SettingsAction, SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { useKeyBadge } from "./key-badge";
+import { NEW_ACTION, SEARCH_ACTION } from "./anywhere-actions";
 import { isMac, searchShortcutHint, searchShortcutOf, searchShortcutOptions, type SearchShortcut , isDesktopApp, newShortcutHint, newShortcutOptions, newShortcutPreset, type NewShortcut} from "../shared/search-key";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { Text } from "./text";
 import { sharedRead } from "./shared-read";
@@ -18,6 +20,22 @@ import { isLanguageChoice, languageOptions, languageRowShown, localesNow, SAME_A
 import { useAppLocale, useText } from "./i18n";
 import { recallLastKnown, registerLastKnown } from "./last-known";
 import { ACTIVE_LABEL, ACTIVE_WINDOWS, activeWindows, type ActiveWindow } from "../shared/home-arrange";
+
+/** Where the keys change on Paseo 0.20+. */
+export const PASEO_SHORTCUTS_HINT = "Change the key in Paseo's Settings → Shortcuts.";
+
+/**
+ * Settings → Keyboard on Paseo 0.20+ (keys-are-paseo-actions-on-0-20): each key as Paseo's badge and where to change it,
+ * no picker. The search index keeps the pickers' entries, which name the same settings.
+ */
+function PaseoKeys({ searchBadge, newBadge }: { searchBadge: ReactElement | null; newBadge: ReactElement | null }) {
+  return <KeyboardCard>
+    <KeyRow label="Search from anywhere" hint={`${searchShortcutHint} ${PASEO_SHORTCUTS_HINT}`}>{searchBadge}</KeyRow>
+    {newBadge && <KeyRow label={`${NEW_NAME} from anywhere`} hint={`Opens ${NEW_NAME} from any screen, even mid-message. ${PASEO_SHORTCUTS_HINT}`}>{newBadge}</KeyRow>}
+  </KeyboardCard>;
+}
+const KeyboardCard = ({ children }: { children: ReactNode }) => <SettingsSection title="Keyboard"><SettingsCard>{children}</SettingsCard></SettingsSection>;
+const KeyRow = SettingsRow;
 
 /** Settings' Active rows say what Display → Active says on each list. */
 const ACTIVE_HINT = { home: "Also in Home's Display menu. Workspaces that need you, are working or sending, snoozed or pinned always show.", sidebar: "Also in the sidebar's Display menu, set separately from Home." };
@@ -138,6 +156,10 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
     if (values !== undefined) publishDisplay(values);
   }, [values]);
 
+  // keys-are-paseo-actions-on-0-20: on Paseo 0.20+ the keys are Paseo's actions, changed in its Settings → Shortcuts.
+  const searchBadge = useKeyBadge(SEARCH_ACTION);
+  const newBadge = useKeyBadge(NEW_ACTION);
+  const paseoKeys = !!searchBadge;
   if (settings.status === "loading") return <ActivityIndicator accessibilityLabel="Loading display settings" color={theme.colors.foregroundMuted} />;
   if (settings.status !== "ready") return (
     <View style={{ gap: 12 }}>
@@ -193,7 +215,7 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
         <View style={{ padding: compact ? 14 : 16 }}><SendToPaseoCard theme={theme} compact={compact} quiet /></View>
       </SettingsCard>
     </SettingsSection>
-    {Platform.OS === "web" && <SettingsSection title="Keyboard" info="Follow-up's key never takes one Paseo uses, and inside a code editor the editor keeps it. Pick None to keep it free.">
+    {Platform.OS === "web" && !paseoKeys && <SettingsSection title="Keyboard" info="Follow-up's key never takes one Paseo uses, and inside a code editor the editor keeps it. Pick None to keep it free.">
       <SettingsCard>
         <SettingsSelect label="Search from anywhere" hint={searchShortcutHint}
           value={searchShortcutOf(settings.values.search_shortcut)} options={searchShortcutOptions(isMac())} disabled={settings.saving}
@@ -203,6 +225,7 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
           onValueChange={(new_shortcut: NewShortcut) => save({ new_shortcut })} />
       </SettingsCard>
     </SettingsSection>}
+    {Platform.OS === "web" && paseoKeys && <PaseoKeys searchBadge={searchBadge} newBadge={newBadge} />}
     </>
   );
 }
