@@ -1,0 +1,1 @@
+- A Needs-you card that only pointed at an open question ("Waiting on your answer to Q30") now shows that question itself, in the card's place.

@@ -10,7 +10,7 @@ import { BATCH_PREFIXES, RECOVERY_TITLES } from "./legacy";
 import { applyEntryPatch, diffEntry, listEntrySchema, sameJson, type ListWorkspace as Workspace } from "./list";
 import { z } from "zod";
 import { decodeLastKnown, encodeLastKnown } from "./last-known";
-import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen, isOther, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
+import { answerMessage, chatPick, duplicateOpenQuestions, findTaskCover, isOpen, isOther, pointedQuestions, TASK_DONE, taskCardsFor, taskNeed, parseAnswerMessage, parseAnswersMessage } from "./questions";
 import { askExpired, briefAnswer, briefAnswers, briefAsks, briefStep, pickBrief, quietDone, reviewersBriefPr, shouldReopen, shownBrief, type Brief } from "./brief";
 import { workspaceHeadline, sayNew, repeatsRow, flagHeadline, HEADLINE_WORD, FYI_KEYS, isAsk } from "./headline";
 import { endedPrs, finishOutlived, flagFate, newEntry, prEndEvent, REASONS, reduce, type InboxRow } from "./inbox";
@@ -917,6 +917,23 @@ export const INVARIANTS: Invariant[] = [
         if (!taskCardsFor(brief, w.questions ?? [], null).includes(q)) return `a brief restating ${q.id} wouldn't point at it`;
         const block = needsYouBlock(items, { questionIds: [q.id], kind: "action" }, w.questions);
         if (block.cards.some(c => c.kind === "brief")) return `a brief pointing at ${q.id} still draws its own card`;
+      }
+      return null;
+    },
+  },
+  {
+    id: "a-pointer-ask-is-its-question",
+    why: "2026-12-07, the developer: a Needs-you card titled \"Waiting on your answer to Q30\", with a PR's chips and Open PR, sat apart from Q30 itself (\"why don't just bump the question?\"). An ask that only points at open questions is recorded as those questions (pointedQuestions), so the question shows once in the brief's place; a mixed ask keeps its card, and an id that isn't open never folds.",
+    check(w, now) {
+      const items = needsYou(w, now);
+      for (const q of w.questions ?? []) {
+        const pointer = { kind: "review", ask: `Waiting on your answer to ${q.id}` };
+        const folded = pointedQuestions(pointer, w.questions ?? []).map(x => x.id);
+        if (isOpen(q) !== folded.includes(q.id)) return isOpen(q) ? `an ask that only points at ${q.id} wouldn't fold into it` : `an ask pointing at ${q.id}, which isn't open, folds into it`;
+        if (pointedQuestions({ kind: "review", ask: `Answer ${q.id}, then merge the release PR` }, w.questions ?? []).length) return `an ask that adds something to ${q.id} folds and hides it`;
+        if (!isOpen(q)) continue;
+        const block = needsYouBlock(items, { questionIds: folded, kind: "decision" }, w.questions);
+        if (block.cards.some(c => c.kind === "brief")) return `a pointer at ${q.id} still draws its own card`;
       }
       return null;
     },
