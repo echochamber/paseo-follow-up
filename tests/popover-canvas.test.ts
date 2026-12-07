@@ -10,7 +10,7 @@ async function clientFiles() {
   return [...files, "index.client.tsx"];
 }
 
-// Invariant 304, popover-pads-and-scrolls-on-every-paseo. Paseo 0.20 stopped padding and scrolling plugin popovers
+// Invariant 306, popover-pads-and-scrolls-on-every-paseo. Paseo 0.20 stopped padding and scrolling plugin popovers
 // (getpaseo/paseo#12088): the pill's popover drew flush to its edges and clipped a tall body. Every host popover draws
 // in the kit's popover-canvas, which pads and scrolls on 0.20+ and passes through on older Paseo.
 test("every host popover draws in the popover canvas", async () => {

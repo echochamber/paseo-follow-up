@@ -3671,7 +3671,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    slot or before any; Same as Paseo follows `client.i18n` live; and a scan of `client/` and `index.client.tsx`
    (`tests/support/hook-calls.ts`, `@babel/parser`) fails on any hook called inside a `try`.
 
-304. **A popover pads and scrolls on every Paseo** (`popover-pads-and-scrolls-on-every-paseo`). Paseo 0.20 hands
+306. **A popover pads and scrolls on every Paseo** (`popover-pads-and-scrolls-on-every-paseo`). Paseo 0.20 hands
    plugin popovers a raw canvas (getpaseo/paseo#12088): no 12px padding, no scroller, a desktop popover capped at
    440px, a phone sheet at 80% of the screen. Older Paseo still pads and scrolls the body. Every host popover (today
    the composer pill, `client/pill.tsx`) draws in the kit's `popover-canvas` (vendored at `client/popover-canvas`,
