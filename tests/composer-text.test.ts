@@ -16,6 +16,7 @@ import { questionSchema, type Question } from "../shared/questions";
 import { briefSchema } from "../shared/brief";
 import { composerText, readsText } from "../shared/composer-text";
 import { putInChat, putInChatOrCopy } from "../shared/put-in-chat";
+import { until } from "./support/until";
 import { clock, workspace } from "./fixtures";
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
 
@@ -23,7 +24,7 @@ register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 type Rendered = { root: Node & { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Rendered; act: (f: () => Promise<void> | void) => Promise<void> };
-const native = await import("./support/native/plugin-client.mjs" as string) as { composersHost: { set(fn: ((sel: unknown) => readonly unknown[]) | null): void } };
+const native = await import("./support/native/plugin-client.mjs" as string) as { composersHost: { set(fn: ((sel: unknown) => readonly unknown[]) | null): void }; rpc: { reply: (name: string, input: unknown) => unknown } };
 /** The Android app's composer for the asking agent: every command there, no `prompt`. */
 const asked: unknown[] = [];
 const textless = { context: "agent", attachments: [], setPrompt() {}, insertText() {}, focus: async () => {} };
@@ -50,21 +51,32 @@ const textOf = (n: unknown): string => typeof n === "string" ? n : n && typeof n
 const clients: QueryClient[] = [];
 test.after(() => { for (const c of clients) c.clear(); native.composersHost.set(null); });
 
-/** Renders `el`; returns its text and the first error React logged (a boundary's catch included). */
-async function mount(el: unknown) {
+/**
+ * Renders `el` and waits for `ready` (the card's options on screen, by default) or a logged error; returns its text and
+ * the first error React logged (a boundary's catch included).
+ */
+async function mount(el: unknown, ready: (text: string) => boolean = text => /CSV/.test(text)) {
   forgetDrafts(); asked.length = 0;
   let r!: Rendered; let error: unknown = null;
   const orig = console.error; const warn = console.warn;
   console.error = (...a: unknown[]) => { if (!/deprecated|not wrapped in act/.test(String(a[0]))) error ??= a[0]; }; console.warn = () => {};
-  try { await act(async () => { r = create(createElement(QueryClientProvider, { client: clients[clients.push(testQueryClient({ defaultOptions: { queries: { retry: false } } })) - 1] }, el)); await new Promise(res => setTimeout(res, 20)); }); }
+  const textNow = () => r ? r.root.findAll(n => typeof n.type === "string").map(textOf).join("\n") : "";
+  try {
+    await act(async () => { r = create(createElement(QueryClientProvider, { client: clients[clients.push(testQueryClient({ defaultOptions: { queries: { retry: false } } })) - 1] }, el)); });
+    await until(async () => { await act(async () => {}); return error !== null || ready(textNow()); }, "the surface drawn");
+  }
   catch (e) { error ??= e; }
   finally { console.error = orig; console.warn = warn; }
-  const text = r ? r.root.findAll(n => typeof n.type === "string").map(textOf).join("\n") : "";
+  const text = textNow();
   r?.unmount();
   return { text, error };
 }
 
 const brief = briefSchema.parse({ id: "brief:q2", source: "agent", kind: "decision", ask: q.title, at, workspaceId: w.id, questionIds: [q.id], decisions: [{ id: q.id, question: q.question, options: q.options }] });
+// The worker's live read: this brief is still the agent's open ask, so the chat card keeps asking (not "moved on").
+const standInReply = native.rpc.reply;
+native.rpc.reply = (name, input) => name === "follow.inbox-brief" ? { brief } : standInReply(name, input);
+test.after(() => { native.rpc.reply = standInReply; });
 const surfaces: [string, unknown][] = [
   ["the panel and the workspace view", createElement(QuestionBody, { workspace: w, question: q, theme, now: clock, compact: false, dismissAt: "foot" })],
   ["Catch up's card (phone)", createElement(QuestionBody, { workspace: w, question: q, theme, now: clock, compact: true, inline: false, dismissAt: "host", moreContext: false })],
@@ -89,7 +101,7 @@ for (const [name, el] of surfaces) {
 test("invariant 299: a composer without text counts as none, so Put in chat falls back to Copy", async () => {
   let got: unknown = "unset";
   function Probe() { got = useChatComposer("acme-main"); return null; }
-  const { error } = await mount(createElement(Probe, null));
+  const { error } = await mount(createElement(Probe, null), () => got !== "unset");
   assert.equal(error, null);
   assert.equal(got, null);
 });
