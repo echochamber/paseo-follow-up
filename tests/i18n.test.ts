@@ -101,7 +101,10 @@ test("the moves are translated wherever they render", async () => {
 test("the moves render in the chosen language, and Same as Paseo follows the app", async () => {
   const { publishDisplay } = await import("../client/display");
   const { useText } = await import("../client/i18n");
-  const client = await import("@getpaseo/plugin/client" as string) as { translationHost: { set(l: string | undefined): void } };
+  // Same as Paseo reads the host's `client.i18n` (index.client.tsx hands it to setAppLocaleSource; invariant 303).
+  const { setAppLocaleSource } = await import("../client/i18n");
+  let appLocale: string | undefined;
+  const client = { translationHost: { set(l: string | undefined) { appLocale = l; setAppLocaleSource(() => appLocale); } } };
   const { Button } = await import("../client/kit");
   const theme = { colors: new Proxy({}, { get: () => "#888888" }) } as never;
   function Moves() { const t = useText(); return createElement(Button, { theme, title: t("moves.signOff"), onPress() {} }); }

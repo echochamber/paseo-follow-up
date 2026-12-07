@@ -8,9 +8,12 @@ the rest of the UI moves to keys after the workspace view redesign. Only English
 
 Paseo's app offers its own list of languages, and the plugin SDK's `useTranslation` resolves a plugin's text in the
 app's language, so a language Paseo doesn't offer would never show. Follow-up's Display field `language` is `app`
-(Same as Paseo, the default) or any language Follow-up ships; the client reads the app's language from the SDK's
-translation runtime (Paseo 0.16) and the host's `client.i18n.locale` where no hook can run (⌘K items, the row menu).
-Paseo 0.15 has neither, so Same as Paseo reads English there.
+(Same as Paseo, the default) or any language Follow-up ships. The client reads the app's language from the host's
+`client.i18n` (Paseo 0.16's translation runtime: `locale`, and `subscribe` for a change while the app runs), handed to
+`setAppLocaleSource` in `index.client.tsx`. Components read it with a plain `useSyncExternalStore` (`useAppLocale`), and
+⌘K items and the row menu read it directly (`textNow`). It is never read through the SDK's `useTranslation` hook:
+that hook used to be called inside try/catch, and a throw from it shifted every later hook's slot (invariant 303).
+Paseo 0.15 has no `i18n`, and a read that throws reads as no language, so Same as Paseo reads English there.
 
 Settings → General shows the Language row only once a second language ships (`languageRowShown`): with English alone
 it would be a picker with one real choice. The setting, `display_settings`/`set_display` and the lookup exist either
