@@ -2571,6 +2571,8 @@ export default function contribute(server: PluginServerContext) {
       questionIds = linked.questionIds; createdIds = linked.createdIds; dismissed = linked.dismissed;
       // one-ask-one-title: a brief that folds into its question is named by the question everywhere.
       call = { ...call, ask: linked.ask };
+      // Invariant 302: an ask that only pointed at open questions is those questions, a decision like questions=[...].
+      if (linked.pointed.length) call = { ...call, kind: "decision" };
       // The brief maps decisions to questions by position, so the record keeps them aligned (a linked question shows as itself).
       const { questions: _refs, ...rest } = call;
       call = { ...rest, ...(linked.decisions.length ? { decisions: linked.decisions } : {}) };

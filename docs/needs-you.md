@@ -621,6 +621,14 @@ card beside a question list.
   brief's ask (`foldedAsk`), so the Home row, the sidebar row, the pill, the chat card and the panel name it the same
   way; the agent's context stays the card's body. Over several open questions the agent's own ask stays the title
   ("Two calls on the invoice export"); the first question's title would repeat as the card's item 1.
+- **A pointer ask is its question** (`a-pointer-ask-is-its-question`, invariant 302): a `needs_you` ask that only
+  points at open questions ("Waiting on your answer to Q30", "Please decide Q4 and Q7") is recorded as
+  `questions: [...]` would be (`pointedQuestions`, `shared/questions.ts`, run by `needsYouQuestions`), kind decision.
+  Needs you then shows the question itself in the brief's place and time, on every surface, and answering it settles
+  the brief. The rule for a mixed ask: only the one-line ask is read, and any word beyond pointing ("Answer Q30, then
+  merge #12") keeps the brief's own card as the agent wrote it, with the question as its own item (two asks, two
+  counts). Links and context never count. An id that isn't open (answered, withdrawn, dismissed, never stored) stays
+  plain text and never folds. Tests: `tests/needs-you-pointer.test.ts`.
 - **Say it once** (`say-it-once`): a flag's headline line (the Home and sidebar row's text, the pill sheet's ask)
   never repeats its word, its pill label or the PR chip. A merged or closed PR's flag carries the PR's title
   (`ReasonEntry.title`, from `prEndEvent`) and reads it, not "#240 merged"; a flag stored before that keeps its line.

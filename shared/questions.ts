@@ -581,6 +581,29 @@ export function taskCardsFor<Q extends QuestionShape & Pick<Question, "id" | "an
   });
 }
 
+/**
+ * Words that only point at a question: "Waiting on your answer to Q30", "Please decide Q4 and Q7 above". An ask made of
+ * nothing else asks nothing of its own.
+ */
+const POINTER_WORDS = new Set(["a", "above", "all", "an", "and", "answer", "answering", "answers", "are", "awaiting", "below", "blocked", "both", "by", "call", "calls", "card", "cards", "choice", "choose", "decide", "decision", "decisions", "for", "from", "here", "i", "im", "in", "input", "is", "it", "its", "me", "my", "need", "needed", "needs", "on", "open", "or", "pending", "pick", "please", "question", "questions", "reply", "see", "still", "the", "them", "these", "this", "those", "to", "until", "wait", "waiting", "waits", "you", "your"]);
+/**
+ * The open questions a needs_you ask only points at (invariant 302, a-pointer-ask-is-its-question), so its brief
+ * folds into them as `questions: [...]` would: Needs you shows the question itself, in the brief's place and time,
+ * and answering it settles the brief (briefQuestionsEvent). Empty when the ask adds anything else for the developer
+ * to do: "Answer Q30, then merge #12" keeps its own card, worded as the agent wrote it, and Q30 stays its own item
+ * (two asks, two counts). Only the one-line ask is read: links and context explain, they don't ask. A Q id that
+ * isn't open here (answered, withdrawn, dismissed, never stored) is plain text: it never folds, and it alone adds
+ * nothing. A done brief asks nothing, and a call with decisions or questions already says what it asks.
+ * 2026-12-07: a review card titled "Waiting on your answer to Q30" sat in Needs you apart from Q30 itself.
+ */
+export function pointedQuestions<Q extends Pick<Question, "id" | "answer" | "closed">>(call: { kind?: string; ask?: string; decisions?: readonly unknown[]; questions?: readonly string[] }, questions: readonly Q[]): Q[] {
+  if (!call.ask || call.kind === "done" || call.decisions?.length || call.questions?.length) return [];
+  const open = questionRefs(call.ask).flatMap(id => questions.filter(q => q.id === id && isOpen(q)));
+  if (!open.length) return [];
+  const rest = call.ask.replace(/\bQ\d+\b/g, " ").replace(/#\d+\b/g, " ").toLowerCase().replace(/[’']/g, "").split(/[^a-z0-9]+/).filter(Boolean);
+  return rest.every(w => POINTER_WORDS.has(w)) ? open : [];
+}
+
 export const QUESTION_DEDUPE_MIGRATION = "dedupe-open-questions-1";
 /**
  * One-time cleanup (1.4.0-beta.25): open questions that repeat an older open one close as "Duplicate of Qn.". The
