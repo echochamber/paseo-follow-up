@@ -2,6 +2,35 @@
 
 What changed in each version of Follow-up, newest first. Follow-up shows "What's new" after an update that brings new release notes: the curated part of each stable release since you last looked (betas install quietly; Settings → General can turn it off), and every version's notes from Home's version line.
 
+## 2.7.1 (2026-12-07)
+
+Fixes for 2.7.0.
+
+- **Agents ask before installing outside code.** Setting up Send to Paseo or installing an update from an agent now waits in Needs you for your Approve or Decline.
+- **Home's brief matches Needs you.** It no longer says "Nothing needs you." while Needs you lists another plugin's ask, an issue nobody's on or an approval request.
+- **An answered review isn't sent again.** Follow-up no longer re-sends /fix-pr for a change request the agent already answered; a new review still goes out.
+- **Paseo 0.20:** the pill's pop-up has its margins back and scrolls when tall.
+- **Catch up on a phone:** a question opened beside its card scrolls again, and Skip workspace, which never did anything, is gone (swipe left to skip).
+
+<details><summary>Full changelog since 2.7.0</summary>
+
+### Home and Needs you
+
+- On Paseo 0.20 the pill's popover has its margins back and scrolls when tall, with Open Follow-up kept in view; the New tab list now names the side panel "Follow-up side panel".
+
+### Questions and answers
+
+- On a phone, a question opened beside its card in Catch up scrolls again, so a long question's last option and Send are always in reach.
+
+### Fixes
+
+- An agent can no longer install or start outside code on its own: asking to set up Send to Paseo or install an update now waits in Needs you for your Approve or Decline.
+- A change request the agent already answered (a push after the review, or its acknowledged reply) no longer sends /fix-pr again while the reviewer hasn't re-reviewed; a new review still does.
+- Home's brief no longer says "Nothing needs you." while Needs you lists another plugin's ask or an issue nobody's on, and its Needs you today list now lists those rows and approval requests too.
+- Catch up no longer shows Skip workspace or lists Shift+J, which never did anything. On a phone, swiping left skips the card. The agent list keeps updating after the computer's clock is set back.
+
+</details>
+
 ## 2.7.0 (2026-12-07)
 
 Answer from Needs you, a quicker Dispatch, and Settings search.
