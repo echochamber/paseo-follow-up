@@ -11,6 +11,8 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 import { createElement as ce, useState, useSyncExternalStore, useCallback, useMemo } from "react";
 import { hookCallsInTry, clientSources, read } from "./support/hook-calls";
+import { existsSync } from "node:fs";
+import { dirname, join, normalize } from "node:path";
 const createElement = (type: unknown, props: unknown, ...kids: unknown[]) => ce(type as never, props as never, ...(kids as never[]));
 
 register("./support/native/hooks.mjs", import.meta.url);
@@ -94,4 +96,27 @@ test("invariant 303: no client code calls a hook inside a try block", () => {
 test("the scan finds a hook in a try, and not one in a function made there", () => {
   const src = `function A() { try { const x = useFoo(); host.useBar!({}); } catch {} }\nfunction B() { try { const f = () => useFoo(); } catch {} useBaz(); }`;
   assert.deepEqual(hookCallsInTry(src, "x.tsx").map(h => h.line), [1, 1]);
+});
+
+/** The client files `entry` reaches through relative imports. */
+function reaches(root: string, entry: string): Set<string> {
+  const seen = new Set<string>(); const todo = [entry];
+  while (todo.length) {
+    const f = todo.pop()!; if (seen.has(f)) continue; seen.add(f);
+    for (const m of read(root, f).matchAll(/from "(\.[^"]+)"/g)) {
+      const base = normalize(join(dirname(f), m[1]!));
+      const hit = [".tsx", ".ts", "/index.tsx", "/index.ts"].map(x => base + x).find(x => existsSync(join(root, x)));
+      if (hit) todo.push(hit);
+    }
+  }
+  return seen;
+}
+
+test("invariant 303: the toast layer, Follow-up's own React root outside Paseo's providers, never reaches a host hook that needs them", () => {
+  // Every Paseo surface sits inside PluginInstallationProvider (client/composers.ts cites where); the toast layer is
+  // mounted with AppRegistry on its own root, so the composers hook there would throw on every render.
+  const root = new URL("..", import.meta.url).pathname;
+  const files = reaches(root, "client/toasts.tsx");
+  assert.ok(files.has("client/toast-store.ts"), "the walk follows imports");
+  for (const hostOnly of ["client/composers.ts", "client/put-in-chat.ts", "client/chat-seen.tsx", "client/i18n.tsx"]) assert.ok(!files.has(hostOnly), `client/toasts.tsx reaches ${hostOnly}`);
 });

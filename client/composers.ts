@@ -21,8 +21,14 @@ export const useHostComposers = hostComposers(pluginClient);
  * The composer `selector` names, or null where Paseo can't give one: an older host, an agent Paseo's composers don't
  * cover, or a composer whose text isn't a string (the Android app, 2026-12-07). The host's hook runs on every render,
  * never inside try/catch (invariant 303): a throw caught part-way would leave this component's hook list a different
- * length on the next render. Every Paseo surface is inside the composers provider (the same installation provider
- * `useRpc` needs), so a throw from it is a real fault and goes to the surface's boundary.
+ * length on the next render. Every Paseo surface is inside the composers provider, so a throw from it is a real fault and
+ * goes to the surface's boundary. Checked in Paseo v0.16.0 to v0.20.0: `PluginInstallationProvider` (installation-
+ * provider.tsx) holds `PluginComposersProvider`, and it wraps screens (surface-screen.tsx), workspace panels
+ * (workspace-panels/panel.tsx), timeline items (timeline/view.tsx) and settings screens; `PluginEnvironmentProvider`
+ * (popover.tsx) wraps it again around header buttons, composer pills and their popovers (buttons/view.tsx,
+ * composer-pill-items), sidebar header items (sidebar-items), the sidebar view (sidebar-view) and row badges
+ * (workspace-row-badge-items); native sheets rebuild it (usePluginRuntimeContextBridge). Follow-up's own root, the
+ * toast layer (client/toasts.tsx), never reaches this hook (tests/hooks-every-render.test.ts).
  */
 export function useComposer(selector: { agentId: string } | { focused: true }, use: UseComposers | null = useHostComposers): ComposerText | null {
   if (!use) return null;
