@@ -40,6 +40,7 @@ import { notice, openQuestion, runAction } from "./toasts";
 import { DismissX, useDismiss } from "./dismiss";
 import { putInChatOrCopy } from "../shared/put-in-chat";
 import { useChatComposer } from "./put-in-chat";
+import { composerText } from "../shared/composer-text";
 import { Marked, NoMatchRow, useSectionSearch } from "./section-search";
 import { questionStatus } from "../shared/section-search";
 import { answerImagesKey, clearPendingAnswer, confirmPendingAnswer, failPendingAnswer, markSentHere, pendingKey, retryPendingAnswer, setPendingAnswer, usePendingAnswer, usePendingAnswers, type PendingAnswer } from "./pending-answers";
@@ -425,7 +426,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   </View>;
   // Invariant 292: Put in chat is a draft, so the card stays open. While the answer is really in the agent's composer
   // (Paseo lets a plugin read it, and re-renders on each change) one quiet line says so; it goes when the text does.
-  const inBox = open && !q.outside && !!composer?.prompt.includes(answerMarker(q.id));
+  const inBox = open && !q.outside && composerText(composer).includes(answerMarker(q.id));
   // The answer as recorded and a send that failed, under the options.
   const after = <>
     {inBox && <View style={{ flexDirection: "row", gap: 6 }}>

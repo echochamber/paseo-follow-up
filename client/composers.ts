@@ -1,4 +1,5 @@
 import * as pluginClient from "@getpaseo/plugin/client";
+import { readsText, type HostComposer } from "../shared/composer-text";
 
 /**
  * Paseo's composers through its public plugin API (`useComposers`, 0.16+): the reply draft's shared words
@@ -6,7 +7,7 @@ import * as pluginClient from "@getpaseo/plugin/client";
  */
 
 /** The slice of Paseo's composer Follow-up uses (`PluginComposer`). */
-export type ComposerText = { prompt: string; setPrompt(text: string): void };
+export type ComposerText = HostComposer & { setPrompt(text: string): void };
 export type UseComposers = (selector: { agentId: string } | { focused: true }) => readonly ComposerText[];
 
 /** Paseo 0.16+'s `useComposers`, or null on a host without it (0.15). */
@@ -18,11 +19,15 @@ export const useHostComposers = hostComposers(pluginClient);
 
 /**
  * The composer `selector` names, or null where Paseo can't give one: an older host, a surface outside a composers
- * provider (the hook throws there, the same way on every render of a mount), an agent Paseo's composers don't cover.
+ * provider (the hook throws there, the same way on every render of a mount), an agent Paseo's composers don't cover,
+ * or a composer whose text isn't a string (the Android app, 2026-12-07).
  */
 export function useComposer(selector: { agentId: string } | { focused: true }, use: UseComposers | null = useHostComposers): ComposerText | null {
   if (!use) return null;
-  try { return use(selector)[0] ?? null; } catch { return null; }
+  let composer: ComposerText | null;
+  try { composer = use(selector)[0] ?? null; } catch { return null; }
+  // A composer whose text Follow-up can't read is no composer (shared/composer-text.ts).
+  return readsText(composer) ? composer : null;
 }
 
 /** Two reads of Paseo's composers name the same agent: Paseo hands out one handle per agent's composer state. */
