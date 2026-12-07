@@ -2,7 +2,7 @@
 
 What changed in each version of Follow-up, newest first. Follow-up shows "What's new" after an update that brings new release notes: the curated part of each stable release since you last looked (betas install quietly; Settings → General can turn it off), and every version's notes from Home's version line.
 
-## 2.7.0 (2026-12-06)
+## 2.7.0 (2026-12-07)
 
 Answer from Needs you, a quicker Dispatch, Settings search, and a new workspace view to try as a beta.
 
