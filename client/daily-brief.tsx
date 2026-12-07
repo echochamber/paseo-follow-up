@@ -49,13 +49,17 @@ export function DayLineView({ day, theme, compact }: { day: DayLine; theme: Them
   </View>;
 }
 
-/** One numbered line: a title in plain words and why it's here; a tap opens its row (or Start… for an issue). */
-function TodayRow({ item, n, theme, onSelect }: { item: TodayItem; n: number; theme: Theme; onSelect: (key: string) => void }) {
+/**
+ * One numbered line: a title in plain words and why it's here; a tap opens its row (Start… for an issue, Needs you for
+ * a Home-level row, whose buttons live there).
+ */
+function TodayRow({ item, n, theme, onSelect, onNeeds }: { item: TodayItem; n: number; theme: Theme; onSelect: (key: string) => void; onNeeds?: () => void }) {
   const c = theme.colors; const t = text(c, true);
   // Dispatch off (invariant 242): an issue's line reads, but opens nothing.
   const dispatchOn = useFeatureOn("dispatch");
-  const go = () => item.open.kind === "row" ? onSelect(item.open.key) : dispatchOn ? openNew({ source: item.open.key }) : undefined;
-  return <Pressable accessibilityRole="button" accessibilityLabel={`${n}. ${item.title}. ${item.why}. ${item.open.kind === "issue" ? "Start" : "Open"}.`} onPress={go}
+  const open = item.open;
+  const go = () => open.kind === "row" ? onSelect(open.key) : open.kind === "alert" ? onNeeds?.() : dispatchOn ? openNew({ source: open.key }) : undefined;
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${n}. ${item.title}. ${item.why ? `${item.why}. ` : ""}${open.kind === "issue" ? "Start" : "Open"}.`} onPress={go}
     style={state => ({ flexDirection: "row", alignItems: "flex-start", gap: 10, minHeight: 48, paddingVertical: 8, paddingHorizontal: 8, marginHorizontal: -8, borderRadius: 8,
       backgroundColor: state.pressed ? c.surface2 : (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>
     <Text style={[t.meta, { width: 14, textAlign: "right", paddingTop: 1 }]}>{n}</Text>
@@ -78,7 +82,7 @@ export function TodayList({ brief, theme, onSelect, onMore }: { brief: DailyBrie
   if (!total) return <Text style={[t.body, { color: c.foregroundMuted }]}>Nothing needs you today.</Text>;
   return <View style={{ gap: 0 }}>
     <Text accessibilityRole="header" style={[t.section, { marginBottom: 2 }]}>{`Needs you today · ${total}`}</Text>
-    {brief.today.map((item, i) => <TodayRow key={item.id} item={item} n={i + 1} theme={theme} onSelect={onSelect} />)}
+    {brief.today.map((item, i) => <TodayRow key={item.id} item={item} n={i + 1} theme={theme} onSelect={onSelect} onNeeds={onMore} />)}
     {brief.more > 0 && (onMore
       ? <Pressable accessibilityRole="link" onPress={onMore} hitSlop={8} style={{ paddingVertical: 6, minHeight: 44, justifyContent: "center" }}><Text style={[t.meta, { color: c.foreground }]}>+{brief.more} more in Needs you</Text></Pressable>
       : <Text style={[t.meta, { paddingVertical: 6 }]}>+{brief.more} more in Needs you</Text>)}

@@ -305,6 +305,11 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
 - **Grouping** (`shared/home.ts`): every workstream in one list, grouped by what it needs (`HOME_GROUPS`: needs,
   sending, running, waiting, later, quiet). A tracked workspace's group comes from `trackedGroup`, which reads the
   status model ([workspaces.md](workspaces.md#status-model)).
+- **The brief counts and lists what Needs you lists** (invariant 311, `the-brief-counts-and-lists-what-needs-you-lists`):
+  `briefPane` takes the Home-level rows (`raisedLeads`: other plugins' asks, then issues nobody's on), so the first of
+  them leads the headline before any workspace row, the count is the strip's, and it never reads "Nothing needs you"
+  while Needs you counts a row. Its Needs you today list (`dailyBrief`) lists those same rows, other plugins' asks and
+  approval requests included, in Needs you's order. Home and `daily_brief` pass the same rows.
 - **One ask reads the same everywhere** (invariant 249, `one-ask-reads-the-same-everywhere`): every Home-level
   Needs-you number reads `useHomeCounts` (Display's filters applied); a running agent never hides its workspace's ask
   (an approved PR reads Merge with "· 1 running"); a finish after Ask again reads that the Done check is out
