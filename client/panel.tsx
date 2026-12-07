@@ -505,7 +505,7 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
   onSent?: () => void;
 }) {
   const control = useRpc(controlRpc); const refresh = useRpc(refreshRpc); const browserRead = useRpc(browserStatusRpc);
-  // The new workspace view (invariant 220): on unless Display use_previous_workspace_view is on.
+  // The new workspace view (invariant 220): only while Display enable_workspace_view_beta is on.
   const newView = useNewView();
   // Needs you reads the saved reviewer lists (an "ask reviewers" row, No review): loaded here for both views, since
   // only the previous view's Needs-you block loaded them and the new view's index computed Needs you without them.
@@ -608,8 +608,8 @@ function WorkspaceViewBody({ theme, layout, workspace: w, navigation, loadError,
     { key: "log", node: log }, { key: "extras", node: extras },
   ].filter(x => !!x.node);
   const one = <>{shipped}{needs}{pointedCards}{agentCard}{messages}{questions}{shownCards}{history}{stacks}{tasks}{log}{extras}</>;
-  // The workspace view (invariant 220, the default since 2.7): an index and a reader. Display use_previous_workspace_view
-  // on draws exactly what is below; off, the same sheets and actions, laid out by client/view-r.tsx.
+  // The new workspace view (invariant 220, an opt-in beta): an index and a reader. Display enable_workspace_view_beta
+  // off draws exactly what is below; on, the same sheets and actions, laid out by client/view-r.tsx.
   if (newView) {
     const wideR = width >= 760 && !compact;
     // one-needs-you-count (invariant 224): the header's "N need you" is the index's Needs-you count.

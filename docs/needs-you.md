@@ -345,7 +345,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   sent only when it ends, through the card's own path (`follow.answer-question`, `follow.sign-off`); meanwhile the row
   holds its place and reads "Sending A · CSV [Undo]", then "Sent" for 2 s. That row's Undo is the only one, on every
   surface: the window runs without a toast over the list (`inPlace`; Ctrl+Z still finds it). In the new workspace view
-  (the default since 2.7) each index Needs-you question row carries the same line (`needChips` in
+  (Display › New workspace view (beta)) each index Needs-you question row carries the same line (`needChips` in
   `shared/view-r.ts`, on `needsEntries`' rows, so the count stays one), and its Read opens the row in the reader. A line
   draws nothing until it is measured, then its chips once; a line drawn later starts at the last measured width. Cost
   (Home, 20 question rows): `tests/home-cost.test.ts`.

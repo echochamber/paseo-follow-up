@@ -1,21 +1,51 @@
-import * as sdk from "@getpaseo/plugin/client";
 import { useMemo, useSyncExternalStore } from "react";
 import { english, localesNow, resolveLocale, translator, type Tr } from "../shared/i18n";
 import { displayValues, subscribeDisplay } from "./display";
 
 /**
  * Follow-up's text in its own language (invariant 199, docs/translations.md): Display `language`, or with Same as
- * Paseo the app's language, read from the SDK's translation runtime. Paseo 0.15 has none, and a surface outside a
- * plugin contribution has no provider: both read English, never a crash.
+ * Paseo the app's language. That is read from the host's `client.i18n` (Paseo 0.16+; index.client.tsx hands it over
+ * through `setAppLocaleSource`), never through the SDK's `useTranslation` hook: invariant 303 (every hook runs every
+ * render). The hook used to be called inside try/catch, and on 2026-12-07 a throw from it on the Android app shifted
+ * every later hook's slot (Catch up's "Cannot convert undefined value to object"). Paseo 0.15 has no `i18n`, and a read
+ * that throws reads as no language: both are English, never a crash.
  */
-let probe: unknown = null;
+type AppLocale = { get: () => string | undefined; subscribe: (listener: () => void) => () => void };
+const NONE: AppLocale = { get: () => undefined, subscribe: () => () => {} };
+let appLocale: AppLocale = NONE;
+const appListeners = new Set<() => void>();
+let unsubscribeHost: (() => void) | null = null;
+
+/**
+ * index.client.tsx hands the host's language here: `get` reads it (Paseo 0.16's `client.i18n.locale`; absent on 0.15)
+ * and `subscribe`, when the host has one, says when it changes. Every reader (useAppLocale, textNow) reads this one source.
+ */
+export function setAppLocaleSource(get: () => string | undefined, subscribe?: (listener: () => void) => () => void) {
+  unsubscribeHost?.(); unsubscribeHost = null;
+  appLocale = { get, subscribe: subscribe ?? NONE.subscribe };
+  if (appListeners.size) unsubscribeHost = hostSubscribe(changed);
+  changed();
+}
+function changed() { for (const l of [...appListeners]) l(); }
+function hostSubscribe(listener: () => void): () => void {
+  try { const off = appLocale.subscribe(listener); return typeof off === "function" ? off : () => {}; } catch { return () => {}; }
+}
+function subscribeAppLocale(listener: () => void): () => void {
+  appListeners.add(listener);
+  if (appListeners.size === 1) unsubscribeHost = hostSubscribe(changed);
+  return () => {
+    appListeners.delete(listener);
+    if (!appListeners.size) { unsubscribeHost?.(); unsubscribeHost = null; }
+  };
+}
+/** The app's language now; undefined when the host has none or the read throws. */
+function appLocaleNow(): string | undefined {
+  try { const v = appLocale.get(); return typeof v === "string" && v ? v : undefined; } catch { return undefined; }
+}
+
+/** The app's language, live: one plain React hook, the same on every render. */
 export function useAppLocale(): string | undefined {
-  const use = (sdk as { useTranslation?: (messages: never) => { locale: string } }).useTranslation;
-  if (typeof use !== "function") return undefined;
-  try {
-    probe ??= (sdk as { defineTranslations: (d: unknown) => unknown }).defineTranslations({ resources: { en: { language: "English" } } });
-    return use(probe as never).locale;
-  } catch { return undefined; }
+  return useSyncExternalStore(subscribeAppLocale, appLocaleNow, appLocaleNow);
 }
 
 /** Display `language` as this client last read it, live. */
@@ -33,13 +63,7 @@ export function useText(): Tr {
   return useMemo(() => locale === "en" ? english : translator(locale), [locale, resource]);
 }
 
-let appLocaleNow: () => string | undefined = () => undefined;
-/** index.client.tsx hands the host's language here (Paseo 0.16's `client.i18n.locale`; absent on 0.15). */
-export function setAppLocaleSource(source: () => string | undefined) { appLocaleNow = source; }
-
 /** Outside React (⌘K items, the row menu's builder): the setting's language, or the app's from the host. */
 export function textNow(): Tr {
-  let app: string | undefined;
-  try { app = appLocaleNow(); } catch { app = undefined; }
-  return translator(resolveLocale(displayValues()?.language, app));
+  return translator(resolveLocale(displayValues()?.language, appLocaleNow()));
 }
