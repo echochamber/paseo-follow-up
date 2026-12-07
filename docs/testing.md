@@ -172,6 +172,18 @@ they need a running `npm run preview` and read `.preview-isolated.json`. Some dr
 `scripts/ui-home.mjs` is the Playwright helper screenshot scripts use to reach Follow-up Home: `openHome` goes to
 Home by URL and waits for the Status strip and search field, `homeRow` finds a row in Home's column (never the
 sidebar entry with the same title), and both throw with a screenshot instead of shooting the wrong page.
+`openCatchUp` opens Catch up from Home through `CATCH_UP_ENTRY`, which matches both of the entry's labels (a phone's
+"Catch up on 3 asks that need you, …" and the daily brief's plain "Catch up on what needs you, …", desktop's only
+entry), and fails within 15 s naming the Catch up buttons it found. No script opens Catch up with its own pattern
+(`tests/catch-up-entry.test.ts`; 2026-12-07 every desktop Catch up shot timed out on a numbered-only copy).
+
+`scripts/seed-order.mjs` keeps the screenshot seed's clock moving forward (`seed-clock-only-moves-forward`): the seed
+creates its workspaces in `minute` order (`seedOrder`) and sets the daemon clock through `seedClock`, which never moves
+it back (a spec behind the clock is seeded at the clock as it stands, with a log line). The worker ages its caches on
+that clock (`now - cache.at`), so a clock moved back freezes them: 2026-12-07 the Catch up set seeded minute 186, then
+180, then 176, the inbox's copy of Paseo's agents never refreshed, and the seed timed out waiting for pn-one's flag.
+A seed wait's timeout says what it last saw (the inbox flag wait: the agent's row and its `needs`, or no row at all).
+Guarded by `tests/seed-clock.test.ts`.
 
 `scripts/fixture-provider.ts` is the synthetic agent provider these daemons use. Its `fixture-scripts.json` mode
 plays a scripted turn (timeline items, Follow-up RPCs, a permission) for a given prompt, for `scripts/screenshots.mjs`;
