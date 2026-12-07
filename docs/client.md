@@ -482,6 +482,16 @@ The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-
 - **Not beside its own chat.** In the side panel next to Paseo's view of the same agent, the card leaves Chat out and
   keeps its agent rows (`useChatBeside`, `client/composers.ts`: Paseo's focused composer is that agent's; the panel
   draws no reply box anyway). Another agent's Chat still shows.
+- **Not Paseo's `<AgentChat>`.** Paseo 0.20 lets a plugin embed an agent's conversation as its tab shows it. Measured
+  against this body on 2026-12-07 (`scripts/perf-chat-embed.mjs`, invented chats, 5 runs, Paseo 0.20.0), it lost on
+  both counts that matter. Opening it streams the agent's whole stored history (it asks for a 40-item page; the daemon
+  sends every item: about 1 MB for 2,000 items, 5.2 MB for 10,000, against this body's 43 KB). The newest message
+  shows in 1.4 s at 2,000 items and 14 s at 10,000 on desktop, against 0.15 s here; on a phone at 4x CPU, 4 s, and at
+  10,000 items not within 45 s, against 0.5 to 0.6 s here. It also can't hide Follow-up's hook bookkeeping. Its
+  composer lists the agent's slash commands at mount, a request that loads an unloaded agent (invariant 1), and edits a
+  draft of its own instead of the agent composer's. Where it wins: scrolling back is instant once loaded (about 60 ms
+  to three turns back, against 0.5 s of Show earlier messages here). Measure again when Paseo pages the embed's
+  first read.
 - **Every message in full.** The Chat section folds with `full` (`shared/turn.ts`): every row, and each message's whole
   text up to `FULL_MESSAGE_CHARS` / `FULL_REPLY_CHARS`. A long message shows its first lines (`CLAMP`,
   `shared/turn-clamp.ts`) with Show more, which opens it in place. The peek stays bounded and clamped.

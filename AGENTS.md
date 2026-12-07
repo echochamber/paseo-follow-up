@@ -3635,7 +3635,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    context's ask open until closed); a card reads up to `READER_CARD_MAX` with its reply box beside it; other pages
    keep `READER_TEXT_MAX` (`shared/question-layout.ts`, `questionColumns`). The index is 380 px from a 1600 px view. 1440
    and narrower read as before. `scripts/screenshots.mjs` shoots every desktop shot again at each `--wide` size
-   (default 2000×1050; `-w<width>` names), so every render check sees a wide screen. 2026-12-07, the developer on a
+   (default 2000×1050; `-w<width>` names), so every render check sees a wide screen. A wide copy's checks measure the window it is drawn in
+   (`scrollsSideways`, never a size constant) and its log lines carry its width (`[shots w2000]`): 2026-12-07, ov-tab's
+   2000 copy logged "FAIL scrolls sideways" against the 1440 constant, read as a 1440 failure. 2026-12-07, the developer on a
    2000×1050 window: the reader was capped and left-aligned, then a ~500 px empty band, then the column, the page
    empty from a third of the way down and the question's context still behind More: "redesign all the screens to look
    their best on a large screen". Guarded by `tests/wide-screens.test.ts` (fails on 2.7.0-beta.29) and the
@@ -3670,6 +3672,19 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `useText` draws on three renders when the host's `useTranslation` throws on the first one, either after its first
    slot or before any; Same as Paseo follows `client.i18n` live; and a scan of `client/` and `index.client.tsx`
    (`tests/support/hook-calls.ts`, `@babel/parser`) fails on any hook called inside a `try`.
+
+305. **An answered change request is handled** (`an-answered-change-request-is-handled`). A change request with no
+   open thread (GitHub's `reviewDecision` CHANGES_REQUESTED) is the agent's to repair once: it stops being a repair when
+   the PR's head is a commit after the one the newest change request reviewed (`pushedSinceReview`, from
+   `Snapshot.changesRequested`, read from `latestReviews` for any author, a bot included), or when the agent acknowledged
+   a message carrying it (`changeRequestOnly` in `reconcile`'s delivered set: settled without waiting for a newer read;
+   the developer's Retry or Hand back to agent re-arms it, `taskRetries`),
+   until a NEW review (a newer `submittedAt`) arrives. Its task fingerprint is that review, never the head, so the
+   agent's own push doesn't make the same review new work. Open threads keep the read-after-acknowledgment rule and the
+   no-progress cap. A snapshot without the review's identity (older ones) still asks, and the PR row still says
+   "Changes requested". 2026-12-07: a review bot's CHANGES_REQUESTED on another org's PR stayed after the fix (new head,
+   reply, 0 threads), and "Use /fix-pr for … (changes requested)" went out three times in a day, each acknowledged
+   "nothing to fix". Guarded by `tests/answered-change-request.test.ts`.
 
 307. **A docked half scrolls on its own** (`a-docked-half-scrolls-on-its-own`). Every pane split into a scrolling
    part and a part docked under it (`DockedPane`: a card with its question docked below, Catch up's phone bar and its
