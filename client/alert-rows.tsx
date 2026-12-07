@@ -2,7 +2,8 @@ import { useMemo } from "react";
 import { View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
-import { alertActRpc } from "../shared/contracts";
+import { alertActRpc, approvalActRpc } from "../shared/contracts";
+import { approvalIdOf } from "../shared/approvals";
 import { resyncLists } from "./live-copies";
 import { alertId, alertRowWords, type Alert } from "../shared/alerts";
 import { age } from "../shared/inbox";
@@ -36,6 +37,7 @@ export function AlertRows({ theme, compact, stacked = compact, alerts, titleOf, 
   const c = theme.colors;
   const dismiss = useDismiss(onDismissed);
   const act = useRpc(alertActRpc);
+  const decide = useRpc(approvalActRpc);
   const toast = useToast();
   const now = Date.now();
   const items = useMemo(() => [...alerts], [alerts]);
@@ -49,11 +51,21 @@ export function AlertRows({ theme, compact, stacked = compact, alerts, titleOf, 
     // A row already gone (its plugin cleared it; this screen was behind): every list reads whole and the toast says so (invariant 290).
     const run = () => void runAction({ label: a.action!.label, toast, run: () => act({ id }), success: r => r.ok ? r.text : null,
       onSuccess: r => { if (r.gone) resyncLists(); if (!r.ok) toast.show(r.text, { variant: r.gone ? "info" : "warning" }); onDismissed(!!r.gone); }, failure: `Couldn't run ${a.action!.label}` }, `alert:${id}`);
-    const button = a.action
+    // An agent's request to install or start outside code (shared/approvals.ts, invariant 310): Approve runs it, Decline
+    // drops it; both are the developer's only, and the row has no Remove of its own (Decline is its Remove).
+    const approval = approvalIdOf(a);
+    const choose = (decision: "approve" | "decline") => void runAction({ label: decision === "approve" ? "Approve" : "Decline", toast, run: () => decide({ id: approval!, decision }), success: r => r.ok ? r.text : null,
+      onSuccess: r => { if (r.gone) resyncLists(); if (!r.ok) toast.show(r.text, { variant: r.gone ? "info" : "warning" }); onDismissed(true); }, failure: decision === "approve" ? "Couldn't approve it" : "Couldn't decline it" }, `approval:${approval}:${decision}`);
+    const button = approval
+      ? <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <BarBtn c={c} compact={compact} small primary disabled={false} b={{ name: "Approve", icon: "Check", key: null }} onPress={() => choose("approve")} />
+          <BarBtn c={c} compact={compact} small primary={false} disabled={false} b={{ name: "Decline", icon: "X", key: null }} onPress={() => choose("decline")} />
+        </View>
+      : a.action
       ? <BarBtn c={c} compact={compact} small primary={critical} disabled={false} b={{ name: a.action.label, icon: critical ? "Zap" : "Wrench", key: null }} onPress={run} />
       : a.agentId && openAgent ? <BarBtn c={c} compact={compact} small primary={false} disabled={false} b={{ name: "Open chat", icon: "MessageSquare", key: null }} onPress={() => openAgent(a.agentId!)} /> : null;
-    const x = <DismissX theme={theme} compact={compact} label={`Remove ${a.title}`} onPress={() => dismiss({ alert: id }, { restore: { need: a as unknown as { key: string }, index: items.indexOf(a) } })} />;
-    const glyph = <View style={{ width: compact ? 18 : 16, alignItems: "center", paddingTop: compact ? 2 : 0 }}><Icon name={critical ? "OctagonAlert" : "TriangleAlert"} size={compact ? 17 : 15} color={tone} /></View>;
+    const x = approval ? null : <DismissX theme={theme} compact={compact} label={`Remove ${a.title}`} onPress={() => dismiss({ alert: id }, { restore: { need: a as unknown as { key: string }, index: items.indexOf(a) } })} />;
+    const glyph = <View style={{ width: compact ? 18 : 16, alignItems: "center", paddingTop: compact ? 2 : 0 }}><Icon name={approval ? "ShieldQuestion" : critical ? "OctagonAlert" : "TriangleAlert"} size={compact ? 17 : 15} color={tone} /></View>;
     const failed = words.failed ? <Text numberOfLines={2} style={{ color: c.statusDanger, fontSize: compact ? 13 : 12, lineHeight: compact ? 18 : 16 }}>{words.failed}</Text> : null;
     return <RevealScope key={id} accessibilityLabel={`Needs you: ${words.label}`}
       style={{ flexDirection: "row", alignItems: stacked ? "flex-start" : "center", gap: 10, minHeight: compact ? 56 : 46, paddingLeft: compact ? 14 : stacked ? 12 : 16, paddingRight: stacked && !compact ? 12 : 16, paddingVertical: compact ? 12 : stacked ? 8 : 5,
