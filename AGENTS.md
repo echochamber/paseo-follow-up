@@ -2632,7 +2632,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`keepInPlace`) reading "Sending … [Undo]", then "Sent"; that row's Undo is the only one on every surface (no toast
    over the list; Ctrl+Z still undoes). In the new workspace view (invariant 220) each index Needs-you question row
    carries the same line (`needChips`, on `needsEntries`' rows: no row or count of its own, invariant 224); its Read
-   opens the row in the reader. A line draws no chip until it is measured. 2026-12-02, the developer on the 11-29 chips: "you see a small
+   opens the row in the reader. A line draws no chip until it is measured. **A whole label is never capped**
+   (`a-whole-label-is-never-capped`): a pick `fitChips` gives room for its whole label is `whole` and draws at its own
+   width (no `maxWidth`), so the glyph estimate (0.64 em, which undercounts capitals and wide glyphs) never decides
+   whether a short label clips; only a label the fit cuts is capped, and a 3-letter answer never is. 2026-12-07: the
+   recommended "CSV" drew "A C…" on Home's row and in the panel with room to spare. 2026-12-02, the developer on the 11-29 chips: "you see a small
    snippet of text for the question and the answers ... For this to be usable it needs to actually give the full info
    to the user, a lot of the time we have large questions with lots of text." Guarded by `tests/needs-you-chips.test.ts`
    (rules, the fit at phone and sidebar widths, the pin, the phone's Undo, the index) and `tests/home-cost.test.ts`

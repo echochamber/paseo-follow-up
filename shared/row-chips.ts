@@ -92,8 +92,13 @@ type Pick = Extract<RowChip, { kind: "pick" }>;
  * average alone suits long labels, but a short one with a "%" ran past it ("4%" drew as "4..").
  */
 export const labelPx = (label: string, charPx: number): number => (label.length + 0.6 * (label.match(/[%@MW]/g)?.length ?? 0)) * charPx;
-/** Each chip with its max width; brk marks the first chip of a wrapped second line. */
-export function fitChips(chips: readonly RowChip[], width: number, o: FitOpts): { chip: RowChip; max: number | null; brk?: boolean }[] {
+/**
+ * Each chip with its max width; brk marks the first chip of a wrapped second line; `whole` marks a pick given room for
+ * its whole label (a-whole-label-is-never-capped): it draws at its own width, never at `max`, which is only the
+ * estimate the line's arithmetic used. The average glyph undercounts capitals and wide glyphs, so a cap at it clipped
+ * short labels ("CSV" drew "C…", "4%" drew "4.."). Only a label the fit cuts is capped.
+ */
+export function fitChips(chips: readonly RowChip[], width: number, o: FitOpts): { chip: RowChip; max: number | null; brk?: boolean; whole?: true }[] {
   const picks = chips.filter((c): c is Pick => c.kind === "pick");
   const hasRead = chips.some(c => c.kind === "read");
   if (!picks.length) return chips.map(chip => ({ chip, max: null }));
@@ -116,7 +121,7 @@ export function fitChips(chips: readonly RowChip[], width: number, o: FitOpts): 
       // Read alone on a line looks orphaned: the option before it moves down to keep it company, if its line keeps one.
       const last = brk.length - 1;
       if (hasRead && brk[last] && last >= 2 && !brk[last - 1] && (o.readPx + o.gap + items[last - 1]!.w <= width)) { brk[last] = false; brk[last - 1] = true; }
-      return items.map(({ chip, w }, i) => ({ chip, max: chip.kind === "read" ? null : Math.ceil(w), ...(brk[i] ? { brk: true } : {}) }));
+      return items.map(({ chip, w }, i) => ({ chip, max: chip.kind === "read" ? null : Math.ceil(w), ...(chip.kind === "pick" ? { whole: true as const } : {}), ...(brk[i] ? { brk: true } : {}) }));
     }
     }
   }
@@ -142,7 +147,7 @@ export function fitChips(chips: readonly RowChip[], width: number, o: FitOpts): 
   for (const p of [...(rec && shown.includes(rec) ? [rec] : []), ...shown.filter(p => p !== rec)]) {
     const add = Math.max(0, Math.min(natural(p) - max.get(p)!, spare)); max.set(p, max.get(p)! + add); spare -= add;
   }
-  const out: { chip: RowChip; max: number | null }[] = shown.map(p => ({ chip: p, max: Math.ceil(max.get(p)!) }));
+  const out: { chip: RowChip; max: number | null; whole?: true }[] = shown.map(p => ({ chip: p, max: Math.ceil(max.get(p)!), ...(max.get(p)! >= chromeOf(p) + labelPx(p.label, o.charPx) ? { whole: true as const } : {}) }));
   if (hasRead) out.push({ chip: { kind: "read", hidden: picks.length - shown.length }, max: null });
   return out;
 }
