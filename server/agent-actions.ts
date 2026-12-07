@@ -414,7 +414,7 @@ export class AgentActions {
         return approvalReply(a);
       });
       return { dryRun: true, planId, tool: t.name, change: checked, ...(before !== undefined ? { before: touchedBefore(before, given) } : {}),
-        needsApproval: `${outside.what}: installs or starts code from ${outside.from}. Your confirm only asks: the developer approves or declines it in Needs you, and nothing runs until they approve.`,
+        needsApproval: `${outside.what}: installs or starts outside code (${outside.from}). Your confirm only asks: the developer approves or declines it in Needs you, and nothing runs until they approve.`,
         next: `Only when the developer asked for this: call ${t.name} with confirm=true and planId=${planId} within 5 minutes to send them the request.` };
     }
     // Invariant 264: the confirm answers with what changed against the read just before it ran, never the whole config.

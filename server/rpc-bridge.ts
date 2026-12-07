@@ -17,7 +17,7 @@ export function rpcBridge(handlers: ReadonlyMap<string, Handler>, context: () =>
     const parsed = await h.input.parseAsync(input);
     if (actor?.kind === "agent" && !approved) {
       const outside = outsideCode(method, parsed);
-      if (outside) throw new Error(`${outside.what} installs or starts code from ${outside.from}, so it needs the developer's approval in Needs you.`);
+      if (outside) throw new Error(`${outside.what} installs or starts outside code (${outside.from}), so it needs the developer's approval in Needs you.`);
     }
     return h.run(parsed, { ...context(), ...(actor ? { actor } : {}) } as never);
   };

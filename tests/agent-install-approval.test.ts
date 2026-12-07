@@ -53,7 +53,7 @@ test("an agent's plan and confirm of the Send to Paseo install installs nothing"
   await new Promise(r => setTimeout(r, 20));
   assert.deepEqual(installs, [], "the agent's own confirm never runs the installer");
   assert.equal(requests.length, 1, "it files one request for the developer");
-  assert.match(String(plan.needsApproval), /send-to-paseo package from npm/, "the dry run says what and from where");
+  assert.match(String(plan.needsApproval), /send-to-paseo from npm/, "the dry run says what and from where");
 });
 
 test("the request shows in Needs you; the developer's Approve runs it once", async () => {
@@ -68,7 +68,7 @@ test("the request shows in Needs you; the developer's Approve runs it once", asy
   const rows = approvals.rows();
   assert.equal(rows.length, 1, "one Needs-you row");
   assert.match(rows[0]!.title, /^Install and start Send to Paseo\?$/);
-  assert.match(String(rows[0]!.detail), /Setup helper.*send-to-paseo package from npm/);
+  assert.equal(rows[0]!.detail, "send-to-paseo from npm · asked by “Setup helper”", "what and from where lead, then who");
   const id = approvalIdOf(rows[0]!)!;
   await assert.rejects(approvals.act(id, "approve", { kind: "agent", agentId: AGENT, title: null }), /Only the developer/, "an agent can't approve");
   assert.deepEqual(installs, []);

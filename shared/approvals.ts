@@ -15,17 +15,17 @@ import type { Alert } from "./alerts";
 export type OutsideCode = {
   /** What runs, as the Needs-you row's title ("Install and start Send to Paseo"). */
   what: string;
-  /** Where the code comes from ("the send-to-paseo package from npm"). */
+  /** Where the code comes from, short: the row's line leads with it ("send-to-paseo from npm"). */
   from: string;
 };
 
-const FOLLOW_UP_NPM = "the paseo-follow-up package from npm";
+const FOLLOW_UP_NPM = "paseo-follow-up from npm";
 
 /** RPC name → what the call would run, or null when this input installs or starts nothing (a setting turned off). */
 export const OUTSIDE_CODE: Readonly<Record<string, (input: Record<string, unknown>) => OutsideCode | null>> = {
   "follow.set-up-send-to-paseo": i => i.action === "install"
-    ? { what: "Install and start Send to Paseo", from: "the send-to-paseo package from npm" }
-    : { what: "Start Send to Paseo again", from: "the copy Paseo already has" },
+    ? { what: "Install and start Send to Paseo", from: "send-to-paseo from npm" }
+    : { what: "Start Send to Paseo again", from: "send-to-paseo, already in Paseo" },
   "follow.install-update": i => ({ what: `Install Follow-up ${typeof i.version === "string" ? i.version : ""}`.trim(), from: FOLLOW_UP_NPM }),
   "follow.retry-move": () => ({ what: "Reinstall Follow-up under its new plugin id", from: FOLLOW_UP_NPM }),
   // Settings → General: only a change that lets Follow-up install versions on its own, or newer ones, needs approval.
@@ -71,14 +71,15 @@ export const APPROVAL_SOURCE = "follow-up";
 
 /**
  * A request as a Home-level Needs-you row (the same row other plugins' asks use, shared/alerts.ts): its title says what
- * runs, its line who asked and where the code comes from. Its buttons are Approve and Decline (client/alert-rows.tsx,
+ * runs, its line where the code comes from, then who asked ("send-to-paseo from npm · asked by “Release helper”"), so a
+ * line cut short still shows the source. Its buttons are Approve and Decline (client/alert-rows.tsx,
  * `approvalIdOf`), never the generic action, so `alert_action` can't press it for an agent.
  */
 export function approvalAlert(a: Approval): Alert {
   return {
     source: APPROVAL_SOURCE, key: `${KEY_PREFIX}${a.id}`, workspaceId: null, agentId: a.agentId,
     title: `${a.what}?`.slice(0, 120),
-    detail: `${a.agentTitle ? `“${a.agentTitle}”` : "An agent"} asked. From ${a.from}.`.slice(0, 240),
+    detail: `${a.from} · asked by ${a.agentTitle ? `“${a.agentTitle}”` : "an agent"}`.slice(0, 240),
     severity: "warning", action: null, since: a.since, expiresAt: a.expiresAt,
     failed: a.failed ? { at: a.since, text: a.failed } : null,
   };
@@ -93,6 +94,6 @@ export function approvalIdOf(a: Pick<Alert, "source" | "key">): string | null {
 export function approvalReply(a: Pick<Approval, "id" | "what" | "from">) {
   return {
     ran: false, pendingApproval: a.id,
-    text: `Nothing ran yet. “${a.what}” installs or starts code from ${a.from}, so it waits for the developer: they see it in Needs you with Approve and Decline. Tell them you asked; don't ask again.`,
+    text: `Nothing ran yet. “${a.what}” installs or starts outside code (${a.from}), so it waits for the developer: they see it in Needs you with Approve and Decline. Tell them you asked; don't ask again.`,
   };
 }
