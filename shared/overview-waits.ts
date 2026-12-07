@@ -6,6 +6,7 @@ import { taskSchedule } from "./task-trigger";
 import { finishedTask } from "./finished";
 import { lowerLead } from "./now";
 import { HELD_REASON, sendingOf } from "./sending";
+import { reviewAsks } from "./send-decision";
 
 /**
  * an-overview-row-says-what-it-waits-on (invariant 295): the Overview's "Waiting on" rows, the one source of their words
@@ -57,7 +58,7 @@ function why(p: Pr, w: Workspace, now: number, hold: string | null): Why {
     : { code: "maintainers", words: `waiting for ${p.repo}'s maintainers to merge it` };
   if (checks === "running") return { code: "running", words: "checks running" };
   if (s.conflict || s.failedChecks?.length) return { code: "fix", words: "needs a fix" };
-  if (s.threads?.length || s.reviewDecision === "CHANGES_REQUESTED" || s.otherFailedChecks?.length) return { code: "threads", words: "waits on the agent's reply" };
+  if (reviewAsks(s) || s.otherFailedChecks?.length) return { code: "threads", words: "waits on the agent's reply" };
   if (s.draft) return { code: "draft", words: "its agent marks it ready" };
   if (checks === "not-started") return { code: "not-started", words: "checks not started" };
   return { code: "reviewers", words: "waiting for reviewers" };
