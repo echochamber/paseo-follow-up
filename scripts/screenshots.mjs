@@ -12743,12 +12743,10 @@ async function dialogFitShots({ shoot, billing }) {
 
 async function galleryShots({ shoot, call, home, billing, seeded }) {
   const G = only.includes("gallery"), F = only.includes("frames"), I = only.includes("i18n");
-  // 2.7.0 ships the new workspace view as an opt-in beta, so the README's frames and slides show the default, previous
-  // view; slide 5 alone switches the new view on (newView(true)). The Display key that switches it, in one place:
-  const NEW_VIEW = on => ({ use_previous_workspace_view: !on }); // with #585: ({ enable_workspace_view_beta: on })
+  // 2.7.0 ships the new workspace view as an opt-in beta (Display enable_workspace_view_beta, off by default), so the
+  // README's frames and slides show the default view; slide 5 alone switches the beta on, then back off.
   const viewCaller = (seeded.workspaces.find(w => w.key === "audit") ?? seeded.workspaces[0]).agentId;
-  const newView = on => actPlanned(call, viewCaller, "set_display", { values: NEW_VIEW(on) });
-  if (F) await newView(false);
+  const newView = on => actPlanned(call, viewCaller, "set_display", { values: { enable_workspace_view_beta: on } });
   // `--only i18n` (invariant 199): the Language setting and the moves it translates, at 1440 and 390, light and dark.
   const quad = async (name, drive, options) => { if (I) for (const vp of [DESKTOP, PHONE]) for (const theme of ["light", "dark"]) await shoot(`i18n-${name}-${vp.width}-${theme}`, vp, theme, async page => {
     const clip = await drive(page, vp);
