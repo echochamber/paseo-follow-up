@@ -111,7 +111,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
-| The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
+| The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `shared/composer-text.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
@@ -2859,10 +2859,14 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    sidebar said Answer over "Nothing needs you right now". Guarded by `tests/view-r.test.ts`.
 225. **The panel is Needs you and a dock** (`the-panel-is-needs-you-and-a-dock`). In the new view on a narrow surface
    (the side panel, a phone), the header is two short lines whose status keeps every number ("3/20 merged") and puts
-   what waits first, then the dock: five one-line tiles in two rows in the index's order (Resources, Cards; Agents,
+   what waits first, then the dock: five tiles in two rows in the index's order (Resources, Cards; Agents,
    PRs, Tasks; `dockTiles`, `shared/view-r.ts`, invariant 272) that never move, appear or drop with a count; the count
    and the most urgent state change in place. Resources is the one exception: with nothing pinned it reads "Resources ·
-   2 found", muted, still first; with nothing pinned or found there is no Resources tile. Under them the goal on one line, then Needs you filling what is left:
+   2 found", muted, still first; with nothing pinned or found there is no Resources tile. A tile never cuts its name, count or
+   status: a row whose one-line words (measured) don't fit its width puts each status on a second line under the
+   name and count, wrapping rather than cut (`dockOneLine`); a row that fits stays one line (a wide side panel, a
+   phone's Resources · Cards). Guarded on the phone (360, 390, 412 px) and the side panel (1440 and wider) by
+   `dock words cut` in the view-r-panel renders. Under them the goal on one line, then Needs you filling what is left:
    every entry that fits its height and "N more" (`fitCount`), so at rest the panel never scrolls. A tile opens its list
    in Needs you's place under the view's one plain Back (invariant 270); a stack row opens its PRs in place and an
    agent row has its own Open chat. Nothing needs you is never a blank box: one line, then what is moving in the Agents
@@ -3594,7 +3598,12 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    189), and both report to the drop log (`section` `catch-up`). 2026-12-06, the developer on 2.7.0-beta.24 in the
    Android app: Catch up showed only "Plugin failed: Cannot convert undefined value to object" while web drew the same
    deck; the throw didn't reproduce on fictional data (the native stand-in, and Hermes 0.13 with block scoping off), so
-   the boundaries' drop reports name it next time. Guarded by `tests/hermes-sees-what-v8-sees.test.ts` (the built
+   the boundaries' drop reports name it next time. They did: 2026-12-07, beta.28 in the Android app, question cards read
+   "Cannot read property 'includes' of undefined", because the asking agent's composer came with no `prompt` though Paseo
+   types it a string. So a host composer is typed as the host may really hand it over (`prompt` unknown,
+   `shared/composer-text.ts`): every read of its text goes through `composerText` (`""` when missing), and a composer
+   whose text isn't a string counts as no composer (Put in chat falls back to Copy, the reply box keeps its own words;
+   `tests/composer-text.test.ts`, which also fails on a bare `.prompt` read in the client). Guarded by `tests/hermes-sees-what-v8-sees.test.ts` (the built
    entry has no `let` or `const`, imports only Paseo's externals, and is built at pack time; `CLIENT_EXTERNALS` equals the list the installed Paseo's compiler reads, `compileTarget` in its `compiler-build.js`, so a change there fails CI) and
    `tests/catch-up-phone.test.ts` (the whole Catch up deck under the native stand-in; a card that throws is one line
    with Skip, reported, and the deck goes on; the inbox's rows keep one identity while it is off).

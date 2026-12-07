@@ -402,6 +402,16 @@ export function dockTiles(s: { prs: SectionSummary; tasks: SectionSummary; resou
     { key: "tasks", label: "Tasks", icon: "ListChecks", count: s.tasks.count, words: urgent(s.tasks), tone: s.tasks.tone, muted: false },
   ];
 }
+/**
+ * Whether a dock row draws its tiles on one line (invariant 225, a tile never cuts its name, count or status): yes when
+ * every tile's one-line words (`words`, measured px), its chrome and the gaps fit the row's width; else each tile puts
+ * its status on a second line. Until both are measured (0), a phone starts at two lines and a panel at one.
+ */
+export const DOCK_SLACK = 2;
+export function dockOneLine(words: readonly number[], row: number, o: { chrome: number; gap: number; compact: boolean }): boolean {
+  if (!row || !words.length || words.some(w => !w)) return !o.compact;
+  return words.reduce((n, w) => n + w + o.chrome, 0) + o.gap * (words.length - 1) + DOCK_SLACK <= row;
+}
 /** The dock's two rows: what you reach for, then the machinery (`MACHINERY`), whichever tiles there are. */
 export const dockRows = (tiles: readonly DockTile[]): [DockTile[], DockTile[]] =>
   [tiles.filter(t => !MACHINERY.includes(t.key as IndexSection)), tiles.filter(t => MACHINERY.includes(t.key as IndexSection))];
