@@ -37,6 +37,12 @@ not a patch for one instance.
   the full suite hid the tail. TanStack Query 5.108.4 fixed that removed-entry race (upstream #12683,
   `89bb082`); cached queries and mutations still schedule timers, so the helper stays. Guarded by
   `tests/query-client-timers.test.ts` (the race, cached-entry timers, and a scan for `new QueryClient(` in tests).
+- **Development dependency overrides.** React Native stays pinned to the app's version, 0.81.5. The glob override
+  fixes GHSA-c6wh-w8c3-cv3g; test-exclude 8 uses glob's modern API, and chromium-edge-launcher 2 removes the old
+  rimraf/glob chain. Scoped minimatch overrides keep both glob and test-exclude on the patched release.
+  `tests/glob-override.test.ts` checks literal ignore paths, Babel coverage instrumentation, codegen and the
+  debugger launcher's imports. These packages are development tools: the published plugin ships no node_modules,
+  and its client bundle leaves React Native external for the host to supply; glob does not enter that bundle.
 - **Tests that guard a whole class of bug:**
   - `tests/never-wake.test.ts` and `tests/daemon-load.test.ts`: no wake-ups, bounded reads.
   - `tests/status-invariants.test.ts`: every invariant in `shared/status-invariants.ts` holds over a grid and the
