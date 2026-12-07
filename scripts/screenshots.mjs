@@ -21,7 +21,7 @@
 // own PNG. `--scale <n>` sets the desktop factor.
 //
 // Needs PLAYWRIGHT_CORE (a playwright-core directory) and CHROMIUM (a Chromium or headless-shell binary), and the
-// Paseo CLI 0.15.x on PATH (harness-slot puts it first).
+// Paseo CLI 0.15 or later on PATH (some groups need 0.16 or 0.17; harness-slot selects the CLI).
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { openSync, existsSync } from "node:fs";
@@ -51,7 +51,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "view-r-resources", "daily-brief", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "pointer-ask"];
+const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "view-r-resources", "daily-brief", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -114,9 +114,14 @@ function fail(message) { console.error(`screenshots: ${message}`); process.exit(
 if (!process.env.PLAYWRIGHT_CORE || !existsSync(join(process.env.PLAYWRIGHT_CORE, "package.json"))) fail("set PLAYWRIGHT_CORE to a playwright-core directory (e.g. ~/paseo-switcher/node_modules/playwright-core)");
 if (!process.env.CHROMIUM || !existsSync(process.env.CHROMIUM)) fail("set CHROMIUM to a Chromium or chrome-headless-shell binary");
 const paseoVersion = await exec("paseo", ["--version"], { timeout: 30000 }).then(r => r.stdout.trim(), () => null);
-// The sidebar shot and --sidebar-review need sidebar views, which arrive in Paseo 0.16 (HARNESS_PASEO=0.16 runs the
-// global CLI, 0.16 or later); every other shot stays on 0.15.x.
-const paseo016 = /(^|\D)0\.1[6-9]\.\d+/.test(paseoVersion ?? "");
+/** Compare a CLI version with one lower bound, including future minors and majors. */
+function paseoAtLeast(version, major, minor, patch = 0) {
+  const match = /(?:^|\D)(\d+)\.(\d+)\.(\d+)/.exec(version ?? "");
+  if (!match) return false;
+  const [a, b, c] = match.slice(1).map(Number);
+  return a > major || (a === major && (b > minor || (b === minor && c >= patch)));
+}
+const paseo016 = paseoAtLeast(paseoVersion, 0, 16);
 /**
  * Another agent's note to a fixture agent, delivered the way the host delivers one (`fixtures-never-hand-write-a-paseo-envelope`).
  * Paseo 0.18.1+ marks the body itself from `sourceAgentId` (a trailing `<paseo-message kind="agent-message" …/>`) and
@@ -124,17 +129,23 @@ const paseo016 = /(^|\D)0\.1[6-9]\.\d+/.test(paseoVersion ?? "");
  * 2026-12-05's renders showed it as a user bubble with the envelope in it. Earlier hosts take no source, so there the
  * text envelope stands in for theirs. tests/harness-agents.test.ts fails on an envelope written outside this.
  */
-const PASEO_MARKS = (() => { const m = /(\d+)\.(\d+)\.(\d+)/.exec(paseoVersion ?? ""); if (!m) return false; const [a, b, c] = m.slice(1).map(Number); return a > 0 || b > 18 || (b === 18 && c >= 1); })();
+const PASEO_MARKS = paseoAtLeast(paseoVersion, 0, 18, 1);
 const sendAgentNote = (client, agentId, helper, body, messageId) => PASEO_MARKS
   ? client.sendMessage(agentId, body, { messageId, sourceAgentId: helper.agentId })
   : client.sendMessage(agentId, `<paseo-system kind="agent-message" source-agent-id="${helper.agentId}" source-agent-title="${helper.title}">\n${body}\n</paseo-system>`, { messageId });
 if (only.includes("sidebar") && only.some(n => n !== "sidebar")) fail("shoot --only sidebar on its own, with HARNESS_PASEO=0.16");
-if (only.includes("sidebar") && !paseo016) fail(`the sidebar shot needs the Paseo CLI 0.16.x (found ${paseoVersion ?? "none"}); run with HARNESS_PASEO=0.16`);
 if (only.includes("feeds") && only.length > 1) fail("run --only feeds on its own (npm run test:feeds)");
-/** 0.15 and every later minor (0.18.1 is the harness CLI today): a new Paseo minor must not fail these shots by its number alone. */
-const PASEO_015_OR_LATER = /(^|\D)0\.(1[5-9]|[2-9]\d)\.\d+/;
-const paseoOk = only.includes("needs-you-chips") ? PASEO_015_OR_LATER : only.includes("chat-section") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("menu-bounds") || only.includes("outside-runs") || only.includes("settings-tabs") || only.includes("settings-search") || only.includes("new") || only.includes("onboarding") || PASTE_LIKE(only) || only.includes("gallery") || only.includes("i18n") || only.includes("search-focus") || only.includes("frames") || only.includes("your-questions") || only.includes("chat-questions") || only.includes("peek") || (only.includes("dialog-fit") && !only.includes("pr-stats-settings")) || (only.includes("keyboard-room") || only.includes("enter-send")) || argv.includes("--parity-review") ? PASEO_015_OR_LATER : only.includes("badges") || only.includes("spinner-phase") || only.includes("one-row") || only.includes("read-pill") ? /(^|\D)0\.1[7-9]\.\d+/ : only.includes("own-sort") || only.includes("sidebar-setup") || only.includes("restart") || only.includes("notes-after-update") || only.includes("cards") || only.includes("instant-remove") || only.includes("feature-switches") || only.includes("switches") || only.includes("side-panel") || only.includes("agent-card") || only.includes("view-r") || only.includes("question-answers") || only.includes("view-r-panel") || only.includes("view-r-resources") || only.includes("copy-workspace") || only.includes("running-needs") || only.includes("working-filter") || only.includes("phone-sidebar") || only.includes("config-options") || only.includes("needs-you-rows") || only.includes("updates") || only.includes("tasks-waiting") || only.includes("question-number") || only.includes("question-layout") || only.includes("phone-answer") || only.includes("sidebar-search") || only.includes("sidebar-filter-key") || only.includes("question-hover") || only.includes("attention") || only.includes("done-check") || only.includes("stale-rows") || only.includes("activity-filter") ? /(^|\D)0\.1[6-9]\.\d+/ : only.includes("progress") || only.includes("put-in-chat") ? /(^|\D)0\.1[5-9]\.\d+/ : only.includes("sidebar") || only.includes("feeds") || argv.includes("--sidebar-review") || argv.includes("--overseer-review") || argv.includes("--keys-review") || argv.includes("--rank-review") || argv.includes("--sortfoot-review") || argv.includes("--secsearch-review") || argv.includes("--github-wait-review") ? /(^|\D)0\.1[56]\.\d+/ : /(^|\D)0\.15\.\d+/;
-if (!paseoVersion || !paseoOk.test(paseoVersion)) fail(`needs the Paseo CLI 0.15.x on PATH (found ${paseoVersion ?? "none"}); run through harness-slot or put ~/paseo-harness/cli/0.15.4/bin first`);
+// Every selection keeps its strongest lower bound; a new Paseo minor must not fail by its number alone.
+const needs016 = [
+  "sidebar", "own-sort", "sidebar-setup", "restart", "notes-after-update", "cards", "instant-remove",
+  "feature-switches", "switches", "side-panel", "agent-card", "view-r", "question-answers", "view-r-panel", "view-r-resources", "copy-workspace", "running-needs",
+  "working-filter", "phone-sidebar", "config-options", "needs-you-rows", "updates", "tasks-waiting", "question-number", "question-layout", "phone-answer",
+  "sidebar-search", "sidebar-filter-key", "question-hover", "attention", "done-check", "stale-rows", "activity-filter"
+];
+const needs017 = ["badges", "spinner-phase", "one-row", "read-pill"];
+const minimumMinor = only.some(n => needs017.includes(n)) ? 17
+  : only.some(n => needs016.includes(n)) || argv.includes("--sidebar-review") ? 16 : 15;
+if (!paseoAtLeast(paseoVersion, 0, minimumMinor)) fail(`${only.join(", ")} needs the Paseo CLI 0.${minimumMinor}.0 or later on PATH (found ${paseoVersion ?? "none"}); run through harness-slot with a compatible HARNESS_PASEO`);
 if (changelogArg && !existsSync(changelogArg)) fail(`--whats-new-changelog: no file at ${changelogArg}`);
 const optimiser = await findOptimiser();
 await harness();
@@ -1595,6 +1606,19 @@ const QL_STATES = [
 ];
 
 /**
+ * chip-clip only (invariant 200, a-whole-label-is-never-capped): a question whose options are short capitals ("CSV",
+ * "JSON", "XML"), the recommended one first. Each must show whole on Home's row and in the workspace view. Run on the
+ * code before the fix with `--chip-clip-before` to name the shots `before-cc-*`.
+ */
+const CC_STATES = [
+  { key: "cc-export", title: "Ledger export", minute: 196, prompt: "ACME-820: export the ledger.",
+    steps: [rpc("follow.enroll", { goal: "ACME-820 Ledger export" }),
+      rpc("follow.ask-question", { title: "Ledger export format", question: "Which format should the ledger export write?", options: ["CSV", "JSON", "XML"].map((label, i) => ({ letter: "ABC"[i], label })), recommend: "A" }),
+      msg("The export is drafted; it waits on the format."),
+      rpc("follow.needs-you", { kind: "decision", ask: "Pick the ledger export format", questions: ["Q1"] })] },
+];
+
+/**
  * pointer-ask only (invariant 302, a-pointer-ask-is-its-question): a main agent asks Q1 with ask_question, then ends its
  * turn with needs_you kind review "Waiting on your answer to Q1" (the pointer), and another ends with a mixed ask
  * ("Answer Q1, then merge #8841"). The pointer folds into Q1; the mixed ask keeps its own card beside its question.
@@ -2265,7 +2289,7 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("pointer-ask") ? PTR_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("read-pill") ? READ_PILL_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("done-check") ? DONE_CHECK_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("chip-clip") ? CC_STATES : []), ...(only.includes("pointer-ask") ? PTR_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("read-pill") ? READ_PILL_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("done-check") ? DONE_CHECK_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
   // running-needs draws its five rows alone.
   if ((only.includes("running-needs") || only.includes("working-filter"))) specs.splice(0, specs.length, ...specs.filter(w => RUNNING_NEEDS_STATES.includes(w)));
   if (only.includes("one-row")) specs.splice(0, specs.length, ...specs.filter(w => ONE_ROW_STATES.includes(w)));
@@ -2568,6 +2592,8 @@ function makeShooter({ browser, port, out, scheme: forced, optimiser, results, c
       // A stand-in for one daemon reply or descriptor (the archive review), every other frame passed through as is.
       if (ws) await context.routeWebSocket(/.*/, ws);
       const page = await context.newPage();
+      // A wide copy (invariant 301): a drive's own 1440-wide size (a TAB, a TALL) becomes the wide one, as tall or taller.
+      if (DESKTOP.width !== BASE_DESKTOP.width) { const set = page.setViewportSize.bind(page); page.setViewportSize = vp => set(vp.width === BASE_DESKTOP.width ? { width: DESKTOP.width, height: Math.max(vp.height, DESKTOP.height) } : vp); }
       // SHOTS_CONSOLE=1 prints the page's errors, to tell a real bug from a flaky frame.
       if (process.env.SHOTS_CONSOLE) { page.on("console", m => { if (m.type() === "error" || (process.env.SHOTS_CONSOLE === "all" && m.type() === "warning")) log(`${name} console:`, m.text().slice(0, 600)); }); page.on("pageerror", e => log(`${name} pageerror:`, e.message.slice(0, 600))); }
       await page.clock.setFixedTime(BASE + VIEW);
@@ -2608,7 +2634,23 @@ function makeShooter({ browser, port, out, scheme: forced, optimiser, results, c
   };
   // --shot <regex>: render only the matching shots of the chosen set (a quick re-render of a few).
   const shotFilter = argv.includes("--shot") ? new RegExp(argv[argv.indexOf("--shot") + 1]) : null;
-  const shoot = guard(async (name, viewport, theme, drive, options) => { if (shotFilter && !shotFilter.test(name)) return; const { png, colorScheme } = await capture(name, viewport, theme, drive, options); await save(name, png, colorScheme); });
+  const one = async (name, viewport, theme, drive, options) => { if (shotFilter && !shotFilter.test(name)) return; const { png, colorScheme } = await capture(name, viewport, theme, drive, options); await save(name, png, colorScheme); };
+  // Wide screens (invariant 301): every desktop shot (one as wide as DESKTOP) is shot again at each WIDE size, named
+  // `<shot>-w<width>`, with DESKTOP itself widened for the drive, so drives that size to DESKTOP follow. `--wide-themes
+  // both` adds the other theme (`-<theme>` suffix) for an audit.
+  const shoot = guard(async (name, viewport, theme, drive, options) => {
+    let base = null;
+    try { await one(name, viewport, theme, drive, options); } catch (error) { base = error; }
+    if (viewport.width !== BASE_DESKTOP.width || options?.noWide) { if (base) throw base; return; }
+    for (const size of WIDE) for (const t of WIDE_THEMES === "both" ? ["light", "dark"] : [theme]) {
+      Object.assign(DESKTOP, size);
+      try {
+        await one(`${name}-w${size.width}${WIDE_THEMES === "both" ? `-${t}` : ""}`, { width: size.width, height: Math.max(size.height, viewport.height === BASE_DESKTOP.height ? size.height : viewport.height) }, t, drive, options);
+      } catch (error) { failures.push(`${name}-w${size.width}`); console.error(`[shots] ${name}-w${size.width} FAILED: ${error.message.split("\n")[0]}`); }
+      finally { Object.assign(DESKTOP, BASE_DESKTOP); }
+    }
+    if (base) throw base;
+  });
   /** A frame taken mid-drive (merge-click's "Merging…"), saved like a shot. */
   shoot.now = async (name, page, theme) => save(name, await page.screenshot({ animations: "disabled" }), forced ?? theme);
   /** Several captures side by side on one canvas (the phone shot: the list and a detail). */
@@ -2823,10 +2865,19 @@ async function settle(page) {
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
 
-const DESKTOP = { width: 1440, height: 900 };
+const BASE_DESKTOP = Object.freeze({ width: 1440, height: 900 });
+/** Widened in place while a shot's wide copies run (makeShooter's `shoot`); BASE_DESKTOP keeps the 1440×900 base. */
+const DESKTOP = { ...BASE_DESKTOP };
+/**
+ * The wide sizes every desktop shot is also shot at (invariant 301): `--wide 2000x1050,2560x1440`, `--wide none` to skip.
+ * A review may add narrower desktops too (`--wide 1024x768,1280x800,…`), shot the same way.
+ * Default 2000×1050, about the window of a large monitor.
+ */
+const WIDE = (arg("--wide", "2000x1050") === "none" ? [] : arg("--wide", "2000x1050").split(",")).map(s => { const [width, height] = s.split("x").map(Number); if (!(width >= 768 && width !== BASE_DESKTOP.width && height > 0)) throw new Error(`--wide: bad size ${s}`); return { width, height }; });
+const WIDE_THEMES = arg("--wide-themes", "same");
 const PHONE = { width: 390, height: 844 };
 /** Paseo 0.16+ draws Follow-up's settings categories as its own tabs, one screen each (client/settings-screens.ts). */
-const nativeSettingsTabs = !/(^|\D)0\.15\.\d+/.test(paseoVersion ?? "");
+const nativeSettingsTabs = paseoAtLeast(paseoVersion, 0, 16);
 /**
  * The categories, their titles and order, read from the code that draws them (shared/settings-nav.ts), so a renamed or
  * added tab can't leave the checks expecting the old set. Screen ids follow client/settings-screens.ts: General keeps
@@ -4604,6 +4655,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("pr-now")) await prNowShots({ shoot, call, seeded });
   if (only.includes("panel-folds")) await panelFoldShots({ shoot });
   if (only.includes("question-links")) await questionLinksShots({ shoot, call, seeded, home });
+  if (only.includes("chip-clip")) await chipClipShots({ shoot });
   if (only.includes("pointer-ask")) await pointerAskShots({ shoot });
   if (only.includes("question-block")) await questionBlockShots({ shoot, call, seeded });
   if (only.includes("workspace-view")) await workspaceViewShots({ shoot, call, seeded, cli, plugin });
@@ -4843,7 +4895,7 @@ async function restartShots({ shoot, cli, out, billing }) {
   const MAX_MISSING = 1, WATCH_MS = 3000;
   // Paseo 0.19 asks before it runs a plugin's client code; the harness answers with the app's own "allow every plugin".
   const TRUST_PLUGINS = () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } };
-  const popstate = /(^|\D)0\.(19|[2-9]\d)\.\d+/.test(paseoVersion ?? "");
+  const popstate = paseoAtLeast(paseoVersion, 0, 19);
   let holding = false; const queued = [];
   const hold = ws => {
     const server = ws.connectToServer();
@@ -7513,6 +7565,29 @@ async function questionLinksShots({ shoot, call, seeded, home }) {
       await visible(page, "Checks not started").first().waitFor({ timeout: 60_000 });
       if (await visible(page, /Waiting on CI|Checks running|Checking/).count()) throw new Error("a never-run check reads as running");
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("the panel overflows");
+    });
+  }
+}
+
+/**
+ * chip-clip (invariant 200): Home with the row selected (its chips and the detail pane's) and the workspace view, desktop
+ * light and dark. Fails when a short option's label is drawn cut (its text box narrower than its text).
+ */
+async function chipClipShots({ shoot }) {
+  const name = n => `${argv.includes("--chip-clip-before") ? "before-" : ""}cc-${n}`;
+  const spec = CC_STATES[0];
+  const TALL = { width: DESKTOP.width, height: 1100 };
+  const cut = page => page.evaluate(() => [...document.querySelectorAll("[data-follow-chip] div[dir=auto], [data-follow-chip] [dir=auto]")].filter(e => /^(CSV|JSON|XML)$/.test(e.textContent ?? "") && e.scrollWidth > e.clientWidth + 0.5).map(e => e.textContent));
+  const check = async page => { const c = await cut(page); if (c.length && !argv.includes("--chip-clip-before")) throw new Error(`cut chips: ${c.join(", ")}`); if (c.length) console.log(`[shots] cut chips: ${c.join(", ")}`); };
+  for (const theme of ["light", "dark"]) {
+    await shoot(name(`home-desktop-${theme}`), TALL, theme, async page => {
+      await openHome(page); await page.setViewportSize(TALL);
+      await (await homeRow(page, spec.title)).click(); await page.waitForTimeout(1500); await check(page);
+    });
+    await shoot(name(`view-desktop-${theme}`), TALL, theme, async page => {
+      await page.setViewportSize(TALL); await openChat(page, spec.title, spec.prompt);
+      await page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+      await page.waitForTimeout(2000); await check(page);
     });
   }
 }
@@ -11717,8 +11792,7 @@ async function chatQuestionsShots({ shoot, call, seeded, home, cli }) {
   if ((await row())?.readAt) throw new Error("chat-questions: the first answer, which landed with no chat on screen, was read");
   // Seen: the chat stays on screen while the second question's answer lands, so it is read at once. Paseo 0.15 has no
   // composers, so its client can't tell which chat is on screen and skips this (HARNESS_PASEO=0.16 runs it).
-  const paseoVersion = execFileSync("paseo", ["--version"], { encoding: "utf8" }).match(/\d+\.\d+/)?.[0] ?? "0.0";
-  if (Number(paseoVersion.split(".")[1]) < 16 && paseoVersion.startsWith("0.")) { log(`chat-questions: seen check skipped on Paseo ${paseoVersion} (no composers)`); return; }
+  if (!paseoAtLeast(paseoVersion, 0, 16)) { log(`chat-questions: seen check skipped on Paseo ${paseoVersion} (no composers)`); return; }
   await shoot("cq-seen-chat-desktop-light", DESKTOP, "light", async page => {
     await openChat(page, spec.title, spec.prompt);
     await fs.writeFile(askFile, ASK2);
@@ -12940,7 +13014,7 @@ async function galleryShots({ shoot, call, home, billing }) {
     await view.getByText("Billing retries").first().click();
     await page.getByText("Only network failures").first().waitFor();
   };
-  if (!/(^|\D)0\.15\.\d+/.test(paseoVersion ?? "")) {
+  if (paseoAtLeast(paseoVersion, 0, 16)) {
     if (G) await shoot("gallery-sidebar-desktop-light", SIDEBAR, "light", page => sidebarDrive(page, SIDEBAR));
     await pair("sidebar", sidebarDrive);
   }

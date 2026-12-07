@@ -2639,7 +2639,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`keepInPlace`) reading "Sending … [Undo]", then "Sent"; that row's Undo is the only one on every surface (no toast
    over the list; Ctrl+Z still undoes). In the new workspace view (invariant 220) each index Needs-you question row
    carries the same line (`needChips`, on `needsEntries`' rows: no row or count of its own, invariant 224); its Read
-   opens the row in the reader. A line draws no chip until it is measured. 2026-12-02, the developer on the 11-29 chips: "you see a small
+   opens the row in the reader. A line draws no chip until it is measured. **A whole label is never capped**
+   (`a-whole-label-is-never-capped`): a pick `fitChips` gives room for its whole label is `whole` and draws at its own
+   width (no `maxWidth`), so the glyph estimate (0.64 em, which undercounts capitals and wide glyphs) never decides
+   whether a short label clips; only a label the fit cuts is capped, and a 3-letter answer never is. 2026-12-07: the
+   recommended "CSV" drew "A C…" on Home's row and in the panel with room to spare. 2026-12-02, the developer on the 11-29 chips: "you see a small
    snippet of text for the question and the answers ... For this to be usable it needs to actually give the full info
    to the user, a lot of the time we have large questions with lots of text." Guarded by `tests/needs-you-chips.test.ts`
    (rules, the fit at phone and sidebar widths, the pin, the phone's Undo, the index) and `tests/home-cost.test.ts`
@@ -3629,6 +3633,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`HISTORY_KEPT`) held. The workspace view still lists every open item. 2026-12-07 (#570): a contributor's Later hid a
    question while the main agent worked, a put-off question was dealt through a linked brief, and a removed question's
    old options came back once 30 newer questions cut it from the screen. Guarded by `tests/needs-you-eligibility.test.ts`.
+301. **Wide screens use their width** (`wide-screens-use-their-width`). On a large monitor (2000×1050 and up) the spare
+   width goes to more columns, never to longer lines or an empty band: no empty band wider than one pane (the 380 px
+   index, `PANE_PX`), and running text keeps its measure (`MEASURE_PX`, 680 px, about 90 characters). The workspace
+   view's reader: a question gets its columns from `WIDE_MIN` (its text at the measure, the answers at 440-480 px,
+   the note unfolded) and from `BESIDE_MIN` its context in a third column (the note whole, links, the PR, More
+   context's ask open until closed); a card reads up to `READER_CARD_MAX` with its reply box beside it; other pages
+   keep `READER_TEXT_MAX` (`shared/question-layout.ts`, `questionColumns`). The index is 380 px from a 1600 px view. 1440
+   and narrower read as before. `scripts/screenshots.mjs` shoots every desktop shot again at each `--wide` size
+   (default 2000×1050; `-w<width>` names), so every render check sees a wide screen. 2026-12-07, the developer on a
+   2000×1050 window: the reader was capped and left-aligned, then a ~500 px empty band, then the column, the page
+   empty from a third of the way down and the question's context still behind More: "redesign all the screens to look
+   their best on a large screen". Guarded by `tests/wide-screens.test.ts` (fails on 2.7.0-beta.29) and the
+   `wide-screens-use-their-width` status invariant; renders: `scripts/screenshots.mjs --only view-r --wide
+   2000x1050,2560x1440`.
+
 302. **A pointer ask is its question** (`a-pointer-ask-is-its-question`). A `needs_you` ask that only points at the
    workspace's open questions ("Waiting on your answer to Q30") is those questions: the worker records it as
    `questions: [...]` would (`pointedQuestions` in `shared/questions.ts`, run by `needsYouQuestions`), kind decision, so

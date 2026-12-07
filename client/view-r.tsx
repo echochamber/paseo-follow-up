@@ -69,6 +69,9 @@ import type { ContextRequest } from "../shared/catch-up";
 import { answerLine, askingNow, questionLine, unreadAnswer } from "../shared/your-questions";
 import { HEADLINE_ICON, HEADLINE_WORD } from "../shared/headline";
 import { CardBoundary, orLogged } from "./card-boundary";
+import { CONTEXT_MAX, CONTEXT_MIN, MEASURE_PX, QUESTION_ROW_MAX, READER_CARD_MAX, READER_TEXT_MAX, WIDE_FORM_MAX } from "../shared/question-layout";
+/** A reader page's title line: a question's title spans its text and answers columns, never the context column. */
+const HEAD_MAX = MEASURE_PX + 28 + WIDE_FORM_MAX;
 
 /**
  * The new workspace view (the default since 2.7; Display `use_previous_workspace_view` brings back the previous one; invariant 220): an index and a reader. A narrow
@@ -714,6 +717,8 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
   const pad = compact ? 16 : 28;
   const beside = place === "panel";
   const [replying, setReplying] = useState(false);
+  // The reader's content width, measured: whether a card's reply box fits beside it (invariant 301).
+  const [readerW, setReaderW] = useState(0);
   // The Overview's goal (two lines until Read all) and its grouped rows, opened in place.
   const [goalOpen, setGoalOpen] = useState(false);
   // A queued fix and why it waits (invariant 295): Home's Sending answer, the governor's hold included.
@@ -722,11 +727,11 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
   const [openGroups, setOpenGroups] = useState<readonly string[]>([]);
   const bigTitle = compact ? t.title : { color: c.foreground, fontSize: 18, lineHeight: 25, fontWeight: "600" as const };
   // The reply box under agent, PR and card items; never under a question (one text box at a time), never beside the chat.
-  const reply = (agentId: string, about: string | null, name = "the main agent") => beside ? null : <View style={{ marginTop: 20, marginHorizontal: -14 }}>
-    <ReplyBox theme={theme} compact={compact} agentName={name} hint={null} placeholder={`Reply to ${name}`} target={{ kind: "agent", agentId }} docked={false}
+  const reply = (agentId: string, about: string | null, name = "the main agent", inRow = false) => beside ? null : <View style={{ marginTop: inRow ? 0 : 20, marginHorizontal: -14 }}>
+    <ReplyBox theme={theme} compact={compact} agentName={name} hint={null} placeholder={`Reply to ${name}`} target={{ kind: "agent", agentId }} docked={inRow}
       onSend={async (words, images) => { await paseo.agents.ref(agentId).send(about ? `About ${about}: ${words}` : words, images?.length ? { images } : undefined); }} />
   </View>;
-  const head = (icon: string, color: string, title: string | { id: string; title: string }, meta?: ReactNode) => <View style={{ gap: 4, marginBottom: 14 }}>
+  const head = (icon: string, color: string, title: string | { id: string; title: string }, meta?: ReactNode) => <View style={{ gap: 4, marginBottom: 14, maxWidth: HEAD_MAX }}>
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
       <View style={{ paddingTop: compact ? 4 : 3 }}><RowGlyph icon={icon} color={color} size={16} theme={theme} /></View>
       {typeof title === "string" ? <RichText plain style={[bigTitle, { flex: 1, minWidth: 0 }]}>{title}</RichText>
@@ -829,10 +834,16 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
         break;
       }
       const card = cards.byId.get(open.id);
-      body = card ? <>
+      const cardReply = (inRow: boolean) => card && reply(card.by, `"${card.title}"`, card.by === w.mainAgentId ? "the main agent" : card.byTitle?.trim() || "the agent", inRow);
+      // Wide (invariant 301): the card up to READER_CARD_MAX, its reply box beside it once the reader holds both, else
+      // under it at the card's width.
+      body = card ? wide && readerW >= READER_CARD_MAX + 28 + CONTEXT_MIN ? <View testID="follow-up-card-row" style={{ flexDirection: "row", alignItems: "flex-start", gap: 28 }}>
+        <View style={{ flex: 1, minWidth: 0, maxWidth: READER_CARD_MAX }}><View style={{ marginHorizontal: compact ? -16 : 0 }}><ShownCard card={card} workspace={w} theme={theme} compact={compact} now={now} place="large" openQuestion={id => { const it = needsYou(w, now).find(x => x.kind === "question" && x.questionId === id); if (it) onPick({ kind: "need", item: it }); }} /></View></View>
+        <View style={{ flex: 1, minWidth: CONTEXT_MIN, maxWidth: CONTEXT_MAX }}>{cardReply(true)}</View>
+      </View> : <View style={{ maxWidth: READER_CARD_MAX }}>
         <View style={{ marginHorizontal: compact ? -16 : 0 }}><ShownCard card={card} workspace={w} theme={theme} compact={compact} now={now} place="large" openQuestion={id => { const it = needsYou(w, now).find(x => x.kind === "question" && x.questionId === id); if (it) onPick({ kind: "need", item: it }); }} /></View>
-        {reply(card.by, `"${card.title}"`, card.by === w.mainAgentId ? "the main agent" : card.byTitle?.trim() || "the agent")}
-      </> : <Text style={t.meta}>This card is no longer shown.</Text>;
+        {cardReply(false)}
+      </View> : <Text style={t.meta}>This card is no longer shown.</Text>;
       break;
     }
     case "task": case "tasks-done": {
@@ -955,7 +966,9 @@ function Reader({ listRows, open, workspace: w, theme, compact, now, place, wide
       {/* Cards read at full width; everything else keeps a readable measure. */}
       {/* The item open here is the selected one, so its Remove x shows without hover, as on Home's detail pane and Catch
           up's card (dismissing-anything-in-needs-you-sends-the-agent-nothing). */}
-      <DismissReveal.Provider value="always"><View style={{ width: "100%", maxWidth: open.kind === "card" ? undefined : 760 }}>{body}</View></DismissReveal.Provider>
+      {/* Wide screens (invariant 301): a question takes its columns (shared/question-layout.ts), a card reads up to
+          READER_CARD_MAX, and running text keeps READER_TEXT_MAX. */}
+      <DismissReveal.Provider value="always"><View onLayout={e => { const next = Math.round(e.nativeEvent.layout.width); if (Math.abs(next - readerW) > 1) setReaderW(next); }} style={{ width: "100%", maxWidth: open.kind === "card" ? READER_CARD_MAX + 28 + CONTEXT_MAX : wide && open.kind === "need" && open.item.kind === "question" ? QUESTION_ROW_MAX : READER_TEXT_MAX }}>{body}</View></DismissReveal.Provider>
     </ScrollView>
   </View>;
 }
