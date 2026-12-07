@@ -424,13 +424,13 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
     </View>}
     {/* The question's own context (its note, links, PR, task), then More context: one block on every surface that
         shows a question, the brief card in the chat included (one-answer-flow-for-every-question). */}
-    {!paper?.beside && <QuestionContextBlock workspace={w} question={q} theme={theme} compact={compact} dense={dense} inline={inline} unfold={!!paper && !paper.lead} open={open} moreContext={moreContext} openAgent={openAgent} asking={{ open: asking, setOpen: setAsking }} />}
+    {!paper?.beside && <QuestionContextBlock workspace={w} question={q} theme={theme} compact={compact} dense={dense} inline={inline} unfold={!!paper && !paper.lead} open={open} moreContext={moreContext} openAgent={openAgent} pressed={asking} asking={{ open: asking, setOpen: setAsking }} />}
   </View>;
   // A wide reader's third column (invariant 301): the question's context whole (the note unfolded, its links and PR)
   // and More context's ask open, beside the answers instead of folded under the question.
   const besideOpen = asking || !besideClosed;
   const besideCol = paper?.beside ? <View testID="follow-up-question-beside" style={{ flex: 1, minWidth: CONTEXT_MIN, maxWidth: CONTEXT_MAX, gap: 12 }}>
-    <QuestionContextBlock workspace={w} question={q} theme={theme} compact={compact} unfold open={open} moreContext={moreContext} openAgent={openAgent}
+    <QuestionContextBlock workspace={w} question={q} theme={theme} compact={compact} unfold open={open} moreContext={moreContext} openAgent={openAgent} pressed={asking}
       asking={{ open: besideOpen, setOpen: v => { setAsking(v); if (!v) setBesideClosed(true); } }} />
   </View> : null;
   // Invariant 292: Put in chat is a draft, so the card stays open. While the answer is really in the agent's composer

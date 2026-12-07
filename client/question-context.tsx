@@ -73,11 +73,13 @@ export function QuestionContext({ workspace: w, question: q, theme, dense = fals
 }
 
 /** The context, then More context while the question is open: what QuestionBody and the brief card draw under the ask. */
-export function QuestionContextBlock({ workspace: w, question: q, theme, compact, dense = false, inline = false, unfold = false, open, moreContext = true, openAgent, asking }: { workspace: ListWorkspace; question: ListQuestion; theme: Theme; compact: boolean; dense?: boolean; inline?: boolean; unfold?: boolean; open: boolean; moreContext?: boolean; openAgent?: (agentId: string) => void;
+export function QuestionContextBlock({ workspace: w, question: q, theme, compact, dense = false, inline = false, unfold = false, open, moreContext = true, openAgent, asking, pressed = false }: { workspace: ListWorkspace; question: ListQuestion; theme: Theme; compact: boolean; dense?: boolean; inline?: boolean; unfold?: boolean; open: boolean; moreContext?: boolean; openAgent?: (agentId: string) => void;
   /** The question block's More context: its icon sits in the block's action row, so here only the ask's sheet and answer draw. */
-  asking?: { open: boolean; setOpen: (open: boolean) => void } }) {
+  asking?: { open: boolean; setOpen: (open: boolean) => void };
+  /** More context was opened by its button (its suggestion picked), not only by a wide reader's layout. */
+  pressed?: boolean }) {
   return <>
     <QuestionContext workspace={w} question={q} theme={theme} compact={compact} dense={dense} inline={inline} unfold={unfold} />
-    {open && moreContext && <QuestionMoreContext workspace={w} question={q} theme={theme} compact={compact} openAgent={openAgent} controlled={asking} />}
+    {open && moreContext && <QuestionMoreContext workspace={w} question={q} theme={theme} compact={compact} openAgent={openAgent} controlled={asking} blank={unfold && !pressed} />}
   </>;
 }
