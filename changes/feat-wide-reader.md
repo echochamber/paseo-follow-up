@@ -1,1 +1,0 @@
-- On a large monitor the workspace view uses the width: a question's text keeps a readable line, its answers get more room, its context stands unfolded beside them, and a card's reply box sits beside the card.

@@ -1,1 +1,0 @@
-- Put in the message box and Copy no longer mark a question answered. It stays open until you send the message, then counts as your pick.
