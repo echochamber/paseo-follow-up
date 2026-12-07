@@ -2812,15 +2812,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/harness-browser.test.ts` (the key and value Paseo reads, every context and page, and a scan for any script
    that launches Chromium itself) ([docs/testing.md](docs/testing.md#rules-for-harness-daemons)).
 
-220. **The new workspace view is the default and never costs more** (`new-view-is-the-default`). Since 2.7.0 the
+220. **The new workspace view is an opt-in beta and never costs more** (`new-view-is-an-opt-in-beta`). The
    index-and-reader view (`client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`;
-   [docs/client.md](docs/client.md#the-new-workspace-view)) draws for everyone unless the Display field
-   `use_previous_workspace_view` is on (default off; unset or unreadable reads off, invariant 7; `set_display` sets
-   it), which brings back the previous view for one version: Settings says so, and the next version removes it. Every
-   reader asks `newViewOn` (`shared/display.ts`). The 2.7 betas' opt-in `enable_new_workspace_view` is never read
-   (zod drops it), since every install that never touched it saved false: a fresh install, an update with it stored
-   false and one with it true all get the new view (2026-12-06, Q238 = A). With the previous view on, `WorkspaceView`
-   draws exactly what it drew before. Opening the view and
+   [docs/client.md](docs/client.md#the-new-workspace-view-beta)) draws only while the Display field
+   `enable_workspace_view_beta` is on: Settings → Chats & display → **New workspace view (beta)**, off by default
+   (unset or unreadable reads off, invariant 7; `set_display` sets it). Every reader asks `newViewOn`
+   (`shared/display.ts`). Neither key the 2.7 betas stored is read (zod drops both): `enable_new_workspace_view` was
+   saved false when never touched, then `use_previous_workspace_view` false when never touched meant the new view, so
+   no stored value tells a choice apart (2026-12-07, the developer: "make it beta again and not the default";
+   supersedes Q238). Off, `WorkspaceView` draws exactly what it drew before. Opening the view and
    a new question arriving draw no more texts or views and make no more reads than the previous view on the same packed
    workspace (`tests/support/view-r-cost.ts`; 2026-12-03: tab 1440 open 243 texts · 244 views · 5 reads against
    296 · 572 · 8, side panel 440 92 · 103 · 5 against 297 · 536 · 8). Every section of the index folds from its header
@@ -3400,8 +3400,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `shared/tab-showing.ts`: IntersectionObserver plus `offsetParent`, since a hidden tab or panel is `display: none`); no
    upstream API is needed. The tab lists what the panel lists while handed over (`useIndexRows` with wide), so a pick
    names the same row; the column answers no keys (the tab beside it does). Phones, Home and a panel without the tab
-   open are unchanged. Only the old view (Display `use_previous_workspace_view` on) has no column, so beside its tab the
-   panel still draws one line, its title and "Showing in the tab" (`ShowingInTab`); it goes with that switch.
+   open are unchanged. Only the previous view (the default; Display `enable_workspace_view_beta` off) has no column, so beside its tab the
+   panel still draws one line, its title and "Showing in the tab" (`ShowingInTab`); it goes when the new view stops being a beta.
    2026-12-06, the developer: "Showing in the tab" wasted the sidebar (reported at narrow width); the panel should show
    the view's column and drive the tab. This replaces invariant 135's one-line rule (Q198). Guarded by
    `tests/panel-drives-tab.test.ts`, `tests/side-panel-one-line.test.ts` and

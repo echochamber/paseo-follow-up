@@ -22,7 +22,7 @@ not a patch for one instance.
   last test (a view left mounted keeps its timers), failed, with a line saying why; `npm test` gives every test
   `--test-timeout=180000`. So a test that fails before its cleanup or never settles fails, it doesn't hang CI.
   (`--test-force-exit` cancels `markdown.test.ts`'s async tests, so it isn't used.) Unmount in a `finally`. A render
-  test names the workspace view it means (Display `use_previous_workspace_view`), never the default. Guarded by `tests/test-run-ends.test.ts`.
+  test names the workspace view it means (Display `enable_workspace_view_beta`), never the default. Guarded by `tests/test-run-ends.test.ts`.
 - **Dispatches run on the real clock** (`dispatches-run-on-the-real-clock`). The harness daemon's clock crawls (1 ms a
   real second); `screenshots.mjs --only new` runs each dispatch inside `realSpeed`, the clock at rate 1 from the click
   until the record settles, then crawling again. Under the crawl Paseo 0.15.4 took 3-6 real minutes per worktree and the

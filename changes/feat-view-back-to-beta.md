@@ -1,0 +1,1 @@
+- The new workspace view is a beta for now: the previous view stays the default. To try it, turn on New workspace view (beta) in Settings → Chats & display.
