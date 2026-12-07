@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { AgentActions } from "../server/agent-actions";
 import { SendToPaseoSetup } from "../server/send-to-paseo";
 import { RPC_TOOLS } from "../server/agent-parity";
+import { until } from "./support/until";
 
 /**
  * Invariant 310 (outside-code-waits-for-the-developer). 2026-12-07, Paseo's plugin review of 2.7.0: an agent could plan
@@ -50,7 +51,7 @@ test("an agent's plan and confirm of the Send to Paseo install installs nothing"
   const requests: unknown[] = [];
   const approvals = { request: (r: unknown) => { requests.push(r); return { id: "req-1", what: "x", from: "y" }; } };
   const { plan } = await planAndConfirm(actionsWith(plainBridge(handlers), approvals));
-  await new Promise(r => setTimeout(r, 20));
+  await until(() => requests.length > 0, "the request for the developer");
   assert.deepEqual(installs, [], "the agent's own confirm never runs the installer");
   assert.equal(requests.length, 1, "it files one request for the developer");
   assert.match(String(plan.needsApproval), /send-to-paseo from npm/, "the dry run says what and from where");
@@ -74,7 +75,7 @@ test("the request shows in Needs you; the developer's Approve runs it once", asy
   assert.deepEqual(installs, []);
   const [a, b] = await Promise.all([approvals.act(id, "approve", { kind: "developer" }), approvals.act(id, "approve", { kind: "developer" })]);
   assert.equal(a.ok, true); assert.equal(b.ok, true);
-  await new Promise(r => setTimeout(r, 20));
+  await until(() => installs.length > 0, "the approved install");
   assert.deepEqual(installs, ["npm:send-to-paseo"], "Approve runs the install exactly once");
   assert.equal(approvals.rows().length, 0, "and the row goes");
   assert.equal((await approvals.act(id, "approve", { kind: "developer" })).gone, true, "a second Approve finds nothing");
@@ -92,7 +93,6 @@ test("Decline drops the request and installs nothing", async () => {
   assert.equal((await approvals.act(id, "decline", { kind: "developer" })).ok, true);
   assert.equal(approvals.rows().length, 0);
   assert.equal((await approvals.act(id, "approve", { kind: "developer" })).gone, true, "a declined request can't be approved later");
-  await new Promise(r => setTimeout(r, 20));
   assert.deepEqual(installs, []);
 });
 
@@ -101,7 +101,7 @@ test("the developer's own Install button runs directly; an agent's direct call i
   const { installs, handlers } = setup();
   const bridge = rpcBridge(handlers as never, () => ({}));
   await bridge.call("follow.set-up-send-to-paseo", { action: "install" });
-  await new Promise(r => setTimeout(r, 20));
+  await until(() => installs.length > 0, "the developer's install");
   assert.deepEqual(installs, ["npm:send-to-paseo"], "the app's call (no actor) is the developer's and installs");
   await assert.rejects(bridge.call("follow.set-up-send-to-paseo", { action: "install" }, { kind: "agent", agentId: AGENT, title: null }), /needs the developer's approval/);
   await assert.rejects(bridge.call("follow.set-up-send-to-paseo", { action: "turn-on" }, { kind: "agent", agentId: AGENT, title: null }), /needs the developer's approval/, "starting an installed plugin is gated too");
