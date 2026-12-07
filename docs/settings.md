@@ -49,7 +49,7 @@
   `{ values: { open_workspace_on: "chat" } }`.
 - **What the header button opens** is the Display field `header_button_opens` (invariant 304): `view` (the default
   when absent) opens the workspace view as a tab in the main area, and `side` docks it in the side panel beside the
-  chat. A second press goes back to the tab that was in front (`view`) or hides the side panel (`side`), as Paseo's own
+  chat. A second press goes back to the tab that was in front, else the view's neighbour in its pane (`view`), or hides the side panel (`side`), as Paseo's own
   side panel button does (`pressHeader`, `shared/header-press.ts`, on Paseo 0.19's workspace layout; older Paseo opens
   on every press). Follow-up's list as Paseo's sidebar view isn't a choice: Paseo lets a plugin register a sidebar view
   but not switch to it. Settings → Chats & display → Where it shows, under Workspace header button (greyed out while

@@ -3617,7 +3617,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    unset or unknown reads it, invariant 7) the workspace view's main-area tab, `side` the side panel beside the chat.
    A second press does what Paseo's own side panel button does: `side` hides the side panel while Follow-up is the tab
    in front there (another tab in front: Follow-up comes to the front instead), and `view` goes back to the tab that was
-   in front before the first press (none, or closed since: the view stays). Opening goes through the same calls as
+   in front before the first press (none, or closed since: the view's neighbour in its pane; alone there, the view
+   stays). A press never does nothing while there is somewhere to go. Opening goes through the same calls as
    before; only the second press reads Paseo 0.19's workspace layout (`client.workspaceLayout`), and without it, or when
    it throws, every press opens (`pressHeader`, `shared/header-press.ts`). Follow-up's list as Paseo's sidebar view is
    not a choice: Paseo has no plugin call that switches the sidebar view. Agents read and set it through

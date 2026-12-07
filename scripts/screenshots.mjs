@@ -9419,7 +9419,12 @@ async function headerButtonShots({ shoot, call, seeded }) {
   const size = DESKTOP;
   const shown = (page, place) => page.locator(`[data-testid="follow-up-view-${place}"]`).filter({ visible: true });
   const chatShown = page => page.getByText(spec.prompt).or(page.getByPlaceholder(/^Message the agent/)).filter({ visible: true });
-  const press = page => page.getByRole("button", { name: "Follow-up", exact: true }).last().click();
+  // The header's icon button, not the Follow-up tab (also a "Follow-up" button once the view is open): the narrow one.
+  const press = async page => {
+    const all = page.getByRole("button", { name: "Follow-up", exact: true }).filter({ visible: true });
+    for (let i = 0; i < await all.count(); i++) { const box = await all.nth(i).boundingBox(); if (box && box.width < 60 && box.y < 80) return all.nth(i).click(); }
+    throw new Error("no header button");
+  };
   const noSideways = async (page, name) => { if (await page.evaluate(() => document.documentElement.scrollWidth) > page.viewportSize().width) throw new Error(`${name} scrolls sideways`); };
   const vis = (page, text) => page.getByText(text, { exact: true }).filter({ visible: true }).first();
   const fromChat = async page => { await page.setViewportSize(size); await openChat(page, spec.title, spec.prompt); await chatShown(page).first().waitFor({ timeout: 60_000 }); };

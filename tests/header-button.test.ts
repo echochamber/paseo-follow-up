@@ -18,7 +18,7 @@ function fakeLayout() {
   const calls: string[] = [];
   const layout: HeaderLayout = {
     get: () => ({
-      panes: [{ id: "main", kind: "main" as const, activeTabId: focused }, ...(explorer.shown ? [{ id: "explorer", kind: "explorer" as const, activeTabId: explorer.active }] : [])],
+      panes: [{ id: "main", kind: "main" as const, activeTabId: focused, tabIds: tabs.filter(t => t.pane === "main").map(t => t.id) }, ...(explorer.shown ? [{ id: "explorer", kind: "explorer" as const, activeTabId: explorer.active }] : [])],
       tabs: tabs.map(t => ({ id: t.id, panelId: t.panelId })),
       focusedTabId: focused,
     }),
@@ -58,17 +58,20 @@ test("Workspace view: a press opens the view's tab; a second press goes back to 
   assert.deepEqual(f.calls, ["open:view", "focus:chat", "open:view"]);
 });
 
-test("Workspace view: with nothing to go back to, a press on the view keeps it (never closes or reopens it)", () => {
-  const f = fakeLayout();
-  f.open("view"); f.calls.length = 0;
-  assert.equal(press(f, "view"), "kept");
-  assert.deepEqual(f.calls, []);
+test("Workspace view: opened on the view with nothing remembered (or that tab closed), a press goes to its neighbour", () => {
+  for (const previous of [new Map<string, string>(), new Map([["ws-1", "gone-tab"]])]) {
+    const f = fakeLayout();
+    f.open("view"); f.calls.length = 0;
+    assert.equal(press(f, "view", previous), "back");
+    assert.deepEqual(f.calls, ["focus:chat"]);
+  }
 });
 
-test("Workspace view: a tab closed since the first press isn't focused; the press keeps the view", () => {
-  const f = fakeLayout(), previous = new Map([["ws-1", "gone-tab"]]);
+test("Workspace view: the view alone in its pane, a press keeps it (never closes or reopens it)", () => {
+  const f = fakeLayout();
   f.open("view"); f.calls.length = 0;
-  assert.equal(press(f, "view", previous), "kept");
+  const alone: HeaderLayout = { ...f.layout, get: () => ({ ...f.layout.get(), panes: [{ id: "main", kind: "main", activeTabId: "fu-view", tabIds: ["fu-view"] }] }) };
+  assert.equal(press(f, "view", new Map(), alone), "kept");
   assert.deepEqual(f.calls, []);
 });
 

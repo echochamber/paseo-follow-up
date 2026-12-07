@@ -16,7 +16,7 @@ import type { HeaderButtonOpens } from "./display";
 /** The parts of Paseo's `PluginWorkspaceLayout` a press reads. Structural, so older type packages still compile. */
 export interface HeaderLayout {
   get(): {
-    readonly panes: readonly { readonly id: string; readonly kind: "main" | "explorer"; readonly activeTabId: string | null }[];
+    readonly panes: readonly { readonly id: string; readonly kind: "main" | "explorer"; readonly activeTabId: string | null; readonly tabIds?: readonly string[] }[];
     readonly tabs: readonly { readonly id: string; readonly panelId: string }[];
     readonly focusedTabId: string | null;
   };
@@ -52,8 +52,15 @@ export function pressHeader(workspaceId: string, target: HeaderButtonOpens, deps
     if (state && target === "view") {
       const front = tab(state.focusedTabId);
       if (front && isPanel(front.panelId, deps.panels.view)) {
-        const back = tab(deps.previous.get(workspaceId) ?? null);
-        if (back && back.id !== front.id) { deps.layout!.focus(back.id); return "back"; }
+        // The tab in front before the first press; else (the workspace opened on the view, or that tab closed) the
+        // view's neighbour in its pane, so a press on the view always leads somewhere.
+        const remembered = tab(deps.previous.get(workspaceId) ?? null);
+        const pane = state.panes.find(p => p.kind === "main" && p.activeTabId === front.id);
+        const ids = pane?.tabIds ?? [];
+        const at = ids.indexOf(front.id);
+        const neighbour = tab([...ids.slice(at + 1), ...ids.slice(0, Math.max(at, 0)).reverse()].find(id => id !== front.id) ?? null);
+        const back = remembered && remembered.id !== front.id ? remembered : neighbour;
+        if (back) { deps.layout!.focus(back.id); return "back"; }
         return "kept";
       }
       if (front) deps.previous.set(workspaceId, front.id);
