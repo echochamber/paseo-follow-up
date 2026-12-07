@@ -39,7 +39,10 @@ export function tasksFor(w: Workspace, now = Date.now(), wording: TaskWording = 
       const title = comments === "fix"
         ? (fix ? `Use ${fix} for ${pr.repo}#${pr.number} (${reason}): ${FIX_ONLY_LINE}` : `Address review comments on ${pr.repo}#${pr.number} (${reason}): read the open threads, fix, then ${FIX_ONLY_LINE}`)
         : fix ? `Use ${fix} for ${pr.repo}#${pr.number} (${reason})` : `Address review comments on ${pr.repo}#${pr.number} (${reason}): read the unresolved threads, fix, push, then reply and resolve`;
-      add("review", pr.key, title, [s.head, s.reviewDecision, [...s.threads].sort((a, b) => a.id.localeCompare(b.id))], s.threads.length ? s.threads.map(t => `${t.id}@${t.updatedAt}`).sort() : undefined);
+      // Invariant 305: a change request with no open thread is the review itself, never the head, so the agent's own push
+      // doesn't make the same review new work; a newer review is. Without the review's identity (older snapshots) the head stands in.
+      const identity = !s.threads.length && s.changesRequested ? ["changes-requested", s.changesRequested.at] : s.head;
+      add("review", pr.key, title, [identity, s.reviewDecision, [...s.threads].sort((a, b) => a.id.localeCompare(b.id))], s.threads.length ? s.threads.map(t => `${t.id}@${t.updatedAt}`).sort() : undefined);
     }
     // Add to repairs (invariant 222, an-added-check-is-repaired): an optional check the developer added joins the PR's
     // checks repair while it fails. Without one the repair's title and fingerprint are what they always were.
