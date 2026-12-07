@@ -1,3 +1,4 @@
+import { approvalActInput, approvalActOutput } from "./approvals";
 import { FEATURE_IDS, type FeatureId } from "./features.mjs";
 import { workspaceBundleSchema } from "./workspace-transfer";
 import { queueViewSchema } from "./queue";
@@ -577,6 +578,9 @@ export const alertsRpc = defineRpc({ name: "follow.alerts", input: z.object({}),
   home: z.array(alertSchema), workspaces: z.array(z.object({ workspaceId: idSchema, title: z.string().nullable(), alerts: z.array(alertSchema) })) }) });
 /** The row's one button: runs the item's action on the plugin that sent it. `id` is `<source>/<key>`. */
 export const alertActRpc = defineRpc({ name: "follow.alert-act", input: z.strictObject({ id: z.string().min(3).max(200) }), output: z.object({ ok: z.boolean(), gone: z.boolean().optional(), text: z.string() }) });
+// Approve or Decline on an agent's request to install or start outside code (shared/approvals.ts, invariant 309). The
+// developer's only: an agent's call is refused, so no agent tool runs it.
+export const approvalActRpc = defineRpc({ name: "follow.approval-act", input: approvalActInput, output: approvalActOutput });
 
 /**
  * Subscriptions (Paseo 0.16, `client.subscribe`): the polled reads above as pushes from the worker's own state

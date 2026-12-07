@@ -135,7 +135,8 @@ Chrome extension and a pull request on GitHub or Graphite shows the workspace th
 "Needs you · Merge ready". **Open** jumps to its agent in Paseo, or send that agent an instruction from the same popup.
 Follow-up can also switch Graphite's **Merge when ready** through it, after you confirm in Chrome. Setup's last group and
 Settings → Chats & display set it up: one click installs the plugin, then add the extension and pair it, and each step
-says whether it's done.
+says whether it's done. This optional setup installs and starts the `send-to-paseo` package from npm, only after you
+click Install or approve an agent's request.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-send-to-paseo-dark.png">
