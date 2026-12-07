@@ -23,8 +23,7 @@ More in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releas
 
 ### The new workspace view (beta)
 
-Off by default: turn on New workspace view (beta) in Settings → Chats & display.
-
+- The new workspace view is a beta for now: the previous view stays the default. To try it, turn on New workspace view (beta) in Settings → Chats & display.
 - The workspace view puts what you reach for first: Needs you, then Resources and cards, with Agents, PRs and Tasks last and folded. Resources lists what you or an agent pinned, with pin and unpin on each row; found links sit under it.
 - Beside a workspace's Follow-up tab, the side panel shows the view's list (Needs you, Resources, Cards, Agents, PRs, Tasks) instead of "Showing in the tab"; a click opens the item in the tab, whose reader takes the full width.
 - A question open in the new view shows its Remove x again (desktop and phone), and so do the question dialog, the pill and the peek. Before, it stayed invisible until you hovered a spot nothing pointed you to.
@@ -124,10 +123,9 @@ Off by default: turn on New workspace view (beta) in Settings → Chats & displa
 - Put in the message box and Copy no longer mark a question answered. It stays open until you send the message, then counts as your pick.
 - A chat message no longer marks an agent's card answered or done. Every card (questions, Actions, Reviews) has Reply, and settles only on Done, your Reply, or the agent recording that your message answered it.
 - A finished workspace no longer shows "Send 1 task" with nothing to press. It shows Ready to finish with Ask to finish; with the main agent closed, it says so, the button opens it again, and Agents reads closed, not idle.
-- Catch up on the Android app no longer goes blank when one card fails: that card shows one line with Skip and the rest of the deck works. The phone app now runs the same code as web.
+- Catch up works on the Android app again: its cards, question cards included, draw instead of "This card couldn't be shown", and one card that fails shows one line with Skip while the rest of the deck works.
 - Home: a pinned update's Read button no longer draws over the row's time. The title and line now leave room for it.
 - Fixed: an open question no longer drops out of Needs you while another agent works or is in Later, a question you put off is never offered through a linked card, and a removed question's old options never come back.
-- On the Android app, Catch up's question cards draw again instead of "This card couldn't be shown": Follow-up no longer assumes the chat's message box always reports its text.
 - A Needs-you card that only pointed at an open question ("Waiting on your answer to Q30") now shows that question itself, in the card's place.
 
 </details>

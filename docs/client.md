@@ -380,13 +380,12 @@ the next, so the decision reads first as it does in one column. Activity and Spe
   every layout; the others follow Your questions in one column and take their own slots in the pool with more.
 - **Amber is Needs you's alone**: stale tasks and Your questions' unread chip are neutral.
 
-## The new workspace view
+## The new workspace view (beta)
 
-Since 2.7.0 the workspace view is an index and a reader (`client/view-r.tsx`; invariant 220) for everyone.
-Settings → Chats & display → **Previous workspace view** (Display `use_previous_workspace_view`, default off) brings back
-the view from before 2.7 for this one version: on, `WorkspaceView` draws as above, unchanged. The 2.7 betas' opt-in
-(`enable_new_workspace_view`) is never read, so an update gets the new view whatever it stored. By default
-`WorkspaceViewBody` returns `ViewR` with its own one-row header (`client/view-r-header.tsx`:
+Settings → Chats & display → **New workspace view (beta)** (Display `enable_workspace_view_beta`, default off;
+invariant 220) draws the workspace view as an index and a reader (`client/view-r.tsx`). Off, `WorkspaceView` draws as
+above, unchanged. Neither key the 2.7 betas stored (`enable_new_workspace_view`, `use_previous_workspace_view`) is
+read, so an update starts with it off whatever it stored. On, `WorkspaceViewBody` returns `ViewR` with its own one-row header (`client/view-r-header.tsx`:
 ⌂ Home, the title, the status, the stack bar, Checked and ↻, Auto-send, ⋯ with Settings and the version), and keeps the
 same sheets and actions.
 
@@ -497,8 +496,8 @@ pasted survives a fold, leaving, a remount and a reload, and Send clears it.
   and `setPrompt` written, so the box and the chat's composer
   show one text and an edit on either side shows on the other. Typing writes through at once; `DraftSync`
   (`shared/reply-draft.ts`) ignores the composer's echoes of the box's own recent writes, so a fast typist or an IME
-  never loses a keystroke to a late echo. Without it (Paseo 0.15, an agent Paseo's composers don't cover, a surface
-  without the provider, a composer whose `prompt` isn't a string, as the Android app handed one over on 2026-12-07)
+  never loses a keystroke to a late echo. Without it (Paseo 0.15, an agent Paseo's composers don't cover, a composer
+  whose `prompt` isn't a string, as the Android app handed one over on 2026-12-07)
   the words are kept here: memory, then this device's localStorage
   (`follow-up.reply-draft.<agentId>`).
 - **Images** are always kept here (`client/reply-draft.ts`): a plugin can't read or add the composer's images. Memory,
@@ -730,7 +729,7 @@ both), parsed by `followChatItem` (`shared/moments.ts`) and drawn by `client/mom
 
 - **One target:** every tap goes through `open(workspaceId, target, compact)` (`client/moments.tsx`, wired in
   `index.client.tsx`), the target a card, a question or Your questions.
-- **The new workspace view** (the default; Display `use_previous_workspace_view` off): the tap opens the view as above and sets the
+- **The new workspace view** (Display `enable_workspace_view_beta` on): the tap opens the view as above and sets the
   target in `client/view-at.ts` (`openViewAt`); the reader (`client/view-r.tsx`) picks the question's Needs-you row
   (its ask, else its answer still to send) or the card's row (`viewAtRow`, `shared/view-r.ts`), and an Earlier card
   opens alone in the reader. A view that opens late still takes the target for 10 s. That view has no Your questions,

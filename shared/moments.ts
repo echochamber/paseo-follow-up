@@ -121,7 +121,7 @@ export type MomentView = {
 export type MomentLive = {
   workspace?: { shownCards?: { id: string; title: string }[] | null; questions: Pick<ListQuestion, "id" | "title" | "answer" | "closed" | "options">[] } | null;
   request?: Pick<ContextRequest, "state" | "answer" | "workspaceId" | "via"> | null;
-  /** The new workspace view (unless Display use_previous_workspace_view): its reader has no Your questions, so a chat question opens nothing there and its line never names it. */
+  /** The new workspace view (Display enable_workspace_view_beta on): its reader has no Your questions, so a chat question opens nothing there and its line never names it. */
   newView?: boolean;
 };
 

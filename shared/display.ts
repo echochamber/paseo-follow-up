@@ -140,11 +140,11 @@ export const displayPreferences = defineSettings({
     // needs, and the cards for repairs, answers, Done, created agents and Follow-up's tool rows. Off: the worker appends
     // no card to any chat and the client draws Paseo's own rows; Needs you, Home and the pill still show everything.
     enable_chat_cards: z.boolean().default(true),
-    // 2.7 (invariant 220, the-new-view-is-the-default): the workspace view is the index and reader (client/view-r.tsx)
-    // for everyone. On brings back the previous view for this one version; unset or unreadable reads off (the new
-    // view). A new key on purpose: the 2.7 betas' opt-in `enable_new_workspace_view` was saved false by every install
-    // that never touched it, so its stored value can't tell a choice from the old default. zod drops it on read.
-    use_previous_workspace_view: z.boolean().default(false),
+    // 2.7.0 (invariant 220, new-view-is-an-opt-in-beta): the new workspace view, the index and reader
+    // (client/view-r.tsx), as a beta. Off, the default: the previous view. A key of its own on purpose: the 2.7 betas
+    // stored `enable_new_workspace_view` (false when never touched) and then `use_previous_workspace_view` (false when
+    // never touched, meaning the new view), so neither stored value tells a choice apart. zod drops both on read.
+    enable_workspace_view_beta: z.boolean().default(false),
     // Follow-up's own language (invariant 199, shared/i18n.ts): "app" (Same as Paseo, also what unset means) or a
     // language Follow-up ships. Any string parses, so a language a later version stops shipping never invalidates the
     // document; it reads as English key by key. set_display accepts only shipped ones (isLanguageChoice).
@@ -152,12 +152,12 @@ export const displayPreferences = defineSettings({
 });
 
 /**
- * Whether the workspace view draws as the index and reader (invariant 220): yes unless Display
- * `use_previous_workspace_view` is on. Unknown (not read yet, unreadable) is the default, the new view (invariant 7).
- * The 2.7 betas' `enable_new_workspace_view` is never read: stored false or true, the new view.
+ * Whether the workspace view draws as the index and reader (invariant 220): only while Display
+ * `enable_workspace_view_beta` is on. Unknown (not read yet, unreadable) is the default, the previous view
+ * (invariant 7). The 2.7 betas' `enable_new_workspace_view` and `use_previous_workspace_view` are never read.
  */
-export const newViewOn = (values: { use_previous_workspace_view?: unknown } | null | undefined): boolean =>
-  values?.use_previous_workspace_view !== true;
+export const newViewOn = (values: { enable_workspace_view_beta?: unknown } | null | undefined): boolean =>
+  values?.enable_workspace_view_beta === true;
 
 /** Every Display key, set or not: what set_display accepts. */
 export const DISPLAY_KEYS = Object.keys(displayPreferences.schema.shape);

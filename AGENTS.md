@@ -2609,7 +2609,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 199. **Follow-up's text follows its own language** (`follow-up-text-follows-its-language`). Every converted UI string
    (phase 1: the moves Sign off, Sign off & next, Later and its times, wherever they render: the pill, Home's pane head
    and phone dock, Catch up, the row menu, ⌘K; and the Language setting) comes from one layer, `shared/i18n.ts`, in
-   the language Display `language` picks: Same as Paseo (the default) reads the app's language from the SDK, any
+   the language Display `language` picks: Same as Paseo (the default) reads the app's language from the host's
+   `client.i18n` (never a host hook, invariant 303), any
    other choice is Follow-up's alone, so a language Paseo doesn't offer can still ship. A lookup falls back key by key
    to English and never shows a raw key; resources keep the SDK's `defineTranslations` shape; a word with several
    meanings has a key per meaning; agent-facing text stays English. Settings shows the Language row only once a second language ships
@@ -2812,15 +2813,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/harness-browser.test.ts` (the key and value Paseo reads, every context and page, and a scan for any script
    that launches Chromium itself) ([docs/testing.md](docs/testing.md#rules-for-harness-daemons)).
 
-220. **The new workspace view is the default and never costs more** (`new-view-is-the-default`). Since 2.7.0 the
+220. **The new workspace view is an opt-in beta and never costs more** (`new-view-is-an-opt-in-beta`). The
    index-and-reader view (`client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`;
-   [docs/client.md](docs/client.md#the-new-workspace-view)) draws for everyone unless the Display field
-   `use_previous_workspace_view` is on (default off; unset or unreadable reads off, invariant 7; `set_display` sets
-   it), which brings back the previous view for one version: Settings says so, and the next version removes it. Every
-   reader asks `newViewOn` (`shared/display.ts`). The 2.7 betas' opt-in `enable_new_workspace_view` is never read
-   (zod drops it), since every install that never touched it saved false: a fresh install, an update with it stored
-   false and one with it true all get the new view (2026-12-06, Q238 = A). With the previous view on, `WorkspaceView`
-   draws exactly what it drew before. Opening the view and
+   [docs/client.md](docs/client.md#the-new-workspace-view-beta)) draws only while the Display field
+   `enable_workspace_view_beta` is on: Settings → Chats & display → **New workspace view (beta)**, off by default
+   (unset or unreadable reads off, invariant 7; `set_display` sets it). Every reader asks `newViewOn`
+   (`shared/display.ts`). Neither key the 2.7 betas stored is read (zod drops both): `enable_new_workspace_view` was
+   saved false when never touched, then `use_previous_workspace_view` false when never touched meant the new view, so
+   no stored value tells a choice apart (2026-12-07, the developer: "make it beta again and not the default";
+   supersedes Q238). Off, `WorkspaceView` draws exactly what it drew before. Opening the view and
    a new question arriving draw no more texts or views and make no more reads than the previous view on the same packed
    workspace (`tests/support/view-r-cost.ts`; 2026-12-03: tab 1440 open 243 texts · 244 views · 5 reads against
    296 · 572 · 8, side panel 440 92 · 103 · 5 against 297 · 536 · 8). Every section of the index folds from its header
@@ -3400,8 +3401,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `shared/tab-showing.ts`: IntersectionObserver plus `offsetParent`, since a hidden tab or panel is `display: none`); no
    upstream API is needed. The tab lists what the panel lists while handed over (`useIndexRows` with wide), so a pick
    names the same row; the column answers no keys (the tab beside it does). Phones, Home and a panel without the tab
-   open are unchanged. Only the old view (Display `use_previous_workspace_view` on) has no column, so beside its tab the
-   panel still draws one line, its title and "Showing in the tab" (`ShowingInTab`); it goes with that switch.
+   open are unchanged. Only the previous view (the default; Display `enable_workspace_view_beta` off) has no column, so beside its tab the
+   panel still draws one line, its title and "Showing in the tab" (`ShowingInTab`); it goes when the new view stops being a beta.
    2026-12-06, the developer: "Showing in the tab" wasted the sidebar (reported at narrow width); the panel should show
    the view's column and drive the tab. This replaces invariant 135's one-line rule (Q198). Guarded by
    `tests/panel-drives-tab.test.ts`, `tests/side-panel-one-line.test.ts` and
@@ -3653,6 +3654,22 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    said to use `questions`, and agents still wrote the pointer, so the fold is the server's. 2026-12-07, the developer:
    a review card titled "Waiting on your answer to Q30", with a PR's chips and Open PR, sat apart from Q30 ("why don't
    just bump the question?"). Guarded by `tests/needs-you-pointer.test.ts` and `INVARIANTS`.
+
+303. **Every hook runs every render** (`every-hook-runs-every-render`). No client hook call sits inside a `try` block,
+   and none sits behind a condition that can change while a component is mounted (invariant 277 covers early returns; a
+   check fixed for the app's lifetime, such as "this Paseo has `useComposers`", is fine). React matches hooks by call
+   order, so a hook that throws part-way and is caught leaves the component with a different number of hooks on the
+   next render, and every later hook reads another hook's slot. 2026-12-07, the developer on 2.7.0-beta.30 in the Paseo
+   Android app: Catch up's first card read "This card couldn't be shown · Cannot convert undefined value to object",
+   thrown in React's `updateMemo` under `useText` (CardViewBody's first line). Hermes words `undefined[1]` exactly so:
+   `updateMemo` read `prevState[1]` from a slot holding undefined. `useAppLocale` called the SDK's `useTranslation`
+   inside try/catch. It now reads the app's language from the host's `client.i18n` through `useSyncExternalStore`
+   (`setAppLocaleSource`, English when absent), and `useComposer` (`client/composers.ts`) calls the host's
+   `useComposers` unconditionally. Every Paseo surface is inside that hook's provider, the same one `useRpc` needs, so
+   a throw from it goes to the surface's boundary. Guarded by `tests/hooks-every-render.test.ts`: a card through
+   `useText` draws on three renders when the host's `useTranslation` throws on the first one, either after its first
+   slot or before any; Same as Paseo follows `client.i18n` live; and a scan of `client/` and `index.client.tsx`
+   (`tests/support/hook-calls.ts`, `@babel/parser`) fails on any hook called inside a `try`.
 
 ## Bugs
 

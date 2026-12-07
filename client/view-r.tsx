@@ -74,7 +74,7 @@ import { CONTEXT_MAX, CONTEXT_MIN, MEASURE_PX, QUESTION_ROW_MAX, READER_CARD_MAX
 const HEAD_MAX = MEASURE_PX + 28 + WIDE_FORM_MAX;
 
 /**
- * The new workspace view (the default since 2.7; Display `use_previous_workspace_view` brings back the previous one; invariant 220): an index and a reader. A narrow
+ * The new workspace view (an opt-in beta, Display `enable_workspace_view_beta`; invariant 220): an index and a reader. A narrow
  * index lists everything in the workspace as one-line rows under today's section names; the reader shows the selected
  * row whole. Off, the view draws as it always did (client/panel.tsx); nothing here runs.
  *

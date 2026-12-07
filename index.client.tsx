@@ -156,7 +156,10 @@ export default function contribute(host: PluginClientContext) {
   const openNext = (from: string | null) => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), ...(from ? { from } : {}) } });
 
   // Follow-up's language (invariant 199): the host's for Same as Paseo, read where no hook can (⌘K, the row menu).
-  setAppLocaleSource(() => (client as { i18n?: { locale?: string } }).i18n?.locale);
+  // `client.i18n` is the plugin's translation runtime (the one useTranslation reads); its `subscribe` is how a running
+  // app's language change reaches Same as Paseo (invariant 303: no host hook).
+  const i18n = (client as { i18n?: { locale?: string; subscribe?: (listener: () => void) => () => void } }).i18n;
+  setAppLocaleSource(() => i18n?.locale, typeof i18n?.subscribe === "function" ? listener => i18n.subscribe!.call(i18n, listener) : undefined);
   const removeDisplay = contributeDisplay(client, { id: "follow-up-overview", title: "Follow-up", Component: sidebarItem(sources, OVERVIEW, { openSettings: category => openSettings(category as SettingsCategory) }) });
   const briefDeps: BriefDeps = {
     signOff: agentId => void inbox.signOff([agentId]), openNext,
@@ -218,7 +221,7 @@ export default function contribute(host: PluginClientContext) {
     contributeCreated(client, { watchAgent: hasFeeds(client) ? extras.watchAgent : null, openAgent: briefDeps.openAgent, openWorkspace: workspaceId => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), openWorkspace: workspaceId } }) }),
     // A card shown, a question asked, a question asked in chat: a card that opens it (client/moments.tsx). The view
     // opens docked beside the chat unless Display enable_dock_beside_chat is off or it's a phone (no side panel), else
-    // the tab. The new workspace view (unless Display use_previous_workspace_view): the reader at the question's or card's row (client/view-at.ts).
+    // the tab. The new workspace view (Display enable_workspace_view_beta on): the reader at the question's or card's row (client/view-at.ts).
     // Off: a card scrolls into view where it shows, else opens large; a question scrolls into Needs you.
     contributeMoments(client, { store, open: (workspaceId, target, compact) => {
       const newView = newViewOn(displayValues());
