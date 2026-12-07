@@ -184,6 +184,10 @@ refuse to render when 600 draws no heavier than 400. `scripts/daemon-counter.mjs
 
 ## Rules for harness daemons
 
+- **Screenshot versions have lower bounds only.** `screenshots.mjs` checks every group and host feature through
+  `paseoAtLeast`; later minors and majors remain eligible. A combined selection takes its highest minimum.
+  `tests/screenshots-version.test.ts` exercises every group on future versions and rejects comparisons outside the helper.
+
 - **Nothing outlives the run, SIGKILL included** (invariant 296). Start daemons and other long-lived children with
   `spawnDaemon` or `spawnTracked`: their groups are killed on exit and on SIGINT, SIGTERM and SIGHUP, and a reaper
   shell kills them when the script dies by a signal no handler sees. Test runs stop on their own once their launcher

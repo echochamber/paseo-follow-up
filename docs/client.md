@@ -496,8 +496,8 @@ pasted survives a fold, leaving, a remount and a reload, and Send clears it.
   and `setPrompt` written, so the box and the chat's composer
   show one text and an edit on either side shows on the other. Typing writes through at once; `DraftSync`
   (`shared/reply-draft.ts`) ignores the composer's echoes of the box's own recent writes, so a fast typist or an IME
-  never loses a keystroke to a late echo. Without it (Paseo 0.15, an agent Paseo's composers don't cover, a surface
-  without the provider, a composer whose `prompt` isn't a string, as the Android app handed one over on 2026-12-07)
+  never loses a keystroke to a late echo. Without it (Paseo 0.15, an agent Paseo's composers don't cover, a composer
+  whose `prompt` isn't a string, as the Android app handed one over on 2026-12-07)
   the words are kept here: memory, then this device's localStorage
   (`follow-up.reply-draft.<agentId>`).
 - **Images** are always kept here (`client/reply-draft.ts`): a plugin can't read or add the composer's images. Memory,
