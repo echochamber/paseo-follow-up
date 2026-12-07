@@ -7686,8 +7686,7 @@ async function splitScrollShots({ shoot, call, seeded }) {
   const results = [];
   const openSplit = async (page, size) => {
     await openHome(page); await page.setViewportSize(size);
-    await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
-    await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor();
+    await openCatchUp(page);
     const link = () => page.getByRole("link", { name: new RegExp(`^${SPLIT_CARD.title}`) }).filter({ visible: true }).first();
     for (let i = 0; !(await link().isVisible()); i++) {
       if (i > 20) throw new Error("split-scroll: no card link in Catch up");
