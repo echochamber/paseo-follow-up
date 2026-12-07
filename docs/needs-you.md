@@ -628,7 +628,8 @@ card beside a question list.
   the brief. The rule for a mixed ask: only the one-line ask is read, and any word beyond pointing ("Answer Q30, then
   merge #12") keeps the brief's own card as the agent wrote it, with the question as its own item (two asks, two
   counts). Links and context never count. An id that isn't open (answered, withdrawn, dismissed, never stored) stays
-  plain text and never folds. Tests: `tests/needs-you-pointer.test.ts`.
+  plain text and never folds. A pointer brief stored before the rule folds once on install (`POINTER_FOLD_MIGRATION`,
+  `Inbox.foldPointers`, `foldPointerBrief`). Tests: `tests/needs-you-pointer.test.ts`, `tests/brief.test.ts`.
 - **Say it once** (`say-it-once`): a flag's headline line (the Home and sidebar row's text, the pill sheet's ask)
   never repeats its word, its pill label or the PR chip. A merged or closed PR's flag carries the PR's title
   (`ReasonEntry.title`, from `prEndEvent`) and reads it, not "#240 merged"; a flag stored before that keeps its line.

@@ -177,7 +177,7 @@ import { VersionsStore, demoOverride, describeSelf, readPackage, type SelfInstal
 import { updatesViewSchema, type UpdatesView } from "./shared/updates";
 import { PLUGIN_NAME, releaseNotesViewSchema, type ReleaseNote, type ReleaseNotesView } from "./shared/changelog";
 import { BRIEF_KIND, BRIEF_VERSION, prState, prStates, validateNeedsYou, type NeedsYouRecord } from "./shared/brief";
-import { foldedAsk } from "./shared/needs-block";
+import { POINTER_FOLD_MIGRATION, foldedAsk } from "./shared/needs-block";
 import { ARCHIVED_NEEDS_YOU_NOTE, paseoShowsLive } from "./shared/reopen";
 import { ImageStore, readAttachmentImage } from "./server/image-store";
 import type { ImageRef, ImageUpload } from "./shared/images";
@@ -730,6 +730,17 @@ export default function contribute(server: PluginServerContext) {
     await store.mutate(state => { state.migrations = [...state.migrations ?? [], BRIEF_REOPEN_MIGRATION]; });
   };
   /**
+   * 2.7 (invariant 302, a-pointer-ask-is-its-question): once, an open brief stored before the fold whose ask only points
+   * at open questions ("Waiting on your answer to Q30") becomes those questions (Inbox.foldPointers).
+   */
+  const foldPointers = async () => {
+    if ((await store.snapshot()).migrations?.includes(POINTER_FOLD_MIGRATION)) return;
+    const snapshot = await store.snapshot();
+    await inbox.foldPointers((agentId, workspaceId) => (snapshot.workspaces.find(w => w.id === workspaceId) ?? snapshot.workspaces.find(w => w.mainAgentId === agentId))?.questions)
+      .catch(error => console.warn("[follow-up] folding pointer cards failed:", error));
+    await store.mutate(state => { state.migrations = [...state.migrations ?? [], POINTER_FOLD_MIGRATION]; });
+  };
+  /**
    * 2.7 (invariant 292, a-draft-is-not-an-answer): once, an answer stored only as copied or put in the agent's message
    * box was a draft, never sent: it is dropped and its question reads open again (outside asks' records too).
    */
@@ -771,6 +782,7 @@ export default function contribute(server: PluginServerContext) {
     await dedupeQuestions();
     await dropUnsent();
     await reopenBriefs();
+    await foldPointers();
     await backupActiveScope();
     // Reviewers: the one-time seed from earlier requests, before history is pruned. An unreadable reviewers.json only affects Add reviewers.
     await reviewerStore.migrate(await store.snapshot()).catch(() => undefined);
