@@ -390,24 +390,21 @@ Catch up deals Needs you one card at a time: act, next, act, next. Design and To
 - **The session** (`Session`, `startSession`, `settle`, `park`, `sync`, `nextPos`): pure, so the screen and the tests
   agree. A card that leaves Needs you elsewhere is `gone`, never pulled from under the developer; a new one joins at
   the end; Skip moves a card behind the rest (a second pass picks it up); done cards stay so Back can show them.
-- **Two skips** (view-only, no server state; `VIEW_PARITY`): the card's Skip names what it skips ("Skip question",
+- **Skip** (view-only, no server state; `VIEW_PARITY`): the card's Skip names what it skips ("Skip question",
   "Skip permission", "Skip merge", else "Skip card"), and its tooltip and accessible name say it comes back after the
-  rest. Skip workspace (`skipWorkspace`) skips every card of the workspace still to act on at once, each counted as one
-  skipped card, and moves to the next workspace; they come back on the second pass. It shows only while the workspace
-  has more than one card left (with one it equals Skip), as a quiet text button at the top right of the card, on the
-  line with the workspace title it skips, on phone and desktop alike (⇧J on desktop). Back right after it returns to
-  the card it was pressed on (`Session.back`).
+  rest. There is no Skip workspace: the deck deals one card per Needs-you row, so a workspace's group holds one card
+  and skipping it is Skip (2.7.1 removed the button, ⇧J and the drag's workspace wording).
 - **The phone drag**: the card follows the finger (translateX only), and the peek underneath says what the release does
-  ("Skip workspace · N cards", or "Skip question" with one card left, or "Back") and names the card it lands on. A drag
+  ("Skip question", "Skip card" and so on, or "Back") and names the card it lands on. A drag
   held halfway stays there. The direction locks in the first 8 px (`swipeLock`), so a vertical scroll stays
-  a scroll; on release, past 35 % of the width or a fling (`swipeOutcome`), left skips the workspace (`applySwipe`, the
-  same `skipWorkspace` as the button and ⇧J; the bar's Skip stays the way to skip one card) and right goes Back, otherwise it springs back. Reduced motion: no follow, just the move. Paseo's plugin UI
+  a scroll; on release, past 35 % of the width or a fling (`swipeOutcome`), left skips the card (`applySwipe`, the
+  same `settle(…, "skipped")` as Skip and J) and right goes Back, otherwise it springs back. Reduced motion: no follow, just the move. Paseo's plugin UI
   has no gesture primitive, so it is React Native's PanResponder and Animated (native driver off the web).
 - **Keys** (desktop web): every move has one, from the one list `CATCH_UP_KEYS` (`shared/catch-up.ts`) that the
   handler (`catchUpKey`), the hint line and the S sheet read. A–H pick, W writes your own answer, ⌘↵ sends, J/→ skip the card,
-  ⇧J skip the workspace, K/← back, M opens More context (1–4 pick an ask, ⌘↵ asks the agent), N adds a note, L Later,
+  K/← back, M opens More context (1–4 pick an ask, ⌘↵ asks the agent), N adds a note, L Later,
   O Open chat, R goes to the queue (↑/↓ move, Enter opens, R again returns), V dictates (when Paseo has dictation),
-  S shows the keys, X leaves. None is a combo
+  S shows the keys, X leaves. The sheet lists only keys that act (`every-catch-up-key-acts`, invariant 308). None is a combo
   Paseo binds (`PASEO_BOUND`): Paseo keeps ? (its shortcuts) and Esc (interrupt agent), so the sheet is S and leaving
   is X. Home's own keys are off while Catch up shows (`tests/catch-up-keys.test.ts`). The keys have one owner
   (`every-catch-up-key-works-wherever-focus-is`): a window capture-phase listener that acts when focus is inside the

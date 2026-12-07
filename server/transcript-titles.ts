@@ -9,6 +9,7 @@ import { rememberTitle, titleKey, type TitleIndex } from "../shared/local-titles
 import { receiptTitles } from "./local-titles";
 import { JsonFileStore } from "./json-file-store";
 import { transcriptFile, type AgentRecordLite, type TranscriptRoots } from "./transcript";
+import { cacheAge } from "../shared/cache-age";
 
 export const TITLE_SCAN_BYTES = 2 * 1024 * 1024;
 /** Ordered replay still puts p90 beyond two hours; boost only while an unnamed backlog has unread bytes. */
@@ -82,7 +83,7 @@ export class TranscriptTitleLookup {
     const tracked = workspaces.filter(w => w.enable_tracking);
     if (!tracked.some(w => items[w.id]?.items.some(i => i.kind === "artifact" && !i.title))) { this.parked = null; this.pathsAt = -Infinity; return { bytes: 0, attempted: 0 }; }
     const now = (this.d.now ?? Date.now)(), key = unnamedKey(tracked, items);
-    if (this.parked && this.parked.key === key && now - this.parked.at < TITLE_PARK_RECHECK_MS) return { bytes: 0, attempted: 0 };
+    if (this.parked && this.parked.key === key && cacheAge(now, this.parked.at) < TITLE_PARK_RECHECK_MS) return { bytes: 0, attempted: 0 };
     if (this.parked) { this.parked = null; this.pathsAt = -Infinity; }
     this.running = true;
     try {

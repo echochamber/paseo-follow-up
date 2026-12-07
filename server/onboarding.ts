@@ -2,6 +2,7 @@ import { readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { applyOnboarding, repairReopened, classifyGhError, holdsAutoSends, classifyInstall, ghCheck, initialOnboarding, offerVisible, onboardingFileSchema, onboardingView, providerChecks, toolsCheck,
   type Check, type Checks, type GhResult, type OnboardingAction, type OnboardingFile, type OnboardingStep, type OnboardingView, type ProviderInfo, type ProviderUse, type ToolsInput } from "../shared/onboarding";
+import { cacheAge } from "../shared/cache-age";
 
 /**
  * Getting started's progress, in `onboarding.json` beside state.json. Created the first time the worker starts with
@@ -90,7 +91,7 @@ export class ReadinessChecks {
   constructor(private deps: CheckDeps, private ttlMs = 60_000) {}
   run(fresh = false): Promise<Checks> {
     const now = (this.deps.now ?? Date.now)();
-    if (!fresh && this.cache && now - this.cache.at < this.ttlMs) return this.cache.value;
+    if (!fresh && this.cache && cacheAge(now, this.cache.at) < this.ttlMs) return this.cache.value;
     const value = this.collect(now);
     this.cache = { at: now, value };
     return value;
