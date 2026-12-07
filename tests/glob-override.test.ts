@@ -1,22 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { tempDir } from "./support/store-temp-dir";
 
 const require = createRequire(import.meta.url);
 
-test("glob keeps absolute ignore rules literal when the root contains braces", () => {
-  const base = mkdtempSync(join(tmpdir(), "glob-override-"));
+test("glob keeps absolute ignore rules literal when the root contains braces", async t => {
+  const base = await tempDir(t, "glob-override-");
   const cwd = join(base, "root{7,8}");
   mkdirSync(cwd);
   writeFileSync(join(cwd, "keep.txt"), "x");
   writeFileSync(join(cwd, "skip.log"), "x");
-  try {
-    const { globSync } = require("glob");
-    assert.deepEqual(globSync("*", { cwd, root: cwd, ignore: ["/skip.log"], platform: "posix" }), ["keep.txt"]);
-  } finally { rmSync(base, { recursive: true, force: true }); }
+  const { globSync } = require("glob");
+  assert.deepEqual(globSync("*", { cwd, root: cwd, ignore: ["/skip.log"], platform: "posix" }), ["keep.txt"]);
 });
 
 test("Babel coverage instrumentation loads and instruments with the overridden test-exclude", () => {
@@ -34,13 +32,11 @@ test("Babel coverage instrumentation loads and instruments with the overridden t
   assert.equal(filter.shouldInstrument(join(process.cwd(), "client/excluded.js")), false);
 });
 
-test("React Native codegen and debugger launcher retain their required APIs", () => {
+test("React Native codegen and debugger launcher retain their required APIs", async t => {
   const codegen = require("@react-native/codegen/lib/cli/combine/combine-js-to-schema.js");
-  const directory = mkdtempSync(join(tmpdir(), "codegen-glob-"));
-  try {
-    // Passing a directory exercises codegen's glob.sync call.
-    assert.deepEqual(codegen.combineSchemasInFileList([directory]).modules, {});
-  } finally { rmSync(directory, { recursive: true, force: true }); }
+  const directory = await tempDir(t, "codegen-glob-");
+  // Passing a directory exercises codegen's glob.sync call.
+  assert.deepEqual(codegen.combineSchemasInFileList([directory]).modules, {});
   const middleware = dirname(require.resolve("@react-native/dev-middleware/package.json"));
   const launcher = require(join(middleware, "dist/utils/DefaultBrowserLauncher.js")).default;
   assert.equal(typeof launcher.launchDebuggerAppWindow, "function");
