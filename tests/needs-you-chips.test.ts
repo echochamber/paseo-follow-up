@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CHIP_CAP, chipSpoken, fitChips, rowChips, visibleChips, type FitOpts, type RowChip } from "../shared/row-chips";
+import { CHIP_CAP, chipSpoken, fitChips, labelPx, rowChips, visibleChips, type FitOpts, type RowChip } from "../shared/row-chips";
 import { PEEK_CLOSED, peekStep, questionOfPeek, questionPeekAllowed, questionPeekId } from "../shared/peek";
 
 // Invariant 200 (needs-you-chips-read-before-you-pick): a question row's chips always end with Read, which opens the
@@ -213,6 +214,36 @@ test("the new view's index: a Needs-you question row offers Home's chips, one ro
   const home = rowChips({ key: "question", agentId: null, workspaceId: w.id, questions: [w.questions[0]] as never });
   assert.deepEqual(chips[2], home, "the same chips Home's row offers for that question");
   assert.equal(needsCount(needsYou(w, clock), { permissions: 1, brief: true }), entries.length, "chips add no row and no count");
+});
+
+test("fit: a label shown whole is never capped, so no estimate can clip it (\"CSV\" read \"C…\")", () => {
+  // 2026-12-07 render: the recommended option "CSV" drew as "A C…" on Home's row and in the panel, with room to spare.
+  // Every whole label got maxWidth = its estimated width (the average glyph, 0.64 em), and capitals run wider, so a short
+  // all-caps label lost its last letters. A label the fit shows whole gets no cap; only a label it cuts gets one.
+  const labels = [["CSV", "Parquet"], ["CSV", "JSON", "XML"], ["4%", "6%", "Learn it from a week of data first"], ["MMM", "WWW"], ["Weekly", "Every 3 days"]];
+  for (const set of labels) {
+    const chips = rowChips({ key: "question", agentId: null, workspaceId: "w", questions: [{ ...q("Q1", "ABC".slice(0, set.length), "A"), options: set.map((label, i) => ({ letter: "ABC"[i], label })) }] })!.chips;
+    for (const size of [12, 13, 15]) {
+      const charPx = size * 0.64;
+      const o: FitOpts = { charPx, chrome: 35, recChrome: 35 + 5 + size - 1, gap: 8, maxLabel: 24 * charPx, floorChars: 24, readPx: 18 + size + 5 + 4 * charPx, readMorePx: 3.5 * charPx, lines: 2 };
+      for (const w of [240, 300, 340, 480, 900]) {
+        for (const f of fitChips(chips, w, o)) {
+          if (f.chip.kind !== "pick") continue;
+          const natural = (f.chip.recommended ? o.recChrome : o.chrome) + labelPx(f.chip.label, charPx);
+          if (f.chip.label.length <= 3) assert.equal(f.whole, true, `${f.chip.label} at ${w} px, ${size} px type: a 3-letter answer is never capped`);
+          assert.equal(!!f.whole, f.max! >= natural, `${f.chip.label} at ${w} px: whole exactly when given room for its whole label`);
+        }
+      }
+    }
+  }
+  // A long label still ends in "…" when the line can't hold it: the cap stays for a label the fit really cuts.
+  const long = rowChips({ key: "question", agentId: null, workspaceId: "w", questions: [{ ...q("Q2", "AB", "A"), options: ["Keep the nightly export and add an hourly delta for finance", "Drop it"].map((label, i) => ({ letter: "AB"[i], label })) }] })!.chips;
+  const o: FitOpts = { charPx: 8, chrome: 35, recChrome: 52, gap: 8, maxLabel: 192, floorChars: 24, readPx: 70, readMorePx: 28, lines: 2 };
+  const cut = fitChips(long, 300, o).find(f => f.chip.kind === "pick" && f.chip.recommended)!;
+  // The client draws a whole chip at its own width: every ChipLine (Home's three layouts, the new view's index) reads it.
+  const client = readFileSync(new URL("../client/row-chips.tsx", import.meta.url), "utf8");
+  assert.match(client, /max && !whole \? \{ maxWidth: max \}/, "ChipLine drops the cap for a whole chip");
+  assert.ok(!cut.whole && cut.max !== null && cut.max < 52 + labelPx((cut.chip as { label: string }).label, 8), "a cut label keeps its cap");
 });
 
 test("fit: a short label with a wide glyph shows whole (\"4%\" read \"4..\")", () => {
