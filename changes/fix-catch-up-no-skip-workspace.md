@@ -1,1 +1,0 @@
-- Catch up no longer shows Skip workspace or lists Shift+J, which never did anything. On a phone, swiping left skips the card. The agent list keeps updating after the computer's clock is set back.

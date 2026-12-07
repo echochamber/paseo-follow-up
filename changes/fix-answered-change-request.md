@@ -1,1 +1,0 @@
-- A change request the agent already answered (a push after the review, or its acknowledged reply) no longer sends /fix-pr again while the reviewer hasn't re-reviewed; a new review still does.
