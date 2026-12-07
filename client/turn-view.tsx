@@ -38,11 +38,7 @@ const COALESCE_MS = 400;
 /** Hosts without timeline subscriptions: re-read while mounted. */
 const POLL_MS = 2_000;
 
-export type TurnState = {
-  turn: Turn | null; source: TurnSource | null; at: string | null; running: boolean; error: string | null;
-  /** The agent is loaded and the caller draws Paseo's own chat for it (`embed`, Paseo 0.20's AgentChat): nothing was read. */
-  embedded?: boolean;
-};
+export type TurnState = { turn: Turn | null; source: TurnSource | null; at: string | null; running: boolean; error: string | null };
 const NOTHING: TurnState = { turn: null, source: null, at: null, running: false, error: null };
 
 type Entry = { seqStart: number; item: TurnItem };
@@ -75,9 +71,7 @@ export function resetTurnCache(): void { turnCache.clear(); }
  * passing through "nothing", so the rows never flash a spinner or jump in height. A failed refresh keeps the rows and
  * sets `error`.
  */
-export function useTurn(agentId: string | null | undefined, enabled = true, turns?: number, epoch: string | number = 0,
-  /** The caller can draw Paseo's own chat (the-chat-is-paseo-s-own-while-awake): a loaded agent then reads nothing and says `embedded`. */
-  embed = false): TurnState {
+export function useTurn(agentId: string | null | undefined, enabled = true, turns?: number, epoch: string | number = 0): TurnState {
   const paseo = usePaseo();
   const readSaved = useRpc(agentTurnRpc);
   // `turns` (the Chat section): that many turns back, every message in full (shared/turn.ts `full`); else the peek's turn.
@@ -122,9 +116,7 @@ export function useTurn(agentId: string | null | undefined, enabled = true, turn
     void handle.refresh().catch(() => null).then(() => {
       if (!live) return;
       const current = handle.current();
-      if (!current || !isLoaded(current as unknown as LoadSignals)) { if (embed) setState(s => ({ ...s, embedded: false })); void readSavedTurn(); return; }
-      // Paseo draws the loaded agent's chat itself and keeps it live: no read and no subscription of Follow-up's own.
-      if (embed) { setState(s => ({ ...s, embedded: true, error: null })); return; }
+      if (!current || !isLoaded(current as unknown as LoadSignals)) { void readSavedTurn(); return; }
       void readLive();
       const timeline = handle.timeline as { subscribe?: AgentHandle["timeline"]["subscribe"] };
       if (timeline.subscribe) {
@@ -134,7 +126,7 @@ export function useTurn(agentId: string | null | undefined, enabled = true, turn
       } else poll = setInterval(soon, POLL_MS);
     });
     return () => { live = false; off?.(); if (timer) clearTimeout(timer); if (poll) clearInterval(poll); };
-  }, [paseo, readSaved, agentId, enabled, turns, full, epoch, embed]);
+  }, [paseo, readSaved, agentId, enabled, turns, full, epoch]);
   return state;
 }
 

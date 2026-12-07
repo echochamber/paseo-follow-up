@@ -1,1 +1,0 @@
-- On Paseo 0.20 and later, the Chat section shows an awake agent's conversation the way its own tab does, so it looks the same everywhere. A sleeping agent still shows its saved chat and isn't woken.

@@ -111,7 +111,7 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Self-update (check, install, watchdog, rollback), 2.0's move from 1.x | `server/plugin-move.ts`, `server/data-move.ts`, `shared/plugin-move.ts`, `shared/legacy.ts`, `server/updater.ts`, `server/update-registry.ts`, `server/update-provenance.ts`, `server/update-watchdog.mjs`, `server/updates.ts`, `shared/updates.ts`, `shared/update-policy.ts`, `client/updates.tsx` | [updates](docs/updates.md) |
 | Resource governor, never waking agents, worker memory, usage meters; the usage record and Follow-up's own model budget (invariant 203) | `server/governor.ts`, `server/memory.ts`, `server/agent-load.ts`, `server/usage.ts`, `shared/agent-load.ts`, `shared/resources.ts`, `shared/usage.ts`, `shared/usage-record.ts`, `server/usage-record.ts`, `server/turn-usage.ts` | [resources](docs/resources.md) |
 | The workspace view (Home's pane, side panel, tab), its agent card and section hints; the reply box's `/` list; the new view (index and reader, beta) | `client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`, `shared/overview-waits.ts`, `client/send-hold.ts`, `shared/question-layout.ts`, `client/option-list.tsx`, `shared/option-rows.ts`, `client/panel.tsx`, `client/card-boundary.tsx`, `client/agent-card.tsx`, `client/hint.tsx`, `client/tab-showing.ts`, `shared/tab-showing.ts`, `shared/workspace-layout.ts`, `client/large.tsx`, `client/slash-commands.tsx`, `client/float-over.ts`, `shared/agent-commands.ts`, `server/agent-commands.ts` | [client](docs/client.md#the-workspace-view) |
-| The Chat section's body (steady height, read-back, Show more; Paseo's own chat for a loaded agent on 0.20+) and the reply box's draft (shared with the agent's composer) and growing height | `client/agent-chat.tsx`, `shared/turn-clamp.ts`, `client/composers.ts`, `shared/composer-text.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
+| The Chat section's body (steady height, read-back, Show more) and the reply box's draft (shared with the agent's composer) and growing height | `shared/turn-clamp.ts`, `client/composers.ts`, `shared/composer-text.ts`, `client/draft-text.ts`, `client/reply-draft.ts`, `shared/reply-draft.ts`, `client/grow.ts`, `shared/grow.ts` | [client](docs/client.md#chat-section), [client](docs/client.md#the-reply-draft) |
 | UI | `index.client.tsx`, `client/`, `client/question-title.tsx`, `shared/question-title.ts`, `client/kept.ts`, `client/last-known.ts`, `shared/last-known.ts`, `client/row-badges.tsx`, `shared/row-badges.ts`, `client/host-slot.tsx`, `client/dialog-frame.tsx`, `shared/dialog-fit.ts`, `client/field.tsx`, `shared/placeholder-fit.ts`, `client/keyboard.tsx`, `client/scroll-allowlist.ts`, `client/split.tsx`, `shared/split.ts`, `client/pane-allowlist.ts`, `client/search-key.ts`, `shared/search-key.ts`, `client/search-focus.ts`, `shared/search-focus.ts`, `client/layout-capture.ts`, `shared/send-shortcut.ts`, `shared/home-keys.ts`, `client/open-link.ts`, `shared/link-open.ts`, `shared/markdown.ts`, `client/text-image.tsx`, `client/full-window.tsx`, `shared/line-hover.ts`, `client/line-hover.tsx`, `client/hover-within.ts`, `shared/hover-within.ts` | [client](docs/client.md), [images in agent text](docs/client.md#images-in-agent-text) |
 | Chat card for agents and workspaces an agent creates | `shared/created.ts`, `server/created-items.ts`, `client/created.tsx` | [client](docs/client.md#created-agent-and-workspace-cards) |
 | Chat cards for Follow-up's moments (a card shown, a question asked, a question asked in chat) and the frame every chat card shares | `shared/moments.ts`, `client/moments.tsx`, `client/timeline-card.tsx`, `client/view-at.ts` | [client](docs/client.md#follow-up-s-moments-in-the-chat) |
@@ -2336,14 +2336,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `NO_SAVED_TURN`. 2026-12-05 (the sending renders): the Chat section spun for good on a closed agent with no
    transcript while its peek said there was none; guarded by `tests/no-saved-turn.test.ts`. Show earlier messages reads one more turn back
    (`follow.agent-turn` `turns`, at most `MAX_TURNS`, never waking the agent, invariant 1) and keeps the view where it
-   was. Every message reads in full: Show more opens a long one in place, never a dead "…". **On Paseo 0.20 a loaded
-   agent's Chat is Paseo's own** (`the-chat-is-paseo-s-own-while-awake`): where the app has `<AgentChat>`, the body of a
-   loaded agent is Paseo's conversation as its tab shows it (`EmbeddedChat`, `client/agent-chat.tsx`) at the same steady
-   height, never with its composer (that composer lists the agent's slash commands at mount, which loads an unloaded
-   agent, and edits a draft of its own, not the agent composer's: the reply box under it stays Follow-up's,
-   invariant 173). useTurn's one snapshot decides and then reads nothing, so it adds no read; an unloaded agent keeps its
-   saved read (Paseo's chat can load an agent to read its history, invariant 1) and an older Paseo keeps this body.
-   Inside the embed Paseo's rows show as its tab shows them, Follow-up's hook bookkeeping included. Its header (in the agent card, the selected agent's row: one header line, never a second) has one button that opens the agent's own
+   was. Every message reads in full: Show more opens a long one in place, never a dead "…". Its header (in the agent card, the selected agent's row: one header line, never a second) has one button that opens the agent's own
    chat tab through the surface's `openAgent` (never a second way to navigate). **Beside that same agent's chat it isn't
    repeated** (`a-chat-beside-isn-t-repeated`): the side panel next to Paseo's view of the agent the card shows leaves
    Chat (and its reply box) out and keeps the agent rows; another agent's Chat, Home, the tab and phones still show it.
@@ -2351,7 +2344,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    composer is that agent's (`useChatBeside`, `client/composers.ts`; never hidden on a host without them). 2026-11-29, the developer:
    "It's a bit jittery, sometimes just collapses and loads, when collapsed and opened it loads again"; `useTurn` reset
    to nothing on every fold and the card remounted when it changed column. Guarded by `tests/chat-keeps.test.ts`
-   (fails on 2.6's `useTurn`), `tests/turn-fold-full.test.ts`, `tests/agent-chat.test.ts` and `scripts/screenshots.mjs --only chat-section` (the
+   (fails on 2.6's `useTurn`), `tests/turn-fold-full.test.ts` and `scripts/screenshots.mjs --only chat-section` (the
    steps' box the same height in every shot).
 173. **The reply draft is kept** (`a-reply-draft-is-kept`, `the-box-grows-with-the-words`). The reply box under Chat
    keeps a draft per agent through a fold, leaving, a remount and a reload; Send clears it on both sides. Its
@@ -2616,7 +2609,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 199. **Follow-up's text follows its own language** (`follow-up-text-follows-its-language`). Every converted UI string
    (phase 1: the moves Sign off, Sign off & next, Later and its times, wherever they render: the pill, Home's pane head
    and phone dock, Catch up, the row menu, ⌘K; and the Language setting) comes from one layer, `shared/i18n.ts`, in
-   the language Display `language` picks: Same as Paseo (the default) reads the app's language from the SDK, any
+   the language Display `language` picks: Same as Paseo (the default) reads the app's language from the host's
+   `client.i18n` (never a host hook, invariant 303), any
    other choice is Follow-up's alone, so a language Paseo doesn't offer can still ship. A lookup falls back key by key
    to English and never shows a raw key; resources keep the SDK's `defineTranslations` shape; a word with several
    meanings has a key per meaning; agent-facing text stays English. Settings shows the Language row only once a second language ships
@@ -2819,15 +2813,15 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `tests/harness-browser.test.ts` (the key and value Paseo reads, every context and page, and a scan for any script
    that launches Chromium itself) ([docs/testing.md](docs/testing.md#rules-for-harness-daemons)).
 
-220. **The new workspace view is the default and never costs more** (`new-view-is-the-default`). Since 2.7.0 the
+220. **The new workspace view is an opt-in beta and never costs more** (`new-view-is-an-opt-in-beta`). The
    index-and-reader view (`client/view-r.tsx`, `client/view-r-header.tsx`, `shared/view-r.ts`;
-   [docs/client.md](docs/client.md#the-new-workspace-view)) draws for everyone unless the Display field
-   `use_previous_workspace_view` is on (default off; unset or unreadable reads off, invariant 7; `set_display` sets
-   it), which brings back the previous view for one version: Settings says so, and the next version removes it. Every
-   reader asks `newViewOn` (`shared/display.ts`). The 2.7 betas' opt-in `enable_new_workspace_view` is never read
-   (zod drops it), since every install that never touched it saved false: a fresh install, an update with it stored
-   false and one with it true all get the new view (2026-12-06, Q238 = A). With the previous view on, `WorkspaceView`
-   draws exactly what it drew before. Opening the view and
+   [docs/client.md](docs/client.md#the-new-workspace-view-beta)) draws only while the Display field
+   `enable_workspace_view_beta` is on: Settings → Chats & display → **New workspace view (beta)**, off by default
+   (unset or unreadable reads off, invariant 7; `set_display` sets it). Every reader asks `newViewOn`
+   (`shared/display.ts`). Neither key the 2.7 betas stored is read (zod drops both): `enable_new_workspace_view` was
+   saved false when never touched, then `use_previous_workspace_view` false when never touched meant the new view, so
+   no stored value tells a choice apart (2026-12-07, the developer: "make it beta again and not the default";
+   supersedes Q238). Off, `WorkspaceView` draws exactly what it drew before. Opening the view and
    a new question arriving draw no more texts or views and make no more reads than the previous view on the same packed
    workspace (`tests/support/view-r-cost.ts`; 2026-12-03: tab 1440 open 243 texts · 244 views · 5 reads against
    296 · 572 · 8, side panel 440 92 · 103 · 5 against 297 · 536 · 8). Every section of the index folds from its header
@@ -3407,8 +3401,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `shared/tab-showing.ts`: IntersectionObserver plus `offsetParent`, since a hidden tab or panel is `display: none`); no
    upstream API is needed. The tab lists what the panel lists while handed over (`useIndexRows` with wide), so a pick
    names the same row; the column answers no keys (the tab beside it does). Phones, Home and a panel without the tab
-   open are unchanged. Only the old view (Display `use_previous_workspace_view` on) has no column, so beside its tab the
-   panel still draws one line, its title and "Showing in the tab" (`ShowingInTab`); it goes with that switch.
+   open are unchanged. Only the previous view (the default; Display `enable_workspace_view_beta` off) has no column, so beside its tab the
+   panel still draws one line, its title and "Showing in the tab" (`ShowingInTab`); it goes when the new view stops being a beta.
    2026-12-06, the developer: "Showing in the tab" wasted the sidebar (reported at narrow width); the panel should show
    the view's column and drive the tab. This replaces invariant 135's one-line rule (Q198). Guarded by
    `tests/panel-drives-tab.test.ts`, `tests/side-panel-one-line.test.ts` and
@@ -3660,6 +3654,22 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    said to use `questions`, and agents still wrote the pointer, so the fold is the server's. 2026-12-07, the developer:
    a review card titled "Waiting on your answer to Q30", with a PR's chips and Open PR, sat apart from Q30 ("why don't
    just bump the question?"). Guarded by `tests/needs-you-pointer.test.ts` and `INVARIANTS`.
+
+303. **Every hook runs every render** (`every-hook-runs-every-render`). No client hook call sits inside a `try` block,
+   and none sits behind a condition that can change while a component is mounted (invariant 277 covers early returns; a
+   check fixed for the app's lifetime, such as "this Paseo has `useComposers`", is fine). React matches hooks by call
+   order, so a hook that throws part-way and is caught leaves the component with a different number of hooks on the
+   next render, and every later hook reads another hook's slot. 2026-12-07, the developer on 2.7.0-beta.30 in the Paseo
+   Android app: Catch up's first card read "This card couldn't be shown · Cannot convert undefined value to object",
+   thrown in React's `updateMemo` under `useText` (CardViewBody's first line). Hermes words `undefined[1]` exactly so:
+   `updateMemo` read `prevState[1]` from a slot holding undefined. `useAppLocale` called the SDK's `useTranslation`
+   inside try/catch. It now reads the app's language from the host's `client.i18n` through `useSyncExternalStore`
+   (`setAppLocaleSource`, English when absent), and `useComposer` (`client/composers.ts`) calls the host's
+   `useComposers` unconditionally. Every Paseo surface is inside that hook's provider, the same one `useRpc` needs, so
+   a throw from it goes to the surface's boundary. Guarded by `tests/hooks-every-render.test.ts`: a card through
+   `useText` draws on three renders when the host's `useTranslation` throws on the first one, either after its first
+   slot or before any; Same as Paseo follows `client.i18n` live; and a scan of `client/` and `index.client.tsx`
+   (`tests/support/hook-calls.ts`, `@babel/parser`) fails on any hook called inside a `try`.
 
 ## Bugs
 

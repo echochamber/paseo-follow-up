@@ -380,13 +380,12 @@ the next, so the decision reads first as it does in one column. Activity and Spe
   every layout; the others follow Your questions in one column and take their own slots in the pool with more.
 - **Amber is Needs you's alone**: stale tasks and Your questions' unread chip are neutral.
 
-## The new workspace view
+## The new workspace view (beta)
 
-Since 2.7.0 the workspace view is an index and a reader (`client/view-r.tsx`; invariant 220) for everyone.
-Settings → Chats & display → **Previous workspace view** (Display `use_previous_workspace_view`, default off) brings back
-the view from before 2.7 for this one version: on, `WorkspaceView` draws as above, unchanged. The 2.7 betas' opt-in
-(`enable_new_workspace_view`) is never read, so an update gets the new view whatever it stored. By default
-`WorkspaceViewBody` returns `ViewR` with its own one-row header (`client/view-r-header.tsx`:
+Settings → Chats & display → **New workspace view (beta)** (Display `enable_workspace_view_beta`, default off;
+invariant 220) draws the workspace view as an index and a reader (`client/view-r.tsx`). Off, `WorkspaceView` draws as
+above, unchanged. Neither key the 2.7 betas stored (`enable_new_workspace_view`, `use_previous_workspace_view`) is
+read, so an update starts with it off whatever it stored. On, `WorkspaceViewBody` returns `ViewR` with its own one-row header (`client/view-r-header.tsx`:
 ⌂ Home, the title, the status, the stack bar, Checked and ↻, Auto-send, ⋯ with Settings and the version), and keeps the
 same sheets and actions.
 
@@ -483,17 +482,16 @@ The Chat section's body (`StepsBody`, `client/agent-card.tsx`; invariant 172 `a-
 - **Not beside its own chat.** In the side panel next to Paseo's view of the same agent, the card leaves Chat out and
   keeps its agent rows (`useChatBeside`, `client/composers.ts`: Paseo's focused composer is that agent's; the panel
   draws no reply box anyway). Another agent's Chat still shows.
-- **Paseo's own chat while awake (0.20+).** Where the app has `<AgentChat>` (`hostAgentChat`, `client/agent-chat.tsx`),
-  a loaded agent's body is Paseo's conversation as its tab shows it, at the same steady height (`EmbeddedChat`;
-  `the-chat-is-paseo-s-own-while-awake`). It brings Paseo's own scroll-back, full messages, images, the working state
-  and Follow-up's chat cards; Follow-up's Show earlier, Show more and Latest don't draw there. It never gets the
-  embed's composer: that composer lists the agent's slash commands at mount (a request that loads an unloaded agent)
-  and edits a draft of its own, so the reply box below stays Follow-up's (the agent composer's own draft, images). The
-  decision rides useTurn's one snapshot (`useTurn(…, embed)` says `embedded` and reads nothing more), so the embed
-  replaces Follow-up's live read rather than adding to it. An unloaded agent keeps the saved read below (reading its
-  history through Paseo's chat can load it, invariant 1), and Paseo before 0.20 keeps Follow-up's body throughout.
-  What the embed can't do: hide Follow-up's hook bookkeeping (it shows what the agent's tab shows), or keep Follow-up's
-  "couldn't refresh" caption (Paseo shows its own load and error states).
+- **Not Paseo's `<AgentChat>`.** Paseo 0.20 lets a plugin embed an agent's conversation as its tab shows it. Measured
+  against this body on 2026-12-07 (`scripts/perf-chat-embed.mjs`, invented chats, 5 runs, Paseo 0.20.0), it lost on
+  both counts that matter. Opening it streams the agent's whole stored history (it asks for a 40-item page; the daemon
+  sends every item: about 1 MB for 2,000 items, 5.2 MB for 10,000, against this body's 43 KB). The newest message
+  shows in 1.4 s at 2,000 items and 14 s at 10,000 on desktop, against 0.15 s here; on a phone at 4x CPU, 4 s, and at
+  10,000 items not within 45 s, against 0.5 to 0.6 s here. It also can't hide Follow-up's hook bookkeeping. Its
+  composer lists the agent's slash commands at mount, a request that loads an unloaded agent (invariant 1), and edits a
+  draft of its own instead of the agent composer's. Where it wins: scrolling back is instant once loaded (about 60 ms
+  to three turns back, against 0.5 s of Show earlier messages here). Measure again when Paseo pages the embed's
+  first read.
 - **Every message in full.** The Chat section folds with `full` (`shared/turn.ts`): every row, and each message's whole
   text up to `FULL_MESSAGE_CHARS` / `FULL_REPLY_CHARS`. A long message shows its first lines (`CLAMP`,
   `shared/turn-clamp.ts`) with Show more, which opens it in place. The peek stays bounded and clamped.
@@ -508,8 +506,8 @@ pasted survives a fold, leaving, a remount and a reload, and Send clears it.
   and `setPrompt` written, so the box and the chat's composer
   show one text and an edit on either side shows on the other. Typing writes through at once; `DraftSync`
   (`shared/reply-draft.ts`) ignores the composer's echoes of the box's own recent writes, so a fast typist or an IME
-  never loses a keystroke to a late echo. Without it (Paseo 0.15, an agent Paseo's composers don't cover, a surface
-  without the provider, a composer whose `prompt` isn't a string, as the Android app handed one over on 2026-12-07)
+  never loses a keystroke to a late echo. Without it (Paseo 0.15, an agent Paseo's composers don't cover, a composer
+  whose `prompt` isn't a string, as the Android app handed one over on 2026-12-07)
   the words are kept here: memory, then this device's localStorage
   (`follow-up.reply-draft.<agentId>`).
 - **Images** are always kept here (`client/reply-draft.ts`): a plugin can't read or add the composer's images. Memory,
@@ -741,7 +739,7 @@ both), parsed by `followChatItem` (`shared/moments.ts`) and drawn by `client/mom
 
 - **One target:** every tap goes through `open(workspaceId, target, compact)` (`client/moments.tsx`, wired in
   `index.client.tsx`), the target a card, a question or Your questions.
-- **The new workspace view** (the default; Display `use_previous_workspace_view` off): the tap opens the view as above and sets the
+- **The new workspace view** (Display `enable_workspace_view_beta` on): the tap opens the view as above and sets the
   target in `client/view-at.ts` (`openViewAt`); the reader (`client/view-r.tsx`) picks the question's Needs-you row
   (its ask, else its answer still to send) or the card's row (`viewAtRow`, `shared/view-r.ts`), and an Earlier card
   opens alone in the reader. A view that opens late still takes the target for 10 s. That view has no Your questions,
