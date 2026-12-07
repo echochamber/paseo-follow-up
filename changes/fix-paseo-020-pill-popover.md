@@ -1,0 +1,2 @@
+- On Paseo 0.20 the pill's popover has its margins back and scrolls when it is taller than the screen, with Open Follow-up kept in view.
+- The New tab list tells Follow-up's two panels apart: the side panel is now "Follow-up side panel".
