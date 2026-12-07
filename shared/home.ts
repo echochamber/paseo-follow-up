@@ -3,7 +3,7 @@ import { CHECKS_NOT_STARTED, PR_CHECKING_WORD, checksState } from "./pr-status";
 import { finishedTask } from "./finished";
 import type { ArchiveFacts } from "./row-menu";
 import { sendingOf, type Sending } from "./sending";
-import { activeNeeds, liveLine, needsYou, prTone, stackOrder, workspaceSnoozed, type NeedItem, type PrTone } from "./attention";
+import { activeNeeds, liveLine, workspaceNeeds, needsYou, prTone, stackOrder, workspaceSnoozed, type NeedItem, type PrTone } from "./attention";
 import { activity, type Activity } from "./activity";
 import { followUpObligations, recoveryBatch } from "./follow-up";
 import { rowLine, rowWord, flagHeadline, FYI_KEYS, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
@@ -441,8 +441,7 @@ export const runningMark = (s: Pick<Workstream, "group" | "running">): string | 
 const runningOf = (running: ReadonlyMap<string, number>, s: Pick<Workstream, "workspaceId" | "key">) => running.get(s.workspaceId ?? s.key) ?? 0;
 
 /** The Home group of a tracked workspace without an agent row: the order buildHome uses below. */
-export function trackedGroup(w: Workspace, now: number): HomeGroupId {
-  const items = needsYou(w, now);
+export function trackedGroup(w: Workspace, now: number, items: NeedItem[] = needsYou(w, now)): HomeGroupId {
   if (items.length) return workspaceSnoozed(w, items, now) ? "later" : "needs";
   if (sendingOf(w, now)) return "sending";
   if (w.runtimeBusy) return "running";
@@ -458,9 +457,9 @@ export function trackedGroup(w: Workspace, now: number): HomeGroupId {
  * outside run and its Done-check line (finishLine). Home's and the sidebar's rows, inbox_list and the Overseer's
  * transcript read this one, so an agent's line is the same on every surface (invariant 249).
  */
-export function rowFlagHeadline(row: Pick<InboxRow, "agentId" | "needs" | "snooze" | "brief">, w: Workspace | undefined | null, now: number): Headline | null {
+export function rowFlagHeadline(row: Pick<InboxRow, "agentId" | "needs" | "snooze" | "brief">, w: Workspace | undefined | null, now: number, items?: NeedItem[]): Headline | null {
   const main = !!w && w.mainAgentId === row.agentId;
-  return flagHeadline(row, now, main ? withoutBriefQuestions(needsYou(w!, now), row) : [], main ? w!.outsideRun : null, main ? finishLine(w, now) : null);
+  return flagHeadline(row, now, main ? withoutBriefQuestions(items ?? needsYou(w!, now), row) : [], main ? w!.outsideRun : null, main ? finishLine(w, now) : null);
 }
 
 /** Build every group from the inbox rows, Follow-up's tracked workspaces and Paseo's workspace list. */
@@ -493,6 +492,11 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
   const anyAgent = new Map<string, string>();
 
   const archived = new Set(input.tracked.filter(w => w.archived).map(w => w.id));
+  // one-eligibility-for-needs-you (invariant 300): what each workspace asks now, after its own Later and its agents',
+  // less the questions another root agent's own row carries (its brief links them), so each shows once.
+  const needsMemo = new Map<string, ReturnType<typeof workspaceNeeds>>();
+  const needsOf = (w: Workspace) => { let e = needsMemo.get(w.id); if (!e) needsMemo.set(w.id, e = workspaceNeeds(w, rows, now)); return e; };
+  const eligible = (w: Workspace): NeedItem[] => needsOf(w).items;
   // answering-is-optimistic: a brief whose questions are all answered resolves here as the worker resolves it, so the
   // row moves with the question the moment it is answered (shared/optimistic-answers.ts).
   for (const raw of rows) {
@@ -511,28 +515,32 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     if (section === "needs" && quietFinish(row, w?.mainAgentId)) continue;
     if (section === "needs") {
       // The workspace's items go with its main agent's flag; another root agent's flag stands on its own.
-      const items = w && w.mainAgentId === row.agentId ? withoutBriefQuestions(needsYou(w, now), row) : [];
-      const h = rowFlagHeadline(row, w, now);
+      const main = !!w && w.mainAgentId === row.agentId;
+      const items = main ? withoutBriefQuestions(eligible(w!), row) : w ? needsOf(w).carried.get(row.agentId) ?? [] : [];
+      const h = rowFlagHeadline(row, w, now, w ? eligible(w) : undefined);
       if (!h) continue;
       // a-headline-says-only-what-is-new: the row's chip names its PR, so the line drops that ref ("on #240").
       const chip = prChip(w); const line = rowLine(h, { chip: chip?.label });
       // An Older row never carries a live workspace item: with one, it stays in Needs you.
-      const group = fate === "older" && !(w && needsYou(w, now).length) ? "older" : "needs";
+      const group = fate === "older" && !(w && eligible(w).length) ? "older" : "needs";
       // news-is-not-an-ask (invariant 281): a finished turn, a merge or a closed PR is an update, never Needs you.
       // A live item about the workspace (another plugin's row among them) keeps it in Needs you (isNewsOnly). Another
       // root agent's finish is still its own update, but leaves the workspace's row to carry what the workspace needs.
       // Live means not put off: a workspace's own Later (activeNeeds) leaves its news an update.
-      const wsItems = w ? activeNeeds(w, now) : [];
+      const wsItems = w ? eligible(w) : [];
       if (group === "needs" && isNewsOnly(h, wsItems.length ? items : [])) { out.push(updateRow(base, h, row, w, chip, line, items)); if (row.workspaceId && !wsItems.length) covered.add(row.workspaceId); continue; }
       out.push(make({ ...base, group, tier: tierOf(h.key), icon: HEADLINE_ICON[h.key], tone: HEADLINE_TONE[h.key], word: rowWord(h),
         line: line === rowWord(h) ? "" : line, badges: badges({ headline: h, row, workspace: w, items }), pr: chip, at: askedAt(h, items, w) ?? row.needs!.since,
-        chips: group === "needs" ? chipsOf(h.key, row.agentId, w, w ? needsYou(w, now) : [], row.brief, chip) : null }));
-      if (row.workspaceId) covered.add(row.workspaceId);
+        chips: group === "needs" ? chipsOf(h.key, row.agentId, w, w ? eligible(w) : [], row.brief, chip) : null }));
+      // Another root agent's ask never carries the workspace's: with a live item the workspace's own row shows it.
+      if (row.workspaceId && (main || !(w && eligible(w).length))) covered.add(row.workspaceId);
     } else if (section === "later") {
       const h = flagHeadline({ ...row, snooze: null }, now);
       out.push(make({ ...base, group: "later", tier: null, icon: "AlarmClock", tone: "muted", word: h ? rowWord(h) : null,
         line: h && rowLine(h, { chip: prChip(w)?.label }) !== rowWord(h) ? rowLine(h, { chip: prChip(w)?.label }) : "", badges: [], pr: prChip(w), at: row.needs?.since ?? null, wakeAt: row.snooze?.until ?? null }));
-      if (row.workspaceId) covered.add(row.workspaceId);
+      // #570: an agent's Later puts off only what it carries (eligibleNeeds); a question it doesn't keeps the
+      // workspace's own row in Needs you, whatever the workspace's other agents are doing.
+      if (row.workspaceId && !(w && eligible(w).length)) covered.add(row.workspaceId);
     } else if (section === "running") {
       const sending = w && w.mainAgentId === row.agentId ? sendingOf(w, now, { held }) : null;
       if (sending) out.push(make({ ...base, group: "sending", tier: null, icon: sendingIcon(sending), tone: "running", word: null, line: sending.line, badges: [], pr: prChip(w), at: sending.state === "sent" ? sending.when ?? row.lastActivityAt : row.lastActivityAt, sendNow: sendNowOf(sending) }));
@@ -541,7 +549,7 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
       // running-and-needs-you-are-separate: a running agent never hides what its workspace asks of the developer (an
       // approved PR to merge, a question). The workspace's own row goes to Needs you below, with "· N running", and
       // this Working row folds into it (invariant 240). 2026-12-03: an approved PR read as a plain Working row.
-      if (row.workspaceId && !(w && activeNeeds(w, now).length)) covered.add(row.workspaceId);
+      if (row.workspaceId && !(w && eligible(w).length)) covered.add(row.workspaceId);
     }
   }
 
@@ -549,9 +557,12 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     if (covered.has(w.id) || !w.enable_tracking) continue;
     covered.add(w.id);
     const base = { key: `ws:${w.id}`, agentId: w.mainAgentId, workspaceId: w.id, title: paseo.get(w.id)?.name || w.title, agent: null, project: project(w.id) };
-    const items = needsYou(w, now);
-    const group = trackedGroup(w, now);
-    const h = workspaceHeadline(items);
+    const { all } = needsOf(w);
+    const items = eligible(w);
+    // What an agent's Later put off waits with it (eligibleNeeds): the workspace's row shows the rest.
+    const parked = all.length > 0 && !items.length;
+    const group = items.length ? "needs" : parked ? "later" : trackedGroup(w, now, all);
+    const h = workspaceHeadline(parked ? all : items);
     // Later on the workspace's own needs: it waits in Later until its time or a new need.
     if (group === "later" && h) {
       out.push(make({ ...base, group: "later", tier: null, icon: "AlarmClock", tone: "muted", word: rowWord(h), line: rowLine(h, { chip: prChip(w)?.label }), badges: [], pr: prChip(w), at: w.updatedAt, wakeAt: w.snooze?.until ?? null, readyToArchive: false }));

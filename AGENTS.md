@@ -2018,7 +2018,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    pinned rows in their group). 2026-11-29, the developer: "show a small row above the Pinned workspaces, below the
    filter bar, of small badges for each status". On a phone the badges are one row (Needs you first, the list's order,
    zero counts hidden as before) that scrolls sideways under an edge fade on each side with more (`EdgeFade`,
-   `client/kit.tsx`; on web a mask, since the drawer's ground is no theme colour), each a 24 pill in a 44 touch box; the filter draws 40 tall in its 44 target (`FILTER_BOX`) and the
+   `client/kit.tsx`; on web a mask, since the drawer's ground is no theme colour), with 4 px gaps and 8 px side padding,
+   each a 24 pill in a 44 touch box grown vertically only, so adjacent targets never overlap; the filter draws 40 tall in its 44 target (`FILTER_BOX`) and the
    bar's padding is 4, so the first workspace row sits 56 px higher. The desktop sidebar still wraps. 2026-12-06, the
    developer on beta.24's phone: the badges wrapped to two rows with a big gap, "vertical space is very important… make
    them fit in one row". Guarded by `tests/home-arrange.test.ts`, `tests/status-badges.test.ts` and
@@ -3602,6 +3603,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    entry has no `let` or `const`, imports only Paseo's externals, and is built at pack time; `CLIENT_EXTERNALS` equals the list the installed Paseo's compiler reads, `compileTarget` in its `compiler-build.js`, so a change there fails CI) and
    `tests/catch-up-phone.test.ts` (the whole Catch up deck under the native stand-in; a card that throws is one line
    with Skip, reported, and the deck goes on; the inbox's rows keep one identity while it is off).
+300. **One eligibility for Needs you** (`one-eligibility-for-needs-you`). What a workspace asks of the developer is one
+   rule, `eligibleNeeds` (`shared/attention.ts`): its open items less its own Later (`activeNeeds`) and less what an
+   agent's Later put off (the main agent's row carries the workspace's items, so they wait with it, except a question
+   asked after that Later; another root agent's Later puts off the questions its brief links). Home, the sidebar and both
+   Catch up decks (the client's and the worker's `catch_up_deck`, through `needsSource`, `shared/catch-up.ts`) read it:
+   no other row covers a workspace that still asks something (a Working, Later or contributor row), only the workspace's
+   own row or its main agent's deals its items, and a brief that links an open question, put off or not, is never a card
+   of its own. A question another root agent's live Needs-you row links in its brief (and the main agent's doesn't) is
+   that row's (`carriedQuestions`, `workspaceNeeds`): it shows and is dealt there once, never also on the workspace's
+   row. The worker decides what the screen can't: a brief resolves once no stored question it links is open (an id
+   the workspace never stored doesn't hold it, `briefQuestionsEvent`), and a brief pick on a question its store has
+   answered or removed is refused and sends nothing (`settledQuestions`), whatever the screen's bounded history
+   (`HISTORY_KEPT`) held. The workspace view still lists every open item. 2026-12-07 (#570): a contributor's Later hid a
+   question while the main agent worked, a put-off question was dealt through a linked brief, and a removed question's
+   old options came back once 30 newer questions cut it from the screen. Guarded by `tests/needs-you-eligibility.test.ts`.
 
 ## Bugs
 

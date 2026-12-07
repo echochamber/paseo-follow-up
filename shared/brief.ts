@@ -527,7 +527,8 @@ export function briefStep(prev: Brief | null, event: BriefEvent, now: string): {
       if (prev?.state !== "open" || prev.source !== "permission") return keep;
       { const b = collapse(prev, "superseded", "Permission answered"); return { brief: b, appends: [b] }; }
     case "questions": {
-      if (prev?.state !== "open" || !prev.questionIds.length || !prev.questionIds.every(id => id in event.answers)) return keep;
+      // briefQuestionsEvent leaves out ids the workspace never stored, so one stored answer or close is enough here.
+      if (prev?.state !== "open" || !prev.questionIds.length || !prev.questionIds.some(id => id in event.answers)) return keep;
       const decisions = prev.decisions.map(d => { const a = event.answers[d.id]; return a && !d.chosen ? { ...d, chosen: a.choice, words: a.words?.trim() || null } : d; });
       const answered = prev.questionIds.some(id => event.answers[id]);
       const b = answered ? { ...collapse(prev, "answered", answeredOutcome(decisions)), decisions } : collapse(prev, "superseded", event.dismissed ? RESOLVED.dismissed : RESOLVED.withdrawn);
@@ -667,7 +668,10 @@ export function shownBrief(row: Brief, live: { brief: Brief | null } | undefined
 /**
  * The server-side rule: when every question an open brief points at is answered or withdrawn, by any path (the question
  * card, the brief card, follow_record_answer, follow_answer_question, follow_withdraw_question), the brief resolves and
- * keeps the recorded answers. Null while any is still open or unknown. Run on every state write (store.onChanged).
+ * keeps the recorded answers. Null while any is still open, or while none is a stored question. An id the workspace
+ * never stored (a decision `needs_you` named that matched no question) doesn't hold it open: the deck never deals such
+ * a brief beside its stored questions, so it would stay open for ever, and a screen whose bounded history no longer
+ * held the settled one dealt its old options again (#570, invariant 300). Run on every state write (store.onChanged).
  */
 export function briefQuestionsEvent(b: Brief, questions: readonly Question[]): Extract<BriefEvent, { type: "questions" }> | null {
   if (b.state !== "open" || !b.questionIds.length) return null;
@@ -675,11 +679,12 @@ export function briefQuestionsEvent(b: Brief, questions: readonly Question[]): E
   let dismissed = true;
   for (const id of b.questionIds) {
     const q = questions.find(q => q.id === id);
-    if (!q) return null;
+    if (!q) continue;
     if (q.answer) answers[id] = { choice: q.answer.choice, words: q.answer.words ?? null };
     else if (q.closed) { answers[id] = null; dismissed &&= !!q.closed.dismissed; }
     else return null;
   }
+  if (!Object.keys(answers).length) return null;
   return { type: "questions", answers, ...(dismissed && Object.values(answers).some(a => a === null) ? { dismissed: true } : {}) };
 }
 

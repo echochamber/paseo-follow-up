@@ -271,6 +271,8 @@ export type BriefHost = {
   prs?(agentId: string): Promise<PrState[]>;
   /** The tracked workspace the agent is main in, for PR moves and questions. */
   workspaceId?(agentId: string): Promise<string | null>;
+  /** Which of these stored questions are settled, and how (invariant 300): a pick on one is refused. */
+  settledQuestions?(workspaceId: string, ids: string[]): Promise<ReadonlyMap<string, "answered" | "removed" | "closed">>;
   /** A brief collapsed; its decisions stored as questions may need settling. */
   settled?(agentId: string, brief: Brief): Promise<void>;
   /**
@@ -739,6 +741,15 @@ export class Inbox {
     }
     if (!b || b.id !== input.briefId) throw new Error(STALE_BRIEF.replaced);
     if (b.state !== "open") throw new Error(STALE_BRIEF.answered);
+    // one-eligibility-for-needs-you (invariant 300): a pick is checked against the worker's own store when it arrives,
+    // so a screen that drew a decision whose question was answered or removed since (or past its bounded history)
+    // sends nothing.
+    const picked = [input.decisionId, ...(input.choices ?? []).map(c => c.decisionId)].filter((id): id is string => !!id && b.questionIds.includes(id));
+    if (picked.length && b.workspaceId && this.o.briefs?.settledQuestions) {
+      const settled = await this.o.briefs.settledQuestions(b.workspaceId, picked);
+      const [id, how] = [...settled][0] ?? [];
+      if (id) throw new Error(`${id} was already ${how}, so nothing was sent. Reload to see the card as it is now.`);
+    }
     let text: string; let event: BriefEvent;
     if (input.move === "retry") {
       if (b.kind !== "error") throw new Error("Only a failed turn can be retried from its brief.");
