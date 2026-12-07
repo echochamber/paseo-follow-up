@@ -41,7 +41,8 @@ idle for longer than a day, week or month, unless they need you.
 
 Each workspace's Follow-up panel, beside its chat, shows what needs you, its PRs and tasks, and the repairs it sent.
 A new workspace view is in beta: one list of everything in the workspace, what needs you first, and the item you pick
-open whole beside it; on a phone, Needs you sits under a row of tiles. Turn it on in Settings → Chats & display.
+open whole beside it; on a phone, Needs you sits under a row of tiles. Turn on New workspace view (beta) in
+Settings → Chats & display.
 
 Dispatch starts new work from a Linear issue, a link or a sentence: Follow-up makes the workspace, starts the agent and
 tracks it. Pick an action and Dispatch closes at once, with a toast to open the workspace or undo.

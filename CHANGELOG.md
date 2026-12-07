@@ -11,7 +11,7 @@ Answer from Needs you, a quicker Dispatch, Settings search, and a new workspace 
 - **Dispatch is quicker:** a pick closes it at once, with Undo in a toast. ⌘↵ runs the green action.
 - **Settings has search**, even when you type on the wrong keyboard layout. Dispatch and Compass each have one switch to turn them off.
 - **Shipping PRs has Workflows**: merge method, review and fixes per repo. Plus fewer tokens for agents and many smaller fixes.
-- **Try the new workspace view (beta).** One list, what needs you on top, the item you pick open beside it. It's off until you turn it on in Settings → Chats & display.
+- **Try the new workspace view (beta).** One list, what needs you on top, the item you pick open beside it. Turn on New workspace view (beta) in Settings → Chats & display.
 
 ![The new workspace view (beta) in its own tab: a question open whole with its lettered options, and beside it Needs you, Resources and Cards](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/c236809889b745a8872ed9baa5d10d1f1732be29/docs/screenshots/follow-up-notes-270-view.png#1120x650)
 
@@ -23,7 +23,7 @@ More in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releas
 
 ### The new workspace view (beta)
 
-Off by default; turn it on in Settings → Chats & display.
+Off by default: turn on New workspace view (beta) in Settings → Chats & display.
 
 - The workspace view puts what you reach for first: Needs you, then Resources and cards, with Agents, PRs and Tasks last and folded. Resources lists what you or an agent pinned, with pin and unpin on each row; found links sit under it.
 - Beside a workspace's Follow-up tab, the side panel shows the view's list (Needs you, Resources, Cards, Agents, PRs, Tasks) instead of "Showing in the tab"; a click opens the item in the tab, whose reader takes the full width.
