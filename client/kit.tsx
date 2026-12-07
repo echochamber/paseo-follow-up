@@ -159,7 +159,7 @@ export function Button({ title, onPress, theme, kind = "secondary", disabled = f
     {loading ? <Spinner color={fg} size={12} /> : icon ? <Icon name={icon} size={compact ? 16 : 14} color={fg} /> : null}
     <Text numberOfLines={1} style={{ color: fg, fontSize: compact ? 14 : 12, lineHeight: compact ? 19 : 16, fontWeight: "600" }}>{title}</Text>
     {keyBadge && !shortcut && !inactive && !compact && Platform.OS === "web" && <View accessibilityElementsHidden importantForAccessibility="no" style={{ marginLeft: 2 }}>{keyBadge}</View>}
-    {(shortcut || keyHint) && !keyBadge && !inactive && !compact && Platform.OS === "web" && <Text accessibilityElementsHidden importantForAccessibility="no" style={{ color: fg, opacity: 0.6, fontSize: 11, lineHeight: 16, fontWeight: "500", marginLeft: 2 }}>{shortcut ? submitHint() : keyHint}</Text>}
+    {(shortcut || keyHint) && !inactive && !(keyBadge && !shortcut) && !compact && Platform.OS === "web" && <Text accessibilityElementsHidden importantForAccessibility="no" style={{ color: fg, opacity: 0.6, fontSize: 11, lineHeight: 16, fontWeight: "500", marginLeft: 2 }}>{shortcut ? submitHint() : keyHint}</Text>}
   </PressScale>;
 }
 
