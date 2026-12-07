@@ -1,3 +1,4 @@
+import { cacheAge } from "../../shared/cache-age";
 /**
  * GitHub for issue reports, through the reporter's own auth (injected; Follow-up passes its in-process client, so no
  * process is spawned). Reads: who the reporter is, whether a repository is public, likely duplicates. Writes, only
@@ -38,7 +39,7 @@ export async function publicRepos(gh: ReportGithub, repos: readonly string[], ca
   const todo = [...new Set(repos.map(r => r.toLowerCase()))];
   await Promise.all(todo.slice(0, limit).map(async repo => {
     const hit = cache.get(repo);
-    if (hit && now - hit.at < 6 * 3_600_000) { if (hit.public) out.add(repo); return; }
+    if (hit && cacheAge(now, hit.at) < 6 * 3_600_000) { if (hit.public) out.add(repo); return; }
     const r = await gh.request("GET", `repos/${repo}`).catch(() => null);
     // Only a confirmed public answer is cached as public; anything else is retried next report.
     const isPublic = r?.status === 200 && r.data?.private === false && r.data?.visibility !== "internal";

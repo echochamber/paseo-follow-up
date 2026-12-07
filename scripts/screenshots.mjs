@@ -7026,7 +7026,6 @@ async function catchUpShots({ shoot, call, out }) {
     await fs.writeFile(join(out, "catch-up-keys.json"), JSON.stringify(checks, null, 2));
     log(`catch-up keys: ${checks.filter(c => c.ok).length}/${checks.length} acted`);
   });
-  // No Skip workspace or ⇧J shots: with one card per Needs-you row (2026-12-04) every group holds one card, so they never act.
   // A drag held halfway: the real gesture (mouse down, move left half the card, still held), so the card follows the
   // finger and the next card's peek shows underneath.
   for (const theme of ["light", "dark"]) {
