@@ -11,6 +11,9 @@
 - **When it's written.** `AgentHooks.start()` rewrites `agent-hook.mjs` and the settings entries on every worker
   start (each plugin load or reload). `stop()` removes them at teardown.
 - **Reversible.** Entries end with `# paseo-follow-up-hook`, and `reconcileHooks` removes them.
+- **The same for every user.** When `plugin-data/follow-up` is under the home dir, the command spells the script
+  from `$HOME`, so a settings file kept in a dotfiles repo and shared between machines reads the same everywhere
+  and isn't rewritten on each one. A data dir outside the home dir keeps its absolute path.
 - **Written through symlinks.** Settings files are often symlinks (dotfiles, a shared account dir). Every write to a
   user-owned config file goes through `server/write-through.ts`: it resolves the path, then backs up and replaces the
   target, so a link stays a link. A dangling link is refused with an error naming the path; Follow-up never creates

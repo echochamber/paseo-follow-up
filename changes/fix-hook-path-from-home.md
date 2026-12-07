@@ -1,0 +1,1 @@
+- Fixed: Follow-up's Claude Code and Codex hooks now point at your home folder through $HOME, so settings files you share between machines keep working for every user and stop changing each time Follow-up starts.
