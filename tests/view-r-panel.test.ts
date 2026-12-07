@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { capRows, dockTiles, dockRows, indexSections, fitCount, lastActivityWords, quietRows, CAP, QUIET_CAP } from "../shared/view-r";
+import { capRows, dockTiles, dockRows, dockOneLine, DOCK_SLACK, indexSections, fitCount, lastActivityWords, quietRows, CAP, QUIET_CAP } from "../shared/view-r";
 
 /**
  * The new view's side panel and phone (invariant 225, the-panel-is-needs-you-and-a-dock): tiles under the header that
@@ -71,14 +71,31 @@ test("225, 272: a dock tile is as wide as its words first, so three tiles in a 3
   assert.match(dock, /flexBasis: "auto"/, "a tile starts at its content's width; only the spare room is shared");
 });
 
-test("225: on a phone a dock tile never cuts its name, count or status", async () => {
+test("225: a dock tile never cuts its name, count or status, on a phone or in the side panel", async () => {
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../client/view-r.tsx", import.meta.url), "utf8");
   const dock = src.slice(src.indexOf("function DockBody("), src.indexOf("\n}\n", src.indexOf("function DockBody(")));
-  // Beta.28 on a 390 px phone: three one-line tiles read "Agent…", "PRs 13 · 1 t…" and "Tasks 46 · 1 waiting o…".
-  const phone = dock.slice(dock.indexOf("{compact ? <>"), dock.indexOf("</> : <>"));
-  assert.ok(phone.length > 0, "the phone draws its own tile");
-  assert.doesNotMatch(phone, /numberOfLines/, "no line clamp on a phone tile: its words wrap instead");
-  assert.match(phone, /\{d\.words\}<\/Text>/, "the status is its own line under the name and count");
-  assert.match(dock, /minHeight: 44/, "a phone tile grows with a wrapped status, never shorter than a touch target");
+  // Beta.28: a 390 px phone read "Agent…", "PRs 13 · 1 t…", "Tasks 46 · 1 waiting o…"; the side panel at 1440 "Ag…".
+  const two = dock.slice(dock.indexOf("{two ? <>"), dock.indexOf("</> : <>"));
+  assert.ok(two.length > 0, "a tile has a two-line form");
+  assert.doesNotMatch(two, /numberOfLines/, "no line clamp in the two-line form: its words wrap instead");
+  assert.match(two, /\{d\.words\}<\/Text>/, "the status is its own line under the name and count");
+  assert.match(dock, /dockOneLine\(/, "one rule picks the form on every surface, from measured words");
+  assert.doesNotMatch(dock, /compact \? <>|\{compact \?/, "the form is never picked by the surface alone");
+  assert.match(dock, /minHeight: compact \? 44 : 32/, "a wrapped tile grows, never shorter than its one-line height");
+});
+
+test("225: a dock row stays on one line only when every tile's words fit it", () => {
+  const o = { chrome: 36, gap: 6, compact: false };
+  // The side panel at 1440 (row 304 px): "Agents 6", "PRs 17 · 1 to fix", "Tasks 30 · 1 waiting on you" don't fit.
+  assert.equal(dockOneLine([52, 100, 168], 304, o), false);
+  // A wider panel (row 480 px) fits them: one line, as before.
+  assert.equal(dockOneLine([52, 100, 168], 480, o), true);
+  // Row 1 with no status fits even on a phone.
+  assert.equal(dockOneLine([96, 58], 340, { ...o, compact: true }), true);
+  // Exactly full is not enough: the slack keeps a rounding pixel from clamping a word.
+  assert.equal(dockOneLine([100, 100], 100 + 100 + 36 * 2 + 6 + DOCK_SLACK - 1, o), false);
+  // Unmeasured: a phone starts at two lines, a panel at one (no jump on the common case).
+  assert.equal(dockOneLine([0, 0, 0], 300, { ...o, compact: true }), false);
+  assert.equal(dockOneLine([52, 100, 168], 0, o), true);
 });

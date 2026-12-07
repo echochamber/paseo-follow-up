@@ -2862,9 +2862,11 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    what waits first, then the dock: five tiles in two rows in the index's order (Resources, Cards; Agents,
    PRs, Tasks; `dockTiles`, `shared/view-r.ts`, invariant 272) that never move, appear or drop with a count; the count
    and the most urgent state change in place. Resources is the one exception: with nothing pinned it reads "Resources ·
-   2 found", muted, still first; with nothing pinned or found there is no Resources tile. A tile is one line in the
-   side panel; on a phone its status sits on a second line under the name and count and wraps rather than being cut
-   (`dock words cut` in the phone renders: every tile's words whole at 360, 390 and 412 px). Under them the goal on one line, then Needs you filling what is left:
+   2 found", muted, still first; with nothing pinned or found there is no Resources tile. A tile never cuts its name, count or
+   status: a row whose one-line words (measured) don't fit its width puts each status on a second line under the
+   name and count, wrapping rather than cut (`dockOneLine`); a row that fits stays one line (a wide side panel, a
+   phone's Resources · Cards). Guarded on the phone (360, 390, 412 px) and the side panel (1440 and wider) by
+   `dock words cut` in the view-r-panel renders. Under them the goal on one line, then Needs you filling what is left:
    every entry that fits its height and "N more" (`fitCount`), so at rest the panel never scrolls. A tile opens its list
    in Needs you's place under the view's one plain Back (invariant 270); a stack row opens its PRs in place and an
    agent row has its own Open chat. Nothing needs you is never a blank box: one line, then what is moving in the Agents

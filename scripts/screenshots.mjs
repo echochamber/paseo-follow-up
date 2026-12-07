@@ -14169,11 +14169,12 @@ async function viewRPanelShots({ shoot: shootAny, call, seeded, out }) {
         const t = tile.getBoundingClientRect();
         return [...tile.querySelectorAll("div[dir], span")].filter(el => el.textContent?.trim() && (el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > t.right + 0.5 || el.getBoundingClientRect().left < t.left - 0.5)).map(el => el.textContent.trim());
       });
-      return { scrolls, dock: dock ? { top: Math.round(dock.top), bottom: Math.round(dock.bottom) } : null, needs: blank, cut: [...new Set(cut)] };
+      return { scrolls, dock: dock ? { top: Math.round(dock.top), bottom: Math.round(dock.bottom) } : null, needs: blank, cut: [...new Set(cut)],
+        tiles: [...(root.querySelector('[data-testid="follow-up-dock"]')?.querySelectorAll('[role="button"]') ?? [])].map(t => `${t.innerText.replace(/\s+/g, " ").trim()} ${Math.round(t.getBoundingClientRect().width)}x${Math.round(t.getBoundingClientRect().height)}`) };
     });
     if (fit[name].scrolls.length) throw new Error(`${name}: scrolls at rest (${fit[name].scrolls.join(", ")} px)`);
-    // A phone (invariant 225): every tile shows its name, count and status whole.
-    if (place === "home" && fit[name].cut.length && !argv.includes("--before")) throw new Error(`${name}: dock words cut: ${fit[name].cut.join(" | ")}`);
+    // Invariant 225: every tile shows its name, count and status whole, on a phone and in the side panel.
+    if (fit[name].cut.length && !argv.includes("--before")) throw new Error(`${name}: dock words cut: ${fit[name].cut.join(" | ")}`);
   };
   for (const theme of ["light", "dark"]) {
     for (const [state, w] of [["big-rest", big], ["small-rest", small], ["empty-working", working], ["empty-quiet", quiet]]) await shoot(`rp-panel-${state}-${theme}`, PANEL, theme, async page => {
@@ -14183,6 +14184,24 @@ async function viewRPanelShots({ shoot: shootAny, call, seeded, out }) {
       if (state === "empty-working") { await index(page).getByRole("button", { name: /^Open chat: / }).nth(1).waitFor({ timeout: 120_000 }); await page.waitForTimeout(500); }
       if (state === "empty-quiet") await index(page).getByText(/last activity/).waitFor({ timeout: 20_000 });
       await measure(page, "panel", `panel ${state} ${theme}`);
+    });
+    // The side panel widened by Paseo's own resize handle (dragged 240 px left): a row that fits stays on one line.
+    await shoot(`rp-panel-wide-big-rest-${theme}`, PANEL, theme, async page => {
+      await openPanel(page, big.title);
+      const panel = await view(page, "panel").boundingBox();
+      const handle = await page.evaluate(left => {
+        const hits = [...document.querySelectorAll("*")].map(el => ({ el, r: el.getBoundingClientRect(), cur: getComputedStyle(el).cursor }))
+          .filter(x => /(col|ew)-resize/.test(x.cur) && x.r.width > 0 && x.r.height > 200 && Math.abs(x.r.left + x.r.width / 2 - left) < 40);
+        hits.sort((a, b) => Math.abs(a.r.left + a.r.width / 2 - left) - Math.abs(b.r.left + b.r.width / 2 - left));
+        return hits[0] ? { x: hits[0].r.left + hits[0].r.width / 2, y: hits[0].r.top + hits[0].r.height / 2 } : null;
+      }, panel.x);
+      if (!handle) throw new Error("wide panel: no resize handle beside the side panel");
+      await page.mouse.move(handle.x, handle.y); await page.mouse.down(); await page.mouse.move(handle.x - 120, handle.y, { steps: 6 }); await page.mouse.move(handle.x - 240, handle.y, { steps: 6 }); await page.mouse.up();
+      await page.waitForTimeout(1500); await rest(page);
+      const wide = (await view(page, "panel").boundingBox()).width;
+      log(`rp-panel-wide: the panel is ${Math.round(wide)} px (was ${Math.round(panel.width)})`);
+      if (wide < panel.width + 100) throw new Error(`wide panel: the panel did not widen (${Math.round(panel.width)} -> ${Math.round(wide)})`);
+      await measure(page, "panel", `panel wide-big-rest ${theme}`);
     });
     await shoot(`rp-panel-short-rest-${theme}`, SHORT, theme, async page => {
       await openPanel(page, big.title, SHORT); await rest(page); await measure(page, "panel", `panel short-rest ${theme}`);

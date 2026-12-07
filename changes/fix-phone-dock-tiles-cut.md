@@ -1,1 +1,1 @@
-- On a phone, the workspace view's section buttons show their name, count and status in full: the status sits on its own line, so PRs keeps "1 to fix" and Tasks "1 waiting on you".
+- The workspace view's section buttons never cut their name, count or status: on a phone or a narrow side panel the status moves to its own line, so PRs keeps "1 to fix" and Tasks "1 waiting on you".
