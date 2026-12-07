@@ -31,7 +31,7 @@ const WORKSPACE_DETAIL = { inventory: true, excludedStacks: true, nextMessage: t
  * and its deploy state (stack bars, "N more merged", deploy waits, search), never its checks, threads or reviewers.
  * Optional in the list type, so a list view that reads one must handle a merged PR without it.
  */
-const OPEN_ONLY = { head: true, draft: true, graphiteMergeStatus: true, conflict: true, reviewDecision: true, reviewers: true, mergeWhenReady: true, threads: true, failedChecks: true, otherFailedChecks: true, checksPending: true, checksRunning: true, mergeStateStatus: true, inMergeQueue: true } as const;
+const OPEN_ONLY = { head: true, draft: true, graphiteMergeStatus: true, conflict: true, reviewDecision: true, changesRequested: true, reviewers: true, mergeWhenReady: true, threads: true, failedChecks: true, otherFailedChecks: true, checksPending: true, checksRunning: true, mergeStateStatus: true, inMergeQueue: true } as const;
 export const listSnapshotSchema = snapshotSchema.omit(SNAPSHOT_DETAIL).partial(OPEN_ONLY).extend({
   // Read stamps travel apart from the entry (splitReadStamps, read-stamps-never-count): optional on the wire, filled
   // back in by the client store before any reader sees the entry.
