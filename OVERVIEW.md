@@ -9,8 +9,7 @@ you, in one place, ranked.
 ## What it does
 
 - **Every workspace in one place.** All your workspaces, across every project, on one screen, each with its state, a
-  one-line summary, and the issues, threads and docs it's about. A new workspace view, one list with the item you pick
-  open beside it, is one switch away in Settings → Chats & display.
+  one-line summary, and the issues, threads and docs it's about.
 - **One inbox of what needs you, ranked by AI.** Questions, failed checks, reviews and merges from every workspace in
   one list. Agents ask for decisions as cards with lettered options and a recommendation, so you answer in seconds, right from the
   row. Your other Paseo plugins can put what they need from you there too.

@@ -8,8 +8,8 @@
 //   - follow-up-slide-1-cover.png: the headline and the purpose line over Home's Follow-up pane, enlarged on a wider
 //     sheet so its rows still read at a README column's width, and kept lossless (no pngquant).
 //   - follow-up-slide-2…6: one feature each, a short headline and one plain line saying what it does for you, over that
-//     feature's real element filling the sheet's width, cropped from an 8× render (slide 5, the whole workspace view, from
-//     a 3× one). Slide 6 is a phone screen, on a narrower sheet with phone corners.
+//     feature's real element filling the sheet's width, cropped from an 8× render. Slide 6 is a phone screen, on a
+//     narrower sheet with phone corners.
 // An HTML composition rendered with headless Chromium. The sources come from `scripts/screenshots.mjs --only frames`
 // (synthetic data only); scripts/readme-shots.sh runs both.
 //
@@ -44,7 +44,7 @@ export const SLIDES = [
   { name: "2-decision", headline: "Answer|in seconds", line: "Agents always tell you exactly what they need from YOU.", src: "slide-decision" },
   { name: "3-overseer", headline: "Ask across|every workspace", line: "One agent knows them all. Ask it anything from Home's search box.", src: "slide-overseer" },
   { name: "4-repairs", headline: "Fixes go back|by themselves", line: "Failed checks, conflicts and review comments go to the agent that made the PR.", src: "slide-repairs" },
-  { name: "5-view", headline: "Every workspace|on one page", line: "What needs you, its PRs, tasks and agents, in one view.", src: "slide-view" },
+  { name: "5-deploy", headline: "It keeps|following up", line: "Tasks come due after the merge or the deploy, and go back to their agent.", src: "slide-deploy" },
   { name: "6-catch-up", headline: "Catch up|from your phone", line: "Inspired by Slack: a catch-up mode to swipe through every task that needs you.", src: "slide-catch-up", phone: true },
 ];
 if (arg("--headline")) SLIDES[0].headline = arg("--headline");

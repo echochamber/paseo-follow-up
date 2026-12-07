@@ -47,8 +47,6 @@ Settings → Chats & display.
 Dispatch starts new work from a Linear issue, a link or a sentence: Follow-up makes the workspace, starts the agent and
 tracks it. Pick an action and Dispatch closes at once, with a toast to open the workspace or undo.
 
-<img alt="The new workspace view (beta): a question open whole with its lettered options, and beside it Needs you, Resources and Cards" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-270-view.png">
-
 ### Automatic follow-ups, through merge, deploy and after
 
 Before the merge, failed checks, merge conflicts and review comments go back to the agent that made the PR by

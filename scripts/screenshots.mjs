@@ -12743,10 +12743,8 @@ async function dialogFitShots({ shoot, billing }) {
 
 async function galleryShots({ shoot, call, home, billing, seeded }) {
   const G = only.includes("gallery"), F = only.includes("frames"), I = only.includes("i18n");
-  // 2.7.0 ships the new workspace view as an opt-in beta (Display enable_workspace_view_beta, off by default), so the
-  // README's frames and slides show the default view; slide 5 alone switches the beta on, then back off.
-  const viewCaller = (seeded.workspaces.find(w => w.key === "audit") ?? seeded.workspaces[0]).agentId;
-  const newView = on => actPlanned(call, viewCaller, "set_display", { values: { enable_workspace_view_beta: on } });
+  // The new workspace view is an opt-in beta (Display enable_workspace_view_beta, off by default): the README's frames
+  // and slides show the default view only.
   // `--only i18n` (invariant 199): the Language setting and the moves it translates, at 1440 and 390, light and dark.
   const quad = async (name, drive, options) => { if (I) for (const vp of [DESKTOP, PHONE]) for (const theme of ["light", "dark"]) await shoot(`i18n-${name}-${vp.width}-${theme}`, vp, theme, async page => {
     const clip = await drive(page, vp);
@@ -12918,27 +12916,8 @@ async function galleryShots({ shoot, call, home, billing, seeded }) {
     await page.waitForTimeout(300);
   };
   await pair("deploy", deployDrive);
-  // Slide 5: the new workspace view (2.7.0's opt-in beta, switched on for this shot alone), Billing retries in its tab,
-  // the index (Needs you, the goal, Resources, Cards, Agents, PRs, Tasks). The view alone, at 3×.
-  if (F) await newView(true);
-  if (F) try { await shoot("slide-view", DESKTOP, "dark", async page => {
-    await openPanel(page);
-    const view = page.locator('[data-testid="follow-up-view-r"]').filter({ visible: true }).first();
-    await view.waitFor();
-    // The overview (slide 2 already shows Q1 in the reader), with the index's Pull requests and Tasks open.
-    await page.getByText("Recommended", { exact: true }).filter({ visible: true }).first().waitFor();
-    await view.getByRole("button", { name: "Back", exact: true }).first().click().catch(() => {});
-    for (const name of [/^Pull requests, /, /^Tasks, /]) {
-      const head = view.getByRole("button", { name }).filter({ visible: true }).first();
-      if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
-      await page.waitForTimeout(400);
-    }
-    await page.waitForTimeout(800);
-    // The whole tab, its header (title, PRs merged, what needs you) included, when the view draws one.
-    const tab = page.locator('[data-testid="follow-up-view-tab"]').filter({ visible: true }).first();
-    const b = await ((await tab.count()) ? tab : view).boundingBox();
-    return { x: b.x, y: b.y, width: b.width, height: Math.min(b.height, page.viewportSize().height - b.y) };
-  }, { scale: 3 }); } finally { await newView(false); }
+  // Slide 5: a task waiting on a deploy, in the Billing retries panel (the default view).
+  if (F) await shoot("slide-deploy", DESKTOP, "dark", async page => { await tasksDrive(page, DESKTOP, { task: "Check retries in staging after the deploy", billingPanel: true }); return region(page, "Agent's tasks", "After #143 deploys", { minWidth: 280, padX: 10, padBottom: 34, lastBottom: true }); }, SLIDE);
   // The question as a decision card: Home's detail pane (desktop) and the phone's full-height detail.
   await both("decision-card", async (page, vp) => {
     await openHome(page); await narrow(page, vp);
