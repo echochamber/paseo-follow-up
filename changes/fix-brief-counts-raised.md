@@ -1,1 +1,1 @@
-- Home's brief no longer says "Nothing needs you." while Needs you lists another plugin's ask or an issue nobody's on: it starts with that row.
+- Home's brief no longer says "Nothing needs you." while Needs you lists another plugin's ask or an issue nobody's on, and its Needs you today list now lists those rows and approval requests too.

@@ -1629,11 +1629,12 @@ export default function contribute(server: PluginServerContext) {
       contextRequests.list(), nobodyOnIt().catch(() => undefined), ranker?.calendarToday(now).catch(() => null) ?? Promise.resolve(null), briefClock()]);
     const tracked = state.workspaces.filter(w => w.enable_tracking);
     // Invariant 311: Home-level rows count and lead here as on Home (other plugins' asks, then Nobody's on it).
-    const raised = raisedLeads(await alerts.homeRows().catch(() => []), queue?.needs ?? []);
+    const home = await homeAlerts().catch(() => []);
+    const raised = raisedLeads(home, queue?.needs ?? []);
     const model = buildHome({ rows: list.rows, tracked, paseo: paseoList, now, sort: (settings as { home_sort?: SortMode }).home_sort, priorities, questions: context, raised: raised.length });
     const meetings = kept?.events ?? null;
     return { meetings, meetingsAt: kept?.at ?? null, timeZone: clock.timeZone,
-      brief: dailyBrief({ model, pane: briefPane({ model, rows: list.rows, tracked, now, raised }), nobody: queue?.needs ?? [], meetings, now, timeZone: clock.timeZone }) };
+      brief: dailyBrief({ model, pane: briefPane({ model, rows: list.rows, tracked, now, raised }), alerts: home, nobody: queue?.needs ?? [], meetings, now, timeZone: clock.timeZone }) };
   });
   handle(rpc.contextListRpc, async ({ workspaceId, state, query }) => {
     const all = await contextRequests.list(workspaceId ? { workspaceId } : {});
@@ -2287,6 +2288,8 @@ export default function contribute(server: PluginServerContext) {
     // Agent tools reach handlers only here, so the acting agent rides along (shared/actor.ts): without it a call is the app's.
     async call(method: string, input: unknown, actor?: Actor) { const h = handlers.get(method); if (!h) throw new Error(`Unknown Follow-up method ${method}.`); return h.run(await h.input.parseAsync(input), { paseo: api, ...(actor ? { actor } : {}) } as PluginHandlerContext); },
   };
+  // Home-level Needs-you rows, the one list Home, the brief and daily_brief read (invariant 311).
+  const homeAlerts = async () => alerts.homeRows();
   // Settings → Display is host-scoped: read it here, write it through the host's settings RPC, as the screen does.
   const displayBridge = {
     async read() { const state = await displaySettings.read(); if (state.status !== "ready") throw new Error(`Display preferences can't be read: ${state.error}`); return { revision: state.revision, values: state.values as Record<string, unknown> }; },
@@ -2341,7 +2344,7 @@ export default function contribute(server: PluginServerContext) {
     // The directory's agent list (metadata only): a claim never loads or refreshes the main agent.
     agentInfo: async agentId => { const row = gateway.directory.cached(agentId) ?? (await gateway.directory.read()).agents.find(r => r.agent.id === agentId)?.agent; return row ? { status: row.status, activeTurn: row.activeTurn, pendingPermissions: row.pendingPermissions, archivedAt: row.archivedAt } : null; } });
   // 0.15 polls priorities once a minute; the raised issues (Q8) ride the same answer instead of a read of their own.
-  handle(rpc.prioritiesRpc, async () => { polledAt = Date.now(); return { items: await shownPriorities(), queue: await nobodyOnIt(), alerts: await alerts.homeRows(), compass: await compassLines() }; });
+  handle(rpc.prioritiesRpc, async () => { polledAt = Date.now(); return { items: await shownPriorities(), queue: await nobodyOnIt(), alerts: await homeAlerts(), compass: await compassLines() }; });
   // The chat's created cards: the engine's directory snapshot as it stands (never waits on or asks the daemon, wakes
   // nothing) and the store. Before the engine's first read the cards just show no state yet.
   // The engine's snapshot as it stands, plus remembered archived agents; ids it lacks are looked up once, not awaited.
@@ -2476,7 +2479,7 @@ export default function contribute(server: PluginServerContext) {
       const [items, rank, overseerView] = await Promise.all([shownPriorities(), ranker!.status(), overseerStatus()]);
       // The worker's live resources change every tick: the client reads those once when Home opens (follow.usage).
       const meters = governor.allowsExtras() ? await usage.read() : NO_USAGE;
-      return { priorities: items, rank, overseer: overseerView, usage: { available: meters.available, source: meters.source, accounts: meters.accounts }, usageLive: !!usageWatch, context: await contextRequests.list(), prStats: await prStats.anyOn(), dispatches: await homeDispatches(), queue: await nobodyOnIt(), alerts: await alerts.homeRows(), compass: await compassLines(),
+      return { priorities: items, rank, overseer: overseerView, usage: { available: meters.available, source: meters.source, accounts: meters.accounts }, usageLive: !!usageWatch, context: await contextRequests.list(), prStats: await prStats.anyOn(), dispatches: await homeDispatches(), queue: await nobodyOnIt(), alerts: await homeAlerts(), compass: await compassLines(),
         // The installed version: a reconnected or reloaded app learns of an update from the first value (invariant 198).
         version: await selfInstall().then(s => s.version, () => undefined) };
     },

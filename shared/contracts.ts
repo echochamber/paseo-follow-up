@@ -371,8 +371,9 @@ export const questionActionRpc = defineRpc({ name: "follow.question-action", inp
  * The daily brief (shared/daily-brief.ts, invariant 197): Home's brief pane and `daily_brief` read the same model.
  * `meetings` is the morning read's calendar for today (null: none read today); the client builds the rest live.
  */
-const dailyBriefItemSchema = z.object({ id: z.string(), kind: z.enum(["needs", "nobody"]), title: z.string(), why: z.string(), where: z.string(),
-  open: z.union([z.object({ kind: z.literal("row"), key: z.string() }), z.object({ kind: z.literal("issue"), key: z.string(), url: z.string().nullable() })]), tool: z.string(),
+const dailyBriefItemSchema = z.object({ id: z.string(), kind: z.enum(["needs", "nobody", "alert"]), title: z.string(), why: z.string(), where: z.string(),
+  open: z.union([z.object({ kind: z.literal("row"), key: z.string() }), z.object({ kind: z.literal("issue"), key: z.string(), url: z.string().nullable() }),
+    z.object({ kind: z.literal("alert"), id: z.string() })]), tool: z.string(),
   section: z.enum(["needs", "work"]).nullable() });
 export const dailyBriefRpc = defineRpc({ name: "follow.daily-brief", input: z.strictObject({}), output: z.object({
   meetings: z.array(z.object({ title: z.string(), start: z.string().nullable(), end: z.string().nullable().optional(), url: z.string().nullable() })).nullable(),

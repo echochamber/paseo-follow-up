@@ -840,7 +840,7 @@ export function raisedLeads(alerts: readonly { title: string; severity: string }
 /** Brief pane v0 (design §4): a headline that names the first move, the waiting note, what cleared, Done while away. */
 /** `counts`: Home's status counts as the list shows them (arrangedCounts), the one Needs-you number; absent, the model's own. */
 /**
- * Invariant 311 (the-brief-counts-what-needs-you-lists): the headline counts exactly what Needs you lists, Home-level
+ * Invariant 311 (the-brief-counts-and-lists-what-needs-you-lists): the headline counts exactly what Needs you lists, Home-level
  * rows (`raised`, in the order they head the group) included, and never says "Nothing needs you" while it lists one.
  */
 export function briefPane(input: { model: HomeModel; rows: InboxRow[]; tracked: Workspace[]; now: number; counts?: HomeCounts; raised?: readonly RaisedLead[] }): BriefPaneModel {
