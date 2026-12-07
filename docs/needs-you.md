@@ -797,3 +797,14 @@ row is the plugin's.
 - **Agents.** `alert_action` (planned; its dry run lists every live item from `follow.alerts`) presses the button;
   `dismiss_item { alert }` or `{ workspaceId, key }` removes one. A workspace's items are in `workspace_status` and
   `catch_up_deck` like the rest.
+
+## An agent's request to install or start code
+
+Invariant `outside-code-waits-for-the-developer` (310). When an agent asks for an action that installs, updates or
+starts code from outside Follow-up (Send to Paseo's install or turn-on, installing a Follow-up version, turning on
+automatic or beta updates, the plugin-id move), its confirm runs nothing: Needs you shows a Home-level row, at the head
+with other plugins' rows, titled with what would run ("Install and start Send to Paseo?") and a line naming the agent
+leading with where the code comes from, then who asked ("send-to-paseo from npm · asked by “Release helper”"). It has **Approve** and **Decline** instead
+of a Remove. Approve runs the action once, as the asking agent; Decline drops it; a failed Approve says why on the row.
+Requests live in the worker's memory for a day and a reload drops them. The full list and the gate:
+[rpcs-and-tools.md](rpcs-and-tools.md#actions-that-install-or-start-outside-code).
