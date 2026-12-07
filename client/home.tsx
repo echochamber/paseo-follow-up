@@ -72,7 +72,7 @@ import { ViewSync, useViewVersion } from "./view-store";
 import { CatchUp, CatchUpButton, KeysSheet } from "./catch-up";
 import { searchEnter } from "../shared/list-keys";
 import { HOME_KEYS } from "../shared/home-keys";
-import { deckCards } from "../shared/catch-up";
+import { deckCards, needsSource } from "../shared/catch-up";
 import { questionsByWorkspace } from "../shared/your-questions";
 import { ResizableSplit } from "./split";
 import { PeekHost, TurnView, useTurn } from "./turn-view";
@@ -213,7 +213,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // Catch up's count is its cards, one per Needs-you row the strip counts (arranged, invariant 249), the deck it opens on.
   // Your questions: each unread answer is a card too (shared deckCards), so the button counts what Catch up deals.
   const questions = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.context, deps.sources.extras.context);
-  const deckSize = useMemo(() => { const unread = questionsByWorkspace(questions); return deckCards({ model: { groups: arranged.byGroup }, rows, items: id => { const w = deps.sources.live.get(id); return w ? needsYou(w as never) : []; }, answers: id => unread.get(id)?.unread ?? [] }).length; }, [arranged, rows, tracked, deps.sources.live, questions]);
+  const deckSize = useMemo(() => { const unread = questionsByWorkspace(questions); return deckCards({ model: { groups: arranged.byGroup }, ...needsSource(rows, id => deps.sources.live.get(id) as never, Date.now(), id => unread.get(id)?.unread ?? []) }).length; }, [arranged, rows, tracked, deps.sources.live, questions]);
   const pane = useMemo(() => briefPane({ model, rows, tracked: deps.sources.live.all(), now: Date.now(), counts: stripCounts }), [model, rows, tracked, deps.sources.live, stripCounts]);
   const rank = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.rank, deps.sources.extras.rank);
   // The daily brief (invariant 197): Home's live model plus the morning read's meetings, re-read when a ranking or the queue moves.
