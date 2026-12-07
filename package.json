@@ -95,5 +95,16 @@
     "codex",
     "github",
     "graphite"
-  ]
+  ],
+  "overrides": {
+    "glob": {
+      ".": "^14.0.6",
+      "minimatch": "^11.0.10"
+    },
+    "test-exclude": {
+      ".": "^8.0.0",
+      "minimatch": "^11.0.10"
+    },
+    "chromium-edge-launcher": "^2.0.1"
+  }
 }
