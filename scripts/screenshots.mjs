@@ -52,7 +52,7 @@ const arg = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? 
 // What's new reinstalls the plugin as the CHANGELOG's newest stable, so it goes last: every other shot shows the version under test.
 const SHOTS = ["setup", "home", "sidebar", "panel", "questions", "pill", "pr-sheet", "phone", "linked-items", "notes-home", "notes-panel", "tasks", "tasks-sheet", "tasks-phone", "whats-new"];
 /** Opt-in review sets, never part of the README run: they seed extra workspaces of their own. */
-const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "view-r-resources", "daily-brief", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask"];
+const REVIEW_SHOTS = ["question-block", "needs-you-chips", "closed-settled", "cards", "badges", "spinner-phase", "enter-send", "chat-section", "own-sort", "sidebar-search", "sidebar-filter-key", "menu-bounds", "outside-runs", "tasks-view", "settings-tabs", "settings-search", "dictation", "local-titles", "shortcut", "search-focus", "split", "rowchips", "needs-you-states", "own-answer", "dock-in-view", "keyboard-room", "search-wrap", "strip-wrap", "done-brief", "pick-notes", "review-mode", "deploy-check", "feeds", "put-in-chat", "sending", "pr-link", "merge-click", "reviewers-click", "catch-up", "icon", "home-keys", "more-context", "dismiss", "layout-search", "pr-scale", "paged-lists", "pr-stats-settings", "morning-brief", "older-briefs", "new", "pr-stats", "pr-stats-off", "archive", "paste-images", "attach-images", "compass", "compass-suggest", "compass-readers", "batch-churn", "scheduled-tasks", "your-questions", "now-line", "peek", "steps-md", "chat-images", "pr-now", "panel-folds", "optimistic-answers", "workspace-view", "side-panel", "question-links", "gallery", "frames", "onboarding", "setup-popup", "setup-twice", "advanced", "chat-questions", "progress", "slash-commands", "first-frame", "dialog-fit", "agent-card", "feature-switches", "switches", "md-list", "notes-after-update", "i18n", "instant-remove", "who-merges", "restart", "view-r", "view-r-panel", "view-r-resources", "daily-brief", "copy-workspace", "running-needs", "one-row", "config-options", "needs-you-rows", "person-part", "question-number", "question-layout", "task-ask", "question-answers", "send-setup", "sidebar-setup", "question-hover", "own-repos", "phone-answer", "attention", "tasks-waiting", "updates", "stale-rows", "working-filter", "replied-open", "done-check", "activity-filter", "phone-sidebar", "read-pill", "chip-clip", "pointer-ask", "split-scroll"];
 /** Pasted images and their Add image button share one harness setup (an Overseer and the fixture provider taking images). */
 const PASTE_LIKE = only => only.includes("paste-images") || only.includes("attach-images");
 const only = arg("--only") ? arg("--only").split(",").map(s => s.trim()).filter(Boolean) : SHOTS;
@@ -64,7 +64,15 @@ const changelogArg = arg("--whats-new-changelog");
 const keep = argv.includes("--keep");
 const asVersion = arg("--as-version");
 if (asVersion && !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(asVersion)) fail("--as-version is a version like 2.0.0");
-const log = (...a) => console.log("[shots]", ...a);
+/** The wide copy being shot (makeShooter's `shoot`): its log lines say so, so a wide copy's FAIL never reads as the base shot's. */
+let widePass = null;
+const log = (...a) => console.log(widePass ? `[shots w${widePass}]` : "[shots]", ...a);
+/**
+ * The page scrolls sideways: wider than the window it is drawn in, read from the page itself. Never compare with a
+ * size constant: the wide pass widens a shot's 1440 window, so a constant flags every wide copy (2026-12-07: ov-tab's
+ * 2000 copy logged "FAIL scrolls sideways" with nothing past the edge).
+ */
+const scrollsSideways = page => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
 /**
  * `--only onboarding --variant <v>`: a stranger's first run, setup's every step from a packed tarball on a fresh
  * PASEO_HOME with no mcpproxy (no Linear, Slack or Compass sources). One variant per run, because what the host has
@@ -1641,6 +1649,28 @@ const PTR_STATES = [
 ];
 
 /**
+ * split-scroll only (invariant 307, a-docked-half-scrolls-on-its-own): a workspace whose agent shows a card and asks a
+ * long question with three options that points at it. On a phone, Catch up's card link opens the card with the
+ * question docked under it. All data fictional.
+ */
+const SPLIT_STATES = [
+  { key: "split-density", title: "Dashboard density", minute: 199, prompt: "ACME-905: pick the dashboard's row density.",
+    steps: [rpc("follow.enroll", { goal: "ACME-905 Dashboard density" }), msg("Both densities are drawn in the view. One call decides which ships.")] },
+];
+const SPLIT_CARD = { id: "density", title: "Row density, compact and roomy", blocks: [
+  { type: "text", md: "The acme dashboard at both densities with made-up data. **Compact fits 14 rows on a laptop; roomy fits 9.**" },
+  { type: "table", columns: ["", "Compact", "Roomy"], rows: [["Rows on a 13\" laptop", "14", "9"], ["Row height", "32 px", "48 px"], ["Tap target on a phone", "40 px", "48 px"]] }] };
+const SPLIT_QUESTION = "Which row density should the acme dashboard ship with? Both are drawn in the card above. "
+  + "Compact fits more rows on a laptop, which the support team asked for, but its tap targets are under the 44 px our phone guide asks for. "
+  + "Roomy reads better on a phone and matches the settings screens, and it costs five rows on a laptop. "
+  + "A switch keeps both and adds a setting the team has to keep working. The design review is on Thursday, so I'd like the call before then.";
+const SPLIT_OPTIONS = [
+  { letter: "A", label: "Ship the compact rows", consequence: "Fourteen rows on a laptop; the phone's tap targets stay at 40 px until a follow-up." },
+  { letter: "B", label: "Ship the roomy rows", consequence: "Nine rows on a laptop; every tap target meets the phone guide on day one." },
+  { letter: "C", label: "Ship both behind a switch", consequence: "Both densities with a setting under Display; about two more days of work and tests." },
+];
+
+/**
  * The one question block (`--only question-block`, invariant 206): a long question with five options, a link in its text
  * and one beside it, and a long note; the same question in the side panel, the 1440 tab, the chat and a 390 phone.
  * `--question-block-before` names the shots `before-qb-*` for the same flow on the code before the change.
@@ -2290,7 +2320,7 @@ async function seed({ call, home }) {
   if (only.includes("review-mode") || only.includes("pr-link")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }] });
   // reviewers-click: Ravi and Mina review example/app, so each PR's row reads "Add reviewers to #N: Ravi and Mina".
   if (only.includes("reviewers-click")) await call("follow.save-reviewers", { repo: "example/app", reviewers: [{ login: "ravi", name: "Ravi" }, { login: "mina", name: "Mina" }] });
-  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("chip-clip") ? CC_STATES : []), ...(only.includes("pointer-ask") ? PTR_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("read-pill") ? READ_PILL_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("done-check") ? DONE_CHECK_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
+  const specs = [...WORKSPACES.filter(w => !only.includes("pr-now") || ["audit", "billing"].includes(w.key)).filter(w => !(argv.includes("--rename-fixup-review") || only.includes("local-titles")) || ["audit", "billing"].includes(w.key)), ...(only.includes("needs-you-states") || only.includes("panel-folds") || only.includes("tasks-view") || only.includes("own-answer") || only.includes("optimistic-answers") || (only.includes("keyboard-room") || only.includes("enter-send")) || only.includes("more-context") || only.includes("dismiss") || only.includes("instant-remove") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") || only.includes("tasks-waiting") || PASTE_LIKE(only) ? NEEDS_YOU_STATES : []), ...(only.includes("done-brief") ? DONE_BRIEF : []), ...(only.includes("replied-open") ? RO_STATES : []), ...(only.includes("closed-settled") ? CLOSED_SETTLED_STATES : []), ...(only.includes("pick-notes") || only.includes("optimistic-answers") || only.includes("dock-in-view") || only.includes("catch-up") || only.includes("dictation") ? PICK_NOTES : []), ...(only.includes("review-mode") || only.includes("pr-link") ? REVIEW_MODE_STATES : []), ...(only.includes("sending") ? SENDING_STATES : []), ...(only.includes("merge-click") || only.includes("dismiss") || only.includes("instant-remove") ? MERGE_CLICK_STATES : []), ...(only.includes("reviewers-click") ? REVIEWERS_CLICK_STATES : []), ...(only.includes("pr-scale") ? PR_SCALE_STATES : []), ...(only.includes("batch-churn") ? BATCH_CHURN_STATES : []), ...(only.includes("scheduled-tasks") ? SCHEDULED_STATES : []), ...(only.includes("paged-lists") ? PAGED_STATES : []), ...(only.includes("now-line") || only.includes("spinner-phase") ? NOW_LINE_STATES : []), ...(only.includes("peek") ? PEEK_STATES : []), ...(only.includes("steps-md") ? STEPS_MD_STATES : []), ...(only.includes("chat-images") ? CHAT_IMG_STATES : []), ...(only.includes("chat-section") ? RS_STATES : []), ...(only.includes("pr-now") ? PR_NOW_STATES : []), ...(only.includes("question-links") ? QL_STATES : []), ...(only.includes("chip-clip") ? CC_STATES : []), ...(only.includes("pointer-ask") ? PTR_STATES : []), ...(only.includes("split-scroll") ? SPLIT_STATES : []), ...(only.includes("progress") ? PROGRESS_STATES : []), ...(only.includes("question-block") ? QB_STATES : []), ...(only.includes("needs-you-chips") ? NYC_STATES : []), ...(only.includes("question-hover") ? [...NYC_STATES, ...QH_STATES] : []), ...(only.includes("cards") ? CARD_STATES : only.includes("instant-remove") || only.includes("feature-switches") ? CARD_STATES.slice(0, 1) : []), ...(only.includes("agent-card") ? AC_STATES : []), ...(only.includes("md-list") ? MD_LIST_STATES : []), ...(only.includes("who-merges") ? WHO_MERGES_STATES : []), ...(only.includes("view-r") ? R_STATES : []), ...(only.includes("view-r-resources") && !only.includes("view-r") ? [R_STATES[0]] : []), ...(only.includes("view-r-panel") ? RP_STATES : []), ...((only.includes("running-needs") || only.includes("working-filter")) ? RUNNING_NEEDS_STATES : []), ...(only.includes("one-row") ? ONE_ROW_STATES : []), ...(only.includes("read-pill") ? READ_PILL_STATES : []), ...(only.includes("needs-you-rows") ? [R_STATES[0], ...NEEDS_YOU_ROWS_STATES] : []), ...(only.includes("person-part") ? PERSON_PART_STATES : []), ...(only.includes("question-number") ? QN_STATES : []), ...(only.includes("question-layout") ? QL_LAYOUT_STATES : []), ...(only.includes("phone-answer") ? PA_STATES : []), ...(only.includes("task-ask") ? TASK_ASK_STATES : []), ...(only.includes("own-repos") ? [...REVIEW_MODE_STATES, ...OWN_REPOS_STATES] : []), ...(only.includes("attention") ? ATTENTION_STATES : []), ...(only.includes("done-check") ? DONE_CHECK_STATES : []), ...(only.includes("stale-rows") ? STALE_ROWS_STATES : []), ...(argv.includes("--report-sheet-review") && !argv.includes("--report-sheet-before") ? REPORT_STATES : []), ...(only.includes("updates") ? [...UPDATES_STATES, ...UPDATES_SCENARIOS, ...UPDATES_VOLUME] : [])];
   // running-needs draws its five rows alone.
   if ((only.includes("running-needs") || only.includes("working-filter"))) specs.splice(0, specs.length, ...specs.filter(w => RUNNING_NEEDS_STATES.includes(w)));
   if (only.includes("one-row")) specs.splice(0, specs.length, ...specs.filter(w => ONE_ROW_STATES.includes(w)));
@@ -2654,11 +2684,11 @@ function makeShooter({ browser, port, out, scheme: forced, optimiser, results, c
     try { await one(name, viewport, theme, drive, options); } catch (error) { base = error; }
     if (viewport.width !== BASE_DESKTOP.width || options?.noWide) { if (base) throw base; return; }
     for (const size of WIDE) for (const t of WIDE_THEMES === "both" ? ["light", "dark"] : [theme]) {
-      Object.assign(DESKTOP, size);
+      Object.assign(DESKTOP, size); widePass = size.width;
       try {
         await one(`${name}-w${size.width}${WIDE_THEMES === "both" ? `-${t}` : ""}`, { width: size.width, height: Math.max(size.height, viewport.height === BASE_DESKTOP.height ? size.height : viewport.height) }, t, drive, options);
       } catch (error) { failures.push(`${name}-w${size.width}`); console.error(`[shots] ${name}-w${size.width} FAILED: ${error.message.split("\n")[0]}`); }
-      finally { Object.assign(DESKTOP, BASE_DESKTOP); }
+      finally { Object.assign(DESKTOP, BASE_DESKTOP); widePass = null; }
     }
     if (base) throw base;
   });
@@ -4683,6 +4713,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
   if (only.includes("question-links")) await questionLinksShots({ shoot, call, seeded, home });
   if (only.includes("chip-clip")) await chipClipShots({ shoot });
   if (only.includes("pointer-ask")) await pointerAskShots({ shoot });
+  if (only.includes("split-scroll")) await splitScrollShots({ shoot, call, seeded });
   if (only.includes("question-block")) await questionBlockShots({ shoot, call, seeded });
   if (only.includes("workspace-view")) await workspaceViewShots({ shoot, call, seeded, cli, plugin });
   if (only.includes("needs-you-chips")) await needsYouChipShots({ shoot, call, seeded });
@@ -7638,6 +7669,60 @@ async function pointerAskShots({ shoot }) {
     }
     await page.waitForTimeout(1200); await overflow(page);
   });
+}
+
+/**
+ * split-scroll (invariant 307): Catch up on a phone (390x844 and a short 390x640), light and dark: the question's card
+ * link opens the card with the question docked under it; then the dock scrolled to its bottom. The check: the last
+ * option and Send can be brought fully on screen by scrolling the question's own half. `--split-scroll-before` names
+ * the shots `before-split-*` and records without failing (main's code). Writes split-scroll.json.
+ */
+async function splitScrollShots({ shoot, call, seeded }) {
+  const before = argv.includes("--split-scroll-before");
+  const name = n => `${before ? "before-" : ""}split-${n}`;
+  const ws = seeded.workspaces.find(w => w.key === "split-density") ?? (() => { throw new Error("split-scroll: the seed has no split-density workspace"); })();
+  await call("follow.show", { agentId: ws.agentId, ...SPLIT_CARD });
+  await call("follow.ask-question", { agentId: ws.agentId, title: "Dashboard row density", question: SPLIT_QUESTION, options: SPLIT_OPTIONS, recommend: "B", links: [{ card: SPLIT_CARD.id }] });
+  const results = [];
+  const openSplit = async (page, size) => {
+    await openHome(page); await page.setViewportSize(size);
+    await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
+    await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor();
+    const link = () => page.getByRole("link", { name: new RegExp(`^${SPLIT_CARD.title}`) }).filter({ visible: true }).first();
+    for (let i = 0; !(await link().isVisible()); i++) {
+      if (i > 20) throw new Error("split-scroll: no card link in Catch up");
+      await page.getByRole("button", { name: /^Skip this (?!workspace)/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(250);
+    }
+    await link().click();
+    await page.locator(`[data-shown-card="${SPLIT_CARD.id}"]`).filter({ visible: true }).first().waitFor({ timeout: 60_000 });
+    await page.waitForTimeout(1000);
+  };
+  // Scroll Send's own scroller to its end, then measure the last option and Send against the window.
+  const reach = page => page.evaluate(({ last }) => {
+    const send = [...document.querySelectorAll('[aria-label^="Send your "]')].find(e => e.getClientRects().length);
+    const option = [...document.querySelectorAll("[aria-label]")].find(e => e.getAttribute("aria-label")?.startsWith(`C. ${last}`) && e.getClientRects().length);
+    if (!send || !option) return { error: `missing ${send ? "" : "Send "}${option ? "" : "option C"}` };
+    let sc = send.parentElement;
+    while (sc && !(sc.scrollHeight > sc.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+    if (sc) sc.scrollTop = sc.scrollHeight;
+    const vh = innerHeight;
+    const inView = el => { const r = el.getBoundingClientRect(); const x = r.left + r.width / 2; const y = Math.min(r.bottom - 2, vh - 1); const hit = document.elementFromPoint(x, y); return r.top >= 0 && r.bottom <= vh + 0.5 && !!hit && (el === hit || el.contains(hit)); };
+    const card = document.querySelector('[data-shown-card]')?.getBoundingClientRect();
+    return { scroller: sc ? (sc.dataset.dockScroll ? "dock" : "content") : null, send: inView(send), option: inView(option), sendBottom: Math.round(send.getBoundingClientRect().bottom), vh, cardTop: card ? Math.round(card.top) : null };
+  }, { last: SPLIT_OPTIONS[2].label });
+  for (const size of [PHONE, { width: 390, height: 640 }]) for (const theme of ["light", "dark"]) {
+    const tag = `${size.height}-${theme}`;
+    await shoot(name(`open-${tag}`), size, theme, async page => { await openSplit(page, size); });
+    await shoot(name(`scrolled-${tag}`), size, theme, async page => {
+      await openSplit(page, size);
+      const r = await reach(page); await page.waitForTimeout(400);
+      const ok = !r.error && r.send && r.option && r.scroller === "dock";
+      results.push({ shot: name(`scrolled-${tag}`), ok, ...r });
+      log(`split-scroll ${tag}: ${ok ? "ok" : `FAILED ${JSON.stringify(r)}`}`);
+      if (!ok && !before) throw new Error(`split-scroll ${tag}: the question's last option and Send can't be scrolled into view (${JSON.stringify(r)})`);
+    });
+  }
+  await fs.writeFile(join(out, `${before ? "before-" : ""}split-scroll.json`), JSON.stringify(results, null, 2));
 }
 
 /** `--only question-block`: see QB_STATES. Logs each block's height and its element counts (`qb-cost`). */
@@ -14732,6 +14817,16 @@ async function overviewShots({ shoot: shootAny, call, seeded }) {
   const reader = page => vis(page, '[data-testid="follow-up-reader"]').first();
   const rest = async page => { await page.mouse.move(Math.round(page.viewportSize().width / 2), 8); await page.waitForTimeout(500); };
   const wide = page => page.evaluate(() => document.documentElement.scrollWidth);
+  // What sticks out past the window's right edge: the deepest elements, so a sideways scroll names its cause.
+  const overflow = page => page.evaluate(() => {
+    const vw = document.documentElement.clientWidth; const out = [];
+    for (const e of document.querySelectorAll("body *")) {
+      const r = e.getBoundingClientRect(); if (r.width <= 0 || r.right <= vw + 1) continue;
+      if ([...e.children].some(k => k.getBoundingClientRect().right > vw + 1)) continue;
+      out.push(`${e.tagName.toLowerCase()}[${Math.round(r.left)}-${Math.round(r.right)}] ${(e.getAttribute("data-testid") || "")} ${(e.innerText || e.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().slice(0, 60)}`);
+    }
+    return out.slice(0, 12);
+  });
   const openWs = async page => {
     const name = page.getByText(spec.title, { exact: true }).filter({ visible: true }).first();
     if (!await name.waitFor({ timeout: 5000 }).then(() => true, () => false))
@@ -14823,7 +14918,8 @@ async function overviewShots({ shoot: shootAny, call, seeded }) {
     await shoot(`ov-tab-${theme}`, TAB, theme, async page => {
       await openTab(page); await overview(page, `ov-tab-${theme}`); await rest(page);
       const s = await state(page); describe(`ov-tab-${theme}`, s);
-      check(`ov-tab-${theme}`, s, [...(s.readAll && !s.goalEnd ? [] : ["the goal isn't folded to two lines with Read all"]), ...(await wide(page) > TAB.width ? ["scrolls sideways"] : [])]);
+      if (await scrollsSideways(page)) log(`ov-tab-${theme}: past the right edge: ${(await overflow(page)).join(" | ") || "nothing"}`);
+      check(`ov-tab-${theme}`, s, [...(s.readAll && !s.goalEnd ? [] : ["the goal isn't folded to two lines with Read all"]), ...(await scrollsSideways(page) ? ["scrolls sideways"] : [])]);
     });
     await shoot(`ov-tab-group-${theme}`, TAB, theme, async page => {
       await openTab(page); await overview(page, `ov-tab-group-${theme}`);
@@ -14849,7 +14945,7 @@ async function overviewShots({ shoot: shootAny, call, seeded }) {
       const s = await state(page); describe(`ov-head-narrow-${theme}`, s);
       const count = /\b\d+ of (\d+|…)/.exec(s.head.join(" "));
       log(`ov-head-narrow-${theme}: head count ${count ? JSON.stringify(count[0]) : "none"}; page ${await wide(page)} px wide`);
-      log(`ov-head-narrow-${theme}: ${count && /^0 of|…/.test(count[0]) ? `FAIL the head shows ${JSON.stringify(count[0])}` : await wide(page) > NARROW.width ? "FAIL scrolls sideways" : "PASS (no \"0 of …\" in the head)"}`);
+      log(`ov-head-narrow-${theme}: ${count && /^0 of|…/.test(count[0]) ? `FAIL the head shows ${JSON.stringify(count[0])}` : await scrollsSideways(page) ? "FAIL scrolls sideways" : "PASS (no \"0 of …\" in the head)"}`);
     });
     await shoot(`ov-panel-${theme}`, TAB, theme, async page => {
       await openPanel(page); await overview(page, `ov-panel-${theme}`); await rest(page);
@@ -14858,7 +14954,7 @@ async function overviewShots({ shoot: shootAny, call, seeded }) {
     await shoot(`ov-phone-${theme}`, PHONE, theme, async page => {
       await openPhone(page); await overview(page, `ov-phone-${theme}`);
       const s = await state(page); describe(`ov-phone-${theme}`, s);
-      check(`ov-phone-${theme}`, s, await wide(page) > PHONE.width ? ["scrolls sideways"] : []);
+      check(`ov-phone-${theme}`, s, await scrollsSideways(page) ? ["scrolls sideways"] : []);
     });
   }
 }
@@ -15005,7 +15101,7 @@ async function overviewHeldShots({ shoot: shootAny, call, seeded }) {
       await shoot(`ov-held-tab-${theme}`, TAB, theme, async page => {
         await openTab(page); await overview(page, `ov-held-tab-${theme}`); await rest(page);
         const s = await state(page); describe(`ov-held-tab-${theme}`, s);
-        verdict(`ov-held-tab-${theme}`, [...headFails(s), ...overviewFails(s), ...(await wide(page) > TAB.width ? ["scrolls sideways"] : [])]);
+        verdict(`ov-held-tab-${theme}`, [...headFails(s), ...overviewFails(s), ...(await scrollsSideways(page) ? ["scrolls sideways"] : [])]);
       });
       await shoot(`ov-held-prs-${theme}`, TAB, theme, async page => {
         await openTab(page);
@@ -15024,7 +15120,7 @@ async function overviewHeldShots({ shoot: shootAny, call, seeded }) {
       await shoot(`ov-held-phone-${theme}`, PHONE, theme, async page => {
         await openPhone(page); await overview(page, `ov-held-phone-${theme}`);
         const s = await state(page); describe(`ov-held-phone-${theme}`, s);
-        verdict(`ov-held-phone-${theme}`, [...headFails(s), ...overviewFails(s), ...(await wide(page) > PHONE.width ? ["scrolls sideways"] : [])]);
+        verdict(`ov-held-phone-${theme}`, [...headFails(s), ...overviewFails(s), ...(await scrollsSideways(page) ? ["scrolls sideways"] : [])]);
       });
     }
   } finally {
