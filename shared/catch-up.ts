@@ -5,7 +5,7 @@
 import { z } from "zod";
 import type { HomeModel, Workstream } from "./home";
 import type { InboxRow } from "./inbox";
-import { eligibleNeeds, needsYou, type NeedItem } from "./attention";
+import { needsYou, workspaceNeeds, type NeedItem } from "./attention";
 import type { ListWorkspace as Workspace } from "./list";
 import { repairBriefPrs } from "./brief";
 
@@ -31,6 +31,8 @@ type Source = {
   open?: (workspaceId: string) => readonly NeedItem[];
   /** The workspace's main agent: only its row (or the workspace's own) deals the workspace's items. Absent: every row. */
   mainAgent?: (workspaceId: string) => string | null;
+  /** The questions another root agent's row carries (`carriedQuestions`): that row deals them, the workspace's doesn't. */
+  carried?: (workspaceId: string, agentId: string) => readonly NeedItem[];
   /** The workspace's unread answers to the developer's questions, newest first: one card each, last in the workstream. */
   answers?: (workspaceId: string) => readonly { id: string; ask?: string }[];
 };
@@ -60,7 +62,7 @@ export function deckCards(source: Source): DeckCard[] {
 }
 
 /** Every card one Needs-you row holds, its lead first (the workspace block's order). */
-export function rowCards(s: Workstream, { rows, items, answers, open, mainAgent }: Source): DeckCard[] {
+export function rowCards(s: Workstream, { rows, items, answers, open, mainAgent, carried }: Source): DeckCard[] {
   const out: DeckCard[] = [];
   {
     const row = s.agentId ? rows.find(r => r.agentId === s.agentId) ?? null : null;
@@ -70,7 +72,7 @@ export function rowCards(s: Workstream, { rows, items, answers, open, mainAgent 
     // one-eligibility-for-needs-you (invariant 300): the workspace's items go with the row that carries them on Home,
     // its own or its main agent's; another root agent's row deals only its own ask.
     const owns = !!s.workspaceId && (s.key.startsWith("ws:") || !mainAgent || s.agentId === mainAgent(s.workspaceId));
-    const asks = owns ? items(s.workspaceId!) : [];
+    const asks = owns ? items(s.workspaceId!) : s.workspaceId && s.agentId && carried ? carried(s.workspaceId, s.agentId) : [];
     const linkable = s.workspaceId ? (open ?? items)(s.workspaceId) : [];
     const brief = row?.brief as { kind?: string; source?: string; ask?: string; questionIds?: string[] } | null | undefined;
     const pointsAtQuestion = !!brief?.questionIds?.some(id => linkable.some(i => i.kind === "question" && i.questionId === id));
@@ -94,11 +96,13 @@ export function rowCards(s: Workstream, { rows, items, answers, open, mainAgent 
  * The deck's inputs from the workspaces and inbox rows a surface holds, so the client's deck, Home's count and the
  * worker's `catch_up_deck` read one eligibility (invariant 300).
  */
-export function needsSource(rows: Source["rows"] & readonly { agentId: string; workspaceId: string | null; needs: { since: string } | null; snooze: { at: string } | null }[], workspace: (id: string) => Workspace | undefined, now = Date.now(), answers?: Source["answers"]): Omit<Source, "model"> {
-  const memo = new Map<string, NeedItem[]>();
+export function needsSource(rows: readonly InboxRow[], workspace: (id: string) => Workspace | undefined, now = Date.now(), answers?: Source["answers"]): Omit<Source, "model"> {
+  const memo = new Map<string, ReturnType<typeof workspaceNeeds>>();
+  const needsOf = (id: string) => { const w = workspace(id); if (!w) return null; let e = memo.get(id); if (!e) memo.set(id, e = workspaceNeeds(w, rows, now)); return e; };
   return {
     rows,
-    items: id => { const w = workspace(id); if (!w) return []; let e = memo.get(id); if (!e) memo.set(id, e = eligibleNeeds(w, rows, now)); return e; },
+    items: id => needsOf(id)?.items ?? [],
+    carried: (id, agentId) => needsOf(id)?.carried.get(agentId) ?? [],
     open: id => { const w = workspace(id); return w ? needsYou(w, now) : []; },
     mainAgent: id => workspace(id)?.mainAgentId ?? null,
     ...(answers ? { answers } : {}),

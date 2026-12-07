@@ -57,6 +57,26 @@ test("case 1: an open question stays in Needs you whatever the workspace's other
   assert.deepEqual(ask.deck.sort(), ["agent:helper|finished", "ws:w-acme|Q1"], "one card per ask: Q1 once, never under the helper's row");
 });
 
+test("a question another root agent's live brief links is one row and one card: that agent's", () => {
+  // Review of #575: the helper (not in Later) asked Q1 through needs_you. Home drew agent:helper and ws:w-acme for it.
+  const asks = { ...flag(3), ...linking(["Q1"]) };
+  for (const main of ["running", "idle"]) {
+    const once = surfaces([row("main", { status: main }), row("helper", asks)], ws([q("Q1", 3, { askedBy: "helper" })]));
+    assert.deepEqual(once.needs, ["agent:helper"], `main ${main}: the helper's row carries Q1, the workspace adds no second row`);
+    assert.deepEqual(once.deck, ["agent:helper|Q1"], "one card, dealt on the row that shows it");
+  }
+  // The workspace's other asks keep its own row; Q1 stays on the helper's.
+  const more = surfaces([row("main"), row("helper", asks)], ws([q("Q1", 3, { askedBy: "helper" }), q("Q2", 2)]));
+  assert.deepEqual(more.needs.sort(), ["agent:helper", "ws:w-acme"]);
+  assert.deepEqual(more.deck.sort(), ["agent:helper|Q1", "ws:w-acme|Q2"]);
+  // The main agent's brief linking it too: the main agent's row carries it, once.
+  const both = surfaces([row("main", asks), row("helper", asks)], ws([q("Q1", 3)]));
+  assert.deepEqual(both.deck.sort(), ["agent:helper|finished", "agent:main|Q1"]);
+  // A helper in Later carries nothing (case 2 covers what it puts off).
+  const parked = surfaces([row("main"), row("helper", { ...asks, ...later(1) })], ws([q("Q1", 3), q("Q2", 2)]));
+  assert.deepEqual(parked.deck, ["ws:w-acme|Q2"]);
+});
+
 test("case 1: a question asked after the main agent's Later shows; one it put off waits with it", () => {
   const asked = surfaces([row("main", { status: "running", ...flag(9), ...later(8) })], ws([q("Q1", 2)]));
   assert.deepEqual(asked.needs, ["ws:w-acme"], "a new ask is news");

@@ -20,6 +20,7 @@ import { configuredReviewers, noReviewers, reviewersAsk, suggestedReviewers } fr
 import { developerMerges, maintainersWait, whoMerges } from "./pr-workflow";
 import { isOpen as questionOpen, questionState, type QuestionState } from "./questions";
 import { isOutsideId, outsideQuestions, runOpen } from "./outside-run";
+import { flagFate, sectionOf, type InboxRow } from "./inbox";
 import { alertLive, alertNeedKey, alertOrder, type Alert } from "./alerts";
 import { fixHandled, shownTone } from "./overview-waits";
 
@@ -295,6 +296,41 @@ export function eligibleNeeds(w: Workspace, rows: readonly ParkingRow[], now = D
     if (mainSince === null) return true;
     return i.kind === "question" && (askedAt.get(i.questionId) ?? -Infinity) > mainSince;
   });
+}
+
+/**
+ * The questions another root agent's own Needs-you row carries (invariant 300): its open brief links them, it shows in
+ * Needs you (flagged, not in Later, not dropped or Older), and the main agent's brief doesn't link them. That row is
+ * the one that shows and deals them, so a question is one row and one card: the workspace's row (or the main agent's)
+ * carries every other eligible item. Keyed by agent id.
+ */
+export function carriedQuestions(w: Workspace, rows: readonly InboxRow[], now = Date.now()): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  const eligible = new Set(eligibleNeeds(w, rows, now).flatMap(i => i.kind === "question" ? [i.questionId] : []));
+  if (!eligible.size) return out;
+  const mine = rows.filter(r => r.workspaceId === w.id);
+  const main = mine.find(r => r.agentId === w.mainAgentId);
+  const mainLinks = new Set(main?.brief?.state === "open" && sectionOf(main, now) === "needs" ? main.brief.questionIds ?? [] : []);
+  const taken = new Set<string>();
+  for (const r of mine) {
+    if (r.agentId === w.mainAgentId || r.brief?.state !== "open" || sectionOf(r, now) !== "needs" || flagFate(r, now) !== "show") continue;
+    const ids = (r.brief.questionIds ?? []).filter(id => eligible.has(id) && !mainLinks.has(id) && !taken.has(id));
+    if (!ids.length) continue;
+    ids.forEach(id => taken.add(id));
+    out.set(r.agentId, new Set(ids));
+  }
+  return out;
+}
+
+/** The workspace's eligible items less the questions another root agent's row carries (`carriedQuestions`). */
+export function workspaceNeeds(w: Workspace, rows: readonly InboxRow[], now = Date.now()): { items: NeedItem[]; carried: Map<string, NeedItem[]> } {
+  const items = eligibleNeeds(w, rows, now);
+  const by = carriedQuestions(w, rows, now);
+  if (!by.size) return { items, carried: new Map() };
+  const owner = new Map([...by].flatMap(([agentId, ids]) => [...ids].map(id => [id, agentId] as const)));
+  const carried = new Map<string, NeedItem[]>();
+  for (const i of items) if (i.kind === "question" && owner.has(i.questionId)) carried.set(owner.get(i.questionId)!, [...carried.get(owner.get(i.questionId)!) ?? [], i]);
+  return { items: items.filter(i => !(i.kind === "question" && owner.has(i.questionId))), carried };
 }
 
 /**

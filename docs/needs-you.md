@@ -182,7 +182,9 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
   (the parked items stay parked). Another root agent's Later puts off its own flag and the questions its brief links,
   nothing else. A Working, Later or contributor row never covers a workspace that still asks something; only the
   workspace's row or its main agent's deals the workspace's items in Catch up, and a brief that links an open question
-  (put off or not) is never a card of its own, so a put-off question can't be answered through it.
+  (put off or not) is never a card of its own, so a put-off question can't be answered through it. A question another
+  root agent asked through its own live Needs-you ask (its brief links it) shows and is dealt on that agent's row,
+  once; the workspace's row carries everything else.
 - **A brief's links are the worker's call.** A brief resolves once no stored question it links is open; an id the
   workspace never stored doesn't hold it open. A pick on a brief decision whose question the worker's store has
   answered or removed is refused ("Q1 was already removed, so nothing was sent."), so a screen whose bounded history

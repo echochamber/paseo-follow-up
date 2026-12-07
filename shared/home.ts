@@ -3,7 +3,7 @@ import { CHECKS_NOT_STARTED, PR_CHECKING_WORD, checksState } from "./pr-status";
 import { finishedTask } from "./finished";
 import type { ArchiveFacts } from "./row-menu";
 import { sendingOf, type Sending } from "./sending";
-import { activeNeeds, eligibleNeeds, liveLine, needsYou, prTone, stackOrder, workspaceSnoozed, type NeedItem, type PrTone } from "./attention";
+import { activeNeeds, liveLine, workspaceNeeds, needsYou, prTone, stackOrder, workspaceSnoozed, type NeedItem, type PrTone } from "./attention";
 import { activity, type Activity } from "./activity";
 import { followUpObligations, recoveryBatch } from "./follow-up";
 import { rowLine, rowWord, flagHeadline, FYI_KEYS, isNewsOnly, HEADLINE_ICON, HEADLINE_TONE, HEADLINE_WORD, workspaceHeadline, withoutBriefQuestions, type Headline, type HeadlineKey, type HeadlineTone } from "./headline";
@@ -493,9 +493,11 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
   const anyAgent = new Map<string, string>();
 
   const archived = new Set(input.tracked.filter(w => w.archived).map(w => w.id));
-  // one-eligibility-for-needs-you (invariant 300): what each workspace asks now, after its own Later and its agents'.
-  const eligibleMemo = new Map<string, NeedItem[]>();
-  const eligible = (w: Workspace): NeedItem[] => { let e = eligibleMemo.get(w.id); if (!e) eligibleMemo.set(w.id, e = eligibleNeeds(w, rows, now)); return e; };
+  // one-eligibility-for-needs-you (invariant 300): what each workspace asks now, after its own Later and its agents',
+  // less the questions another root agent's own row carries (its brief links them), so each shows once.
+  const needsMemo = new Map<string, ReturnType<typeof workspaceNeeds>>();
+  const needsOf = (w: Workspace) => { let e = needsMemo.get(w.id); if (!e) needsMemo.set(w.id, e = workspaceNeeds(w, rows, now)); return e; };
+  const eligible = (w: Workspace): NeedItem[] => needsOf(w).items;
   // answering-is-optimistic: a brief whose questions are all answered resolves here as the worker resolves it, so the
   // row moves with the question the moment it is answered (shared/optimistic-answers.ts).
   for (const raw of rows) {
@@ -515,7 +517,7 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     if (section === "needs") {
       // The workspace's items go with its main agent's flag; another root agent's flag stands on its own.
       const main = !!w && w.mainAgentId === row.agentId;
-      const items = main ? withoutBriefQuestions(eligible(w!), row) : [];
+      const items = main ? withoutBriefQuestions(eligible(w!), row) : w ? needsOf(w).carried.get(row.agentId) ?? [] : [];
       const h = rowFlagHeadline(row, w, now, w ? eligible(w) : undefined);
       if (!h) continue;
       // a-headline-says-only-what-is-new: the row's chip names its PR, so the line drops that ref ("on #240").
