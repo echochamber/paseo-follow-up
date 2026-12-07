@@ -627,8 +627,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    sidebar filter first, `searchPress`). Wherever Follow-up names the key (Home's search chip, the sidebar filter's chip
    and its "again" line, Home's + New, the sidebar's New row, Settings → Keyboard) it draws Paseo's `<Shortcut>` badge
    (`useKeyBadge`, `client/key-badge.tsx`), which follows the developer's change, and hover titles say "the search
-   key" instead of a combo; Settings → Keyboard shows the keys and says to change them in Paseo's Settings → Shortcuts,
-   with no picker. Paseo's dispatcher takes a Mod combo before any page listener, inside a code editor too, as it does
+   key" instead of a combo; Settings → Keyboard shows the keys and says to change them in Paseo's Settings → Shortcuts.
+   A key set to None keeps Follow-up's picker there, since Paseo 0.20.0's Settings → Shortcuts lists an action only once
+   it has a key. Paseo's dispatcher takes a Mod combo before any page listener, inside a code editor too, as it does
    for its own keys, so there the editor-keeps-the-key rule above holds only on older Paseo. Older Paseo: everything
    above, unchanged. Guarded by `tests/anywhere-actions.test.ts`.
 34. **Row chips never cover the time** (`row-chips-never-cover-the-time`). A desktop Home row's badges and PR chip

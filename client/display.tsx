@@ -23,18 +23,13 @@ import { ACTIVE_LABEL, ACTIVE_WINDOWS, activeWindows, type ActiveWindow } from "
 
 /** Where the keys change on Paseo 0.20+. */
 export const PASEO_SHORTCUTS_HINT = "Change the key in Paseo's Settings → Shortcuts.";
+/** A key set to None on Paseo 0.20+: picked here first, since Paseo's Settings → Shortcuts lists only keys that exist. */
+export const PICK_THEN_PASEO_HINT = "Pick a key here, then change it any time in Paseo's Settings → Shortcuts.";
 
-/**
- * Settings → Keyboard on Paseo 0.20+ (keys-are-paseo-actions-on-0-20): each key as Paseo's badge and where to change it,
- * no picker. The search index keeps the pickers' entries, which name the same settings.
- */
-function PaseoKeys({ searchBadge, newBadge }: { searchBadge: ReactElement | null; newBadge: ReactElement | null }) {
-  return <KeyboardCard>
-    <KeyRow label="Search from anywhere" hint={`${searchShortcutHint} ${PASEO_SHORTCUTS_HINT}`}>{searchBadge}</KeyRow>
-    {newBadge && <KeyRow label={`${NEW_NAME} from anywhere`} hint={`Opens ${NEW_NAME} from any screen, even mid-message. ${PASEO_SHORTCUTS_HINT}`}>{newBadge}</KeyRow>}
-  </KeyboardCard>;
+/** A Settings → Keyboard row for a key Paseo owns (Paseo 0.20+): its badge, and where to change it. No picker. */
+function PaseoKeyRow({ label, hint, badge }: { label: string; hint: string; badge: ReactElement | null }) {
+  return <KeyRow label={label} hint={hint}>{badge}</KeyRow>;
 }
-const KeyboardCard = ({ children }: { children: ReactNode }) => <SettingsSection title="Keyboard"><SettingsCard>{children}</SettingsCard></SettingsSection>;
 const KeyRow = SettingsRow;
 
 /** Settings' Active rows say what Display → Active says on each list. */
@@ -160,6 +155,9 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
   const searchBadge = useKeyBadge(SEARCH_ACTION);
   const newBadge = useKeyBadge(NEW_ACTION);
   const paseoKeys = !!searchBadge;
+  // A key Paseo owns: its action has a binding, which a None pick doesn't register.
+  const searchOwned = paseoKeys && settings.status === "ready" && searchShortcutOf(settings.values.search_shortcut) !== "none";
+  const newOwned = !!newBadge && settings.status === "ready" && newShortcutPreset(settings.values.new_shortcut, isDesktopApp()) !== "none";
   if (settings.status === "loading") return <ActivityIndicator accessibilityLabel="Loading display settings" color={theme.colors.foregroundMuted} />;
   if (settings.status !== "ready") return (
     <View style={{ gap: 12 }}>
@@ -215,17 +213,20 @@ export function DisplaySections({ theme, compact = false }: Pick<PluginSurfacePr
         <View style={{ padding: compact ? 14 : 16 }}><SendToPaseoCard theme={theme} compact={compact} quiet /></View>
       </SettingsCard>
     </SettingsSection>
-    {Platform.OS === "web" && !paseoKeys && <SettingsSection title="Keyboard" info="Follow-up's key never takes one Paseo uses, and inside a code editor the editor keeps it. Pick None to keep it free.">
+    {Platform.OS === "web" && <SettingsSection title="Keyboard" info="Follow-up's key never takes one Paseo uses, and inside a code editor the editor keeps it. Pick None to keep it free.">
       <SettingsCard>
-        <SettingsSelect label="Search from anywhere" hint={searchShortcutHint}
+        {/* keys-are-paseo-actions-on-0-20: a key Paseo owns shows as its badge; one set to None keeps the picker, since
+            Paseo 0.20.0's Settings → Shortcuts lists an action only once it has a key. */}
+        {searchOwned ? <PaseoKeyRow label="Search from anywhere" hint={`${searchShortcutHint} ${PASEO_SHORTCUTS_HINT}`} badge={searchBadge} />
+          : <SettingsSelect label="Search from anywhere" hint={!paseoKeys ? searchShortcutHint : `${searchShortcutHint} ${PICK_THEN_PASEO_HINT}`}
           value={searchShortcutOf(settings.values.search_shortcut)} options={searchShortcutOptions(isMac())} disabled={settings.saving}
-          onValueChange={(search_shortcut: SearchShortcut) => save({ search_shortcut })} />
-        <SettingsSelect label={`${NEW_NAME} from anywhere`} hint={newShortcutHint(isDesktopApp(), isMac())}
+          onValueChange={(search_shortcut: SearchShortcut) => save({ search_shortcut })} />}
+        {newOwned ? <PaseoKeyRow label={`${NEW_NAME} from anywhere`} hint={`Opens ${NEW_NAME} from any screen, even mid-message. ${PASEO_SHORTCUTS_HINT}`} badge={newBadge} />
+          : <SettingsSelect label={`${NEW_NAME} from anywhere`} hint={!paseoKeys ? newShortcutHint(isDesktopApp(), isMac()) : `${newShortcutHint(isDesktopApp(), isMac())} ${PICK_THEN_PASEO_HINT}`}
           value={newShortcutPreset(settings.values.new_shortcut, isDesktopApp())} options={newShortcutOptions(isMac())} disabled={settings.saving}
-          onValueChange={(new_shortcut: NewShortcut) => save({ new_shortcut })} />
+          onValueChange={(new_shortcut: NewShortcut) => save({ new_shortcut })} />}
       </SettingsCard>
     </SettingsSection>}
-    {Platform.OS === "web" && paseoKeys && <PaseoKeys searchBadge={searchBadge} newBadge={newBadge} />}
     </>
   );
 }
