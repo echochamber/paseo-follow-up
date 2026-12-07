@@ -1,1 +1,0 @@
-- Setup no longer pops up again on the phone after it was finished or closed: a finished setup stays finished, Close holds on every device, and the app waits for its saved state before deciding.

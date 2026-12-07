@@ -1,1 +1,0 @@
-- On the Android app, Catch up's cards draw again instead of "This card couldn't be shown · Cannot convert undefined value to object".

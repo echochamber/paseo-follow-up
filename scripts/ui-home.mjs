@@ -76,3 +76,15 @@ export async function homeRow(page, title, { timeout = 15_000, failShot } = {}) 
     await page.waitForTimeout(250);
   }
 }
+
+/**
+ * Opens a workspace's Home row by its title, never its middle: a question row's one-click chips answer it, and once its
+ * options wrap onto two lines the row's centre lands on the first chip line (shared/row-chips.ts chipLineTop). A centre
+ * click there answered Billing retries' Q1 and emptied every later frame of its question (2026-12-06).
+ */
+export async function openHomeRow(page, title, options) {
+  const row = await homeRow(page, title, options);
+  const own = row.getByText(title, { exact: true }).first();
+  await ((await own.count()) ? own : row.getByText(title).first()).click();
+  return row;
+}

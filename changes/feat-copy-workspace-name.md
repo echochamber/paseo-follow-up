@@ -1,1 +1,0 @@
-- Right-click a workspace (or long-press it on a phone, or open the workspace view's ⋯) to copy its name or its ID.

@@ -1,1 +1,0 @@
-- On Paseo 0.19, each workspace carries Follow-up's sidebar word ("Merge", "Question", "Done") as workspace metadata, so other plugins can show it too.

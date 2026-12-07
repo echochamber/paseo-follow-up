@@ -1,1 +1,0 @@
-- Shipping PRs has Workflows: named bundles of tool, merge method, review and fixes. Each repo picks one; new repos get one by rule (your own vs the rest). Existing settings carry over unchanged. Agent changes report only what changed.

@@ -1,1 +1,0 @@
-- New workspace view (beta): the side panel and phone show Needs you under a fixed row of tiles (PRs, Spec, Links, Agents, Tasks, Cards) that open their lists in place. The tab shows at most 5 rows a section, then "Show all N".
