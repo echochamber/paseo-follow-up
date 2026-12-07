@@ -219,7 +219,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
   return <View {...pointer} onLayout={e => { const w = Math.round(e.nativeEvent.layout.width); lineWidth[layout] = w; if (w !== width) setWidth(w); lineH.current = Math.round(e.nativeEvent.layout.height); }}
     style={{ marginTop: top, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: gap, rowGap: rowGap / 2, // the break spacer adds a second gap: lines sit rowGap apart
  minHeight: height, minWidth: 0, alignSelf: "stretch", ...(fresh ? { opacity: 0.55 } : {}) }}>
-    {fitted.flatMap(({ chip, max, brk }, i) => {
+    {fitted.flatMap(({ chip, max, brk, whole }, i) => {
       if (brk) secondLine = true;
       const chipSlop = !wraps ? slop : secondLine ? { ...slop, top: rowGap / 2 } : { ...slop, bottom: rowGap / 2 };
       const spoken = chipSpoken(chip, r.target);
@@ -232,7 +232,7 @@ export const ChipLine = memo(function ChipLine({ s, theme, layout, onChip, ancho
       const own = chip.kind === "pick" ? elsOf(i) : null;
       const el = <Pressable key={i} ref={own ? ((n: unknown) => { own.row.current = n; }) as never : undefined} {...(own ? { dataSet: { followChip: "" } } as object : {})} accessibilityRole={link ? "link" : "button"} accessibilityLabel={spoken} hitSlop={chipSlop}
         onPress={e => { const d = (e?.nativeEvent as { detail?: number } | undefined)?.detail; if ((d && d > 1) || !measured) return; if (chip.kind === "read") { read(chip); return; } if (fresh) return; onChip(s, chip); }}
-        style={state => ({ ...chipRing((state as { focused?: boolean }).focused, c), flexDirection: "row", alignItems: "center", gap: 5, height, flexShrink: 0, ...(max ? { maxWidth: max } : {}),
+        style={state => ({ ...chipRing((state as { focused?: boolean }).focused, c), flexDirection: "row", alignItems: "center", gap: 5, height, flexShrink: 0, ...(max && !whole ? { maxWidth: max } : {}), // a-whole-label-is-never-capped
           paddingLeft: chip.kind === "pick" ? 3 : quiet ? 4 : touch ? 12 : 9, paddingRight: quiet ? 4 : touch ? 12 : 9, ...(reads ? { marginLeft: touch ? 2 : 4 } : {}), borderRadius: height / 2,
           // A link out is navigation, not an answer: no pill, like the Needs-you card's quiet external-link icon.
           borderWidth: quiet ? 0 : 1, borderColor: withAlpha(c.foreground, chip.kind === "pick" && chip.recommended ? 0.5 : 0.28),
