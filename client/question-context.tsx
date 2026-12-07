@@ -35,7 +35,8 @@ const folds = (note: string) => note.length > NOTE_FOLD_CHARS || note.split("\n"
  * The note (three lines, then More), the links the question's text doesn't already carry, and the PR line. No task
  * line: the task's own row says it waits on the question (one-question-block). `dense` (the pill) keeps only the note.
  */
-export function QuestionContext({ workspace: w, question: q, theme, dense = false, inline = false, compact = false }: { workspace: Pick<ListWorkspace, "prs" | "obligations"> & Partial<Pick<ListWorkspace, "id" | "shownCards">>; question: ListQuestion; theme: Theme; compact?: boolean; dense?: boolean; inline?: boolean }) {
+export function QuestionContext({ workspace: w, question: q, theme, dense = false, inline = false, compact = false, unfold = false }: { workspace: Pick<ListWorkspace, "prs" | "obligations"> & Partial<Pick<ListWorkspace, "id" | "shownCards">>; question: ListQuestion; theme: Theme; compact?: boolean; dense?: boolean; inline?: boolean;
+  /** A wide reader's context column (invariant 301): the note whole, no More. */ unfold?: boolean }) {
   const open = useOpenLink();
   const here = useContext(CardHere);
   const [noteOpen, setNoteOpen] = useState(false);
@@ -44,11 +45,11 @@ export function QuestionContext({ workspace: w, question: q, theme, dense = fals
   const pr = q.prKey ? w.prs.find(p => p.key === q.prKey) : null;
   const links = questionText(q.question, q.links ?? []).below;
   const note = q.background ?? "";
-  const fold = folds(note) && !noteOpen;
+  const fold = folds(note) && !noteOpen && !unfold;
   return <View style={{ gap: 8 }}>
     {!!note && <View>
       <RichText selectable linkColor={c.foreground} numberOfLines={dense || fold ? 3 : undefined} style={t.meta}>{note}</RichText>
-      {!dense && folds(note) && <Pressable accessibilityRole="button" accessibilityLabel={noteOpen ? `Show less of ${q.id}'s note` : `Show all of ${q.id}'s note`} hitSlop={6} onPress={() => setNoteOpen(o => !o)} style={{ alignSelf: "flex-start", minHeight: compact ? 44 : undefined, justifyContent: "center" }}>
+      {!dense && !unfold && folds(note) && <Pressable accessibilityRole="button" accessibilityLabel={noteOpen ? `Show less of ${q.id}'s note` : `Show all of ${q.id}'s note`} hitSlop={6} onPress={() => setNoteOpen(o => !o)} style={{ alignSelf: "flex-start", minHeight: compact ? 44 : undefined, justifyContent: "center" }}>
         <Text style={[t.meta, { color: c.foreground, fontWeight: "600" }]}>{noteOpen ? "Less" : "More"}</Text>
       </Pressable>}
     </View>}
@@ -72,11 +73,11 @@ export function QuestionContext({ workspace: w, question: q, theme, dense = fals
 }
 
 /** The context, then More context while the question is open: what QuestionBody and the brief card draw under the ask. */
-export function QuestionContextBlock({ workspace: w, question: q, theme, compact, dense = false, inline = false, open, moreContext = true, openAgent, asking }: { workspace: ListWorkspace; question: ListQuestion; theme: Theme; compact: boolean; dense?: boolean; inline?: boolean; open: boolean; moreContext?: boolean; openAgent?: (agentId: string) => void;
+export function QuestionContextBlock({ workspace: w, question: q, theme, compact, dense = false, inline = false, unfold = false, open, moreContext = true, openAgent, asking }: { workspace: ListWorkspace; question: ListQuestion; theme: Theme; compact: boolean; dense?: boolean; inline?: boolean; unfold?: boolean; open: boolean; moreContext?: boolean; openAgent?: (agentId: string) => void;
   /** The question block's More context: its icon sits in the block's action row, so here only the ask's sheet and answer draw. */
   asking?: { open: boolean; setOpen: (open: boolean) => void } }) {
   return <>
-    <QuestionContext workspace={w} question={q} theme={theme} compact={compact} dense={dense} inline={inline} />
+    <QuestionContext workspace={w} question={q} theme={theme} compact={compact} dense={dense} inline={inline} unfold={unfold} />
     {open && moreContext && <QuestionMoreContext workspace={w} question={q} theme={theme} compact={compact} openAgent={openAgent} controlled={asking} />}
   </>;
 }

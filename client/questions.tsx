@@ -45,7 +45,7 @@ import { Marked, NoMatchRow, useSectionSearch } from "./section-search";
 import { questionStatus } from "../shared/section-search";
 import { answerImagesKey, clearPendingAnswer, confirmPendingAnswer, failPendingAnswer, markSentHere, pendingKey, retryPendingAnswer, setPendingAnswer, usePendingAnswer, usePendingAnswers, type PendingAnswer } from "./pending-answers";
 import { inFlight } from "../shared/optimistic-answers";
-import { STACK_MAX, consequenceLines, estLines, footPin, questionLayout } from "../shared/question-layout";
+import { CONTEXT_MAX, CONTEXT_MIN, MEASURE_PX, READER_TEXT_MAX, STACK_MAX, consequenceLines, estLines, footPin, questionLayout } from "../shared/question-layout";
 import { Field } from "./field";
 
 const who = (w: Pick<ListWorkspace, "mainAgentId">, agentId: string | null) => !agentId || agentId === w.mainAgentId ? "the main agent" : "a root session";
@@ -350,6 +350,8 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   // What the agent does meanwhile, only when it isn't the usual "keeps working on the rest" (one-question-block).
   const state = open && !inline ? blockState(q) : null;
   const [asking, setAsking] = useState(false);
+  // Beside the answers on a wide reader (invariant 301), More context's ask stands open until it's closed once.
+  const [besideClosed, setBesideClosed] = useState(false);
   const [noteFocus, setNoteFocus] = useState(false);
   const [more2, setMore2] = useState(false);
   const shown = useMemo(() => questionText(q.question, q.links ?? []), [q.question, q.links]);
@@ -422,8 +424,15 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
     </View>}
     {/* The question's own context (its note, links, PR, task), then More context: one block on every surface that
         shows a question, the brief card in the chat included (one-answer-flow-for-every-question). */}
-    <QuestionContextBlock workspace={w} question={q} theme={theme} compact={compact} dense={dense} inline={inline} open={open} moreContext={moreContext} openAgent={openAgent} asking={{ open: asking, setOpen: setAsking }} />
+    {!paper?.beside && <QuestionContextBlock workspace={w} question={q} theme={theme} compact={compact} dense={dense} inline={inline} unfold={!!paper && !paper.lead} open={open} moreContext={moreContext} openAgent={openAgent} asking={{ open: asking, setOpen: setAsking }} />}
   </View>;
+  // A wide reader's third column (invariant 301): the question's context whole (the note unfolded, its links and PR)
+  // and More context's ask open, beside the answers instead of folded under the question.
+  const besideOpen = asking || !besideClosed;
+  const besideCol = paper?.beside ? <View testID="follow-up-question-beside" style={{ flex: 1, minWidth: CONTEXT_MIN, maxWidth: CONTEXT_MAX, gap: 12 }}>
+    <QuestionContextBlock workspace={w} question={q} theme={theme} compact={compact} unfold open={open} moreContext={moreContext} openAgent={openAgent}
+      asking={{ open: besideOpen, setOpen: v => { setAsking(v); if (!v) setBesideClosed(true); } }} />
+  </View> : null;
   // Invariant 292: Put in chat is a draft, so the card stays open. While the answer is really in the agent's composer
   // (Paseo lets a plugin read it, and re-renders on each change) one quiet line says so; it goes when the text does.
   const inBox = open && !q.outside && composerText(composer).includes(answerMarker(q.id));
@@ -510,9 +519,9 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
   // right, sticky.
   if (paper) return <SubmitScope message compact={compact} enabled={submittable} onLetter={onLetter} onSubmit={() => doneOnly ? done() : open ? quick("send") : run.mutate("send")} style={{ gap: 14 }}>
     <View testID="follow-up-question-newspaper" {...measure} style={{ gap: 14 }}>
-      {askText(paper.lead, true)}
+      {!!paper.lead && askText(paper.lead, true)}
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 28 }}>
-        <View style={{ flex: 1, minWidth: 0 }}>{body}</View>
+        <View style={{ flex: 1, minWidth: 0, maxWidth: paper.lead ? undefined : MEASURE_PX }}>{body}</View>
         <View {...PRIMARY_FORM} style={[{ width: paper.formWidth, flexShrink: 0, gap: 12 }, Platform.OS === "web" ? { position: "sticky", top: 0 } as unknown as ViewStyle : null]}>
           {options}
           {open && free && input}
@@ -520,6 +529,7 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
           {actions}
           {askedLine}
         </View>
+        {besideCol}
       </View>
     </View>
   </SubmitScope>;
@@ -540,7 +550,8 @@ function QuestionBodyBody({ workspace: w, question: q, theme, compact, now = Dat
     </View>
     {!dense && !compact && !inline && askedLine}
   </SubmitScope>;
-  return measure ? <View testID="follow-up-question-stacked" {...measure} style={splitWidth ? null : { opacity: 0 }}>{stacked}</View> : stacked;
+  // Measured uncapped (the reader's whole width picks the layout); drawn at the stacked measure (invariant 301).
+  return measure ? <View testID="follow-up-question-stacked" {...measure} style={splitWidth ? null : { opacity: 0 }}><View style={{ maxWidth: READER_TEXT_MAX }}>{stacked}</View></View> : stacked;
 }
 
 /** A question's x: closes it as dismissed (follow.dismiss with "question:Qn"), sends the agent nothing, Undo in the toast. */

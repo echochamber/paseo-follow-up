@@ -38,7 +38,30 @@ export type LayoutInput = {
   contextLines: number;
   options: readonly LayoutOption[];
 };
-export type QuestionLayout = { kind: "stacked" } | { kind: "newspaper"; lead: string; rest: string; formWidth: number };
+/**
+ * `beside`: a wide reader (BESIDE_MIN and up) draws the question's context (its note whole, links, PR, More context
+ * open) in a third column beside the answers, never folded (invariant 301, wide-screens-use-their-width).
+ */
+export type QuestionLayout = { kind: "stacked" } | { kind: "newspaper"; lead: string; rest: string; formWidth: number; beside: boolean };
+
+/**
+ * Wide readers (invariant 301). Running text keeps a readable measure (MEASURE_PX, about 90 characters at CHAR_PX);
+ * the spare width goes to the answers (WIDE_FORM_*) and, from BESIDE_MIN, to the context column, never to longer lines.
+ * From WIDE_MIN there is no full-width lead: it would run past the measure, and the answers already stand at the top.
+ */
+export const MEASURE_PX = 680;
+export const WIDE_MIN = 1100;
+export const WIDE_FORM_MIN = 440;
+export const WIDE_FORM_MAX = 480;
+export const BESIDE_MIN = 1300;
+export const CONTEXT_MIN = 320;
+export const CONTEXT_MAX = 520;
+/** A reader page of running text (and a stacked question) reads at this width at most, as before 301. */
+export const READER_TEXT_MAX = 760;
+/** A card in the reader: wide enough for its tables and charts, never the whole width of a large screen. */
+export const READER_CARD_MAX = 1100;
+/** The widest a question reader's columns get: text at the measure, the answers, the context, two gaps. */
+export const QUESTION_ROW_MAX = MEASURE_PX + WIDE_FORM_MAX + CONTEXT_MAX + 2 * 28;
 
 /** Markdown as it reads: a link reads as its label, code and emphasis marks take no room. */
 const visible = (s: string) => s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[`*_~]/g, "");
@@ -106,6 +129,7 @@ export function splitLead(text: string, budget: number): { lead: string; rest: s
 /** The answers column's width: about 40 % of the reader, the widest when a label is long. */
 export function formWidth(width: number, options: readonly LayoutOption[]): number {
   const longest = options.reduce((n, o) => Math.max(n, o.label.length), 0);
+  if (width >= WIDE_MIN) return longest > LONG_LABEL ? WIDE_FORM_MAX : WIDE_FORM_MIN;
   const base = Math.round(width * 0.4) + (longest > LONG_LABEL ? 80 : 0);
   return Math.max(FORM_MIN, Math.min(FORM_MAX, base));
 }
@@ -116,11 +140,14 @@ export function questionLayout(i: LayoutInput): QuestionLayout {
   const form = formWidth(i.width, i.options);
   if (i.width - form - COL_GAP < TEXT_MIN) return { kind: "stacked" };
   const text = i.text.trim();
+    // From WIDE_MIN every question gets its columns, short ones too: stacked at the measure would leave a band wider
+  // than a pane beside it.
+  if (i.width >= WIDE_MIN) return { kind: "newspaper", lead: "", rest: text, formWidth: form, beside: i.width >= BESIDE_MIN };
   if (estLines(text, i.width) + i.contextLines <= SHORT_LINES) return { kind: "stacked" };
   const per = Math.max(8, Math.floor(i.width / CHAR_PX));
   const { lead, rest } = estLines(text, i.width) <= LEAD_LINES ? { lead: text, rest: "" } : splitLead(text, per * LEAD_LINES);
   if (!rest && i.contextLines === 0) return { kind: "stacked" };
-  return { kind: "newspaper", lead, rest, formWidth: form };
+  return { kind: "newspaper", lead, rest, formWidth: form, beside: false };
 }
 
 /** Stacked in a wide reader, the answers stop at this width: an option card reads as one, not a banner. */
@@ -154,3 +181,31 @@ export function estFormHeight(width: number, options: readonly LayoutOption[]): 
   const cards = options.reduce((h, o) => h + 24 + 22 * Math.ceil(visible(o.label).length / per(8)) + (o.consequence ? 19 * Math.ceil(visible(o.consequence).length / per(6.6)) : 0) + 6, 0);
   return cards + 50 + 2 * SEND_ROW;
 }
+
+/** The index's width beside the reader on a wide screen (shared/view-r.ts indexDefaultFraction): one pane. */
+export const PANE_PX = 380;
+export type QuestionColumns = { text: number; form: number; context: number; used: number };
+/**
+ * The px each column of a question's layout takes in a reader `width` wide, as flexbox lays it out (text and context
+ * share what the answers leave, each up to its max), and the width they use together. What invariant 301 checks: text
+ * at the measure, and no empty band wider than a pane beside the columns.
+ */
+export function questionColumns(width: number, l: QuestionLayout): QuestionColumns {
+  if (l.kind === "stacked") { const used = Math.min(width, READER_TEXT_MAX); return { text: used, form: 0, context: 0, used }; }
+  if (!l.beside) {
+    const text = Math.max(0, l.lead ? width - l.formWidth - COL_GAP : Math.min(MEASURE_PX, width - l.formWidth - COL_GAP));
+    return { text, form: l.formWidth, context: 0, used: text + COL_GAP + l.formWidth };
+  }
+  const rest = Math.max(0, width - l.formWidth - 2 * COL_GAP);
+  let context = Math.min(CONTEXT_MAX, Math.max(CONTEXT_MIN, rest / 2));
+  const text = Math.min(MEASURE_PX, rest - context);
+  context = Math.min(CONTEXT_MAX, rest - text);
+  return { text: Math.round(text), form: l.formWidth, context: Math.round(context), used: Math.round(text + context + l.formWidth + 2 * COL_GAP) };
+}
+
+/**
+ * The reader's content width (px) in a 2000 and a 2560 px window: the window less Paseo's 320 px sidebar, the 380 px
+ * index and its divider, and the reader's 28 px padding each side. What invariant 301 and tests/wide-screens.test.ts
+ * check a question at.
+ */
+export const WIDE_READERS = [2000, 2560].map(win => win - 320 - PANE_PX - 1 - 56);
