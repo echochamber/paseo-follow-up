@@ -3622,6 +3622,21 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    (`HISTORY_KEPT`) held. The workspace view still lists every open item. 2026-12-07 (#570): a contributor's Later hid a
    question while the main agent worked, a put-off question was dealt through a linked brief, and a removed question's
    old options came back once 30 newer questions cut it from the screen. Guarded by `tests/needs-you-eligibility.test.ts`.
+301. **Wide screens use their width** (`wide-screens-use-their-width`). On a large monitor (2000×1050 and up) the spare
+   width goes to more columns, never to longer lines or an empty band: no empty band wider than one pane (the 380 px
+   index, `PANE_PX`), and running text keeps its measure (`MEASURE_PX`, 680 px, about 90 characters). The workspace
+   view's reader: a question gets its columns from `WIDE_MIN` (its text at the measure, the answers at 440-480 px,
+   the note unfolded) and from `BESIDE_MIN` its context in a third column (the note whole, links, the PR, More
+   context's ask open until closed); a card reads up to `READER_CARD_MAX` with its reply box beside it; other pages
+   keep `READER_TEXT_MAX` (`shared/question-layout.ts`, `questionColumns`). The index is 380 px from a 1600 px view. 1440
+   and narrower read as before. `scripts/screenshots.mjs` shoots every desktop shot again at each `--wide` size
+   (default 2000×1050; `-w<width>` names), so every render check sees a wide screen. 2026-12-07, the developer on a
+   2000×1050 window: the reader was capped and left-aligned, then a ~500 px empty band, then the column, the page
+   empty from a third of the way down and the question's context still behind More: "redesign all the screens to look
+   their best on a large screen". Guarded by `tests/wide-screens.test.ts` (fails on 2.7.0-beta.29) and the
+   `wide-screens-use-their-width` status invariant; renders: `scripts/screenshots.mjs --only view-r --wide
+   2000x1050,2560x1440`.
+
 302. **A pointer ask is its question** (`a-pointer-ask-is-its-question`). A `needs_you` ask that only points at the
    workspace's open questions ("Waiting on your answer to Q30") is those questions: the worker records it as
    `questions: [...]` would (`pointedQuestions` in `shared/questions.ts`, run by `needsYouQuestions`), kind decision, so

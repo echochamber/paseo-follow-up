@@ -308,6 +308,19 @@ detail pane (`place` "home"), the right side panel (`follow-up`, "panel") and a 
 | 760 to 1399 | two columns, the left at 55%: Needs you's while it has items, else the agent's | 8 |
 | 1400 and up | three columns, the left one Needs you's or the agent's as in two | 10 |
 
+### On a wide screen
+
+The new view's reader (`client/view-r.tsx`) uses a large monitor's width in columns, never in longer lines (invariant
+301, `wide-screens-use-their-width`; the numbers live in `shared/question-layout.ts`):
+
+| Reader content width | A question | A card | Other pages |
+| --- | --- | --- | --- |
+| under 1100 (a 1440 window) | stacked, or the newspaper (a lead, then the rest beside the answers) | full width | up to 760 |
+| 1100 to 1299 (a 2000 window) | its text at 680, the answers at 440-480 beside it, the note unfolded | up to 1100, the reply box beside it | up to 760 |
+| 1300 and up (2560 and wider) | as above, plus its context in a third column (note, links, PR, More context's ask open) | as above | up to 760 |
+
+The index beside the reader is 380 px from a 1600 px view (`indexDefaultFraction`).
+
 ### A card that can't be drawn
 
 Each card and sheet in the view draws inside `CardBoundary` (`client/card-boundary.tsx`). When one throws while it

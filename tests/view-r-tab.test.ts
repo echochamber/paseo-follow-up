@@ -35,7 +35,7 @@ test("269: the tab's index is the right side of a ResizableSplit, the reader the
 
 test("269: sensible bounds: the default is the old fixed column (300 px in a 1120 px view), never under 240 px, the reader keeps 420 px", () => {
   // The view's own width: Paseo's sidebar open leaves the tab about 1120 px; the old column was 272/300/320 px by it.
-  for (const [w, px] of [[1120, 300], [1440, 320], [1000, 272]] as const) assert.equal(Math.round(indexDefaultFraction(w) * w), px, `${w} px view`);
+  for (const [w, px] of [[1120, 300], [1440, 320], [1000, 272], [1680, 380]] as const) assert.equal(Math.round(indexDefaultFraction(w) * w), px, `${w} px view`);
   assert.deepEqual(paneBounds(1440, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain), [240, 1020]);
   assert.equal(sideWidth(INDEX_SPLIT.range[1], 1440, INDEX_SPLIT.minSide, INDEX_SPLIT.minMain), 720, "at most half the tab");
   // The tab with Paseo's explorer open is about 900 px: the old 272 px column, and the reader keeps its 420 px.
