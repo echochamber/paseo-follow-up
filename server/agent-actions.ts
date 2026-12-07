@@ -219,7 +219,7 @@ export type AgentActionDeps = {
   /** Runs a developer RPC's own handler (the button's path), and checks an input against its contract. */
   rpc?: { call(method: string, input: unknown, actor?: Actor): Promise<unknown>; validate(method: string, input: unknown): Promise<unknown> };
   /**
-   * Requests for actions that install or start code from outside Follow-up (shared/approvals.ts, invariant 309): the
+   * Requests for actions that install or start code from outside Follow-up (shared/approvals.ts, invariant 310): the
    * confirm files one here and runs nothing. Without it those confirms are refused.
    */
   approvals?: { request(r: { tool: string; rpc: string; input: unknown; agentId: string; agentTitle: string | null; what: string; from: string }): { id: string; what: string; from: string } };
@@ -403,7 +403,7 @@ export class AgentActions {
     const reader = t.before ? RPC_TOOLS.find(r => r.kind === "read" && r.rpc === t.before!.rpc && r.view) : undefined;
     const readBefore = () => this.d.rpc!.call(t.before!.rpc, t.before!.input ? t.before!.input(given) : {});
     const before = t.before ? await readBefore().then(out => reader?.view ? reader.view(out, {}) : out).catch(() => null) : undefined;
-    // Invariant 309: code from outside Follow-up (an install, an update, a plugin started) runs only on the developer's
+    // Invariant 310: code from outside Follow-up (an install, an update, a plugin started) runs only on the developer's
     // Approve. The confirm files the request in Needs you and runs nothing; the dry run says so up front.
     const outside = outsideCode(t.rpc, checked);
     if (outside) {

@@ -7,7 +7,7 @@ type Handler = { input: { parseAsync(input: unknown): Promise<unknown> }; run: (
  * Developer RPCs as agent tools (server/agent-parity.ts): the same handler the button's RPC runs, with the acting agent
  * riding along (shared/actor.ts; without one a call is the app's, the developer's).
  *
- * Invariant 309: an agent never reaches a handler that installs or starts outside code (`OUTSIDE_CODE`) on its own
+ * Invariant 310: an agent never reaches a handler that installs or starts outside code (`OUTSIDE_CODE`) on its own
  * say-so. `call` refuses it; only `callApproved`, which the developer's Approve runs (server/approvals.ts), lets it
  * through. The agent tool's confirm already files a request instead, so this is the backstop for every other path.
  */

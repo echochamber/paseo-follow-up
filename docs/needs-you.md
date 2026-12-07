@@ -800,7 +800,7 @@ row is the plugin's.
 
 ## An agent's request to install or start code
 
-Invariant `outside-code-waits-for-the-developer` (309). When an agent asks for an action that installs, updates or
+Invariant `outside-code-waits-for-the-developer` (310). When an agent asks for an action that installs, updates or
 starts code from outside Follow-up (Send to Paseo's install or turn-on, installing a Follow-up version, turning on
 automatic or beta updates, the plugin-id move), its confirm runs nothing: Needs you shows a Home-level row, at the head
 with other plugins' rows, titled with what would run ("Install and start Send to Paseo?") and a line naming the agent

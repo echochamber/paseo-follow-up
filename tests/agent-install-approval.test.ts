@@ -5,7 +5,7 @@ import { SendToPaseoSetup } from "../server/send-to-paseo";
 import { RPC_TOOLS } from "../server/agent-parity";
 
 /**
- * Invariant 309 (outside-code-waits-for-the-developer). 2026-12-07, Paseo's plugin review of 2.7.0: an agent could plan
+ * Invariant 310 (outside-code-waits-for-the-developer). 2026-12-07, Paseo's plugin review of 2.7.0: an agent could plan
  * set_up_send_to_paseo and confirm it itself, which installed and started the send-to-paseo npm package with no action
  * by the developer. An agent's confirm of an action that installs or starts outside code now files a request in Needs
  * you; only the developer's Approve runs it, Decline drops it, and the developer's own button runs it directly.

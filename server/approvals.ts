@@ -4,7 +4,7 @@ import type { Alert } from "../shared/alerts";
 import { agentActor, type Actor } from "../shared/actor";
 
 /**
- * Agent requests that wait for the developer (shared/approvals.ts, invariant 309). In memory: a request is a moment's
+ * Agent requests that wait for the developer (shared/approvals.ts, invariant 310). In memory: a request is a moment's
  * ask, and a reload drops it, so the agent asks again rather than something running long after it was asked.
  *
  * - `request` files one (the same agent, RPC and input again is the same request) and never runs anything.

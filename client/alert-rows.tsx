@@ -51,7 +51,7 @@ export function AlertRows({ theme, compact, stacked = compact, alerts, titleOf, 
     // A row already gone (its plugin cleared it; this screen was behind): every list reads whole and the toast says so (invariant 290).
     const run = () => void runAction({ label: a.action!.label, toast, run: () => act({ id }), success: r => r.ok ? r.text : null,
       onSuccess: r => { if (r.gone) resyncLists(); if (!r.ok) toast.show(r.text, { variant: r.gone ? "info" : "warning" }); onDismissed(!!r.gone); }, failure: `Couldn't run ${a.action!.label}` }, `alert:${id}`);
-    // An agent's request to install or start outside code (shared/approvals.ts, invariant 309): Approve runs it, Decline
+    // An agent's request to install or start outside code (shared/approvals.ts, invariant 310): Approve runs it, Decline
     // drops it; both are the developer's only, and the row has no Remove of its own (Decline is its Remove).
     const approval = approvalIdOf(a);
     const choose = (decision: "approve" | "decline") => void runAction({ label: decision === "approve" ? "Approve" : "Decline", toast, run: () => decide({ id: approval!, decision }), success: r => r.ok ? r.text : null,

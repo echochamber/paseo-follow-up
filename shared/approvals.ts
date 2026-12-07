@@ -3,7 +3,7 @@ import type { Alert } from "./alerts";
 
 /**
  * Agent actions that install, update, download or start code from outside Follow-up wait for the developer
- * (invariant 309, `outside-code-waits-for-the-developer`). Agent parity stays: an agent can ask for each of them, but its
+ * (invariant 310, `outside-code-waits-for-the-developer`). Agent parity stays: an agent can ask for each of them, but its
  * own confirm only files a request, shown in Needs you with Approve and Decline, saying what gets installed and from
  * where. Only the developer's Approve runs it; the developer's own button runs it directly, as before.
  *

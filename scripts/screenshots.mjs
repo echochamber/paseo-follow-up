@@ -1008,7 +1008,7 @@ const ATTENTION_STATES = [
 ];
 
 /**
- * approvals only (invariant 309, outside-code-waits-for-the-developer): one tracked workspace whose main agent asks to
+ * approvals only (invariant 310, outside-code-waits-for-the-developer): one tracked workspace whose main agent asks to
  * set up Send to Paseo; approvalShots plans and confirms set_up_send_to_paseo as that agent, so the request waits in
  * Needs you with Approve and Decline. Every name is invented.
  */
@@ -8589,9 +8589,12 @@ async function approvalShots({ shoot: shootAny, call, seeded }) {
   }
   // Decline drops it: the row goes and nothing was installed.
   await shoot("approval-declined-1440-light", size, "light", async page => {
-    await page.setViewportSize(size); await openHome(page); await row(page).waitFor({ timeout: 60_000 });
-    await page.getByRole("button", { name: /^Decline/ }).filter({ visible: true }).first().click();
-    await row(page).waitFor({ state: "detached", timeout: 30_000 }).catch(() => failures.push("approvals: the row stayed after Decline"));
+    await page.setViewportSize(size); await openHome(page);
+    // The wide copy re-runs this drive after the row is already gone: then it only shoots Needs you as it is.
+    if (await row(page).waitFor({ timeout: 20_000 }).then(() => true, () => false)) {
+      await page.getByRole("button", { name: /^Decline/ }).filter({ visible: true }).first().click();
+      await row(page).waitFor({ state: "detached", timeout: 30_000 }).catch(() => failures.push("approvals: the row stayed after Decline"));
+    } else await page.getByText("Nothing needs you", { exact: false }).first().waitFor({ timeout: 30_000 });
     page.keepPointer = true; await page.mouse.move(720, 6); await page.waitForTimeout(600); await report(page, "approval-declined-1440-light");
   });
   const after = await call("follow.send-to-paseo", { fresh: true });

@@ -1115,7 +1115,7 @@ export const mcpSource: string = [
   "const images = { type: \"array\", items: string, maxItems: 6, description: \"Local image file paths to send with it (PNG, JPEG, GIF, WebP; up to 6, 5 MB each).\" };",
   "const prKey = { ...string, description: \"owner/repo#number, from list_prs\" };",
   "const ask = \" Only when the developer asked for it. Returns a dry-run plan first; run it with confirm=true and the planId.\";",
-  "// Invariant 309: it installs or starts outside code, so the confirm only asks; the developer approves it in Needs you.",
+  "// Invariant 310: it installs or starts outside code, so the confirm only asks; the developer approves it in Needs you.",
   "const approve = \" Your confirm only sends the developer an Approve/Decline in Needs you; nothing runs until they approve.\";",
   "const read = \" Read-only.\";",
   "const actionTools = [",

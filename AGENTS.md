@@ -3686,7 +3686,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    reply, 0 threads), and "Use /fix-pr for … (changes requested)" went out three times in a day, each acknowledged
    "nothing to fix". Guarded by `tests/answered-change-request.test.ts`.
 
-309. **Outside code waits for the developer** (`outside-code-waits-for-the-developer`). Agent parity stays (an agent
+310. **Outside code waits for the developer** (`outside-code-waits-for-the-developer`). Agent parity stays (an agent
    can ask for every action the developer can click), but an action that installs, updates, downloads or starts code
    from outside Follow-up runs only on the developer's Approve. The one list is `OUTSIDE_CODE` in `shared/approvals.ts`,
    keyed by RPC: `follow.set-up-send-to-paseo` (install and turn-on), `follow.install-update`, `follow.retry-move`, and
