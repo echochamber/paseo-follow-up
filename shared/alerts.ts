@@ -122,7 +122,7 @@ export function alertRowWords(a: Alert, workspaceTitle?: string | null): { title
   const where = a.workspaceId ? (workspaceTitle ? `In ${workspaceTitle}` : null) : null;
   const line = [a.detail, where].filter(Boolean).join(" · ") || null;
   const failed = a.failed ? `Didn't work: ${a.failed.text}` : null;
-  const label = [a.severity === "critical" ? `Urgent: ${a.title}` : a.title, line, failed, `From the ${a.source} plugin`].filter(Boolean).join(". ");
+  const label = [a.severity === "critical" ? `Urgent: ${a.title}` : a.title, line, failed, a.source === "follow-up" ? null : `From the ${a.source} plugin`].filter(Boolean).join(". ");
   return { title: a.title, line, failed, label };
 }
 

@@ -295,6 +295,7 @@ export const PARITY: Record<string, { tools: readonly string[]; note?: string } 
   "follow.question-action": { tools: ["question_action"] },
   "follow.inbox-brief": { tools: ["inbox_brief"] },
   "follow.queue-action": { tools: ["queue_action"] },
+  "follow.approval-act": { exempt: "Approve or Decline on an agent's request to install or start outside code (invariant 310): the developer's decision, never an agent's. Agents ask through the gated tool's own confirm." },
   "follow.alert-act": { tools: ["alert_action"], note: "The button on another plugin's Needs-you row; the dry run lists every live item (follow.alerts)." },
   "follow.inbox-act": { tools: ["read", "sign_off", "snooze", "set_finish_flags", "inbox_act"] },
   "follow.brief-action": { tools: ["brief_action"] },

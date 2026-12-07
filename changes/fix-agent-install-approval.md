@@ -1,0 +1,1 @@
+- An agent can no longer install or start outside code on its own: asking to set up Send to Paseo or install an update now waits in Needs you for your Approve or Decline.
