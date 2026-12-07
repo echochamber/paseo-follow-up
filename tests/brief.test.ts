@@ -8,7 +8,8 @@ import { spawn } from "node:child_process";
 import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { briefStep, collapsedLine, nothingNeededLine, extrasFit, isTight, FALLBACK_ASK, matchOption, pickBrief, prState, validateNeedsYou, type Brief, type BriefContent, type NeedsYouCall, type NeedsYouRecord, type PrState } from "../shared/brief";
+import { briefQuestionsEvent, briefStep, collapsedLine, nothingNeededLine, extrasFit, isTight, FALLBACK_ASK, matchOption, pickBrief, prState, validateNeedsYou, type Brief, type BriefContent, type NeedsYouCall, type NeedsYouRecord, type PrState } from "../shared/brief";
+import type { Question } from "../shared/questions";
 import { classify, type Sources } from "../server/inbox-classifier";
 import { briefShare, finishIsQuiet, Inbox, type AgentInfo, type Directory, type GuardPause } from "../server/inbox";
 import { pr, snapshot, workspace } from "./fixtures";
@@ -388,6 +389,37 @@ test("repair: a card wrongly collapsed while its questions are open comes back o
   assert.equal(s.appended.at(-1)?.brief.state, "open", "the chat card is re-appended open");
   assert.deepEqual(await s.inbox.reopenCollapsed(async () => new Set(["Q20"])), [], "idempotent");
   await s.done();
+});
+test("repair (invariant 302): a pointer card stored before the fold becomes its question, once, in the inbox and the chat", async () => {
+  // As a version before the fold stored it: kind review, "Waiting on your answer to Q20", no linked question.
+  const pointer: NeedsYouCall = { ask: "Waiting on your answer to Q20", kind: "review", links: [{ label: "#41", pr: "example/app#41" }] };
+  const s = await service([agent({ id: "main" })], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: pointer, questionIds: [] } } });
+  await s.inbox.turnEnded(main, { kind: "completed" }, "t1");
+  assert.deepEqual((await s.entry()).brief?.questionIds, [], "stored as a pointer");
+  const q20 = { id: "Q20", title: "Export rate limit", question: "How should the export API be rate-limited?", options: [{ letter: "A", label: "Per tenant", consequence: null }, { letter: "B", label: "Global", consequence: null }], recommend: "A", answer: null, closed: null } as unknown as Question;
+  const seen: [string, string | null][] = [];
+  assert.deepEqual(await s.inbox.foldPointers((agentId, workspaceId) => { seen.push([agentId, workspaceId]); return [{ ...q20, answer: { choice: "A", at: at(2), by: "developer" } } as unknown as Question]; }), [], "Q20 answered: plain text, stays");
+  assert.deepEqual(await s.inbox.foldPointers(() => undefined), [], "no workspace questions: stays");
+  assert.deepEqual(await s.inbox.foldPointers(() => [q20]), ["main"]);
+  const b = (await s.entry()).brief!;
+  assert.equal(b.state, "open");
+  assert.equal(b.kind, "decision");
+  assert.deepEqual(b.questionIds, ["Q20"]);
+  assert.equal(b.ask, "Export rate limit", "named by the question");
+  assert.deepEqual(b.decisions.map(d => [d.id, d.recommend, d.options.length]), [["Q20", "A", 2]]);
+  assert.equal(s.appended.at(-1)?.brief.questionIds[0], "Q20", "the chat card is re-appended folded");
+  assert.deepEqual(await s.inbox.foldPointers(() => [q20]), [], "idempotent");
+  assert.equal(briefQuestionsEvent(b, [{ ...q20, answer: { choice: "B", at: at(3), by: "developer" } } as unknown as Question])?.answers.Q20?.choice, "B", "answering Q20 settles it");
+  await s.done();
+});
+test("repair (invariant 302): a mixed or done card stored before the fold stays as it is", async () => {
+  const q20 = { id: "Q20", title: "Export rate limit", question: "How?", options: [], recommend: null, answer: null, closed: null } as unknown as Question;
+  for (const call of [{ ask: "Answer Q20, then merge #41", kind: "review" }, { ask: "Waiting on Q20", kind: "done" }] as NeedsYouCall[]) {
+    const s = await service([agent({ id: "main" })], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call, questionIds: [] } } });
+    await s.inbox.turnEnded(main, { kind: "completed" }, "t1");
+    assert.deepEqual(await s.inbox.foldPointers(() => [q20]), [], call.ask);
+    await s.done();
+  }
 });
 test("§6 sign off and undo (single and batch) update the brief and re-append it", async () => {
   const s = await service([agent({ id: "main" })], { calls: { main: { at: Date.parse(at(1)), turnId: "t1", call: decision } } });

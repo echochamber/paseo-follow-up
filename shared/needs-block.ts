@@ -1,6 +1,6 @@
 import type { NeedItem } from "./attention";
-import type { Question } from "./questions";
-import { repairBriefPrs, reviewersBriefPr } from "./brief";
+import { pointedQuestions, type Question } from "./questions";
+import { repairBriefPrs, reviewersBriefPr, type Brief } from "./brief";
 
 /**
  * What one surface's Needs you block shows (the workspace panel, Home's detail pane): one "Needs you · N" frame whose
@@ -79,3 +79,20 @@ export function foldedAsk(ask: string, questionIds: readonly string[], questions
   const open = questionIds.map(id => questions.find(q => q.id === id && !q.answer && !q.closed)).filter(q => !!q);
   return open.length === 1 ? open[0].title : ask;
 }
+
+/**
+ * Invariant 302's repair for a brief stored before the fold (a-pointer-ask-is-its-question): an agent's open brief
+ * whose ask only points at open questions ("Waiting on your answer to Q30") becomes the brief `questions: [...]` would
+ * have made: kind decision, linked to them, one decision per question, named by the question (foldedAsk). Null when it
+ * isn't a pointer, isn't open, already links questions or asks its own decisions. Run once on install
+ * (POINTER_FOLD_MIGRATION) by Inbox.foldPointers; the server folds new calls itself (needsYouQuestions).
+ */
+export function foldPointerBrief(b: Brief, questions: readonly Question[]): Brief | null {
+  if (b.state !== "open" || b.source !== "agent" || b.questionIds.length || b.decisions.length) return null;
+  const pointed = pointedQuestions({ kind: b.kind, ask: b.ask }, questions);
+  if (!pointed.length) return null;
+  const decisions = pointed.map(q => ({ id: q.id, question: q.question, options: q.options.map(o => ({ letter: o.letter, label: o.label, consequence: o.consequence ?? null })), recommend: q.recommend ?? null, chosen: null, words: null }));
+  const questionIds = pointed.map(q => q.id);
+  return { ...b, kind: "decision", questionIds, decisions, ask: foldedAsk(b.ask, questionIds, questions) };
+}
+export const POINTER_FOLD_MIGRATION = "fold-pointer-briefs-1";
