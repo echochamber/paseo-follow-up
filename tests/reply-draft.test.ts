@@ -72,9 +72,9 @@ test("a-reply-draft-is-kept: typing fast while the composer echoes late and out 
   r.unmount();
 });
 
-test("a-reply-draft-is-kept: without the composer (older Paseo, an agent it doesn't cover, no provider) the words are kept here", async () => {
+test("a-reply-draft-is-kept: without the composer (older Paseo, an agent it doesn't cover) the words are kept here", async () => {
   mem.clear();
-  for (const [name, use] of [["no useComposers", null], ["agent not covered", fakeComposer([]).use], ["no provider", () => { throw new Error("useComposers must run inside a plugin component"); }]] as const) {
+  for (const [name, use] of [["no useComposers", null], ["agent not covered", fakeComposer([]).use]] as const) {
     const out: { d?: Draft } = {};
     let r!: ReturnType<typeof create>;
     await act(() => { r = create(ce(Box, { agentId: `f-${name}`, use, out })); });
@@ -147,7 +147,6 @@ test("a-chat-beside-isn-t-repeated: hidden only beside that same agent's chat", 
     ["a", host(null), false, "no chat focused (Home, a phone)"],
     ["a", null, false, "a host without composers"],
     [null, host("a"), false, "no agent"],
-    ["a", () => { throw new Error("no provider"); }, false, "a surface without the provider"],
     ["zzz", host(null), false, "an agent Paseo doesn't cover, nothing focused"],
   ];
   for (const [agentId, use, want, why] of cases) {

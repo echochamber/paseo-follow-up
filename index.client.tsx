@@ -156,7 +156,10 @@ export default function contribute(host: PluginClientContext) {
   const openNext = (from: string | null) => client.openScreen({ screenId: OVERVIEW, params: { next: String(++nextToken), ...(from ? { from } : {}) } });
 
   // Follow-up's language (invariant 199): the host's for Same as Paseo, read where no hook can (⌘K, the row menu).
-  setAppLocaleSource(() => (client as { i18n?: { locale?: string } }).i18n?.locale);
+  // `client.i18n` is the plugin's translation runtime (the one useTranslation reads); its `subscribe` is how a running
+  // app's language change reaches Same as Paseo (invariant 303: no host hook).
+  const i18n = (client as { i18n?: { locale?: string; subscribe?: (listener: () => void) => () => void } }).i18n;
+  setAppLocaleSource(() => i18n?.locale, typeof i18n?.subscribe === "function" ? listener => i18n.subscribe!.call(i18n, listener) : undefined);
   const removeDisplay = contributeDisplay(client, { id: "follow-up-overview", title: "Follow-up", Component: sidebarItem(sources, OVERVIEW, { openSettings: category => openSettings(category as SettingsCategory) }) });
   const briefDeps: BriefDeps = {
     signOff: agentId => void inbox.signOff([agentId]), openNext,
