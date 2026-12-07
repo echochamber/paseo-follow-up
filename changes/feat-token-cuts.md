@@ -1,1 +1,0 @@
-- Agents spend fewer tokens on Follow-up: no bookkeeping reminder after a turn that only answered, a chat question takes one call, and the first call no longer fails.

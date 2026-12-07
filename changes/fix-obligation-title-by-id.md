@@ -1,1 +1,0 @@
-- Agents can update a task by its id without repeating its title, and a refused task update shows them a correct example.

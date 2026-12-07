@@ -1,1 +1,0 @@
-- Fixed: an open question no longer drops out of Needs you while another agent works or is in Later, a question you put off is never offered through a linked card, and a removed question's old options never come back.
