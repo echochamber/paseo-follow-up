@@ -3635,7 +3635,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    context's ask open until closed); a card reads up to `READER_CARD_MAX` with its reply box beside it; other pages
    keep `READER_TEXT_MAX` (`shared/question-layout.ts`, `questionColumns`). The index is 380 px from a 1600 px view. 1440
    and narrower read as before. `scripts/screenshots.mjs` shoots every desktop shot again at each `--wide` size
-   (default 2000×1050; `-w<width>` names), so every render check sees a wide screen. 2026-12-07, the developer on a
+   (default 2000×1050; `-w<width>` names), so every render check sees a wide screen. A wide copy's checks measure the window it is drawn in
+   (`scrollsSideways`, never a size constant) and its log lines carry its width (`[shots w2000]`): 2026-12-07, ov-tab's
+   2000 copy logged "FAIL scrolls sideways" against the 1440 constant, read as a 1440 failure. 2026-12-07, the developer on a
    2000×1050 window: the reader was capped and left-aligned, then a ~500 px empty band, then the column, the page
    empty from a third of the way down and the question's context still behind More: "redesign all the screens to look
    their best on a large screen". Guarded by `tests/wide-screens.test.ts` (fails on 2.7.0-beta.29) and the
@@ -3670,6 +3672,45 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    `useText` draws on three renders when the host's `useTranslation` throws on the first one, either after its first
    slot or before any; Same as Paseo follows `client.i18n` live; and a scan of `client/` and `index.client.tsx`
    (`tests/support/hook-calls.ts`, `@babel/parser`) fails on any hook called inside a `try`.
+
+305. **An answered change request is handled** (`an-answered-change-request-is-handled`). A change request with no
+   open thread (GitHub's `reviewDecision` CHANGES_REQUESTED) is the agent's to repair once: it stops being a repair when
+   the PR's head is a commit after the one the newest change request reviewed (`pushedSinceReview`, from
+   `Snapshot.changesRequested`, read from `latestReviews` for any author, a bot included), or when the agent acknowledged
+   a message carrying it (`changeRequestOnly` in `reconcile`'s delivered set: settled without waiting for a newer read;
+   the developer's Retry or Hand back to agent re-arms it, `taskRetries`),
+   until a NEW review (a newer `submittedAt`) arrives. Its task fingerprint is that review, never the head, so the
+   agent's own push doesn't make the same review new work. Open threads keep the read-after-acknowledgment rule and the
+   no-progress cap. A snapshot without the review's identity (older ones) still asks, and the PR row still says
+   "Changes requested". 2026-12-07: a review bot's CHANGES_REQUESTED on another org's PR stayed after the fix (new head,
+   reply, 0 threads), and "Use /fix-pr for … (changes requested)" went out three times in a day, each acknowledged
+   "nothing to fix". Guarded by `tests/answered-change-request.test.ts`.
+
+306. **A popover pads and scrolls on every Paseo** (`popover-pads-and-scrolls-on-every-paseo`). Paseo 0.20 hands
+   plugin popovers a raw canvas (getpaseo/paseo#12088): no 12px padding, no scroller, a desktop popover capped at
+   440px, a phone sheet at 80% of the screen. Older Paseo still pads and scrolls the body. Every host popover (today
+   the composer pill, `client/pill.tsx`) draws in the kit's `popover-canvas`, vendored at `client/popover-canvas` (never
+   edited; the kit isn't installed, and CI's `vendored-kit-matches-its-tag` step checks the copy against the kit tag its
+   header names). On 0.20+ it pads 12px, scrolls the body and
+   pins the footer; on older Paseo it passes the body through, so the padding never doubles. 2026-12-07, Paseo 0.20:
+   the pill's popover drew flush to its edges on desktop and phones. Paseo 0.20's New Tab launcher also lists every
+   parameterless workspace panel by title (#12327), so the side panel is titled "Follow-up side panel", apart from the
+   "Follow-up" tab. Guarded by `tests/popover-canvas.test.ts`.
+
+307. **A docked half scrolls on its own** (`a-docked-half-scrolls-on-its-own`). Every pane split into a scrolling
+   part and a part docked under it (`DockedPane`: a card with its question docked below, Catch up's phone bar and its
+   More context or Later sheet, Home's and the Overseer's dock, the side panel's, dialogs) bounds the dock to a share
+   of the pane (`dockMaxHeight` in `client/dock.ts`: 60 %, 85 % while a field in the dock has focus) and scrolls the
+   dock on its own when what it holds is taller, on the web and the native app. No dock caps its own height: a cap with
+   no scroller cuts off what is past it. 2026-12-07, the developer on 2.7.0-beta.33 in the Paseo Android app: in Catch
+   up a question's card link opened the card on top and the question docked under it, and a long question's options
+   and Send ran past the screen with no way to scroll to them. `DockedPane` drew the dock as a plain View and
+   `CardScreen` capped it at 420 px (360 on desktop). The workspace view's reader keeps its own rule (a sticky foot
+   inside the reader's scroller, `footPin`), and Catch up on desktop has no dock. Guarded by
+   `tests/dock-scrolls.test.ts` (the real `DockedPane` under the native stand-in: the last option and Send sit in the
+   dock's own scroller, the dock's frame is capped at its share; no dock in `CardScreen` sets a `maxHeight`) and
+   `scripts/screenshots.mjs --only split-scroll` (Catch up at 390×844 and 390×640, light and dark: the card link opens
+   the split, and scrolling the question's half brings its last option and Send fully on screen).
 
 308. **Every Catch up key acts** (`every-catch-up-key-acts`). The keys sheet (S) lists only keys that do something:
    every `CATCH_UP_KEYS` action (`shared/catch-up.ts`) has a case in the screen's key handler (`client/catch-up.tsx`),
