@@ -441,8 +441,7 @@ export const runningMark = (s: Pick<Workstream, "group" | "running">): string | 
 const runningOf = (running: ReadonlyMap<string, number>, s: Pick<Workstream, "workspaceId" | "key">) => running.get(s.workspaceId ?? s.key) ?? 0;
 
 /** The Home group of a tracked workspace without an agent row: the order buildHome uses below. */
-export function trackedGroup(w: Workspace, now: number): HomeGroupId {
-  const items = needsYou(w, now);
+export function trackedGroup(w: Workspace, now: number, items: NeedItem[] = needsYou(w, now)): HomeGroupId {
   if (items.length) return workspaceSnoozed(w, items, now) ? "later" : "needs";
   if (sendingOf(w, now)) return "sending";
   if (w.runtimeBusy) return "running";
@@ -558,11 +557,11 @@ export function buildHome(input: { rows: InboxRow[]; tracked: Workspace[]; paseo
     if (covered.has(w.id) || !w.enable_tracking) continue;
     covered.add(w.id);
     const base = { key: `ws:${w.id}`, agentId: w.mainAgentId, workspaceId: w.id, title: paseo.get(w.id)?.name || w.title, agent: null, project: project(w.id) };
-    const all = needsYou(w, now);
+    const { all } = needsOf(w);
     const items = eligible(w);
     // What an agent's Later put off waits with it (eligibleNeeds): the workspace's row shows the rest.
     const parked = all.length > 0 && !items.length;
-    const group = items.length ? "needs" : parked ? "later" : trackedGroup(w, now);
+    const group = items.length ? "needs" : parked ? "later" : trackedGroup(w, now, all);
     const h = workspaceHeadline(parked ? all : items);
     // Later on the workspace's own needs: it waits in Later until its time or a new need.
     if (group === "later" && h) {

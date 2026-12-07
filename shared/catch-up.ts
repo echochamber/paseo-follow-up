@@ -5,7 +5,7 @@
 import { z } from "zod";
 import type { HomeModel, Workstream } from "./home";
 import type { InboxRow } from "./inbox";
-import { needsYou, workspaceNeeds, type NeedItem } from "./attention";
+import { workspaceNeeds, type NeedItem } from "./attention";
 import type { ListWorkspace as Workspace } from "./list";
 import { repairBriefPrs } from "./brief";
 
@@ -103,7 +103,7 @@ export function needsSource(rows: readonly InboxRow[], workspace: (id: string) =
     rows,
     items: id => needsOf(id)?.items ?? [],
     carried: (id, agentId) => needsOf(id)?.carried.get(agentId) ?? [],
-    open: id => { const w = workspace(id); return w ? needsYou(w, now) : []; },
+    open: id => needsOf(id)?.all ?? [],
     mainAgent: id => workspace(id)?.mainAgentId ?? null,
     ...(answers ? { answers } : {}),
   };

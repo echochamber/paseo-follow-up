@@ -279,8 +279,9 @@ export type ParkingRow = { agentId: string; workspaceId: string | null; needs: {
  * A question that waits for one Later is never dealt through another row's brief: a brief that links it is no card of
  * its own (`rowCards`). The workspace view still lists every open item, as before, under its own Later line.
  */
-export function eligibleNeeds(w: Workspace, rows: readonly ParkingRow[], now = Date.now()): NeedItem[] {
-  const items = activeNeeds(w, now);
+export function eligibleNeeds(w: Workspace, rows: readonly ParkingRow[], now = Date.now(), all: NeedItem[] = needsYou(w, now)): NeedItem[] {
+  // `all`: the workspace's needsYou, when the caller already has it (a-check-costs-linear-in-its-workspace: one pass).
+  const items = workspaceSnoozed(w, all, now) ? [] : all;
   if (!items.length) return items;
   const later = rows.filter(r => r.workspaceId === w.id && r.needs && r.snooze);
   if (!later.length) return items;
@@ -304,9 +305,9 @@ export function eligibleNeeds(w: Workspace, rows: readonly ParkingRow[], now = D
  * the one that shows and deals them, so a question is one row and one card: the workspace's row (or the main agent's)
  * carries every other eligible item. Keyed by agent id.
  */
-export function carriedQuestions(w: Workspace, rows: readonly InboxRow[], now = Date.now()): Map<string, Set<string>> {
+export function carriedQuestions(w: Workspace, rows: readonly InboxRow[], now = Date.now(), items: readonly NeedItem[] = eligibleNeeds(w, rows, now)): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>();
-  const eligible = new Set(eligibleNeeds(w, rows, now).flatMap(i => i.kind === "question" ? [i.questionId] : []));
+  const eligible = new Set(items.flatMap(i => i.kind === "question" ? [i.questionId] : []));
   if (!eligible.size) return out;
   const mine = rows.filter(r => r.workspaceId === w.id);
   const main = mine.find(r => r.agentId === w.mainAgentId);
@@ -322,15 +323,19 @@ export function carriedQuestions(w: Workspace, rows: readonly InboxRow[], now = 
   return out;
 }
 
-/** The workspace's eligible items less the questions another root agent's row carries (`carriedQuestions`). */
-export function workspaceNeeds(w: Workspace, rows: readonly InboxRow[], now = Date.now()): { items: NeedItem[]; carried: Map<string, NeedItem[]> } {
-  const items = eligibleNeeds(w, rows, now);
-  const by = carriedQuestions(w, rows, now);
-  if (!by.size) return { items, carried: new Map() };
+/**
+ * The workspace's eligible items less the questions another root agent's row carries (`carriedQuestions`), from one
+ * `needsYou` run (`all`, returned too), so a pass over a workspace builds its items once.
+ */
+export function workspaceNeeds(w: Workspace, rows: readonly InboxRow[], now = Date.now()): { all: NeedItem[]; items: NeedItem[]; carried: Map<string, NeedItem[]> } {
+  const all = needsYou(w, now);
+  const items = eligibleNeeds(w, rows, now, all);
+  const by = carriedQuestions(w, rows, now, items);
+  if (!by.size) return { all, items, carried: new Map() };
   const owner = new Map([...by].flatMap(([agentId, ids]) => [...ids].map(id => [id, agentId] as const)));
   const carried = new Map<string, NeedItem[]>();
   for (const i of items) if (i.kind === "question" && owner.has(i.questionId)) carried.set(owner.get(i.questionId)!, [...carried.get(owner.get(i.questionId)!) ?? [], i]);
-  return { items: items.filter(i => !(i.kind === "question" && owner.has(i.questionId))), carried };
+  return { all, items: items.filter(i => !(i.kind === "question" && owner.has(i.questionId))), carried };
 }
 
 /**
