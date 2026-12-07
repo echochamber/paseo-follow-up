@@ -1,0 +1,1 @@
+- On a phone, a question opened beside its card in Catch up scrolls again, so a long question's last option and Send are always in reach.

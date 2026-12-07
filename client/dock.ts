@@ -99,3 +99,14 @@ export function revealPlan(i: {
 /** How much of a room (its bottom edge at `roomBottom`) the keyboard covers; 0 with no keyboard. Window coordinates. */
 export const roomOverlap = (roomBottom: number | null, keyboardTop: number | null): number =>
   roomBottom === null || keyboardTop === null ? 0 : Math.max(0, Math.round(roomBottom - keyboardTop));
+
+/**
+ * a-docked-half-scrolls-on-its-own: the most of its pane a dock takes (a question docked under its card, Catch up's bar
+ * and sheet), so the content above always keeps the rest. A dock taller than this scrolls on its own. While a field in
+ * the dock has focus (the keyboard is up and the pane is short) the dock may take more, so the field and its Send fit.
+ */
+export const DOCK_SHARE = 0.6;
+export const DOCK_SHARE_TYPING = 0.85;
+/** The dock's max height for a pane `paneHeight` tall; undefined before the pane has laid out. */
+export const dockMaxHeight = (paneHeight: number, typingInDock: boolean): number | undefined =>
+  paneHeight > 0 ? Math.round(paneHeight * (typingInDock ? DOCK_SHARE_TYPING : DOCK_SHARE)) : undefined;
