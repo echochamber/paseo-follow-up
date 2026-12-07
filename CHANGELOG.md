@@ -4,7 +4,7 @@ What changed in each version of Follow-up, newest first. Follow-up shows "What's
 
 ## 2.7.0 (2026-12-07)
 
-Answer from Needs you, a quicker Dispatch, Settings search, and a new workspace view to try as a beta.
+Answer from Needs you, a quicker Dispatch, and Settings search.
 
 - **Answer from Needs you.** Pick an option on the row, with a few seconds to Undo. Finished turns and merges go to a quiet Updates group that doesn't count toward the badge. Sign off is now Read.
 - **Your other Paseo plugins** can ask you things in Needs you too.
@@ -13,7 +13,7 @@ Answer from Needs you, a quicker Dispatch, Settings search, and a new workspace 
 - **Shipping PRs has Workflows**: merge method, review and fixes per repo. Plus fewer tokens for agents and many smaller fixes.
 - **Try the new workspace view (beta).** One list, what needs you on top, the item you pick open beside it. Turn on New workspace view (beta) in Settings → Chats & display.
 
-![The new workspace view (beta) in its own tab: a question open whole with its lettered options, and beside it Needs you, Resources and Cards](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/c236809889b745a8872ed9baa5d10d1f1732be29/docs/screenshots/follow-up-notes-270-view.png#1120x650)
+![Home's Needs you: Billing retries with its lettered options on the row, and Large CSV exports sending option C with Undo beside it](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/029ad0273daa86e473e60a3992c8232283bc9efd/docs/screenshots/follow-up-notes-270-answer.png#976x549)
 
 Tip: Follow-up can be your sidebar. In Paseo's Settings → Sidebar, set View to Follow-up: Needs you.
 
