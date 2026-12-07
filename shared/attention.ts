@@ -20,6 +20,7 @@ import { configuredReviewers, noReviewers, reviewersAsk, suggestedReviewers } fr
 import { developerMerges, maintainersWait, whoMerges } from "./pr-workflow";
 import { isOpen as questionOpen, questionState, type QuestionState } from "./questions";
 import { isOutsideId, outsideQuestions, runOpen } from "./outside-run";
+import { flagFate, sectionOf, type InboxRow } from "./inbox";
 import { alertLive, alertNeedKey, alertOrder, type Alert } from "./alerts";
 import { fixHandled, shownTone } from "./overview-waits";
 
@@ -262,6 +263,79 @@ export function workspaceSnoozed(w: Pick<Workspace, "snooze">, items: readonly N
 export function activeNeeds(w: Workspace, now = Date.now()): NeedItem[] {
   const items = needsYou(w, now);
   return workspaceSnoozed(w, items, now) ? [] : items;
+}
+
+/** What `eligibleNeeds` reads of an inbox row: whose it is, whether it is in Later and what its open brief links. */
+export type ParkingRow = { agentId: string; workspaceId: string | null; needs: { since: string } | null; snooze: { at: string } | null; brief?: { state: string; questionIds?: string[] } | null };
+
+/**
+ * one-eligibility-for-needs-you (invariant 300, #570): what a workspace asks of the developer in Needs you right now.
+ * Home, the sidebar, Catch up's deck (the client's and the worker's `catch_up_deck`) all read this one rule, so a
+ * question is never dropped by one surface and dealt by another. It is `activeNeeds` (the workspace's own Later) less
+ * what an agent's Later put off:
+ * - the main agent's row in Later carries the workspace's items, so they wait with it, except a question asked after
+ *   that Later was set: a new ask is news, and it shows on its own (the parked items stay parked);
+ * - another root agent's row in Later puts off the questions its open brief links, and nothing else.
+ * A question that waits for one Later is never dealt through another row's brief: a brief that links it is no card of
+ * its own (`rowCards`). The workspace view still lists every open item, as before, under its own Later line.
+ */
+export function eligibleNeeds(w: Workspace, rows: readonly ParkingRow[], now = Date.now(), all: NeedItem[] = needsYou(w, now)): NeedItem[] {
+  // `all`: the workspace's needsYou, when the caller already has it (a-check-costs-linear-in-its-workspace: one pass).
+  const items = workspaceSnoozed(w, all, now) ? [] : all;
+  if (!items.length) return items;
+  const later = rows.filter(r => r.workspaceId === w.id && r.needs && r.snooze);
+  if (!later.length) return items;
+  const askedAt = new Map(w.questions.map(q => [q.id, Date.parse(q.askedAt)]));
+  const parked = new Set<string>();
+  let mainSince: number | null = null;
+  for (const r of later) {
+    if (r.agentId === w.mainAgentId) mainSince = Date.parse(r.snooze!.at);
+    if (r.brief?.state === "open") for (const id of r.brief.questionIds ?? []) parked.add(id);
+  }
+  return items.filter(i => {
+    if (i.kind === "question" && parked.has(i.questionId)) return false;
+    if (mainSince === null) return true;
+    return i.kind === "question" && (askedAt.get(i.questionId) ?? -Infinity) > mainSince;
+  });
+}
+
+/**
+ * The questions another root agent's own Needs-you row carries (invariant 300): its open brief links them, it shows in
+ * Needs you (flagged, not in Later, not dropped or Older), and the main agent's brief doesn't link them. That row is
+ * the one that shows and deals them, so a question is one row and one card: the workspace's row (or the main agent's)
+ * carries every other eligible item. Keyed by agent id.
+ */
+export function carriedQuestions(w: Workspace, rows: readonly InboxRow[], now = Date.now(), items: readonly NeedItem[] = eligibleNeeds(w, rows, now)): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  const eligible = new Set(items.flatMap(i => i.kind === "question" ? [i.questionId] : []));
+  if (!eligible.size) return out;
+  const mine = rows.filter(r => r.workspaceId === w.id);
+  const main = mine.find(r => r.agentId === w.mainAgentId);
+  const mainLinks = new Set(main?.brief?.state === "open" && sectionOf(main, now) === "needs" ? main.brief.questionIds ?? [] : []);
+  const taken = new Set<string>();
+  for (const r of mine) {
+    if (r.agentId === w.mainAgentId || r.brief?.state !== "open" || sectionOf(r, now) !== "needs" || flagFate(r, now) !== "show") continue;
+    const ids = (r.brief.questionIds ?? []).filter(id => eligible.has(id) && !mainLinks.has(id) && !taken.has(id));
+    if (!ids.length) continue;
+    ids.forEach(id => taken.add(id));
+    out.set(r.agentId, new Set(ids));
+  }
+  return out;
+}
+
+/**
+ * The workspace's eligible items less the questions another root agent's row carries (`carriedQuestions`), from one
+ * `needsYou` run (`all`, returned too), so a pass over a workspace builds its items once.
+ */
+export function workspaceNeeds(w: Workspace, rows: readonly InboxRow[], now = Date.now()): { all: NeedItem[]; items: NeedItem[]; carried: Map<string, NeedItem[]> } {
+  const all = needsYou(w, now);
+  const items = eligibleNeeds(w, rows, now, all);
+  const by = carriedQuestions(w, rows, now, items);
+  if (!by.size) return { all, items, carried: new Map() };
+  const owner = new Map([...by].flatMap(([agentId, ids]) => [...ids].map(id => [id, agentId] as const)));
+  const carried = new Map<string, NeedItem[]>();
+  for (const i of items) if (i.kind === "question" && owner.has(i.questionId)) carried.set(owner.get(i.questionId)!, [...carried.get(owner.get(i.questionId)!) ?? [], i]);
+  return { all, items: items.filter(i => !(i.kind === "question" && owner.has(i.questionId))), carried };
 }
 
 /**

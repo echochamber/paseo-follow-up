@@ -308,6 +308,19 @@ detail pane (`place` "home"), the right side panel (`follow-up`, "panel") and a 
 | 760 to 1399 | two columns, the left at 55%: Needs you's while it has items, else the agent's | 8 |
 | 1400 and up | three columns, the left one Needs you's or the agent's as in two | 10 |
 
+### On a wide screen
+
+The new view's reader (`client/view-r.tsx`) uses a large monitor's width in columns, never in longer lines (invariant
+301, `wide-screens-use-their-width`; the numbers live in `shared/question-layout.ts`):
+
+| Reader content width | A question | A card | Other pages |
+| --- | --- | --- | --- |
+| under 1100 (a 1440 window) | stacked, or the newspaper (a lead, then the rest beside the answers) | full width | up to 760 |
+| 1100 to 1299 (a 2000 window) | its text at 680, the answers at 440-480 beside it, the note unfolded | up to 1100, the reply box beside it | up to 760 |
+| 1300 and up (2560 and wider) | as above, plus its context in a third column (note, links, PR, More context's ask open) | as above | up to 760 |
+
+The index beside the reader is 380 px from a 1600 px view (`indexDefaultFraction`).
+
 ### A card that can't be drawn
 
 Each card and sheet in the view draws inside `CardBoundary` (`client/card-boundary.tsx`). When one throws while it
@@ -402,8 +415,9 @@ same sheets and actions.
 - **One Back** (invariant 270): plain "Back", one step of the view's history (a card, the question that opened it,
   the overview); Esc and ← do the same, walking rows adds no step, and only one Back is ever drawn.
 - **The side panel and a phone** (invariant 225): Needs you and a dock. The header is two short lines (the status keeps
-  every number, what waits first). Under it the dock (`Dock`, `dockTiles`, `dockRows`): five one-line tiles in two
-  rows, in the index's order, Resources · Cards and Agents · PRs · Tasks, that never move with a count; Resources counts
+  every number, what waits first). Under it the dock (`Dock`, `dockTiles`, `dockRows`): five tiles in two
+  rows, in the index's order, Resources · Cards and Agents · PRs · Tasks, that never move with a count (a tile never
+  cuts its words: a row whose one-line words don't fit puts each status under its name and count, `dockOneLine`); Resources counts
   the pinned ones, reads "Resources · 2 found" (muted) with none pinned, and is left out with nothing pinned or found. A tile opens its list in Needs you's place under the one plain Back,
   unsettled rows first and "Show all N" in place. Then the goal on one line and
   Needs you filling the rest (`NeedsFill`, `fitCount`): every entry that fits, then "N more". A stack row opens its PRs
@@ -479,11 +493,13 @@ The reply box under the Chat section keeps a draft per agent (invariant 173 `a-r
 pasted survives a fold, leaving, a remount and a reload, and Send clears it.
 
 - **Words** are the agent's own composer draft wherever Paseo lets a plugin reach it: `useComposers({ agentId })`
-  (Paseo 0.16+, `client/draft-text.ts`), its `prompt` read and `setPrompt` written, so the box and the chat's composer
+  (Paseo 0.16+, `client/draft-text.ts`), its `prompt` read (always through `composerText`, `shared/composer-text.ts`)
+  and `setPrompt` written, so the box and the chat's composer
   show one text and an edit on either side shows on the other. Typing writes through at once; `DraftSync`
   (`shared/reply-draft.ts`) ignores the composer's echoes of the box's own recent writes, so a fast typist or an IME
   never loses a keystroke to a late echo. Without it (Paseo 0.15, an agent Paseo's composers don't cover, a surface
-  without the provider) the words are kept here: memory, then this device's localStorage
+  without the provider, a composer whose `prompt` isn't a string, as the Android app handed one over on 2026-12-07)
+  the words are kept here: memory, then this device's localStorage
   (`follow-up.reply-draft.<agentId>`).
 - **Images** are always kept here (`client/reply-draft.ts`): a plugin can't read or add the composer's images. Memory,
   then IndexedDB on the web (`follow-up-reply-drafts`); a phone keeps them for the app session. With a shared draft and

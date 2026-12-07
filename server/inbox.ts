@@ -24,8 +24,9 @@ import { classify, compactionOnly, finishedReply, turnPrompt, type Sources } fro
 import { isCompactCommand } from "../shared/status";
 import { STALE_BRIEF } from "../shared/errors";
 import type { Question } from "../shared/questions";
-import { askExpired, briefAnswer, briefReply, briefAsks, briefAnswers, briefOrigin, briefQuestionsEvent, briefStep, pickBrief, shouldReopen, validPick, type Brief, type BriefEvent, type BriefKind, type BriefSources, type NeedsYouRecord, type PrState } from "../shared/brief";
+import { askExpired, briefAnswer, briefReply, briefAsks, briefAnswers, briefOrigin, briefQuestionsEvent, briefStep, pickBrief, shouldReopen, validPick, wholeBrief, type Brief, type BriefEvent, type BriefKind, type BriefSources, type NeedsYouRecord, type PrState } from "../shared/brief";
 import { OTHER_LABEL, isOther } from "../shared/questions";
+import { foldPointerBrief } from "../shared/needs-block";
 // The brief answer texts live with the brief (shared, so the status invariants build the same message).
 export { briefAnswer, briefAnswers } from "../shared/brief";
 
@@ -271,6 +272,8 @@ export type BriefHost = {
   prs?(agentId: string): Promise<PrState[]>;
   /** The tracked workspace the agent is main in, for PR moves and questions. */
   workspaceId?(agentId: string): Promise<string | null>;
+  /** Which of these stored questions are settled, and how (invariant 300): a pick on one is refused. */
+  settledQuestions?(workspaceId: string, ids: string[]): Promise<ReadonlyMap<string, "answered" | "removed" | "closed">>;
   /** A brief collapsed; its decisions stored as questions may need settling. */
   settled?(agentId: string, brief: Brief): Promise<void>;
   /**
@@ -739,6 +742,15 @@ export class Inbox {
     }
     if (!b || b.id !== input.briefId) throw new Error(STALE_BRIEF.replaced);
     if (b.state !== "open") throw new Error(STALE_BRIEF.answered);
+    // one-eligibility-for-needs-you (invariant 300): a pick is checked against the worker's own store when it arrives,
+    // so a screen that drew a decision whose question was answered or removed since (or past its bounded history)
+    // sends nothing.
+    const picked = [input.decisionId, ...(input.choices ?? []).map(c => c.decisionId)].filter((id): id is string => !!id && b.questionIds.includes(id));
+    if (picked.length && b.workspaceId && this.o.briefs?.settledQuestions) {
+      const settled = await this.o.briefs.settledQuestions(b.workspaceId, picked);
+      const [id, how] = [...settled][0] ?? [];
+      if (id) throw new Error(`${id} was already ${how}, so nothing was sent. Reload to see the card as it is now.`);
+    }
     let text: string; let event: BriefEvent;
     if (input.move === "retry") {
       if (b.kind !== "error") throw new Error("Only a failed turn can be retried from its brief.");
@@ -1155,6 +1167,28 @@ export class Inbox {
         if (!b || b.state === "open") continue;
         const reopened: Brief = { ...b, state: "open", outcome: null, outcomeAt: null };
         s.entries[agentId]!.brief = reopened; appends.push({ agentId, brief: reopened });
+      }
+    });
+    await this.flush(appends);
+    return appends.map(a => a.agentId);
+  }
+
+  /**
+   * One-time repair (invariant 302, a-pointer-ask-is-its-question): an open brief stored before the fold, whose ask only
+   * points at open questions, becomes the questions it points at (`foldPointerBrief`), in the inbox and in the chat
+   * (the timeline item is re-appended with the same id). `questionsOf` gives the questions of the brief's workspace.
+   * Decided on the frozen snapshot; nothing is drafted when no brief is a pointer.
+   */
+  async foldPointers(questionsOf: (agentId: string, workspaceId: string | null) => readonly Question[] | undefined): Promise<string[]> {
+    const snap = await this.store.snapshot();
+    const fold = (agentId: string, b: Brief | null | undefined) => { const qs = b ? questionsOf(agentId, b.workspaceId ?? null) : undefined; return b && qs ? foldPointerBrief(wholeBrief(b), qs) : null; };
+    const due = Object.entries(snap.entries).filter(([agentId, e]) => fold(agentId, e?.brief));
+    if (!due.length) return [];
+    const appends: { agentId: string; brief: Brief }[] = [];
+    await this.store.mutate(s => {
+      for (const [agentId] of due) {
+        const folded = fold(agentId, s.entries[agentId]?.brief);
+        if (folded) { s.entries[agentId]!.brief = folded; appends.push({ agentId, brief: folded }); }
       }
     });
     await this.flush(appends);

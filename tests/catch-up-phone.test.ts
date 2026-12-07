@@ -17,7 +17,7 @@ register("./support/native/hooks.mjs", import.meta.url);
 type Node = { type: unknown; props: Record<string, unknown>; children?: unknown[] };
 type Renderer = { root: { findAll(f: (n: Node) => boolean): Node[] }; unmount(): void };
 const { create, act } = await import("react-test-renderer" as string) as { create: (el: unknown) => Renderer; act: (f: () => Promise<void>) => Promise<void> };
-const native = await import("./support/native/plugin-client.mjs" as string) as { paseoHost: { set(api: unknown): void }; rpc: { reply: (name: string, input: unknown) => unknown } };
+const native = await import("./support/native/plugin-client.mjs" as string) as { paseoHost: { set(api: unknown): void }; rpc: { reply: (name: string, input: unknown) => unknown }; composersHost: { set(fn: ((sel: unknown) => readonly unknown[]) | null): void } };
 const handle = { status: "idle", pendingPermissions: [], current: () => null, refresh: async () => null, subscribe: () => () => {}, timeline: { refetch: async () => ({ entries: [] }) } };
 native.paseoHost.set({ agents: { ref: () => handle, get: () => null, subscribe: () => () => {}, list: () => [] } });
 const { listEntry } = await import("../shared/list");
@@ -143,6 +143,22 @@ test("Catch up on a phone: a card that can't be drawn is one line with Skip, rep
   assert.ok(cards.some(c => /Ready to finish/.test(c)), "the other cards still draw");
   assert.match(cards.at(-1)!, /End of the deck/, "and the deck still reaches its end");
   assert.ok(drops.some(d => d.part === "card" && d.section === "catch-up"), `the throw reaches the daemon's drop report: ${JSON.stringify(drops)}`);
+});
+
+test("Catch up on a phone: a question card draws when the asking agent's composer has no text (invariant 299)", async () => {
+  // 2026-12-07, beta.28 in the Android app: "Cannot read property 'includes' of undefined" on the question cards.
+  const asked: unknown[] = [];
+  native.composersHost.set(sel => { asked.push(sel); return [{ context: "agent", attachments: [], setPrompt() {}, insertText() {}, focus: async () => {} }]; });
+  // The agent's ask points at its open question, so the deck deals that question's card (the real QuestionBody).
+  const brief = inboxList.rows[0]!.brief as { questionIds?: string[] };
+  brief.questionIds = ["Q1"];
+  try {
+    const { cards, error } = await walkDeck(fakeClient());
+    assert.equal(error, null, `crashed on a phone: ${(error as Error)?.stack ?? String(error)}`);
+    assert.ok(!cards.some(c => /couldn't be shown/.test(c)), `every card draws:\n${cards.join("\n")}`);
+    assert.ok(asked.some(s => JSON.stringify(s) === JSON.stringify({ agentId: "acme-main-1" })), `a question card asked for the asking agent's composer: ${JSON.stringify(asked)}\n${cards.join("\n")}`);
+    assert.match(cards.at(-1)!, /End of the deck/);
+  } finally { native.composersHost.set(null); delete brief.questionIds; }
 });
 
 test("the inbox's rows are one list while it is off: Catch up's deck never re-deals every render", async () => {

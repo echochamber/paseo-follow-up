@@ -4,25 +4,39 @@ What changed in each version of Follow-up, newest first. Follow-up shows "What's
 
 ## 2.7.0 (2026-12-06)
 
-The new workspace view is the default, Needs you got calmer, and lots of fixes.
-
-- **The new workspace view is the default.** One list, what needs you on top, the item you pick open beside it. In a tab, the side panel shows the list.
-
-![The new workspace view in its own tab: a question open whole with its lettered options, and beside it Needs you, Resources and Cards](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/c236809889b745a8872ed9baa5d10d1f1732be29/docs/screenshots/follow-up-notes-270-view.png#1120x650)
+Answer from Needs you, a quicker Dispatch, Settings search, and a new workspace view to try as a beta.
 
 - **Answer from Needs you.** Pick an option on the row, with a few seconds to Undo. Finished turns and merges go to a quiet Updates group that doesn't count toward the badge. Sign off is now Read.
-
-![Needs you on a phone: a row of tiles for Resources, Cards, Agents, PRs and Tasks, then three questions, each with its recommended answer one tap away](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/c236809889b745a8872ed9baa5d10d1f1732be29/docs/screenshots/follow-up-notes-270-phone.png#390x690)
 - **Your other Paseo plugins** can ask you things in Needs you too.
 - **Dispatch is quicker:** a pick closes it at once, with Undo in a toast. ⌘↵ runs the green action.
 - **Settings has search**, even when you type on the wrong keyboard layout. Dispatch and Compass each have one switch to turn them off.
 - **Shipping PRs has Workflows**: merge method, review and fixes per repo. Plus fewer tokens for agents and many smaller fixes.
+- **Try the new workspace view (beta).** One list, what needs you on top, the item you pick open beside it. It's off until you turn it on in Settings → Chats & display.
+
+![The new workspace view (beta) in its own tab: a question open whole with its lettered options, and beside it Needs you, Resources and Cards](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/c236809889b745a8872ed9baa5d10d1f1732be29/docs/screenshots/follow-up-notes-270-view.png#1120x650)
 
 Tip: Follow-up can be your sidebar. In Paseo's Settings → Sidebar, set View to Follow-up: Needs you.
 
-Want the previous workspace view back? Turn on Previous workspace view in Settings → Chats & display. It goes away in the next version. More in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releases/tag/v2.7.0).
+More in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releases/tag/v2.7.0).
 
 <details><summary>Full changelog since 2.6.1</summary>
+
+### The new workspace view (beta)
+
+Off by default; turn it on in Settings → Chats & display.
+
+- The workspace view puts what you reach for first: Needs you, then Resources and cards, with Agents, PRs and Tasks last and folded. Resources lists what you or an agent pinned, with pin and unpin on each row; found links sit under it.
+- Beside a workspace's Follow-up tab, the side panel shows the view's list (Needs you, Resources, Cards, Agents, PRs, Tasks) instead of "Showing in the tab"; a click opens the item in the tab, whose reader takes the full width.
+- A question open in the new view shows its Remove x again (desktop and phone), and so do the question dialog, the pill and the peek. Before, it stayed invisible until you hovered a spot nothing pointed you to.
+- In the workspace view, a short question shows its answers right under it. A long one runs its first lines full width, then the rest beside the answers. Phones and the side panel always stack.
+- On a large monitor the workspace view uses the width: a question's text keeps a readable line, its answers get more room, its context stands unfolded beside them, and a card's reply box sits beside the card.
+- The workspace view's Overview says what each PR waits on and who moves it, groups alike PRs, folds the goal to two lines, never cuts the PR count to "0 of …", says why a queued fix waits, and paints a fix red only when nobody handles it.
+- On a phone, the Overview's auto-send pause box puts Send now under its text, and the Agents list says a compacting main agent is compacting, as the Overview does.
+- The workspace view's section buttons never cut their name, count or status: on a phone or a narrow side panel the status moves to its own line, so PRs keeps "1 to fix" and Tasks "1 waiting on you".
+- The workspace view's list sits on the right and resizes, one plain Back follows history, lists show only unsettled items with "Show all N", and working agents spin.
+- In the side panel and on a phone, the workspace view shows Needs you under a fixed row of tiles (Resources, Cards, Agents, PRs, Tasks) that open their lists in place. The tab shows at most 5 rows a section, then "Show all N".
+- In the workspace view, the "N subagents" row only folds and unfolds the tree. It no longer opens the main agent's chat in the reader; the agent row above it does that. A click on it leaves the highlight on the row the reader shows.
+- A resource row in the workspace view opens the resource; Details, Copy link and Unpin sit in one … at its end. Controls shown on hover no longer vanish under the pointer (that Unpin, a toast's Undo, the agent peek).
 
 ### Home and Needs you
 
@@ -36,7 +50,6 @@ Want the previous workspace view back? Turn on Previous workspace view in Settin
 - Report an issue is simpler: no agent to pick. Each report gets its own workspace that asks you in Needs you, files after your yes, shows you the link and tidies itself away.
 - Search all of Follow-up's settings from the field on top of any settings tab: results from every tab as you type, and picking one opens its tab and points at it.
 - With Follow-up's sidebar list showing, ⌘⇧K (Ctrl+Shift+K) first puts the cursor in its filter. Press it again to search all of Home with what you typed.
-- The workspace view puts what you reach for first: Needs you, then Resources and cards, with Agents, PRs and Tasks last and folded. Resources lists what you or an agent pinned, with pin and unpin on each row; found links sit under it.
 - A PR ready to merge in Needs you now offers "Let the agent merge in <repo>", the same one-click choice (with Undo) the add-reviewers row has.
 - On Paseo 0.19, each workspace carries Follow-up's sidebar word ("Merge", "Question", "Done") as workspace metadata, so other plugins can show it too.
 - A Review or Action an agent asked about pull requests leaves Needs you on its own once those pull requests merge or close. One asked about pull requests that had already merged or closed stays until you handle it.
@@ -47,14 +60,14 @@ Want the previous workspace view back? Turn on Previous workspace view in Settin
 - Your questions: the chat card shows the answer's first line and opens the whole answer in place; the workspace view lists unread answers in Needs you, the rest behind one Your questions row.
 - Questions lead with their title. The question number now follows it in small grey text instead of opening the title in bold, on Needs you, the workspace view, the question sheet, Catch up and search.
 - "Waiting on you" counts only what Needs you lists, and an answered task reads "Answered · waits on the agent".
-- Beside a workspace's Follow-up tab, the side panel shows the view's list (Needs you, Resources, Cards, Agents, PRs, Tasks) instead of "Showing in the tab"; a click opens the item in the tab, whose reader takes the full width.
 - News has its own quiet Updates group under Needs you: finished turns you asked for, merges and answers to your questions. Only Needs you counts toward the badge, and Read (or Read all) clears an update. Sign off is now Read.
 - Search in Settings, a workspace's sections, your question history and Linked now finds what you meant when you typed on the wrong keyboard layout, like Home's search.
 - Rows that would read the same in the workspace view show which is which, a workspace with another plugin's item stays in Needs you after a turn ends, and Read shows only where it clears something.
 - Home and the sidebar list can each show only workspaces active in the last day, week or month (Display → Active), set separately like the sort. Anything that needs you, is working, snoozed or pinned still shows.
 - Setup now offers "Use Follow-up as your sidebar": a picture of the spot and where to pick it (Settings → Sidebar → View). Shown only on Paseo versions with sidebar views, until Follow-up is the sidebar.
-- A question open in the new workspace view shows its Remove x again (desktop and phone), and so do the question dialog, the pill and the peek. Before, it stayed invisible until you hovered a spot nothing pointed you to.
 - On a phone, the sidebar's status badges fit on one row that scrolls sideways, and the filter above them is slimmer, so your first workspace sits 56 px higher.
+- Short answer chips such as "CSV" now always show in full on Home and in the workspace view, instead of being cut to "C…".
+- Phone sidebar status badges sit closer together, fitting more in view before you swipe.
 
 ### Questions and answers
 
@@ -65,7 +78,6 @@ Want the previous workspace view back? Turn on Previous workspace view in Settin
 - When Paseo comes back after being unreachable, your answer leads the message to the agent, and Try now on a waiting answer responds at once even while Paseo is slow.
 - Questions look the same in the chat and in the view, and take less room: lettered options, your note or own answer written inside the option, More context beside Send, and a link the question names shown once.
 - A half-written answer to a question is kept: your pick, note or own answer and pasted images stay when the question leaves the screen and comes back, or after a reload, and the chat and the workspace view show the same draft.
-- In the workspace view, a short question shows its answers right under it. A long one runs its first lines full width, then the rest beside the answers. Phones and the side panel always stack.
 
 ### Repairs and PRs
 
@@ -74,8 +86,6 @@ Want the previous workspace view back? Turn on Previous workspace view in Settin
 - Setup and Settings → Chats & display now show Send to Paseo: see each PR's workspace and what it needs on GitHub and Graphite. Install it in one click, then pair Chrome; Follow-up shows each step's state.
 - A waiting task names the agent it waits on while that agent is running, next to its PR or re-check date.
 - A workspace moved to another host with Transfer keeps its Follow-up tasks (timed ones too), linked items and PRs; the old host says where they went instead of "Didn't go out". A copy brings the links.
-- The workspace view's Overview says what each PR waits on and who moves it, groups alike PRs, folds the goal to two lines, never cuts the PR count to "0 of …", says why a queued fix waits, and paints a fix red only when nobody handles it.
-- On a phone, the Overview's auto-send pause box puts Send now under its text, and the Agents list says a compacting main agent is compacting, as the Overview does.
 
 ### Agents and tools
 
@@ -87,18 +97,15 @@ Want the previous workspace view back? Turn on Previous workspace view in Settin
 - Follow-up has its own language setting (Same as Paseo, or a language it ships). Agents read and set it with display_settings and set_display; Settings shows it once a second language ships.
 - After an update, What's new shows the new version's notes and opens by itself, without reloading the app.
 - Agents can update a task by its id without repeating its title, and a refused task update shows them a correct example.
-- The new workspace view is now the default for everyone: a list of everything in the workspace, the item you pick read beside it. Want the old one for now? Turn on Previous workspace view in Settings → Chats & display.
 
 ### More
 
-- The workspace view's list sits on the right and resizes, one plain Back follows history, lists show only unsettled items with "Show all N", and working agents spin.
 - Every "working" spinner now turns in step, at the same angle as the others, instead of each at its own point in the turn.
 - The Working filter shows every workspace with an agent at work, including ones that also need you; its count matches. Each workspace is still one row in the list.
 
 ### Fixes
 
 - A card an agent shows, a question it asks you, or one you ask in chat now shows in the chat as a live card that opens it in Follow-up (the workspace view's reader); its follow-on calls fold into it.
-- In the side panel and on a phone, the workspace view shows Needs you under a fixed row of tiles (Resources, Cards, Agents, PRs, Tasks) that open their lists in place. The tab shows at most 5 rows a section, then "Show all N".
 - A PR in a repository you can't merge in (read-only or triage access) no longer asks you to merge it or add reviewers. Its row says it waits on the repository's maintainers.
 - Going Back, or switching workspaces with Workspace Switcher, no longer hides Follow-up for a moment: the header button, pill, sidebar view, Home and the workspace view draw at once with what they showed, then update.
 - A "Nothing needed" line in the chat stays that one quiet line after you send the next message. It no longer turns into a card that says "You replied".
@@ -112,15 +119,16 @@ Want the previous workspace view back? Turn on Previous workspace view in Settin
 - Needs you no longer says part of a PR waits on a person after that conflict, review or check is already fixed, and an agent can take back a part it flagged by mistake.
 - A click on a question row's title opens it instead of answering it, phone options are easier to tap, and picking an option no longer blanks Home. "All pull requests, base to top" now reads "See all pull requests".
 - Answer options are one compact list everywhere, tightest on phones, every consequence whole in the workspace view. On a phone, long answer lists no longer pin over the question; only Send stays pinned. Wide stacked answers stop at 720 px.
-- In the workspace view, the "N subagents" row only folds and unfolds the tree. It no longer opens the main agent's chat in the reader; the agent row above it does that. A click on it leaves the highlight on the row the reader shows.
 - Home and the sidebar view list a workspace once: a pinned workspace with a queued repair and a question no longer shows as two rows; its one row says "1 repair queued".
 - Needs you no longer keeps showing a row that's already gone, such as a Deferred message not sent after Defer cleared it, and pressing a row that's gone now says so and refreshes the list instead of doing nothing.
 - Put in the message box and Copy no longer mark a question answered. It stays open until you send the message, then counts as your pick.
 - A chat message no longer marks an agent's card answered or done. Every card (questions, Actions, Reviews) has Reply, and settles only on Done, your Reply, or the agent recording that your message answered it.
-- A resource row in the workspace view opens the resource; Details, Copy link and Unpin sit in one … at its end. Controls shown on hover no longer vanish under the pointer (that Unpin, a toast's Undo, the agent peek).
 - A finished workspace no longer shows "Send 1 task" with nothing to press. It shows Ready to finish with Ask to finish; with the main agent closed, it says so, the button opens it again, and Agents reads closed, not idle.
 - Catch up on the Android app no longer goes blank when one card fails: that card shows one line with Skip and the rest of the deck works. The phone app now runs the same code as web.
 - Home: a pinned update's Read button no longer draws over the row's time. The title and line now leave room for it.
+- Fixed: an open question no longer drops out of Needs you while another agent works or is in Later, a question you put off is never offered through a linked card, and a removed question's old options never come back.
+- On the Android app, Catch up's question cards draw again instead of "This card couldn't be shown": Follow-up no longer assumes the chat's message box always reports its text.
+- A Needs-you card that only pointed at an open question ("Waiting on your answer to Q30") now shows that question itself, in the card's place.
 
 </details>
 

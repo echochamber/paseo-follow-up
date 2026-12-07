@@ -26,7 +26,7 @@ import type { PluginRpcContract, PluginSubscriptionContract } from "@getpaseo/pl
 import { ValueFeed, WorkspacesFeed } from "./server/feeds";
 import { ContextRequests, contextRecipient, questionRecipient } from "./server/context-requests";
 import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
-import { agentContextPrompt, contextFor, deckCards, type ContextVia } from "./shared/catch-up";
+import { agentContextPrompt, contextFor, deckCards, needsSource, type ContextVia } from "./shared/catch-up";
 import { briefPane, buildHome } from "./shared/home";
 import { dailyBrief } from "./shared/daily-brief";
 import { workspaceNow } from "./shared/now";
@@ -177,7 +177,7 @@ import { VersionsStore, demoOverride, describeSelf, readPackage, type SelfInstal
 import { updatesViewSchema, type UpdatesView } from "./shared/updates";
 import { PLUGIN_NAME, releaseNotesViewSchema, type ReleaseNote, type ReleaseNotesView } from "./shared/changelog";
 import { BRIEF_KIND, BRIEF_VERSION, prState, prStates, validateNeedsYou, type NeedsYouRecord } from "./shared/brief";
-import { foldedAsk } from "./shared/needs-block";
+import { POINTER_FOLD_MIGRATION, foldedAsk } from "./shared/needs-block";
 import { ARCHIVED_NEEDS_YOU_NOTE, paseoShowsLive } from "./shared/reopen";
 import { ImageStore, readAttachmentImage } from "./server/image-store";
 import type { ImageRef, ImageUpload } from "./shared/images";
@@ -443,6 +443,12 @@ export default function contribute(server: PluginServerContext) {
       async sentByDeveloper(agentId, text) {
         const w = agentTrackedWorkspace(await store.snapshot(), agentId);
         if (w && anyAnsweredInChat(w.questions, [text])) await settleFromChat(store, w.id, agentId, [text]);
+      },
+      // invariant 300: what the worker's whole store says of a brief's linked questions, so a pick a stale screen
+      // shows for one already answered or removed is refused, whatever the screen's bounded history held.
+      async settledQuestions(workspaceId, ids) {
+        const w = (await store.snapshot()).workspaces.find(x => x.id === workspaceId);
+        return new Map((w?.questions ?? []).filter(q => ids.includes(q.id) && (q.answer || q.closed)).map(q => [q.id, q.answer ? "answered" as const : q.closed!.dismissed ? "removed" as const : "closed" as const]));
       },
       async replied(agentId, ids) {
         await repliedOpen.note(agentId, ids, (await trackedMain(agentId))?.questions ?? []);
@@ -724,6 +730,17 @@ export default function contribute(server: PluginServerContext) {
     await store.mutate(state => { state.migrations = [...state.migrations ?? [], BRIEF_REOPEN_MIGRATION]; });
   };
   /**
+   * 2.7 (invariant 302, a-pointer-ask-is-its-question): once, an open brief stored before the fold whose ask only points
+   * at open questions ("Waiting on your answer to Q30") becomes those questions (Inbox.foldPointers).
+   */
+  const foldPointers = async () => {
+    if ((await store.snapshot()).migrations?.includes(POINTER_FOLD_MIGRATION)) return;
+    const snapshot = await store.snapshot();
+    await inbox.foldPointers((agentId, workspaceId) => (snapshot.workspaces.find(w => w.id === workspaceId) ?? snapshot.workspaces.find(w => w.mainAgentId === agentId))?.questions)
+      .catch(error => console.warn("[follow-up] folding pointer cards failed:", error));
+    await store.mutate(state => { state.migrations = [...state.migrations ?? [], POINTER_FOLD_MIGRATION]; });
+  };
+  /**
    * 2.7 (invariant 292, a-draft-is-not-an-answer): once, an answer stored only as copied or put in the agent's message
    * box was a draft, never sent: it is dropped and its question reads open again (outside asks' records too).
    */
@@ -765,6 +782,7 @@ export default function contribute(server: PluginServerContext) {
     await dedupeQuestions();
     await dropUnsent();
     await reopenBriefs();
+    await foldPointers();
     await backupActiveScope();
     // Reviewers: the one-time seed from earlier requests, before history is pruned. An unreadable reviewers.json only affects Add reviewers.
     await reviewerStore.migrate(await store.snapshot()).catch(() => undefined);
@@ -1595,7 +1613,7 @@ export default function contribute(server: PluginServerContext) {
     const byId = new Map(tracked.map(w => [w.id, w]));
     const model = buildHome({ rows: list.rows, tracked, paseo: paseoList, now: Date.now(), sort: (settings as { home_sort?: SortMode }).home_sort, priorities, questions: context });
     const unread = questionsByWorkspace(context);
-    const cards = deckCards({ model, rows: list.rows, items: id => { const w = byId.get(id); return w ? needsYou(w) : []; }, answers: id => unread.get(id)?.unread ?? [] });
+    const cards = deckCards({ model, ...needsSource(list.rows, id => byId.get(id), Date.now(), id => unread.get(id)?.unread ?? []) });
     return { cards: cards.map(c => {
       const r = contextFor(context, { workspaceId: c.s.workspaceId, cardKey: c.key });
       return { key: c.key, kind: c.kind, workspaceId: c.s.workspaceId, agentId: c.s.agentId, title: c.s.title, line: c.s.line, questionId: c.questionId ?? null,
@@ -2565,6 +2583,8 @@ export default function contribute(server: PluginServerContext) {
       questionIds = linked.questionIds; createdIds = linked.createdIds; dismissed = linked.dismissed;
       // one-ask-one-title: a brief that folds into its question is named by the question everywhere.
       call = { ...call, ask: linked.ask };
+      // Invariant 302: an ask that only pointed at open questions is those questions, a decision like questions=[...].
+      if (linked.pointed.length) call = { ...call, kind: "decision" };
       // The brief maps decisions to questions by position, so the record keeps them aligned (a linked question shows as itself).
       const { questions: _refs, ...rest } = call;
       call = { ...rest, ...(linked.decisions.length ? { decisions: linked.decisions } : {}) };

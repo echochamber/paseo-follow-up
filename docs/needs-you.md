@@ -177,6 +177,18 @@ one-group filter, keyboard walk, Display's filters, search, phones), but its num
   Later, the agent's row shows and the workspace Later stays: it covers the workspace's items, which the flag doesn't
   change, and the developer chose its time. The agent's pane lists it under the agent's own Later, one row each
   ("This agent · Back at 22:19", "Workspace items · Back at 23:18"), each with its own Bring back now. After the flag is signed off, the workspace row is back in Later until its time or a new item.
+- **An agent's Later puts off only what it carries** (invariant 300, `eligibleNeeds`). The main agent's Later puts
+  off the workspace's items with its flag, but a question asked after it was set shows on the workspace's own row
+  (the parked items stay parked). Another root agent's Later puts off its own flag and the questions its brief links,
+  nothing else. A Working, Later or contributor row never covers a workspace that still asks something; only the
+  workspace's row or its main agent's deals the workspace's items in Catch up, and a brief that links an open question
+  (put off or not) is never a card of its own, so a put-off question can't be answered through it. A question another
+  root agent asked through its own live Needs-you ask (its brief links it) shows and is dealt on that agent's row,
+  once; the workspace's row carries everything else.
+- **A brief's links are the worker's call.** A brief resolves once no stored question it links is open; an id the
+  workspace never stored doesn't hold it open. A pick on a brief decision whose question the worker's store has
+  answered or removed is refused ("Q1 was already removed, so nothing was sent."), so a screen whose bounded history
+  (`HISTORY_KEPT`) no longer holds that question can't send it.
 - **Times.** The row menu resolves "Tonight 18:00" and "Tomorrow 09:00" on the device that picks them. An agent tool's
   `tonight`/`tomorrow` resolves on the daemon, in the timezone the developer's Follow-up client last reported
   (`follow.client-time-zone`, kept in `client-time-zone.json`); before any client has reported, the host's clock.
@@ -609,6 +621,15 @@ card beside a question list.
   brief's ask (`foldedAsk`), so the Home row, the sidebar row, the pill, the chat card and the panel name it the same
   way; the agent's context stays the card's body. Over several open questions the agent's own ask stays the title
   ("Two calls on the invoice export"); the first question's title would repeat as the card's item 1.
+- **A pointer ask is its question** (`a-pointer-ask-is-its-question`, invariant 302): a `needs_you` ask that only
+  points at open questions ("Waiting on your answer to Q30", "Please decide Q4 and Q7") is recorded as
+  `questions: [...]` would be (`pointedQuestions`, `shared/questions.ts`, run by `needsYouQuestions`), kind decision.
+  Needs you then shows the question itself in the brief's place and time, on every surface, and answering it settles
+  the brief. The rule for a mixed ask: only the one-line ask is read, and any word beyond pointing ("Answer Q30, then
+  merge #12") keeps the brief's own card as the agent wrote it, with the question as its own item (two asks, two
+  counts). Links and context never count. An id that isn't open (answered, withdrawn, dismissed, never stored) stays
+  plain text and never folds. A pointer brief stored before the rule folds once on install (`POINTER_FOLD_MIGRATION`,
+  `Inbox.foldPointers`, `foldPointerBrief`). Tests: `tests/needs-you-pointer.test.ts`, `tests/brief.test.ts`.
 - **Say it once** (`say-it-once`): a flag's headline line (the Home and sidebar row's text, the pill sheet's ask)
   never repeats its word, its pill label or the PR chip. A merged or closed PR's flag carries the PR's title
   (`ReasonEntry.title`, from `prEndEvent`) and reads it, not "#240 merged"; a flag stored before that keeps its line.

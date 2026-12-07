@@ -150,6 +150,7 @@ test("status badges on a phone: one row in a sideways scroller, Needs you first,
   assert.equal(s.length, 1, "one sideways scroller");
   assert.notEqual(flat(s[0]!.props.contentContainerStyle).flexWrap, "wrap", "its badges never wrap onto a second row");
   assert.equal(flat(s[0]!.props.contentContainerStyle).flexDirection, "row");
+  assert.equal(flat(s[0]!.props.contentContainerStyle).columnGap, 4, "compact spacing fits more badges before the fade");
   assert.deepEqual(badges(r).map(b => b.props.testID), ["needs", "updates", "older", "running", "waiting", "quiet"].map(g => `follow-up-status-badge-${g}`));
   // Zero counts stay hidden, as before.
   assert.ok(!badges(r).some(b => b.props.testID === "follow-up-status-badge-sending" || b.props.testID === "follow-up-status-badge-later"));
@@ -162,8 +163,11 @@ test("status badges on a phone: a smaller pill in a 44 touch box", async () => {
     const pill = r.root.findAll(n => n.type === "View" && n.props.testID === `${b.props.testID}-pill`)[0];
     assert.ok(pill, `${b.props.testID} draws its pill`);
     const h = flat(pill!.props.style).height as number;
+    assert.equal(flat(pill!.props.style).paddingHorizontal, 8, "trim the phone pill's side padding");
     assert.ok(h <= 24, `the pill is smaller than beta.24's 28 (${h})`);
     assert.ok(h + 2 * (box.paddingVertical as number) >= 44, `the touch box is 44 tall (${h} + 2 × ${box.paddingVertical})`);
+    assert.equal(box.paddingHorizontal ?? 0, 0, "the touch box never grows sideways into its neighbour");
+    assert.equal(b.props.hitSlop, undefined, "no sideways hit slop on phones");
   }
 });
 
@@ -188,4 +192,9 @@ test("status badges on the desktop sidebar: still wrap, no scroller", async () =
   await act(() => { r = create(createElement(StatusBadges as never, { theme, counts: six, filter: null, onFilter: () => {}, touch: false } as never)); });
   assert.equal(scroller(r).length, 0);
   assert.equal(flat(r.root.findAll(n => typeof n.type === "string" && n.props.accessibilityLabel === "Filter by status")[0]!.props.style).flexWrap, "wrap");
+  for (const b of badges(r)) {
+    const pill = flat((b.props.style as (s: object) => unknown)({}));
+    assert.equal(pill.paddingHorizontal, 7, "desktop padding stays unchanged");
+    assert.equal(pill.height, 20, "desktop height stays unchanged");
+  }
 });

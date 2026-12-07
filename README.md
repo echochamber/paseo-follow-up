@@ -39,15 +39,14 @@ idle for longer than a day, week or month, unless they need you.
 
 <img alt="Follow-up as Paseo's sidebar: status counts under the filter, the Overseer and two pinned workspaces on top, then Needs you" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-260-sidebar.png" width="321">
 
-Click a workspace and its view lists everything in it, what needs you first, then the resources and cards you pinned,
-its agents, PRs and tasks. Pick a line and it opens whole beside the list: a question to answer, a card, an agent's
-chat with a reply box. On a phone, Needs you sits under a row of tiles that open the rest. Open the view in a tab
-and the side panel beside it shows the list, while the tab reads the item full width.
+Each workspace's Follow-up panel, beside its chat, shows what needs you, its PRs and tasks, and the repairs it sent.
+A new workspace view is in beta: one list of everything in the workspace, what needs you first, and the item you pick
+open whole beside it; on a phone, Needs you sits under a row of tiles. Turn it on in Settings → Chats & display.
 
 Dispatch starts new work from a Linear issue, a link or a sentence: Follow-up makes the workspace, starts the agent and
 tracks it. Pick an action and Dispatch closes at once, with a toast to open the workspace or undo.
 
-<img alt="The workspace view: a question open whole with its lettered options, and beside it Needs you, Resources and Cards" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-270-view.png">
+<img alt="The new workspace view (beta): a question open whole with its lettered options, and beside it Needs you, Resources and Cards" src="https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/main/docs/screenshots/follow-up-notes-270-view.png">
 
 ### Automatic follow-ups, through merge, deploy and after
 

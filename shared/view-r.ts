@@ -402,6 +402,16 @@ export function dockTiles(s: { prs: SectionSummary; tasks: SectionSummary; resou
     { key: "tasks", label: "Tasks", icon: "ListChecks", count: s.tasks.count, words: urgent(s.tasks), tone: s.tasks.tone, muted: false },
   ];
 }
+/**
+ * Whether a dock row draws its tiles on one line (invariant 225, a tile never cuts its name, count or status): yes when
+ * every tile's one-line words (`words`, measured px), its chrome and the gaps fit the row's width; else each tile puts
+ * its status on a second line. Until both are measured (0), a phone starts at two lines and a panel at one.
+ */
+export const DOCK_SLACK = 2;
+export function dockOneLine(words: readonly number[], row: number, o: { chrome: number; gap: number; compact: boolean }): boolean {
+  if (!row || !words.length || words.some(w => !w)) return !o.compact;
+  return words.reduce((n, w) => n + w + o.chrome, 0) + o.gap * (words.length - 1) + DOCK_SLACK <= row;
+}
 /** The dock's two rows: what you reach for, then the machinery (`MACHINERY`), whichever tiles there are. */
 export const dockRows = (tiles: readonly DockTile[]): [DockTile[], DockTile[]] =>
   [tiles.filter(t => !MACHINERY.includes(t.key as IndexSection)), tiles.filter(t => MACHINERY.includes(t.key as IndexSection))];
@@ -429,13 +439,14 @@ export function lastActivityWords(at: string | null, now: number): string {
 /**
  * The tab's index column (invariant 269, the-index-is-on-the-right-and-resizable): on the right, so the view isn't
  * Paseo's sidebar and then a second sidebar; its share of the width is dragged (ResizableSplit), per device. The
- * default is the old fixed column (272, 300 or 320 px by the view's width, `indexDefaultFraction`); it never goes under
+ * default is the old fixed column (272, 300 or 320 px by the view's width, 380 from a 1600 px view on a wide screen,
+ * invariant 301, `indexDefaultFraction`); it never goes under
  * 240 px (a row keeps its title and state) and the reader keeps at least 420 px.
  */
 export const INDEX_SPLIT = { range: [0.15, 0.5] as [number, number], minSide: 240, minMain: 420 };
 /** The index's default share of a view `width` px wide: the old fixed column's width, as a share in INDEX_SPLIT's range. */
 export function indexDefaultFraction(width: number): number {
-  const px = width >= 1400 ? 320 : width >= 1100 ? 300 : 272;
+  const px = width >= 1600 ? 380 : width >= 1400 ? 320 : width >= 1100 ? 300 : 272;
   const [lo, hi] = INDEX_SPLIT.range;
   return width > 0 ? Math.min(hi, Math.max(lo, px / width)) : lo;
 }

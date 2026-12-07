@@ -327,3 +327,24 @@ test("another plugin's run on a phone renders under the phone's rules: the notic
   assert.equal(opened, "main-agent", "opens the run's agent");
   assert.ok(r!.root.findAll(n => n.props.accessibilityLabel === "Answer Coupon stacking, Progress Q1").length, "the Progress question's Answer");
 });
+
+// Invariant 301: a wide reader opens More context by its layout. Opened that way it drafts nothing: no suggestion
+// picked, an empty field (its placeholder), and Ask the agent disabled, so nothing is sent or costs anything until the
+// developer chooses. 2026-12-07 review of #581: it opened with "I don't get it" picked and its message filled in.
+test("More context opened by a wide layout (blank) picks nothing and drafts nothing", async () => {
+  const asked: string[] = [];
+  const { r, error } = await render(createElement(MorePanel, { theme, compact: false, blank: true, onClose: () => {}, onAsk: async (words: string) => { asked.push(words); }, target: { kind: "workspace", workspaceId: "ws-blank-301" } }));
+  assert.equal(error, null, (error as Error)?.message);
+  const radios = r!.root.findAll(n => n.props.accessibilityRole === "radio" && typeof n.type !== "string");
+  assert.ok(radios.length > 0, "the suggestions are on screen");
+  assert.ok(radios.every(n => !(n.props.accessibilityState as { checked?: boolean } | undefined)?.checked), "no suggestion picked");
+  const field = r!.root.findAll(n => n.props.accessibilityLabel === "What do you want to know?" && "value" in n.props)[0];
+  assert.equal(field?.props.value, "", "the field starts empty");
+  const ask = r!.root.findAll(n => n.props.title === "Ask the agent")[0];
+  assert.equal(ask?.props.disabled, true, "Ask the agent waits for words");
+  assert.deepEqual(asked, [], "nothing asked");
+  // Pressed open (no `blank`), it still starts on "I don't get it", as on every surface.
+  const pressed = await render(createElement(MorePanel, { theme, compact: false, onClose: () => {}, onAsk: async () => {}, target: { kind: "workspace", workspaceId: "ws-pressed-301" } }));
+  const first = pressed.r!.root.findAll(n => n.props.accessibilityRole === "radio" && typeof n.type !== "string")[0];
+  assert.equal((first?.props.accessibilityState as { checked?: boolean }).checked, true);
+});

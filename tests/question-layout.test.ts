@@ -22,7 +22,7 @@ const LONG = "The cache layer drops entries under load. I traced it to the evict
 const wide = { width: 900, phone: false, contextLines: 0 };
 
 test("layout: a short question is stacked at any width", () => {
-  for (const width of [480, 700, 900, 1400]) {
+  for (const width of [480, 700, 900]) {
     assert.equal(questionLayout({ ...wide, width, text: SHORT, options: two }).kind, "stacked", `${width}`);
     assert.equal(questionLayout({ ...wide, width, text: SHORT, options: five }).kind, "stacked", `${width} five`);
   }
