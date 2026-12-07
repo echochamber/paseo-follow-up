@@ -3725,6 +3725,20 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    of 2.7.0: the agent that planned "install Send to Paseo" could confirm it itself, which installed and started the
    `send-to-paseo` npm package with no action by the developer. Guarded by `tests/agent-install-approval.test.ts`.
 
+311. **The brief counts and lists what Needs you lists** (`the-brief-counts-and-lists-what-needs-you-lists`). Home's brief pane headline
+   (and `daily_brief`'s, from the same `briefPane`) starts where Needs you starts and counts the same rows: Home-level
+   rows with no workspace (another plugin's ask, an agent's request for approval, an issue nobody's on; `raisedLeads`,
+   in the order they head the group) lead it ("Start with Disk at 97%. It's urgent."), then the first workspace row, and
+   "N other things after that" is the strip's one Needs-you number. It never says "Nothing needs you" while Needs you
+   counts a row; a count it has no row for reads "1 thing needs you." 2026-12-07, renders of an agent's approval
+   request: the strip read "1 Needs you" and listed the row while the pane said "Nothing needs you.", since `briefPane`
+   read workspace rows only. The brief's Needs you today list (phones, `daily_brief`; `dailyBrief`) lists the same rows
+   in the same order: Home-level rows first (other plugins' asks and approval requests as Home holds them, then issues
+   nobody's on), then the workspace rows, so its lines plus "+N more" equal the headline's count. `dailyBrief` takes the
+   `alerts` as a required input, so no caller can leave them out; an approval request's line names tool `none` (only the
+   developer acts). Same day: the list had left out other plugins' asks and approval requests. Guarded by
+   `tests/brief-counts-raised.test.ts`.
+
 ## Bugs
 
 Every bug is fixed for its whole class:

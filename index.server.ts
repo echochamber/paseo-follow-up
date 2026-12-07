@@ -29,7 +29,7 @@ import { ValueFeed, WorkspacesFeed } from "./server/feeds";
 import { ContextRequests, contextRecipient, questionRecipient } from "./server/context-requests";
 import { agentQuestionPrompt, noteQuestionNext, questionHistory, questionsByWorkspace, questionTask } from "./shared/your-questions";
 import { agentContextPrompt, contextFor, deckCards, needsSource, type ContextVia } from "./shared/catch-up";
-import { briefPane, buildHome } from "./shared/home";
+import { briefPane, buildHome, raisedLeads } from "./shared/home";
 import { dailyBrief } from "./shared/daily-brief";
 import { workspaceNow } from "./shared/now";
 import { needsYou } from "./shared/attention";
@@ -1630,10 +1630,13 @@ export default function contribute(server: PluginServerContext) {
     const [state, list, paseoList, priorities, settings, context, queue, kept, clock] = await Promise.all([store.snapshot(), inbox.list(), paseoWorkspaces(), priorityStore.read(), inboxSettings(),
       contextRequests.list(), nobodyOnIt().catch(() => undefined), ranker?.calendarToday(now).catch(() => null) ?? Promise.resolve(null), briefClock()]);
     const tracked = state.workspaces.filter(w => w.enable_tracking);
-    const model = buildHome({ rows: list.rows, tracked, paseo: paseoList, now, sort: (settings as { home_sort?: SortMode }).home_sort, priorities, questions: context });
+    // Invariant 311: Home-level rows count and lead here as on Home (other plugins' asks, then Nobody's on it).
+    const home = await homeAlerts().catch(() => []);
+    const raised = raisedLeads(home, queue?.needs ?? []);
+    const model = buildHome({ rows: list.rows, tracked, paseo: paseoList, now, sort: (settings as { home_sort?: SortMode }).home_sort, priorities, questions: context, raised: raised.length });
     const meetings = kept?.events ?? null;
     return { meetings, meetingsAt: kept?.at ?? null, timeZone: clock.timeZone,
-      brief: dailyBrief({ model, pane: briefPane({ model, rows: list.rows, tracked, now }), nobody: queue?.needs ?? [], meetings, now, timeZone: clock.timeZone }) };
+      brief: dailyBrief({ model, pane: briefPane({ model, rows: list.rows, tracked, now, raised }), alerts: home, nobody: queue?.needs ?? [], meetings, now, timeZone: clock.timeZone }) };
   });
   handle(rpc.contextListRpc, async ({ workspaceId, state, query }) => {
     const all = await contextRequests.list(workspaceId ? { workspaceId } : {});
@@ -2284,7 +2287,8 @@ export default function contribute(server: PluginServerContext) {
   // Developer RPCs as agent tools (server/rpc-bridge.ts): the same handler the button's RPC runs; outside code is gated.
   const rpcBridge = makeRpcBridge(handlers as never, () => ({ paseo: api }));
   const agentApprovals = new AgentApprovals({ run: rpcBridge.callApproved, onChange: () => feeds.home() });
-  // Home-level Needs-you rows: Follow-up's own approval requests first, then other plugins' asks.
+  // Home-level Needs-you rows: Follow-up's own approval requests first, then other plugins' asks. The one list Home,
+  // the brief and daily_brief read (invariant 311).
   const homeAlerts = async () => [...agentApprovals.rows(), ...await alerts.homeRows()];
   handle(rpc.approvalActRpc, async ({ id, decision }, context) => { await requireReady(); return agentApprovals.act(id, decision, actorOf(context)); });
   // Settings → Display is host-scoped: read it here, write it through the host's settings RPC, as the screen does.

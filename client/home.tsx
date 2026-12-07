@@ -23,7 +23,7 @@ import { browserStatusRpc, controlRpc, inboxBriefRpc, sendRpc } from "../shared/
 import { needsYou, workspaceSnoozed } from "../shared/attention";
 import { briefAsks, briefCardShown, liveBrief } from "../shared/brief";
 import { flagHeadline, FYI_KEYS } from "../shared/headline";
-import { HOME_GROUPS, briefPane, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, prChipSpoken, sameText, sinceLabel, type HomeGroupId, type HomeModel, type LogLine, type Workstream } from "../shared/home";
+import { HOME_GROUPS, briefPane, raisedLeads, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, prChipSpoken, sameText, sinceLabel, type HomeGroupId, type HomeModel, type LogLine, type Workstream } from "../shared/home";
 import { age, backLabel, snoozeUntil, type InboxRow } from "../shared/inbox";
 import { errorText } from "../shared/errors";
 import { prLinksByNumber } from "../shared/presentation";
@@ -214,12 +214,15 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // Your questions: each unread answer is a card too (shared deckCards), so the button counts what Catch up deals.
   const questions = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.context, deps.sources.extras.context);
   const deckSize = useMemo(() => { const unread = questionsByWorkspace(questions); return deckCards({ model: { groups: arranged.byGroup }, ...needsSource(rows, id => deps.sources.live.get(id) as never, Date.now(), id => unread.get(id)?.unread ?? []) }).length; }, [arranged, rows, tracked, deps.sources.live, questions]);
-  const pane = useMemo(() => briefPane({ model, rows, tracked: deps.sources.live.all(), now: Date.now(), counts: stripCounts }), [model, rows, tracked, deps.sources.live, stripCounts]);
+  // Invariant 311: the headline starts where Needs you starts, Home-level rows (other plugins' asks, Nobody's on it) first.
+  const raisedRows = useMemo(() => raisedLeads(alerts, queue.needs), [alerts, queue.needs]);
+  const pane = useMemo(() => briefPane({ model, rows, tracked: deps.sources.live.all(), now: Date.now(), counts: stripCounts, raised: raisedRows }), [model, rows, tracked, deps.sources.live, stripCounts, raisedRows]);
   const rank = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.rank, deps.sources.extras.rank);
   // The daily brief (invariant 197): Home's live model plus the morning read's meetings, re-read when a ranking or the queue moves.
   const day = useDailyMeetings(`${queue.revision ?? ""}|${rank?.lastRunAt ?? ""}`);
-  const brief = useMemo(() => dailyBrief({ model, pane, nobody: queue.needs, meetings: day.meetings, now: Date.now(),
-    timeZone: day.timeZone ?? queue.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone }), [model, pane, queue, day]);
+  // Invariant 311: its list is what Needs you lists, Home-level rows (other plugins' asks, approval requests) included.
+  const brief = useMemo(() => dailyBrief({ model, pane, alerts, nobody: queue.needs, meetings: day.meetings, now: Date.now(),
+    timeZone: day.timeZone ?? queue.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone }), [model, pane, alerts, queue, day]);
   const overseerStatus = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.overseer, deps.sources.extras.overseer);
   const prStatsOn = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.prStatsOn, deps.sources.extras.prStatsOn);
   const openStats = prStatsOn && deps.openStats ? () => deps.openStats!() : undefined;
@@ -345,7 +348,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
     : current
     ? <DetailPane key={current.key} s={current} model={model} theme={theme} compact={compact} deps={deps} openFull={openFull} signOffNext={signOffNext} ask={ask?.key === current.key ? ask : null} onBack={compact && !route ? () => setSelected(null) : undefined} openAgent={navigation ? agentId => navigation.openAgent({ agentId }) : undefined} navigation={navigation} />
     : <BriefPane theme={theme} compact={compact} pane={pane} brief={brief} catchUp={deps.openCatchUp} deckSize={deckSize} onSelect={key => route ? route(key) : setSelected(key)}
-      onWaiting={() => compact && deps.openGroup ? deps.openGroup("waiting") : setFilter("waiting")} openLog={deps.openLog} sources={deps.sources}
+      onWaiting={() => compact && deps.openGroup ? deps.openGroup("waiting") : setFilter("waiting")} onNeeds={() => compact && deps.openGroup ? deps.openGroup("needs") : setFilter("needs")} openLog={deps.openLog} sources={deps.sources}
       queue={deps.openQueue && compassOn ? <SinceBlock theme={theme} compact={compact} openQueue={deps.openQueue} onStarted={() => deps.sources.extras.refreshDispatches()} navigation={navigation} raised={raisedKeys} revision={queue.revision} /> : null} />;
   // Nothing followed at all: no sort, no meters, just the empty state and its action.
   const nothing = model.groups.every(g => !g.items.length);
@@ -1005,7 +1008,7 @@ export const IMAGES_STAY_HERE = "Images stay in this box; the chat's box shows o
 
 // ---------- brief pane ----------
 
-function BriefPane({ theme, compact, pane, brief, onSelect, onWaiting, openLog, sources, catchUp, deckSize = 0, queue = null }: { theme: Theme; compact: boolean; pane: ReturnType<typeof briefPane>; brief: DailyBrief; onSelect: (key: string) => void; onWaiting: () => void; openLog: () => void; sources: HomeSources; catchUp?: () => void; deckSize?: number; queue?: ReactNode }) {
+function BriefPane({ theme, compact, pane, brief, onSelect, onWaiting, onNeeds, openLog, sources, catchUp, deckSize = 0, queue = null }: { theme: Theme; compact: boolean; pane: ReturnType<typeof briefPane>; brief: DailyBrief; onSelect: (key: string) => void; onWaiting: () => void; onNeeds: () => void; openLog: () => void; sources: HomeSources; catchUp?: () => void; deckSize?: number; queue?: ReactNode }) {
   const c = theme.colors; const t = text(c, compact);
   useTick(30_000);
   const now = Date.now();
@@ -1030,7 +1033,7 @@ function BriefPane({ theme, compact, pane, brief, onSelect, onWaiting, openLog, 
     {catchUp && deckSize > 0 ? <CatchUpButton theme={theme} compact={compact} count={deckSize} onPress={catchUp} plain /> : null}
     {/* Needs you today (phones, where the brief is its own screen): one list, each line opens its own thing (a row, Start…
         for an issue nobody's on). Desktop leaves it out: Home's Needs you is right beside the pane, in the same order. */}
-    {compact && <><View style={{ height: 8 }} /><TodayList brief={brief} theme={theme} onSelect={onSelect} /></>}
+    {compact && <><View style={{ height: 8 }} /><TodayList brief={brief} theme={theme} onSelect={onSelect} onMore={onNeeds} /></>}
     {/* The Morning brief's Linear queue: what moved since the developer last read it (client/brief-since.tsx). */}
     {queue}
     {/* Already sorted: what cleared, what Follow-up did on its own (Done while away, one line into the log) and what
