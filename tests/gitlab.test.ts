@@ -12,7 +12,7 @@ import { snapshotSchema } from "../shared/model";
 import { tempDir } from "./support/store-temp-dir";
 import { clock, pr, snapshot } from "./fixtures";
 
-// gitlab-reads-load-on-demand (invariant 315): GitLab merge requests are read through glab into the same Snapshot as
+// gitlab-reads-load-on-demand (invariant 335): GitLab merge requests are read through glab into the same Snapshot as
 // GitHub's PRs, by a reader loaded only when a GitLab PR is observed. Fixtures and a fake glab only (FOLLOW_UP_GLAB_BIN).
 const ROOT = join(import.meta.dirname, "..");
 const FAKE = join(ROOT, "tests/fixtures/fake-glab.mjs");

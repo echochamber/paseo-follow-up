@@ -44,7 +44,7 @@ never for github.com and never during the cold start; until then the project has
 ### Reading GitLab merge requests
 
 `Github.observe` is the one funnel every PR read goes through (the engine's ticks, Refresh, Done, PR actions). It hands
-GitLab PRs to `server/gitlab.ts` (invariant 315, `gitlab-reads-load-on-demand`), which it imports with a dynamic
+GitLab PRs to `server/gitlab.ts` (invariant 335, `gitlab-reads-load-on-demand`), which it imports with a dynamic
 `import()` the first time one is observed, so a host with only GitHub PRs never loads it. GitHub's off state, budget,
 Graphite and the deploy check don't apply to them; a workspace whose PRs are all on GitLab never says "GitHub off".
 

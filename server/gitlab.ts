@@ -7,7 +7,7 @@ import { gitlabMrApi, gitlabParts, gitlabProjectApi } from "../shared/forge";
 import type { Observation } from "./github";
 
 /**
- * GitLab merge requests, read through `glab api` (invariant 315, `gitlab-reads-load-on-demand`). Loaded only by a
+ * GitLab merge requests, read through `glab api` (invariant 335, `gitlab-reads-load-on-demand`). Loaded only by a
  * dynamic import from `Github.observe` when a tracked PR is a GitLab one, so a GitHub-only host never loads it. Each MR
  * maps onto the same Snapshot GitHub's reader fills, so every surface, repair and wait reads it unchanged:
  * state, head (sha), base (target_branch), draft, conflicts, approvals (reviewDecision), unresolved resolvable

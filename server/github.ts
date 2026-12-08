@@ -312,7 +312,7 @@ export class Github {
    * A fresh request (Refresh, opening the panel) and a foreground read (agent tools, actions) read in full.
    */
   async observe(prs: Pr[], o: ObserveOptions = {}): Promise<Map<string, Observation>> {
-    // GitLab merge requests go to their own reader (invariant 315), loaded on first use; GitHub's off state, budget,
+    // GitLab merge requests go to their own reader (invariant 335), loaded on first use; GitHub's off state, budget,
     // Graphite and deploy checks never apply to them, and a host with none never loads that reader.
     const lab = prs.filter(p => forgeOf(p.repo) === "gitlab");
     if (!lab.length) return this.observeGithub(prs, o);
