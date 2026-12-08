@@ -136,6 +136,7 @@ the developer's; it never clears a Needs-you flag and never passes the Overseer'
 | `priorities`, `set_priorities` | `follow.priorities` | read / planned |
 | `rank_status`, `rerank_priorities` | `follow.rank-status`, `follow.rank-now` | read / planned |
 | `usage` | `follow.usage` | read |
+| `usage_stats` | `follow.usage-stats` | read: Follow-up's own model use for a period (`window`, `today`, `week`), the page's model: the number (its share of the 5-hour limit with Smart Session's window cost), each feature with its models, switch and, on a heavy line, the cheaper setting it would write; acting is `set_agent_setting`, `set_feature`, `set_compass` and `set_follow_settings` ([usage.md](usage.md)) |
 | `overseer_status`, `overseer_start`, `overseer_restart`, `overseer_ask` | `follow.overseer-status`, `follow.overseer-start`, `follow.overseer-restart`, `follow.overseer-ask` | read / planned |
 | `inbox_list`, `inbox_brief` | `follow.inbox-list`, `follow.inbox-brief` | read (`inbox_list` rows carry `prs`: each PR the row is about, with its url) |
 | `read` (`sign_off`: its alias for one release), `snooze`, `set_finish_flags`, `inbox_act` | `follow.inbox-act` | planned; other agents only |

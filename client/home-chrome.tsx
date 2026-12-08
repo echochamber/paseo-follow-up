@@ -1,3 +1,4 @@
+import { ownWindowWords } from "../shared/usage-stats";
 import { FloatingSurface } from "./floating-surface";
 import { useKept } from "./kept";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -533,7 +534,7 @@ export const BADGE_TUCK = 4;
 const toneColor = (m: Pick<Meter, "tone">, c: Colors) => m.tone === "danger" ? c.statusDanger : m.tone === "warning" ? c.statusWarning : c.foregroundMuted;
 
 /** "Claude 5h 62% · 7d 41% · resets 14:10". Tap for each account. Nothing when Smart Session isn't there. */
-export function UsageMeters({ theme, sources, dense, hold = false }: { theme: Theme; sources: HomeSources; dense: boolean;
+export function UsageMeters({ theme, sources, dense, hold = false, onUsage }: { theme: Theme; sources: HomeSources; dense: boolean; /** Opens Follow-up's usage page (docs/usage.md). */ onUsage?: () => void;
   /** Home's hold line is on screen (HomeModel.hold): the memory meter doesn't repeat "· paused". */ hold?: boolean }) {
   const c = theme.colors;
   const usage = useSyncExternalStore(sources.extras.subscribe, sources.extras.usage, sources.extras.usage);
@@ -541,7 +542,8 @@ export function UsageMeters({ theme, sources, dense, hold = false }: { theme: Th
   const list = useMemo(() => meters(usage, Math.max(now, Date.now())), [usage, now]);
   const [open, setOpen] = useState<string | null>(null);
   const vm = usage.resources && resourceMeter(usage.resources, now) ? usage.resources : null;
-  if (!list.length && !vm) return null;
+  const own = onUsage ? ownWindowWords(usage.own) : null;
+  if (!list.length && !vm && !own) return null;
   const detail = list.find(m => m.family === open);
   return <View style={{ paddingHorizontal: dense ? 8 : 16, gap: 4 }}>
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 2 }}>
@@ -554,6 +556,7 @@ export function UsageMeters({ theme, sources, dense, hold = false }: { theme: Th
           {meterText(m, now)}{m.accounts.length > 1 ? ` · ${m.accounts.length} accounts` : ""}
         </Text>
       </Pressable>)}
+      {own && onUsage && <OwnUsage theme={theme} words={own} onUsage={onUsage} />}
     </View>
     {detail && <View style={{ gap: 2, paddingLeft: 4, paddingBottom: 2 }}>
       {detail.accounts.map(a => <Text key={a.id} numberOfLines={1} style={{ color: c.foregroundMuted, fontSize: 11, fontVariant: ["tabular-nums"] }}>
@@ -561,6 +564,20 @@ export function UsageMeters({ theme, sources, dense, hold = false }: { theme: Th
       </Text>)}
     </View>}
   </View>;
+}
+/**
+ * Follow-up's own part of the 5-hour meter, beside it ("Follow-up: about 17 of the 62%"), or its tokens in the window
+ * without Smart Session's window cost; amber from 10%. The usage page's entry. It rides the meters' own value
+ * (`usage.own` on the home feed and follow.usage): no read of its own (invariant 18). Nothing until Follow-up used a model.
+ */
+function OwnUsage({ theme, words, onUsage }: { theme: Theme; words: { text: string; warning: boolean }; onUsage: () => void }) {
+  const c = theme.colors;
+  const tone = words.warning ? c.statusWarning : c.foregroundMuted;
+  return <Pressable accessibilityRole="link" accessibilityLabel={`${words.text}. Open Follow-up's usage`} onPress={onUsage}
+    style={(st: { pressed: boolean; hovered?: boolean }) => ({ flexDirection: "row", alignItems: "center", gap: 5, minHeight: 22, opacity: st.hovered ? 0.8 : 1 })}>
+    <Icon name="Gauge" size={12} color={tone} />
+    <Text numberOfLines={1} style={{ color: tone, fontSize: 11, fontVariant: ["tabular-nums"], textDecorationLine: "underline", textDecorationColor: withAlpha(c.foreground, 0.25) } as never}>{words.text}</Text>
+  </Pressable>;
 }
 /**
  * "Paseo memory 72% · CPU 40%", the resource governor's view. Text stays muted like the provider meters; the bar

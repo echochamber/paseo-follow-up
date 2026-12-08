@@ -17,6 +17,9 @@ import { JobRows, agentSettingsKey, useAgentSettings, type JobExtra } from "./jo
 import { Button, errorText, text, type Theme } from "./kit";
 
 export { agentSettingsKey } from "./job-rows";
+/** Opens Follow-up's usage page (set by index.client.tsx, like PR stats' setOpenStats). */
+let openUsagePage: (() => void) | null = null;
+export function setOpenUsage(open: () => void): void { openUsagePage = open; }
 const key = agentSettingsKey;
 const DEFAULT = "__default";
 
@@ -41,6 +44,11 @@ export function AgentSettings({ theme, compact }: Pick<PluginSurfaceProps, "them
   };
   const info = "Which agent Follow-up uses for each of its own jobs. Recommended picks come from what Paseo has: with Claude, Haiku for summaries, Sonnet for AI priority, the newest Opus for the Overseer and the main agent's setup for recovery; otherwise a model of the size each job needs. Summaries and AI priority are one-shot jobs: on a provider other than Claude or Codex, each runs as a short hidden agent that's archived when it answers. Changes apply from the next call; the Overseer switches when you restart it.";
   return <SettingsSection title="Helper agents" info={info}>
+    {/* One quiet link to what each job used (the usage page); no measured numbers here (decided: not now). */}
+    {openUsagePage && <Pressable accessibilityRole="link" accessibilityLabel="What each one used: open Follow-up's usage" hitSlop={6} onPress={() => openUsagePage?.()}
+      style={{ alignSelf: "flex-start", minHeight: compact ? 44 : 28, justifyContent: "center", paddingHorizontal: 4 }}>
+      <Text style={[t.small, { color: c.accent }]}>What each one used →</Text>
+    </Pressable>}
     <SettingsCard>
       <JobRows theme={theme} compact={compact} order={SETTINGS_ORDER} extra={more} />
     </SettingsCard>
