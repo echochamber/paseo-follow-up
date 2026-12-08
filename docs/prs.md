@@ -65,9 +65,14 @@ prints each page as its own array) and fills the same Snapshot GitHub's reader d
 | `failedChecks`, `otherFailedChecks`, `checksPending`, `checksRunning`, `checksSeen`, `checksHead` | the head pipeline's jobs: every failed or canceled job counts, an `allow_failure` one as optional; manual and skipped jobs are nothing reported; a pipeline on another commit is nothing reported on the head yet |
 | `mergeWhenReady` | `merge_when_pipeline_succeeds` / `auto_merge_enabled` |
 
-It backs off like GitHub's reader (`dueForRead`, merged and closed MRs aren't read again). A due MR is read alone first;
-when nothing the full read decides on moved (`mrPrint`) its last snapshot stands, up to `SAFETY_READ_MS`; while its
-pipeline runs only the jobs are read again. A failed read keeps what is known; a 404 says the merge request is
+It backs off like GitHub's reader (`dueForRead`, merged and closed MRs aren't read again). A due MR, hot or not, is
+read alone first (`gitlab-hot-reads-cost-two-calls`): its head pipeline's jobs are read again only while the pipeline
+runs or when it moved (`pipelinePrint`: head, id, status), so a hot MR with nothing else changed costs two calls a tick
+(MR and jobs), not five. Approvals and discussions are read again only when what tells of them on the MR moved
+(`notesPrint`: updated_at, head, user_notes_count, `detailed_merge_status`, `blocking_discussions_resolved`, state,
+target; an approval or a resolved thread can move only the merge status or blocking_discussions_resolved, since system
+notes aren't user notes), on Refresh (a fresh read), or when the last full read is `FULL_READ_MS` (10 min) old.
+A failed read keeps what is known; a 404 says the merge request is
 unavailable; no glab says so. A rate limit (HTTP 429, `gitlab-rate-limit-pauses-the-host`) pauses reads on that host,
 like GitHub's out-of-budget: each MR keeps its last snapshot and its last error (no new error), one never read
 says when reads resume, and nothing on that host is read, even fresh, until the pause ends. glab 1.132.0 prints only `glab: HTTP 429` (no Retry-After), so the pause is one minute,

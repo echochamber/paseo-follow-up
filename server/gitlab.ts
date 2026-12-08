@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import type { Pr, Snapshot } from "../shared/model";
-import { cadence, dueForRead, SAFETY_READ_MS } from "../shared/poll";
+import { cadence, dueForRead } from "../shared/poll";
 import { cacheAge } from "../shared/cache-age";
 import { gitlabMrApi, gitlabParts, gitlabProjectApi } from "../shared/forge";
 import type { Observation } from "./github";
@@ -15,10 +15,12 @@ import type { Observation } from "./github";
  * detailed_merge_status (mergeStateStatus) and `prWorkflow: "gitlab"`. Auth is glab's own, per host (`glab auth login`,
  * or GITLAB_TOKEN with GITLAB_HOST); `FOLLOW_UP_GLAB_BIN` names another glab (the tests' fake).
  *
- * Cost: the backoff is GitHub's (shared/poll.ts `dueForRead`). A due MR is read alone first (one call); when nothing
- * the full read decides on moved (`mrPrint`: updated_at, sha, state, target, draft, conflicts, merge status, the head
- * pipeline's id and status) its last snapshot stands, up to SAFETY_READ_MS. While its pipeline runs, the jobs are read
- * again (one more call); anything else that moved reads approvals, discussions and jobs too.
+ * Cost (`gitlab-hot-reads-cost-two-calls`): the backoff is GitHub's (shared/poll.ts `dueForRead`). A due MR, hot or
+ * not, is read alone first (one call). Its head pipeline's jobs are read again only while it runs or when it moved
+ * (`pipelinePrint`: head, id, status), so a hot MR with nothing else changed costs two calls a tick. Approvals and
+ * discussions are read again only when what tells of them on the MR moved (`notesPrint`: updated_at, head,
+ * user_notes_count, merge status, blocking_discussions_resolved, state, target), on a fresh read (Refresh), or when the
+ * last full read is FULL_READ_MS (10 min) old.
  *
  * Rate limits (HTTP 429, `gitlab-rate-limit-pauses-the-host`): like GitHub's out-of-budget, nothing more is read on that
  * host until the pause ends; each MR keeps its last snapshot and its last error (no new error, nothing blanked), and an
@@ -136,10 +138,19 @@ export function parseMr(mr: Node, parts: { trunk: string; approvals: Node | null
     prWorkflow: "gitlab", mergeStateStatus,
   };
 }
-/** What a lone MR read says about everything the full read decides on: unchanged means the last snapshot stands. */
-export function mrPrint(mr: Node): string {
+/**
+ * What, on the MR itself, tells that its approvals or discussions may have moved: unchanged means the last full read's
+ * approvals and threads stand. updated_at, the head and user_notes_count, plus the merge status and
+ * blocking_discussions_resolved, since an approval or a resolved thread need not move the others (system notes aren't
+ * user notes).
+ */
+export function notesPrint(mr: Node): string {
+  return JSON.stringify([mr.updated_at ?? null, mr.sha, mr.user_notes_count ?? null, mr.detailed_merge_status ?? mr.merge_status ?? null, mr.blocking_discussions_resolved ?? null, mr.state, mr.target_branch]);
+}
+/** The head pipeline as the MR shows it: its jobs are read again when this moves, or while it runs. */
+export function pipelinePrint(mr: Node): string {
   const p = mr.head_pipeline;
-  return JSON.stringify([mr.updated_at ?? null, mr.state, mr.sha, mr.target_branch, !!(mr.draft ?? mr.work_in_progress), mr.has_conflicts ?? null, mr.detailed_merge_status ?? mr.merge_status ?? null, !!(mr.merge_when_pipeline_succeeds || mr.auto_merge_enabled), p?.id ?? null, p?.status ?? null, p?.sha ?? null]);
+  return JSON.stringify([mr.sha, p?.id ?? null, p?.status ?? null, p?.sha ?? null]);
 }
 const pipelineRunning = (mr: Node) => !!mr.head_pipeline && RUNNING_PIPELINE.has(mr.head_pipeline.status);
 
@@ -149,6 +160,8 @@ const MAX_PAGES = 10;
 const PARALLEL = 4;
 /** How long a project's default branch is trusted. */
 export const TRUNK_TTL_MS = 60 * 60_000;
+/** The backstop: approvals and discussions are read in full at least this often, whatever the MR shows. */
+export const FULL_READ_MS = 10 * 60_000;
 const UNAVAILABLE = "GitLab status unavailable; check glab authentication and project access";
 const MISSING = "GitLab status unavailable: glab isn't installed on this machine";
 const GONE = "Merge request unavailable; check access and its number";
@@ -165,7 +178,7 @@ export class Gitlab {
   private seenAt = new Map<string, number>();
   private prints = new Map<string, string>();
   /** The last full read of each MR: its print, when, and the parts a lone MR read can't see. */
-  private full = new Map<string, { print: string; at: number; approvals: Node | null; threads: Snapshot["threads"]; whole: boolean }>();
+  private full = new Map<string, { notes: string; pipe: string; at: number; approvals: Node | null; threads: Snapshot["threads"]; whole: boolean; jobs: Node[]; jobsWhole: boolean }>();
   private trunks = new Map<string, { until: number; branch: Promise<string> }>();
   /** Hosts that answered 429: no reads there until `until`; `ms` is the pause that set it (the next one doubles it). */
   private limited = new Map<string, { until: number; ms: number }>();
@@ -232,26 +245,29 @@ export class Gitlab {
       if (!mr || typeof mr !== "object" || typeof mr.sha !== "string") throw new GlabError("Merge request unavailable", 404);
       this.readAt.set(p.key, this.now());
       this.limited.delete(hostOf(p)); // the host answers again: a later 429 starts from the first pause
-      const print = mrPrint(mr);
+      // Hot or not, a tick costs the MR, plus the head pipeline's jobs only while it runs or it moved (head, id, status).
+      // Approvals and discussions are read again only when what tells of them moved (`notesPrint`), or fresh, or the
+      // last full read is FULL_READ_MS old (gitlab-hot-reads-cost-two-calls).
       const before = this.full.get(p.key);
       const last = this.last.get(p.key);
-      const settled = !fresh && !!before && before.print === print && cacheAge(this.now(), before.at) < SAFETY_READ_MS && !!last?.snapshot && !last.error;
-      if (settled && !pipelineRunning(mr)) { this.stats.reused++; return { snapshot: { ...last!.snapshot!, observedAt: askedAt }, error: null }; }
+      const notes = notesPrint(mr), pipe = pipelinePrint(mr);
+      const keep = !fresh && !!before && before.notes === notes && cacheAge(this.now(), before.at) < FULL_READ_MS && !!last?.snapshot && !last.error;
       const pipelineId = mr.head_pipeline?.sha === mr.sha ? mr.head_pipeline?.id : null;
-      const jobsRead = pipelineId ? this.pages(p.repo, gitlabProjectApi(p.repo, `/pipelines/${pipelineId}/jobs`)) : Promise.resolve({ items: [], whole: true });
-      if (settled) {
-        // Only the pipeline moves: its jobs again, the rest as the last full read saw it.
-        const jobs = await jobsRead;
+      const jobsMoved = !keep || before!.pipe !== pipe || pipelineRunning(mr);
+      const jobs = !jobsMoved ? { items: before!.jobs, whole: before!.jobsWhole }
+        : pipelineId ? await this.pages(p.repo, gitlabProjectApi(p.repo, `/pipelines/${pipelineId}/jobs`)) : { items: [], whole: true };
+      if (keep) {
+        if (!jobsMoved) this.stats.reused++;
+        this.full.set(p.key, { ...before!, pipe, jobs: jobs.items, jobsWhole: jobs.whole });
         return { snapshot: parseMr(mr, { trunk: last!.snapshot!.trunk, approvals: before!.approvals, threads: before!.threads, jobs: jobs.items, whole: before!.whole && jobs.whole, observedAt: askedAt }), error: null };
       }
-      const [trunk, approvals, discussions, jobs] = await Promise.all([
+      const [trunk, approvals, discussions] = await Promise.all([
         this.trunk(p.repo), this.call(p.repo, gitlabMrApi(p.repo, p.number, "/approvals")) as Promise<Node>,
-        this.pages(p.repo, gitlabMrApi(p.repo, p.number, "/discussions")), jobsRead,
+        this.pages(p.repo, gitlabMrApi(p.repo, p.number, "/discussions")),
       ]);
       const threads = threadsOf(discussions.items, askedAt);
-      const whole = discussions.whole && jobs.whole;
-      this.full.set(p.key, { print, at: this.now(), approvals, threads, whole });
-      return { snapshot: parseMr(mr, { trunk, approvals, threads, jobs: jobs.items, whole, observedAt: askedAt }), error: null };
+      this.full.set(p.key, { notes, pipe, at: this.now(), approvals, threads, whole: discussions.whole, jobs: jobs.items, jobsWhole: jobs.whole });
+      return { snapshot: parseMr(mr, { trunk, approvals, threads, jobs: jobs.items, whole: discussions.whole && jobs.whole, observedAt: askedAt }), error: null };
     } catch (error) {
       const e = error as GlabError;
       if (e?.status === 429) { this.limit(hostOf(p)); return this.waiting(p); }
