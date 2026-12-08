@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { cacheAge } from "../shared/cache-age";
 
 /**
- * Which git hosts other than github.com are a GitLab (`gitlab-host-check-is-lazy`, invariant 314). gitlab.com and the
+ * Which git hosts other than github.com are a GitLab (`gitlab-host-check-is-lazy`, invariant 334). gitlab.com and the
  * host in `GITLAB_HOST` are known without asking. Any other host is asked once, `glab auth status --hostname <host>`
  * (glab knows it: logged in there), cached per host: a yes for the worker's life, a no for `NO_RECHECK_MS`. Nothing is
  * asked for a github.com remote, and nothing before start-up is done: a host met during the cold start is queued and

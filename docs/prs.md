@@ -26,7 +26,7 @@
 
 ## Repositories, keys and links (GitHub and GitLab)
 
-`shared/forge.ts` is the one place that knows what a repository and a PR key look like (invariant 314,
+`shared/forge.ts` is the one place that knows what a repository and a PR key look like (invariant 334,
 `one-forge-module`). A repository is GitHub's `owner/name` or a GitLab project `host/group/…/project` (the host comes
 first, with a dot; any depth of subgroups). A PR key is `<repo>#<number>` on both, so `gitlab.acme.dev/platform/app#18`
 is merge request !18. Callers parse with `parsePrKey`, `repoOfKey`, `numberOfKey`, `prRef` and `prOfUrl`, validate

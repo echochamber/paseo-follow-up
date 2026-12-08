@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * The one place that knows what a repository and a PR key look like, and where they live (invariant 314,
+ * The one place that knows what a repository and a PR key look like, and where they live (invariant 334,
  * `one-forge-module`). A repository is either GitHub's `owner/name` or GitLab's `host/group/…/project` (the first
  * segment is the host, with a dot, and the project sits at any depth under it, self-hosted or gitlab.com). A PR key is
  * `<repo>#<number>` for both; GitLab's merge request iid is the number. Every other module parses and builds through

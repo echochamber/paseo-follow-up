@@ -118,7 +118,7 @@ test("glab's host check: no update check, a port goes in GITLAB_HOST, run outsid
   assert.match(await readFile(join(import.meta.dirname, "../server/gitlab-hosts.ts"), "utf8"), /cwd: tmpdir\(\)/, "glab runs outside any git checkout");
 });
 
-// one-forge-module (invariant 314): repositories and PR keys are parsed and PR URLs built only in shared/forge.ts.
+// one-forge-module (invariant 334): repositories and PR keys are parsed and PR URLs built only in shared/forge.ts.
 const SCAN = ["index.server.ts", "index.client.tsx", "server", "shared", "client"];
 /** Vendored or about Follow-up's own GitHub repository, never a tracked PR's. */
 const SKIP = [/-source\.ts$/, /^server\/report-issue\//, /^server\/call-plugin\//, /^shared\/forge\.ts$/];
