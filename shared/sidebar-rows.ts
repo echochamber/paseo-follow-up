@@ -1,13 +1,14 @@
+import { NEW_ICON } from "./new-name";
+
 // Follow-up's sidebar rows (invariants 332 and 333): pure rules the client rows, Settings' picture and the tests share.
 
 /**
  * Each row's own icon (invariant 332). Paseo's Settings → Sidebar lists every plugin row with one shared icon, so the
- * sidebar is the only place they are told apart by glyph: none of these is used anywhere else in Follow-up, and none
- * is a glyph Paseo's own rows draw. Follow-up's row draws `FOLLOW_UP_ICON` (invariant 35). Catch up keeps Layers, its
- * icon on Home's button and in ⌘K. Dispatch is Pickaxe ("go do the work"): Send is the paper plane of Send and the
- * Sending section, and SquarePen is Paseo's New agent.
+ * sidebar is the only place they are told apart by glyph, and each is a plain shape, never a metaphor. Follow-up's row
+ * draws `FOLLOW_UP_ICON` (invariant 35). Catch up keeps Layers, its icon on Home's button and in ⌘K. Dispatch is
+ * `NEW_ICON` (ClipboardPlus), the same on every Dispatch surface and on no other.
  */
-export const ROW_ICONS = { catchUp: "Layers", dispatch: "Pickaxe" } as const;
+export const ROW_ICONS = { catchUp: "Layers", dispatch: NEW_ICON } as const;
 
 /** Paseo's Settings → Sidebar lists plugin rows by title alone; the title names whose row it is. */
 export const ownedTitle = (name: string) => `Follow-up: ${name}`;

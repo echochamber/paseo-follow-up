@@ -8,7 +8,7 @@ import { createNewKey, createSearchKey, installSearchShortcut } from "./client/s
 import { requestSearch } from "./client/search-focus";
 import { contributeNewRow } from "./client/new-entry";
 import { contributeCatchUpRow } from "./client/sidebar-rows";
-import { NEW_NAME, OLD_NAMES } from "./shared/new-name";
+import { NEW_ICON, NEW_NAME, OLD_NAMES } from "./shared/new-name";
 import { closeNew, newShowing, openNew, setNewFallback, type NewRequest } from "./client/new";
 import { withButtonVisibility } from "./client/button-visibility";
 import { type PluginClientContext, type PluginButtonRegistration, type PluginScreenProps, type PluginSurfaceProps, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
@@ -264,7 +264,7 @@ export default function contribute(host: PluginClientContext) {
     // Dispatch off (invariant 242): no ⌘K item until it's on again.
     if (!featureOnNow("dispatch")) return;
     const label = newKey.label();
-    removeNew = client.addCommandCenterItem({ id: "follow-up-new", title: label ? `Follow-up: ${NEW_NAME}… (${label})` : `Follow-up: ${NEW_NAME}…`, icon: "Plus", keywords: [...OLD_NAMES, "dispatch", "start", "workspace", "issue", "linear", "task", "create"], context: "global",
+    removeNew = client.addCommandCenterItem({ id: "follow-up-new", title: label ? `Follow-up: ${NEW_NAME}… (${label})` : `Follow-up: ${NEW_NAME}…`, icon: NEW_ICON, keywords: [...OLD_NAMES, "dispatch", "start", "workspace", "issue", "linear", "task", "create"], context: "global",
       onSelect({ openScreen }) { enterNew(openScreen); } });
   };
   removers.push(followFeature("dispatch", syncNew), newKey.subscribe(syncNew), () => removeNew?.());

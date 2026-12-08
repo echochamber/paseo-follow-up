@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { bundleStores, fakeHost, settle } from "./client-stores";
 import { displayPreferences } from "../shared/display";
 import { MODE } from "../shared/catch-up";
-import { NEW_NAME } from "../shared/new-name";
+import { NEW_ICON, NEW_NAME } from "../shared/new-name";
 import { ROW_ICONS, catchUpRowOn, countRow, followUpRowActive, ownedTitle } from "../shared/sidebar-rows";
 
 /**
@@ -76,19 +76,23 @@ test("332: the three switches sit in one card, In the sidebar, and nowhere else 
   for (const id of ["display.in-the-sidebar.follow-up", "display.in-the-sidebar.catch-up", "display.in-the-sidebar.dispatch"]) assert.ok(entries.includes(id), `Settings search finds ${id}`);
 });
 
-test("332: each row draws an icon of its own, used nowhere else in Follow-up", async () => {
-  assert.notEqual(ROW_ICONS.dispatch, "Send", "the paper plane is Send's and the Sending section's");
-  assert.notEqual(ROW_ICONS.dispatch, "Plus", "Plus is Paseo's New workspace");
+test("332: Dispatch has one plain icon, on every Dispatch surface and on no other", async () => {
+  assert.equal(ROW_ICONS.dispatch, NEW_ICON);
+  for (const taken of ["Send", "Plus", "ListPlus", "SquarePen"]) assert.notEqual(NEW_ICON, taken, `${taken} is another thing's icon`);
+  for (const metaphor of ["Pickaxe", "Hammer", "Wand", "WandSparkles", "Rocket", "Sparkles"]) assert.notEqual(NEW_ICON, metaphor, "a plain shape, never a metaphor");
   const files = ["index.client.tsx", ...(await readdir(join(root, "client"))).filter(f => /\.tsx?$/.test(f)).map(f => `client/${f}`),
-    ...(await readdir(join(root, "shared"))).filter(f => /\.ts$/.test(f) && f !== "sidebar-rows.ts").map(f => `shared/${f}`)];
-  const uses: string[] = [];
-  for (const f of files) {
-    const s = await read(f);
-    if (s.includes(`"${ROW_ICONS.dispatch}"`)) uses.push(f);
-  }
-  assert.deepEqual(uses, [], `${ROW_ICONS.dispatch} is the Dispatch row's alone`);
-  const entry = await read("client/new-entry.tsx");
-  assert.match(entry, /icon=\{ROW_ICONS\.dispatch\}/);
+    ...(await readdir(join(root, "shared"))).filter(f => /\.ts$/.test(f) && f !== "new-name.ts").map(f => `shared/${f}`),
+    ...(await readdir(join(root, "server"))).filter(f => /\.(ts|mjs)$/.test(f) && !f.endsWith("-source.ts")).map(f => `server/${f}`)];
+  const literal: string[] = [];
+  for (const f of files) if ((await read(f)).includes(`"${NEW_ICON}"`)) literal.push(f);
+  assert.deepEqual(literal, [], `${NEW_ICON} is spelled once, as NEW_ICON in shared/new-name.ts`);
+  // Every Dispatch surface draws it: the row, Home's three buttons, ⌘K and its Settings tab.
+  assert.match(await read("client/new-entry.tsx"), /icon=\{ROW_ICONS\.dispatch\}/);
+  const home = await read("client/home.tsx");
+  assert.equal((home.match(/icon=\{NEW_ICON\} (title|label)=\{NEW_NAME\}/g) ?? []).length, 3, "Home's Dispatch buttons");
+  assert.ok(!/icon="Plus" (title|label)=\{NEW_NAME\}/.test(home), "no Dispatch button on Plus");
+  assert.match(await read("index.client.tsx"), /id: "follow-up-new"[^\n]*icon: NEW_ICON/, "⌘K");
+  assert.match(await read("shared/settings-nav.ts"), /id: "new", title: NEW_WORK, icon: NEW_ICON/, "its Settings tab");
 });
 
 test("333: the count shows once, on Catch up while its row is on, else on Follow-up's", async () => {

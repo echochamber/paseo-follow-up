@@ -3842,8 +3842,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    key and Back to Home, Catch up on Home's button and in ⌘K, Dispatch as invariant 114 says. Order and a per-device hide
    are Paseo's (its Settings → Sidebar, which a plugin can't read, set or open), and it lists plugin rows by title with
    one shared icon, so every row's title names Follow-up (`ownedTitle`, "Follow-up: Catch up") and every row draws an
-   icon no other Follow-up surface uses (`ROW_ICONS`, `shared/sidebar-rows.ts`; Dispatch is Pickaxe, never Send's paper
-   plane). 2026-12-08, the developer: a Catch up row so Home becomes optional, and one setup section where every
+   plain icon no other Follow-up surface uses (`ROW_ICONS`, `shared/sidebar-rows.ts`). One feature, one icon:
+   Dispatch's is `NEW_ICON` (ClipboardPlus) on its row, Home's buttons, ⌘K and its Settings tab, so Plus stays Paseo's
+   New workspace alone; no tool or magic metaphors. 2026-12-08, the developer: a Catch up row so Home becomes optional, and one setup section where every
    sidebar entry can be toggled. Guarded by `tests/sidebar-rows.test.ts` and `tests/new-row.test.ts`
    ([docs/client.md](docs/client.md#sidebar-rows)).
 333. **The sidebar count shows once** (`the-sidebar-count-shows-once`). The Needs-you count sits on one sidebar row:

@@ -999,7 +999,7 @@ Follow-up adds up to three rows at the top of Paseo's sidebar (invariants 332 an
 | --- | --- | --- | --- |
 | Follow-up | Home, Needs you first (`sidebarItem`, `client/live.tsx`) | `showSidebar` | `FOLLOW_UP_ICON` |
 | Catch up | Catch up, full width (`contributeCatchUpRow`) | `enable_catch_up_sidebar_row` | Layers |
-| Dispatch | Dispatch (`contributeNewRow`, `client/new-entry.tsx`) | `enable_new_sidebar_row` | Pickaxe |
+| Dispatch | Dispatch (`contributeNewRow`, `client/new-entry.tsx`) | `enable_new_sidebar_row` | ClipboardPlus (`NEW_ICON`) |
 
 - **One place to switch them:** Settings → Chats & display → In the sidebar, a card with a live picture of the
   sidebar beside a switch per row (`SidebarRowsCard`). Each is a host-scoped Display field, on by default, live on
@@ -1010,11 +1010,12 @@ Follow-up adds up to three rows at the top of Paseo's sidebar (invariants 332 an
 - **Paseo owns order and per-device hiding.** Paseo 0.20's Settings → Sidebar lists every row, Paseo's and plugins',
   with up/down and a switch, per device. A plugin can't read or set that order or open that page, and it lists every
   plugin row with one shared icon, so each Follow-up row's title names its owner (`ownedTitle`: "Follow-up: Catch up")
-  and each draws an icon no other Follow-up surface uses (`ROW_ICONS`). Dispatch's candidates, checked against every
-  icon Follow-up draws and Paseo's own sidebar and New agent icons: Send (Send and the Sending section), Plus (Paseo's New workspace), SquarePen
-  (Paseo's New agent), Rocket, Play, Zap, Hammer and Sparkles (all used elsewhere in Follow-up), then the unused
-  CirclePlay (too close to Play), PlaneTakeoff (reads as the paper plane), WandSparkles (magic, not work) and Pickaxe,
-  the one picked: "go do the work".
+  and each draws a plain icon no other Follow-up surface uses (`ROW_ICONS`). **One feature, one icon:** Dispatch's is
+  `NEW_ICON` (ClipboardPlus, `shared/new-name.ts`) on its row, Home's Dispatch buttons, ⌘K and its Settings tab, so
+  Plus stays Paseo's New workspace alone. Candidates checked against Follow-up's icons and Paseo's app: Send (Send and
+  the Sending section), Plus (Paseo's New workspace), SquarePen (Paseo's New agent), ListPlus (Merge's queue button),
+  SquarePlus (Paseo's file changes), CopyPlus (Paseo's file menu), CirclePlus (Plus again); tool and magic metaphors
+  (Pickaxe, Hammer, WandSparkles, Rocket) are out. ClipboardPlus, adding a task, is used by neither.
 - **The count shows once** (`countRow`): on Catch up while its row is on, else on Follow-up's. Both read the same Home
   counts (`useHomeCounts`, invariant 249), and so does the card's picture. With nothing to catch up on the Catch up row
   stays, without a count, and opens Catch up's "Nothing needs you" end.

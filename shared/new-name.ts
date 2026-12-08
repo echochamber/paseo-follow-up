@@ -13,6 +13,13 @@ export const NEW_WORK = NEW_NAME;
 export const OLD_NAMES = ["new"] as const;
 
 /** The sidebar row's switch (Display `enable_new_sidebar_row`), in Settings → Dispatch. One copy for every place it shows. */
+/**
+ * Dispatch's one icon (one feature, one icon; invariant 332): its sidebar row, Home's button, ⌘K and its Settings tab.
+ * A plain shape, adding a task, never a metaphor: Plus stays Paseo's New workspace alone, ListPlus is Merge's queue,
+ * Send is Send's.
+ */
+export const NEW_ICON = "ClipboardPlus";
+
 export const NEW_ROW = {
   label: `${NEW_NAME} in the sidebar`,
   // A phone has no keyboard: `palette: null` (compact) names no shortcut and no palette, only Home.
