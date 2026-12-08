@@ -1,4 +1,4 @@
-import { ownWindow, usageStats, type MeterWindow } from "./shared/usage-stats";
+import { machineCostOf, ownWindow, usageStats, type MeterWindow } from "./shared/usage-stats";
 import { autoTurnsPerHour } from "./shared/send-decision";
 import { meters as usageMeters } from "./shared/usage";
 import { pathToFileURL } from "node:url";
@@ -2424,8 +2424,8 @@ export default function contribute(server: PluginServerContext) {
   // Follow-up's usage (docs/usage.md): the page's model, from the usage record and the settings its tips and switches
   // write. The meter is the one Home shows; Smart Session's window cost (window-usage.json, when it writes one) turns
   // the tokens into a share of the 5-hour limit.
-  const machineWindowCost = () => readFile(join(paseoHome, "plugin-data", "smart-session", "window-usage.json"), "utf8")
-    .then(t => { const v = (JSON.parse(t) as { costUsd?: unknown }).costUsd; return typeof v === "number" && v > 0 ? v : null; }).catch(() => null);
+  const machineWindowCost = (window: MeterWindow | null) => readFile(join(paseoHome, "plugin-data", "smart-session", "window-usage.json"), "utf8")
+    .then(t => machineCostOf(t, window), () => null);
   const meterWindow = (meters_: Usage, now: number): MeterWindow | null => {
     const claude = usageMeters(meters_, now).find(m => m.family === "claude");
     const five = claude?.windows.find(w => w.id === "five_hour") ?? null;
@@ -2443,17 +2443,20 @@ export default function contribute(server: PluginServerContext) {
   const withOwn = async (meters_: Usage): Promise<Usage> => {
     if (!meters_.available) return meters_;
     const now = Date.now();
-    const own = ownWindow(await windowRows(now), now, meterWindow(meters_, now), await machineWindowCost());
+    const window = meterWindow(meters_, now);
+    const own = ownWindow(await windowRows(now), now, window, await machineWindowCost(window));
     return { ...meters_, own };
   };
   handle(rpc.usageStatsRpc, async ({ period }) => {
     const now = Date.now();
     const records = await readUsage(directory, now - 8 * 24 * HOUR_MS);
     // A fresh meter read: the page is a read the developer starts, and its share must match the meter they see now.
-    const [roles, saved, states, meters_, follow, cadence, machine] = await Promise.all([agentSettings.all(), agentSettings.load().then(l => l.file.roles), features.states(),
-      usage.refresh().catch(() => NO_USAGE), followSettings(), morningBriefStore.read().then(s => s.compass.cadence, () => null), machineWindowCost()]);
+    const [roles, saved, states, meters_, follow, cadence] = await Promise.all([agentSettings.all(), agentSettings.load().then(l => l.file.roles), features.states(),
+      usage.refresh().catch(() => NO_USAGE), followSettings(), morningBriefStore.read().then(s => s.compass.cadence, () => null)]);
+    const window = meterWindow(meters_, now);
+    const machine = await machineWindowCost(window);
     const on = Object.fromEntries(states.map(f => [f.id, f.on]));
-    return usageStats(records, { period, now, window: meterWindow(meters_, now), machineWindowCostUsd: machine, autoTurnsPerHour: autoTurnsPerHour(follow.maxAutoSends),
+    return usageStats(records, { period, now, window, machineWindowCostUsd: machine, autoTurnsPerHour: autoTurnsPerHour(follow.maxAutoSends),
       ctx: { overseerModel: roles.overseer.model, rankerCadence: roles.ranker.cadenceMinutes, summariesCap: roles.about.dailyCap, saved, compassCadence: cadence, on,
         enable_auto_sends_default: follow.enable_auto_sends_default, workspaces: Object.fromEntries(follow.workspaces.filter(w => w.enable_tracking).map(w => [w.id, { title: w.title, enable_auto_sends: w.enable_auto_sends }])) } });
   });

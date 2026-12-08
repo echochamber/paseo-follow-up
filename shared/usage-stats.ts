@@ -225,12 +225,29 @@ export type MeterWindow = { account: string; pct: number; resetsAt: string | nul
  * window over what every Claude call on this machine cost in it (Smart Session's window cost), times the meter. Null
  * without the meter or the machine's cost: the page then shows tokens and the meter side by side, no share.
  */
+/**
+ * The machine's API-priced cost of this window from Smart Session's `window-usage.json`, or null. Smart Session counts
+ * from when it started watching (`since`): a total that began after this window did is short, so it is left out and
+ * the page shows tokens instead.
+ */
+export function machineCostOf(text: string, window: MeterWindow | null): number | null {
+  if (!window?.resetsAt) return null;
+  try {
+    const f = JSON.parse(text) as { costUsd?: unknown; since?: unknown };
+    if (typeof f.costUsd !== "number" || !(f.costUsd > 0) || typeof f.since !== "string") return null;
+    return Date.parse(f.since) <= Date.parse(window.resetsAt) - 5 * HOUR + 5 * 60_000 ? f.costUsd : null;
+  } catch { return null; }
+}
+
 export function limitShare(records: readonly UsageRecord[], now: number, window: MeterWindow | null, machineWindowCostUsd: number | null): LimitShare | null {
   if (!window || !machineWindowCostUsd) return null;
   const w = periodRange("window", now, window.resetsAt);
   const mine = records.filter(r => r.provider === "claude" && !isHeld(r) && Date.parse(r.at) >= w.from && Date.parse(r.at) <= now);
   const ours = mine.reduce((a, r) => a + (r.costUsd ?? 0), 0);
-  const machine = Math.max(ours, machineWindowCostUsd);
+  // Smart Session's total holds Paseo agents' turns (Follow-up's agent turns among them) but not Follow-up's own jobs,
+  // which run as CLI processes of their own: they are added here.
+  const jobs = mine.filter(r => r.kind === "job").reduce((a, r) => a + (r.costUsd ?? 0), 0);
+  const machine = Math.max(ours, machineWindowCostUsd + jobs);
   return { account: window.account, windowPct: window.pct, ourPct: Math.min(window.pct, window.pct * ours / machine), resetsAt: window.resetsAt,
     ourCostUsd: ours, machineCostUsd: machine, uncosted: mine.filter(r => r.costUsd === null).length };
 }

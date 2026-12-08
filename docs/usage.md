@@ -18,8 +18,10 @@ Every row of the usage record (`usage.jsonl`, invariant 203): Follow-up's own jo
 ## The page
 
 1. Period: This 5-hour window (default), Today, 7 days.
-2. One number. With Smart Session's window cost (`plugin-data/smart-session/window-usage.json` `{ costUsd }`, when
-   Smart Session writes it): "About 17% of your 5-hour limit", weighted by API price (`limitShare`), and the meter split
+2. One number. With Smart Session's window cost (`plugin-data/smart-session/window-usage.json` `{ costUsd, since }`,
+   Smart Session's next minor; `machineCostOf` uses it only when `since` covers the window's start, and `limitShare`
+   adds Follow-up's own jobs, which run outside Paseo's agents and so aren't in it): "About 17% of your 5-hour limit",
+   weighted by API price, and the meter split
    into Follow-up's part and the rest. Without it: Follow-up's tokens, and the unsplit meter beside them. Amber only
    here and on the meter link, from 10%; Today's "N times an average day" from 3×.
 3. Where it went: one row per feature, largest first; lines under 3% fold into one row.

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { featureOf, headline, heldLines, lineTokens, limitShare, ownWindow, ownWindowWords, unknownWords, usageStats, type TipContext, type UsageRecord } from "../shared/usage-stats";
+import { featureOf, headline, machineCostOf, heldLines, lineTokens, limitShare, ownWindow, ownWindowWords, unknownWords, usageStats, type TipContext, type UsageRecord } from "../shared/usage-stats";
 import { usageKey, type Usage } from "../shared/usage";
 import { RPC_TOOLS, PARITY } from "../server/agent-parity";
 
@@ -142,4 +142,18 @@ test("usage: agents read the same model with usage_stats, and act with the setti
   assert.equal(tool?.kind, "read");
   const entry = PARITY["follow.usage-stats"];
   assert.ok(entry && "tools" in entry && entry.tools[0] === "usage_stats");
+});
+
+test("usage: Smart Session's window total counts only from a watch that covers the whole window, and Follow-up's own jobs are added to it", () => {
+  const w = { account: "Claude", pct: 40, resetsAt: RESET }; // the window started 09:00
+  const file = (since: string, costUsd = 6) => JSON.stringify({ v: 1, costUsd, since });
+  assert.equal(machineCostOf(file("2031-04-15T08:30:00Z"), w), 6);
+  assert.equal(machineCostOf(file("2031-04-15T10:30:00Z"), w), null);
+  assert.equal(machineCostOf(file("2031-04-15T08:30:00Z", 0), w), null);
+  assert.equal(machineCostOf("{torn", w), null);
+  assert.equal(machineCostOf(file("2031-04-15T08:30:00Z"), null), null);
+  // A $2 Overseer turn is already in Smart Session's $6; a $2 job (its own CLI process) is not, so the machine is $8.
+  const l = limitShare([row({ name: "overseer", kind: "agent-turn", costUsd: 2 }), row({ name: "about", costUsd: 2 })], NOW, w, 6)!;
+  assert.equal(l.machineCostUsd, 8);
+  assert.equal(l.ourPct, 20);
 });
