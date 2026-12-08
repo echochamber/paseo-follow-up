@@ -12832,11 +12832,14 @@ async function overseerPaneShots({ shoot, call, home }) {
 async function dayMessageShots({ shoot, call, home }) {
   const visible = l => l.filter({ visible: true }).first();
   await call("follow.overseer-start", {});
+  // Zero sources: with Compass off the day reads nothing and calls no model (it gates the reads, not Regenerate), so the
+  // message is built from GitHub and the workspaces alone, as on a host with no source connected.
+  await call("follow.set-feature", { id: "compass", on: false });
   const r = await call("follow.regenerate-day", {});
   if (r.state !== "started") throw new Error(`regenerate-day answered ${r.state}`);
   let zero = null;
   await until("the zero-source message", async () => { const d = await call("follow.daily-message", {}); zero = d.message; return !d.running && !!zero; }, { tries: 240, every: 250 });
-  if (zero.sources.length || zero.actions !== null) throw new Error(`zero sources read something: ${JSON.stringify({ sources: zero.sources, actions: zero.actions })}`);
+  if (zero.sources.some(x => x !== "GitHub") || zero.actions !== null) throw new Error(`zero sources read something: ${JSON.stringify({ sources: zero.sources, actions: zero.actions })}`);
   const pane = (size, wait) => async page => {
     await openHome(page); if (size) await page.setViewportSize(size);
     await visible(page.getByRole("button", { name: /^Overseer\. / })).click();
@@ -12845,9 +12848,10 @@ async function dayMessageShots({ shoot, call, home }) {
     if (await scrollsSideways(page)) throw new Error("the day message scrolls sideways");
   };
   for (const theme of ["light", "dark"]) {
-    await shoot(`day-message-zero-${theme}`, DESKTOP, theme, pane(null, page => page.getByText(zero.title)));
-    await shoot(`day-message-zero-phone-${theme}`, PHONE, theme, pane(PHONE, page => page.getByText(zero.title)));
+    await shoot(`day-message-zero-${theme}`, DESKTOP, theme, pane(null, page => page.getByText(zero.headline, { exact: true })));
+    await shoot(`day-message-zero-phone-${theme}`, PHONE, theme, pane(PHONE, page => page.getByText(zero.headline, { exact: true })));
   }
+  await call("follow.set-feature", { id: "compass", on: true });
   // The full message: built by the same function the worker uses, over invented inputs, at the worker's own time.
   const { buildDailyMessage, validAsks } = await tsImport("../shared/daily-message.ts", import.meta.url);
   const list = await call("follow.list", {});
@@ -12895,22 +12899,19 @@ async function dayMessageShots({ shoot, call, home }) {
     await shoot(`day-message-full-phone-${theme}`, PHONE, theme, pane(PHONE, page => page.getByText("Take the retry bug before Thursday")));
   }
   if (!(await call("follow.daily-message", {})).seenAt) throw new Error("opening the message didn't mark it read");
-  // Open a workspace on a chat ask: Dispatch's toast names the workspace by the ask's short title (dispatchFor).
-  for (const [size, theme, name] of [[DESKTOP, "light", "toast"], [PHONE, "dark", "toast-phone"]]) {
-    await shoot(`day-message-${name}-${theme}`, size, theme, async page => {
-      await pane(size === PHONE ? PHONE : null, p => p.getByText("Take the retry bug before Thursday"))(page);
-      await visible(page.getByRole("button", { name: "Open a workspace for Take the retry bug before Thursday" })).click();
-      await visible(page.getByText(/Start(ing|ed) Take the retry bug before Thursday/)).waitFor({ timeout: 30_000 });
-      await page.waitForTimeout(600);
-    }).catch(e => log(`day-message ${name}: no toast (${e.message.split("\n")[0]})`));
-  }
   // The chat card: Regenerate's first message of the day was appended to the loaded Overseer's chat (DayTimeline).
+  // Desktop: Enter on the Overseer's row opens its chat (the-selected-workspace-opens-with-enter); the phone opens the
+  // same chat's address at its own size.
+  let chatUrl = null;
   for (const [name, size] of [["card", DESKTOP], ["card-phone", PHONE]]) for (const theme of ["light", "dark"]) {
     await shoot(`day-message-${name}-${theme}`, size, theme, async page => {
-      await openHome(page); await page.setViewportSize(size);
-      // Enter on the Overseer's row opens its chat (the-selected-workspace-opens-with-enter).
-      const row = visible(page.getByRole("button", { name: /^Overseer\. / }));
-      await row.focus(); await page.keyboard.press("Enter");
+      if (!chatUrl) {
+        await openHome(page);
+        await visible(page.getByRole("button", { name: /^Overseer\. / })).focus(); await page.keyboard.press("Enter");
+        await visible(page.getByRole("link", { name: /Open today's message$/ })).waitFor({ timeout: 60_000 });
+        chatUrl = page.url();
+      } else await page.goto(chatUrl);
+      await page.setViewportSize(size);
       await visible(page.getByRole("link", { name: /Open today's message$/ })).waitFor({ timeout: 60_000 });
       await page.waitForTimeout(800);
     });

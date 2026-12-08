@@ -111,7 +111,9 @@ function ActionRow({ theme, compact, a, first, navigation, onRow }: { theme: The
         openWorkspace: navigation ? workspaceId => navigation.openWorkspace({ workspaceId }) : undefined,
         retry: (r, field) => openNew({ source: r.source.key ?? r.source.url ?? r.source.title, reopen: field }),
       });
-    } catch (e) { pushToast("error", errorText(e)); openNew({ source: a.source }); }
+    // Dispatch can't start it as it is (which project?): its dialog opens on the item and asks there, so no error toast
+    // says the same thing first (the renders: "Which project? Projects: app (prj_…)" above the dialog asking it).
+    } catch { openNew({ source: a.source }); }
     finally { setBusy(false); }
   };
   const buttons = a.workspace
