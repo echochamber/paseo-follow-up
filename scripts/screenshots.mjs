@@ -15867,14 +15867,14 @@ async function viewRShots({ shoot: shootAny, call, seeded }) {
  * the settings (default "off,on"), V4_THEMES the themes (default "light"), V4_SIZES the places (default all). Each
  * shot fails when the page scrolls sideways; on the new view, when the Overview isn't on screen.
  */
-const V4_SPECS = {
-  "v4-few": ["https://docs.acme.dev/finance/csv-export-spec", "CSV export spec"],
-  "v4-big-ask": ["https://claude.ai/artifact/acme-help-search-spec", "Help search spec"],
-  "v4-busy": ["https://docs.acme.dev/billing/split-spec", "Billing split spec"],
-  "v4-huge": ["https://docs.acme.dev/platform/logger-spec", "Logger rollout spec"],
-  "v4-research": ["https://claude.ai/artifact/acme-vector-search-spec", "Vector search spec"],
-};
 async function overviewV4Shots({ shoot: shootAny, call, seeded }) {
+  const V4_SPECS = {
+    "v4-few": ["https://docs.acme.dev/finance/csv-export-spec", "CSV export spec"],
+    "v4-big-ask": ["https://claude.ai/artifact/acme-help-search-spec", "Help search spec"],
+    "v4-busy": ["https://docs.acme.dev/billing/split-spec", "Billing split spec"],
+    "v4-huge": ["https://docs.acme.dev/platform/logger-spec", "Logger rollout spec"],
+    "v4-research": ["https://claude.ai/artifact/acme-vector-search-spec", "Vector search spec"],
+  };
   const shoot = (name, vp, theme, drive) => shootAny(name, vp, theme, drive, { noWide: true, init: () => { try { localStorage.setItem("@paseo:plugin-execution-approval-bypass", "true"); } catch { /* none */ } } });
   const packed = seeded.workspaces.find(w => w.key === R_STATES[0].key);
   // The packed workspace as view-r seeds it: its spec, its asks and tasks recorded, then its cards at their ages.
