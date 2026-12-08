@@ -114,9 +114,10 @@ export const glabRetargetArgs = (repo: string, iid: number, base: string) => ["m
 export const glabReviewerArgs = (repo: string, iid: number, logins: string[]) => ["mr", "update", String(iid), "--repo", repoUrl(repo), "--yes", ...logins.flatMap(l => ["--reviewer", `+${l}`])];
 /** A failed glab write: GitLab's own refusal (certain), or a timeout or lost connection (uncertain: check before retrying). */
 function writeError(error: unknown, fallback: string): GithubWriteError {
-  const stderr = String((error as { stderr?: string }).stderr ?? "").trim();
-  const timedOut = (error as { killed?: boolean }).killed || /timed? ?out|ETIMEDOUT|ECONNRESET|EAI_AGAIN|connection/i.test(stderr);
-  const line = stderr.split("\n").map(l => l.trim()).find(l => l && !/^ERROR$/i.test(l))?.replace(/^(?:glab:|ERROR|X|!)\s*:?\s*/i, "").slice(0, 300);
+  // glab's notices aren't the error: a deprecation warning can be the first line, and "!" lines are its warnings.
+  const lines = String((error as { stderr?: string }).stderr ?? "").split("\n").map(l => l.trim()).filter(l => l && !/^ERROR$/i.test(l) && !/^DEPRECATION WARNING/i.test(l) && !l.startsWith("!"));
+  const timedOut = (error as { killed?: boolean }).killed || /timed? ?out|ETIMEDOUT|ECONNRESET|EAI_AGAIN|connection/i.test(lines.join("\n"));
+  const line = lines[0]?.replace(/^(?:glab:|ERROR|X)\s*:?\s*/i, "").slice(0, 300);
   if ((error as NodeJS.ErrnoException).code === "ENOENT") return new GithubWriteError("glab isn't installed on this machine, so Follow-up can't act on GitLab merge requests.", false);
   if (!timedOut && line) return new GithubWriteError(`GitLab refused it: ${line}`, false);
   return new GithubWriteError(fallback, true);

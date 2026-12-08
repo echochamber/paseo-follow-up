@@ -243,3 +243,9 @@ test("the Summary reads a linked GitLab MR through glab, never GitHub REST", asy
   assert.deepEqual(rest, [], "no GitHub read for a GitLab MR");
   assert.ok((await readFile(log, "utf8")).includes("projects/platform%2Fweb%2Fapp/merge_requests/18"));
 });
+
+test("a refusal's words skip glab's own notices: a deprecation warning first, \"!\" warning lines", async () => {
+  const stderr = "DEPRECATION WARNING: an invented env variable is deprecated\n! an invented glab notice\nglab: 405 Method Not Allowed: merge request is not mergeable (HTTP 405)\n";
+  const lab = new Gitlab(async () => ({}), Date.now, async () => { throw Object.assign(new Error("exit 1"), { stderr }); });
+  await assert.rejects(lab.merge(mr(19), { head: "sha-19" }), (e: unknown) => e instanceof GithubWriteError && !e.uncertain && e.message === "GitLab refused it: 405 Method Not Allowed: merge request is not mergeable (HTTP 405)");
+});
