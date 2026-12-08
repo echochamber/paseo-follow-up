@@ -7,7 +7,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { join, delimiter } from "node:path";
 import { homedir } from "node:os";
 // Follow-up's words live in one place; scripts/build.mjs inlines them into mcp-source.ts (the bridge runs as one file).
-import { daemonFailure, daemonSocketFactory, daemonUrl, socketBesideClient } from "./daemon-url.mjs";
+import { daemonAuth, daemonFailure, daemonSocketFactory, daemonUrl, socketBesideClient } from "./daemon-url.mjs";
 import { TOOL_EXAMPLES, bridgeInstructions, featureOffError, featuresOff } from "../shared/agent-text.mjs";
 import { settingsForAgent } from "../shared/settings-search.mjs";
 
@@ -522,9 +522,9 @@ async function call(method, input) {
   const config = JSON.parse(await readFile(join(home, "config.json"), "utf8"));
   let password = process.env.PASEO_PASSWORD;
   if (!password && process.env.PASEO_PASSWORD_FILE) password = (await readFile(process.env.PASEO_PASSWORD_FILE, "utf8")).trim();
-  if (!password && home === join(homedir(), ".paseo")) password = await readFile(join(homedir(), "paseo-hub/secrets/daemon-password"), "utf8").then(s => s.trim()).catch(() => undefined);
+  const fallback = !password && home === join(homedir(), ".paseo") ? await readFile(join(homedir(), "paseo-hub/secrets/daemon-password"), "utf8").then(s => s.trim()).catch(() => undefined) : undefined;
   const url = daemonUrl(config, process.env.PASEO_DAEMON_URL);
-  const client = new DaemonClient({ url, clientId: "follow-up-mcp", clientType: "cli", reconnect: { enabled: false }, connectTimeoutMs: 10000, suppressSendErrors: true, ...(WebSocket ? { webSocketFactory: daemonSocketFactory(WebSocket, homedir()) } : {}), ...(password ? { password } : {}) });
+  const client = new DaemonClient({ url, clientId: "follow-up-mcp", clientType: "cli", reconnect: { enabled: false }, connectTimeoutMs: 10000, suppressSendErrors: true, ...(WebSocket ? { webSocketFactory: daemonSocketFactory(WebSocket, homedir()) } : {}), ...daemonAuth(home, url, password, fallback) });
   try {
     try { await client.connect(); }
     catch (error) { throw new Error(daemonFailure(url, error)); }

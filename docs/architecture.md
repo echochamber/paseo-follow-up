@@ -149,6 +149,13 @@ path: inside a plugin process the kit's own lookup doesn't find the host's clien
 callers such as `deliverTo` still turn it into the queue's "Paseo unreachable". `tests/daemon-clients.test.ts` runs
 the real client against a server on every listener form.
 
+Each client also authenticates the way Paseo's CLI does (`daemon-clients-use-the-local-credential`): `daemonAuth`
+sends an explicit password when one is set, else a `localCredential` that reads `$PASEO_HOME/local-credential` at
+each connect, with the legacy password file behind it. A daemon with `daemon.auth.password` set accepts the token in
+place of the password. `localCredentialFor` withholds it unless the home's `paseo.pid` names the listener being
+dialled. The watchdog rebuilds the same auth from its job's `auth` (`jobClientOptions`), since a callback can't
+travel in JSON.
+
 
 Timeline reads parse every entry they fetch, and live entries carry tool output (8 KB is common), so each entry is
 read once (`a-rescan-reads-only-new-entries`, `a-turn-end-reads-the-turn-once`). Discovery rescans a running agent
