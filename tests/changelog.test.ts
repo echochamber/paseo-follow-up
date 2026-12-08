@@ -268,6 +268,15 @@ test("release:version picks the next stable from what it carries, never from the
   assert.equal(nextVersion(changelog, ["fix-a.md", "feat-rename.md"]).version, "2.1.0", "a feature makes a minor");
   assert.match(nextVersion(changelog, ["feat-rename.md"]).reason, /a minor: 1 of 1 pending note\(s\) are features \(feat-rename\.md\)/);
   assert.equal(nextVersion(changelog + "\n## 2.1.0-beta.3 (2026-11-20)\n\n- Beta.\n", ["fix-a.md"]).version, "2.0.2", "a beta's number is never the base");
+  // After X.Y.0-rc.N wrote `## X.Y.0`, the final release is that X.Y.0 (Tom approved its notes in the rc), not X.Y.1
+  // or X.(Y+1).0 counted from the rc's own section. It finds its rc by the vX.Y.0-rc.* tag.
+  const afterRc = "# R\n\n## 2.1.0 (2026-11-20)\n\n- New.\n\n" + changelog.slice("# R\n\n".length);
+  const rcTags = ["v2.0.0", "v2.0.1", "v2.1.0-beta.3", "v2.1.0-rc.9", "v2.1.0-rc.10"];
+  assert.equal(nextVersion(afterRc, [], rcTags).version, "2.1.0", "the final release after an rc is the rc's version");
+  assert.equal(nextVersion(afterRc, ["fix-a.md"], rcTags).version, "2.1.0", "a fix after the rc still ships in its final");
+  assert.match(nextVersion(afterRc, ["feat-b.md"], rcTags).reason, /final release of 2\.1\.0: v2\.1\.0-rc\.10/, "says why, naming the newest rc");
+  assert.equal(nextVersion(afterRc, ["fix-a.md"], [...rcTags, "v2.1.0"]).version, "2.1.1", "once X.Y.0 is tagged, count past it");
+  assert.equal(nextVersion(afterRc, ["fix-a.md"], ["v2.0.1"]).version, "2.1.1", "no rc tag: a section means a shipped stable");
   // The shipped CHANGELOG and changes/ give a version the release-notes rules accept.
   const shipped = await readFile("CHANGELOG.md", "utf8");
   const names = (await readdir("changes")).filter(n => n.endsWith(".md") && n !== "README.md");
