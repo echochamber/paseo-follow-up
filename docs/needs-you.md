@@ -576,7 +576,7 @@ chat's card, Home, the panel, the sidebar, the badge, Catch up, `inbox_list`) un
 
 ## Alike asks are one row
 
-`alike-asks-are-one-row` (AGENTS.md invariant 316): Needs you counts and lists what the developer has to act on.
+`alike-asks-are-one-row` (AGENTS.md invariant 320): Needs you counts and lists what the developer has to act on.
 
 - **Alike items fold.** Items of one kind with the same action and target become one row where the first of them
   stood: "Add alice and bob as reviewers on 18 PRs", with **Add to 18 PRs** (each PR's own request, as its row's button

@@ -925,7 +925,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    agent names that part in `acknowledge_batch` `waitingOn` with any outcome; the agent's latest answer for the task
    decides (`personPart`, `shared/send-decision.ts`, keyed by the task so review churn keeps it), Needs you shows it as a
    person item (Open #N first, then Hand back to agent) on its quiet "N waiting on others" line, uncounted (invariant
-   316, which supersedes the old "headlines the row like any other"), and later messages for
+   320, which supersedes the old "headlines the row like any other"), and later messages for
    that task tell the agent to leave it and count only the threads it acts on. An `in_progress` answer without
    `waitingOn` carries the part over ("already on it" isn't "nothing waits on a person"). 2026-11-23 (the
    batch-churn renders): the agent said one thread needed the reviewer's call, and the update after the review changed
@@ -3833,7 +3833,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    flagged, running or signed off today. 2026-12-08, the developer, on 2.7.2: the Agents tab showed "Main agent" with
    "19 subagents" while it ran; once it went idle the row vanished, not even Show all, though its subagents still ran,
    and it came back on the main agent's next turn. Guarded by `tests/subagents-idle-parent.test.ts` and `INVARIANTS`.
-316. **Alike asks are one row** (`alike-asks-are-one-row`). Needs you lists what the developer has to act on, once per
+320. **Alike asks are one row** (`alike-asks-are-one-row`). Needs you lists what the developer has to act on, once per
    decision. Items of one kind that take the same action on the same target fold into one `group` row where the first
    of them stood ("Add alice and bob as reviewers on 18 PRs"), with one action that does all of them (each member's own
    request, the same path as its row's button; an agent passes the PRs to `add_reviewers`) and a "Show the 18 PRs"

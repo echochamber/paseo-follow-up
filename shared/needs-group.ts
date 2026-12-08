@@ -1,5 +1,5 @@
 /**
- * alike-asks-are-one-row (AGENTS.md invariant 316): Needs you lists what the developer has to act on, once per decision.
+ * alike-asks-are-one-row (AGENTS.md invariant 320): Needs you lists what the developer has to act on, once per decision.
  *
  * - Items of one kind that take the same action on the same target fold into one `group` row: "Add alice and bob as
  *   reviewers on 18 PRs" with one action that does all of them, and an expand that lists each member, still actionable
