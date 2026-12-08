@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { ChatAnswersSeen } from "./chat-seen";
 import { View } from "react-native";
-import { Text } from "./text";
+import { Pressable, Text } from "./text";
 import type { PluginButtonIconProps, PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
 import { listRpc, workspacesFeed } from "../shared/contracts";
@@ -215,8 +215,15 @@ export function sidebarItem(sources: HomeSources, screenId: string, links: { ope
     const shown = count > 0 && !inSidebarView;
     // What's new and setup's popup mount here too (the sidebar is always there), so they show even if you live in agent chats.
     return <><ViewSync /><WhatsNewGate surface="sidebar" theme={theme} compact={layout.compact} /><SetupGate surface="sidebar" theme={theme} compact={layout.compact} deps={{ openSettings: links.openSettings, openHome: () => openScreen({ screenId }) }} /><ToastHost theme={theme} compact={layout.compact} /><SidebarRow icon={FOLLOW_UP_ICON} active={currentScreen?.screenId === screenId} onPress={() => openScreen({ screenId, params: { section: "needs" } })}
-      trailing={shown ? <View accessibilityLabel={`${count} need${count === 1 ? "s" : ""} you`} style={{ minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: c.statusWarning }}>
-        <Text style={{ color: c.surface0, fontSize: 11, lineHeight: 14, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{count}</Text>
-      </View> : undefined} /></>;
+      trailing={<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+        {shown && <View accessibilityLabel={`${count} need${count === 1 ? "s" : ""} you`} style={{ minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: c.statusWarning }}>
+          <Text style={{ color: c.surface0, fontSize: 11, lineHeight: 14, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{count}</Text>
+        </View>}
+        {/* Settings in one press from the sidebar. A button in the row's trailing slot presses on its own, not the row. */}
+        {links.openSettings && <Pressable accessibilityRole="button" accessibilityLabel="Follow-up settings" hitSlop={layout.compact ? 10 : 4} onPress={() => links.openSettings?.()}
+          style={state => ({ alignItems: "center", justifyContent: "center", width: layout.compact ? 28 : 20, height: layout.compact ? 28 : 20, borderRadius: 4, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface2 : "transparent" })}>
+          <Icon name="Settings" size={layout.compact ? 16 : 13} color={c.foregroundMuted} />
+        </Pressable>}
+      </View>} /></>;
   };
 }
