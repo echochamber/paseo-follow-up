@@ -30,7 +30,7 @@ It never merges, requests reviewers, archives, answers a question for you or wak
 ## Requirements
 
 You need Paseo 0.15 or later and Node 22+ on the machine Paseo runs on. A signed-in GitHub CLI there is optional and
-turns on the PR features. Then open Follow-up in Paseo's sidebar: a two-minute setup walks you through the rest.
+turns on the PR features; a signed-in GitLab CLI does the same for GitLab merge requests. Then open Follow-up in Paseo's sidebar: a two-minute setup walks you through the rest.
 
 The optional Send to Paseo setup installs and starts the send-to-paseo package from npm, only after you click Install
 or approve an agent's request.

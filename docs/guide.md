@@ -38,6 +38,14 @@ checks, Merge, reviewers, Wait for checks, deploy checks and PR stats) each says
 turn it on, and Follow-up makes no GitHub request meanwhile. Install `gh` and sign in on the computer running Paseo
 whenever you like; Follow-up notices within a minute, no restart.
 
+GitLab merge requests work through the GitLab CLI (`glab`, 1.132 or later recommended) on the same computer: sign it in
+with `glab auth login --hostname <your GitLab host>`, or give the Paseo daemon `GITLAB_TOKEN` and `GITLAB_HOST` in its
+environment. A project whose remote is on gitlab.com, on the host in `GITLAB_HOST` or on a host glab is signed in to
+gets its merge requests followed like PRs: pipelines, approvals, open discussions, conflicts, repairs, Merge, When
+ready (it needs a running pipeline), Add reviewers by username, and Wait for checks. Graphite, merge queues, deploy
+checks, PR statistics and reviewer suggestions aren't on GitLab yet, and each says so where its control would be.
+Setup doesn't check glab. The [README](../README.md#gitlab-merge-requests) has the details.
+
 ## Using it
 
 Open **Follow-up** in Paseo's sidebar for Home, or the Follow-up icon in a workspace's header for that workspace's
@@ -217,7 +225,7 @@ paseo plugin install npm:paseo-follow-up@1.0.1
 ## Data and access
 
 Paseo plugins run trusted, unsandboxed code on the daemon's machine. Follow-up reads workspace metadata, agent history
-and GitHub PR status with your existing credentials, and keeps its state in `$PASEO_HOME/plugin-data/follow-up`. It
+and GitHub PR or GitLab merge request status with your existing credentials, and keeps its state in `$PASEO_HOME/plugin-data/follow-up`. It
 gives agents scoped tools and installs reversible hooks for Claude Code and Codex. Agents on any other provider
 Paseo runs get every feature: the tools, the instructions (in their system prompt on Paseo 0.17, or through a tool on
 ACP agents), the turn-end reminders as a message and Wait; see
