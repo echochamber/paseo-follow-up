@@ -778,20 +778,25 @@ export default function contribute(server: PluginServerContext) {
     // 1.4.0-beta.2: tools are per agent now; drop the old user-scope registrations that spawned mcp.mjs in every session.
     void removeGlobalRegistrations().then(results => { const removed = results.filter(r => r.status === "removed").map(r => r.path); if (removed.length) console.warn(`[follow-up] removed the global follow-up MCP registration from ${removed.length} file(s); backups end in .follow-up-unregister.bak`); });
     governor.start();
-    await linked.backfill();
-    await engine.recover();
-    await migrateTracking();
-    await dedupeQuestions();
-    await dropUnsent();
-    await reopenBriefs();
-    await foldPointers();
-    await backupActiveScope();
-    // Reviewers: the one-time seed from earlier requests, before history is pruned. An unreadable reviewers.json only affects Add reviewers.
-    await reviewerStore.migrate(await store.snapshot()).catch(() => undefined);
-    // PR workflow: the one-time /fix-pr seed, then resolve every known repository (filesystem checks only, never gt).
-    await prWorkflow.migrate().catch(() => undefined);
-    await prWorkflow.warm(knownRepos(await store.snapshot())).catch(() => undefined);
-    await pruneHistory();
+    // start-up-commits-once: the one-time migrations commit together (Store.batch), so state.json is scheduled and
+    // onChanged runs once for all of them, not once each. 2026-12-06/07: each new migration added a whole commit to an
+    // upgrade's start (and every cold start of test:scale's seed), +5 MB on CI's judged peak.
+    await store.batch(async () => {
+      await linked.backfill();
+      await engine.recover();
+      await migrateTracking();
+      await dedupeQuestions();
+      await dropUnsent();
+      await reopenBriefs();
+      await foldPointers();
+      await backupActiveScope();
+      // Reviewers: the one-time seed from earlier requests, before history is pruned. An unreadable reviewers.json only affects Add reviewers.
+      await reviewerStore.migrate(await store.snapshot()).catch(() => undefined);
+      // PR workflow: the one-time /fix-pr seed, then resolve every known repository (filesystem checks only, never gt).
+      await prWorkflow.migrate().catch(() => undefined);
+      await prWorkflow.warm(knownRepos(await store.snapshot())).catch(() => undefined);
+      await pruneHistory();
+    });
     await store.onChanged(await store.snapshot()).catch(() => undefined);
     hooksStarted = true;
     await agentHooks.start().catch(() => { hookError = "Automatic sidebar instructions could not be registered for every provider. Check Claude/Codex hook settings; following still works."; });
