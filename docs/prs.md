@@ -93,10 +93,44 @@ spent past a window come off the next. A 429 halves it (down to `PACE_MIN`) and 
 developer's Refresh, foreground reads (agent tools, actions) and writes never wait on it and go first; they still
 count. Background reads go to hot MRs (never read, moving, busy or watched) before settled ones, longest unread first,
 while the window has the MR's likely cost left; an MR held back keeps its last snapshot, so its age shows as GitHub's
-does, and one never read says its first read is coming. There is no setting. `wait_for_checks` follows GitLab merge requests from these reads. Merge, merge when
-ready, retargeting and reviewers aren't on GitLab yet: the PR sheet links the merge request on GitLab (never Graphite,
-`viaGraphite`) and those actions answer "isn't on GitLab yet". Tests use `tests/fixtures/fake-glab.mjs` with
+does, and one never read says its first read is coming. There is no setting. `wait_for_checks` follows GitLab merge requests from these reads. The PR sheet links the
+merge request on GitLab (never Graphite, `viaGraphite`). Tests use `tests/fixtures/fake-glab.mjs` with
 `tests/fixtures/glab/` (`tests/gitlab.test.ts`).
+
+### Acting on GitLab merge requests
+
+Invariant 316 (`gitlab-writes-go-through-glab`). A GitLab merge request ships the way GitHub mode does: the forge
+merges it, with no Graphite between (`forgeMerges` in `shared/pr-actions.ts`, true for `prWorkflow` github and
+gitlab; `forgeName` says which in every sentence). So merge readiness is GitLab's own verdict through the same
+`mergeBlockers` (a blocked `detailed_merge_status` with nothing else named reads "A GitLab merge check"), and Needs
+you offers Merge on an approved, mergeable MR. Every write goes through `Github`'s write funnel, which hands a GitLab
+key to the GitLab module (`gitlabWriter`, the same on-demand `import()` as the reader), so `server/pr-actions.ts`
+never imports GitLab code and GitHub's off state never gates a GitLab action (`needGithub`, `githubFirst` take the
+repository):
+
+| Action | glab (an argument array, `--repo <project URL> --yes`) |
+| --- | --- |
+| Merge | `glab mr merge <iid> --auto-merge=false --sha <head>`, bottom to top like GitHub mode |
+| When ready on | `glab mr merge <iid> --auto-merge --sha <head>` (merge when the pipeline succeeds) |
+| When ready off | `glab api --method POST projects/<id>/merge_requests/<iid>/cancel_merge_when_pipeline_succeeds` |
+| Retarget a stacked MR | `glab mr update <iid> --target-branch <trunk>` after its parent merges, when GitLab didn't |
+| Add reviewers | `glab mr update <iid> --reviewer +<username>` (usernames only; GitLab has no team reviewers) |
+
+The merge method is the repository's saved one (`--squash` or `--rebase`); with none saved no strategy flag is passed
+and the project's own squash setting applies. Auto-merge needs no repository switch (`autoMergeAllowed`). A refusal is
+certain and quotes GitLab ("GitLab refused it: …"); a timeout is uncertain (check before retrying), as on GitHub. The
+reader fills `reviewers` (asked, approved, the author), so Add reviewers is confirmed from the MR and a team-review
+repository's MR with nobody asked shows Add reviewers. Reviewer suggestions stay GitHub-only: the picker takes typed
+GitLab usernames and says "Suggestions aren't on GitLab yet."
+
+Agents in a GitLab workspace get PR-workflow mode `gitlab` (`AgentMode`, `PrWorkflowStore.agentMode`; agent-facing
+only, never a Settings choice): `glab mr create --fill --yes`, `glab mr update --ready` / `--target-branch`, the merge
+request's unresolved discussions through `glab api`, and a checks line and polling nudge in glab's words
+(`checksLineFor`, `pollsGitlab`). `register_pr` takes the merge request's `url` in place of `repo` and `number`, and
+submissions count `glab mr create`'s URL line as ownership evidence (`server/submissions.ts`). Still GitHub-only, each
+said where its control would be: Graphite, merge queues and deploy checks (Settings → Shipping PRs' row: "aren't on
+GitLab yet"), PR statistics ("PR statistics aren't on GitLab yet."), reviewer suggestions, and approving from
+Follow-up (no forge has that action). Guarded by `tests/gitlab-writes.test.ts`.
 
 ## Without GitHub (optional integration)
 

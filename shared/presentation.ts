@@ -12,7 +12,7 @@ export type PrLink = { key: string; number: number; url: string; label: string }
  */
 export function prLink(pr: Pick<Pr, "key" | "repo" | "number" | "snapshot">): PrLink {
   const s = pr.snapshot;
-  // The PR sheet's rule: a read PR not in GitHub mode ships through Graphite (isGithubFlow); unread, GitHub.
+  // The PR sheet's rule: a read PR not in GitHub mode ships through Graphite (forgeMerges); unread, GitHub.
   const url = s && viaGraphite(pr) ? graphitePrUrl(pr) : s?.url || prUrl(pr.repo, pr.number);
   return { key: pr.key, number: pr.number, url, label: `Open pull request #${pr.number}` };
 }

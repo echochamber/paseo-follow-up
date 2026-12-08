@@ -1,5 +1,5 @@
 import type { Pr, Workspace } from "../shared/model";
-import { SUBMITTED_PR_URL } from "../shared/forge";
+import { prOfUrl, SUBMITTED_PR_URL } from "../shared/forge";
 
 export type Submission = { repo: string; number: number; agentId: string; branch: string | null };
 const reference = SUBMITTED_PR_URL;
@@ -35,9 +35,18 @@ export function submittedPrs(items: readonly unknown[], agentId: string, reposit
     if (/<</.test(command) || /--(?:help|dry-run)\b/.test(command)) continue;
     const gh = /(?:^|[;&|\n])\s*(?:timeout\s+\d+\s+)?gh\s+pr\s+create\b/.test(command);
     const gt = /(?:^|[;&|\n])\s*(?:timeout\s+\d+\s+)?gt\s+(?:submit|ss)\b/.test(command);
-    if (!gh && !gt) continue;
+    const glab = /(?:^|[;&|\n])\s*(?:timeout\s+\d+\s+)?glab\s+mr\s+(?:create|new)\b/.test(command);
+    if (!gh && !gt && !glab) continue;
     const output = d.output.replace(/\x1b\[[0-9;]*m/g, "");
     for (const line of output.split(/\r?\n/)) {
+      // glab mr create prints the new merge request's URL alone on its line (after "!18 Title (branch)").
+      if (glab) {
+        const mr = /^https?:\/\/\S+$/.test(line.trim()) ? prOfUrl(line.trim()) : null;
+        if (!mr || mr.forge !== "gitlab" || mr.repo.toLowerCase() !== repository.toLowerCase() || !Number.isSafeInteger(mr.number) || mr.number < 1) continue;
+        const key = `${repository}#${mr.number}`;
+        found.set(key, { repo: repository, number: mr.number, agentId, branch: found.get(key)?.branch ?? null });
+        continue;
+      }
       const match = reference.exec(line);
       if (!match) continue;
       const repo = `${match[1] ?? match[4]}/${match[2] ?? match[5]}`;

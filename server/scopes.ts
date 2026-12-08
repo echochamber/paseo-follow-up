@@ -2,7 +2,7 @@ import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { State, Workspace } from "../shared/model";
-import type { AgentWorkflow, PrWorkflow } from "../shared/pr-workflow";
+import type { AgentMode, AgentWorkflow } from "../shared/pr-workflow";
 import { dueByAgent, type DueEntry } from "../shared/task-due";
 import { askAgent, runOpen } from "../shared/outside-run";
 
@@ -60,12 +60,12 @@ export function scopes(state: State, workflow?: (w: Workspace) => AgentWorkflow,
   return agents;
 }
 /** One word for the action tools' descriptions: every known repository's workflow, or "mixed". */
-export function workflowSummary(modes: Iterable<PrWorkflow>): PrWorkflow | "mixed" | null {
+export function workflowSummary(modes: Iterable<AgentMode>): AgentMode | "mixed" | null {
   const set = new Set(modes);
   return set.size === 0 ? null : set.size === 1 ? [...set][0] : "mixed";
 }
 /** Writes scopes.json when it differs from the last write. */
-export function scopeWriter(directory: string, workflow?: { agent(w: Workspace): AgentWorkflow; summary(state: State): PrWorkflow | "mixed" | null; runFile?(w: Workspace): string | null }) {
+export function scopeWriter(directory: string, workflow?: { agent(w: Workspace): AgentWorkflow; summary(state: State): AgentMode | "mixed" | null; runFile?(w: Workspace): string | null }) {
   let last: string | null = null;
   return async (state: State): Promise<void> => {
     const text = JSON.stringify(workflow ? { version: 1, agents: scopes(state, w => workflow.agent(w), Date.now(), workflow.runFile ? w => workflow.runFile!(w) : undefined), workflows: workflow.summary(state) } : { version: 1, agents: scopes(state) });

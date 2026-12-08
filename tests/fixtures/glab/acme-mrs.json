@@ -1,4 +1,5 @@
 {
+ "gitlab.acme.dev mr merge 19": { "$status": 405, "message": "405 Method Not Allowed: merge request is not mergeable" },
  "gitlab.acme.dev projects/platform%2Fweb%2Fapp": {
   "id": 4242,
   "default_branch": "main",

@@ -9,7 +9,7 @@ import { compactPrStatus, githubWaitLine, orderedStacks, settledForDisplay } fro
 import { githubOffLine } from "../shared/github-setup";
 import { doneFoldWords, mergeQueued, prCountText, prTone, quietFold, stackOrder, type StackItem } from "../shared/attention";
 import { MAINTAINERS_FRAGMENT, reviewersMissing, whoMerges } from "../shared/pr-workflow";
-import { isGithubFlow } from "../shared/pr-actions";
+import { forgeMerges, forgeName } from "../shared/pr-actions";
 import { Card, FoldRow, text, type Theme } from "./kit";
 import { Spinner } from "./motion";
 import { mergedColor, tint, toneColor, type Colors } from "./theme";
@@ -51,7 +51,7 @@ export function PrRow({ pr, theme, first, last, workspaceRepo, onOpen, compact, 
   const extras = [
     s?.state === "OPEN" && reviewersMissing(pr) ? "No reviewers" : null,
     s?.state === "OPEN" && whoMerges(pr) === "maintainers" ? MAINTAINERS_FRAGMENT : null,
-    s?.state === "OPEN" && s.mergeWhenReady === "on" && !mergeQueued(pr) ? isGithubFlow(s) ? "Auto-merge" : "Merge when ready" : null,
+    s?.state === "OPEN" && s.mergeWhenReady === "on" && !mergeQueued(pr) ? forgeMerges(s) ? "Auto-merge" : "Merge when ready" : null,
   ].filter(Boolean) as string[];
   const titleText = s?.title ?? `${pr.repo} pull request`;
   const titleStyle = [t.body, s?.state !== "OPEN" && s ? { color: c.foregroundMuted } : null];
@@ -179,7 +179,7 @@ export function StacksCard({ workspace: w, theme, compact, open, toggle, onOpen,
     {hits && !hits.size && <NoMatchRow section="prs" query={search.query!} theme={theme} compact={compact} />}
     {!hits && inFlight.map(a => <View key={a.id} style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: 1, borderTopColor: c.border }}>
       <View style={{ paddingTop: 3 }}><Spinner color={c.accent} size={12} /></View>
-      <RichText style={[t.meta, { flex: 1, color: c.foreground }]}>{a.result || (isGithubFlow(w.prs.find(p => p.key === a.prs[0])?.snapshot) ? "Sending to GitHub…" : "Submitting to Graphite…")}</RichText>
+      <RichText style={[t.meta, { flex: 1, color: c.foreground }]}>{a.result || (forgeMerges(w.prs.find(p => p.key === a.prs[0])?.snapshot) ? `Sending to ${forgeName(w.prs.find(p => p.key === a.prs[0])?.snapshot)}…` : "Submitting to Graphite…")}</RichText>
     </View>)}
     {!hits && wait && <View accessible accessibilityLabel={wait.label} style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: 1, borderTopColor: c.border }}>
       <View style={{ paddingTop: 2 }}><Icon name={off ? "CircleMinus" : "CirclePause"} size={13} color={c.foregroundMuted} /></View>

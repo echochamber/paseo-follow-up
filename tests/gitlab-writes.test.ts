@@ -1,0 +1,220 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { Gitlab, glabApi, glabMergeArgs, glabRetargetArgs, glabReviewerArgs, glabRun, reviewersOf } from "../server/gitlab";
+import { Github, GithubWriteError, ReviewRequestError } from "../server/github";
+import { PrActions } from "../server/pr-actions";
+import { BrowserBridge } from "../server/browser-bridge";
+import { Store } from "../server/store";
+import { submittedPrs } from "../server/submissions";
+import { tasksFor } from "../server/tasks";
+import { autoMergeAllowed, forgeMerges, forgeName, mergeBlockers } from "../shared/pr-actions";
+import { mergeReady, needsYou } from "../shared/attention";
+import { batchInstructions, batchParagraph, checksLineFor, checksLine, checksLineGitlab } from "../shared/agent-text.mjs";
+import { registerPrRpc } from "../shared/contracts";
+import { reviewerLoginFits } from "../shared/reviewers";
+import { repoWorkflowLine, reposShippingSummary } from "../shared/workflows";
+import type { Pr, Snapshot } from "../shared/model";
+import { testStore, rm, tempDir } from "./support/store-temp-dir";
+import { pr, snapshot, workspace } from "./fixtures";
+
+// gitlab-writes-go-through-glab (invariant 316): the developer's Merge, When ready, a stacked MR's retarget and Add
+// reviewers act on a GitLab merge request through glab, routed by Github's one write funnel (the GitLab module still
+// loads on demand, invariant 315), with GitHub's readiness rules read from GitLab's own merge status. A fake glab only.
+const ROOT = join(import.meta.dirname, "..");
+const FAKE = join(ROOT, "tests/fixtures/fake-glab.mjs");
+const FIXTURE = join(ROOT, "tests/fixtures/glab/acme-mrs.json");
+const REPO = "gitlab.acme.dev/platform/web/app";
+const URL = `https://${REPO}`;
+const env = (log: string) => ({ ...process.env, FOLLOW_UP_GLAB_BIN: FAKE, FAKE_GLAB_FIXTURE: FIXTURE, FAKE_GLAB_LOG: log });
+const labSnapshot = (patch: Partial<Snapshot> = {}) => snapshot({ prWorkflow: "gitlab", mergeStateStatus: "CLEAN", reviewDecision: "APPROVED", url: `${URL}/-/merge_requests/18`, ...patch });
+const mr = (number: number, patch: Partial<Pr> = {}) => pr({ key: `${REPO}#${number}`, repo: REPO, number, snapshot: labSnapshot(), ...patch });
+
+test("glab write commands: argument arrays with the project URL, pinned to the head, strategy only when named", () => {
+  assert.deepEqual(glabMergeArgs(REPO, 18, { head: "abc", auto: false }), ["mr", "merge", "18", "--repo", URL, "--yes", "--auto-merge=false", "--sha", "abc"]);
+  assert.deepEqual(glabMergeArgs(REPO, 18, { method: "squash", head: "abc", auto: true }), ["mr", "merge", "18", "--repo", URL, "--yes", "--auto-merge", "--squash", "--sha", "abc"]);
+  assert.deepEqual(glabMergeArgs(REPO, 18, { method: "rebase", head: "abc", auto: false }).slice(-3), ["--rebase", "--sha", "abc"]);
+  assert.ok(!glabMergeArgs(REPO, 18, { method: "merge", head: "abc", auto: false }).some(a => a === "--squash" || a === "--rebase"), "merge: the project's own setting");
+  assert.deepEqual(glabRetargetArgs(REPO, 19, "main"), ["mr", "update", "19", "--repo", URL, "--yes", "--target-branch", "main"]);
+  assert.deepEqual(glabReviewerArgs(REPO, 18, ["jane.doe", "dev_ops"]), ["mr", "update", "18", "--repo", URL, "--yes", "--reviewer", "+jane.doe", "--reviewer", "+dev_ops"]);
+});
+
+test("Gitlab writes run the fake glab; a refusal is certain and says GitLab's words", async t => {
+  const dir = await tempDir(t, "follow-glab-writes-");
+  const log = join(dir, "calls.log");
+  const lab = new Gitlab(glabApi(env(log)), Date.now, undefined, glabRun(env(log)));
+  await lab.merge(mr(18), { method: "squash", head: "sha-18" });
+  await lab.autoMerge(mr(18), { enable: true, method: null, head: "sha-18" });
+  await lab.autoMerge(mr(18), { enable: false });
+  await lab.retarget(mr(18), "main");
+  await lab.requestReviewers(mr(18), ["jane.doe"]);
+  const lines = (await readFile(log, "utf8")).trim().split("\n");
+  assert.deepEqual(lines, [
+    `mr merge 18 --repo ${URL} --yes --auto-merge=false --squash --sha sha-18`,
+    `mr merge 18 --repo ${URL} --yes --auto-merge --sha sha-18`,
+    "api --method POST --hostname gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/18/cancel_merge_when_pipeline_succeeds",
+    `mr update 18 --repo ${URL} --yes --target-branch main`,
+    `mr update 18 --repo ${URL} --yes --reviewer +jane.doe`,
+  ]);
+  await assert.rejects(lab.merge(mr(19), { head: "sha-19" }), (e: unknown) => e instanceof GithubWriteError && !e.uncertain && /^GitLab refused it: 405 Method Not Allowed: merge request is not mergeable/.test(e.message));
+  await assert.rejects(lab.requestReviewers(mr(18), ["example/backend"]), (e: unknown) => e instanceof ReviewRequestError && !e.uncertain && /no team reviewers/.test(e.message));
+  const missing = new Gitlab(glabApi(env(log)), Date.now, undefined, glabRun({ ...env(log), FOLLOW_UP_GLAB_BIN: join(dir, "no-glab") }));
+  await assert.rejects(missing.merge(mr(18), { head: "x" }), /glab isn't installed/);
+});
+
+test("the write funnel: Github hands a GitLab merge request's writes to the on-demand GitLab module, a GitHub PR never", async () => {
+  const handed: string[] = []; const ran: string[][] = [];
+  const github = new Github(async args => { ran.push(args); return ""; });
+  github.gitlabWriter = async () => ({
+    merge: async (p, o) => { handed.push(`merge ${p.number} ${o.method} ${o.head}`); },
+    autoMerge: async (p, o) => { handed.push(`auto ${p.number} ${o.enable}`); },
+    retarget: async (p, base) => { handed.push(`retarget ${p.number} ${base}`); },
+    requestReviewers: async (p, logins) => { handed.push(`reviewers ${p.number} ${logins.join(",")}`); },
+  });
+  await github.merge(mr(18), { method: null, head: "h" });
+  await github.autoMerge(mr(18), { enable: false });
+  await github.retarget(mr(18), "main");
+  await github.requestReviewers(mr(18), ["jane.doe"]);
+  await github.merge(pr(), { method: null, head: "h" });
+  assert.deepEqual(handed, ["merge 18 null h", "auto 18 false", "retarget 18 main", "reviewers 18 jane.doe"]);
+  assert.deepEqual(ran, [["pr", "merge", "1", "--squash", "--match-head-commit", "h"]], "GitHub keeps gh, its squash default when nothing is saved");
+});
+
+test("GitLab merge readiness is the forge's own verdict, in GitLab's name", () => {
+  const ready = mr(18);
+  assert.ok(forgeMerges(ready.snapshot) && autoMergeAllowed(ready.snapshot), "GitLab merges directly; auto-merge needs no repository switch");
+  assert.equal(forgeName(ready.snapshot), "GitLab");
+  assert.deepEqual(mergeBlockers(ready), []);
+  assert.ok(mergeReady(ready, workspace({ prs: [ready] })));
+  assert.ok(needsYou(workspace({ prs: [ready] })).some(i => i.kind === "merge"), "an approved, mergeable MR asks for Merge");
+  const checks = mr(18, { snapshot: labSnapshot({ mergeStateStatus: "BLOCKED" }) });
+  assert.deepEqual(mergeBlockers(checks), ["A GitLab merge check"]);
+  const unknown = mr(18, { snapshot: labSnapshot({ mergeStateStatus: "UNKNOWN" }) });
+  assert.deepEqual(mergeBlockers(unknown), ["GitLab’s mergeability check"]);
+  assert.ok(!mergeBlockers(checks).some(b => /Graphite|GitHub/.test(b)));
+});
+
+async function gitlabActions() {
+  const root = await (await import("node:fs/promises")).mkdtemp(join((await import("node:os")).tmpdir(), "follow-gl-actions-"));
+  const store = testStore(Store, root);
+  const bottom = mr(18, { snapshot: labSnapshot({ head: "a1", headBranch: "feat-a" }) });
+  const top = mr(19, { parent: bottom.key, snapshot: labSnapshot({ head: "b1", headBranch: "feat-b", base: "feat-a" }) });
+  await store.mutate(s => s.workspaces.push(workspace({ prs: [top, bottom] })));
+  const calls: string[] = [];
+  const github = {
+    observe: async (prs: Pr[]) => new Map(prs.map(p => [p.key, { snapshot: p.snapshot, error: p.error }])),
+    merge: async (p: Pick<Pr, "number">, o: { method: string | null; head: string }) => { calls.push(`merge !${p.number} ${o.method} ${o.head}`); },
+    autoMerge: async (p: Pick<Pr, "number">, o: { enable: boolean }) => { calls.push(`auto ${o.enable ? "on" : "off"} !${p.number}`); },
+    retarget: async (p: Pick<Pr, "number">, base: string) => { calls.push(`retarget !${p.number} ${base}`); },
+    // GitHub is off on this host: a GitLab action never waits on it.
+    offNow: () => "missing" as const, writeOffNow: () => "missing" as const,
+  };
+  const actions = new PrActions(store, github, { invalidate() {}, merge: async () => { calls.push("graphite"); } }, new BrowserBridge());
+  actions.settle = async () => undefined;
+  return { store, actions, calls, top, bottom, close: async () => { await actions.close(); await rm(root, { recursive: true, force: true }); } };
+}
+
+test("Merge on a GitLab stack: bottom to top through glab, the child retargeted, no method named, GitHub off doesn't matter", async () => {
+  const f = await gitlabActions(); try {
+    const plan = await f.actions.prepare("workspace", f.top.key, "merge");
+    assert.equal(plan.via, "gitlab"); assert.equal(plan.method, undefined, "no saved method: the project's own setting");
+    assert.ok(plan.prs.every(p => !p.blockers.length), JSON.stringify(plan.prs));
+    assert.equal(f.actions.planRepo(plan.id), REPO);
+    const reply = await f.actions.confirm(plan.id, "downstack");
+    assert.equal(reply.state, "submitted", reply.result);
+    assert.equal(reply.merge, "merged");
+    assert.deepEqual(f.calls, ["merge !18 null a1", "retarget !19 main", "merge !19 null b1"]);
+    const after = (await f.store.snapshot()).workspaces[0];
+    assert.deepEqual(after.prs.map(p => p.snapshot?.state), ["MERGED", "MERGED"]);
+  } finally { await f.close(); }
+});
+
+test("When ready on a GitLab MR is GitLab's auto-merge, with no repository switch and no browser companion", async () => {
+  const f = await gitlabActions(); try {
+    await f.store.mutate(s => { s.workspaces[0].prs = [mr(18, { snapshot: labSnapshot({ head: "a1", checksPending: true, mergeStateStatus: "BLOCKED", mergeWhenReady: "off" }) })]; });
+    const status = await f.actions.status("workspace", `${REPO}#18`);
+    assert.deepEqual(status.browser, { ready: true, reason: null });
+    assert.equal(status.pr?.mergeWhenReady, false);
+    const plan = await f.actions.prepare("workspace", `${REPO}#18`, "enable_mwr");
+    assert.deepEqual(plan.prs[0].blockers, []);
+    f.actions.savedMethod = () => "squash";
+    const reply = await f.actions.confirm(plan.id, "target");
+    assert.equal(reply.state, "submitted", reply.result);
+    assert.deepEqual(f.calls, ["auto on !18"]);
+    assert.match(reply.result, /Auto-merge on for #18/);
+  } finally { await f.close(); }
+});
+
+test("Add reviewers on a GitLab MR asks by username and confirms from the MR's reviewers", async () => {
+  const f = await gitlabActions(); try {
+    const reviewers = { author: "alice", requested: [], teams: [], reviewed: [], complete: true };
+    let asked: string[] = [];
+    await f.store.mutate(s => { s.workspaces[0].prs = [mr(18, { snapshot: labSnapshot({ reviewDecision: "REVIEW_REQUIRED", reviewers }) })]; });
+    const github = {
+      observe: async (prs: Pr[]) => new Map(prs.map(p => [p.key, { snapshot: { ...p.snapshot!, reviewers: { ...reviewers, requested: asked } }, error: null }])),
+      requestReviewers: async (_p: Pr, logins: string[]) => { asked = logins; },
+      offNow: () => "missing" as const, writeOffNow: () => "missing" as const,
+    };
+    const actions = new PrActions(f.store, github, { invalidate() {}, merge: async () => undefined }, new BrowserBridge());
+    const reply = await actions.requestReviewers("workspace", `${REPO}#18`, ["jane.doe"]);
+    assert.equal(reply.state, "submitted", reply.result);
+    assert.deepEqual(asked, ["jane.doe"]);
+    await actions.close();
+  } finally { await f.close(); }
+});
+
+test("reviewers in a GitLab snapshot: asked minus approved, approvers reviewed, the author", () => {
+  const r = reviewersOf({ author: { username: "alice" }, reviewers: [{ username: "jane.doe" }, { username: "bob" }] }, { approved_by: [{ user: { username: "bob" } }] });
+  assert.deepEqual(r, { author: "alice", requested: ["jane.doe"], teams: [], reviewed: ["bob"], complete: true });
+  assert.equal(reviewersOf({ author: { username: "alice" } }, null)!.complete, false);
+  assert.ok(reviewerLoginFits("jane.doe", true) && !reviewerLoginFits("example/backend", true) && reviewerLoginFits("example/backend", false));
+});
+
+test("register_pr takes a merge request URL in place of repo and number", () => {
+  const input = registerPrRpc.input.parse({ agentId: "agent", url: `${URL}/-/merge_requests/18`, stack: "export" });
+  assert.equal(input.url, `${URL}/-/merge_requests/18`);
+  assert.equal(input.repo, undefined);
+  assert.ok(registerPrRpc.input.parse({ agentId: "agent", repo: REPO, number: 18, stack: "export" }));
+});
+
+test("submissions: glab mr create's URL line is ownership evidence, in this workspace's project only", () => {
+  const item = (command: string, output: string) => ({ type: "tool_call", status: "completed", detail: { type: "shell", command, output } });
+  const output = `Creating merge request for feat-a into main in platform/web/app\n\n!18 Retry exports (feat-a)\n ${URL}/-/merge_requests/18\n`;
+  assert.deepEqual(submittedPrs([item("glab mr create --fill --yes", output)], "agent", REPO), [{ repo: REPO, number: 18, agentId: "agent", branch: null }]);
+  assert.deepEqual(submittedPrs([item("glab mr create --fill --yes", output.replace("platform/web/app/-", "platform/web/other/-"))], "agent", REPO), [], "another project's MR isn't ours");
+  assert.deepEqual(submittedPrs([item("glab mr view 18", output)], "agent", REPO), [], "a view isn't a submission");
+  assert.deepEqual(submittedPrs([item("echo 'glab mr create'", output)], "agent", REPO), [], "quoted text isn't a command");
+});
+
+test("agent text in mode gitlab names glab, never gh or Graphite", () => {
+  const gitlab = { mode: "gitlab", reviewFix: null } as const;
+  for (const text of [batchParagraph(gitlab), batchParagraph({ ...gitlab, reviewComments: "fix" }), batchInstructions(gitlab), checksLineFor(gitlab)]) {
+    assert.match(text, /glab/);
+    assert.doesNotMatch(text, /\bgh\b|Graphite|GitHub/, text);
+  }
+  assert.match(batchParagraph(gitlab), /glab mr create --fill --yes/);
+  assert.match(batchInstructions(gitlab), /glab mr update --target-branch/);
+  assert.equal(checksLineFor({ mode: "github", reviewFix: null }), checksLine, "other modes keep their words");
+  assert.equal(checksLineFor(gitlab), checksLineGitlab);
+});
+
+test("the polling nudge knows glab's pipeline watches; one look never nudges", async () => {
+  process.env.FOLLOW_UP_HOOK_IMPORT = "1";
+  // @ts-expect-error plain JS hook, generated into hook-source.ts
+  const { pollsGitlab, pollsGithub } = await import("../server/agent-hook.mjs") as { pollsGitlab: (tool: string, input: unknown) => boolean; pollsGithub: (tool: string, input: unknown) => boolean };
+  assert.ok(pollsGitlab("Bash", { command: "glab ci status --live" }));
+  assert.ok(pollsGitlab("Bash", { command: "while true; do glab ci status; sleep 30; done" }));
+  assert.ok(!pollsGitlab("Bash", { command: "glab ci status" }));
+  assert.ok(!pollsGithub("Bash", { command: "glab ci status --live" }));
+});
+
+test("a GitLab stack's restack repair and Settings' rows say GitLab, and what isn't on GitLab yet", () => {
+  const parent = mr(18, { snapshot: labSnapshot({ state: "MERGED", head: "a1", headBranch: "feat-a" }) });
+  const child = mr(19, { parent: parent.key, snapshot: labSnapshot({ head: "b1", base: "feat-a" }) });
+  const restack = tasksFor(workspace({ prs: [parent, child] })).find(t => t.kind === "restack");
+  assert.match(restack!.title, /glab mr update --target-branch main if GitLab didn't/);
+  const row = { repo: REPO, workflow: "default", workflowFrom: "rule", effective: "github", detected: null } as never;
+  assert.match(repoWorkflowLine(row), /ships with GitLab · Graphite, merge queues and deploy checks aren't on GitLab yet/);
+  assert.equal(reposShippingSummary([row]), "1 GitLab");
+});

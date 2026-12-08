@@ -7,6 +7,7 @@
 // <status>)` on stderr, and exits 1. A list page past the first that the fixture doesn't name is empty. Each call is
 // appended to FAKE_GLAB_LOG, one line each. While the file FAKE_GLAB_RATE_LIMIT names exists, every api call is refused
 // the way glab 1.132.0 shows GitLab.com's rate limit: `glab: HTTP 429` on stderr (no message, no Retry-After), exit 1.
+// A `glab api --method …` write the fixture doesn't name succeeds with `{}`.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
@@ -17,6 +18,16 @@ if (process.env.FAKE_GLAB_LOG) appendFileSync(process.env.FAKE_GLAB_LOG, `${args
 const at = args.indexOf("--hostname");
 const host = at >= 0 ? args[at + 1] : process.env.GITLAB_HOST || "gitlab.com";
 if (args[0] === "auth" && args[1] === "status") process.exit(Object.keys(fixture).some(k => k.startsWith(`${host} `)) ? 0 : 1);
+// Writes: `glab mr merge|update <iid> --repo <project URL> …`. The fixture's "<host> mr <merge|update> <iid>" entry is
+// the answer ({"$status": n, "message"} refuses it, the way glab 1.132.0 prints a refusal); without one it succeeds.
+if (args[0] === "mr" && (args[1] === "merge" || args[1] === "update")) {
+  const repoUrl = args[args.indexOf("--repo") + 1] ?? "";
+  const mrHost = /^https?:\/\/([^/]+)\//.exec(repoUrl)?.[1] ?? host;
+  const answer = fixture[`${mrHost} mr ${args[1]} ${args[2]}`];
+  if (answer && typeof answer === "object" && "$status" in answer) { const message = answer.message ?? `${answer.$status} Error`; process.stdout.write(JSON.stringify({ message })); process.stderr.write(`glab: ${message} (HTTP ${answer.$status})\n`); process.exit(1); }
+  process.stdout.write(typeof answer === "string" ? answer : `${args[1] === "merge" ? "✓ Merged" : "- Updated"} !${args[2]}\n`);
+  process.exit(0);
+}
 if (args[0] !== "api") { process.stderr.write(`fake glab: unknown command ${args[0]}\n`); process.exit(2); }
 if (at >= 0 && host.includes(":")) { process.stderr.write("\n   ERROR  \n\n  error parsing --hostname: invalid hostname.\n\n"); process.exit(1); }
 if (process.env.FAKE_GLAB_RATE_LIMIT && existsSync(process.env.FAKE_GLAB_RATE_LIMIT)) { process.stdout.write("Retry later\n"); process.stderr.write("glab: HTTP 429\n"); process.exit(1); }
@@ -25,6 +36,7 @@ const bare = path.replace(/[?&](?:per_page|page)=\d+/g, "").replace(/^([^?]*)&/,
 const page = Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1);
 const hit = fixture[`${host} ${path}`] ?? (page === 1 ? fixture[`${host} ${bare}`] : undefined) ?? (page > 1 ? [] : undefined);
 const fail = (status, message) => { process.stdout.write(JSON.stringify({ message })); process.stderr.write(`glab: ${message} (HTTP ${status})\n`); process.exit(1); };
+if (hit === undefined && args.includes("--method")) { process.stdout.write("{}"); process.exit(0); }
 if (hit === undefined) fail(404, "404 Not Found");
 if (hit && typeof hit === "object" && "$status" in hit) fail(hit.$status, hit.message ?? `${hit.$status} Error`);
 process.stdout.write(JSON.stringify(hit, null, 2));

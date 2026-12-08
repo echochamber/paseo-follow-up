@@ -6,8 +6,8 @@ import { forgeOf, githubRepoSchema } from "./forge";
 
 export const prActionKind = z.enum(["merge", "enable_mwr", "disable_mwr"]);
 export const actionPrSchema = z.object({ key: idSchema, repo: z.string(), number: z.number(), title: z.string(), head: z.string(), parent: idSchema.nullable(), base: z.string(), trunk: z.string(), blockers: z.array(z.string()) });
-/** `via` and `method` (GitHub mode): who merges, and with which merge method, so the confirmation can say so. */
-export const actionPlanSchema = z.object({ id: idSchema, workspaceId: idSchema, target: idSchema, kind: prActionKind, expiresAt: z.string(), prs: z.array(actionPrSchema), blockers: z.array(z.string()), via: z.enum(["graphite", "github"]).optional(), method: z.enum(["squash", "merge", "rebase"]).optional(), mergeQueue: z.boolean().optional() });
+/** `via` and `method` (GitHub mode; GitLab passes a method only when the repository has one saved): who merges, and with which merge method, so the confirmation can say so. */
+export const actionPlanSchema = z.object({ id: idSchema, workspaceId: idSchema, target: idSchema, kind: prActionKind, expiresAt: z.string(), prs: z.array(actionPrSchema), blockers: z.array(z.string()), via: z.enum(["graphite", "github", "gitlab"]).optional(), method: z.enum(["squash", "merge", "rebase"]).optional(), mergeQueue: z.boolean().optional() });
 export type ActionPlan = z.infer<typeof actionPlanSchema>;
 export type PrActionKind = z.infer<typeof prActionKind>;
 
@@ -107,8 +107,19 @@ export function graphiteBlocker(status: string | null | undefined): string {
   if (!status) return "Graphite hasn't reported this PR ready to merge. Check the Graphite CLI sign-in on the daemon host, or open the PR in Graphite.";
   return `Graphite says: ${status.toLowerCase().replace(/__/g, ": ").replace(/_/g, " ")}`;
 }
-/** Snapshots from before workflows existed were Graphite's. */
-export const isGithubFlow = (s: Pick<Snapshot, "prWorkflow"> | null | undefined) => s?.prWorkflow === "github";
+/**
+ * Whether the forge itself merges the PR, with no Graphite between: GitHub mode, or any GitLab merge request. Both read
+ * merge readiness from the forge's own verdict (`mergeStateStatus`), and When ready is the forge's auto-merge.
+ * Snapshots from before workflows existed were Graphite's.
+ */
+export const forgeMerges = (s: Pick<Snapshot, "prWorkflow"> | null | undefined) => s?.prWorkflow === "github" || s?.prWorkflow === "gitlab";
+/** The forge a direct-flow PR ships on, for sentences ("Waiting for GitLab to confirm."). */
+export const forgeName = (s: Pick<Snapshot, "prWorkflow"> | null | undefined) => s?.prWorkflow === "gitlab" ? "GitLab" : "GitHub";
+/**
+ * Whether When ready (the forge's auto-merge) can be turned on: GitHub asks the repository's Allow auto-merge setting;
+ * GitLab always offers it (it sets the MR to merge when its pipeline succeeds).
+ */
+export const autoMergeAllowed = (s: Pick<Snapshot, "prWorkflow" | "repoMerge"> | null | undefined) => s?.prWorkflow === "gitlab" || !!s?.repoMerge?.autoMerge;
 /** Whether a PR ships through Graphite (the PR sheet's and prLink's rule): a GitHub repository not read in GitHub mode. Never a GitLab one. */
 export const viaGraphite = (pr: { repo: string; snapshot: Pick<Snapshot, "prWorkflow"> | null }) => forgeOf(pr.repo) === "github" && pr.snapshot?.prWorkflow !== "github";
 /** GitHub merges these; UNSTABLE means only optional checks failed, HAS_HOOKS that pre-receive hooks run. */
@@ -124,9 +135,9 @@ export function githubBlocker(s: Snapshot): string | null {
   if (state === "BLOCKED") {
     if (s.threads?.length) return `${s.threads?.length} unresolved review thread${s.threads?.length === 1 ? "" : "s"}`;
     if (s.failedChecks?.length || s.checksPending || !githubApproved(s)) return null; // Already named.
-    return "A branch protection rule or ruleset";
+    return s.prWorkflow === "gitlab" ? "A GitLab merge check" : "A branch protection rule or ruleset";
   }
-  return "GitHub’s mergeability check";
+  return `${forgeName(s)}’s mergeability check`;
 }
 /**
  * What stands between a PR and Merge, each a noun phrase (P3-18): the PR sheet reads them after "Merge opens when it
@@ -137,7 +148,7 @@ export function mergeBlockers(pr: Pr): string[] {
   if (pr.error || !s?.complete) return ["An unread PR status (refresh it)"];
   if (s.state !== "OPEN") return [s.state === "MERGED" ? "Already merged" : "PR is closed"];
   const blockers: string[] = [];
-  const github = isGithubFlow(s);
+  const github = forgeMerges(s);
   if (s.draft) blockers.push("Draft status");
   if (github ? !githubApproved(s) : s.reviewDecision !== "APPROVED") blockers.push(github && s.reviewDecision === "CHANGES_REQUESTED" ? "Requested changes" : "A missing approval");
   if (s.conflict) blockers.push("Merge conflicts");

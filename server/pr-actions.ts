@@ -1,7 +1,7 @@
 import { STOP_WAIT_MS, settleWithin, type Deadline } from "./teardown";
 import { GithubOffError } from "../shared/github-setup";
 import { randomUUID } from "node:crypto";
-import { downstack, isGithubFlow, prRefs, mergeBlockers, prActionBlocks, type ActionPlan, type BrowserPr, type MergeStage, type PrActionKind } from "../shared/pr-actions";
+import { autoMergeAllowed, downstack, forgeMerges, forgeName, prRefs, mergeBlockers, prActionBlocks, type ActionPlan, type BrowserPr, type MergeStage, type PrActionKind } from "../shared/pr-actions";
 import type { MergeMethod } from "../shared/pr-workflow";
 import { maintainersLine, whoMerges } from "../shared/pr-workflow";
 import type { Workspace, Pr } from "../shared/model";
@@ -19,11 +19,9 @@ function active(w: Workspace) {
   if (!w.enable_tracking || w.archived) throw new Error("This workspace is not actively tracked.");
 }
 function identity(prs: Pr[]) { return JSON.stringify(prs.map(p => [p.key, p.parent, p.snapshot?.head, p.snapshot?.base, p.snapshot?.trunk])); }
-/** The service that ships these PRs, for messages. */
-/** Follow-up reads GitLab merge requests; acting on them from Follow-up comes later (open the MR on GitLab meanwhile). */
-const NOT_ON_GITLAB_YET = "from Follow-up isn't on GitLab yet. Open the merge request on GitLab.";
-const NOT_ON_GITLAB = "Merge and merge when ready from Follow-up aren't on GitLab yet.";
-const via = (prs: Pr[]) => prs.some(p => isGithubFlow(p.snapshot)) ? "GitHub" : "Graphite";
+/** The service that ships these PRs, for messages: GitHub or GitLab when the forge merges them, else Graphite. */
+const via = (prs: Pr[]) => { const direct = prs.find(p => forgeMerges(p.snapshot)); return direct ? forgeName(direct.snapshot) : "Graphite"; };
+const onGitlab = (repo: string) => forgeOf(repo) === "gitlab";
 const AUTO_MERGE_OFF = "Auto-merge is off in this repository's settings. Turn on Allow auto-merge in the repository's GitHub settings to use When ready.";
 function wire(prs: Pr[]) { return prs.map(p => ({ number: p.number, head: p.snapshot!.head, trunk: p.snapshot!.trunk })); }
 
@@ -63,11 +61,10 @@ export class PrActions {
     const w = findWorkspace(await this.store.snapshot(), workspaceId); active(w);
     const p = w.prs.find(p => p.key === key);
     if (!p) throw new Error("This PR is outside the workspace's inventory.");
-    if (forgeOf(p.repo) === "gitlab") return { browser: { ready: false, reason: NOT_ON_GITLAB }, pr: null, error: null };
-    if (isGithubFlow(p.snapshot)) {
-      // GitHub mode: auto-merge is read with the PR itself; no browser companion is involved.
+    if (forgeMerges(p.snapshot)) {
+      // GitHub mode and GitLab: auto-merge is read with the PR itself; no browser companion is involved.
       const s = p.snapshot!;
-      const allowed = !!s.repoMerge?.autoMerge;
+      const allowed = autoMergeAllowed(s);
       const browser = allowed ? { ready: true, reason: null } : { ready: false, reason: AUTO_MERGE_OFF };
       if (!allowed || p.error || !s.complete || s.state !== "OPEN") return { browser, pr: null, error: null };
       return { browser, pr: { repo: p.repo, number: p.number, head: s.head, state: s.state, mergeWhenReady: s.mergeWhenReady === "on", merging: !!s.inMergeQueue }, error: null };
@@ -82,15 +79,15 @@ export class PrActions {
     try { return { browser, pr: (await this.reads.get(readKey)!).find(row => row.number === p.number) ?? null, error: null }; }
     catch (error) { return { browser: this.browser.status(), pr: null, error: error instanceof Error ? errorText(plainError(error)) : "Could not read Graphite state." }; }
   }
-  /** GitHub off (works-without-github): the action answers in one line, before reading or planning anything. */
-  private async needGithub(what: string, write: boolean) {
+  /** GitHub off (works-without-github): the action answers in one line, before reading or planning anything. Never for a GitLab repository. */
+  private async needGithub(what: string, write: boolean, repo?: string) {
+    if (repo && onGitlab(repo)) return;
     // From the last known state, never waiting on a gh check (a confirm replies at once: an-ack-never-waits-on-the-disk).
     const off = write ? this.github.writeOffNow?.() : this.github.offNow?.();
     if (off) throw new GithubOffError(off, what);
   }
   async prepare(workspaceId: string, key: string, kind: PrActionKind): Promise<ActionPlan> {
-    if (forgeOf(repoOfKey(key)) === "gitlab") throw new Error(`${kind === "merge" ? "Merging" : "Merge when ready"} ${NOT_ON_GITLAB_YET}`);
-    await this.needGithub(kind === "merge" ? "Merging" : "Merge when ready", false);
+    await this.needGithub(kind === "merge" ? "Merging" : "Merge when ready", false, repoOfKey(key));
     const w = await this.fresh(workspaceId);
     const prs = downstack(w.prs, key);
     if (!prs.length || prs.at(-1)?.key !== key) throw new Error("This PR is already merged.");
@@ -106,20 +103,26 @@ export class PrActions {
         const expectedBase = i ? prs[i - 1].snapshot?.headBranch : s?.trunk;
         if (!s || !expectedBase || s.base !== expectedBase) rows[i].blockers.push("Refresh the stack's parent relationships");
       }
-    } else if (isGithubFlow(prs.at(-1)!.snapshot)) {
-      for (const [i, p] of prs.entries()) if (!p.snapshot?.repoMerge?.autoMerge && !rows[i].blockers.length) rows[i].blockers.push(AUTO_MERGE_OFF);
+    } else if (forgeMerges(prs.at(-1)!.snapshot)) {
+      for (const [i, p] of prs.entries()) if (!autoMergeAllowed(p.snapshot) && !rows[i].blockers.length) rows[i].blockers.push(AUTO_MERGE_OFF);
       if (kind === "enable_mwr" && prs.at(-1)!.snapshot?.inMergeQueue) rows.at(-1)!.blockers.push("Merge already in progress");
     } else if (!rows.at(-1)!.blockers.length) {
       const remote = await this.read(prs.slice(-1));
       if (kind === "enable_mwr" && remote[0].merging && !remote[0].mergeWhenReady) rows.at(-1)!.blockers.push("Merge already in progress");
     }
-    const github = isGithubFlow(prs.at(-1)!.snapshot);
+    const github = forgeMerges(prs.at(-1)!.snapshot);
+    const gitlab = onGitlab(prs[0].repo);
+    // GitLab: the saved method when there is one, else none named (the project's own squash setting applies).
+    const gitlabMethod = gitlab ? this.savedMethod(prs[0].repo) : null;
     const plan: ActionPlan = { id: randomUUID(), workspaceId, target: key, kind, expiresAt: new Date(this.now() + 60_000).toISOString(), prs: rows, blockers,
-      ...(github ? { via: "github" as const, method: chooseMethod(prs[0].snapshot?.repoMerge, this.savedMethod(prs[0].repo)), mergeQueue: !!prs[0].snapshot?.repoMerge?.mergeQueue } : {}) };
+      ...(gitlab ? { via: "gitlab" as const, ...(gitlabMethod ? { method: gitlabMethod } : {}), mergeQueue: false }
+        : github ? { via: "github" as const, method: chooseMethod(prs[0].snapshot?.repoMerge, this.savedMethod(prs[0].repo)), mergeQueue: !!prs[0].snapshot?.repoMerge?.mergeQueue } : {}) };
     for (const [id, saved] of this.plans) if (Date.parse(saved.plan.expiresAt) <= this.now()) this.plans.delete(id);
     this.plans.set(plan.id, { plan, identity: identity(prs) });
     return plan;
   }
+  /** The repository a pending plan acts on (its target's), or null once it's gone. */
+  planRepo(planId: string): string | null { const saved = this.plans.get(planId); return saved ? repoOfKey(saved.plan.target) : null; }
   confirm(planId: string, scope: "target" | "downstack") {
     const work = this.execute(planId, scope); this.running.add(work);
     void work.finally(() => this.running.delete(work)).catch(() => undefined);
@@ -136,8 +139,7 @@ export class PrActions {
     return work;
   }
   private async executeReviewers(workspaceId: string, key: string, logins?: string[]) {
-    if (forgeOf(repoOfKey(key)) === "gitlab") throw new Error(`Adding reviewers ${NOT_ON_GITLAB_YET}`);
-    await this.needGithub("Adding reviewers", true);
+    await this.needGithub("Adding reviewers", true, repoOfKey(key));
     const w = await this.fresh(workspaceId);
     const pr = w.prs.find(p => p.key === key);
     if (!pr) throw new Error("This PR is outside the workspace's inventory.");
@@ -157,7 +159,7 @@ export class PrActions {
       if (current.prActions.some(a => prActionBlocks(a, [key]))) throw new Error("Check the previous PR action before sending another.");
       const latest = current.prs.find(p => p.key === key);
       if (!latest || latest.snapshot?.head !== pr.snapshot!.head || !noReviewers(latest)) throw new Error("PR status changed. Refresh before requesting reviews.");
-      current.prActions.push({ id, kind: "request_reviewers", reviewers: reviewers.map(r => r.login), prs: [key], heads: { [key]: pr.snapshot!.head }, createdAt: new Date(this.now()).toISOString(), state: "sending", result: "Waiting for GitHub to confirm the review request." });
+      current.prActions.push({ id, kind: "request_reviewers", reviewers: reviewers.map(r => r.login), prs: [key], heads: { [key]: pr.snapshot!.head }, createdAt: new Date(this.now()).toISOString(), state: "sending", result: `Waiting for ${forgeName(pr.snapshot)} to confirm the review request.` });
     });
     let state: "submitted" | "failed" | "uncertain" = "uncertain";
     let result = "Review request sent; check state to confirm the reviewers.";
@@ -171,14 +173,14 @@ export class PrActions {
       }
     } catch (error) {
       state = error instanceof ReviewRequestError && !error.uncertain ? "failed" : "uncertain";
-      result = error instanceof Error ? error.message : "GitHub could not confirm the review request. Check state before retrying.";
+      result = error instanceof Error ? error.message : `${forgeName(pr.snapshot)} could not confirm the review request. Check state before retrying.`;
     }
     await this.store.mutate(saved => { const action = findWorkspace(saved, workspaceId).prActions.find(a => a.id === id)!; action.state = state; action.result = result; });
     return { state, result };
   }
   private async execute(planId: string, scope: "target" | "downstack") {
-    await this.needGithub("Merging", false);
     const saved = this.plans.get(planId);
+    await this.needGithub("Merging", false, saved ? repoOfKey(saved.plan.target) : undefined);
     if (!saved || Date.parse(saved.plan.expiresAt) <= this.now()) throw new Error("The confirmation expired. Check readiness again.");
     this.plans.delete(planId);
     const { plan } = saved;
@@ -193,8 +195,8 @@ export class PrActions {
       if (identity(downstack(findWorkspace(await this.store.snapshot(), plan.workspaceId).prs, plan.target)) !== saved.identity) throw new Error("The stack changed during readiness verification.");
     } else {
       if (prs.some(p => p.error || !p.snapshot?.complete || p.snapshot.state !== "OPEN" || plan.kind === "enable_mwr" && p.snapshot.draft)) throw new Error("A selected PR is no longer eligible.");
-      if (isGithubFlow(prs[0].snapshot)) {
-        if (prs.some(p => !p.snapshot!.repoMerge?.autoMerge)) throw new Error(AUTO_MERGE_OFF);
+      if (forgeMerges(prs[0].snapshot)) {
+        if (prs.some(p => !autoMergeAllowed(p.snapshot))) throw new Error(AUTO_MERGE_OFF);
         if (plan.kind === "enable_mwr" && prs.some(p => p.snapshot!.inMergeQueue)) throw new Error("A selected PR is already merging.");
       } else {
         const remote = await this.read(prs);
@@ -207,14 +209,14 @@ export class PrActions {
       if (current.prActions.some(a => prActionBlocks(a, prs.map(p => p.key)))) throw new Error("A PR action is already in progress or needs checking.");
       if (plan.kind === "merge" && current.prActions.some(a => a.kind === "merge" && a.state === "submitted" && prs.some(p => a.heads[p.key] === p.snapshot?.head) && this.now() - Date.parse(a.createdAt) < 30_000)) throw new Error(`A merge was just submitted for this revision. Wait for ${via(prs)}'s result.`);
       if (identity(downstack(current.prs, plan.target)) !== saved.identity) throw new Error("The stack changed before submission.");
-      current.prActions.push({ id, kind: plan.kind, prs: prs.map(p => p.key), heads: Object.fromEntries(prs.map(p => [p.key, p.snapshot!.head])), createdAt: new Date(this.now()).toISOString(), state: "sending", result: isGithubFlow(prs[0].snapshot) ? "Waiting for GitHub to confirm." : plan.kind === "merge" ? "Waiting for Graphite to confirm." : "Confirm this PR setting change in the Send to Paseo extension in Chrome." });
+      current.prActions.push({ id, kind: plan.kind, prs: prs.map(p => p.key), heads: Object.fromEntries(prs.map(p => [p.key, p.snapshot!.head])), createdAt: new Date(this.now()).toISOString(), state: "sending", result: forgeMerges(prs[0].snapshot) ? `Waiting for ${forgeName(prs[0].snapshot)} to confirm.` : plan.kind === "merge" ? "Waiting for Graphite to confirm." : "Confirm this PR setting change in the Send to Paseo extension in Chrome." });
       current.completion = null; current.declaration = null;
     });
     let state: "submitted" | "failed" | "uncertain" = "submitted";
     let result: string;
     let merge: MergeStage | undefined;
     try {
-      if (isGithubFlow(prs[0].snapshot)) ({ state, result, merge } = await this.githubExecute(plan.kind, prs));
+      if (forgeMerges(prs[0].snapshot)) ({ state, result, merge } = await this.githubExecute(plan.kind, prs));
       else if (plan.kind === "merge") {
         await this.graphite.merge(prs[0].repo, prs.map(p => p.number), prs[0].snapshot!.trunk);
         merge = "requested";
@@ -249,20 +251,23 @@ export class PrActions {
     return { state, result, ...(state === "submitted" && merge ? { merge } : {}) };
   }
   /**
-   * Plain GitHub. Merge goes bottom to top with `gh pr merge` pinned to each reviewed head; after a parent merges, its
-   * child is retargeted to trunk with `gh pr edit --base` when GitHub hasn't already, and gets a few seconds for
-   * GitHub to recompute mergeability. When ready is GitHub auto-merge. Partial progress is reported as it happened.
+   * Plain GitHub, and GitLab (the same steps through `glab mr merge --sha` / `glab mr update --target-branch`, routed by
+   * Github's write funnel). Merge goes bottom to top with `gh pr merge` pinned to each reviewed head; after a parent
+   * merges, its child is retargeted to trunk with `gh pr edit --base` when GitHub hasn't already, and gets a few seconds
+   * for GitHub to recompute mergeability. When ready is the forge's auto-merge. Partial progress is reported as it happened.
    */
   private async githubExecute(kind: PrActionKind, prs: Pr[]): Promise<{ state: "submitted" | "failed" | "uncertain"; result: string; merge?: MergeStage }> {
     const gh = this.github;
-    await this.needGithub("Merging", true);
-    if (!gh.merge || !gh.autoMerge || !gh.retarget) throw new Error("GitHub merging isn't available here.");
+    const forge = forgeName(prs[0].snapshot);
+    await this.needGithub("Merging", true, prs[0].repo);
+    if (!gh.merge || !gh.autoMerge || !gh.retarget) throw new Error(`${forge} merging isn't available here.`);
     // What happened so far, as numbers: said with prRefs, so a long stack's result stays one short paragraph.
     const retargeted: number[] = [], merged: number[] = [], toggled: number[] = []; let queued: number | null = null;
     const progress = () => [retargeted.length ? `Retargeted ${prRefs(retargeted)} to ${prs[0].snapshot!.trunk}.` : "", merged.length ? `Merged ${prRefs(merged)}.` : "",
       queued !== null ? `Added #${queued} to the merge queue.` : "", toggled.length ? `Auto-merge ${kind === "enable_mwr" ? "on" : "off"} for ${prRefs(toggled)}.` : ""].filter(Boolean).join(" ");
-    const partial = (error: unknown) => { const message = error instanceof Error ? error.message : "GitHub action failed."; const done = progress(); return done ? `${done} Then: ${message}` : message; };
-    const method = (p: Pr) => chooseMethod(p.snapshot!.repoMerge, this.savedMethod(p.repo));
+    const partial = (error: unknown) => { const message = error instanceof Error ? error.message : `${forge} action failed.`; const done = progress(); return done ? `${done} Then: ${message}` : message; };
+    // GitLab names a method only when one is saved; GitHub falls back to what the repository allows.
+    const method = (p: Pr) => onGitlab(p.repo) ? this.savedMethod(p.repo) : chooseMethod(p.snapshot!.repoMerge, this.savedMethod(p.repo));
     try {
       if (kind === "merge") {
         const queue = !!prs[0].snapshot!.repoMerge?.mergeQueue;
@@ -313,8 +318,9 @@ export class PrActions {
     const open = (prs as Pr[]).filter(p => p.snapshot!.state === "OPEN");
     let confirmed = !open.length && (prs as Pr[]).every(p => p.snapshot!.state === "MERGED");
     let inactive = false;
-    const github = (prs as Pr[]).some(p => isGithubFlow(p.snapshot));
-    if (open.some(p => action.heads[p.key] !== p.snapshot!.head)) return { state: "uncertain" as const, result: `A PR revision changed. Check its ${github ? "GitHub" : "Graphite"} state before starting another action.` };
+    const github = (prs as Pr[]).some(p => forgeMerges(p.snapshot));
+    const forge = forgeName((prs as Pr[])[0]?.snapshot);
+    if (open.some(p => action.heads[p.key] !== p.snapshot!.head)) return { state: "uncertain" as const, result: `A PR revision changed. Check its ${github ? forge : "Graphite"} state before starting another action.` };
     if (github) {
       const closed = (prs as Pr[]).some(p => p.snapshot!.state === "CLOSED");
       if (action.kind === "merge") {
@@ -335,7 +341,7 @@ export class PrActions {
       inactive = rows.every(p => p.mergeWhenReady !== (action.kind === "enable_mwr"));
     }
     const state = confirmed ? "submitted" as const : inactive && this.now() - Date.parse(action.createdAt) >= 30_000 ? "failed" as const : "uncertain" as const;
-    const result = state === "submitted" ? `Current ${github ? "GitHub" : "Graphite/PR"} state confirms the requested action.` : state === "failed" ? "Current state shows the action is not active. A new explicit click is required to try again." : "The result is still uncertain. Check state again; no request was resent.";
+    const result = state === "submitted" ? `Current ${github ? forge : "Graphite/PR"} state confirms the requested action.` : state === "failed" ? "Current state shows the action is not active. A new explicit click is required to try again." : "The result is still uncertain. Check state again; no request was resent.";
     await this.store.mutate(s => { const a = findWorkspace(s, w.id).prActions.find(a => a.id === actionId)!; a.state = state; a.result = result; });
     return { state, result };
   }

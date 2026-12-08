@@ -227,6 +227,7 @@ export class Github {
   /** Why a write can't run (no GitHub, or no gh to run it), or null. */
   async writeOff(): Promise<GithubOff | null> { return this.setup ? this.setup.writeOff() : null; }
   async requestReviewers(pr: Pr, reviewers: string[]): Promise<void> {
+    if (forgeOf(pr.repo) === "gitlab") return (await this.gitlabWriter()).requestReviewers(pr, reviewers);
     if (!reviewers.length || reviewers.some(login => !USER_LOGIN.test(login) && !TEAM_SLUG.test(login))) throw new Error("No eligible reviewers selected.");
     // People go in reviewers[], teams (org/slug) in team_reviewers[] by slug; GitHub resolves the slug in the repository's org.
     const { users, teams } = splitReviewers(reviewers);
@@ -240,15 +241,26 @@ export class Github {
   private async write(args: string[], repo: string, uncertain: string): Promise<void> {
     try { await this.run(args, repo); } catch (error) { throw writeError(error, uncertain); }
   }
-  /** Merge one PR in a plain-GitHub repository. */
-  merge(pr: Pick<Pr, "repo" | "number">, o: Parameters<typeof mergeArgs>[1]): Promise<void> {
-    return this.write(mergeArgs(pr.number, o), pr.repo, "GitHub did not confirm the merge. Check state before trying again.");
+  /**
+   * The GitLab module for a write on a GitLab merge request (`glab mr merge`/`update`), loaded on demand like its reader
+   * (invariant 315): every write funnels through here, so pr-actions never imports GitLab code. Tests replace it.
+   */
+  gitlabWriter: () => Promise<Pick<Gitlab, "merge" | "autoMerge" | "retarget" | "requestReviewers">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab(undefined, this.now, this.budgets));
+  /**
+   * Merge one PR in a plain-GitHub repository, or a GitLab merge request. `method` null: GitHub's squash default; on
+   * GitLab, no strategy flag, so the project's own squash setting applies.
+   */
+  async merge(pr: Pick<Pr, "repo" | "number">, o: { method: Method | null; head: string; mergeQueue?: boolean }): Promise<void> {
+    if (forgeOf(pr.repo) === "gitlab") return (await this.gitlabWriter()).merge(pr, o);
+    return this.write(mergeArgs(pr.number, { ...o, method: o.method ?? "squash" }), pr.repo, "GitHub did not confirm the merge. Check state before trying again.");
   }
-  autoMerge(pr: Pick<Pr, "repo" | "number">, o: Parameters<typeof autoMergeArgs>[1]): Promise<void> {
-    return this.write(autoMergeArgs(pr.number, o), pr.repo, "GitHub did not confirm the auto-merge change. Check state before trying again.");
+  async autoMerge(pr: Pick<Pr, "repo" | "number">, o: { enable: true; method: Method | null; head: string; mergeQueue?: boolean } | { enable: false }): Promise<void> {
+    if (forgeOf(pr.repo) === "gitlab") return (await this.gitlabWriter()).autoMerge(pr, o);
+    return this.write(autoMergeArgs(pr.number, o.enable ? { ...o, method: o.method ?? "squash" } : o), pr.repo, "GitHub did not confirm the auto-merge change. Check state before trying again.");
   }
-  /** Point a stacked PR at a new base after its parent merged, when GitHub didn't already. */
-  retarget(pr: Pick<Pr, "repo" | "number">, base: string): Promise<void> {
+  /** Point a stacked PR at a new base after its parent merged, when GitHub (or GitLab) didn't already. */
+  async retarget(pr: Pick<Pr, "repo" | "number">, base: string): Promise<void> {
+    if (forgeOf(pr.repo) === "gitlab") return (await this.gitlabWriter()).retarget(pr, base);
     return this.write(retargetArgs(pr.number, base), pr.repo, "GitHub did not confirm the new base branch. Check state before trying again.");
   }
   /** REST fallback for one branch's ruleset checks (GraphQL `Ref.rules` missing, truncated or refused). */

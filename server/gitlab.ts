@@ -3,8 +3,9 @@ import { tmpdir } from "node:os";
 import type { Pr, Snapshot } from "../shared/model";
 import { cadence, dueForRead, paceKey, paceLimited, paceNow, PACE_PAUSE_MAX_MS, PACE_PAUSE_MS, type Budget } from "../shared/poll";
 import { cacheAge } from "../shared/cache-age";
-import { gitlabMrApi, gitlabParts, gitlabProjectApi } from "../shared/forge";
-import type { Observation } from "./github";
+import { gitlabMrApi, gitlabParts, gitlabProjectApi, repoUrl } from "../shared/forge";
+import { GITLAB_USER } from "../shared/reviewers";
+import { GithubWriteError, ReviewRequestError, type Observation } from "./github";
 import { httpStatusOf } from "./http-status";
 
 /**
@@ -34,6 +35,9 @@ import { httpStatusOf } from "./http-status";
  * nothing blanked, and an MR never read yet says when reads resume. glab 1.132.0 prints only `glab: HTTP 429` (no
  * Retry-After), so the pause is GitLab.com's one-minute window, doubling while 429s repeat, up to 15 minutes; a
  * successful read ends the doubling.
+ * Writes (the developer's Merge, When ready, a stacked MR's retarget, Add reviewers; never on its own, invariant 6) run
+ * `glab mr merge` / `glab mr update` with `--repo <project URL>` (`glabRun`), and `glab api` for what glab has no flag
+ * for (turning auto-merge off). Merge is pinned to the reviewed head (`--sha`).
  */
 export type GlabApi = (host: string, path: string) => Promise<unknown>;
 type Node = Record<string, any>;
@@ -78,6 +82,43 @@ export function glabApi(env: NodeJS.ProcessEnv = process.env): GlabApi {
       try { resolve(JSON.parse(stdout)); } catch { reject(new GlabError("glab returned something that isn't JSON", null)); }
     });
   });
+}
+
+/**
+ * Any other glab command (`mr merge`, `mr update`, a POST through `glab api`) against `host`, its stdout: the same
+ * environment as glabArgs (no update check, `GITLAB_HOST` for a host with a port, run outside any git checkout). An
+ * argument array, never a shell.
+ */
+export type GlabRun = (args: string[], host: string) => Promise<string>;
+export function glabRun(env: NodeJS.ProcessEnv = process.env): GlabRun {
+  const bin = env.FOLLOW_UP_GLAB_BIN || "glab";
+  return (args, host) => new Promise((resolve, reject) => {
+    const { env: runEnv } = glabArgs(host, "", env);
+    execFile(bin, args, { env: runEnv, cwd: tmpdir(), timeout: TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+      if (error) { reject(Object.assign(error, { stderr: String(stderr ?? "") })); return; }
+      resolve(String(stdout));
+    });
+  });
+}
+type Method = "squash" | "merge" | "rebase";
+/** The merge strategy flag: none for "merge" or no saved method, so the project's own squash setting applies. */
+const strategy = (method: Method | null | undefined) => method === "squash" ? ["--squash"] : method === "rebase" ? ["--rebase"] : [];
+/** `glab mr merge` for one MR, pinned to the reviewed head: at once (`--auto-merge=false`) or when its pipeline succeeds. */
+export function glabMergeArgs(repo: string, iid: number, o: { method?: Method | null; head: string; auto: boolean }): string[] {
+  return ["mr", "merge", String(iid), "--repo", repoUrl(repo), "--yes", o.auto ? "--auto-merge" : "--auto-merge=false", ...strategy(o.method), "--sha", o.head];
+}
+/** `glab mr update` to point a stacked MR at a new target branch. */
+export const glabRetargetArgs = (repo: string, iid: number, base: string) => ["mr", "update", String(iid), "--repo", repoUrl(repo), "--yes", "--target-branch", base];
+/** `glab mr update` adding reviewers (`+login` adds, never replaces who is already asked). */
+export const glabReviewerArgs = (repo: string, iid: number, logins: string[]) => ["mr", "update", String(iid), "--repo", repoUrl(repo), "--yes", ...logins.flatMap(l => ["--reviewer", `+${l}`])];
+/** A failed glab write: GitLab's own refusal (certain), or a timeout or lost connection (uncertain: check before retrying). */
+function writeError(error: unknown, fallback: string): GithubWriteError {
+  const stderr = String((error as { stderr?: string }).stderr ?? "").trim();
+  const timedOut = (error as { killed?: boolean }).killed || /timed? ?out|ETIMEDOUT|ECONNRESET|EAI_AGAIN|connection/i.test(stderr);
+  const line = stderr.split("\n").map(l => l.trim()).find(l => l && !/^ERROR$/i.test(l))?.replace(/^(?:glab:|ERROR|X|!)\s*:?\s*/i, "").slice(0, 300);
+  if ((error as NodeJS.ErrnoException).code === "ENOENT") return new GithubWriteError("glab isn't installed on this machine, so Follow-up can't act on GitLab merge requests.", false);
+  if (!timedOut && line) return new GithubWriteError(`GitLab refused it: ${line}`, false);
+  return new GithubWriteError(fallback, true);
 }
 
 /** Jobs that still run (or wait to): their pipeline isn't done. */
@@ -135,6 +176,13 @@ export function checksOf(mr: Node, jobs: Node[]): Pick<Snapshot, "failedChecks" 
   if (!jobs.length && RUNNING_PIPELINE.has(pipeline.status)) { checksRunning = true; checksPending = true; }
   return { failedChecks: [...new Set(failedChecks)], otherFailedChecks: [...new Set(otherFailedChecks)], checksPending, checksRunning, checksSeen, ...(checksHead ? { checksHead } : {}) };
 }
+/** Who is asked to review and who approved, in the Snapshot's reviewers shape (GitLab has no team reviewers). */
+export function reviewersOf(mr: Node, approvals: Node | null): Snapshot["reviewers"] {
+  const name = (u: Node) => typeof u?.username === "string" ? u.username : null;
+  const reviewed = (approvals?.approved_by ?? []).map((a: Node) => name(a?.user)).filter((u: string | null): u is string => !!u);
+  const asked = (Array.isArray(mr.reviewers) ? mr.reviewers : []).map(name).filter((u: string | null): u is string => !!u);
+  return { author: name(mr.author), requested: asked.filter((u: string) => !reviewed.some((r: string) => r.toLowerCase() === u.toLowerCase())), teams: [], reviewed, complete: Array.isArray(mr.reviewers) && !!approvals };
+}
 /** One merge request as a Snapshot. `complete`: every list came back whole, and GitLab knew whether it can merge. */
 export function parseMr(mr: Node, parts: { trunk: string; approvals: Node | null; threads: Snapshot["threads"]; jobs: Node[]; whole: boolean; observedAt: string }): Snapshot {
   const state = STATE[mr.state] ?? "OPEN";
@@ -145,7 +193,7 @@ export function parseMr(mr: Node, parts: { trunk: string; approvals: Node | null
     trunk: parts.trunk, draft: !!(mr.draft ?? mr.work_in_progress), conflict: mr.has_conflicts === true || mergeStateStatus === "DIRTY",
     graphiteMergeStatus: null, reviewDecision: reviewDecision(mr, parts.approvals), changesRequested: null,
     mergeWhenReady: open ? (mr.merge_when_pipeline_succeeds || mr.auto_merge_enabled ? "on" : "off") : "unknown",
-    threads: parts.threads, ...checksOf(mr, parts.jobs),
+    threads: parts.threads, ...checksOf(mr, parts.jobs), reviewers: reviewersOf(mr, parts.approvals),
     mergeCommit: mr.merge_commit_sha ?? mr.squash_commit_sha ?? null, mergedAt: mr.merged_at ?? null, closedAt: mr.closed_at ?? mr.merged_at ?? null,
     complete: parts.whole && (!open || mergeStateStatus !== "UNKNOWN"), observedAt: parts.observedAt,
     prWorkflow: "gitlab", mergeStateStatus,
@@ -210,7 +258,36 @@ export class Gitlab {
    */
   readonly stats = { calls: 0, skipped: 0, reused: 0, limited: 0, held: 0, coalesced: 0 };
   /** `budgets`: the read budgets keyed per forge host, shared with Github's (one governor); each host's pace is `paceKey(host)`. */
-  constructor(private api: GlabApi = glabApi(), private now = Date.now, private budgets = new Map<string, Budget>()) {}
+  constructor(private api: GlabApi = glabApi(), private now = Date.now, private budgets = new Map<string, Budget>(), private run: GlabRun = glabRun()) {}
+
+  private async write(repo: string, args: string[], uncertain: string): Promise<void> {
+    try { await this.run(args, gitlabParts(repo).host); } catch (error) { throw writeError(error, uncertain); }
+  }
+  /** Merge one MR now, at the head the developer saw. */
+  merge(pr: Pick<Pr, "repo" | "number">, o: { method?: Method | null; head: string }): Promise<void> {
+    return this.write(pr.repo, glabMergeArgs(pr.repo, pr.number, { ...o, auto: false }), "GitLab did not confirm the merge. Check state before trying again.");
+  }
+  /** When ready: GitLab's auto-merge (merge when the pipeline succeeds) on, pinned to the head, or off. */
+  async autoMerge(pr: Pick<Pr, "repo" | "number">, o: { enable: true; method?: Method | null; head: string } | { enable: false }): Promise<void> {
+    const fallback = "GitLab did not confirm the auto-merge change. Check state before trying again.";
+    if (o.enable) return this.write(pr.repo, glabMergeArgs(pr.repo, pr.number, { method: o.method, head: o.head, auto: true }), fallback);
+    // glab has no flag to cancel it: the REST call GitLab's own button makes.
+    const call = glabArgs(gitlabParts(pr.repo).host, gitlabMrApi(pr.repo, pr.number, "/cancel_merge_when_pipeline_succeeds"), {});
+    return this.write(pr.repo, ["api", "--method", "POST", ...call.args.slice(1)], fallback);
+  }
+  /** Point a stacked MR at a new target branch after its parent merged, when GitLab didn't already. */
+  retarget(pr: Pick<Pr, "repo" | "number">, base: string): Promise<void> {
+    return this.write(pr.repo, glabRetargetArgs(pr.repo, pr.number, base), "GitLab did not confirm the new target branch. Check state before trying again.");
+  }
+  /** Add reviewers by GitLab username. */
+  async requestReviewers(pr: Pick<Pr, "repo" | "number">, logins: string[]): Promise<void> {
+    if (!logins.length || logins.some(l => !GITLAB_USER.test(l))) throw new ReviewRequestError("GitLab asks people by username; it has no team reviewers. Pick GitLab usernames.", false);
+    try { await this.run(glabReviewerArgs(pr.repo, pr.number, logins), gitlabParts(pr.repo).host); }
+    catch (error) {
+      const e = writeError(error, "GitLab did not confirm the review request. Check state before retrying.");
+      throw new ReviewRequestError(e.uncertain ? e.message : `${e.message.replace(/^GitLab refused it: /, "GitLab refused the review request: ")}`, e.uncertain);
+    }
+  }
 
   private call(repo: string, path: string, spend?: Spend): Promise<unknown> {
     this.stats.calls++;

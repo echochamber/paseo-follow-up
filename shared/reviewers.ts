@@ -8,13 +8,17 @@ import type { ListPr as Pr } from "./list";
  */
 export const USER_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 export const TEAM_SLUG = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
-/** Reviewers are GitHub-only: a repository here is `owner/name`. */
-export { GITHUB_REPO as REPO } from "./forge";
+/** A GitLab username (`jane.doe`, `dev_ops`): GitLab has no team reviewers, so never a slash. */
+export const GITLAB_USER = /^[A-Za-z0-9_](?:[A-Za-z0-9_.-]{0,253}[A-Za-z0-9_])?$/;
+/** Whether a login can be asked to review in `repo`: a GitHub login or org/team, or on GitLab a username. */
+export const reviewerLoginFits = (login: string, gitlab: boolean) => gitlab ? GITLAB_USER.test(login) : USER_LOGIN.test(login) || TEAM_SLUG.test(login);
+/** A repository whose reviewers are set here: GitHub's `owner/name` or a GitLab project (suggestions stay GitHub-only). */
+export { REPO } from "./forge";
 export const MAX_REVIEWERS = 15;
 /** The default list's name in Settings → Reviewers: whole words, as the Repositories fold under it says them (P3-21). */
 export const DEFAULT_LIST = "Default for every repository";
 
-export const reviewerLoginSchema = z.string().trim().max(140).refine(v => USER_LOGIN.test(v) || TEAM_SLUG.test(v), "A reviewer is a GitHub login or an org/team slug.");
+export const reviewerLoginSchema = z.string().trim().max(255).refine(v => USER_LOGIN.test(v) || TEAM_SLUG.test(v) || GITLAB_USER.test(v), "A reviewer is a GitHub login, an org/team slug or a GitLab username.");
 export const reviewerEntrySchema = z.object({ login: reviewerLoginSchema, name: z.string().trim().max(80).nullish().transform(v => v || null) });
 export type ReviewerEntry = z.infer<typeof reviewerEntrySchema>;
 export const reviewerListSchema = z.array(reviewerEntrySchema).max(MAX_REVIEWERS);

@@ -1,4 +1,4 @@
-import { downstack, isGithubFlow, type ActionPlan, type MergeStage } from "./pr-actions";
+import { downstack, forgeMerges, type ActionPlan, type MergeStage } from "./pr-actions";
 import type { ListPr as Pr, ListWorkspace as Workspace } from "./list";
 
 /**
@@ -34,7 +34,7 @@ export function mergeScope(w: Pick<Workspace, "prs">, prKey: string): MergeScope
   try { prs = downstack(w.prs, prKey); } catch { return null; }
   if (!prs.length || prs.at(-1)!.key !== prKey) return null;
   const numbers = prs.map(p => p.number);
-  const queue = isGithubFlow(prs.at(-1)!.snapshot) && !!prs[0].snapshot?.repoMerge?.mergeQueue;
+  const queue = forgeMerges(prs.at(-1)!.snapshot) && !!prs[0].snapshot?.repoMerge?.mergeQueue;
   const rows = prs.map(p => ({ key: p.key, number: p.number, head: p.snapshot?.head ?? "" }));
   const first = numbers[0];
   if (queue) return { prs: rows, queue, label: `Add #${first} to merge queue`,
