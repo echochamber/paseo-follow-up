@@ -113,9 +113,12 @@ elsewhere) unless Settings picks the days. The ranker's automatic runs use the s
 
 ## In the brief
 
-The brief pane (Home with nothing selected, `client/home.tsx` `BriefPane`) draws the queue under Catch up
-(`client/brief-since.tsx`, words from `shared/brief-since.ts`). Opening the pane is the developer's read: its one
-`follow.linear-queue` call passes `open: true` (`a-change-is-against-what-you-last-saw`); nothing else does.
+Since 2.8.0 there is no brief pane: the queue's changes are the daily message's Since yesterday lines, which the worker
+builds from the same `sinceBlock` (words from `shared/brief-since.ts`), and the Overseer panel (below) shows them.
+Showing a message that read Linear is the developer's read: the panel's one `follow.linear-queue` call per mount passes
+`open: true` (`a-change-is-against-what-you-last-saw`); nothing else does. Since yesterday ends with "Your Linear
+queue", which opens the queue screen. What follows describes the Since block's lines (`client/brief-since.tsx` still
+draws them for the queue screen).
 
 - **The Since block:** "Since Friday · your Linear queue" (`sinceWords`: a time today, yesterday, a weekday this week,
   else a date), at most `SINCE_LINES` (5) lines in `changesSince`'s order. New Low and No-priority issues fold into
@@ -152,8 +155,7 @@ The brief pane (Home with nothing selected, `client/home.tsx` `BriefPane`) draws
 
 Today's page of the Overseer (`shared/daily-message.ts`, `server/daily-message.ts`, `client/daily-message.tsx`;
 `daily-message.json`). One model for every surface that shows it (**`the-day-is-one-message`**, invariant 323): the
-Overseer row's line and dot, its chat card, the message on Home's Overseer pane (the Overseer panel from PR 3) and
-`daily_message`.
+Overseer row's line and dot, its chat card, the message in the Overseer panel (below) and `daily_message`.
 
 The order is what to do first, then what happened: Catch up, Action items, Your main tasks, Since yesterday, The day,
 on every surface. Section headers are Home's small caps (the kit's desktop `section`, Follow-up's one group-head
@@ -185,13 +187,42 @@ never by a resume or a poll, and is dropped when the day changes or Cards in cha
 unread dot in ink (never the accent: green means running or finished in these lists; never amber: amber means needs
 you) until the developer opens the message on any device
 (`seenAt`, host-scoped, `follow.daily-message-seen`). The home feed carries the signal (`day`); on Paseo 0.15 the
-Overseer's 15 s poll reads it. With the dot on, the sidebar's Overseer row opens Home's Overseer pane, where the message
-is; the chat card does the same. Home's Morning brief row is gone; its pane stays until the Overseer panel replaces it.
+Overseer's 15 s poll reads it. The Overseer row and the chat card open the Overseer panel, which marks it read. Home's
+Morning brief row and its brief pane are gone.
+
+## The Overseer panel
+
+One component, `OverseerPanel` (`client/overseer-panel.tsx`, invariant 338 `one-overseer-panel`), in three places:
+
+| Where | How it opens |
+| --- | --- |
+| Home's detail pane | The Overseer row selected, or nothing selected (it replaced the brief pane) |
+| Follow-up's screen, full width (`view=overseer`) | The sidebar view's Overseer row, and the day's card in the Overseer's chat |
+| A phone's full screen | The Overseer row (Home's list or the sidebar view), the chat card; ← goes back |
+
+Top to bottom: the header (Overseer, its model, Restart when Settings → Agents changed it, Open full for the native
+chat), today's message (above), What's moving, the conversation (the Chat section's read, invariant 1: live while the
+Overseer is loaded, its saved transcript otherwise, never loading it; its open decision card; Start the Overseer before
+the first start). A pane at least `PANEL_SIDE_MIN` (1100 px) wide puts the message and What's moving on the left and the
+conversation in a column on the right (`panelLayout`); narrower panes and phones stack them, message first, and the
+reply box ("Ask, or give a task") is pinned under the scroll (`DockedPane`). With the Overseer off the panel is the
+message and What's moving only. Section headers are Home's small caps.
+
+**What's moving** (`whatsMoving`, `shared/overseer-panel.ts`; folded on phones): workspaces running now with what each
+is on (the now-line, else the row's line), at most 5 then "+N more working", then workspaces finished since the start
+of today, newest first, at most 3. A tap opens the workspace. **The panel says each thing once**
+(`the-panel-says-each-thing-once`, invariant 339): no workspace with a Needs-you row (the list beside it; the message's
+Catch up covers those), none that Your main tasks or an action item names, none twice.
+
+The selected row's title and the message's headline both show on desktop: kept, since the panel also opens on its own
+(the sidebar, a phone, the chat card), where the headline is the only title.
 
 ## The daily brief
 
-Home's brief pane (nothing selected) opens with the developer's day (`shared/daily-brief.ts`, `client/daily-brief.tsx`;
-invariant 197, `the-brief-is-one-model`). Top to bottom:
+No screen draws the daily brief since 2.8.0: the Overseer panel replaced Home's brief pane, and `daily_brief` is an
+alias of `daily_message`. `follow.daily-brief` still answers from `dailyBrief` (`shared/daily-brief.ts`, invariant 197,
+`the-brief-is-one-model`) until it goes; its day line (`DayLineView`) now lives in `client/daily-message.tsx`. What the
+pane drew, top to bottom:
 
 - **The date and one headline** about the day (`dayHeadline`). Before the first meeting it says the day's shape
   ("2 meetings before 11:30, then the day is yours.", "A full day: 6 meetings, about 5 hours of them."); once the day

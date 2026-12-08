@@ -23,7 +23,7 @@ import { browserStatusRpc, controlRpc, inboxBriefRpc, sendRpc } from "../shared/
 import { needsYou, workspaceSnoozed } from "../shared/attention";
 import { briefAsks, briefCardShown, liveBrief } from "../shared/brief";
 import { flagHeadline, FYI_KEYS } from "../shared/headline";
-import { HOME_GROUPS, briefPane, raisedLeads, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, prChipSpoken, sameText, sinceLabel, type HomeGroupId, type HomeModel, type LogLine, type Workstream } from "../shared/home";
+import { HOME_GROUPS, followUpLog, lastWorkdayEnd, nextNeeds, paneButtons, prChipSpoken, sameText, sinceLabel, type HomeGroupId, type HomeModel, type LogLine, type Workstream } from "../shared/home";
 import { age, backLabel, snoozeUntil, type InboxRow } from "../shared/inbox";
 import { errorText } from "../shared/errors";
 import { refreshQuietly } from "../shared/agent-load";
@@ -35,10 +35,8 @@ import { WhyItMatters } from "./why-it-matters";
 import { bottomGap, bottomInset, Button, focusSoon, IconButton, space, SubmitScope, text, type Theme } from "./kit";
 import { CardBoundary } from "./card-boundary";
 import { DispatchRows, NewHost, openNew, useNewOpen } from "./new";
-import { DayLineView, TodayList, useDailyMeetings } from "./daily-brief";
-import { DailyMessageView, useDailyMessage, useSeenOnShow } from "./daily-message";
-import { dailyBrief, type DailyBrief } from "../shared/daily-brief";
-import { NobodyRows, QueueScreen, SinceBlock } from "./brief-since";
+import { OverseerPanel } from "./overseer-panel";
+import { NobodyRows, QueueScreen } from "./brief-since";
 import { AlertRows } from "./alert-rows";
 import type { NewKey } from "./search-key";
 import { DockedPane } from "./docked-pane";
@@ -52,16 +50,14 @@ import { StatsPage, type StatsParams } from "./pr-stats";
 import { QuestionSheet } from "./questions";
 import { isDoneOnly } from "../shared/questions";
 import { DismissReveal } from "./dismiss";
-import { Age, BadgeView, BRIEF_KEY, glyphColor, HomeList, OVERSEER_KEY, PrChipView, PrSummaryText, type OverseerRowState } from "./home-list";
+import { Age, BadgeView, glyphColor, HomeList, OVERSEER_KEY, PrChipView, PrSummaryText, type OverseerRowState } from "./home-list";
 import { overseerRowState } from "../shared/overseer";
-import { echoed, NO_SAVED_TURN, turnPhase, turnSource } from "../shared/turn";
 import type { OmniboxItem } from "../shared/search";
 import { DisplayMenu, FilterLine, LayoutNotice, ListTop, SearchField, StatusStrip, UsageMeters, useOmnibox, useSlashToFocus } from "./home-chrome";
 import { homeViewFiltered, type ActiveWindow } from "../shared/home-arrange";
 import { useArranged, useHomeCounts, useHomeModel, useTick, type HomeSources } from "./home-data";
 import { laterLabel, useInbox, UndoBar, useNextRelay, useSidebarViewActive } from "./inbox";
 import { livePeekQuestion, useRowChipActions, type ChipRow } from "./row-chips";
-import { Spinner } from "./motion";
 import { Setup, SetupOffer, useOnboarding } from "./onboarding";
 import { FinishSetupLine, SetupGate } from "./setup-gate";
 import { reopenSetup, setupClosed } from "./setup-ui";
@@ -77,7 +73,7 @@ import { HOME_KEYS } from "../shared/home-keys";
 import { deckCards, needsSource } from "../shared/catch-up";
 import { questionsByWorkspace } from "../shared/your-questions";
 import { ResizableSplit } from "./split";
-import { PeekHost, TurnView, useTurn } from "./turn-view";
+import { PeekHost } from "./turn-view";
 import { useMarkTimelineOnScreen } from "./on-screen";
 import { WorkspaceView, useSessionFolds } from "./panel";
 import { RecentSteps } from "./agent-card";
@@ -141,7 +137,8 @@ function homeOpeners(navigation: NonNullable<PluginScreenProps["navigation"]>, d
 
 /**
  * Home (design §2–§6): every workstream on the left, the selected one on the right, answered in place.
- * With nothing selected the right side is the brief. `?view=log` shows what Follow-up did on its own.
+ * With nothing selected the right side is the Overseer panel (client/overseer-panel.tsx). `?view=log` shows what
+ * Follow-up did on its own; `?view=overseer` is the panel alone, full width.
  */
 /** The pane's Sign off, where focus goes after Bring back now. */
 const PANE_PRIMARY = "follow-up-pane-primary";
@@ -176,7 +173,6 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   useViewVersion();
   const setupRow = !!props.onboarding?.offer || !!finishSetupLine(props.onboarding, setupClosed());
   const queue = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.queue, deps.sources.extras.queue);
-  const raisedKeys = useMemo(() => new Set(queue.needs.map(r => r.key)), [queue.needs]);
   const alerts = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.alerts, deps.sources.extras.alerts);
   const titleOf = useCallback((id: string) => deps.sources.paseo.all().find(w => w.id === id)?.name ?? null, [deps.sources.paseo]);
   const omnibox = useOmnibox(model, deps.sources);
@@ -203,7 +199,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // Phones show one thing at a time. A row opens its own screen (pushed by the host) instead of swapping in place, so the
   // host's ← is the only back control and it lands on the list. Desktop selects in place beside the list.
   const route = compact && deps.openItem ? deps.openItem : null;
-  const onSelect = useCallback((key: string) => { if (route) route(key); else setSelected(key === BRIEF_KEY ? null : key); }, [route]);
+  const onSelect = useCallback((key: string) => { if (route) route(key); else setSelected(key); }, [route]);
   // #397: a row's chips act in place; +N and Write answer show the ask in full (the pane, or the item's screen on a phone).
   const peekQuestion = useMemo(() => livePeekQuestion(deps.sources.live), [deps.sources.live]);
   const onChip = useRowChipActions(inbox, useCallback((s: ChipRow) => onSelect(s.key), [onSelect]));
@@ -216,15 +212,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // Your questions: each unread answer is a card too (shared deckCards), so the button counts what Catch up deals.
   const questions = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.context, deps.sources.extras.context);
   const deckSize = useMemo(() => { const unread = questionsByWorkspace(questions); return deckCards({ model: { groups: arranged.byGroup }, ...needsSource(rows, id => deps.sources.live.get(id) as never, Date.now(), id => unread.get(id)?.unread ?? []) }).length; }, [arranged, rows, tracked, deps.sources.live, questions]);
-  // Invariant 311: the headline starts where Needs you starts, Home-level rows (other plugins' asks, Nobody's on it) first.
-  const raisedRows = useMemo(() => raisedLeads(alerts, queue.needs), [alerts, queue.needs]);
-  const pane = useMemo(() => briefPane({ model, rows, tracked: deps.sources.live.all(), now: Date.now(), counts: stripCounts, raised: raisedRows }), [model, rows, tracked, deps.sources.live, stripCounts, raisedRows]);
   const rank = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.rank, deps.sources.extras.rank);
-  // The daily brief (invariant 197): Home's live model plus the morning read's meetings, re-read when a ranking or the queue moves.
-  const day = useDailyMeetings(`${queue.revision ?? ""}|${rank?.lastRunAt ?? ""}`);
-  // Invariant 311: its list is what Needs you lists, Home-level rows (other plugins' asks, approval requests) included.
-  const brief = useMemo(() => dailyBrief({ model, pane, alerts, nobody: queue.needs, meetings: day.meetings, now: Date.now(),
-    timeZone: day.timeZone ?? queue.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone }), [model, pane, alerts, queue, day]);
   const overseerStatus = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.overseer, deps.sources.extras.overseer);
   const prStatsOn = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.prStatsOn, deps.sources.extras.prStatsOn);
   const openStats = prStatsOn && deps.openStats ? () => deps.openStats!() : undefined;
@@ -274,8 +262,6 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // It never navigates again: the request already brought Home here (new-opens-where-you-are).
   // Dispatch off (invariant 242): no + Dispatch, no empty-state button, no host for the dialog.
   const dispatchOn = useFeatureOn("dispatch");
-  // Compass off: no Since block in the brief pane (the queue's changes are Compass's sweep).
-  const compassOn = useFeatureOn("compass");
   useEffect(() => { if (params.new && dispatchOn) openNew(params.source ? { source: params.source } : {}, { navigate: null }); }, [params.new]); // eslint-disable-line react-hooks/exhaustive-deps
   const newLabel = useSyncExternalStore(deps.newKey?.subscribe ?? noSubscribe, deps.newKey?.label ?? noLabel, deps.newKey?.label ?? noLabel);
   const dispatches = useSyncExternalStore(deps.sources.extras.subscribe, deps.sources.extras.dispatches, deps.sources.extras.dispatches);
@@ -346,13 +332,19 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   </View>;
   if (params.view === "log") return <LogView theme={theme} compact={compact} sources={deps.sources} onHome={deps.openHome} onOpen={key => { setSelected(key); deps.openHome(); }} />;
 
-  const detail = selected === OVERSEER_KEY && overseer
-    ? <OverseerPane catchUp={deps.openCatchUp && deckSize > 0 ? { count: deckSize, onPress: deps.openCatchUp } : null} theme={theme} compact={compact} o={overseer} onRow={onSelect} focus={replyFocus} pending={pendingAsk} agentId={overseerStatus?.agentId ?? null} model={overseerStatus?.model ?? null} restartWith={overseerStatus?.restartWith ?? null} configured={overseerStatus?.configured ?? null} deps={deps} navigation={navigation} onBack={compact && !route ? () => setSelected(null) : undefined} />
-    : current
+  // The Overseer panel (invariant 338, one-overseer-panel): the Overseer row selected, and nothing selected (today's
+  // message with What's moving and the conversation replace the old brief pane).
+  const panel = <OverseerPanel catchUp={deps.openCatchUp && deckSize > 0 ? { count: deckSize, onPress: deps.openCatchUp } : null} theme={theme} compact={compact} o={overseer} model={model} onRow={onSelect} focus={replyFocus} pending={pendingAsk}
+    agentId={overseerStatus?.agentId ?? null} agentModel={overseerStatus?.model ?? null} restartWith={overseerStatus?.restartWith ?? null} configured={overseerStatus?.configured ?? null} deps={deps} navigation={navigation} onBack={compact && !route ? () => setSelected(null) : undefined} />;
+  const detail = current
     ? <DetailPane key={current.key} s={current} model={model} theme={theme} compact={compact} deps={deps} openFull={openFull} signOffNext={signOffNext} ask={ask?.key === current.key ? ask : null} onBack={compact && !route ? () => setSelected(null) : undefined} openAgent={navigation ? agentId => navigation.openAgent({ agentId }) : undefined} navigation={navigation} />
-    : <BriefPane theme={theme} compact={compact} pane={pane} brief={brief} catchUp={deps.openCatchUp} deckSize={deckSize} onSelect={key => route ? route(key) : setSelected(key)}
-      onWaiting={() => compact && deps.openGroup ? deps.openGroup("waiting") : setFilter("waiting")} onNeeds={() => compact && deps.openGroup ? deps.openGroup("needs") : setFilter("needs")} openLog={deps.openLog} sources={deps.sources}
-      queue={deps.openQueue && compassOn ? <SinceBlock theme={theme} compact={compact} openQueue={deps.openQueue} onStarted={() => deps.sources.extras.refreshDispatches()} navigation={navigation} raised={raisedKeys} revision={queue.revision} /> : null} />;
+    : panel;
+  // The sidebar's Overseer row and the chat's day card (`view=overseer`): the panel alone, full width.
+  if (params.view === "overseer") return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
+    {panel}
+    {updateSheets}
+    {newHost}
+  </View>;
   // Nothing followed at all: no sort, no meters, just the empty state and its action.
   const nothing = model.groups.every(g => !g.items.length);
   // Enter on a row: its chat, as Open full does. The brief has nothing to open; the Overseer opens once it runs.
@@ -414,7 +406,7 @@ function HomeBody(props: PluginScreenProps & { deps: HomeDeps; onboarding: Onboa
   // Read on a question row opens its card from the list's own copy (invariant 200): beside the row on desktop, a sheet on a phone.
   if (compact) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
     <PeekHost where="main" theme={theme} compact lines={false} questions={peekQuestion}>
-    {current || selected === OVERSEER_KEY && overseer || selected === BRIEF_KEY ? detail : list}
+    {current || selected === OVERSEER_KEY ? detail : list}
     </PeekHost>
     {updateSheets}
     <View style={{ position: "absolute", left: 12, right: 12, bottom: bottomGap(true) + (current || selected === OVERSEER_KEY ? 132 : 0) }}><UndoBar store={inbox} theme={theme} touch /></View>
@@ -797,120 +789,6 @@ function DetailPane({ s, model, theme, compact, deps, openFull, signOffNext, ask
   </DismissReveal.Provider>;
 }
 
-/**
- * The Overseer's conversation on Home (1.4.0-beta.0): the Chat section's rows (useTurn: live while loaded, its saved
- * transcript otherwise, never loading it) and a reply box, like any agent's detail pane, plus its
- * decision card when it asks which agent should get a task. Before the first start, one Start button.
- */
-/**
- * Today's message at the top of the Overseer's pane (PR 3 moves it into the Overseer panel): read when its row signal
- * moves, marked read once shown with its dot on (host-scoped, so every device's dot goes).
- */
-function TodayMessage({ theme, compact, deps, navigation, onRow, catchUp }: { theme: Theme; compact: boolean; deps: HomeDeps; navigation: PluginScreenProps["navigation"]; onRow: (key: string) => void; catchUp?: { count: number; onPress: () => void } | null }) {
-  const { extras } = deps.sources;
-  const day = useSyncExternalStore(extras.subscribe, extras.day, extras.day);
-  const { view, regenerate } = useDailyMessage(day?.key ?? "");
-  useSeenOnShow(!!day?.dot, useCallback(() => void extras.seenDay(), [extras]));
-  if (!view) return null;
-  return <View style={{ paddingBottom: 16, marginBottom: 4, borderBottomWidth: 1, borderBottomColor: theme.colors.border }}>
-    <DailyMessageView theme={theme} compact={compact} view={view} regenerate={() => void regenerate()} navigation={navigation} onRow={onRow} onSetup={() => deps.openSettings("brief")} catchUp={catchUp} />
-  </View>;
-}
-
-function OverseerPane({ catchUp = null, theme, compact, o, onRow, focus = 0, pending = null, agentId, model, restartWith, configured, deps, navigation, onBack }: { catchUp?: { count: number; onPress: () => void } | null; theme: Theme; compact: boolean; o: OverseerRowState; onRow: (key: string) => void; focus?: number; pending?: string | null; agentId: string | null; model: string | null; restartWith: string | null; configured: string | null; deps: HomeDeps; navigation: PluginScreenProps["navigation"]; onBack?: () => void }) {
-  const c = theme.colors; const t = text(c, compact);
-  const toast = useToast();
-  const { inbox, extras } = deps.sources;
-  const row = useInbox(inbox, () => inbox.overseer());
-  const agent = useAgentLive(agentId);
-  useMarkTimelineOnScreen(agentId);
-  // The Chat section's read (invariant 1): live while the Overseer is loaded, its saved transcript otherwise, never
-  // loading it; its current turn in full (Show more on long messages). A new inbox seq or status, or Try again, reads again.
-  const [retry, setRetry] = useState(0);
-  const turn = useTurn(agentId, true, 1, `${row?.seq ?? 0}:${agent.status ?? ""}:${retry}`);
-  const echo = pending && !(turn.turn && echoed(turn.turn, pending)) ? pending : null;
-  const shown = turn.turn && echo ? { rows: [...turn.turn.rows, { kind: "you" as const, text: echo }], empty: false } : turn.turn ?? (echo ? { rows: [{ kind: "you" as const, text: echo }], empty: false } : null);
-  const saved = turnSource(turn);
-  const readBrief = useRpc(inboxBriefRpc);
-  const brief = useQuery({ queryKey: ["follow-up", "overseer-brief", agentId, row?.seq ?? 0], queryFn: () => readBrief({ agentId: agentId! }), enabled: !!agentId && !!row?.brief });
-  const b = liveBrief(brief.data?.brief);
-  const [starting, setStarting] = useState(false);
-  const [restarting, setRestarting] = useState(false);
-  const restart = async () => {
-    if (restarting) return; setRestarting(true);
-    try { const next = await extras.restartOverseer(); toast.show(`The Overseer now runs on ${next?.model ?? restartWith}; its recent conversation was handed over`, { variant: "success" }); } catch (e) { toast.error(errorText(e)); } finally { setRestarting(false); }
-  };
-  const start = async () => {
-    if (starting) return; setStarting(true);
-    try { await extras.startOverseer(); toast.show("The Overseer is ready", { variant: "success" }); } catch (e) { toast.error(errorText(e)); } finally { setStarting(false); }
-  };
-  const restartRow = agentId && restartWith && (compact
-    // Phones: one row, the why on the left and a short Restart on the right; the full target is the a11y label.
-    ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <Text numberOfLines={2} style={[t.meta, { flex: 1, minWidth: 0 }]}>{`Settings say ${short(restartWith)}`}</Text>
-      <Button theme={theme} compact icon="RefreshCw" title="Restart" accessibilityLabel={`Restart with ${short(restartWith)}`} accessibilityHint={`Starts a new Overseer on ${restartWith} and hands it the recent conversation`} loading={restarting} onPress={() => void restart()} />
-    </View>
-    : <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", paddingTop: 6 }}>
-      <Text style={[t.meta, { flex: 1, minWidth: 180 }]}>{`Running ${model ?? "its first model"} · Settings say ${restartWith}`}</Text>
-      <Button theme={theme} compact={compact} icon="RefreshCw" title={`Restart with ${short(restartWith)}`} accessibilityHint={`Starts a new Overseer on ${restartWith} and hands it the recent conversation`} loading={restarting} onPress={() => void restart()} />
-    </View>);
-  const header = compact ? <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 2, borderBottomWidth: 1, borderBottomColor: c.border }}>
-    <Text accessibilityRole="header" style={t.title}>Overseer</Text>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}>
-      <Icon name="MessagesSquare" size={14} color={c.foregroundMuted} />
-      <Text numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0 }]}>{model ?? configured ?? "Not started"}</Text>
-      {agentId && navigation && <IconButton theme={theme} compact icon="PanelRightOpen" label="Open full" onPress={() => navigation.openAgent({ agentId })} />}
-    </View>
-    {restartRow}
-  </View> : <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, gap: 4, borderBottomWidth: 1, borderBottomColor: c.border }}>
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      {onBack && <IconButton theme={theme} compact icon="ChevronLeft" label="Back to Home" onPress={onBack} />}
-      <Icon name="MessagesSquare" size={16} color={c.foreground} />
-      <Text accessibilityRole="header" style={[t.title, { fontSize: 16 }]}>Overseer</Text>
-      <Text numberOfLines={1} style={[t.meta, { flex: 1, minWidth: 0 }]}>{model ?? ""}</Text>
-      {agentId && navigation && (compact
-        ? <IconButton theme={theme} compact icon="PanelRightOpen" label="Open full" onPress={() => navigation.openAgent({ agentId })} />
-        : <Button theme={theme} icon="PanelRightOpen" title="Open full" accessibilityHint="Opens the Overseer's whole chat" onPress={() => navigation.openAgent({ agentId })} />)}
-    </View>
-    {/* Settings → Agents changed: offered, never done mid-conversation on its own. */}
-    {restartRow}
-  </View>;
-  if (o.state === "start") return <View style={{ flex: 1, backgroundColor: c.surface0 }}>
-    {header}
-    <ScrollView contentContainerStyle={{ padding: compact ? 16 : 20, gap: 12 }}>
-      <TodayMessage theme={theme} compact={compact} deps={deps} navigation={navigation} onRow={onRow} catchUp={catchUp} />
-      <Text style={compact ? t.body : [t.body, { fontSize: 15, lineHeight: 22 }]}>One agent that knows every workspace's state. Tell it "the PRs look good, assign reviewers on all" or "tell the SCIM agent to use option B", and it finds the right agent and passes it on.</Text>
-      <Text style={t.meta}>It never merges, posts to people or archives. It starts a new workspace only when you say so.{compact ? " It works in its own workspace, which stays off your lists." : ` It runs on ${configured ?? "Claude · Newest Opus"} in its own workspace, which stays off your lists.`} Change the model in Follow-up settings → Agents.</Text>
-      <View style={{ flexDirection: "row" }}><Button theme={theme} compact={compact} grow={compact} kind="primary" icon="Play" title="Start the Overseer" loading={starting} onPress={() => void start()} /></View>
-    </ScrollView>
-  </View>;
-  return <DockedPane compact={compact} header={header} style={{ backgroundColor: c.surface0 }} contentContainerStyle={{ padding: compact ? 16 : 20, gap: 12, paddingBottom: 24 }}
-    dock={({ typingInContent }) => agentId && !typingInContent && <View style={[{ borderTopWidth: 1, borderTopColor: c.border }, bottomInset(compact)]}>
-      <ReplyBox theme={theme} compact={compact} agentName="the Overseer" placeholder={compact ? "Ask or give a task" : "Ask or give a task: “assign reviewers on all ready PRs”"} hint={null} focus={focus} target={{ kind: "overseer" }}
-        onSend={async (message, images) => { await agent.handle!.send(message, images?.length ? { images } : undefined); inbox.refresh(); }} />
-    </View>}>
-      <TodayMessage theme={theme} compact={compact} deps={deps} navigation={navigation} onRow={onRow} catchUp={catchUp} />
-      {o.state === "error" && <Text accessibilityRole="alert" style={[t.body, { color: c.statusDanger }]}>{o.line}</Text>}
-      {!!saved && <Text style={t.meta}>{saved}</Text>}
-      {turn.error && !shown ? <View style={{ gap: 8, alignItems: "flex-start" }}>
-        <Text style={t.meta} accessibilityLabel={`Couldn't read the conversation: ${turn.error}`}>Couldn't read the conversation.</Text>
-        <Button theme={theme} compact={compact} icon="RefreshCw" title="Try again" onPress={() => setRetry(n => n + 1)} />
-      </View>
-        // a-read-with-nothing-saved-says-so: a finished read with no saved transcript says so, never a spinner.
-        : !shown && turnPhase(turn) === "none" ? <Text style={t.meta}>{NO_SAVED_TURN}</Text>
-        : !shown ? <Spinner color={c.foregroundMuted} size={12} label="Reading the conversation" />
-        : shown.empty ? <Text style={t.meta}>Nothing yet. Ask it what needs you, or give it a task for one of your agents.</Text>
-        // An ask just sent from the omnibox shows as the last "You" row until the conversation has it.
-        : <TurnView turn={shown} theme={theme} compact={compact} full />}
-      {(o.state === "running" || echo) && !turn.running && <Spinner color={c.foregroundMuted} size={12} label="The Overseer is working" />}
-      {/* Its open ask, after the conversation that led to it. Only something Tom can act on; never "No ask stated". */}
-      {b && agentId && (b.kind === "decision" && b.decisions.some(d => d.options.length) || b.kind === "action") ? <BriefCard {...({ embedded: true, item: { data: b }, theme, layout: { compact }, agentId, deps: deps.briefDeps } as unknown as Parameters<typeof BriefCard>[0])} /> : null}
-  </DockedPane>;
-}
-
-/** "Codex · GPT-6-Luna · low" → "GPT-6-Luna · low": the button already says it's the Overseer's provider change. */
-const short = (summary: string) => summary.split(" · ").slice(1).join(" · ") || summary;
-
 function permissionText(p: Permission): string {
   const d = p.detail ?? {};
   const v = [d.command, d.filePath, d.path, d.url, p.input?.command, p.input?.file_path].find(x => typeof x === "string" && x.trim());
@@ -1025,68 +903,6 @@ export function ReplyBox({ theme, compact, agentName, onSend, placeholder = "Ans
 
 /** Under a shared draft with images: the chat's own box can't show images a plugin keeps (Paseo's API takes text only). */
 export const IMAGES_STAY_HERE = "Images stay in this box; the chat's box shows only the words.";
-
-// ---------- brief pane ----------
-
-function BriefPane({ theme, compact, pane, brief, onSelect, onWaiting, onNeeds, openLog, sources, catchUp, deckSize = 0, queue = null }: { theme: Theme; compact: boolean; pane: ReturnType<typeof briefPane>; brief: DailyBrief; onSelect: (key: string) => void; onWaiting: () => void; onNeeds: () => void; openLog: () => void; sources: HomeSources; catchUp?: () => void; deckSize?: number; queue?: ReactNode }) {
-  const c = theme.colors; const t = text(c, compact);
-  useTick(30_000);
-  const now = Date.now();
-  const offline = sources.inbox.offlineSince();
-  // works-without-github: the worker sets githubOff on every workspace with PRs while GitHub is off.
-  const githubOff = sources.live.all().find(w => w.githubOff)?.githubOff ?? null;
-  const observed = sources.live.all().flatMap(w => w.prs.map(p => p.snapshot?.observedAt).filter((x): x is string => !!x)).sort().at(-1) ?? null;
-  const date = new Date(now).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
-  const time = new Date(now).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-  const section = (title: string, right?: React.ReactNode) => <View style={{ flexDirection: "row", alignItems: "center", marginTop: 6 }}>
-    <Text accessibilityRole="header" style={[t.section, { flex: 1 }]}>{title}</Text>{right}
-  </View>;
-  const dot = (ok: boolean) => <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: ok ? c.statusSuccess : c.statusWarning }} />;
-  return <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: compact ? 16 : 22, gap: 10 }}>
-    {/* Phones: the headline leads and the date sits under it; desktop keeps the date as an eyebrow. */}
-    {!compact && <Text style={t.meta}>{date} · {time}</Text>}
-    <Text accessibilityRole="header" style={t.headline}>{brief.headline}</Text>
-    {compact && <Text style={t.meta}>Morning brief · {date} · {time}</Text>}
-    {/* The day line: today's meetings from the morning read (shared/daily-brief.ts); none read today, none drawn. */}
-    {brief.day && <DayLineView day={brief.day} theme={theme} compact={compact} />}
-    <View style={{ height: 6 }} />
-    {catchUp && deckSize > 0 ? <CatchUpButton theme={theme} compact={compact} count={deckSize} onPress={catchUp} plain /> : null}
-    {/* Needs you today (phones, where the brief is its own screen): one list, each line opens its own thing (a row, Start…
-        for an issue nobody's on). Desktop leaves it out: Home's Needs you is right beside the pane, in the same order. */}
-    {compact && <><View style={{ height: 8 }} /><TodayList brief={brief} theme={theme} onSelect={onSelect} onMore={onNeeds} /></>}
-    {/* The Morning brief's Linear queue: what moved since the developer last read it (client/brief-since.tsx). */}
-    {queue}
-    {/* Already sorted: what cleared, what Follow-up did on its own (Done while away, one line into the log) and what
-        waits on others, in one block instead of three (docs/morning-brief.md#the-daily-brief). */}
-    {section("Already sorted", <Pressable accessibilityRole="link" accessibilityLabel={`View log: ${pane.away.count} things Follow-up did on its own`} onPress={openLog} hitSlop={8}
-      style={compact ? { minHeight: 44, justifyContent: "center", flexDirection: "row", alignItems: "center", gap: 4 } : { flexDirection: "row", alignItems: "center", gap: 4 }}>
-      <Text style={[t.small, { color: c.foreground }]}>View log</Text><Icon name="ChevronRight" size={12} color={c.foregroundMuted} /></Pressable>)}
-    <View style={{ gap: 4 }}>
-      {brief.sorted.cleared && <SortedLine c={c} t={t} icon="Check" text={`${brief.sorted.cleared} since ${sinceLabel(now)}`} />}
-      <SortedLine c={c} t={t} icon="History" text={brief.sorted.away ? `Follow-up acted on its own ${brief.sorted.away === 1 ? "once" : `${brief.sorted.away} times`}; no merges, no messages to people` : `Follow-up didn't act on its own since ${sinceLabel(now)}`} />
-      {/* A count that opens Home's Waiting on others group, not the group's rows again. */}
-      {brief.sorted.waiting > 0 && <SortedLine c={c} t={t} icon="Hourglass" text={`${brief.sorted.waiting} waiting on others`} onPress={onWaiting} />}
-    </View>
-    <View accessibilityLabel="Sources" style={{ flexDirection: "row", flexWrap: "wrap", gap: 14, marginTop: 6 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>{dot(offline === null)}<Text style={t.meta}>Paseo {offline === null ? "live" : `offline ${age(new Date(offline).toISOString(), now)}`}</Text></View>
-      {githubOff
-        ? <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.foregroundMuted }} /><Text style={t.meta}>{githubOff === "missing" ? "GitHub not connected" : "GitHub signed out"}</Text></View>
-        : <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>{dot(!!observed && now - Date.parse(observed) < 15 * 60_000)}<Text style={t.meta}>GitHub {observed ? age(observed, now) : "no PRs yet"}</Text></View>}
-    </View>
-  </ScrollView>;
-}
-
-function SortedLine({ c, t, icon, text: words, onPress }: { c: Colors; t: ReturnType<typeof text>; icon: string; text: string; onPress?: () => void }) {
-  const body = <>
-    <View style={{ paddingTop: 2 }}><Icon name={icon} size={13} color={c.foregroundMuted} /></View>
-    <Text style={[t.body, { flex: 1, minWidth: 0 }]}>{words}</Text>
-    {onPress && <View style={{ paddingTop: 3 }}><Icon name="ChevronRight" size={12} color={c.foregroundMuted} /></View>}
-  </>;
-  const row = { flexDirection: "row" as const, alignItems: "flex-start" as const, gap: 8 };
-  return onPress
-    ? <Pressable accessibilityRole="link" accessibilityLabel={`${words}: show them`} onPress={onPress} hitSlop={8} style={state => ({ ...row, borderRadius: 6, backgroundColor: (state as { hovered?: boolean }).hovered ? c.surface1 : "transparent" })}>{body}</Pressable>
-    : <View style={row}>{body}</View>;
-}
 
 function LogRow({ l, c, onOpen }: { l: LogLine; c: Colors; onOpen?: () => void }) {
   const t = text(c);

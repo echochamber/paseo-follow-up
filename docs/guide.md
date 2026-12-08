@@ -103,6 +103,10 @@ search box and pick **Ask the Overseer**: it answers from what Follow-up knows, 
 owns the work, and says where it sent them. It never merges, approves, archives or posts anywhere, and it starts a new
 workspace only when you ask.
 
+Click the Overseer's row on Home or in the sidebar to open its panel: today's message (what to do first, your main
+tasks, what changed since yesterday), what's moving right now, and your conversation with it, with a box to ask or give
+it a task. On a wide window the message and the conversation sit side by side. **Open full** opens its whole chat.
+
 ### The pill
 
 The bar above the message box (the pill) shows what needs you in the chat you're in, with the same actions.

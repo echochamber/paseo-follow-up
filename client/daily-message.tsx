@@ -7,6 +7,7 @@ import { View } from "react-native";
 import { useRpc, type PluginClientContext, type PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { dailyMessageRpc, dailyMessageSeenRpc, dispatchActionsRpc, dispatchRecordsRpc, dispatchRpc, dispatchUndoRpc, regenerateDayRpc } from "../shared/contracts";
+import { clock, type DayLine } from "../shared/daily-brief";
 import { DAY_CARD_KIND, DAY_CARD_VERSION, dayCardSchema, dispatchFor, type ActionItem, type DailyMessage, type DayCard, type MessageLine, type MessageOpen } from "../shared/daily-message";
 import type { DispatchRecord } from "../shared/dispatch";
 import { errorText } from "../shared/errors";
@@ -15,7 +16,6 @@ import { Pressable, Text } from "./text";
 import { withAlpha } from "./theme";
 import { RichText } from "./rich-text";
 import { CatchUpButton } from "./catch-up";
-import { DayLineView } from "./daily-brief";
 import { openNew } from "./new";
 import { followDispatch } from "./dispatch-toast";
 import { openLinkQuietly } from "./open-link";
@@ -64,7 +64,7 @@ const clockOf = (iso: string, timeZone?: string) => new Date(iso).toLocaleTimeSt
  */
 export const sectionHead = (c: Theme["colors"]) => text(c, false).section;
 
-function Section({ theme, compact, title, count, open: initial = true, children }: { theme: Theme; compact: boolean; title: string; count?: number; open?: boolean; children: ReactNode }) {
+export function Section({ theme, compact, title, count, open: initial = true, children }: { theme: Theme; compact: boolean; title: string; count?: number; open?: boolean; children: ReactNode }) {
   const c = theme.colors;
   const [open, setOpen] = useState(initial);
   return <View style={{ gap: 4 }}>
@@ -78,7 +78,7 @@ function Section({ theme, compact, title, count, open: initial = true, children 
   </View>;
 }
 
-function LineRow({ theme, compact, icon, iconColor, title, meta, onPress, lead }: { theme: Theme; compact: boolean; icon?: string; iconColor?: string; title: string; meta: string | null; onPress?: () => void; lead?: ReactNode }) {
+export function LineRow({ theme, compact, icon, iconColor, title, meta, onPress, lead }: { theme: Theme; compact: boolean; icon?: string; iconColor?: string; title: string; meta: string | null; onPress?: () => void; lead?: ReactNode }) {
   const c = theme.colors; const t = text(c, compact);
   return <Pressable accessibilityRole={onPress ? "button" : undefined} onPress={onPress} disabled={!onPress}
     style={(s: Hover) => ({ flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: compact ? 8 : 5, paddingHorizontal: 8, marginHorizontal: -8, borderRadius: 6, minHeight: compact ? 44 : undefined,
@@ -152,10 +152,12 @@ export function readWords(m: Pick<DailyMessage, "readAt" | "sources">, timeZone:
  * Today's message: date and what's in it, Catch up on what Needs you lists, then what to do first and what happened:
  * Action items, Your main tasks, Since yesterday, the day; and its footer (Regenerate · when it was updated and from what). Zero sources: the card that says what connecting adds.
  */
-export function DailyMessageView({ theme, compact, view, regenerate, navigation, onRow, onSetup, catchUp }: {
+export function DailyMessageView({ theme, compact, view, regenerate, navigation, onRow, onSetup, catchUp, openQueue }: {
   theme: Theme; compact: boolean; view: DayView; regenerate: () => void; navigation: Nav; onRow: (key: string) => void; onSetup?: () => void;
   /** "Catch up on N that need you": the workspaces Needs you lists, which Your main tasks leaves out. */
   catchUp?: { count: number; onPress: () => void } | null;
+  /** The queue screen (`?view=queue`): Since yesterday's last line, when the round read Linear. */
+  openQueue?: () => void;
 }) {
   const c = theme.colors; const t = text(c, compact);
   const dispatchOn = useFeatureOn("dispatch");
@@ -180,6 +182,7 @@ export function DailyMessageView({ theme, compact, view, regenerate, navigation,
     </Section>}
     {m.since.length > 0 && <Section theme={theme} compact={compact} title="Since yesterday" count={m.since.length}>
       {m.since.map((l: MessageLine) => <LineRow key={l.id} theme={theme} compact={compact} icon={l.icon} iconColor={l.warn ? c.statusWarning : undefined} title={l.title} meta={l.meta} onPress={opener(l.open, onRow, dispatchOn)} />)}
+      {openQueue && m.sources.includes("Linear") && <LineRow theme={theme} compact={compact} icon="ListOrdered" title="Your Linear queue" meta="Every issue by priority" onPress={openQueue} />}
     </Section>}
     {m.day_line && <Section theme={theme} compact={compact} title="The day" open={!compact}>
       <DayLineView day={m.day_line} theme={theme} compact={compact} />
@@ -221,6 +224,29 @@ export function DayCardView({ card, theme, compact, onOpen }: { card: DayCard; t
   </Pressable>;
 }
 
+
+// The day on one line (moved here from the brief pane, which the Overseer panel replaced).
+const pct = (m: number, d: DayLine) => `${((m - d.from) / (d.to - d.from)) * 100}%` as `${number}%`;
+
+/**
+ * Today on one line (DESIGN.md: colour carries meaning, so no status colour here): the track, meetings as solid marks,
+ * the longest open stretch still ahead as a quiet fill, now as a thin rule in ink.
+ */
+export function DayLineView({ day, theme, compact }: { day: DayLine; theme: Theme; compact: boolean }) {
+  const c = theme.colors; const t = text(c, compact);
+  const ticks = [day.from, ...[12 * 60, 16 * 60].filter(m => m > day.from && m < day.to), day.to];
+  const label = day.meetings.length
+    ? `Today's meetings: ${day.meetings.map(m => `${m.title} at ${m.time}`).join(", ")}.${day.now !== null ? ` Now ${clock(day.now)}.` : ""}${day.longest ? ` Longest open stretch ahead: ${clock(day.longest.from)} to ${clock(day.longest.to)}.` : ""}`
+    : "No meetings today.";
+  const span = (from: number, to: number) => ({ left: pct(from, day), width: pct(to - from + day.from, day) });
+  return <View accessible accessibilityLabel={label} style={{ height: 36 }}>
+    <View style={{ position: "absolute", left: 0, right: 0, top: 11, height: 2, borderRadius: 1, backgroundColor: c.border }} />
+    {day.longest && <View style={{ position: "absolute", ...span(day.longest.from, day.longest.to), top: 7, height: 10, borderRadius: 5, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.border }} />}
+    {day.meetings.map((m, i) => <View key={`m${i}`} style={{ position: "absolute", ...span(m.from, m.from + Math.max(m.to - m.from, 12)), top: 5, height: 14, borderRadius: 3, backgroundColor: c.foregroundMuted }} />)}
+    {day.now !== null && <View style={{ position: "absolute", left: pct(day.now, day), top: 1, width: 2, height: 22, marginLeft: -1, borderRadius: 1, backgroundColor: c.foreground }} />}
+    {ticks.map((m, i) => <Text key={`t${m}`} importantForAccessibility="no" style={[t.small, { position: "absolute", top: 22, ...(i === 0 ? { left: 0 } : i === ticks.length - 1 ? { right: 0 } : { left: pct(m, day), marginLeft: -12, width: 24, textAlign: "center" as const }) }]}>{clock(m).slice(0, 2)}</Text>)}
+  </View>;
+}
 
 /** Marks today's message read once, when a host shows it with its dot on. */
 export function useSeenOnShow(dot: boolean, seen: () => void) {

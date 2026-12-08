@@ -98,10 +98,8 @@ test("the-brief-is-one-model: the brief reads no source of its own", async () =>
   const worker = await readFile(new URL("../index.server.ts", import.meta.url), "utf8");
   const handler = worker.slice(worker.indexOf("handle(rpc.dailyBriefRpc"), worker.indexOf("handle(rpc.dailyBriefRpc") + 2500);
   assert.ok(handler.includes("ranker") && handler.includes("calendarToday"), "meetings come from the morning read's kept calendar");
-  assert.ok(handler.includes("dailyBrief("), "the tool answers from the same function the pane draws");
+  assert.ok(handler.includes("dailyBrief("), "the tool answers from dailyBrief()");
   assert.ok(!/sources\.calendar|SourceDirectory|\.call\(/.test(handler), "no calendar read of its own");
-  const pane = await readFile(new URL("../client/home.tsx", import.meta.url), "utf8");
-  assert.ok(pane.includes("dailyBrief("), "Home's brief pane draws dailyBrief()");
 });
 
 test("the RPC's schema takes what dailyBrief() returns (a mismatch leaves the pane with no day line, silently)", () => {

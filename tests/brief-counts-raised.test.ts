@@ -71,11 +71,9 @@ test("the brief's Needs you today lists what Needs you lists: other plugins' ask
   assert.ok(r.success, r.success ? "" : JSON.stringify(r.error.issues));
 });
 
-test("every caller hands the brief Home's Home-level rows: Home's pane and daily_brief", async () => {
+test("every caller hands the brief Home's Home-level rows: daily_brief (Home's pane is gone since the Overseer panel)", async () => {
   const { readFile } = await import("node:fs/promises");
-  const home = await readFile(new URL("../client/home.tsx", import.meta.url), "utf8");
   const server = await readFile(new URL("../index.server.ts", import.meta.url), "utf8");
-  assert.match(home, /dailyBrief\(\{[^}]*\balerts\b/, "Home's pane passes the alerts Needs you draws");
   assert.match(server, /dailyBrief\(\{[^\n]*\balerts: /, "daily_brief passes the same rows");
   const handler = server.slice(server.indexOf("handle(rpc.dailyBriefRpc"), server.indexOf("handle(rpc.contextListRpc"));
   assert.match(handler, /homeAlerts\(\)/, "daily_brief reads Home's one list of Home-level rows, approval requests included");

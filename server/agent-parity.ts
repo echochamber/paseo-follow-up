@@ -236,8 +236,6 @@ export const DISPLAY_TOOLS = ["display_settings", "set_display"] as const;
  */
 export const PARITY: Record<string, { tools: readonly string[]; note?: string } | { exempt: string } | { pending: string }> = {
   "follow.list": { tools: ["list_prs", "workspace_status"] },
-  // The daily brief (invariant 197): daily_brief answers from the same dailyBrief(); each line's click is its `tool`.
-  "follow.daily-brief": { note: "Home's brief pane until it goes; agents read the day with daily_message.", tools: ["answer_question", "merge", "read", "sign_off", "dispatch", "inbox_act", "alert_action", "dismiss_item"] },
   "follow.get": { tools: ["list_prs", "workspace_status"] },
   // The Activity card's pages: workspace_status pages the same history (questions, batches) with its own offset.
   "follow.activity": { tools: ["workspace_status"] },

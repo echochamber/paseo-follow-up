@@ -91,8 +91,9 @@ Paseo app (web, desktop, phone)          Paseo daemon (host)                    
 | Summary (internal id `about`), Rename title with AI | `server/about.ts`, `server/transcript.ts`, `shared/about.ts`, `server/rename.ts`, `shared/rename.ts` | [ai-roles](docs/ai-roles.md) |
 | Dispatch (New before 2.4): start work from an issue, PR, link or words | `shared/dispatch.ts`, `shared/issue-workspace.ts`, `shared/linear-issues.ts`, `shared/new-view.ts`, `server/dispatch.ts`, `server/linear-issues.ts`, `client/new.tsx`, `client/dispatch-toast.ts`, `client/action-row.tsx`, `client/new-entry.tsx`, `shared/new-name.ts`, `shared/new-settings.ts`, `client/new-settings.tsx` | [dispatch](docs/dispatch.md) |
 | Morning brief: the whole Linear queue (sweep, snapshot, changes since you last read it), the brief's Since block, the queue screen, raised issues in Needs you | `shared/linear-queue.ts`, `server/linear-queue.ts`, `shared/brief-since.ts`, `client/brief-since.tsx` | [morning-brief](docs/morning-brief.md) |
-| The daily brief: the day's headline, today's meetings on a line, Needs you today (Home's brief pane, `follow.daily-brief`) | `shared/daily-brief.ts`, `client/daily-brief.tsx` | [morning-brief](docs/morning-brief.md#the-daily-brief) |
+| The daily brief: the day's headline, today's meetings on a line, Needs you today (`follow.daily-brief`, no screen since 2.8.0) | `shared/daily-brief.ts` | [morning-brief](docs/morning-brief.md#the-daily-brief) |
 | The daily message: the Overseer's page for today (title by date and content, Since yesterday, main tasks, action items, the day), its build once a workday and on Regenerate, the Overseer row's line and dot, its chat card (`daily_message`, `regenerate_day`) | `shared/daily-message.ts`, `server/daily-message.ts`, `client/daily-message.tsx` | [morning-brief](docs/morning-brief.md#the-daily-message) |
+| The Overseer panel: one component for Home's detail pane, the sidebar's Overseer row (full width) and phones; today's message, What's moving, the conversation | `shared/overseer-panel.ts`, `client/overseer-panel.tsx` | [morning-brief](docs/morning-brief.md#the-overseer-panel) |
 | Settings → Compass (was Morning brief): this week's plan (from Compass, a link, off; the one-time import and the move into Compass), the queue's settings and the brief's When | `shared/morning-brief.ts`, `server/morning-brief.ts`, `client/morning-brief-settings.tsx` | [morning-brief](docs/morning-brief.md#settings) |
 | The brief's sources: recipes matched by tools, discovery, health, switches, Retry, Ask for unknown sources; the one read seam (mcpproxy's tool-read, or the agent reader: the developer's Claude Code and Codex servers read through guarded turns) | `shared/brief-sources.ts`, `server/brief-sources.ts`, `server/source-tools.ts`, `shared/source-hosts.ts`, `server/source-hosts.ts`, `shared/ask.ts`, `server/ask.ts` | [morning-brief](docs/morning-brief.md#sources) |
 | Compass: the one place for priority inputs (Settings → Compass: its sources and the built-in inputs, each with a role), the sources that set the developer's priorities (who, places, roles, reading notes, glossary), their reads, notes and matching, plans on arrival; pinned context on screen (the panel's Why it matters, Home's reason line, Catch up's line) | `shared/compass.ts`, `server/compass.ts`, `client/compass-settings.tsx`, `client/why-it-matters.tsx` | [compass](docs/compass.md) |
@@ -537,7 +538,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 26. **Every list Home's list feeds pins the Overseer** (`every-home-list-pins-the-overseer`). Paseo's sidebar view is
    Home's list, so it shows Home's Overseer row whenever Home would, from the same state (`listOverseerRow` over
    `overseerRowState`, `shared/overseer.ts`), stacked like its other rows (`HomeList` `stackOverseer`). Selecting it
-   opens the Overseer's chat, or Home's Overseer pane for Start and a failed restart (`overseerRowTarget`). A list
+   opens the Overseer panel (invariant 338): on Home in its detail pane, from the sidebar view on Follow-up's screen,
+   full width; the panel's Open full opens the Overseer's chat. A list
    filter keeps it only when the query is about it (`overseerMatches`), marks the match and draws it first above the
    results (`overseerInResults`). When the host has pins it
    is the first row of Pinned, above the pinned workspaces; without any it stays on top. Guarded by
@@ -2597,7 +2599,9 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    follow-up stuff, when creating a custom panel for example, or user questions, I really like the new agent and new
    workspace timeline items". Guarded by `tests/moment-cards.test.ts`, `tests/chat-grouping.test.ts` and
    `scripts/check-moment-cards.mjs` (renders).
-197. **The brief is one model** (`the-brief-is-one-model`). Home's brief pane (`follow.daily-brief`) reads one pure function,
+197. **The brief is one model** (`the-brief-is-one-model`). Since 2.8.0 no screen draws the brief: the Overseer panel
+   (invariant 338) and its daily message (invariant 323) replaced Home's brief pane, and `daily_brief` is an alias of
+   `daily_message`. What follows holds for `follow.daily-brief` until it goes. It reads one pure function,
    `dailyBrief` (`shared/daily-brief.ts`), over the same inputs: Home's model (its Needs you, in Home's order), the
    "Nobody's on it" rows the worker already pushes, and today's meetings. Every line names where it goes (a Home row,
    or Start… for an issue nobody's on) and the agent tool that acts on it, so nothing on the brief is human-only. The
@@ -3758,7 +3762,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    of 2.7.0: the agent that planned "install Send to Paseo" could confirm it itself, which installed and started the
    `send-to-paseo` npm package with no action by the developer. Guarded by `tests/agent-install-approval.test.ts`.
 
-311. **The brief counts and lists what Needs you lists** (`the-brief-counts-and-lists-what-needs-you-lists`). Home's brief pane headline
+311. **The brief counts and lists what Needs you lists** (`the-brief-counts-and-lists-what-needs-you-lists`). Since 2.8.0
+   Home's brief pane is gone (invariant 338); the daily message's Catch up counts the same Needs-you rows. The headline
    (and `follow.daily-brief`'s, from the same `briefPane`) starts where Needs you starts and counts the same rows: Home-level
    rows with no workspace (another plugin's ask, an agent's request for approval, an issue nobody's on; `raisedLeads`,
    in the order they head the group) lead it ("Start with Disk at 97%. It's urgent."), then the first workspace row, and
@@ -3868,7 +3873,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
 323. **The day is one message** (`the-day-is-one-message`). Today's message is one model (`buildDailyMessage`,
    `shared/daily-message.ts`) in one file (`daily-message.json`), and every surface draws it from there: the Overseer
    row's line and dot (`daySignal` into `overseerRowState`, Home and the sidebar view alike), its chat card (`dayCard`),
-   the message on Home's Overseer pane (`DailyMessageView`) and `daily_message`. Its title is the date and what's in it,
+   the message in the Overseer panel (`DailyMessageView`, invariant 338) and `daily_message`. Its title is the date and what's in it,
    built in code ("Tue, Mar 3 · 2 asks from Slack, ACME-311 raised to Urgent"), never a concept name. An ask in Action
    items holds only when its quote appears verbatim in the message that was read, and its link is that message's own,
    never the model's (`validAsks`). **Nothing is said twice**: a workspace Needs you lists is never a main task (the
@@ -3896,6 +3901,25 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    and answers at once; the build runs in the background. Zero sources on: no read and no model call. Its card never
    resumes the Overseer (invariant 1). Guarded by `tests/daily-message-service.test.ts` and
    `tests/off-means-fully-off.test.ts`.
+
+338. **One Overseer panel** (`one-overseer-panel`). The Overseer's conversation and today's message are one component,
+   `OverseerPanel` (`client/overseer-panel.tsx`), drawn in three places: Home's detail pane (the Overseer row selected,
+   and nothing selected: it replaced the brief pane), Follow-up's screen with `view=overseer` (the sidebar view's
+   Overseer row and the day's chat card; full width, no list) and a phone's full screen. Top to bottom: the header
+   (Overseer, its model, Restart when Settings changed it, Open full for the native chat), today's message, What's
+   moving, the conversation. A pane at least `PANEL_SIDE_MIN` wide puts the message and the conversation side by side
+   (`panelLayout`, `shared/overseer-panel.ts`); narrower panes and phones stack them, message first, with the reply box
+   pinned under the scroll (`DockedPane`, invariant 43). Its conversation reads as invariant 1 says (`useTurn`), and an
+   Overseer that is off leaves the message and What's moving. Section headers are Home's small caps (`sectionHead`).
+   2026-12-08, the Overseer day design: Home's brief pane, its Overseer pane and the sidebar row's chat said three
+   things about one day in three places. Guarded by `tests/overseer-panel.test.ts`.
+339. **The panel says each thing once** (`the-panel-says-each-thing-once`). What's moving (`whatsMoving`,
+   `shared/overseer-panel.ts`) lists workspaces running now with their now-line (at most `MOVING_MAX`, then "+N more"),
+   then those finished since the start of today in the developer's zone (at most `FINISHED_MAX`), and never a workspace
+   with a Needs-you row (Needs you is the list beside it, and the message's Catch up covers it), nor one that Your main
+   tasks or an action item already names; another row of the same workspace counts as that workspace. Nothing to list:
+   the section isn't drawn. The title shown twice on desktop (the selected row beside the message's headline) is kept:
+   the panel also opens on its own, where the headline is the only title. Guarded by `tests/overseer-panel.test.ts`.
 
 ## Bugs
 

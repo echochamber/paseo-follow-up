@@ -16,7 +16,7 @@ const row = (key: string, group: HomeGroupId, patch: Partial<Workstream> = {}): 
   readyToArchive: false, sig: key, ...patch }) as Workstream;
 const model = (rows: Workstream[]): HomeModel => {
   const groups = (["needs", "updates", "older", "sending", "running", "waiting", "later", "quiet"] as HomeGroupId[]).map(id => ({ id, title: id, items: rows.filter(r => r.group === id) }));
-  return { groups, needs: groups[0].items.length, byKey: new Map(rows.map(r => [r.key, r])), hold: null, sort: "urgency", rankedAt: null } as HomeModel;
+  return { groups, needs: groups[0].items.length, byKey: new Map(rows.map(r => [r.key, r])), hold: null, sort: "recent", rankedAt: null } as HomeModel;
 };
 const task = (key: string): MainTask => ({ id: key, title: `Title ${key}`, why: "", open: { kind: "row", key } });
 const action = (workspace: { key: string; title: string } | null): ActionItem => ({ id: "x1", kind: "chat", title: "Look at the retry bug", who: "Dana · DM", quote: null, url: null, source: "s", workspace });
@@ -81,9 +81,10 @@ test("one panel component: Home's pane, the sidebar's screen and phones all draw
   assert.match(home, /from "\.\/overseer-panel"/);
   assert.doesNotMatch(home, /function OverseerPane\b|function BriefPane\b|function TodayMessage\b/, "the old panes are gone from Home");
   // Home's detail pane: the panel when the Overseer is selected and when nothing is.
-  const detail = home.slice(home.indexOf("const detail ="), home.indexOf("const nothing ="));
+  const detail = home.slice(home.indexOf("const panel ="), home.indexOf("const nothing ="));
   assert.equal((detail.match(/<OverseerPanel\b/g) ?? []).length, 1, "one panel element serves both");
-  assert.match(home, /params\.view === "overseer"[\s\S]{0,400}<OverseerPanel\b/, "Follow-up's screen draws the panel full width for the sidebar");
+  assert.match(detail, /const detail = current\s*\?[^;]*: panel;/, "nothing selected: the panel");
+  assert.match(home, /params\.view === "overseer"[\s\S]{0,200}{panel}/, "Follow-up's screen draws the panel full width for the sidebar");
   await assert.rejects(access(new URL("../client/daily-brief.tsx", import.meta.url)), "client/daily-brief.tsx is removed");
 });
 
