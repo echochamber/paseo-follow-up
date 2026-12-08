@@ -24,7 +24,7 @@ import { liveBrief } from "../shared/brief";
 import { age, snoozeUntil } from "../shared/inbox";
 import { laterChoices } from "../shared/row-menu";
 import { CATCH_UP_RAIL_DEFAULT, CATCH_UP_RAIL_MAX, CATCH_UP_RAIL_MIN } from "../shared/display";
-import { CATCH_UP_KEYS, MODE, catchUpKey, contextFor, keyLabel, deckCards, groupOf, needsSource, openInWorkspace, park, prevPos, applySwipe, skipWorkspace, swipeLock, swipeOutcome, settle as settleCard, startSession, statsOf, sync, type ContextRequest, type DeckCard, type Outcome, type Session } from "../shared/catch-up";
+import { CATCH_UP_KEYS, MODE, catchUpKey, contextFor, keyLabel, deckCards, groupOf, needsSource, park, prevPos, applySwipe, swipeLock, swipeOutcome, settle as settleCard, startSession, statsOf, sync, type ContextRequest, type DeckCard, type Outcome, type Session } from "../shared/catch-up";
 import type { Workspace } from "../shared/model";
 import type { ListWorkspace } from "../shared/list";
 import { bottomInset, Button, errorText, focusSoon, IconButton, SubmitScope, text, type Theme } from "./kit";
@@ -114,7 +114,6 @@ export function skipNoun(card: Pick<DeckCard, "kind" | "item">): string {
 }
 /** The card Skip's tooltip and accessible name: what it does and that the card comes back. */
 export const skipCardHint = (noun: string) => `Skip this ${noun}. It comes back after the rest`;
-export const skipWorkspaceHint = (n: number) => `Skip this workspace's ${n} cards. They come back after the rest`;
 /** The newest ask about this card, if any, from whichever surface asked it (sameCard). */
 const askFor = (context: readonly ContextRequest[], card: DeckCard) => contextFor(context, { workspaceId: card.s.workspaceId, cardKey: card.key });
 
@@ -153,8 +152,6 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
   const finished = session.pos >= session.order.length;
   const settle = (outcome: Outcome) => { setMore(false); setSession(s => settleCard(s, outcome)); };
   const skip = () => settle("skipped");
-  const skipWs = () => { setMore(false); setSession(skipWorkspace); };
-  const wsLeft = openInWorkspace(session).length;
   const back = () => { setMore(false); setSession(s => ({ ...s, pos: prevPos(s) })); };
   const jump = (i: number) => { setMore(false); setSession(s => ({ ...s, pos: i })); };
   const w = card?.s.workspaceId ? live.get(card.s.workspaceId) : undefined;
@@ -205,7 +202,6 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
       const click = (q: string) => { const b = query(q); b?.click?.(); return !!b; };
       switch (hit.action) {
         case "skip": skip(); break;
-        case "skip-workspace": if (wsLeft < 2) return; skipWs(); break;
         case "back": back(); break;
         case "more": if (!click('[data-catch-up-card-moves] [aria-label="More context"]')) setMore(v => !v); break;
         case "keys": setKeysOpen(v => !v); break;
@@ -266,7 +262,7 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
   // no follow, just the move on release. Transforms only (translateX), on the native driver where there is one.
   const reduced = useReducedMotion();
   const drag = useRef(new Animated.Value(0)).current;
-  const [dragDir, setDragDir] = useState<"skip-workspace" | "back" | null>(null);
+  const [dragDir, setDragDir] = useState<"skip" | "back" | null>(null);
   // The desktop rail pages (client/paged-list.tsx) and follows the card on screen: a deck of hundreds draws one page.
   const railPage = usePagedList({ items: session.order, resetKey: String(session.pos), follow: session.pos, theme, compact, noun: "cards" });
   const width = useRef(390);
@@ -290,18 +286,18 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
     onPanResponderTerminationRequest: () => false,
     onPanResponderMove: e => {
       const { dx } = offset(e);
-      setDragDir(dx < 0 ? "skip-workspace" : canBack ? "back" : null);
+      setDragDir(dx < 0 ? "skip" : canBack ? "back" : null);
       // Nothing behind the first card: the drag resists instead of revealing an empty space.
       if (!reduced) drag.setValue(dx > 0 && !canBack ? dx * 0.25 : dx);
     },
     onPanResponderRelease: (e, g) => {
       lock.current = null;
       const out = swipeOutcome({ dx: offset(e).dx, vx: g.vx, width: width.current, canBack });
-      // Left skips the whole workspace (Skip workspace, ⇧J); right is Back. The same applySwipe the tests run.
+      // Left skips the card (as J does); right is Back. The same applySwipe the tests run.
       const act = () => { drag.setValue(0); setDragDir(null); setMore(false); setSession(s => applySwipe(s, out)); };
       if (out === "stay") { setDragDir(null); if (!reduced) Animated.spring(drag, { toValue: 0, bounciness: 0, speed: 20, useNativeDriver: Platform.OS !== "web" }).start(); else drag.setValue(0); return; }
       if (reduced) { act(); return; }
-      Animated.timing(drag, { toValue: (out === "skip-workspace" ? -1 : 1) * width.current, duration: 160, useNativeDriver: Platform.OS !== "web" }).start(act);
+      Animated.timing(drag, { toValue: (out === "skip" ? -1 : 1) * width.current, duration: 160, useNativeDriver: Platform.OS !== "web" }).start(act);
     },
     onPanResponderTerminate: () => { lock.current = null; setDragDir(null); drag.setValue(0); },
   }), [compact, key, finished, canBack, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -338,7 +334,7 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
     : <DismissReveal.Provider value="always"><CardView key={card.key} card={card} w={w} theme={theme} compact={compact} deps={deps} navigation={navigation} gone={gone} more={more} setMore={setMore}
       request={askFor(context, card)} answer={card.requestId ? context.find(r => r.id === card.requestId) ?? null : null} waiting={!!session.parked[card.s.key]} onAsk={ask}
       sameWorkspace={session.order.filter(k => cardOf(k)?.s.key === card.s.key)}
-      onDone={() => settle("done")} onSkip={skip} onSkipWorkspace={wsLeft > 1 ? skipWs : undefined} wsLeft={wsLeft} onBack={session.pos > 0 ? back : undefined} onLater={() => settle("later")} /></DismissReveal.Provider>;
+      onDone={() => settle("done")} onSkip={skip} onBack={session.pos > 0 ? back : undefined} onLater={() => settle("later")} /></DismissReveal.Provider>;
 
   const rail = <ScrollView {...({ dataSet: { catchUpRail: "1" } } as object)} contentContainerStyle={{ paddingVertical: 8 }}>
     {railPage.shown.map((k, at) => {
@@ -366,17 +362,17 @@ export function CatchUp({ theme, compact, deps, navigation, onExit }: { theme: T
   </ScrollView>;
 
   // Under the dragged card: the one the release would show, so the drag says where it goes.
-  // The peek says exactly what the release does: where Skip workspace lands (skipWorkspace itself), or Back's card.
-  const ahead = dragDir === "skip-workspace" ? skipWorkspace(session) : null;
+  // The peek says exactly what the release does: where Skip lands (applySwipe itself), or Back's card.
+  const ahead = dragDir === "skip" ? applySwipe(session, "skip") : null;
   const peekKey = ahead ? ahead.order[ahead.pos] : dragDir === "back" ? session.order[prevPos(session)] : undefined;
-  const peekWhat = dragDir === "back" ? "Back" : wsLeft > 1 ? `Skip workspace · ${wsLeft} cards` : `Skip ${card ? skipNoun(card) : "card"}`;
+  const peekWhat = dragDir === "back" ? "Back" : `Skip ${card ? skipNoun(card) : "card"}`;
   const peekCard = cardOf(peekKey);
   const peek = compact && dragDir && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none"
-    style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, backgroundColor: c.surface1, justifyContent: "center", alignItems: dragDir === "skip-workspace" ? "flex-end" : "flex-start", paddingHorizontal: 20 }}>
-    <View style={{ maxWidth: "42%", gap: 4, alignItems: dragDir === "skip-workspace" ? "flex-end" : "flex-start" }}>
-      <Icon name={dragDir === "back" ? "ChevronLeft" : wsLeft > 1 ? "ChevronsRight" : "ArrowRight"} size={18} color={c.foregroundMuted} />
+    style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, backgroundColor: c.surface1, justifyContent: "center", alignItems: dragDir === "skip" ? "flex-end" : "flex-start", paddingHorizontal: 20 }}>
+    <View style={{ maxWidth: "42%", gap: 4, alignItems: dragDir === "skip" ? "flex-end" : "flex-start" }}>
+      <Icon name={dragDir === "back" ? "ChevronLeft" : "ArrowRight"} size={18} color={c.foregroundMuted} />
       <Text style={[t.small, { fontWeight: "600" }]}>{peekWhat}</Text>
-      <RichText plain numberOfLines={2} style={[t.meta, { textAlign: dragDir === "skip-workspace" ? "right" : "left" }]}>{peekCard ? `${peekCard.s.title} · ${cardLabel(peekCard, peekCard.s.workspaceId ? live.get(peekCard.s.workspaceId) : undefined)}` : MODE.endOfDeck}</RichText>
+      <RichText plain numberOfLines={2} style={[t.meta, { textAlign: dragDir === "skip" ? "right" : "left" }]}>{peekCard ? `${peekCard.s.title} · ${cardLabel(peekCard, peekCard.s.workspaceId ? live.get(peekCard.s.workspaceId) : undefined)}` : MODE.endOfDeck}</RichText>
     </View>
   </View>;
   const main = <View style={{ flex: 1, minWidth: 0, overflow: "hidden" }} onLayout={e => { width.current = e.nativeEvent.layout.width; }} {...pan.panHandlers}>
@@ -411,10 +407,10 @@ function CardView(props: Parameters<typeof CardViewBody>[0]) {
   </CardBoundary>;
 }
 /** One card: who and what, the ask through its own surface's component, then the deck's moves pinned to the bottom. */
-function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, setMore, request, answer, waiting, onAsk, sameWorkspace, onDone, onSkip, onSkipWorkspace, wsLeft, onBack, onLater }: {
+function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, setMore, request, answer, waiting, onAsk, sameWorkspace, onDone, onSkip, onBack, onLater }: {
   card: DeckCard; w: ListWorkspace | undefined; theme: Theme; compact: boolean; deps: CatchUpDeps; navigation: Nav; gone: boolean; more: boolean; setMore: (v: boolean | ((v: boolean) => boolean)) => void;
   request: ContextRequest | null; /** An `answer` card's question (Your questions). */ answer: ContextRequest | null; waiting: boolean; onAsk: (words: string, images?: ImageUpload[]) => Promise<void>;
-  sameWorkspace: string[]; onDone: () => void; onSkip: () => void; onSkipWorkspace?: () => void; wsLeft: number; onBack?: () => void; onLater: () => void;
+  sameWorkspace: string[]; onDone: () => void; onSkip: () => void; onBack?: () => void; onLater: () => void;
 }) {
   const tr = useText();
   const c = theme.colors; const t = text(c, compact);
@@ -444,15 +440,8 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
         {sameWorkspace.length > 1 ? ` · ${nth + 1} of ${sameWorkspace.length} here` : ""}
       </Text>
     </View>
-    {/* Skip workspace sits on the line of the workspace it skips, top right, the same place on phone and desktop (Tom,
-        beta.4: "maybe put the skip workspace button at the top right?"). Only while more than one card is left; the meta
-        line's "1 of 2 here" gives the count, and its accessible name says it. Negative margins keep its 44 px target
-        from pushing the title line apart. */}
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <Text accessibilityRole="header" numberOfLines={2} style={[compact ? t.title : [t.title, { fontSize: 17, lineHeight: 23 }], { flex: 1 }]}><RichText plain>{s.title}</RichText>{s.agent ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{` › ${s.agent}`}</Text> : null}</Text>
-      {onSkipWorkspace && <View style={{ marginVertical: compact ? -10 : -6, marginRight: compact ? -14 : -11 }}>
-        <Tip label={`${skipWorkspaceHint(wsLeft)} (⇧J)`}><Button theme={theme} compact={compact} kind="ghost" icon="ChevronsRight" title="Skip workspace" accessibilityLabel={skipWorkspaceHint(wsLeft)} accessibilityHint={compact ? undefined : "Shift+J"} onPress={onSkipWorkspace} /></Tip>
-      </View>}
     </View>
     {ws && <SummaryLine key={ws.id} workspace={ws} theme={theme} compact={compact} />}
     {full && <ReferencesLine workspace={full} theme={theme} compact={compact} />}

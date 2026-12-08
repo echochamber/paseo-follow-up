@@ -37,6 +37,12 @@ not a patch for one instance.
   the full suite hid the tail. TanStack Query 5.108.4 fixed that removed-entry race (upstream #12683,
   `89bb082`); cached queries and mutations still schedule timers, so the helper stays. Guarded by
   `tests/query-client-timers.test.ts` (the race, cached-entry timers, and a scan for `new QueryClient(` in tests).
+- **Development dependency overrides.** React Native stays pinned to the app's version, 0.81.5. The glob override
+  fixes GHSA-c6wh-w8c3-cv3g; test-exclude 8 uses glob's modern API, and chromium-edge-launcher 2 removes the old
+  rimraf/glob chain. Scoped minimatch overrides keep both glob and test-exclude on the patched release.
+  `tests/glob-override.test.ts` checks literal ignore paths, Babel coverage instrumentation, codegen and the
+  debugger launcher's imports. These packages are development tools: the published plugin ships no node_modules,
+  and its client bundle leaves React Native external for the host to supply; glob does not enter that bundle.
 - **Tests that guard a whole class of bug:**
   - `tests/never-wake.test.ts` and `tests/daemon-load.test.ts`: no wake-ups, bounded reads.
   - `tests/status-invariants.test.ts`: every invariant in `shared/status-invariants.ts` holds over a grid and the
@@ -172,6 +178,18 @@ they need a running `npm run preview` and read `.preview-isolated.json`. Some dr
 `scripts/ui-home.mjs` is the Playwright helper screenshot scripts use to reach Follow-up Home: `openHome` goes to
 Home by URL and waits for the Status strip and search field, `homeRow` finds a row in Home's column (never the
 sidebar entry with the same title), and both throw with a screenshot instead of shooting the wrong page.
+`openCatchUp` opens Catch up from Home through `CATCH_UP_ENTRY`, which matches both of the entry's labels (a phone's
+"Catch up on 3 asks that need you, …" and the daily brief's plain "Catch up on what needs you, …", desktop's only
+entry), and fails within 15 s naming the Catch up buttons it found. No script opens Catch up with its own pattern
+(`tests/catch-up-entry.test.ts`; 2026-12-07 every desktop Catch up shot timed out on a numbered-only copy).
+
+`scripts/seed-order.mjs` keeps the screenshot seed's clock moving forward (`seed-clock-only-moves-forward`): the seed
+creates its workspaces in `minute` order (`seedOrder`) and sets the daemon clock through `seedClock`, which never moves
+it back (a spec behind the clock is seeded at the clock as it stands, with a log line). The worker ages its caches on
+that clock (`now - cache.at`), so a clock moved back freezes them: 2026-12-07 the Catch up set seeded minute 186, then
+180, then 176, the inbox's copy of Paseo's agents never refreshed, and the seed timed out waiting for pn-one's flag.
+A seed wait's timeout says what it last saw (the inbox flag wait: the agent's row and its `needs`, or no row at all).
+Guarded by `tests/seed-clock.test.ts`.
 
 `scripts/fixture-provider.ts` is the synthetic agent provider these daemons use. Its `fixture-scripts.json` mode
 plays a scripted turn (timeline items, Follow-up RPCs, a permission) for a given prompt, for `scripts/screenshots.mjs`;

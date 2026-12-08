@@ -42,7 +42,8 @@ import { PROVIDER_TOOLS, daemonCrashes, harnessEnv, harnessConfig } from "./harn
 import { fakeGithub } from "./fake-github.mjs";
 // shared/onboarding.ts imports without extensions, which plain node can't load: read its step list as text.
 const ONBOARDING_STEPS = JSON.parse((await fs.readFile(new URL("../shared/onboarding.ts", import.meta.url), "utf8")).match(/ONBOARDING_STEPS = (\[[^\]]*\])/)[1]);
-import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl } from "./ui-home.mjs";
+import { openHome as openHomeAt, homeRow, openHomeRow, homeUrl, openCatchUp } from "./ui-home.mjs";
+import { seedOrder, seedClock } from "./seed-order.mjs";
 import { launchBrowser } from "./harness-browser.mjs";
 
 const exec = promisify(execFile);
@@ -1366,7 +1367,7 @@ async function progressShots({ shoot: shootAll, call, seeded, progress, cli }) {
   // Catch up's Progress card.
   await each("catch-up", async (page, phone) => {
     await home(page, phone);
-    await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
+    await openCatchUp(page);
     for (let i = 0; i < 20 && !await vis(page, /Should a coupon apply to items that are already on sale/).isVisible().catch(() => false); i++) { if (phone) await page.getByRole("button", { name: /^Skip (?!workspace)/ }).filter({ visible: true }).last().click(); else await page.keyboard.press("j"); await page.waitForTimeout(600); }
     await vis(page, /Should a coupon apply to items that are already on sale/).waitFor({ timeout: 10_000 });
   });
@@ -2363,11 +2364,14 @@ async function seed({ call, home }) {
   }
   // view-r's ov-* shots: the release workspace, last (its minute is the latest).
   if (only.includes("view-r")) specs.push(...OV_STATES, OV_HELD);
+  // seed-clock-only-moves-forward (scripts/seed-order.mjs): created in clock order, on a clock that never moves back.
+  specs.splice(0, specs.length, ...seedOrder(specs));
+  const clock = seedClock(setDaemonClock);
   await fs.writeFile(join(home, "fixture-scripts.json"), JSON.stringify(Object.fromEntries(specs.flatMap(w => [...(w.earlier ?? []).map(e => [e.prompt, e.steps]), [w.prompt, w.steps], ...(w.helpers ?? []).map(h => [h.prompt, h.steps]), ...(w.subagents ?? []).map(h => [h.prompt, h.steps])]))));
   const workspaces = [];
   const progress = only.includes("progress") ? await progressSeeder({ home, root: repos.app }) : null;
   for (const spec of specs) {
-    await setDaemonClock(at(spec.minute));
+    await clock.set(at(spec.minute), spec.key);
     const w = await api.workspaces.create({ title: spec.title, source: { kind: "directory", path: repos[spec.project ?? "app"] } });
     const agent = await createFixtureAgent(w, agentTitleFor(spec));
     // Discovery can miss an agent created a moment ago on a loaded machine: retry that one error for up to 20 s.
@@ -2421,7 +2425,7 @@ async function seed({ call, home }) {
     const gate = spec.steps.find(s => s.gate)?.gate;
     if (gate) {
       await until(`${spec.key} at its gate`, () => fs.access(join(home, `fixture-gated-${gate}`)).then(() => true, () => false));
-      await setDaemonClock(at(spec.minute + (spec.worked ?? 0)));
+      await clock.set(at(spec.minute + (spec.worked ?? 0)), `${spec.key} at its gate`);
       await fs.writeFile(join(home, `fixture-gate-${gate}`), "");
     }
     await until(`${spec.key} turn`, async () => {
@@ -2437,8 +2441,15 @@ async function seed({ call, home }) {
     // Settle this workspace inside its own phase. Under the crawling clock, Date-based caches (the daemon directory) and
     // settle windows (a permission's 30 s) only pass when the clock moves, so step it a minute and wait for the row and
     // two inbox ticks (every 15 s, real time). Otherwise they settle in whichever later phase comes first.
-    await setDaemonClock(at(spec.minute + (spec.worked ?? 0)) + 61_000);
-    if (spec.waitFor !== "running" && spec.flag !== false) await until(`${spec.key} inbox flag`, async () => (await call("follow.inbox-list", {})).rows.some(r => r.agentId === agent.id && r.needs), { tries: 120, every: 500 });
+    await clock.set(at(spec.minute + (spec.worked ?? 0)) + 61_000, `${spec.key} settling`);
+    if (spec.waitFor !== "running" && spec.flag !== false) {
+      let seen = "no inbox-list answer yet";
+      await until(() => `${spec.key} inbox flag (Needs you on agent ${agent.id}; last saw ${seen})`, async () => {
+        const rows = (await call("follow.inbox-list", {})).rows, row = rows.find(r => r.agentId === agent.id);
+        seen = row ? `its row, needs ${JSON.stringify(row.needs)}` : `no row for the agent among ${rows.length} (the inbox's agent list doesn't have it yet)`;
+        return !!row?.needs;
+      }, { tries: 120, every: 500 });
+    }
     await inboxTicks(home, 2);
     workspaces.push({ key: spec.key, title: spec.title, workspaceId: w.id, agentId: agent.id, ...(helpers.length ? { helpers } : {}), ...(subs.length ? { subagents: subs } : {}) });
   }
@@ -2926,6 +2937,9 @@ const nativeSettingsTabs = paseoAtLeast(paseoVersion, 0, 16);
  */
 const { SETTINGS_CATEGORIES } = await tsImport("../shared/settings-nav.ts", import.meta.url);
 const { NEW_NAME } = await tsImport("../shared/new-name.ts", import.meta.url);
+// The dock's move names (Read, Read & next, Later) from the one text layer, so a rename can't leave a drive waiting on a
+// button that's gone (2026-12-06 "Read replaces Sign off": every phone decision-card shot timed out on "Sign off").
+const MOVES = (await tsImport("../shared/i18n.ts", import.meta.url)).EN.moves;
 const SETTINGS_SCREENS = Object.fromEntries(SETTINGS_CATEGORIES.map(c => [c.id, c.id === "general" ? "projects" : c.id]));
 const SETTINGS_TITLES = Object.fromEntries(SETTINGS_CATEGORIES.map(c => [c.id, c.title]));
 /** Settings → Follow-up → a category, on either host: 0.16+ opens its screen; 0.15 picks Follow-up's own tab (phone: its row). */
@@ -2947,7 +2961,10 @@ const SIDEBAR = { width: 960, height: 1060 };
  * shows whole, so the dock's edge falls in the gap after it.
  */
 async function clearDock(page, inPane, dockButton) {
-  const dockTop = await page.getByRole("button", { name: dockButton }).first().evaluate(el => el.getBoundingClientRect().top);
+  const dock = page.getByRole("button", { name: dockButton, exact: true }).filter({ visible: true }).first();
+  try { await dock.waitFor({ timeout: 10_000 }); }
+  catch { throw new Error(`clearDock: no visible "${dockButton}" button in the dock within 10 s (waited to scroll "${inPane}" clear of it)`); }
+  const dockTop = await dock.evaluate(el => el.getBoundingClientRect().top);
   await page.getByText(inPane).first().evaluate((el, edge) => {
     let pane = el.parentElement;
     while (pane && !(pane.scrollHeight > pane.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(pane).overflowY))) pane = pane.parentElement;
@@ -4242,7 +4259,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
         const question = page.getByText(/^Should charges that fail with card_declined retry, or only network failures\?$/).filter({ visible: true });
         if (!(await question.count())) await page.getByText(/^Fail with card_declined retry/).filter({ visible: true }).last().click();
         await question.first().waitFor();
-        for (const dock of ["Sign off", "Send to agent"]) if (await page.getByRole("button", { name: dock }).filter({ visible: true }).count()) { await clearDock(page, "Only network failures", dock); break; }
+        for (const dock of [MOVES.signOff, "Send to agent"]) if (await page.getByRole("button", { name: dock }).filter({ visible: true }).count()) { await clearDock(page, "Only network failures", dock); break; }
       } },
     ]);
     if (name === "linked-items") await shoot("linked-items", DESKTOP, "dark", async page => {
@@ -6825,8 +6842,7 @@ async function dictationShots({ shoot }) {
   const card = "fail with card_declined retry";
   const enter = async (page, size) => {
     await openHome(page); if (size === PHONE) await page.setViewportSize(PHONE);
-    await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
-    await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor();
+    await openCatchUp(page);
     for (let i = 0; !(await page.locator("[data-catch-up-card]").getByText(card).filter({ visible: true }).first().isVisible()); i++) {
       if (i > 30) throw new Error(`dictation: no card shows ${card}`);
       await page.getByRole("button", { name: /^Skip this (?!workspace)/ }).filter({ visible: true }).first().click();
@@ -6877,12 +6893,10 @@ async function dictationShots({ shoot }) {
  * deck parks the workspace and brings it back as the next card. Phone 390×844 and desktop, light and dark.
  */
 async function catchUpShots({ shoot, call, out }) {
-  const entry = /^Catch up on \d+ asks? that need you/;
-  const visible = (page, what) => page.getByText(what).filter({ visible: true }).first();
+    const visible = (page, what) => page.getByText(what).filter({ visible: true }).first();
   const enter = async (page, size, find) => {
     await openHome(page); if (size === PHONE) await page.setViewportSize(PHONE);
-    await page.getByRole("button", { name: entry }).filter({ visible: true }).first().click();
-    await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor();
+    await openCatchUp(page);
     // A card is found by what only the card shows (its question's words, or its header), never the rail's labels.
     const here = () => typeof find === "string" ? page.locator("[data-catch-up-card]").getByText(find).filter({ visible: true }).first() : page.getByRole("heading", { name: find }).filter({ visible: true }).first();
     if (find) for (let i = 0; !(await here().isVisible()); i++) {
@@ -6902,8 +6916,8 @@ async function catchUpShots({ shoot, call, out }) {
     await page.waitForTimeout(800);
   };
   const more = page => page.getByRole("button", { name: /^More context$/ }).filter({ visible: true }).first().click();
-  await shoot("cu-entry-phone-light", PHONE, "light", async page => { await openHome(page); await page.setViewportSize(PHONE); await page.getByRole("button", { name: entry }).filter({ visible: true }).first().waitFor(); });
-  await shoot("cu-entry-desktop-dark", DESKTOP, "dark", async page => { await openHome(page); await page.getByRole("button", { name: entry }).filter({ visible: true }).first().waitFor(); });
+  await shoot("cu-entry-phone-light", PHONE, "light", async page => { await openHome(page); await page.setViewportSize(PHONE); await openCatchUp(page, { click: false }); });
+  await shoot("cu-entry-desktop-dark", DESKTOP, "dark", async page => { await openHome(page); await openCatchUp(page, { click: false }); });
   // The first cards of the deck in order, on a phone: Home's Needs-you order and each kind of card.
   for (let i = 0; i < 6; i++) await shoot(`cu-deck-${String(i).padStart(2, "0")}-phone-light`, PHONE, "light", async page => { await enter(page, PHONE); await skips(page, i); });
   for (const theme of ["light", "dark"]) {
@@ -7000,7 +7014,7 @@ async function catchUpShots({ shoot, call, out }) {
     const moreM = async after => { await probeIn(after, "m", () => page.locator("[data-catch-up-more]").filter({ visible: true }).first().isVisible()); await page.keyboard.press("m"); await page.waitForTimeout(300); };
     await enter(page, DESKTOP);
     await probe("the page opens");
-    await probe("J", "j"); await probe("K", "k"); await probe("Shift+J", "Shift+J");
+    await probe("J", "j"); await probe("K", "k");
     await enter(page, DESKTOP, "fail with card_declined retry");
     await page.locator("[data-catch-up-card]").getByRole("radio", { name: /^B\. / }).filter({ visible: true }).first().click(); await page.waitForTimeout(300);
     await probe("clicking an option");
@@ -7014,8 +7028,13 @@ async function catchUpShots({ shoot, call, out }) {
     await probe("clicking Skip");
     await page.getByRole("button", { name: /^Back/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(300);
     await probe("clicking Back");
-    await page.getByRole("button", { name: /^More context$/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(400);
-    await page.getByRole("button", { name: /^More context$/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(300);
+    const moreButton = page.getByRole("button", { name: /^More context$/ }).filter({ visible: true }).first();
+    await moreButton.click(); await page.waitForTimeout(400);
+    // Closed with a click where the button is, as a person clicks: the open popover's backdrop takes it (a Playwright
+    // click on the button waits 30 s for the backdrop to move), and either way the popover must close.
+    { const box = await moreButton.boundingBox(); if (!box) throw new Error("catch-up keys: More context's button left the screen once its popover opened");
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await page.waitForTimeout(300); }
+    if (await page.locator("[data-catch-up-more]").filter({ visible: true }).count()) failures.push("catch-up keys: a click on More context's button left its popover open");
     await probe("More context opened and closed with its button");
     await page.keyboard.press("l"); await page.waitForTimeout(400); await page.mouse.click(700, 900); await page.waitForTimeout(300);
     await probe("Later opened and closed with a click outside");
@@ -7050,23 +7069,6 @@ async function catchUpShots({ shoot, call, out }) {
     await fs.writeFile(join(out, "catch-up-keys.json"), JSON.stringify(checks, null, 2));
     log(`catch-up keys: ${checks.filter(c => c.ok).length}/${checks.length} acted`);
   });
-  // Tom's notes, round 2: two skips named apart, and the phone drag. A card whose workspace has more cards left shows
-  // Skip workspace beside the card's Skip ("Skip question"); ⇧J moves past the whole workspace.
-  const skipWs = page => page.getByRole("button", { name: /^Skip this workspace's/ }).filter({ visible: true }).first();
-  const toMany = async (page, size) => {
-    await enter(page, size);
-    for (let i = 0; !(await skipWs(page).isVisible()); i++) {
-      if (i > 30) throw new Error("catch-up: no workspace with more than one card");
-      await page.getByRole("button", { name: /^Skip this (?!workspace)/ }).filter({ visible: true }).first().click();
-      await page.waitForTimeout(250);
-    }
-    await page.waitForTimeout(800);
-  };
-  for (const theme of ["light", "dark"]) {
-    await shoot(`cu-skips-phone-${theme}`, PHONE, theme, page => toMany(page, PHONE));
-    await shoot(`cu-skips-desktop-${theme}`, DESKTOP, theme, async page => { await toMany(page, DESKTOP); await skipWs(page).hover(); await page.waitForTimeout(900); });
-  }
-  await shoot("cu-skip-workspace-done-desktop-light", DESKTOP, "light", async page => { await toMany(page, DESKTOP); await page.keyboard.press("Shift+J"); await page.waitForTimeout(800); });
   // A drag held halfway: the real gesture (mouse down, move left half the card, still held), so the card follows the
   // finger and the next card's peek shows underneath.
   for (const theme of ["light", "dark"]) {
@@ -7669,8 +7671,7 @@ async function pointerAskShots({ shoot }) {
   }
   for (const theme of ["dark", "light"]) await shoot(name(`catchup-phone-${theme}`), PHONE, theme, async page => {
     await openHome(page); await page.setViewportSize(PHONE);
-    await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
-    await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor();
+    await openCatchUp(page);
     // Skip to the pointer's workspace: its card (after the fix, Q1 itself).
     const card = () => page.locator("[data-catch-up-card]").getByText(/Which format should the billing export write|Waiting on your answer to Q1/).filter({ visible: true }).first();
     for (let i = 0; !(await card().isVisible()); i++) {
@@ -7696,8 +7697,7 @@ async function splitScrollShots({ shoot, call, seeded }) {
   const results = [];
   const openSplit = async (page, size) => {
     await openHome(page); await page.setViewportSize(size);
-    await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
-    await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor();
+    await openCatchUp(page);
     const link = () => page.getByRole("link", { name: new RegExp(`^${SPLIT_CARD.title}`) }).filter({ visible: true }).first();
     for (let i = 0; !(await link().isVisible()); i++) {
       if (i > 20) throw new Error("split-scroll: no card link in Catch up");
@@ -8628,6 +8628,13 @@ async function attentionShots({ shoot: shootAny, call, seeded }) {
     });
     await shoot(`at-phone-390-${theme}`, PHONE, theme, async page => {
       await openHome(page); await page.setViewportSize(PHONE); await ramRow(page).waitFor({ timeout: 60_000 }); await page.waitForTimeout(600); await report(page, `at-phone-390-${theme}`);
+    });
+    // Invariant 311: the brief's Needs you today lists what Needs you lists, other plugins' asks first.
+    await shoot(`at-phone-brief-390-${theme}`, PHONE, theme, async page => {
+      await openHome(page); await page.setViewportSize(PHONE); await ramRow(page).waitFor({ timeout: 60_000 });
+      await page.getByText("Morning brief", { exact: true }).filter({ visible: true }).first().click();
+      await page.getByText(/^Needs you today · \d+$/).filter({ visible: true }).first().waitFor({ timeout: 30_000 });
+      await page.waitForTimeout(600); await report(page, `at-phone-brief-390-${theme}`);
     });
     await shoot(`at-phone-item-390-${theme}`, PHONE, theme, async page => {
       await openHome(page); await page.setViewportSize(PHONE); await ramRow(page).waitFor({ timeout: 60_000 });
@@ -10880,7 +10887,7 @@ async function compassShots({ shoot, call, home, seeded }) {
   for (const [device, viewport, theme] of [["desktop", DESKTOP, "light"], ["phone", PHONE, "dark"]]) {
     await shoot(`compass-catchup-${device}-${theme}`, viewport, theme, async page => {
       await openHome(page); await page.setViewportSize(viewport);
-      await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
+      await openCatchUp(page);
       const line = () => page.getByText(/^Compass · /).filter({ visible: true }).first();
       for (let i = 0; !(await line().isVisible()); i++) {
         if (i > 30) throw new Error("compass: no Catch up card shows a Compass line");
@@ -11775,8 +11782,7 @@ async function yourQuestionsShots({ shoot, call, seeded, home, cli }) {
   const history = async page => { const row = visible(page.getByRole("button", { name: /^History, \d+ questions?/ })); await row.click(); await visible(page.getByLabel("Search questions and answers")).waitFor(); if (page.viewportSize().width > PHONE.width) await row.evaluate(el => el.scrollIntoView({ block: "start" })); await page.waitForTimeout(400); };
   const catchUp = async (page, vp) => {
     await openHome(page); if (vp === PHONE) await page.setViewportSize(PHONE);
-    await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
-    await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor();
+    await openCatchUp(page);
     for (let i = 0; !(await visible(page.locator("[data-catch-up-card]").getByText(/fixed 30 s gap keeps us/)).isVisible()); i++) {
       if (i > 40) throw new Error("your-questions: no Catch up card shows the answer");
       await page.getByRole("button", { name: /^Skip this (?!workspace)/ }).filter({ visible: true }).first().click();
@@ -12440,7 +12446,7 @@ async function dismissShots({ shoot, call }) {
     await restore();
     await shoot(`dx-catch-up-${theme}`, DESKTOP, theme, async page => {
       await openHome(page);
-      await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
+      await openCatchUp(page);
       for (let i = 0; !(await page.locator("[data-catch-up-card]").getByText("#255 is approved").filter({ visible: true }).first().isVisible()); i++) {
         if (i > 40) throw new Error("dismiss: no Catch up card for #255");
         await page.getByRole("button", { name: /^Skip this (?!workspace)/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(250);
@@ -12449,7 +12455,7 @@ async function dismissShots({ shoot, call }) {
     });
     await shoot(`dx-catch-up-armed-${theme}`, DESKTOP, theme, async page => {
       await openHome(page);
-      await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
+      await openCatchUp(page);
       for (let i = 0; !(await page.locator("[data-catch-up-card]").getByText("#255 is approved").filter({ visible: true }).first().isVisible()); i++) {
         if (i > 40) throw new Error("dismiss: no Catch up card for #255");
         await page.getByRole("button", { name: /^Skip this (?!workspace)/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(250);
@@ -13060,8 +13066,8 @@ async function galleryShots({ shoot, call, home, billing, seeded }) {
     await openHome(page); await narrow(page, vp);
     await openHomeRow(page, "Billing retries");
     await page.getByText("Only network failures").first().waitFor();
-    if (vp.width < 768) await clearDock(page, "Only network failures", "Sign off");
-  }, { phoneDrive: async (page, vp) => { await openHome(page); await narrow(page, vp); await openHomeRow(page, "Billing retries"); await page.getByText("Only network failures").first().waitFor(); await clearDock(page, "Only network failures", "Sign off"); } });
+    if (vp.width < 768) await clearDock(page, "Only network failures", MOVES.signOff);
+  }, { phoneDrive: async (page, vp) => { await openHome(page); await narrow(page, vp); await openHomeRow(page, "Billing retries"); await page.getByText("Only network failures").first().waitFor(); await clearDock(page, "Only network failures", MOVES.signOff); } });
   // The workspace panel beside the chat; phones read a workspace in the larger view.
   await both("panel", async page => { await openPanel(page); }, { phoneDrive: async (page, vp) => {
     await openPanel(page);
@@ -13086,8 +13092,7 @@ async function galleryShots({ shoot, call, home, billing, seeded }) {
   // Catch up, on the question card.
   const catchUp = async (page, vp) => {
     await openHome(page); await narrow(page, vp);
-    await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
-    await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor();
+    await openCatchUp(page);
     const card = () => page.locator("[data-catch-up-card]").getByText("fail with card_declined retry").filter({ visible: true }).first();
     for (let i = 0; !(await card().isVisible()); i++) {
       if (i > 30) throw new Error("gallery catch-up: no card shows the billing question");
@@ -13119,7 +13124,7 @@ async function galleryShots({ shoot, call, home, billing, seeded }) {
   await quad("moves-pill", async (page, vp) => {
     await openChat(page, "Billing retries", billing.prompt); await narrow(page, vp);
     await page.getByRole("button", { name: /^Follow-up · / }).last().click();
-    const signOff = page.getByRole("button", { name: "Sign off & next" }).filter({ visible: true }).last();
+    const signOff = page.getByRole("button", { name: MOVES.signOffNext, exact: true }).filter({ visible: true }).last();
     await signOff.waitFor(); await signOff.evaluate(el => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(500);
   });
   // Dispatch, from Home: the Linear list and the first issue's preview. The button and dialog take their name from
@@ -13918,8 +13923,7 @@ async function menuBoundsShots({ shoot }) {
     });
     await shoot("menus-catch-up-dark", DESKTOP, "dark", async page => {
       await openHome(page);
-      await page.getByRole("button", { name: /^Catch up on \d+ asks? that need you/ }).filter({ visible: true }).first().click();
-      await page.getByRole("heading", { name: /^Catch up/ }).filter({ visible: true }).first().waitFor();
+      await openCatchUp(page);
       await page.getByRole("button", { name: "More context", exact: true }).filter({ visible: true }).first().click();
       await bounded(page, page.getByRole("dialog", { name: "More context", exact: true }), "Catch up More context");
       await page.keyboard.press("2");

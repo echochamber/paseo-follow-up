@@ -63,7 +63,7 @@ test("the list is Needs you in Home's order, issues nobody's on first, capped, e
   const needs = [row("agent:a", { title: "acme-billing", word: "Question", line: "Retry the webhook on 5xx?" }),
     row("agent:b", { title: "acme-search", word: "Merge", line: "Approved, checks green", pr: { label: "#812" } as never }),
     ...Array.from({ length: 8 }, (_, i) => row(`agent:x${i}`, { word: "Finished" }))];
-  const b = dailyBrief({ model: model(needs), pane, nobody: [nobody("ACME-142")], meetings: null, now: NOW, timeZone: TZ });
+  const b = dailyBrief({ model: model(needs), pane, alerts: [], nobody: [nobody("ACME-142")], meetings: null, now: NOW, timeZone: TZ });
   assert.equal(b.today.length, TODAY_MAX);
   assert.equal(b.more, 1 + needs.length - TODAY_MAX);
   assert.deepEqual(b.today.slice(0, 3).map(i => [i.id, i.tool, i.where]), [["issue:ACME-142", "dispatch", "Start…"], ["agent:a", "answer_question", "Open"], ["agent:b", "merge", "#812"]]);
@@ -77,10 +77,10 @@ test("the list is Needs you in Home's order, issues nobody's on first, capped, e
 });
 
 test("with no calendar read today there is no day line and the headline is Home's", () => {
-  const b = dailyBrief({ model: model([]), pane, nobody: [], meetings: null, now: NOW, timeZone: TZ });
+  const b = dailyBrief({ model: model([]), pane, alerts: [], nobody: [], meetings: null, now: NOW, timeZone: TZ });
   assert.equal(b.day, null);
   assert.equal(b.headline, pane.headline);
-  const c = dailyBrief({ model: model([]), pane, nobody: [], meetings: [], now: NOW, timeZone: TZ });
+  const c = dailyBrief({ model: model([]), pane, alerts: [], nobody: [], meetings: [], now: NOW, timeZone: TZ });
   assert.equal(c.headline, "No meetings today. The whole day is yours.");
 });
 
@@ -106,7 +106,7 @@ test("the-brief-is-one-model: the brief reads no source of its own", async () =>
 
 test("the RPC's schema takes what dailyBrief() returns (a mismatch leaves the pane with no day line, silently)", () => {
   const meetings = [meeting("Standup", "09:00", "09:15"), meeting("Review", "14:00")];
-  const b = dailyBrief({ model: model([row("agent:a", { word: "Question", line: "Retry?" })]), pane, nobody: [nobody("ACME-142")], meetings, now: NOW, timeZone: TZ });
+  const b = dailyBrief({ model: model([row("agent:a", { word: "Question", line: "Retry?" })]), pane, alerts: [], nobody: [nobody("ACME-142")], meetings, now: NOW, timeZone: TZ });
   const r = dailyBriefRpc.output.safeParse({ meetings, meetingsAt: null, timeZone: TZ, brief: b });
   assert.ok(r.success, r.success ? "" : JSON.stringify(r.error.issues));
 });

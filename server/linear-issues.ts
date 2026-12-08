@@ -17,6 +17,7 @@ export const OPEN_PAGES_PER_LIMIT = 3;
 
 import type { LinearList } from "../shared/linear-issues";
 import { NEW_NAME } from "../shared/new-name";
+import { cacheAge } from "../shared/cache-age";
 export type { LinearList };
 
 /** "Linear isn't connected": mcpproxy isn't installed, or it has no Linear server or tool. Anything else is a read error. */
@@ -69,7 +70,7 @@ export class LinearIssues {
   list(o: { limit?: number; fresh?: boolean } = {}): Promise<LinearList> {
     const limit = o.limit ?? PAGE_SIZE;
     const c = this.cached;
-    if (c && !o.fresh && c.limit >= limit && this.now() - c.at < LIST_TTL_MS) return c.value;
+    if (c && !o.fresh && c.limit >= limit && cacheAge(this.now(), c.at) < LIST_TTL_MS) return c.value;
     const at = this.now();
     const value = this.readList(limit, at);
     this.cached = { at, value, limit };

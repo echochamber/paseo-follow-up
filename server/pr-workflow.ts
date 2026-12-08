@@ -12,6 +12,7 @@ import {
   configReviewRules, emptyPrWorkflowConfig, normalise, parseConfig, prWorkflowConfigSchema, repoSetting, reviewCommentsFor, reviewFixFor, workflowById, workflowFor,
   type PrWorkflowConfig, type PrWorkflowView, type RepoWorkflowView,
 } from "../shared/workflows";
+import { cacheAge } from "../shared/cache-age";
 
 /**
  * The PR workflow setting (`pr-workflow.json`, owner-only, next to state.json) and its auto-detection. Detection
@@ -76,7 +77,7 @@ export class PrWorkflowStore {
    */
   private pathsRead: { at: number; value: Promise<Map<string, string[]>> } | null = null;
   private passPaths(): Promise<Map<string, string[]>> {
-    if (this.pathsRead && this.now() - this.pathsRead.at < PATHS_PASS_MS) return this.pathsRead.value;
+    if (this.pathsRead && cacheAge(this.now(), this.pathsRead.at) < PATHS_PASS_MS) return this.pathsRead.value;
     const value = this.paths(); this.pathsRead = { at: this.now(), value };
     void value.catch(() => { if (this.pathsRead?.value === value) this.pathsRead = null; });
     return value;
@@ -157,7 +158,7 @@ export class PrWorkflowStore {
   }
 
   private async machineState(fresh: boolean) {
-    if (!fresh && this.machine && this.now() - this.machine.at < this.ttl) return this.machine;
+    if (!fresh && this.machine && cacheAge(this.now(), this.machine.at) < this.ttl) return this.machine;
     const [gtInstalled, signedIn] = await Promise.all([this.probe.gtInstalled(), this.probe.signedIn()]);
     this.machine = { at: this.now(), gtInstalled, signedIn };
     return this.machine;
@@ -166,7 +167,7 @@ export class PrWorkflowStore {
   async detect(repo: string, fresh = false, freshMachine = fresh): Promise<Detected> {
     const key = repoKey(repo);
     const hit = this.detected.get(key);
-    if (!fresh && hit && this.now() - hit.at < this.ttl) return hit;
+    if (!fresh && hit && cacheAge(this.now(), hit.at) < this.ttl) return hit;
     const machine = await this.machineState(freshMachine);
     const candidates = [...new Set((await this.passPaths()).get(key) ?? [])];
     let path = candidates[0] ?? null;

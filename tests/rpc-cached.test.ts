@@ -165,3 +165,13 @@ test("inbox-act clears Paseo's unread dot once the reply is out", async t => {
   await box.idle();
   assert.deepEqual(cleared, [["main"]]);
 });
+
+test("inbox-list refreshes after the wall clock steps back: a snapshot from the future is stale, never frozen (invariant 309)", async t => {
+  const { box, setAgents, tick } = await inbox(t);
+  assert.equal((await box.list()).rows[0]?.title, "Main");
+  setAgents(async () => [agent("main", "Renamed")]);
+  tick(-3_600_000); // an NTP correction or a VM resumed from a snapshot: now is an hour before the snapshot
+  await box.list();
+  await (box as unknown as { directoryRefresh: Promise<void> | null }).directoryRefresh;
+  assert.equal((await box.list()).rows[0]?.title, "Renamed", "the list read Paseo again instead of keeping the snapshot until the clock caught up");
+});

@@ -9,6 +9,7 @@ import { open, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { ProgressLog, reduceProgressRun, type ProgressRun } from "../../shared/progress-run.mjs";
+import { cacheAge } from "../../shared/cache-age";
 
 export const PROGRESS_FILE = "progress.jsonl";
 /** Progress's per-user folder on this computer. */
@@ -111,7 +112,7 @@ export class ProgressReader {
    * no run file path is named (scopes.json gets no runFile) and the hook takes no tree print. One cached stat.
    */
   async used(now = Date.now()): Promise<boolean> {
-    if (this.installed && now - this.installed.at < PROGRESS_STATE_RECHECK_MS) return this.installed.exists;
+    if (this.installed && cacheAge(now, this.installed.at) < PROGRESS_STATE_RECHECK_MS) return this.installed.exists;
     const exists = await stat(progressState(this.home)).then(s => s.isDirectory(), () => false);
     this.installed = { at: now, exists };
     return exists;
