@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { AgentHooks, reconcileHooks } from "../server/agent-hooks";
-import { HOOK_MARKER, LEGACY_HOOK_MARKER } from "../shared/legacy";
+import { HOOK_MARKER, LEGACY_DATA_DIR, LEGACY_HOOK_MARKER } from "../shared/legacy";
 import { workspace } from "./fixtures";
 import { rm } from "./support/store-temp-dir";
 
@@ -41,7 +41,7 @@ test("a worker's start still drops 1.x's entries and its own entry spelled the o
   const home = "/home/user";
   const a = `${home}/.paseo/plugin-data/follow-up/agent-hook.mjs`;
   const old = { hooks: { Stop: [
-    { hooks: [{ type: "command", command: `if [ -f '${home}/.paseo/plugin-data/follow-through/agent-hook.mjs' ]; then node x; fi ${LEGACY_HOOK_MARKER}` }] },
+    { hooks: [{ type: "command", command: `if [ -f '${home}/.paseo/plugin-data/${LEGACY_DATA_DIR}/agent-hook.mjs' ]; then node x; fi ${LEGACY_HOOK_MARKER}` }] },
     { hooks: [{ type: "command", command: `if [ -f '${a}' ]; then node '${a}'; fi ${HOOK_MARKER}` }] },
     { hooks: [{ type: "command", command: "existing hook" }] },
   ] } };
