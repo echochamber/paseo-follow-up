@@ -2433,10 +2433,17 @@ export default function contribute(server: PluginServerContext) {
     return five ? { account: account === "CLI login" ? "Claude" : `Claude (${account})`, pct: five.pct, resetsAt: five.resetsAt } : null;
   };
   /** Home's meter line (follow.usage and the home feed): Follow-up's part of the window, from the same record. */
+  // The record is re-read only when it changed (size and time): the home feed reads on every priorities write.
+  let ownRows: { stamp: string; rows: Awaited<ReturnType<typeof readUsage>> } | null = null;
+  const windowRows = async (now: number) => {
+    const stamp = await stat(join(directory, USAGE_FILE)).then(st => `${st.size}:${st.mtimeMs}`, () => "none");
+    if (ownRows?.stamp !== stamp) ownRows = { stamp, rows: await readUsage(directory, now - 6 * HOUR_MS).catch(() => []) };
+    return ownRows.rows;
+  };
   const withOwn = async (meters_: Usage): Promise<Usage> => {
     if (!meters_.available) return meters_;
     const now = Date.now();
-    const own = ownWindow(await readUsage(directory, now - 5 * HOUR_MS).catch(() => []), now, meterWindow(meters_, now), await machineWindowCost());
+    const own = ownWindow(await windowRows(now), now, meterWindow(meters_, now), await machineWindowCost());
     return { ...meters_, own };
   };
   handle(rpc.usageStatsRpc, async ({ period }) => {
