@@ -1,8 +1,15 @@
 # Releasing
 
-**Permission.** A release needs Tom's manual permission, every time; no agent releases on its own. Features and fixes
-ship to a beta by default. An rc, a stable version, npm `latest` or a hotfix needs his explicit OK for that exact
-version first (a hotfix skips the beta, not the permission). Quote his OK in the release commit body.
+**Permission.** No agent releases outside these rules (Tom, 2026-12-08: "Please don't release minor version before
+me approving the release notes in an rc" / "patch versions are fine, I trust you"). Features and fixes ship to a beta
+by default; betas need no ask.
+
+- **A minor or major stable** (`X.Y.0`) ships only after an rc (`X.Y.0-rc.N`) carried its final curated notes, was
+  installed, and Tom approved those notes. Cut the rc, install it, tell him, and wait. His OK naming the version is not
+  enough on its own. Quote his approval of the notes in the release commit body.
+- **A patch** (fixes only) needs no per-version ask: beta first, then tell Tom it shipped.
+- **A stable hotfix** skips the beta, so it still needs his explicit OK for that exact version (see
+  [Stable hotfix](#stable-hotfix)).
 
 ## In a feature PR
 
@@ -22,9 +29,9 @@ stop.
    - **A beta** gets no CHANGELOG section. Its fragments stay in `changes/` for the next stable or rc, and its GitHub
      release shows them as they are.
    - **Pick the version right before releasing, and keep the notes short** (AGENTS.md, "Versioning" and "Release
-     notes"). Run `npm run release:version` and ask Tom for that exact version. Features ship in a minor, never a
-     patch, and a minor or patch gets one intro line and at most 6 bullets; a minor may add up to 3 screenshots
-     (image lines, not counted toward its characters).
+     notes"). Run `npm run release:version` to get the version; a minor or major goes to Tom as an rc with its
+     notes (see Permission). Features ship in a minor, never a patch, and a minor or patch gets one intro line and
+     at most 6 bullets; a minor may add up to 3 screenshots (image lines, not counted toward its characters).
    - **A stable version or an rc is curated.** `npm run release:notes <version>` (`scripts/release-notes.mjs`)
      writes a DRAFT section: the fragments as starting material under a `<!-- DRAFT … -->` line, then a generated
      "Full changelog since <last stable>" in a collapsed `<details>` block (every fragment, deduplicated and grouped by

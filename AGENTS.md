@@ -3833,11 +3833,15 @@ up-to-date image is always to hand. It stays out of the npm package; the README'
 
 See [docs/releasing.md](docs/releasing.md). In short:
 
-- **A release needs Tom's manual permission, every time.** No agent releases on its own. Features and fixes ship to a
-  beta by default (`X.Y.Z-beta.N`, npm `beta` dist-tag). Anything else needs Tom's explicit OK for that exact version
-  before it's tagged: an rc (`2.0.0-rc.0`), a stable version, npm `latest`, or a hotfix (a hotfix skips the beta, not
-  the permission). Ask him for the exact version (see Versioning), and quote his OK in the release commit body or the
-  annotated tag. His OK covers that version only: a different number needs a new OK.
+- **A release needs Tom's permission; what counts as it depends on the kind** (Tom, 2026-12-08: "Please don't
+  release minor version before me approving the release notes in an rc" / "patch versions are fine, I trust you").
+  No agent releases outside these rules. Features and fixes ship to a beta by default (`X.Y.Z-beta.N`, npm `beta`
+  dist-tag); betas need no ask.
+  - **A minor or major stable** (`X.Y.0`) ships only after an rc (`X.Y.0-rc.N`) carried its final curated notes, was
+    installed, and Tom approved those notes. Cut the rc, install it, tell him, and wait. His OK naming the version is
+    not enough on its own. Quote his approval of the notes in the release commit body or the annotated tag.
+  - **A patch** (fixes only) needs no per-version ask: beta first, then tell Tom it shipped. A stable hotfix skips the
+    beta, so it still needs his explicit OK for that exact version (below).
 - A PR that changes something users see adds `changes/<branch>.md` (rules in `changes/README.md`).
 - The orchestrator (Tom, or the coordinating agent he runs releases from), not the feature PR, runs
   `npm run release:notes <version>`, then bumps the version in the same release commit, tags `vX.Y.Z`, and lets the
@@ -3855,8 +3859,9 @@ See [docs/releasing.md](docs/releasing.md). In short:
 - **A stable hotfix ships from the last stable tag** (invariant 156, docs/releasing.md "Stable hotfix"): a
   `release/vX.Y.Z` branch from that tag, `git cherry-pick -x` of the approved `main` commits (plus `main`'s
   two workflow files while the tag predates them), curated patch notes and the bump in the release commit, `vX.Y.Z`
-  tagged on the branch after Tom's OK naming the version. `latest` moves; `beta` stays. Then a small PR on `main` adds
-  the hotfix's CHANGELOG section and removes the shipped fragment.
+  tagged on the branch after Tom's OK naming the version (it skips the beta, so it is the one patch that still
+  asks). `latest` moves; `beta` stays. Then a small PR on `main` adds the hotfix's CHANGELOG section and removes the
+  shipped fragment.
 
 ### Versioning
 
@@ -3871,8 +3876,9 @@ Pick the version right before the release, never by keeping the betas' number:
 
 1. `npm run release:version` prints the next stable version and why. It counts from the newest stable section:
    a pending `changes/feat-*.md` makes a minor, and anything else a patch.
-2. Ask Tom for that exact version, with the reason. Nothing that isn't a beta (a stable, an rc, a hotfix) is ever cut
-   without his OK, and his OK names the version.
+2. A minor or major: cut its rc with the final curated notes, install it, and ask Tom to approve those notes; the
+   stable waits for that approval (How releases work). A patch after its beta needs no ask; tell Tom it shipped. A
+   stable hotfix still needs his OK naming the version.
 3. `npm run release:notes <version>` drafts the section. It refuses a patch while a feature note is pending
    (`--allow-features` only with Tom's OK). Never hand-write a version's section, and bump only in the release commit.
 
