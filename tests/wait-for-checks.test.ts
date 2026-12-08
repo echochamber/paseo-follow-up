@@ -62,7 +62,7 @@ test("PR references: URLs, keys and numbers; other forges are named as such", ()
   assert.deepEqual(parsePrRef("https://github.com/example/app/pull/12/checks"), { repo: "example/app", number: 12, forge: "github" });
   assert.deepEqual(parsePrRef("example/app#12"), { repo: "example/app", number: 12, forge: "github" });
   assert.deepEqual(parsePrRef("#12"), { repo: null, number: 12, forge: "github" });
-  assert.equal(parsePrRef("https://gitlab.example.com/acme/app/-/merge_requests/4")?.forge, "other");
+  assert.equal(parsePrRef("https://gitlab.example.com/acme/app/-/merge_requests/4")?.forge, "gitlab");
   assert.equal(parsePrRef("the big one"), null);
 });
 

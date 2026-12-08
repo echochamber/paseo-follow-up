@@ -10,9 +10,12 @@ import { cliApi, githubApi, type GithubApi } from "./github-api";
 import { githubSetup, type GithubSetup } from "./github-setup";
 import { githubOffText, type GithubOff } from "../shared/github-setup";
 import { splitReviewers, TEAM_SLUG, USER_LOGIN } from "../shared/reviewers";
+import { forgeOf } from "../shared/forge";
+import type { Gitlab } from "./gitlab";
 const exec = promisify(execFile);
 type Node = Record<string, any>;
 export type Observation = { snapshot: Snapshot | null; error: string | null };
+export type ObserveOptions = { background?: boolean; fresh?: Set<string>; hot?: Set<string>; watched?: ReadonlyMap<string, number> };
 export class ReviewRequestError extends Error { constructor(message: string, readonly uncertain: boolean) { super(message); } }
 export function ghEnvironment(repo: string, environment = process.env): NodeJS.ProcessEnv {
   return { ...environment, GH_REPO: repo };
@@ -308,7 +311,27 @@ export class Github {
    * per account for every such PR, and read in full only when the probe saw a change that matters (`probeVerdict`).
    * A fresh request (Refresh, opening the panel) and a foreground read (agent tools, actions) read in full.
    */
-  async observe(prs: Pr[], o: { background?: boolean; fresh?: Set<string>; hot?: Set<string>; watched?: ReadonlyMap<string, number> } = {}): Promise<Map<string, Observation>> {
+  async observe(prs: Pr[], o: ObserveOptions = {}): Promise<Map<string, Observation>> {
+    // GitLab merge requests go to their own reader (invariant 315), loaded on first use; GitHub's off state, budget,
+    // Graphite and deploy checks never apply to them, and a host with none never loads that reader.
+    const lab = prs.filter(p => forgeOf(p.repo) === "gitlab");
+    if (!lab.length) return this.observeGithub(prs, o);
+    const hub = prs.filter(p => forgeOf(p.repo) !== "gitlab");
+    const [result, gitlab] = await Promise.all([hub.length ? this.observeGithub(hub, o) : new Map<string, Observation>(), this.observeGitlab(lab, o)]);
+    for (const [key, value] of gitlab) { this.remember(key, value); result.set(key, value); }
+    return result;
+  }
+  /** The GitLab reader, imported the first time a GitLab PR is observed. Tests replace it. */
+  gitlab: () => Promise<Pick<Gitlab, "observe">> = () => this.gitlabLoad ??= import("./gitlab").then(m => new m.Gitlab());
+  private gitlabLoad: Promise<Gitlab> | null = null;
+  private async observeGitlab(prs: Pr[], o: ObserveOptions): Promise<Map<string, Observation>> {
+    try { return await (await this.gitlab()).observe(prs, o); }
+    catch {
+      const why = "GitLab status unavailable; Follow-up couldn't load its GitLab reader";
+      return new Map(prs.map(p => { const last = this.last.get(p.key)?.snapshot ?? (p.snapshot?.complete ? p.snapshot : null); return [p.key, { snapshot: last ? { ...last } : null, error: why }]; }));
+    }
+  }
+  private async observeGithub(prs: Pr[], o: ObserveOptions): Promise<Map<string, Observation>> {
     const result = new Map<string, Observation>();
     // GitHub off (works-without-github): nothing is read. A PR keeps what is known; the workspace says why in one line.
     const off = await this.off();

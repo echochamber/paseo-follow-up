@@ -1,0 +1,157 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
+import { join, relative } from "node:path";
+import { Gitlab, GlabError, checksOf, glabApi, mergeState, mrPrint, reviewDecision, threadsOf, type GlabApi } from "../server/gitlab";
+import { Github } from "../server/github";
+import type { GithubApi } from "../server/github-api";
+import { parsePrRef } from "../shared/check-watch";
+import { prLink } from "../shared/presentation";
+import { viaGraphite } from "../shared/pr-actions";
+import { snapshotSchema } from "../shared/model";
+import { tempDir } from "./support/store-temp-dir";
+import { clock, pr, snapshot } from "./fixtures";
+
+// gitlab-reads-load-on-demand (invariant 315): GitLab merge requests are read through glab into the same Snapshot as
+// GitHub's PRs, by a reader loaded only when a GitLab PR is observed. Fixtures and a fake glab only (FOLLOW_UP_GLAB_BIN).
+const ROOT = join(import.meta.dirname, "..");
+const FAKE = join(ROOT, "tests/fixtures/fake-glab.mjs");
+const FIXTURE = join(ROOT, "tests/fixtures/glab/acme-mrs.json");
+const REPO = "gitlab.acme.dev/platform/web/app";
+const mr = (number: number, patch = {}) => pr({ key: `${REPO}#${number}`, repo: REPO, number, snapshot: null, ...patch });
+const fake = (env: NodeJS.ProcessEnv = {}) => glabApi({ ...process.env, FOLLOW_UP_GLAB_BIN: FAKE, FAKE_GLAB_FIXTURE: FIXTURE, ...env });
+
+test("a merge request maps onto GitHub's Snapshot through the fake glab", async () => {
+  const lab = new Gitlab(fake(), () => clock);
+  const seen = await lab.observe([mr(18), mr(19)]);
+  const open = seen.get(`${REPO}#18`)!;
+  assert.equal(open.error, null);
+  const s = snapshotSchema.parse(open.snapshot);
+  assert.equal(s.prWorkflow, "gitlab");
+  assert.equal(s.state, "OPEN"); assert.equal(s.head, "a1b2c3d4"); assert.equal(s.base, "main"); assert.equal(s.trunk, "main");
+  assert.equal(s.headBranch, "feature/export-retry"); assert.equal(s.url, "https://gitlab.acme.dev/platform/web/app/-/merge_requests/18");
+  assert.equal(s.reviewDecision, "REVIEW_REQUIRED");
+  assert.equal(s.mergeStateStatus, "BLOCKED");
+  assert.deepEqual(s.threads, [{ id: "d-open", updatedAt: "2026-01-01T09:12:00Z" }], "only unresolved resolvable discussions are threads");
+  assert.deepEqual(s.failedChecks, ["unit"]); assert.deepEqual(s.otherFailedChecks, ["flaky-e2e"], "an allow_failure job is optional");
+  assert.equal(s.checksPending, false); assert.equal(s.checksSeen, 3, "a manual job counts as nothing reported");
+  assert.equal(s.checksHead, "a1b2c3d4"); assert.equal(s.mergeWhenReady, "off"); assert.equal(s.complete, true);
+  const merged = snapshotSchema.parse(seen.get(`${REPO}#19`)!.snapshot);
+  assert.equal(merged.state, "MERGED"); assert.equal(merged.mergeCommit, "c0ffee12"); assert.equal(merged.reviewDecision, "APPROVED");
+  assert.equal(merged.closedAt, "2026-01-01T08:00:00Z");
+  assert.deepEqual(seen.get(`${REPO}#18`)!.snapshot!.observedAt, new Date(clock).toISOString());
+});
+
+test("glab runs with an argument array, the host and the project path encoded once", async () => {
+  const calls: [string, string][] = [];
+  const api: GlabApi = async (host, path) => { calls.push([host, path]); throw new GlabError("boom", 500); };
+  await new Gitlab(api, () => clock).observe([mr(18)]);
+  assert.deepEqual(calls[0], ["gitlab.acme.dev", "projects/platform%2Fweb%2Fapp/merge_requests/18"]);
+});
+
+test("a settled merge request is read alone; only a change reads approvals, discussions and jobs", async t => {
+  let now = clock;
+  const dir = await tempDir(t, "fake-glab-");
+  const log = join(dir, "calls.log");
+  const lab = new Gitlab(fake({ FAKE_GLAB_LOG: log }), () => now);
+  await lab.observe([mr(18)]);
+  const first = lab.stats.calls;
+  assert.equal(first, 5, "MR, project, approvals, discussions, jobs");
+  now += 10 * 60_000;
+  const again = await lab.observe([mr(18)], { background: true });
+  assert.equal(lab.stats.calls - first, 1, "the MR alone");
+  assert.equal(lab.stats.reused, 1);
+  assert.equal(again.get(`${REPO}#18`)!.snapshot!.observedAt, new Date(now).toISOString());
+  await lab.observe([mr(18)], { fresh: new Set([`${REPO}#18`]) });
+  assert.equal(lab.stats.calls - first, 1 + 4, "a fresh read reads everything (the project's branch is cached)");
+  assert.match(await readFile(log, "utf8"), /^api --hostname gitlab\.acme\.dev projects\/platform%2Fweb%2Fapp\/merge_requests\/18$/m);
+});
+
+test("a final merged MR isn't read again; a failure never blanks a known one; a missing MR says so", async () => {
+  const lab = new Gitlab(fake(), () => clock);
+  const final = mr(19, { snapshot: snapshot({ state: "MERGED", prWorkflow: "gitlab", complete: true }) });
+  await lab.observe([final], { background: true });
+  assert.equal(lab.stats.calls, 0);
+  const gone = await lab.observe([mr(77)]);
+  assert.deepEqual(gone.get(`${REPO}#77`), { snapshot: null, error: "Merge request unavailable; check access and its number" });
+  const known = mr(18, { snapshot: snapshot({ prWorkflow: "gitlab", title: "Known" }) });
+  const down = new Gitlab(async () => { throw new GlabError("timeout", null); }, () => clock);
+  const kept = (await down.observe([known])).get(known.key)!;
+  assert.equal(kept.snapshot?.title, "Known");
+  assert.match(kept.error!, /GitLab status unavailable/);
+  const missing = new Gitlab(fake({ FOLLOW_UP_GLAB_BIN: join(ROOT, "tests/fixtures/no-such-glab") }), () => clock);
+  assert.match((await missing.observe([mr(18)])).get(`${REPO}#18`)!.error!, /glab isn't installed/);
+});
+
+test("checks: a pipeline on another commit is nothing reported yet; a fresh pipeline with no jobs is running", () => {
+  assert.deepEqual(checksOf({ sha: "new", head_pipeline: { id: 1, sha: "old", status: "success" } }, []), { failedChecks: [], otherFailedChecks: [], checksPending: true, checksRunning: true, checksSeen: 0, checksHead: "old" });
+  const started = checksOf({ sha: "h", head_pipeline: { id: 2, sha: "h", status: "pending" } }, []);
+  assert.equal(started.checksPending, true); assert.equal(started.checksRunning, true);
+  const running = checksOf({ sha: "h", head_pipeline: { id: 3, sha: "h", status: "running" } }, [{ name: "unit", status: "running" }, { name: "lint", status: "running", allow_failure: true }]);
+  assert.equal(running.checksPending, true); assert.equal(running.checksRunning, true);
+  assert.deepEqual(checksOf({ sha: "h", head_pipeline: null }, []), { failedChecks: [], otherFailedChecks: [], checksPending: false, checksRunning: false, checksSeen: 0 });
+  assert.deepEqual(checksOf({ sha: "h", head_pipeline: { id: 4, sha: "h", status: "canceled" } }, [{ name: "unit", status: "canceled" }]).failedChecks, ["unit"]);
+});
+
+test("approvals, merge status and discussions in GitHub's words", () => {
+  assert.equal(reviewDecision({ detailed_merge_status: "requested_changes" }, null), "CHANGES_REQUESTED");
+  assert.equal(reviewDecision({}, { approved: true, approved_by: [{}] }), "APPROVED");
+  assert.equal(reviewDecision({}, { approved: true, approvals_left: 0, approved_by: [] }), "", "nothing asked, nobody approved");
+  assert.equal(mergeState({ detailed_merge_status: "mergeable" }), "CLEAN");
+  assert.equal(mergeState({ detailed_merge_status: "need_rebase" }), "BEHIND");
+  assert.equal(mergeState({ detailed_merge_status: "checking" }), "UNKNOWN");
+  assert.equal(mergeState({ detailed_merge_status: "discussions_not_resolved" }), "BLOCKED");
+  assert.equal(mergeState({ merge_status: "cannot_be_merged" }), "DIRTY", "older GitLab");
+  assert.deepEqual(threadsOf([{ id: 7, notes: [{ resolvable: true, resolved: false }] }], "T"), [{ id: "7", updatedAt: "T" }]);
+  assert.notEqual(mrPrint({ sha: "a", head_pipeline: { id: 1, status: "running" } }), mrPrint({ sha: "a", head_pipeline: { id: 1, status: "success" } }));
+});
+
+test("Github.observe hands GitLab PRs to the GitLab reader, loaded only when one is observed", async () => {
+  let graphql = 0;
+  const api: GithubApi = { async graphql() { graphql++; return { data: { repository: null } }; }, async rest() { return []; } } as unknown as GithubApi;
+  const github = new Github(undefined, undefined, undefined, api, () => clock);
+  let loads = 0;
+  const handed: string[][] = [];
+  github.gitlab = async () => { loads++; return { observe: async prs => { handed.push(prs.map(p => p.key)); return new Map(prs.map(p => [p.key, { snapshot: snapshot({ prWorkflow: "gitlab" }), error: null }])); } }; };
+  await github.observe([pr()]);
+  assert.equal(loads, 0, "a GitHub-only observe never loads the GitLab reader");
+  graphql = 0;
+  const seen = await github.observe([pr(), mr(18)]);
+  assert.equal(loads, 1); assert.deepEqual(handed, [[`${REPO}#18`]]);
+  assert.equal(graphql, 1, "GitHub reads only its own PR");
+  assert.equal(seen.get(`${REPO}#18`)!.snapshot!.prWorkflow, "gitlab");
+  graphql = 0;
+  await github.observe([mr(18)]);
+  assert.equal(graphql, 0, "only GitLab PRs: no GitHub read");
+});
+
+test("GitHub off still reads GitLab merge requests", async () => {
+  const github = new Github(undefined, undefined, undefined, {} as GithubApi, () => clock);
+  github.setup = { current: async () => ({ on: false, off: "missing" }), writeOff: async () => "missing" } as unknown as Github["setup"];
+  github.gitlab = async () => ({ observe: async prs => new Map(prs.map(p => [p.key, { snapshot: snapshot({ prWorkflow: "gitlab" }), error: null }])) });
+  const seen = await github.observe([pr(), mr(18)]);
+  assert.equal(seen.get(`${REPO}#18`)!.error, null);
+  assert.notEqual(seen.get("example/app#1")!.error, null);
+});
+
+test("GitLab PRs never ship through Graphite, and wait_for_checks follows them", () => {
+  const read = mr(18, { snapshot: snapshot({ prWorkflow: "gitlab", url: "https://gitlab.acme.dev/platform/web/app/-/merge_requests/18" }) });
+  assert.equal(viaGraphite(read), false);
+  assert.equal(viaGraphite(mr(18)), false, "unread too");
+  assert.equal(viaGraphite(pr()), true);
+  assert.equal(prLink(read).url, "https://gitlab.acme.dev/platform/web/app/-/merge_requests/18");
+  assert.equal(parsePrRef(`https://${REPO}/-/merge_requests/18`)?.forge, "gitlab");
+});
+
+/** Files that may name ./gitlab in a runtime import: only github.ts's dynamic one. */
+test("gitlab-reads-load-on-demand: nothing imports server/gitlab.ts statically", async () => {
+  const walk = async (dir: string): Promise<string[]> => (await Promise.all((await readdir(join(ROOT, dir), { withFileTypes: true })).map(e => e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]))).flat();
+  const files = [...await walk("server"), ...await walk("shared"), "index.server.ts"].filter(f => /\.(?:ts|mjs)$/.test(f) && !f.endsWith("gitlab.ts"));
+  const found: string[] = [];
+  for (const file of files) {
+    const text = await readFile(join(ROOT, file), "utf8");
+    for (const line of text.split("\n")) if (/from\s+["']\.\.?\/(?:server\/)?gitlab["']/.test(line) && !/^\s*import\s+type\b/.test(line)) found.push(`${relative(ROOT, join(ROOT, file))}: ${line.trim()}`);
+  }
+  assert.deepEqual(found, []);
+  assert.match(await readFile(join(ROOT, "server/github.ts"), "utf8"), /import\("\.\/gitlab"\)/);
+});

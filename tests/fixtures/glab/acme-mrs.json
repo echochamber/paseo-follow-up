@@ -1,0 +1,140 @@
+{
+ "gitlab.acme.dev projects/platform%2Fweb%2Fapp": {
+  "id": 4242,
+  "default_branch": "main",
+  "path_with_namespace": "platform/web/app"
+ },
+ "gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/18": {
+  "iid": 18,
+  "title": "Add retry to the export job",
+  "web_url": "https://gitlab.acme.dev/platform/web/app/-/merge_requests/18",
+  "state": "opened",
+  "sha": "a1b2c3d4",
+  "source_branch": "feature/export-retry",
+  "target_branch": "main",
+  "draft": false,
+  "has_conflicts": false,
+  "detailed_merge_status": "not_approved",
+  "merge_status": "can_be_merged",
+  "merge_when_pipeline_succeeds": false,
+  "updated_at": "2026-01-01T09:30:00Z",
+  "merged_at": null,
+  "closed_at": null,
+  "merge_commit_sha": null,
+  "head_pipeline": {
+   "id": 701,
+   "sha": "a1b2c3d4",
+   "status": "failed"
+  }
+ },
+ "gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/18/approvals": {
+  "approved": false,
+  "approvals_required": 1,
+  "approvals_left": 1,
+  "approved_by": []
+ },
+ "gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/18/discussions": [
+  {
+   "id": "d-open",
+   "notes": [
+    {
+     "resolvable": true,
+     "resolved": false,
+     "created_at": "2026-01-01T09:10:00Z",
+     "updated_at": "2026-01-01T09:12:00Z"
+    }
+   ]
+  },
+  {
+   "id": "d-done",
+   "notes": [
+    {
+     "resolvable": true,
+     "resolved": true,
+     "updated_at": "2026-01-01T09:00:00Z"
+    }
+   ]
+  },
+  {
+   "id": "d-note",
+   "notes": [
+    {
+     "resolvable": false,
+     "resolved": false,
+     "updated_at": "2026-01-01T09:05:00Z"
+    }
+   ]
+  }
+ ],
+ "gitlab.acme.dev projects/platform%2Fweb%2Fapp/pipelines/701/jobs": [
+  {
+   "id": 1,
+   "name": "lint",
+   "status": "success",
+   "allow_failure": false
+  },
+  {
+   "id": 2,
+   "name": "unit",
+   "status": "failed",
+   "allow_failure": false
+  },
+  {
+   "id": 3,
+   "name": "flaky-e2e",
+   "status": "failed",
+   "allow_failure": true
+  },
+  {
+   "id": 4,
+   "name": "deploy-preview",
+   "status": "manual",
+   "allow_failure": true
+  }
+ ],
+ "gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/19": {
+  "iid": 19,
+  "title": "Bump the image tag",
+  "web_url": "https://gitlab.acme.dev/platform/web/app/-/merge_requests/19",
+  "state": "merged",
+  "sha": "e5f6a7b8",
+  "source_branch": "chore/bump",
+  "target_branch": "main",
+  "draft": false,
+  "has_conflicts": false,
+  "detailed_merge_status": "not_open",
+  "updated_at": "2026-01-01T08:00:00Z",
+  "merged_at": "2026-01-01T08:00:00Z",
+  "closed_at": null,
+  "merge_commit_sha": "c0ffee12",
+  "head_pipeline": {
+   "id": 690,
+   "sha": "e5f6a7b8",
+   "status": "success"
+  }
+ },
+ "gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/19/approvals": {
+  "approved": true,
+  "approvals_required": 1,
+  "approvals_left": 0,
+  "approved_by": [
+   {
+    "user": {
+     "username": "dana"
+    }
+   }
+  ]
+ },
+ "gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/19/discussions": [],
+ "gitlab.acme.dev projects/platform%2Fweb%2Fapp/pipelines/690/jobs": [
+  {
+   "id": 9,
+   "name": "unit",
+   "status": "success",
+   "allow_failure": false
+  }
+ ],
+ "gitlab.acme.dev projects/platform%2Fweb%2Fapp/merge_requests/77": {
+  "$status": 404
+ }
+}

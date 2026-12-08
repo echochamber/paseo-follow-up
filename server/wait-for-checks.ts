@@ -1,4 +1,5 @@
 import { WATCH_DEFAULT_MS, parsePrRef } from "../shared/check-watch";
+import { forgeOf, repoOfKey } from "../shared/forge";
 import type { State, Workspace } from "../shared/model";
 import type { CheckWatches } from "./check-watches";
 import { githubOffText, type GithubOff } from "../shared/github-setup";
@@ -56,7 +57,10 @@ export async function waitForChecksAnswer(input: Input, deps: Deps): Promise<Ans
     else for (const ref of refs) { const key = keyFor(w, ref); if (key) n += await deps.watches.cancel(input.agentId, key); }
     return { text: n ? `Stopped waiting on ${n} PR${n === 1 ? "" : "s"}.` : "You weren't waiting on any of those.", waiting: [], done: [], notFollowed: [] };
   }
-  const off = await deps.githubOff?.();
+  // GitHub off says nothing about GitLab merge requests: a wait only on those goes on without gh.
+  const targets = refs.length ? refs.map(ref => keyFor(w, ref)) : w ? open(w).map(p => p.key) : [];
+  const gitlabOnly = targets.length > 0 && targets.every(key => !!key && forgeOf(repoOfKey(key)) === "gitlab");
+  const off = gitlabOnly ? null : await deps.githubOff?.();
   if (off) return githubOffChecksAnswer(off, input.prs);
   if (!w) {
     const advice = unseenAdvice(await deps.hostVersion());

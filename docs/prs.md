@@ -39,8 +39,36 @@ A project's repository (`gitProjectRepo`, `server/daemon.ts`) comes from Paseo's
 gitlab.com, the host in `GITLAB_HOST`, or one `glab auth status --hostname <host>` knows (`server/gitlab-hosts.ts`,
 `gitlab-host-check-is-lazy`): asked once per host after the worker's first tick (a no is asked again after an hour),
 never for github.com and never during the cold start; until then the project has no repository, as before.
-`FOLLOW_UP_GLAB_BIN` points the check at another glab (tests use a fake). Reading and acting on GitLab merge requests
-comes in later steps.
+`FOLLOW_UP_GLAB_BIN` points the check at another glab (tests use a fake).
+
+### Reading GitLab merge requests
+
+`Github.observe` is the one funnel every PR read goes through (the engine's ticks, Refresh, Done, PR actions). It hands
+GitLab PRs to `server/gitlab.ts` (invariant 315, `gitlab-reads-load-on-demand`), which it imports with a dynamic
+`import()` the first time one is observed, so a host with only GitHub PRs never loads it. GitHub's off state, budget,
+Graphite and the deploy check don't apply to them; a workspace whose PRs are all on GitLab never says "GitHub off".
+
+The reader runs `glab api --hostname <host> <path>` (an argument array, never a shell; auth is glab's own per host,
+`glab auth login` or `GITLAB_TOKEN` with `GITLAB_HOST`; paths from `gitlabMrApi`/`gitlabProjectApi` in
+`shared/forge.ts`) and fills the same Snapshot GitHub's reader does, with `prWorkflow: "gitlab"`:
+
+| Snapshot | GitLab |
+| --- | --- |
+| `state`, `head`, `base`, `headBranch`, `draft` | `state` (opened and locked are OPEN), `sha`, `target_branch`, `source_branch`, `draft` |
+| `trunk` | the project's `default_branch`, cached an hour |
+| `conflict`, `mergeStateStatus` | `has_conflicts`; `detailed_merge_status` in GitHub's words (mergeable CLEAN, need_rebase BEHIND, conflict DIRTY, checking UNKNOWN, any other block BLOCKED) |
+| `reviewDecision` | `/approvals`: APPROVED, REVIEW_REQUIRED while approvals are left, CHANGES_REQUESTED from `requested_changes` |
+| `threads` | `/discussions` that are resolvable and not resolved, every page |
+| `failedChecks`, `otherFailedChecks`, `checksPending`, `checksRunning`, `checksSeen`, `checksHead` | the head pipeline's jobs: every failed or canceled job counts, an `allow_failure` one as optional; manual and skipped jobs are nothing reported; a pipeline on another commit is nothing reported on the head yet |
+| `mergeWhenReady` | `merge_when_pipeline_succeeds` / `auto_merge_enabled` |
+
+It backs off like GitHub's reader (`dueForRead`, merged and closed MRs aren't read again). A due MR is read alone first;
+when nothing the full read decides on moved (`mrPrint`) its last snapshot stands, up to `SAFETY_READ_MS`; while its
+pipeline runs only the jobs are read again. A failed read keeps what is known; a 404 says the merge request is
+unavailable; no glab says so. `wait_for_checks` follows GitLab merge requests from these reads. Merge, merge when
+ready, retargeting and reviewers aren't on GitLab yet: the PR sheet links the merge request on GitLab (never Graphite,
+`viaGraphite`) and those actions answer "isn't on GitLab yet". Tests use `tests/fixtures/fake-glab.mjs` with
+`tests/fixtures/glab/` (`tests/gitlab.test.ts`).
 
 ## Without GitHub (optional integration)
 

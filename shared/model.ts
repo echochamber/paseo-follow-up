@@ -70,8 +70,11 @@ export const snapshotSchema = z.object({
   mergedAt: z.string().nullable().optional(),
   /** When GitHub says the PR merged or closed (`pr-linked-asks-expire`). Only a GitHub read sets it, unlike `mergedAt`. */
   closedAt: z.string().nullable().optional(),
-  /** 1.4.0-beta.14: which workflow observed this PR. Absent (older snapshots) means Graphite, as before. */
-  prWorkflow: z.enum(["graphite", "github"]).optional(),
+  /**
+   * 1.4.0-beta.14: which workflow observed this PR. Absent (older snapshots) means Graphite, as before. "gitlab": a
+   * GitLab merge request read by server/gitlab.ts (never Graphite, never GitHub's writes).
+   */
+  prWorkflow: z.enum(["graphite", "github", "gitlab"]).optional(),
   /** GitHub's own merge verdict (CLEAN, BLOCKED, BEHIND, DIRTY, UNSTABLE, HAS_HOOKS, DRAFT, UNKNOWN). */
   mergeStateStatus: z.string().optional(),
   inMergeQueue: z.boolean().optional(),
