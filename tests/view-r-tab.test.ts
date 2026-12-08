@@ -10,9 +10,8 @@ import { INDEX_SPLIT, indexDefaultFraction, navBack, navGo, sectionSummary, show
 import { INDEX_FRACTION_KEY, isViewKey, readIndexFraction, writeIndexFraction, type KeyValue } from "../shared/settings-nav";
 import { DISPLAY_KEYS } from "../shared/display";
 import { paneBounds, sideWidth } from "../shared/split";
-import { agentTree, childrenOf, descendants, type AgentInfo } from "../server/inbox";
+import { agentTree, childrenOf, descendants, subagentCounts, type AgentInfo } from "../server/inbox";
 import { finishedLink } from "../shared/finished";
-import { inboxRowSchema } from "../shared/inbox";
 import { agentTreeRpc } from "../shared/contracts";
 import { pr, snapshot, workspace } from "./fixtures";
 
@@ -207,20 +206,20 @@ test("271 the 'N subagents' bug: Paseo closes a finished subagent and never arch
   assert.equal(descendants(kids, "main", true), 43, "Show all N counts every live one");
   assert.deepEqual(agentTree(agents, "main", 200, false).map(n => n.agentId), ["c3", "deep", "run", "idle"], "the tree lists unsettled ones and the closed parent above a live one");
   assert.equal(agentTree(agents, "main", 200, true).length, 43);
-  assert.ok(inboxRowSchema.shape.subagentsAll.safeParse(43).success);
+  assert.deepEqual(subagentCounts(agents).main, { live: 3, all: 43 }, "the list's counts: unsettled, and every live one for Show all");
   assert.ok(agentTreeRpc.input.safeParse({ agentId: "main", all: true }).success, "the tree reads every one on Show all");
 });
 
 test("271: section counts are what isn't settled; 'Show all N' counts everything", () => {
   const w = workspace({ prs: [pr({ key: "example/app#1", number: 1, snapshot: snapshot({ state: "MERGED" }) }), pr({ key: "example/app#2", number: 2, snapshot: snapshot({ state: "OPEN" }) }),
     pr({ key: "example/app#3", number: 3, snapshot: snapshot({ state: "CLOSED" }) })] });
-  const ctx = { rows: [{ agentId: w.mainAgentId, status: "running", subagents: 4 }, { agentId: "helper", status: "closed" }], needs: [], cards: [], resources: 2, resourcesAll: 5, permissions: 0, brief: null,
+  const ctx = { rows: [{ agentId: w.mainAgentId, status: "running" }, { agentId: "helper", status: "closed" }], subagents: { [w.mainAgentId]: { live: 4, all: 40 } }, needs: [], cards: [], resources: 2, resourcesAll: 5, permissions: 0, brief: null,
     tasks: [{ id: "t1", status: "done" }, { id: "t2", status: "waiting" }, { id: "t3", status: "waived" }] };
   const prs = sectionSummary("prs", w, 0, ctx);
   assert.equal(prs.count, 1, "open PRs only"); assert.equal(prs.all, 3);
   const agents = sectionSummary("agents", { ...w, contributorAgentIds: ["helper"] }, 0, ctx);
   assert.equal(agents.count, 1, "a closed contributor is settled"); assert.equal(agents.all, 2);
-  assert.equal(agents.state, "1 working · 4 subagents", "the subagent count is the inbox row's unsettled one");
+  assert.equal(agents.state, "1 working · 4 subagents", "the subagent count is the list's unsettled one");
   const tasks = sectionSummary("tasks", w, 0, ctx);
   assert.equal(tasks.count, 1); assert.equal(tasks.all, 3);
   const links = sectionSummary("resources", w, 0, ctx);
