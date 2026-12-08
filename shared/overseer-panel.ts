@@ -41,7 +41,8 @@ export function whatsMoving(input: { model: HomeModel; tasks: readonly MainTask[
     ...input.tasks.flatMap(t => t.open.kind === "row" ? [t.open.key] : []),
     ...(input.actions ?? []).flatMap(a => a.workspace ? [a.workspace.key] : []),
   ]);
-  for (const key of named) { const s = model.byKey.get(key); taken.add(s ? wsOf(s) : key); }
+  // A row key (`agent:<id>`, `ws:<id>`) names its workspace; `ws:<id>` names it even when Home keys that workspace's row by agent.
+  for (const key of named) { const s = model.byKey.get(key); taken.add(s ? wsOf(s) : key.startsWith("ws:") ? key.slice(3) : key); }
   const running: MovingLine[] = [];
   let more = 0;
   for (const s of rows) {

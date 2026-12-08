@@ -49,6 +49,11 @@ test("no workspace twice: one in Your main tasks or on an action item is left ou
   assert.deepEqual(whatsMoving({ model: model(same), tasks: [task("agent:x1")], actions: null, now: NOW, timeZone: TZ }).running, []);
 });
 
+test("a task naming its workspace as ws:<id> leaves out that workspace's agent row", () => {
+  const rows = [row("agent:a1", "running", { workspaceId: "w-9" })];
+  assert.deepEqual(whatsMoving({ model: model(rows), tasks: [task("ws:w-9")], actions: [action({ key: "ws:w-9", title: "x" })], now: NOW, timeZone: TZ }).running, []);
+});
+
 test("what's moving: workspaces finished since this morning, newest first; yesterday's stay out", () => {
   const rows = [
     row("ws:f1", "quiet", { tone: "success", icon: "CircleCheck", line: "Done · #191 merged", at: "2026-03-04T08:10:00Z" }),
