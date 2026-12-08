@@ -1555,7 +1555,7 @@ function PrTile(p: BoardProps & { waits: ReturnType<typeof overviewWaits> }) {
     </View>
   </Pressable>;
   return <View testID="follow-up-prs" style={tileFrame(c, compact)}>
-    <TileHead theme={theme} compact={compact} icon="GitPullRequest" color={c.foregroundMuted} title="Pull requests" count={w.prs.length} meta={merged ? `${merged} merged` : null}>
+    <TileHead theme={theme} compact={compact} icon="GitPullRequest" color={c.foregroundMuted} title="Pull requests" count={w.prs.length - merged} meta={merged ? `${merged} merged` : null}>
       <TileLink theme={theme} compact={compact} label="All" a11y="All pull requests, in the reader" onPress={() => onPick({ kind: "prs-all" })} />
     </TileHead>
     {!waits.length && <Text style={[t.meta, { paddingVertical: 4 }]}>{merged === w.prs.length ? "Every PR merged or closed" : "Nothing open waits"}</Text>}
