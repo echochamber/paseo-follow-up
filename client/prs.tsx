@@ -11,6 +11,8 @@ import { isLight, mergedColor, withAlpha, type Colors } from "./theme";
 import { ResizableSplit } from "./split";
 import { RichText } from "./rich-text";
 import { useOpenLink } from "./open-link";
+import { PagedRows } from "./paged-list";
+import { numberOfKey } from "../shared/forge";
 import { prBatchRpc, prDetailRpc, prImageRpc, prInboxRpc, prSeenRpc, setPrSectionsRpc } from "../shared/contracts";
 import {
   ago, age, batchOf, bodyMarkdown, buildInbox, columnsFor, countLine, initials, mergeState, outcomeWord, paneFacts, prKey, PREVIEW, railPill, refusedLine,
@@ -37,6 +39,8 @@ const COLUMN_W = 200;
 const paneFraction = (total: number) => total >= WIDE_PANE + 380 ? Math.min(0.7, Math.max(0.5, (WIDE_PANE + 2) / total)) : 0.5;
 const FACTS_W = 280;
 const POLL_MS = 60_000;
+/** How soon the page reads again while the worker's search runs. */
+const READING_MS = 1_500;
 /** At most this many signed images load in one description. */
 const IMAGES_MAX = 12;
 
@@ -59,7 +63,8 @@ function toOutcome(o: PrInboxView["outcomes"][string]): Outcome | null {
 /** The page's read, shared with the sidebar row's badge (one key). */
 function useInboxRead(on: boolean) {
   const read = useRpc(prInboxRpc);
-  return useQuery({ queryKey: PRS_KEY, queryFn: () => read({}), enabled: on, refetchInterval: POLL_MS, refetchIntervalInBackground: false, staleTime: 30_000, placeholderData: prev => prev });
+  // The worker never waits on GitHub: while its search runs (`reading`) the page reads again shortly.
+  return useQuery({ queryKey: PRS_KEY, queryFn: () => read({}), enabled: on, refetchInterval: q => q.state.data?.reading ? READING_MS : POLL_MS, refetchIntervalInBackground: false, staleTime: 30_000, placeholderData: prev => prev });
 }
 
 export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme; compact: boolean; params: PrsParams; deps: PrsDeps;
@@ -141,11 +146,11 @@ export function PrsPage({ theme, compact, params, deps, stats }: { theme: Theme;
   useEffect(() => { if (compact && params.item) markSeen(params.item); }, [compact, params.item, v === undefined]);
 
   const header = <PageHeader ctx={ctx} view={view} meta={metaLine(v, now, inbox.noun)} warn={!!v?.error || !!v?.waitUntil} repo={repo} onRepo={setRepo} deps={deps}
-    selecting={selecting} onSelecting={() => { setSelecting(s => !s); setSelected([]); }} refreshing={refreshing} onRefresh={refresh} />;
+    selecting={selecting} onSelecting={() => { setSelecting(s => !s); setSelected([]); }} refreshing={refreshing || !!v?.reading} onRefresh={refresh} />;
   if (view === "stats") return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<View style={{ flex: 1 }}>{stats}</View></View>;
   if (!on) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}<OffPage theme={theme} compact={compact} noun={inbox.noun} onSettings={deps.openSettings} /></View>;
-  if (!v) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}
-    {query.error ? <Text style={[text(c, compact).body, { color: c.statusDanger, padding: 20 }]}>{`Couldn't read your ${inbox.noun.many}: ${errorText(query.error)}`}</Text>
+  if (!v || (v.at === null && v.reading)) return <View style={{ flex: 1, backgroundColor: c.surface0 }}>{header}
+    {query.error && !v ? <Text style={[text(c, compact).body, { color: c.statusDanger, padding: 20 }]}>{`Couldn't read your ${inbox.noun.many}: ${errorText(query.error)}`}</Text>
       : <Text style={[text(c, compact).meta, { padding: 20 }]}>{`Reading your ${inbox.noun.many} from ${inbox.noun.site}…`}</Text>}
   </View>;
 
@@ -327,7 +332,6 @@ function SectionCard({ ctx, section, wide }: { ctx: RowCtx; section: Section; wi
   const { theme } = ctx; const c = theme.colors;
   const [all, setAll] = useState(false);
   const folded = section.folded;
-  const rows = all ? section.rows : section.rows.slice(0, PREVIEW);
   const cols = columnsFor(section.rows);
   const muted = section.id === "merging";
   const nextSort = SORT_KEYS[(SORT_KEYS.indexOf(section.sort) + 1) % SORT_KEYS.length]!;
@@ -346,10 +350,8 @@ function SectionCard({ ctx, section, wide }: { ctx: RowCtx; section: Section; wi
     </View>
     {!folded && <>
       {wide && <ColumnHeads theme={theme} cols={cols} />}
-      {rows.map((r, i) => wide ? <WideRow key={r.key} ctx={ctx} row={r} first={i === 0} cols={cols} /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} />)}
-      {section.rows.length > PREVIEW && !all && <Pressable accessibilityRole="button" onPress={() => setAll(true)} style={state => ({ minHeight: 34, justifyContent: "center", paddingHorizontal: 12, borderTopWidth: 1, borderTopColor: c.border, backgroundColor: hovered(state) ? c.surface1 : "transparent" })}>
-        <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{`Show all ${section.rows.length}`}</Text>
-      </Pressable>}
+      <PagedRows items={section.rows} open={all} onToggle={() => setAll(!all)} preview={PREVIEW} resetKey={section.id} theme={theme} compact={false} icon="GitPullRequest" noun={ctx.inbox.noun.many}
+        row={(r, i) => wide ? <WideRow key={r.key} ctx={ctx} row={r} first={i === 0} cols={cols} /> : <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} />} />
     </>}
   </View>;
 }
@@ -569,7 +571,6 @@ function PhoneSection({ ctx, section }: { ctx: RowCtx; section: Section }) {
   const { theme } = ctx; const c = theme.colors;
   const [all, setAll] = useState(false);
   const folded = section.folded;
-  const rows = all ? section.rows : section.rows.slice(0, PREVIEW);
   return <View style={{ marginTop: 6 }}>
     <Pressable accessibilityRole="button" aria-expanded={!folded} accessibilityLabel={`${section.name}, ${section.count}`} onPress={() => ctx.savePref(section.id, { folded: !folded })} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: 16 }}>
       <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={14} color={c.foregroundMuted} />
@@ -577,10 +578,8 @@ function PhoneSection({ ctx, section }: { ctx: RowCtx; section: Section }) {
       <Text style={{ color: c.foregroundMuted, fontSize: 13, fontVariant: ["tabular-nums"] }}>{section.count}</Text>
     </Pressable>
     {!folded && <View style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
-      {rows.map((r, i) => <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} />)}
-      {section.rows.length > PREVIEW && !all && <Pressable accessibilityRole="button" onPress={() => setAll(true)} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 16, borderTopWidth: 1, borderTopColor: c.border }}>
-        <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>{`Show all ${section.rows.length}`}</Text>
-      </Pressable>}
+      <PagedRows items={section.rows} open={all} onToggle={() => setAll(!all)} preview={PREVIEW} resetKey={section.id} theme={theme} compact icon="GitPullRequest" noun={ctx.inbox.noun.many}
+        row={(r, i) => <NarrowRow key={r.key} ctx={ctx} row={r} first={i === 0} />} />
     </View>}
   </View>;
 }
@@ -592,7 +591,7 @@ function BatchBar({ ctx, onClear }: { ctx: RowCtx; onClear: () => void }) {
   const actions = batchOf(selected, inbox);
   const notes = actions.map(refusedLine).filter((x): x is string => !!x);
   const merge = actions.find(a => a.action === "merge");
-  const first = merge?.first.length ? `Merges ${merge.first.map(k => `#${k.split("#").pop()}`).join(", ")} first` : null;
+  const first = merge?.first.length ? `Merges ${merge.first.map(k => `#${numberOfKey(k) ?? k}`).join(", ")} first` : null;
   return <View accessibilityLabel="Selection" style={{ gap: 6, ...(compact ? {} : { borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: withAlpha(c.accent, isLight(c) ? 0.05 : 0.09) }) }}>
     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
       <Text style={{ color: c.foreground, fontSize: compact ? 14 : 13, fontWeight: "600", fontVariant: ["tabular-nums"], marginRight: 4 }}>{`${selected.length} selected`}</Text>

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tempDir } from "./support/store-temp-dir";
+import { tempDir, trackPersistence } from "./support/store-temp-dir";
 import { PrInbox, parsePrNode, searchQuery, signedImages, type PrInboxDeps } from "../server/pr-inbox";
 import { PrActions } from "../server/pr-actions";
 import type { Pr, Snapshot } from "../shared/model";
@@ -53,17 +53,20 @@ function deps(o: Partial<PrInboxDeps> & { searches?: number[] } = {}): PrInboxDe
 test("the-pr-page-reads-only-when-asked: nothing is read before the page opens, nor while the feature is off", async t => {
   const dir = await tempDir(t, "pr-inbox-");
   const searches: number[] = [];
-  const inbox = new PrInbox(deps({ dir, searches }));
+  const inbox = trackPersistence(dir, new PrInbox(deps({ dir, searches })));
   assert.equal((await inbox.badge()).prs.length, 0);
   assert.equal(searches.length, 0, "the badge reads nothing before the page was opened");
   assert.equal(inbox.last(), null);
-  await inbox.read();
-  assert.equal(searches.length, 1);
+  const first = await inbox.read();
+  assert.equal(first.reading, true, "the page's read never waits on GitHub: it starts the search and says so");
+  assert.equal(first.at, null);
+  assert.ok((await inbox.read({ wait: true })).prs.length, "pr_inbox waits for it");
+  assert.equal(searches.length, 1, "the waiting read joined the one in flight");
   await inbox.read(); await inbox.badge();
   assert.equal(searches.length, 1, "a read under a minute old is reused");
-  const off = new PrInbox(deps({ dir, searches: [], on: () => false }));
+  const off = trackPersistence(dir, new PrInbox(deps({ dir, searches: [], on: () => false })));
   const seen: number[] = [];
-  const offInbox = new PrInbox(deps({ dir, searches: seen, on: () => false }));
+  const offInbox = trackPersistence(dir, new PrInbox(deps({ dir, searches: seen, on: () => false })));
   await offInbox.read(); await offInbox.badge(); await off.read();
   assert.equal(seen.length, 0, "off reads nothing");
   await inbox.close();
@@ -72,7 +75,7 @@ test("the-pr-page-reads-only-when-asked: nothing is read before the page opens, 
 test("a tracked PR's action goes through its workspace, any other through the page's inventory, approve pinned to the row's head", async t => {
   const dir = await tempDir(t, "pr-inbox-");
   const d = deps({ dir });
-  const inbox = new PrInbox(d);
+  const inbox = trackPersistence(dir, new PrInbox(d));
   const merged = await inbox.batch("merge", ["example/app#2141"]);
   assert.equal(merged.results[0]!.state, "submitted");
   assert.equal(d.acts[0]![3], "ws-1", "the tracked PR merges through its workspace");
@@ -85,11 +88,11 @@ test("a tracked PR's action goes through its workspace, any other through the pa
 
 test("seen marks and sections are per host and survive a restart", async t => {
   const dir = await tempDir(t, "pr-inbox-");
-  const a = new PrInbox(deps({ dir }));
+  const a = trackPersistence(dir, new PrInbox(deps({ dir })));
   await a.markSeen("example/app#2140", 5);
   await a.setSections({ custom: [{ id: "billing", name: "Billing", filter: "label:billing" }], prefs: { review: { sort: "waiting" } } });
   await a.close();
-  const b = new PrInbox(deps({ dir }));
+  const b = trackPersistence(dir, new PrInbox(deps({ dir })));
   const v = await b.read();
   assert.equal(v.seen["example/app#2140"], 5);
   assert.equal(v.sections.custom[0]!.name, "Billing");
@@ -105,7 +108,7 @@ test("a description's images pair with GitHub's signed links, and only signed ho
   const dir = await tempDir(t, "pr-inbox-");
   const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0]);
   const fetched: string[] = [];
-  const inbox = new PrInbox(deps({ dir, fetchImage: (async (url: string) => { fetched.push(url); return new Response(url.includes("text") ? "hello" : png); }) as typeof fetch }));
+  const inbox = trackPersistence(dir, new PrInbox(deps({ dir, fetchImage: (async (url: string) => { fetched.push(url); return new Response(url.includes("text") ? "hello" : png); }) as typeof fetch })));
   await assert.rejects(inbox.image("https://example.com/x.png"), /signed/);
   await assert.rejects(inbox.image("http://private-user-images.githubusercontent.com/a.png"), /signed/);
   await assert.rejects(inbox.image("https://private-user-images.githubusercontent.com/text"), /isn't an image/);

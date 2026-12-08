@@ -182,19 +182,28 @@ export class PrInbox {
     return this.sectionsValue;
   }
 
-  /** The page's read: a cached search under OPEN_MS old, else a fresh one (joined when one is in flight). */
-  async read(o: { fresh?: boolean } = {}): Promise<PrInboxView> {
+  /**
+   * The page's read: a cached search under OPEN_MS old, else a fresh one (joined when one is in flight). The page never
+   * waits on GitHub (an-ack-never-waits-on-the-disk's rule for reads): a due search starts and the reply is the copy it
+   * has, `reading` while one runs, and the page reads again shortly. `wait` (agents' pr_inbox) waits for the search.
+   */
+  async read(o: { fresh?: boolean; wait?: boolean } = {}): Promise<PrInboxView> {
     if (!await this.d.on()) return this.view(null);
     this.opened = true;
     const c = this.cache;
     const due = !c || o.fresh || cacheAge(this.now(), c.at) >= OPEN_MS;
-    return this.view(due ? await this.search() : c);
+    if (!due) return this.view(c);
+    const search = this.search();
+    if (o.wait) return this.view(await search);
+    search.catch(() => undefined);
+    return this.view(c);
   }
   /** The badge's read: the cache only, refreshed every BADGE_MS once the page was opened since start-up. */
   async badge(): Promise<PrInboxView> {
     if (!await this.d.on()) return this.view(null);
     const c = this.cache;
-    if (this.opened && (!c || cacheAge(this.now(), c.at) >= BADGE_MS)) return this.view(await this.search());
+    // Never waits: a due search starts and the next badge read takes it.
+    if (this.opened && (!c || cacheAge(this.now(), c.at) >= BADGE_MS)) this.search().catch(() => undefined);
     return this.view(c);
   }
   /** The last read, without reading (the ranker and the Overseer). */
@@ -246,7 +255,7 @@ export class PrInbox {
   private async view(c: Cache | null): Promise<PrInboxView> { return this.viewSync(c, await this.seen(), await this.sections()); }
   private viewSync(c: Cache | null, seen: Record<string, number>, sections: PrSections): PrInboxView {
     for (const [k, o] of this.outcomes) if (cacheAge(this.now(), o.at) > 10 * 60_000) this.outcomes.delete(k);
-    return { prs: c?.prs ?? [], logins: c?.logins ?? [], seen, sections, customKeys: c?.customKeys ?? {}, at: c?.at ?? null, error: c?.error ?? null, waitUntil: c?.waitUntil ?? null, outcomes: Object.fromEntries(this.outcomes) };
+    return { prs: c?.prs ?? [], logins: c?.logins ?? [], seen, sections, customKeys: c?.customKeys ?? {}, at: c?.at ?? null, error: c?.error ?? null, waitUntil: c?.waitUntil ?? null, outcomes: Object.fromEntries(this.outcomes), reading: !!this.inflight };
   }
 
   /** Opening a PR in the pane marks it read at what it showed. Per host, so every device agrees. */
@@ -270,7 +279,7 @@ export class PrInbox {
 
   /** What one batch action would do with these keys, from the last read. */
   async plan(action: BatchKind, keys: readonly string[]): Promise<BatchPlan> {
-    const v = await this.read();
+    const v = await this.read({ wait: true });
     return batchPlan(action, keys, buildInbox({ prs: v.prs, logins: v.logins, now: this.now() }));
   }
   /**
@@ -279,7 +288,7 @@ export class PrInbox {
    */
   async batch(action: BatchKind, keys: readonly string[]): Promise<{ results: { key: string; state: string; result: string }[]; refused: BatchPlan["refused"] }> {
     if (!BATCH_ACTIONS.includes(action)) throw new Error(`Unknown action ${action}.`);
-    const v = await this.read();
+    const v = await this.read({ wait: true });
     const inbox = buildInbox({ prs: v.prs, logins: v.logins, now: this.now() });
     const plan = batchPlan(action, keys, inbox);
     const results: { key: string; state: string; result: string }[] = [];

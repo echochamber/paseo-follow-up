@@ -1509,6 +1509,8 @@ export default function contribute(server: PluginServerContext) {
   // The Pull requests page (docs/prs.md#the-pull-requests-page). Loaded on its first ask, never at start-up, and it
   // reads nothing until the page or its badge asks (invariant 328); its switch is asked before every read.
   let prInboxMade: Promise<import("./server/pr-inbox").PrInbox> | null = null;
+  // The page's read marks and sections land their last write at stop (made only once the page was used).
+  const prInboxFile = { flush: async () => { await (await prInboxMade)?.flush(); } };
   const prInbox = () => prInboxMade ??= import("./server/pr-inbox").then(({ PrInbox }) => new PrInbox({
     dir: directory, api: githubApi(), repoApi: githubApi(), on: () => gate("prs:read"),
     workspaceOf: async key => (await store.snapshot()).workspaces.find(w => w.enable_tracking && !w.archived && w.prs.some(p => p.key === key))?.id ?? null,
@@ -1526,7 +1528,7 @@ export default function contribute(server: PluginServerContext) {
       return actions.inboxAct(action, chain, heads);
     },
   }));
-  handle(rpc.prInboxRpc, async ({ fresh }) => { await requireReady(); return (await prInbox()).read({ fresh }); });
+  handle(rpc.prInboxRpc, async ({ fresh, wait }) => { await requireReady(); return (await prInbox()).read({ fresh, wait }); });
   handle(rpc.prInboxBadgeRpc, async () => { await requireReady(); return (await prInbox()).badge(); });
   handle(rpc.prDetailRpc, async ({ key }) => { await requireReady(); return (await prInbox()).detail(key); });
   handle(rpc.prImageRpc, async ({ url }) => (await prInbox()).image(url));
@@ -2987,7 +2989,7 @@ export default function contribute(server: PluginServerContext) {
     // One deadline for every wait (worker-stop-never-waits-on-a-stuck-pass, server/teardown.ts): start-up and the work
     // in flight may be stuck on a daemon or CLI that never answers. Work that ends inside the deadline is saved; what
     // outlives it can't write, because the store closes before the lock is released.
-    await stopWorker({ files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, { flush: async () => { await (await prInboxMade)?.flush(); } }], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock });
+    await stopWorker({ files: [contextRequests, checkWatches, reviewerStore, agentSettings, prWorkflow, queue, prStats, alerts, prInboxFile], ready, hooks: hooksStarted ? () => agentHooks.stop() : undefined, actions, closeConnections, engine, store, inbox: inbox.store, unlock });
   })();
   return stop;
 }

@@ -75,6 +75,8 @@ export const CUSTOM_MAX = 6;
 
 export type Action = "approve" | "open" | "merge" | "add_reviewers" | "auto_merge" | "ready";
 /** pr_batch's actions; `draft` and `auto_merge_off` are the Undo of Ready for review and Auto-merge. */
+/** PRs one pr_batch call takes: a screen of selected rows, never every PR the developer is on (the bar sends what is selected). */
+export const BATCH_KEYS_MAX = 100;
 export const BATCH_ACTIONS = ["merge", "approve", "auto_merge", "ready", "add_reviewers", "draft", "auto_merge_off"] as const;
 export type BatchKind = typeof BATCH_ACTIONS[number];
 export type Tone = "danger" | "warning" | "approved" | "merged" | "muted";
@@ -100,6 +102,8 @@ export const prInboxViewSchema = z.object({
   waitUntil: z.number().nullable(),
   /** Outcomes of actions run from the page in the last 10 minutes, by PR key. */
   outcomes: z.record(z.string(), z.object({ action: z.string(), state: z.enum(["running", "submitted", "failed", "uncertain"]), result: z.string(), at: z.number() })),
+  /** A search is running: the page reads again shortly instead of waiting for it (the reply never waits on GitHub). */
+  reading: z.boolean().optional(),
 });
 export type PrInboxView = z.infer<typeof prInboxViewSchema>;
 export const prDetailSchema = z.object({ key: z.string(), body: z.string(), images: z.record(z.string(), z.string()) });

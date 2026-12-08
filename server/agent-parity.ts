@@ -19,7 +19,7 @@ import { noteActionBase } from "../shared/compass";
 import { boundDone, newestFirst, pageInput } from "../shared/paged";
 import { compareVersions } from "../shared/version";
 import { githubRepoSchema, prKeySchema } from "../shared/forge";
-import { BATCH_ACTIONS, inboxForAgent, prSectionsSchema } from "../shared/pr-inbox";
+import { BATCH_ACTIONS, BATCH_KEYS_MAX, inboxForAgent, prSectionsSchema } from "../shared/pr-inbox";
 
 /**
  * Agent parity, part 2 (1.4.0-beta.21): tools that are a developer RPC one-to-one. A read runs the RPC's handler; a
@@ -70,10 +70,10 @@ export const RPC_TOOLS: readonly RpcTool[] = [
   // on shows the estimate first (the dry run's `before`), like the opt-in sheet.
   // The Pull requests page (docs/prs.md#the-pull-requests-page): its sections, a PR's description, its batches and its
   // custom sections. pr_batch's dry run is the page's own plan (what runs, in what order, what is refused and why).
-  { name: "pr_inbox", rpc: "follow.pr-inbox", kind: "read", input: z.strictObject({ fresh: z.boolean().optional() }), view: out => inboxForAgent(out, Date.now()) },
+  { name: "pr_inbox", rpc: "follow.pr-inbox", kind: "read", input: z.strictObject({ fresh: z.boolean().optional(), wait: z.literal(true).default(true) }), view: out => inboxForAgent(out, Date.now()) },
   { name: "pr_detail", rpc: "follow.pr-detail", kind: "read", input: z.strictObject({ key: prKeySchema("Use owner/repo#number keys from pr_inbox.") }), view: out => ({ key: out.key, body: out.body }) },
   { name: "pr_batch", rpc: "follow.pr-batch", kind: "planned", before: { rpc: "follow.pr-batch-plan", input: a => ({ action: a.action, keys: a.keys }) },
-    input: z.strictObject({ action: z.enum(BATCH_ACTIONS), keys: z.array(prKeySchema("Use owner/repo#number keys from pr_inbox.")).min(1).max(100), ...confirm }) },
+    input: z.strictObject({ action: z.enum(BATCH_ACTIONS), keys: z.array(prKeySchema("Use owner/repo#number keys from pr_inbox.")).min(1).max(BATCH_KEYS_MAX), ...confirm }) },
   { name: "set_pr_sections", rpc: "follow.set-pr-sections", kind: "planned", before: { rpc: "follow.pr-sections" }, input: prSectionsSchema.extend(confirm).strict() },
   { name: "pr_stats", rpc: "follow.pr-stats", kind: "read", input: prStatsInputSchema },
   { name: "pr_stats_settings", rpc: "follow.pr-stats-settings", kind: "read", input: z.strictObject({ repo: statsRepoName.optional(), estimate: z.boolean().optional() }) },
