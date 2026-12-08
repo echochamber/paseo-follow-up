@@ -10,7 +10,7 @@ import { specSchema } from "./spec";
  * never names the caller (follow-up-stays-generic).
  *
  * What travels, by mode (`a-moved-workspace-keeps-its-follow-up-state`):
- * - **move**: the goal, tracking and Auto-send, the Important mark (invariant 315), every task (timed ones keep their time), the PRs it follows (without their
+ * - **move**: the goal, tracking and Auto-send, the Important mark (invariant 319), every task (timed ones keep their time), the PRs it follows (without their
  *   GitHub snapshot: the destination reads them fresh), the spec and the linked items. The source's open tasks are then
  *   marked moved (`movedTo`), never "Didn't go out · the workspace was archived", and nothing fires twice.
  * - **copy**: the linked items only. Tasks and PRs stay with the source, which keeps working them; a copy that took them
@@ -30,7 +30,7 @@ export const workspaceBundleSchema = z.object({
   workspace: z.object({
     title: textSchema, goal: textSchema, mainAgentId: idSchema, repo: z.string().nullable().optional(),
     contributorAgentIds: z.array(idSchema).optional(), enable_tracking: z.boolean(), enable_auto_sends: z.boolean(),
-    /** Marked important (invariant 315): a move keeps the mark. Absent from a bundle an older Follow-up wrote: not important. */
+    /** Marked important (invariant 319): a move keeps the mark. Absent from a bundle an older Follow-up wrote: not important. */
     important: z.boolean().optional(),
   }),
   tasks: z.array(obligationSchema),

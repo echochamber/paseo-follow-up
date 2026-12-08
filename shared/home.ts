@@ -141,7 +141,7 @@ export type Workstream = {
   urgent?: boolean;
   /**
    * The developer marked the row's workspace important (`Workspace.important`): in Needs you it sorts after blocking
-   * asks and before everything else (invariant 315), and the row wears a quiet star so the order explains itself.
+   * asks and before everything else (invariant 319), and the row wears a quiet star so the order explains itself.
    */
   important?: boolean;
   /** The nearest task deadline, when a scheduled task has one. */
@@ -407,7 +407,7 @@ function chipsOf(key: HeadlineKey, agentId: string | null, w: Workspace | undefi
   const questions = [...order.map(id => qs.find(q => q.id === id)).filter(<T,>(q: T | undefined): q is T => !!q), ...qs.filter(q => !order.includes(q.id))];
   return rowChips({ key, agentId, workspaceId: w?.id ?? null, brief: brief ?? null, questions: questions as never, liveItems: items, pr: pr ? { label: pr.label, url: chipPrUrl(w, pr) } : null });
 }
-/** The quiet mark an Important workspace's row and the view's head wear before the title (invariant 315); labels say "Important". */
+/** The quiet mark an Important workspace's row and the view's head wear after the title (invariant 319); labels say "Important". */
 export const IMPORTANT_STAR = " ★";
 const make = (s: Omit<Workstream, "sig">): Workstream => ({ ...s, sig: sigOf(s) });
 const stripSig = ({ sig: _sig, ...s }: Workstream): Omit<Workstream, "sig"> => s;

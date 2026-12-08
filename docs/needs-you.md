@@ -366,7 +366,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
     chosen order is the Display setting `home_sort` (`shared/display.ts`) for Home and `sidebar_sort` for the sidebar
     view, each on every device; `homeSortSync` reads both, and the first client to load moves its old per-device choice
     there once. The sidebar re-sorts the shared model (`resortHome`, `shared/home.ts`), never builds its own.
-  - **Important leads Needs you** (invariant 315, `important-leads-needs-you`). The row menu's **Mark important** /
+  - **Important leads Needs you** (invariant 319, `important-leads-needs-you`). The row menu's **Mark important** /
     **Not important** (or an agent's confirmed `mark_important`) sets `Workspace.important` (`{ at, by }`, on any
     workspace record that isn't archived, followed or not; `follow.control` `important`). In Needs you the Priority
     sort (the default) puts blocking asks first (tier 0: a permission, an error, a pause, a decision), then the rows

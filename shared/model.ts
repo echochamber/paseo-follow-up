@@ -240,7 +240,7 @@ export const workspaceSchema = z.object({
   snooze: z.object({ until: z.string(), at: z.string(), keys: z.array(z.string()) }).nullable().optional(),
   /**
    * Marked important by the developer (the row menu's Mark important, or an agent's confirmed `mark_important`): its
-   * Needs-you rows lead Needs you on every surface, after blocking asks (invariant 315, `important-leads-needs-you`).
+   * Needs-you rows lead Needs you on every surface, after blocking asks (invariant 319, `important-leads-needs-you`).
    * `at` is when it was marked, `by` who (developer, or agent:<id>). Null or absent: not important.
    */
   important: z.object({ at: z.string(), by: z.string().max(200) }).nullable().optional(),

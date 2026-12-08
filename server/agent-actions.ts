@@ -86,7 +86,7 @@ void DISPLAY_TOOLS;
 /** `timeZone`: where a snooze's "tonight"/"tomorrow" are (the developer's, from their client; the host's without one). */
 export function controlWorkspace(state: State, input: { workspaceId: string; repairCheck?: { prKey: string; check: string }; enable_auto_sends?: boolean; clearHold?: boolean; retryBatchId?: string; retryTask?: string; taskAuto?: { key: string; auto: boolean }; mainAgentId?: string; snooze?: { until: string } | null; important?: boolean }, now = Date.now(), timeZone?: string | null, by = "developer"): Workspace {
   const w = findWorkspace(state, input.workspaceId);
-  // Important (invariant 315) is the developer's mark, so it doesn't need Follow-up to be following the workspace: an
+  // Important (invariant 319) is the developer's mark, so it doesn't need Follow-up to be following the workspace: an
   // unfollowed workspace's agents still raise Needs-you rows. Only an archived one has nothing left to lead.
   if (input.important !== undefined) {
     if (w.archived) throw new Error("This workspace is archived, so it has no Needs you to lead.");
@@ -602,7 +602,7 @@ export class AgentActions {
    * name now and the name after; confirm runs the dialog's Rename with that exact name.
    */
   /**
-   * Mark important / Not important, the row menu's item (invariant 315): the same mutator, recorded as `agent:<id>`. A
+   * Mark important / Not important, the row menu's item (invariant 319): the same mutator, recorded as `agent:<id>`. A
    * workspace already in the asked state plans nothing.
    */
   private async planImportant(caller: string, args: { workspace?: string; important?: boolean }) {

@@ -3833,7 +3833,7 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    "19 subagents" while it ran; once it went idle the row vanished, not even Show all, though its subagents still ran,
    and it came back on the main agent's next turn. Guarded by `tests/subagents-idle-parent.test.ts` and `INVARIANTS`.
 
-315. **Important leads Needs you** (`important-leads-needs-you`). The developer can mark any workspace Follow-up has a
+319. **Important leads Needs you** (`important-leads-needs-you`). The developer can mark any workspace Follow-up has a
    record of (followed or not, not archived) Important from its row menu (Mark important / Not important), and an
    agent can with `mark_important` (planned, confirmed, recorded as `agent:<id>`). Both run one mutator
    (`controlWorkspace` `important`, stored as `Workspace.important`). Every surface that lists Needs you (Home, the

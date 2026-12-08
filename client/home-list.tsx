@@ -533,11 +533,11 @@ const Row = memo(function Row({ s: raw, theme, dense, touch, selected, onSelect,
   const lead = s.lead ? <><Text style={{ color: muted ? c.foregroundMuted : c.foreground }}>{s.lead.text}</Text>{s.lead.position ? `\u00a0${s.lead.position}` : ""}{s.line ? " · " : ""}</> : null;
   const line: ReactNode = s.word && !leads(s.group) ? (s.line ? <>{s.word} · {lead}{shownLine}</> : s.word) : <>{lead}{shownLine}</>;
   const via = hit?.via ? (() => { const e = excerpt(hit.via.text, hit.via.ranges, touch ? 90 : dense ? 90 : 44); return <>{FIELD_LABEL[hit.via.field]} · {marks(e.text, e.ranges, c)}</>; })() : null;
-  // Important (invariant 315): a quiet star before the title, so a row that leads Needs you says why. Part of the title's
+  // Important (invariant 319): a quiet star after the title, so a row that leads Needs you says why. Part of the title's
   // text, so every layout (phone, dense, wide) draws it and the title's width math counts it.
   const star = s.important ? IMPORTANT_STAR : "";
   const titleText = s.title + star + (s.agent ? ` › ${s.agent}` : "");
-  // After the title, muted at the meta size, so every row's title starts in the same column (invariant 315).
+  // After the title, muted at the meta size, so every row's title starts in the same column (invariant 319).
   const title = <>{marks(s.title, hit?.titleRanges, c)}{star ? <Text testID="follow-up-important" style={{ color: c.foregroundMuted, fontWeight: "400", fontSize: 11 }}>{star}</Text> : null}{s.agent ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{" › "}{marks(s.agent, hit?.agentRanges, c)}</Text> : null}</>;
   // Phones: "Working" under every row of a "Working 9" group says nothing the header didn't; one line per row instead.
   const generic = touch && !s.word && !s.lead && s.line === "Working";

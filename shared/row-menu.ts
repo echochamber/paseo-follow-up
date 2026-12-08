@@ -207,7 +207,7 @@ export function rowMenu(input: RowMenuInput): RowMenuSection[] {
       children: laterChoices(now, t).map(([id, label]) => ({ key: `later_ws:${id}`, action: "later_ws" as const, label, icon: "Clock", arg: id })) },
     !!workspaceLater.snoozedUntil && { key: "bring_back_ws", action: "bring_back_ws", label: "Bring back now", icon: "BellRing" },
   ] : [];
-  // Important (invariant 315), beside Pin in "go": its Needs-you rows lead Needs you. Any workspace Follow-up
+  // Important (invariant 319), beside Pin in "go": its Needs-you rows lead Needs you. Any workspace Follow-up
   // has a record of, followed or not; an archived one has no Needs you to lead.
   const important: RowMenuItem | null = w && !w.archived ? (w.important
     ? { key: "not_important", action: "not_important", label: "Not important", icon: "StarOff" }

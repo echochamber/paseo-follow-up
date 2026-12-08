@@ -439,7 +439,7 @@ function CardViewBody({ card, w, theme, compact, deps, navigation, gone, more, s
         {/* one-age-per-ask: a question card is as old as its question, whatever its row's flag says. */}
         {[cardAt ? agoText(age(cardAt, Date.now())) : "", s.project].filter(Boolean).map(x => ` · ${x}`).join("")}
         {sameWorkspace.length > 1 ? ` · ${nth + 1} of ${sameWorkspace.length} here` : ""}
-        {/* Important (invariant 315): the same quiet star Home's rows wear, in words here. */}
+        {/* Important (invariant 319): the same quiet star Home's rows wear, in words here. */}
         {s.important ? <Text testID="follow-up-important" style={{ color: c.foregroundMuted }}>{` ·${IMPORTANT_STAR} Important`}</Text> : null}
       </Text>
     </View>

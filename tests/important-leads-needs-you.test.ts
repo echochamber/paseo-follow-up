@@ -1,4 +1,4 @@
-// important-leads-needs-you (AGENTS.md invariant 315). 2026-12-08, Q251 = B: the developer marks a workspace Important
+// important-leads-needs-you (AGENTS.md invariant 319). 2026-12-08, Q251 = B: the developer marks a workspace Important
 // from its row menu (or an agent does, confirmed); its Needs-you rows then lead Needs you on every surface that lists it
 // (Home, the sidebar view, Catch up's deck), after blocking asks and before the ranker, which orders only within each
 // group. A separate mark from Paseo's pin.
@@ -40,7 +40,7 @@ const priorities = new Map<string, Priority>([
 ]);
 const tracked = (important: string[]) => ["old", "mid", "late", "perm"].map(id => ws(id, important.includes(id) ? { important: marked } : {}));
 
-test("315: an Important workspace's Needs-you row leads Needs you, after blocking asks, by urgency", () => {
+test("319: an Important workspace's Needs-you row leads Needs you, after blocking asks, by urgency", () => {
   const before = needsKeys(buildHome({ now: NOW, rows, tracked: tracked([]), paseo: [] }));
   assert.deepEqual(before, ["perm", "old", "mid", "late"], "without a mark: the blocking ask, then the oldest ask first");
   const after = buildHome({ now: NOW, rows, tracked: tracked(["late"]), paseo: [] });
@@ -48,7 +48,7 @@ test("315: an Important workspace's Needs-you row leads Needs you, after blockin
   assert.equal(after.groups.find(g => g.id === "needs")!.items.find(i => i.agentId === "late")!.important, true);
 });
 
-test("315: over the ranker too: the ranker orders only within the Important group and the rest", () => {
+test("319: over the ranker too: the ranker orders only within the Important group and the rest", () => {
   const ranked = (important: string[]) => {
     const sorted = [...buildHome({ now: NOW, rows, tracked: tracked(important), paseo: [] }).groups.find(g => g.id === "needs")!.items]
       .sort(compareFor("priority", "needs", priorities));
@@ -59,7 +59,7 @@ test("315: over the ranker too: the ranker orders only within the Important grou
   assert.deepEqual(ranked(["late", "mid"]), ["perm", "mid", "late", "old"], "two Important rows keep the ranker's order between them");
 });
 
-test("315: Priority keeps blocking asks above Important; Recent, Oldest and Name put Important first; other groups ignore it", () => {
+test("319: Priority keeps blocking asks above Important; Recent, Oldest and Name put Important first; other groups ignore it", () => {
   const s = (key: string, patch: Partial<Workstream>): Workstream => ({ key, group: "needs", tier: 2, icon: "Flag", tone: "warning", title: key, agent: null, line: "", badges: [], pr: null, at: at(10), readyToArchive: false, sig: key, ...patch } as Workstream);
   const items = [s("a-plain", { at: at(1) }), s("z-important", { important: true, at: at(400) }), s("m-block", { tier: 0, at: at(900) })];
   for (const mode of SORT_MODES as readonly SortMode[]) {
@@ -74,7 +74,7 @@ test("315: Priority keeps blocking asks above Important; Recent, Oldest and Name
   assert.deepEqual([...waiting].sort(compareFor("name", "waiting")).map(i => i.key), ["a-plain", "m-block", "z-important"], "outside Needs you the sort alone decides");
 });
 
-test("315: the sidebar view's own sort and Catch up's deck follow the same order", () => {
+test("319: the sidebar view's own sort and Catch up's deck follow the same order", () => {
   const model = buildHome({ now: NOW, rows, tracked: tracked(["late"]), paseo: [] });
   assert.equal(needsKeys(resortHome(model, "name"))[0], "late", "the sidebar's own sort (Name): Important first");
   assert.equal(needsKeys(resortHome(model, "recent"))[0], "late");
@@ -82,7 +82,7 @@ test("315: the sidebar view's own sort and Catch up's deck follow the same order
   assert.deepEqual(deck.map(c => c.s.agentId), ["perm", "late", "old", "mid"], "Catch up deals in Home's order");
 });
 
-test("315: the row menu offers Mark important and Not important, each an agent tool", () => {
+test("319: the row menu offers Mark important and Not important, each an agent tool", () => {
   const s = { key: "agent:late", workspaceId: "w-late", agentId: "late", title: "Tracked late", agent: null, group: "needs" } as unknown as Workstream;
   const items = (w: Partial<Workspace> | null) => rowMenu({ s, flagged: true, w: w as never }).flatMap(sec => sec.items).map(i => `${i.action}:${i.label}`);
   assert.ok(items(ws("late")).includes("important:Mark important"));
@@ -93,7 +93,7 @@ test("315: the row menu offers Mark important and Not important, each an agent t
   assert.equal(ROW_ACTIONS.not_important.tool, "mark_important");
 });
 
-test("315: the mark is the developer's: it needs no following, refuses an archived workspace, and moves no activity", () => {
+test("319: the mark is the developer's: it needs no following, refuses an archived workspace, and moves no activity", () => {
   const state: State = { version: 1, workspaces: [ws("late", { enable_tracking: false })] } as State;
   const w = controlWorkspace(state, { workspaceId: "w-late", important: true }, NOW);
   assert.deepEqual(w.important, { at: new Date(NOW).toISOString(), by: "developer" });
@@ -103,11 +103,11 @@ test("315: the mark is the developer's: it needs no following, refuses an archiv
   assert.throws(() => controlWorkspace(archived, { workspaceId: "w-gone", important: true }, NOW), /archived/);
 });
 
-test("315: the row and the view's head wear a quiet star; the label says Important", () => {
+test("319: the row and the view's head wear a quiet star; the label says Important", () => {
   assert.equal(IMPORTANT_STAR.trim(), "★");
 });
 
-test("315: a Transfer move keeps the mark; a copy doesn't carry it", () => {
+test("319: a Transfer move keeps the mark; a copy doesn't carry it", () => {
   const source = ws("late", { important: marked });
   const move = exportBundle(source, undefined, "move", "Tracked late");
   assert.equal(move.workspace.important, true);
@@ -117,7 +117,7 @@ test("315: a Transfer move keeps the mark; a copy doesn't carry it", () => {
   assert.equal(!!dest.workspaces[0]!.important, true);
 });
 
-test("315: mark_important plans first, runs only with confirm, and records the agent", async t => {
+test("319: mark_important plans first, runs only with confirm, and records the agent", async t => {
   const store = testStore(Store, await tempDir(t, "follow-important-"));
   await store.mutate(s => { s.workspaces = [ws("late")]; });
   const notes: string[] = [];

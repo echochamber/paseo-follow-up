@@ -39,7 +39,7 @@ const tie = (a: Workstream, b: Workstream) => a.key.localeCompare(b.key);
 const score = (s: Workstream, p: Map<string, Priority>) => s.workspaceId ? p.get(s.workspaceId)?.score ?? -1 : -1;
 
 /**
- * Important leads Needs you (invariant 315, `important-leads-needs-you`): the rows of workspaces the developer marked
+ * Important leads Needs you (invariant 319, `important-leads-needs-you`): the rows of workspaces the developer marked
  * important come first in Needs you. The Priority sort (the default, and the ranker's) keeps blocking asks above them
  * (`byPriority`: blocking, Important, the score, urgency); Recent, Oldest waiting and Name put them first and order the
  * rest as before. Outside Needs you it says nothing. Every surface that lists Needs you (Home, the sidebar view, Catch

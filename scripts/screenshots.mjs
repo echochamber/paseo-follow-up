@@ -3821,7 +3821,7 @@ async function shootAll({ shoot, seeded, plugin, home, cli, call }) {
       if (!/sort Recent/.test(side) || !/sort Priority/.test(home)) throw new Error(`expected the sidebar on Recent and Home on Priority: "${side}" / "${home}"`);
     });
   }
-  // Important leads Needs you (--only important, invariant 315): Home's Needs you before and after the developer marks
+  // Important leads Needs you (--only important, invariant 319): Home's Needs you before and after the developer marks
   // its last row's workspace important from the row menu, desktop and 390x844, dark and light. Checks the marked row
   // moved up under any blocking asks, wears the star, and that a reload keeps it (the mark is the worker's).
   if (only.includes("important")) {
