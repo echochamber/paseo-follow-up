@@ -209,6 +209,13 @@ These are product rules. Each has tests, and breaking one is a bug even when the
      workspace, a tick saves and runs `onChanged` once (`Store.batch`), an untouched workspace isn't copied or
      re-checked, and a save validates only changed workspaces. Per-tick work never scales with workspaces × agents.
      See [docs/architecture.md](docs/architecture.md); guarded by `tests/tick-copies.test.ts` and `test:scale`.
+   - **Start-up commits once** (`start-up-commits-once`): the worker's start-up mutations (recovery, every one-time
+     migration, history pruning) run inside one `Store.batch`, so state.json is scheduled and `onChanged` (scopes for
+     every workspace, the inbox's questions pass, the feeds) runs once for all of them, never once per migration. A
+     host that hasn't run them (an upgrade, and every cold start of `test:scale`'s seed, which records none) otherwise
+     pays a whole commit per migration in the start-up peak. 2026-12-06/07: two new migrations (drop-unsent-answers,
+     the pointer fold) moved CI's judged peak 328 → 333-334 MB; a seed that already recorded one read 5 MB lower on the
+     same code. Guarded by `tests/start-up-commits-once.test.ts` and `test:scale`.
    - **A nudge costs its workspace** (`a-nudge-costs-its-workspace`): a nudge (turn end, action, tool) reads, observes
      and discovers only its workspaces. Discovery there rescans only their dirty agents, from the turn read already kept
      (`TurnTimeline.since`, no daemon request) or, without one, with the nudge's own read of that agent, so nothing is
