@@ -8,8 +8,8 @@ by default; betas need no ask.
   installed, and Tom approved those notes. Cut the rc, install it, tell him, and wait. His OK naming the version is not
   enough on its own. Quote his approval of the notes in the release commit body.
 - **A patch** (fixes only) needs no per-version ask: beta first, then tell Tom it shipped.
-- **A stable hotfix** skips the beta, so it still needs his explicit OK for that exact version (see
-  [Stable hotfix](#stable-hotfix)).
+- **A stable hotfix** is a patch too and needs no ask either (Tom, 2026-12-05: "If it's not that hard I give you perms to release a patch by yourself"). It may skip its own beta
+  when the fixed code already ran live in a beta (see [Stable hotfix](#stable-hotfix)). Tell Tom after it ships.
 
 ## In a feature PR
 
@@ -103,15 +103,16 @@ stop.
 ## Stable hotfix
 
 A fix stable users need now, without the beta line's features (invariant 156,
-`stable-hotfix-from-the-last-stable-tag`). It's a patch cut from the latest stable tag, never from `main`. It skips
-the beta, not Tom's OK. Say 2.5.0 is `latest` and `main` carries 2.6.0's betas. Before any command:
+`stable-hotfix-from-the-last-stable-tag`). It's a patch cut from the latest stable tag, never from `main`. It may
+skip its own beta when the fixed code already ran live in a beta; as a patch it needs no ask. Say 2.5.0 is `latest`
+and `main` carries 2.6.0's betas. Before any command:
 
 1. **The fix lands on `main` first**, as a normal PR with its `changes/fix-*.md` fragment. A hotfix only carries
    commits `main` already has, so `main` never loses the fix. Find its commit with
    `gh pr view <N> --json mergeCommit -q .mergeCommit.oid` (for an issue, the PR that fixes it).
 2. **Base and version:** the base is the newest stable tag (`git tag -l 'v*' --sort=-v:refname | grep -v -- - | head -1`),
    the version is its next patch. Never reuse a shipped version.
-3. **Tom's OK names the version** ("ship 2.5.1 with the fix for #N"). Quote it in the release commit body. No OK, no tag.
+3. **No ask: it's a patch** (see Permission). Tell Tom after it ships.
 
 Then, start to finish:
 
@@ -126,10 +127,10 @@ git commit -m "ci: run checks on and accept a tag from the release branch"
 npm run release:version                          # must print 2.5.1 (a feat-* fragment refuses a patch)
 npm run release:notes 2.5.1                      # then curate the draft and delete the DRAFT line
 npm version 2.5.1 --no-git-tag-version
-git commit -am "chore: release paseo-follow-up v2.5.1" -m "Tom's OK: <his words naming 2.5.1>"
+git commit -am "chore: release paseo-follow-up v2.5.1"
 git push -u origin release/v2.5.1                # CI runs verify on the branch
 gh run list --branch release/v2.5.1 --workflow ci.yml   # wait until it's green
-git tag v2.5.1 && git push origin v2.5.1         # only after Tom's OK and green CI
+git tag v2.5.1 && git push origin v2.5.1         # only after green CI
 ```
 
 - **Pick what goes in** with `git log --cherry-pick --right-only --no-merges --format='%h %s' v2.5.0...origin/main`:

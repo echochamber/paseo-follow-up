@@ -3840,8 +3840,9 @@ See [docs/releasing.md](docs/releasing.md). In short:
   - **A minor or major stable** (`X.Y.0`) ships only after an rc (`X.Y.0-rc.N`) carried its final curated notes, was
     installed, and Tom approved those notes. Cut the rc, install it, tell him, and wait. His OK naming the version is
     not enough on its own. Quote his approval of the notes in the release commit body or the annotated tag.
-  - **A patch** (fixes only) needs no per-version ask: beta first, then tell Tom it shipped. A stable hotfix skips the
-    beta, so it still needs his explicit OK for that exact version (below).
+  - **A patch** (fixes only) needs no per-version ask: beta first, then tell Tom it shipped. A stable hotfix is a
+    patch too and needs no ask either (Tom, 2026-12-05: "If it's not that hard I give you perms to release a patch by yourself"); it may skip its own beta when the fixed code already ran live in a beta.
+    Tell Tom after it ships.
 - A PR that changes something users see adds `changes/<branch>.md` (rules in `changes/README.md`).
 - The orchestrator (Tom, or the coordinating agent he runs releases from), not the feature PR, runs
   `npm run release:notes <version>`, then bumps the version in the same release commit, tags `vX.Y.Z`, and lets the
@@ -3859,8 +3860,7 @@ See [docs/releasing.md](docs/releasing.md). In short:
 - **A stable hotfix ships from the last stable tag** (invariant 156, docs/releasing.md "Stable hotfix"): a
   `release/vX.Y.Z` branch from that tag, `git cherry-pick -x` of the approved `main` commits (plus `main`'s
   two workflow files while the tag predates them), curated patch notes and the bump in the release commit, `vX.Y.Z`
-  tagged on the branch after Tom's OK naming the version (it skips the beta, so it is the one patch that still
-  asks). `latest` moves; `beta` stays. Then a small PR on `main` adds the hotfix's CHANGELOG section and removes the
+  tagged on the branch (a patch, so no ask; tell Tom after it ships). `latest` moves; `beta` stays. Then a small PR on `main` adds the hotfix's CHANGELOG section and removes the
   shipped fragment.
 
 ### Versioning
@@ -3877,8 +3877,8 @@ Pick the version right before the release, never by keeping the betas' number:
 1. `npm run release:version` prints the next stable version and why. It counts from the newest stable section:
    a pending `changes/feat-*.md` makes a minor, and anything else a patch.
 2. A minor or major: cut its rc with the final curated notes, install it, and ask Tom to approve those notes; the
-   stable waits for that approval (How releases work). A patch after its beta needs no ask; tell Tom it shipped. A
-   stable hotfix still needs his OK naming the version.
+   stable waits for that approval (How releases work). A patch, a stable hotfix included, needs no ask; tell Tom it
+   shipped.
 3. `npm run release:notes <version>` drafts the section. It refuses a patch while a feature note is pending
    (`--allow-features` only with Tom's OK). Never hand-write a version's section, and bump only in the release commit.
 
