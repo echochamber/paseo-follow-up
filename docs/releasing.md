@@ -30,7 +30,8 @@ stop.
      release shows them as they are.
    - **Pick the version right before releasing, and keep the notes short** (AGENTS.md, "Versioning" and "Release
      notes"). Run `npm run release:version` to get the version; a minor or major goes to Tom as an rc with its
-     notes (see Permission). Features ship in a minor, never a patch, and a minor or patch gets one intro line and
+     notes (see Permission). After an rc it prints the rc's own version (`2.6.0` once `v2.6.0-rc.N` is tagged and
+     `v2.6.0` isn't), never one counted past the section the rc wrote. Features ship in a minor, never a patch, and a minor or patch gets one intro line and
      at most 6 bullets; a minor may add up to 3 screenshots (image lines, not counted toward its characters).
    - **A stable version or an rc is curated.** `npm run release:notes <version>` (`scripts/release-notes.mjs`)
      writes a DRAFT section: the fragments as starting material under a `<!-- DRAFT … -->` line, then a generated
