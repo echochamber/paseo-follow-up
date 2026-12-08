@@ -1,0 +1,231 @@
+// The daily message (docs/morning-brief.md#the-daily-message): the Overseer's page for today, one model for every
+// surface that shows it (the Overseer row's line and dot, its chat card, the message itself) and for `daily_message`
+// (invariant 316, the-day-is-one-message). Pure: the worker builds it from what it already holds plus one fast-model
+// pick of the asks in what the morning round read; nothing here reads anything.
+//
+// Its title is the date and what's in it ("Tue, Dec 8 · 2 asks from Slack, ACME-311 raised to Urgent"), built in code,
+// never a concept name: no "Morning brief", no "daily message" on screen.
+import { z } from "zod";
+import { dayLine, type BriefMeetingInput, type DayLine } from "./daily-brief";
+import { zoned } from "./linear-queue";
+import type { SinceLine } from "./brief-since";
+import type { Workstream } from "./home";
+import type { NobodyNeed } from "./nobody";
+
+/** Where a line goes when tapped: a Home row, an issue (Dispatch, Start…), or a link. */
+export type MessageOpen = { kind: "row"; key: string } | { kind: "issue"; key: string; url: string | null } | { kind: "url"; url: string };
+export type MessageLine = { id: string; icon: string; warn: boolean; title: string; meta: string | null; open: MessageOpen | null };
+export type MainTask = { id: string; title: string; why: string; open: MessageOpen };
+/**
+ * Something someone asked of the developer, or an issue nobody's on: what Open a workspace starts from. `source` is
+ * what Dispatch takes (an issue key or a link, or the ask's words when there is neither).
+ */
+export type ActionItem = { id: string; kind: "chat" | "issue"; title: string; who: string; quote: string | null; url: string | null; source: string;
+  /** The workspace already on it: the item shows it instead of Open a workspace. */
+  workspace: { key: string; title: string } | null };
+export type DailyMessage = {
+  /** The developer's day it is for (YYYY-MM-DD in their zone). */
+  day: string;
+  /** "Tue, Dec 8". */
+  date: string;
+  /** What's in it, the title's second half: "2 asks from Slack, ACME-311 raised to Urgent". */
+  headline: string;
+  /** `${date} · ${headline}`: the Overseer row's line and the chat card's title. */
+  title: string;
+  since: MessageLine[];
+  tasks: MainTask[];
+  /** Null: nothing was read (no source on), so the section isn't drawn; [] read and found none. */
+  actions: ActionItem[] | null;
+  day_line: DayLine | null;
+  /** Which sources the round read ("Linear", "Slack", "GitHub"), for the footer. */
+  sources: string[];
+  /** When the round read them (null: no reads, GitHub and the workspaces only). */
+  readAt: string | null;
+  createdAt: string;
+  trigger: "morning" | "developer" | "agent";
+  /** A read that failed, in one line ("Slack: needs a sign-in"); the message is built from what came back. */
+  errors: string[];
+};
+
+/** Main tasks shown; the rest are Home's Needs you. */
+export const TASKS_MAX = 3;
+/** Action items shown. */
+export const ACTIONS_MAX = 5;
+/** Since lines shown. */
+export const SINCE_MAX = 6;
+/** Regenerate at most this often (the button or `regenerate_day`). */
+export const REGENERATE_MIN_MS = 5 * 60_000;
+/** An ask's quote is cut to this many characters (it must still appear verbatim in what was read). */
+export const QUOTE_MAX = 200;
+export const TITLE_MAX = 90;
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const words = (n: number, one: string, many = `${one}s`) => n === 1 ? `a ${one}` : `${n} ${many}`;
+
+/** "Tue, Dec 8" in the developer's zone. */
+export function dateWords(now: number, timeZone: string): string {
+  return new Date(now).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone });
+}
+
+/** A merged PR, a review asked of the developer, a workspace finished: what the round found outside Linear. */
+export type MergedPr = { title: string; number: number; repo: string; url: string | null; at: string };
+export type ReviewAsk = { title: string; number: number; repo: string; url: string | null; author: string | null };
+export type MessageInput = {
+  now: number; timeZone: string; trigger: DailyMessage["trigger"];
+  /** The queue's Since lines (shared/brief-since.ts), since the developer last read it. */
+  linear: readonly SinceLine[];
+  merged: readonly MergedPr[];
+  reviews: readonly ReviewAsk[];
+  /** "3 workspaces finished, 2 cleared on their own" material: Home's cleared line and the rows it names. */
+  cleared: { line: string | null; titles: string[] };
+  /** Home's Needs-you rows in Home's order (AI priority when it's on). */
+  needs: readonly Workstream[];
+  /** Issues nobody's on (raised, new at Urgent or High). */
+  nobody: readonly NobodyNeed[];
+  meetings: readonly BriefMeetingInput[] | null;
+  /** The picked asks (validated: validAsks); null when nothing was read. */
+  asks: ActionItem[] | null;
+  /** Which chat the asks came from ("Slack"), for the headline. */
+  chatLabel: string | null;
+  sources: string[];
+  readAt: string | null;
+  errors?: string[];
+};
+
+const issueLine = (l: SinceLine): MessageLine => ({ id: `linear:${l.id}`, icon: l.icon, warn: l.warn, title: [l.head, l.sub].filter(Boolean).join(" · "), meta: l.meta, open: l.source ? { kind: "issue", key: l.source, url: l.url } : l.workspace ? { kind: "row", key: `ws:${l.workspace.workspaceId}` } : l.url ? { kind: "url", url: l.url } : null });
+
+/** Since yesterday: Linear's changes, merges, reviews asked of the developer, workspaces that finished. */
+export function sinceLines(input: Pick<MessageInput, "linear" | "merged" | "reviews" | "cleared">): MessageLine[] {
+  const out: MessageLine[] = input.linear.map(issueLine);
+  if (input.merged.length) {
+    const named = input.merged.slice(0, 2).map(p => `#${p.number} ${p.title}`).join(" and ");
+    const more = input.merged.length > 2 ? ` and ${input.merged.length - 2} more` : "";
+    out.push({ id: "merged", icon: "GitMerge", warn: false, title: `${named}${more} merged`, meta: [...new Set(input.merged.map(p => p.repo))].join(", "), open: input.merged.length === 1 && input.merged[0].url ? { kind: "url", url: input.merged[0].url } : null });
+  }
+  for (const r of input.reviews) out.push({ id: `review:${r.repo}#${r.number}`, icon: "Eye", warn: false, title: `${r.author ? `${r.author} asked you` : "You were asked"} to review #${r.number} ${r.title}`, meta: r.repo, open: r.url ? { kind: "url", url: r.url } : null });
+  if (input.cleared.line) out.push({ id: "cleared", icon: "CircleCheck", warn: false, title: input.cleared.line, meta: input.cleared.titles.slice(0, 3).join(", ") || null, open: null });
+  return out.slice(0, SINCE_MAX);
+}
+
+/** Your main tasks: Home's order, workspaces first, then issues nobody's on; never the same workspace twice. */
+export function mainTasks(needs: readonly Workstream[], nobody: readonly NobodyNeed[]): MainTask[] {
+  const out: MainTask[] = []; const seen = new Set<string>();
+  for (const w of needs) {
+    const id = w.workspaceId ?? w.key;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id: w.key, title: w.title, why: [w.word, w.line].filter(Boolean).join(" · "), open: { kind: "row", key: w.key } });
+  }
+  for (const n of nobody) out.push({ id: `issue:${n.key}`, title: `${n.key} ${n.title}`, why: n.raisedTo === 1 ? "Urgent · nobody's on it" : n.raisedTo === 2 ? "High · nobody's on it" : "Nobody's on it", open: { kind: "issue", key: n.key, url: n.url } });
+  return out.slice(0, TASKS_MAX);
+}
+
+/** Issues nobody's on, as action items (no model: the queue already says why). */
+export function issueActions(nobody: readonly NobodyNeed[]): ActionItem[] {
+  return nobody.map(n => ({ id: `issue:${n.key}`, kind: "issue" as const, title: `${n.key} ${n.title}`, who: n.raisedTo === 1 ? "Linear · raised to Urgent" : n.raisedTo === 2 ? "Linear · raised to High" : "Linear · new, nobody's on it", quote: null, url: n.url, source: n.key, workspace: null }));
+}
+
+const PRIORITY: Record<number, string> = { 1: "Urgent", 2: "High" };
+/** What's in it, in a few words: the two loudest things, never a concept name. */
+export function messageHeadline(input: Pick<MessageInput, "linear" | "merged" | "reviews" | "cleared" | "nobody" | "chatLabel"> & { chatAsks: number }): string {
+  const parts: string[] = [];
+  if (input.chatAsks) parts.push(`${words(input.chatAsks, "ask")}${input.chatLabel ? ` from ${input.chatLabel}` : ""}`);
+  const raised = input.nobody.find(n => n.raisedTo && PRIORITY[n.raisedTo]);
+  if (raised) parts.push(`${raised.key} raised to ${PRIORITY[raised.raisedTo!]}`);
+  else { const warn = input.linear.find(l => l.warn); if (warn) parts.push(warn.head); }
+  if (input.reviews.length) parts.push(input.reviews.length === 1 ? "a review asked of you" : `${input.reviews.length} reviews asked of you`);
+  if (input.merged.length) parts.push(`${plural(input.merged.length, "PR")} merged`);
+  if (!parts.length && input.linear.length) parts.push(`${plural(input.linear.length, "change")} in your Linear queue`);
+  if (!parts.length && input.cleared.line) parts.push(input.cleared.line);
+  if (!parts.length) return "Nothing new since yesterday";
+  const head = parts.slice(0, 2).join(", ");
+  return head.charAt(0).toUpperCase() + head.slice(1);
+}
+
+/** The day's message from what the round found. Pure: the same inputs give the same message. */
+export function buildDailyMessage(input: MessageInput): DailyMessage {
+  const z = zoned(input.now, input.timeZone);
+  const date = dateWords(input.now, input.timeZone);
+  const chat = input.asks?.filter(a => a.kind === "chat") ?? [];
+  const actions = input.asks === null ? null : [...chat, ...issueActions(input.nobody)].slice(0, ACTIONS_MAX);
+  const headline = messageHeadline({ ...input, chatAsks: chat.length });
+  // An issue that is an action item isn't a main task too, and a main task's workspace isn't an action item's.
+  const acted = new Set((actions ?? []).map(a => a.id));
+  const tasks = mainTasks(input.needs, input.nobody.filter(n => !acted.has(`issue:${n.key}`)));
+  return {
+    day: z.day, date, headline, title: `${date} · ${headline}`,
+    since: sinceLines(input), tasks, actions,
+    day_line: input.meetings ? dayLine(input.meetings, input.now, input.timeZone) : null,
+    sources: input.sources, readAt: input.readAt, createdAt: new Date(input.now).toISOString(), trigger: input.trigger, errors: input.errors ?? [],
+  };
+}
+
+// ---- the asks: one fast-model pick, checked against what was read ----
+
+/** A chat message the round read: a candidate ask. */
+export type AskCandidate = { id: string; where: string; who: string | null; text: string; at: string | null; url: string | null };
+export const ASK_CANDIDATES_MAX = 40;
+export const askReplySchema = z.object({ asks: z.array(z.object({ id: z.string().max(20), title: z.string().max(200), quote: z.string().max(600) })).max(20) });
+export type AskReply = z.infer<typeof askReplySchema>;
+export const ASK_SYSTEM = "You pick, from messages the developer received, the ones that ask the developer to do something. Reply with the JSON object only: no prose, no code fence. Quote only words that are in the message, exactly.";
+
+export function askPrompt(candidates: readonly AskCandidate[]): string {
+  const lines = candidates.slice(0, ASK_CANDIDATES_MAX).map(c => `${c.id} · ${c.where} · ${c.who ?? "-"} · ${c.text.replace(/\s+/g, " ").slice(0, 600)}`);
+  return [
+    "Below are messages from the developer's chat since yesterday (id · where · who · text).",
+    "Pick the ones that ask the developer to do, review, decide or answer something. Leave out FYIs, thanks, and asks to someone else.",
+    `For each: its id, a title of at most ${TITLE_MAX} characters saying what is asked in plain words, and a quote of at most ${QUOTE_MAX} characters copied exactly from its text.`,
+    'Reply {"asks":[{"id":"<id>","title":"<what is asked>","quote":"<exact words from the text>"}]}. None: {"asks":[]}.',
+    "",
+    ...lines,
+  ].join("\n");
+}
+
+const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+/**
+ * The model's picks, kept only when they hold up: the id is a candidate, the quote appears verbatim in that message
+ * (whitespace aside), the title is non-empty. The link is the candidate's own, never the model's. One item per
+ * message, in the candidates' order.
+ */
+export function validAsks(candidates: readonly AskCandidate[], reply: AskReply): ActionItem[] {
+  const byId = new Map(candidates.map(c => [c.id, c]));
+  const out: ActionItem[] = []; const used = new Set<string>();
+  for (const a of reply.asks) {
+    const c = byId.get(a.id);
+    const quote = squash(a.quote).slice(0, QUOTE_MAX);
+    const title = squash(a.title).slice(0, TITLE_MAX);
+    if (!c || used.has(c.id) || !title || !quote || !squash(c.text).includes(quote)) continue;
+    used.add(c.id);
+    out.push({ id: `chat:${c.id}`, kind: "chat", title, who: [c.who, c.where].filter(Boolean).join(" · "), quote, url: c.url, source: c.url ?? quote, workspace: null });
+  }
+  const order = new Map(candidates.map((c, i) => [`chat:${c.id}`, i]));
+  return out.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+}
+
+// ---- the Overseer row and the chat card ----
+
+/** The Overseer row's signal: today's title, and a dot until the developer opens it (host-scoped `seenAt`). */
+export function daySignal(message: Pick<DailyMessage, "day" | "title" | "createdAt"> | null, seenAt: string | null, now: number, timeZone: string): { line: string; dot: boolean } | null {
+  if (!message || message.day !== zoned(now, timeZone).day) return null;
+  return { line: message.title, dot: !seenAt || Date.parse(seenAt) < Date.parse(message.createdAt) };
+}
+
+/** The chat card's second line: what's inside, counted. */
+export function cardLine(m: Pick<DailyMessage, "since" | "tasks" | "actions" | "readAt">, timeZone: string): string {
+  const read = m.readAt ? `read ${new Date(m.readAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone })}` : "from GitHub and your workspaces";
+  return [m.since.length ? `${m.since.length} since yesterday` : null, m.tasks.length ? plural(m.tasks.length, "main task") : null, m.actions?.length ? plural(m.actions.length, "action item") : null, read].filter(Boolean).join(" · ");
+}
+
+/** The chat card Follow-up appends to the Overseer's chat once a day (timeline kind `daily-message`). */
+export const DAY_CARD_KIND = "daily-message";
+export const DAY_CARD_VERSION = 1;
+export const dayCardSchema = z.object({ day: z.string(), title: z.string(), line: z.string() });
+export type DayCard = z.infer<typeof dayCardSchema>;
+export const dayCard = (m: DailyMessage, timeZone: string): DayCard => ({ day: m.day, title: m.title, line: cardLine(m, timeZone) });
+
+/** May Regenerate run now? A run in flight or one inside REGENERATE_MIN_MS answers with when the last one ran. */
+export function regenerateGate(last: string | null, running: boolean, now: number): { ok: true } | { ok: false; reason: "running" | "recent"; at: string | null } {
+  if (running) return { ok: false, reason: "running", at: last };
+  if (last && now - Date.parse(last) < REGENERATE_MIN_MS && now >= Date.parse(last)) return { ok: false, reason: "recent", at: last };
+  return { ok: true };
+}
