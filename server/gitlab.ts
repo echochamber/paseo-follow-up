@@ -19,6 +19,11 @@ import type { Observation } from "./github";
  * the full read decides on moved (`mrPrint`: updated_at, sha, state, target, draft, conflicts, merge status, the head
  * pipeline's id and status) its last snapshot stands, up to SAFETY_READ_MS. While its pipeline runs, the jobs are read
  * again (one more call); anything else that moved reads approvals, discussions and jobs too.
+ *
+ * Rate limits (HTTP 429, `gitlab-rate-limit-pauses-the-host`): like GitHub's out-of-budget, nothing more is read on that
+ * host until the pause ends; each MR keeps its last snapshot and its last error (no new error, nothing blanked), and an
+ * MR never read yet says when reads resume. glab 1.132.0 prints only `glab: HTTP 429` (no Retry-After), so the pause is
+ * GitLab.com's one-minute window, doubling while 429s repeat, up to 15 minutes; a successful read ends the doubling.
  */
 export type GlabApi = (host: string, path: string) => Promise<unknown>;
 type Node = Record<string, any>;
@@ -42,7 +47,7 @@ export function glabArgs(host: string, path: string, env: NodeJS.ProcessEnv): { 
   };
 }
 /** The HTTP status in glab's error line, `glab: 404 Project Not Found (HTTP 404)`. */
-export const glabStatus = (stderr: string): number | null => { const m = /\(HTTP (\d{3})\)/.exec(stderr) ?? /\b([45]\d\d)\b/.exec(stderr); return m ? Number(m[1]) : null; };
+export const glabStatus = (stderr: string): number | null => { const m = /\bHTTP (\d{3})\b/.exec(stderr) ?? /\b([45]\d\d)\b/.exec(stderr); return m ? Number(m[1]) : null; };
 /** `glab api`, parsed as JSON. An argument array, never a shell. Paging is ours: glab's `--paginate` prints one array per page back to back. */
 export function glabApi(env: NodeJS.ProcessEnv = process.env): GlabApi {
   const bin = env.FOLLOW_UP_GLAB_BIN || "glab";
@@ -147,6 +152,10 @@ export const TRUNK_TTL_MS = 60 * 60_000;
 const UNAVAILABLE = "GitLab status unavailable; check glab authentication and project access";
 const MISSING = "GitLab status unavailable: glab isn't installed on this machine";
 const GONE = "Merge request unavailable; check access and its number";
+/** The first pause after a 429, and the longest (it doubles while 429s repeat). */
+export const LIMIT_PAUSE_MS = 60_000;
+export const LIMIT_PAUSE_MAX_MS = 15 * 60_000;
+const hostOf = (p: Pr) => gitlabParts(p.repo).host;
 const finalMerged = (p: Pr) => (p.snapshot?.state === "MERGED" || p.snapshot?.state === "CLOSED") && !!p.snapshot.complete;
 
 export class Gitlab {
@@ -158,8 +167,10 @@ export class Gitlab {
   /** The last full read of each MR: its print, when, and the parts a lone MR read can't see. */
   private full = new Map<string, { print: string; at: number; approvals: Node | null; threads: Snapshot["threads"]; whole: boolean }>();
   private trunks = new Map<string, { until: number; branch: Promise<string> }>();
+  /** Hosts that answered 429: no reads there until `until`; `ms` is the pause that set it (the next one doubles it). */
+  private limited = new Map<string, { until: number; ms: number }>();
   /** glab calls made, for tests and the poll-cost harness. `reused`: MRs whose lone read settled them. */
-  readonly stats = { calls: 0, skipped: 0, reused: 0 };
+  readonly stats = { calls: 0, skipped: 0, reused: 0, limited: 0 };
   constructor(private api: GlabApi = glabApi(), private now = Date.now) {}
 
   private call(repo: string, path: string): Promise<unknown> { this.stats.calls++; return this.api(gitlabParts(repo).host, path); }
@@ -205,7 +216,8 @@ export class Gitlab {
       }
     }
     for (let i = 0; i < due.length; i += PARALLEL) {
-      const read = await Promise.all(due.slice(i, i + PARALLEL).map(async p => [p, await this.read(p, !o.background || !!o.fresh?.has(p.key))] as const));
+      // A host that answered 429 is read no more until its pause ends, even within this pass (no tight loop).
+      const read = await Promise.all(due.slice(i, i + PARALLEL).map(async p => [p, this.paused(hostOf(p)) ? this.waiting(p) : await this.read(p, !o.background || !!o.fresh?.has(p.key))] as const));
       for (const [p, value] of read) result.set(p.key, value);
     }
     for (const [key, value] of result) this.remember(key, value);
@@ -219,6 +231,7 @@ export class Gitlab {
       const mr = await this.call(p.repo, gitlabMrApi(p.repo, p.number)) as Node;
       if (!mr || typeof mr !== "object" || typeof mr.sha !== "string") throw new GlabError("Merge request unavailable", 404);
       this.readAt.set(p.key, this.now());
+      this.limited.delete(hostOf(p)); // the host answers again: a later 429 starts from the first pause
       const print = mrPrint(mr);
       const before = this.full.get(p.key);
       const last = this.last.get(p.key);
@@ -241,6 +254,7 @@ export class Gitlab {
       return { snapshot: parseMr(mr, { trunk, approvals, threads, jobs: jobs.items, whole, observedAt: askedAt }), error: null };
     } catch (error) {
       const e = error as GlabError;
+      if (e?.status === 429) { this.limit(hostOf(p)); return this.waiting(p); }
       if (e?.missing) return this.standIn(p, MISSING);
       if (e?.status === 404) return { snapshot: null, error: GONE };
       return this.standIn(p, UNAVAILABLE);
@@ -253,6 +267,22 @@ export class Gitlab {
     if (last?.snapshot) return { snapshot: { ...last.snapshot }, error: why ?? last.error };
     if (p.snapshot?.complete) return { snapshot: { ...p.snapshot }, error: why ?? null };
     return { snapshot: null, error: why ?? last?.error ?? UNAVAILABLE };
+  }
+  private paused(host: string): boolean { return (this.limited.get(host)?.until ?? 0) > this.now(); }
+  private limit(host: string): void {
+    const before = this.limited.get(host);
+    if (before && before.until > this.now()) return; // reads already in flight when the 429 came: one pause
+    const ms = before ? Math.min(before.ms * 2, LIMIT_PAUSE_MAX_MS) : LIMIT_PAUSE_MS;
+    this.limited.set(host, { until: this.now() + ms, ms });
+  }
+  /** During a pause: the last observation as it was (no new error), else when reads resume. */
+  private waiting(p: Pr): Observation {
+    this.stats.limited++;
+    const last = this.last.get(p.key);
+    if (last?.snapshot) return { snapshot: { ...last.snapshot }, error: last.error };
+    if (p.snapshot?.complete) return { snapshot: { ...p.snapshot }, error: null };
+    const until = this.limited.get(hostOf(p))?.until ?? this.now();
+    return { snapshot: null, error: `GitLab's API limit for this account is reached; Follow-up reads again after ${new Date(until).toISOString().slice(11, 16)} UTC` };
   }
   private remember(key: string, value: Observation): void {
     const { observedAt: _, ...content } = value.snapshot ?? ({} as Partial<Snapshot>);

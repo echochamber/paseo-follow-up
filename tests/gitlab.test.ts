@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { Gitlab, GlabError, checksOf, glabApi, glabArgs, glabStatus, mergeState, mrPrint, reviewDecision, threadsOf, type GlabApi } from "../server/gitlab";
+import { Gitlab, GlabError, LIMIT_PAUSE_MAX_MS, LIMIT_PAUSE_MS, checksOf, glabApi, glabArgs, glabStatus, mergeState, mrPrint, reviewDecision, threadsOf, type GlabApi } from "../server/gitlab";
 import { Github } from "../server/github";
 import type { GithubApi } from "../server/github-api";
 import { parsePrRef } from "../shared/check-watch";
@@ -83,6 +83,42 @@ test("a final merged MR isn't read again; a failure never blanks a known one; a 
   assert.match((await missing.observe([mr(18)])).get(`${REPO}#18`)!.error!, /glab isn't installed/);
 });
 
+test("gitlab-rate-limit-pauses-the-host: a 429 keeps every snapshot, pauses the host and backs off", async t => {
+  let now = clock;
+  const dir = await tempDir(t, "fake-glab-");
+  const log = join(dir, "calls.log"), limit = join(dir, "limited");
+  const calls = async () => (await readFile(log, "utf8")).trim().split("\n").length;
+  const lab = new Gitlab(fake({ FAKE_GLAB_LOG: log, FAKE_GLAB_RATE_LIMIT: limit }), () => now);
+  const first = await lab.observe([mr(18), mr(19)]);
+  const title = first.get(`${REPO}#18`)!.snapshot!.title;
+  await writeFile(limit, "");
+  now += 10 * 60_000;
+  const before = await calls();
+  const limited = await lab.observe([mr(18), mr(19), mr(20)], { fresh: new Set([`${REPO}#18`, `${REPO}#19`, `${REPO}#20`]) });
+  assert.equal(limited.get(`${REPO}#18`)!.snapshot!.title, title, "nothing blanked");
+  assert.equal(limited.get(`${REPO}#18`)!.error, null, "no new error on a known MR");
+  assert.equal(limited.get(`${REPO}#19`)!.error, null);
+  assert.match(limited.get(`${REPO}#20`)!.error!, /API limit for this account is reached; Follow-up reads again after \d\d:\d\d UTC/);
+  assert.ok(await calls() - before <= 3, "only the reads already in flight when the 429 came (one batch)");
+  const paused = await calls();
+  now += LIMIT_PAUSE_MS - 1_000;
+  await lab.observe([mr(18), mr(19)], { fresh: new Set([`${REPO}#18`, `${REPO}#19`]) });
+  assert.equal(await calls(), paused, "no read on the host during the pause, even a fresh one");
+  now += 2_000;
+  await lab.observe([mr(18)], { fresh: new Set([`${REPO}#18`]) });
+  assert.equal(await calls(), paused + 1, "after the pause: one try");
+  now += LIMIT_PAUSE_MS + 1_000;
+  await lab.observe([mr(18)], { fresh: new Set([`${REPO}#18`]) });
+  assert.equal(await calls(), paused + 1, "a repeated 429 doubles the pause");
+  now += LIMIT_PAUSE_MS;
+  await rm(limit);
+  const back = await lab.observe([mr(18)], { fresh: new Set([`${REPO}#18`]) });
+  assert.equal(back.get(`${REPO}#18`)!.error, null);
+  assert.equal(back.get(`${REPO}#18`)!.snapshot!.title, title);
+  assert.ok(LIMIT_PAUSE_MAX_MS <= 15 * 60_000);
+  assert.ok(lab.stats.limited > 0);
+});
+
 test("glab's own shapes (1.132.0): a host with a port goes in GITLAB_HOST, the update check is off, errors carry HTTP status", async () => {
   assert.deepEqual(glabArgs("gitlab.acme.dev", "projects/x", {}).args, ["api", "--hostname", "gitlab.acme.dev", "projects/x"]);
   const ported = glabArgs("gitlab.acme.dev:8443", "projects/x", { GITLAB_HOST: "other.example" });
@@ -94,6 +130,7 @@ test("glab's own shapes (1.132.0): a host with a port goes in GITLAB_HOST, the u
   assert.equal(prompt.GLAB_NO_PROMPT, "1"); assert.equal(prompt.NO_PROMPT, undefined, "the deprecated name puts a warning ahead of every error");
   assert.equal(glabStatus("glab: 404 Project Not Found (HTTP 404)\n"), 404);
   assert.equal(glabStatus("glab: Retry later (HTTP 429)\nglab: rate limited, retry after 30s\n"), 429);
+  assert.equal(glabStatus("glab: HTTP 429\n"), 429, "1.132.0's rate limit line has no message");
   assert.equal(glabStatus("error parsing --hostname: invalid hostname."), null);
   await assert.rejects(fake()("gitlab.acme.dev:8443", "projects/platform%2Fapp/merge_requests/5"), (e: GlabError) => e.status === 401 && /401 Unauthorized/.test(e.message));
   await assert.rejects(fake()("gitlab.acme.dev", "projects/platform%2Fweb%2Fapp/merge_requests/77"), (e: GlabError) => e.status === 404);

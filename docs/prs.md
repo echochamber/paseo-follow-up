@@ -68,7 +68,10 @@ prints each page as its own array) and fills the same Snapshot GitHub's reader d
 It backs off like GitHub's reader (`dueForRead`, merged and closed MRs aren't read again). A due MR is read alone first;
 when nothing the full read decides on moved (`mrPrint`) its last snapshot stands, up to `SAFETY_READ_MS`; while its
 pipeline runs only the jobs are read again. A failed read keeps what is known; a 404 says the merge request is
-unavailable; no glab says so. `wait_for_checks` follows GitLab merge requests from these reads. Merge, merge when
+unavailable; no glab says so. A rate limit (HTTP 429, `gitlab-rate-limit-pauses-the-host`) pauses reads on that host,
+like GitHub's out-of-budget: each MR keeps its last snapshot and its last error (no new error), one never read
+says when reads resume, and nothing on that host is read, even fresh, until the pause ends. glab 1.132.0 prints only `glab: HTTP 429` (no Retry-After), so the pause is one minute,
+doubling while 429s repeat, up to 15; a successful read starts over. `wait_for_checks` follows GitLab merge requests from these reads. Merge, merge when
 ready, retargeting and reviewers aren't on GitLab yet: the PR sheet links the merge request on GitLab (never Graphite,
 `viaGraphite`) and those actions answer "isn't on GitLab yet". Tests use `tests/fixtures/fake-glab.mjs` with
 `tests/fixtures/glab/` (`tests/gitlab.test.ts`).

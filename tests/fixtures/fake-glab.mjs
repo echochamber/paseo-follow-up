@@ -5,8 +5,9 @@
 // the fixture, else 1). Answers come from FAKE_GLAB_FIXTURE, a JSON map of "<host> <path>" to a response, or
 // {"$status": 404, "message": "..."} for an HTTP error: glab prints the error body on stdout, `glab: <message> (HTTP
 // <status>)` on stderr, and exits 1. A list page past the first that the fixture doesn't name is empty. Each call is
-// appended to FAKE_GLAB_LOG, one line each.
-import { appendFileSync, readFileSync } from "node:fs";
+// appended to FAKE_GLAB_LOG, one line each. While the file FAKE_GLAB_RATE_LIMIT names exists, every api call is refused
+// the way glab 1.132.0 shows GitLab.com's rate limit: `glab: HTTP 429` on stderr (no message, no Retry-After), exit 1.
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
 // glab 1.132.0 warns on stderr, ahead of anything else, when the deprecated NO_PROMPT is set.
@@ -18,6 +19,7 @@ const host = at >= 0 ? args[at + 1] : process.env.GITLAB_HOST || "gitlab.com";
 if (args[0] === "auth" && args[1] === "status") process.exit(Object.keys(fixture).some(k => k.startsWith(`${host} `)) ? 0 : 1);
 if (args[0] !== "api") { process.stderr.write(`fake glab: unknown command ${args[0]}\n`); process.exit(2); }
 if (at >= 0 && host.includes(":")) { process.stderr.write("\n   ERROR  \n\n  error parsing --hostname: invalid hostname.\n\n"); process.exit(1); }
+if (process.env.FAKE_GLAB_RATE_LIMIT && existsSync(process.env.FAKE_GLAB_RATE_LIMIT)) { process.stdout.write("Retry later\n"); process.stderr.write("glab: HTTP 429\n"); process.exit(1); }
 const path = args.at(-1);
 const bare = path.replace(/[?&](?:per_page|page)=\d+/g, "").replace(/^([^?]*)&/, "$1?");
 const page = Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1);
