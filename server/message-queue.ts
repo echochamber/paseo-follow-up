@@ -117,6 +117,8 @@ export class MessageQueue {
   private sentAt = new Map<string, number>();
   /** When Follow-up's last send to this agent started, or null (since this worker started). */
   lastSendTo(agentId: string): number | null { return this.sentAt.get(agentId) ?? null; }
+  /** Called once a send's items settle as sent, with who got them (the worker marks the main agent's own use). */
+  onSent?: (items: readonly QueueItem[], to: string | null, recovered?: boolean) => void;
   private images: QueueImages | null;
   constructor(readonly directory: string, private courier: Courier, o: { health?: WriteHealth; writeMs?: number; images?: QueueImages } = {}) {
     this.scale = queueTimeScale(directory);
@@ -302,7 +304,12 @@ export class MessageQueue {
     if ("defer" in r) { await this.neverLeft(item, r.defer); return null; }
     if (item.state === "uncertain" && item.envelope) {
       const arrived = await this.check(item, r.target);
-      if (arrived.found) { await this.settle(item, "sent", null, arrived.found); return null; }
+      if (arrived.found) {
+        await this.settle(item, "sent", null, arrived.found);
+        // Found in the chat after its send timed out: the listener hears it like a send confirmed at once.
+        try { this.onSent?.([item], arrived.found, true); } catch { /* a listener never fails a send */ }
+        return null;
+      }
       if (arrived.unknown) {
         // An unknown isn't a no: check again on the ladder, its last step for as long as the chat can't tell. Never
         // failed here (a-queued-message-never-stops-short): only a gone target stops a message.
@@ -357,6 +364,7 @@ export class MessageQueue {
       const { to, receipt: real } = typeof sent === "string" ? { to: sent, receipt: null } : sent;
       const receipt = real ?? harnessReceipt(this.directory);
       for (const item of items) { if (item.envelope) item.envelope.to = to; item.receipt = receipt; await this.settle(item, "sent", null, to); }
+      try { this.onSent?.(items, to); } catch { /* a listener never fails a send */ }
     } catch (error) {
       if (this.stopped) return;
       for (const item of items) {

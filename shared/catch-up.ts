@@ -283,8 +283,8 @@ export const CATCH_UP_KEYS: readonly { key: string; what: string; action: CatchU
   { key: "R", what: "Go to the queue, and back", action: "rail", combos: ["R"] },
   { key: "↑ / ↓", what: "Move in the queue (Enter opens)", action: "rail-up", combos: ["ArrowUp", "ArrowDown"], when: "rail" },
   { key: "S", what: "Show the keys", action: "keys", combos: ["S"] },
-  // An answer to one of your questions (Your questions) has no options, so D, W and T are its own: Done, Reply, Task.
-  { key: "D", what: "Done: the answer is read", action: "done", combos: ["D"], when: "answer" },
+  // An answer to one of your questions (Your questions) has no options, so D, W and T are its own: Read, Reply, Task.
+  { key: "D", what: "Read: takes the answer off the list", action: "done", combos: ["D"], when: "answer" },
   { key: "W", what: "Reply with a follow-up question", action: "reply", combos: ["W"], when: "answer" },
   { key: "T", what: "Make a task of it", action: "task", combos: ["T"], when: "answer" },
   { key: "X", what: "Leave Catch up", action: "leave", combos: ["X"] },

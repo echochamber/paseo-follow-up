@@ -328,7 +328,7 @@ Queued with when it retries, Retrying, Failed with **Retry**, Not sent) and clea
   or queued to go out on its own (clock glyph), never Running's spinner. `sendingOf` gives each row its line (count,
   then when and why, never the workspace's or agent's title), and Send now only where the server would take the
   developer's Send and the send doesn't wait on them; a send that waits on the developer is a Needs-you item only
-  (invariant `sending-never-waits-on-you`), said once: "Send · You haven't messaged this agent lately, so it waits for you", or with
+  (invariant `sending-never-waits-on-you`), said once: "Send · This agent hasn't been in use lately, so it waits for you" (in use: the developer's message or the agent's own work, invariant 1), or with
   Auto off "Send · 2 tasks ready · auto-send is off here", never the row's title. Wherever that item shows, so does
   its Send (invariant 317, `a-send-that-waits-on-you-has-its-send`): `sendAsk` picks it, a row offers it as a Send
   chip (Home, the sidebar view, phones, the new view's index) and a card or page as `SendButton`
@@ -528,7 +528,7 @@ about a card (`cardKey`), a free question has `cardKey: null`. Design: `DESIGN.m
   or answered and not opened, waits; opened (`seen`) or Done or withdrawn is settled. The chat card shows the answer's
   first line (`answerLine`) and opens the whole answer in place, which reads it. The new workspace view has no Your
   questions card: each unread answer is a Needs-you row there (`needsEntries` `answers`, last, Home's look, counted in
-  every Needs-you number), the question with the answer's first line; it opens in the reader with Done · Reply · Make a
+  every Needs-you number), the question with the answer's first line; it opens in the reader with Read · Reply · Make a
   task · Open chat (`AnswerItem`) and is read on open. Everything else folds behind one "Your questions" row (not
   counted) that opens the whole card (ask field, asking, history) in the reader.
 - **Needs you** (Q172 C=a): an unread answer (`unreadAnswer`: answered, from its chat, or failed, not yet read) puts
@@ -548,7 +548,7 @@ about a card (`cardKey`), a free question has `cardKey: null`. Design: `DESIGN.m
   or "sent Nm ago" (`deliveredAt`), plus "· the agent is mid-turn" while Paseo's directory has the workspace running
   (`useWorkspaceRunning` over the store Home and the panel already keep; no read of its own). Where the pane docks a
   reply field (Home on a phone), the ask field is one "Ask the main agent…" row until tapped (`foldAsk`), so the pane
-  shows one text field. Done · Reply · Make a task · ⋯ stay on one row: "Task" on a narrow row, and Reply and Task
+  shows one text field. Read · Reply · Make a task · ⋯ stay on one row: "Task" on a narrow row, and Reply and Task
   (and Done) drop their icons below ~340 pt (a phone's panel). Catch up's `answer` card draws
   `AnswerView` and `AnswerActions` (D Done, W Reply, T Make a task, O Open chat, J Skip: `CATCH_UP_KEYS` `when:
   "answer"`); on a phone they are the thumb bar. `/ask` is an agent slash command (`index.client.tsx`).
@@ -819,3 +819,11 @@ leading with where the code comes from, then who asked ("send-to-paseo from npm 
 of a Remove. Approve runs the action once, as the asking agent; Decline drops it; a failed Approve says why on the row.
 Requests live in the worker's memory for a day and a reload drops them. The full list and the gate:
 [rpcs-and-tools.md](rpcs-and-tools.md#actions-that-install-or-start-outside-code).
+
+## Read
+
+Anything that only needs acknowledging (an answer to your question, an agent's update, a notice) has one dismiss,
+Read, on every surface (invariant 318, `a-read-only-item-has-one-read`, `shared/read.ts`). It leaves every list on
+the click: an answer reads as read in the client's store before the request (`withPendingReads`), an update is the
+inbox store's own patch, and a row's Read is never held for an Undo window. If the worker refuses, the item comes
+back with a toast. A task card's Done is not this: it tells the agent.

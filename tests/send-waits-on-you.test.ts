@@ -125,7 +125,7 @@ test("314: the new view's page for a send that waits on you has its Send, and it
     probe.layouts.filter(l => l.testID === "follow-up-view-tab").at(-1)!.onLayout({ nativeEvent: { layout: { width: 1440, height: 900, x: 0, y: 0 } } });
     await settle("the view drawn");
     const words = JSON.stringify(r.toJSON());
-    assert.match(words, /haven't messaged this agent lately/, "the page says why it waits on you");
+    assert.match(words, /hasn't been in use lately/, "the page says why it waits on you");
     const send = [...probe.presses].reverse().find(p => /^Send 2 repairs to /.test(p.label ?? ""));
     assert.ok(send?.onPress, `the page has its Send; pressables: ${probe.presses.map(p => p.label).filter(Boolean).join(" | ")}`);
     send.onPress!();
