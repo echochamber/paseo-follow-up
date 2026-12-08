@@ -145,7 +145,8 @@ and no due tasks. Invariant 179, a-hook-codex-doesnt-run-falls-back:
   app-server` with Follow-up's `CODEX_HOME`, `initialize`, then `hooks/list`, which gives each hook its command, whether
   it is on and its `trustStatus` (trusted, untrusted, modified, managed), computed by Codex (`listCodexHooks`). Follow-up
   never re-derives Codex's hash and never reads `config.toml` or `auth.json` itself. Its hooks are the ones whose command
-  runs its `agent-hook.mjs` (`readCodexHooks`). A Codex without `hooks/list` (from before hook review) runs every hook.
+  runs its `agent-hook.mjs`, spelled as the command spells it (`shellPath`: from `$HOME` under the home dir)
+  (`readCodexHooks`). A Codex without `hooks/list` (from before hook review) runs every hook.
 - **Which Codex home.** The one Codex agents use: the `CODEX_HOME` in Paseo's provider settings for Codex
   (`agents.providers.codex.env`), else the worker's own (`codexHomeFor`, index.server.ts). Follow-up installs its hooks
   in that home too (`AgentHooks.addCodexHome`, removed on stop like the others), so there is something to review, and

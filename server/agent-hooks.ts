@@ -19,8 +19,9 @@ const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
  * The script's path as the hook command spells it. Under the home dir it starts from $HOME: settings files are often
  * shared between machines (a dotfiles repo), and an absolute /home/<user> path would run nothing for any other user
  * and be rewritten on every machine's start. Anywhere else (a PASEO_HOME outside the home dir) it stays absolute.
+ * The one spelling: Codex's hook check (server/codex-hooks.ts readCodexHooks) finds Follow-up's hooks by it.
  */
-function shellPath(script: string, home: string): string {
+export function shellPath(script: string, home: string = homedir()): string {
   if (!inside(home, script)) return quote(script);
   return '"$HOME"/' + quote(relative(home, script));
 }

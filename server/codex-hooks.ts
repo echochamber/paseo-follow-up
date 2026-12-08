@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { shellPath } from "./agent-hooks";
 
 /**
  * Whether Codex runs Follow-up's hooks (a-hook-codex-doesnt-run-falls-back). Codex runs a hook from hooks.json only
@@ -27,9 +28,13 @@ export type CodexHookCheck = {
 };
 
 const RUNS = new Set(["trusted", "managed"]);
-/** What Codex will run of Follow-up's hooks, from `hooks/list`. Follow-up's are the ones whose command runs `script`. Pure. */
-export function readCodexHooks(hooks: readonly ListedHook[], script: string): CodexHookCheck {
-  const ours = hooks.filter(h => typeof h.command === "string" && h.command.includes(script));
+/**
+ * What Codex will run of Follow-up's hooks, from `hooks/list`. Follow-up's are the ones whose command runs `script`,
+ * spelled the way the hook command spells it (`shellPath`: from $HOME under the home dir), never the raw absolute path. Pure.
+ */
+export function readCodexHooks(hooks: readonly ListedHook[], script: string, home: string = homedir()): CodexHookCheck {
+  const path = shellPath(script, home);
+  const ours = hooks.filter(h => typeof h.command === "string" && h.command.includes(path));
   // A Codex that lists hooks without a trust status has no review step: what it lists, it runs.
   const runs = (event: string) => ours.some(h => h.eventName === event && h.enabled !== false && (h.trustStatus === undefined || RUNS.has(h.trustStatus)));
   return { stopRuns: runs("stop"), notRunning: FOLLOW_UP_CODEX_EVENTS.filter(e => !runs(e)) };
@@ -81,6 +86,8 @@ type CodexHooksDeps = {
   codexHome?: string;
   /** Follow-up's installed hook script (plugin-data/follow-up/agent-hook.mjs). */
   script: string;
+  /** The home dir the hook command spells the script from (`shellPath`); the worker's own by default. */
+  home?: string;
   list?: (codexHome: string) => Promise<ListedHook[] | null>;
   now?: () => number;
 };
@@ -125,7 +132,7 @@ export class CodexHooks {
     if (print === h.seen && (h.check || now - h.failedAt < CODEX_HOOKS_RETRY_MS)) return;
     try {
       const hooks = await (this.d.list ?? (codexHome => listCodexHooks({ codexHome })))(home);
-      h.check = hooks === null ? { stopRuns: true, notRunning: [] } : readCodexHooks(hooks, this.d.script);
+      h.check = hooks === null ? { stopRuns: true, notRunning: [] } : readCodexHooks(hooks, this.d.script, this.d.home);
       h.failedAt = 0;
     } catch {
       // Codex didn't answer: keep what it said last (or nothing: the hook is assumed to run) and ask again later.

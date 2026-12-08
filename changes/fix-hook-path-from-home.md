@@ -1,1 +1,1 @@
-- Fixed: Follow-up's Claude Code and Codex hooks now point at your home folder through $HOME, so settings files you share between machines keep working for every user and stop changing each time Follow-up starts.
+- Fixed: Follow-up's Claude Code and Codex hooks now find your home folder through $HOME, so settings files shared between machines work for every user. Codex asks you to approve the hooks once more in /hooks.
