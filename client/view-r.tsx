@@ -71,7 +71,7 @@ import { answerLine, askingNow, questionLine, unreadAnswer } from "../shared/you
 import { HEADLINE_ICON, HEADLINE_WORD } from "../shared/headline";
 import { CardBoundary, orLogged } from "./card-boundary";
 import { CONTEXT_MAX, CONTEXT_MIN, MEASURE_PX, QUESTION_ROW_MAX, READER_CARD_MAX, READER_TEXT_MAX, WIDE_FORM_MAX } from "../shared/question-layout";
-import { prRef } from "../shared/forge";
+import { changeNoun, prRef } from "../shared/forge";
 /** A reader page's title line: a question's title spans its text and answers columns, never the context column. */
 const HEAD_MAX = MEASURE_PX + 28 + WIDE_FORM_MAX;
 
@@ -558,7 +558,8 @@ function useIndexRows(w: Workspace, theme: Theme, now: number, inboxRows: readon
     ...w.prs.map(x => x.snapshot?.mergedAt ?? ""), ...w.questions.map(q => q.askedAt ?? "")].sort().pop() || null;
   // Unsettled rows by default (invariant 271); `all` keeps the settled ones for "Show all N".
   const resources = res.pinned.filter(i => !finishedLink(i)).length;
-  return { now, lastAt, all: sorted, rows: sorted.filter(r => !r.settled), cards, linked: items, res, sections, summary: (s: IndexSection) => sectionSummary(s, w, now, { rows: inboxRows, subagents, cards: cards.current, resources, resourcesAll: res.pinned.length, needs: needsYou(w, now), ...needsExtra(w, parts), tasks }) };
+  // A GitLab-only workspace's section reads "Merge requests"; mixed or none, "Pull requests".
+  return { now, lastAt, all: sorted, rows: sorted.filter(r => !r.settled), cards, linked: items, res, sections, label: (s: IndexSection) => s === "prs" ? changeNoun(w.prs.map(p => p.repo)).Many : SECTION_LABEL[s], summary: (s: IndexSection) => sectionSummary(s, w, now, { rows: inboxRows, subagents, cards: cards.current, resources, resourcesAll: res.pinned.length, needs: needsYou(w, now), ...needsExtra(w, parts), tasks }) };
 }
 
 type Index = ReturnType<typeof useIndexRows>;
@@ -586,7 +587,7 @@ function IndexSectionBlockBody({ section: s, index, selected, theme, compact, on
   if (!rows.length && !allTop && s !== "needs") return null;
   // Needs you's heading (needsHeading, invariant 281): "Updates" when the block holds only the workspace's update.
   const heading = s === "needs" ? needsHeading(rows.filter(r => r.open.kind !== "questions" && !isUpdateRow(r)).length, rows.filter(isUpdateRow).length) : null;
-  const label = heading?.title ?? SECTION_LABEL[s];
+  const label = heading?.title ?? index.label(s);
   const sum = label ? index.summary(s) : null;
   const pad = compact ? 16 : 14;
   const updatesLabel = <Text key="updates-label" accessibilityRole="header" style={[t.section, { paddingHorizontal: pad, paddingTop: compact ? 10 : 8, paddingBottom: 2 }]}>Updates</Text>;
@@ -1343,7 +1344,7 @@ function PaneListBody(p: PanelProps & { section: PaneKey }) {
   const rows = expandRows(everything ? list : list.filter(r => !r.settled), w, theme, p.stacks, p.index.now);
   const allN = everything ? 0 : cut.all;
   const sum = index.summary(section);
-  const label = SECTION_LABEL[section];
+  const label = index.label(section);
   return <View style={{ flex: 1, minHeight: 0 }}>
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, minHeight: compact ? 48 : 36, borderBottomWidth: 1, borderBottomColor: c.border }}>
       <BackButton theme={theme} compact={compact} onPress={back} />

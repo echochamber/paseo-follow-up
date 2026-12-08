@@ -9,7 +9,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { controlRpc } from "../shared/contracts";
 import { compactPrStatus, graphitePrUrl, prLink, staleHint } from "../shared/presentation";
 import { viaGraphite } from "../shared/pr-actions";
-import { forgeOf } from "../shared/forge";
+import { changeNoun, forgeOf } from "../shared/forge";
 import { ago, prTone, stackOrder } from "../shared/attention";
 import { Button, Chip, errorText, text, type Theme } from "./kit";
 import { PrControls } from "./pr-controls";
@@ -35,7 +35,7 @@ export function PrSheet({ workspace: w, prKey, intent, theme, compact, browserRe
   const stack = pr ? stackOrder(w.prs.filter(p => p.stack === pr.stack)) : [];
   const parent = pr?.parent ? w.prs.find(p => p.key === pr.parent) : null;
   const reviewers = s?.reviewers?.complete ? [...new Set([...s.reviewers.requested, ...s.reviewers.teams.map(team => `team/${team}`), ...s.reviewers.reviewed])] : [];
-  return <Modal title={pr ? `Pull request #${pr.number}` : "Pull request"} icon={<Icon name={tone === "merged" ? "GitMerge" : "GitPullRequest"} size={18} color={toneColor(c, tone)} />} open={!!pr} onOpenChange={next => { if (!next) onClose(); }}>
+  return <Modal title={pr ? `${changeNoun([pr.repo]).One} #${pr.number}` : "Pull request"} icon={<Icon name={tone === "merged" ? "GitMerge" : "GitPullRequest"} size={18} color={toneColor(c, tone)} />} open={!!pr} onOpenChange={next => { if (!next) onClose(); }}>
     {/* The links stay under the body in a short window (invariant 43, DialogFrame). */}
     <DialogFrame compact={compact} contentContainerStyle={{ padding: compact ? 16 : 20, gap: compact ? 16 : 14 }} footer={pr && <>
         {/* Phones: the links split the row evenly. GitHub-mode repositories have no Graphite link; GitHub is the link. */}

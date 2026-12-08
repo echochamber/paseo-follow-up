@@ -10,6 +10,7 @@ import { githubOffLine } from "../shared/github-setup";
 import { doneFoldWords, mergeQueued, prCountText, prTone, quietFold, stackOrder, type StackItem } from "../shared/attention";
 import { MAINTAINERS_FRAGMENT, reviewersMissing, whoMerges } from "../shared/pr-workflow";
 import { forgeMerges, forgeName } from "../shared/pr-actions";
+import { changeNoun } from "../shared/forge";
 import { Card, FoldRow, text, type Theme } from "./kit";
 import { Spinner } from "./motion";
 import { mergedColor, tint, toneColor, type Colors } from "./theme";
@@ -174,7 +175,7 @@ export function StacksCard({ workspace: w, theme, compact, open, toggle, onOpen,
   // the stacks with a hit, so no page is empty.
   const stackRows = (list: typeof stacks, isSettled: boolean) => <PagedRows items={hits ? list.filter(s => s.prs.some(p => hits.has(p))) : list} size={STACKS_PER_PAGE} resetKey={search.query ?? ""} theme={theme} compact={compact} noun="stacks"
     row={s => <StackRows key={s.name} name={s.name} prs={s.prs} theme={theme} open={open} toggle={toggle} onOpen={onOpen} compact={compact} workspaceRepo={w.repo} settled={isSettled} wide={wide} hits={hits} />} />;
-  return <Card theme={theme} compact={compact} icon="GitPullRequest" title="Pull requests" count={openCount ? `${openCount} open` : undefined} right={search.button} search={search.header}
+  return <Card theme={theme} compact={compact} icon="GitPullRequest" title={changeNoun(w.prs.map(p => p.repo)).Many} count={openCount ? `${openCount} open` : undefined} right={search.button} search={search.header}
     fold={{ id: "prs", summary: prsFolded(stacks.length, w.prs.length, openCount) }}>
     {hits && !hits.size && <NoMatchRow section="prs" query={search.query!} theme={theme} compact={compact} />}
     {!hits && inFlight.map(a => <View key={a.id} style={{ flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: 1, borderTopColor: c.border }}>
