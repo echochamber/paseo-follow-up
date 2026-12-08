@@ -2,6 +2,30 @@
 
 What changed in each version of Follow-up, newest first. Follow-up shows "What's new" after an update that brings new release notes: the curated part of each stable release since you last looked (betas install quietly; Settings → General can turn it off), and every version's notes from Home's version line.
 
+## 2.7.2 (2026-12-08)
+
+Fixes for 2.7.1.
+
+- **Paseo with a password just works.** Follow-up connects with nothing to configure when Paseo listens on a numeric address or a socket path. For a host name such as localhost, set PASEO_PASSWORD or PASEO_PASSWORD_FILE.
+- **Hooks follow your home folder.** Follow-up's Claude Code and Codex hooks find your home folder through $HOME, so settings files shared between machines work for every user. Codex asks you to approve the hooks once more in /hooks.
+- **What's new links work.** Each version ends with a link to its full changelog on GitHub, and links in the notes open instead of showing as plain text.
+
+<details><summary>Full changelog since 2.7.1</summary>
+
+### Repairs and PRs
+
+- What's new ends every version with a link to its full changelog on GitHub, and links written in the notes now open instead of showing as plain text.
+
+### More
+
+- Follow-up connects to a Paseo that has a password set, with nothing to configure, when Paseo listens on a numeric address or a socket path. For a host name such as localhost, set PASEO_PASSWORD or PASEO_PASSWORD_FILE.
+
+### Fixes
+
+- Fixed: Follow-up's Claude Code and Codex hooks now find your home folder through $HOME, so settings files shared between machines work for every user. Codex asks you to approve the hooks once more in /hooks.
+
+</details>
+
 ## 2.7.1 (2026-12-07)
 
 Fixes for 2.7.0.
