@@ -2,6 +2,30 @@
 
 What changed in each version of Follow-up, newest first. Follow-up shows "What's new" after an update that brings new release notes: the curated part of each stable release since you last looked (betas install quietly; Settings → General can turn it off), and every version's notes from Home's version line.
 
+## 2.7.2 (2026-12-08)
+
+Fixes for 2.7.1.
+
+- **Paseo with a password just works.** Follow-up connects with nothing to configure when Paseo listens on a numeric address or a socket path. For a host name such as localhost, set PASEO_PASSWORD or PASEO_PASSWORD_FILE.
+- **Hooks follow your home folder.** Follow-up's Claude Code and Codex hooks find your home folder through $HOME, so settings files shared between machines work for every user. Codex asks you to approve the hooks once more in /hooks.
+- **What's new links work.** Each version ends with a link to its full changelog on GitHub, and links in the notes open instead of showing as plain text.
+
+<details><summary>Full changelog since 2.7.1</summary>
+
+### Repairs and PRs
+
+- What's new ends every version with a link to its full changelog on GitHub, and links written in the notes now open instead of showing as plain text.
+
+### More
+
+- Follow-up connects to a Paseo that has a password set, with nothing to configure, when Paseo listens on a numeric address or a socket path. For a host name such as localhost, set PASEO_PASSWORD or PASEO_PASSWORD_FILE.
+
+### Fixes
+
+- Fixed: Follow-up's Claude Code and Codex hooks now find your home folder through $HOME, so settings files shared between machines work for every user. Codex asks you to approve the hooks once more in /hooks.
+
+</details>
+
 ## 2.7.1 (2026-12-07)
 
 Fixes for 2.7.0.
@@ -45,8 +69,6 @@ Answer from Needs you, a quicker Dispatch, and Settings search.
 ![Home's Needs you: Billing retries with its lettered options on the row, and Large CSV exports sending option C with Undo beside it](https://raw.githubusercontent.com/tomgrin10/paseo-follow-up/029ad0273daa86e473e60a3992c8232283bc9efd/docs/screenshots/follow-up-notes-270-answer.png#976x549)
 
 Tip: Follow-up can be your sidebar. In Paseo's Settings → Sidebar, set View to Follow-up: Needs you.
-
-More in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releases/tag/v2.7.0).
 
 <details><summary>Full changelog since 2.6.1</summary>
 
@@ -193,7 +215,7 @@ A new workspace view, a redesigned sidebar, agents that show you their work, and
 - **Ask an agent something** from the panel or Home, or with /ask in its chat; the answer stays in Your questions. Rest the pointer on an agent's line for its latest steps.
 - **Works with any agent Paseo runs**, and repairs reach agents Paseo put to sleep.
 
-Agent cards, questions you ask in chat and Follow-up beside the chat can each be turned off in Settings. More in the [full changelog](https://github.com/tomgrin10/paseo-follow-up/releases/tag/v2.6.0).
+Agent cards, questions you ask in chat and Follow-up beside the chat can each be turned off in Settings.
 
 <details><summary>Full changelog since 2.5.1</summary>
 

@@ -1742,8 +1742,8 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    390×844, light and dark; writes `onboarding-<variant>.json`).
 
 120. **Release notes show what they're written with** (`release-notes-show-their-bold`). What's new and every
-   version's notes render a line's `**bold**` as semibold runs (`inlineRuns`, `shared/changelog.ts`), links read as
-   their label, and no markdown marker (`**`, a backtick) reaches the screen: not in a curated section, a bullets-only
+   version's notes render a line's `**bold**` as semibold runs (`inlineRuns`, `shared/changelog.ts`), an http(s)
+   `[label](url)` as a link run (`url`) that opens where it points, and no markdown marker (`**`, a backtick) reaches the screen: not in a curated section, a bullets-only
    note or a version's one-line preview. 2026-11-26, the developer: 2.4.0's bullets lead with bold, and What's new
    showed them as plain text; a bullets-only note would have shown the asterisks. 2.4.0 still showed them plain: the
    parser emitted the runs, but `follow.release-notes`' schema (`releaseNoteSchema`) didn't list them and zod dropped
@@ -1752,14 +1752,19 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    puts `system-ui` first, the VM's `system-ui` was a regular-only font (WenQuanYi Zen Hei), and fontconfig synthesizes
    bold only from 700, so every semibold on a phone render (headings and buttons too) drew regular. A render shows
    weight: the harness browser's fonts come from `scripts/harness-fonts.conf` (set by `harness()`), and screenshots
-   refuse to render when 600 draws like 400 (`fontWeightProblem`, `scripts/font-weights.mjs`).
+   refuse to render when 600 draws like 400 (`fontWeightProblem`, `scripts/font-weights.mjs`). 2026-12-08, the
+   developer: "the 2.7.0 release notes say 'More in the full changelog', but where's the link?": the parser reduced
+   every link to its label and a run had no field for the address, so a link the notes were written with reached the
+   screen as dead text (this invariant said "links read as their label"). A run carries what the line is written
+   with, its link included, and the schema carries the run.
    **The notes read like one feed** (`notes-read-like-one-feed`): What's new and the release notes are one scroll, like
    Paseo's own: every stable version's curated notes, newest first (`notesFeed`), each under a header row with its
    number, an Installed pill on the running version and its date, then its intro as the first paragraph and every
    bullet, heading and image. Nothing folds: no "Show all", no folded older versions, no "See all release notes". It
    opens at the newest; older versions are a scroll away. Betas never appear (they ship no curated notes). The full
-   changelog stays on the GitHub release pages, behind the header's open-in-browser icon (`releasesUrl`), the one URL
-   the notes open. 2026-11-26, the developer: "make the release notes more like paseo's own, so no need to open any
+   changelog stays on the GitHub release pages: every release behind the header's open-in-browser icon
+   (`releasesUrl`), each version's own behind its Full changelog link (invariant 313). The notes open those, and the
+   links a curated note is written with; a screenshot opens the image viewer, never a browser. 2026-11-26, the developer: "make the release notes more like paseo's own, so no need to open any
    section in it, just release number and changes and I can scroll em all". Guarded by `tests/changelog.test.ts`,
    `tests/native-render.test.ts`, `tests/image-viewer.test.ts` and `tests/harness-fonts.test.ts`.
 121. **A scheduled task arrives once, at its time** (`a-scheduled-task-arrives-once-at-its-time`). A task's trigger can
@@ -3782,6 +3787,16 @@ These are product rules. Each has tests, and breaking one is a bug even when the
    the home and passwords (`auth`), never the token. Guarded by `tests/daemon-clients.test.ts` (the hello the worker,
    the generated bridge, the install and the move each send, on their own listener, across the listener and password
    cases; the sweep of every `DaemonClient` the plugin builds).
+313. **Every version links its full changelog** (`every-version-links-its-full-changelog`). In What's new and the
+   release notes every version ends in one Full changelog link to its own GitHub release
+   (`versionReleaseUrl(releases, tag)`, `<releasesUrl>/tag/v<tag>`), added by the code for every stable version, and
+   for an rc while it runs or is on offer to its own tag (`FeedNote.tag`, `notesFeed`'s `offered`), because X.Y.Z's
+   page doesn't exist until X.Y.Z ships. No release pages known (`releases` null): no link. Nobody writes one by
+   hand: check:notes refuses a curated line that links a release page or says "More in the full changelog"
+   (`handChangelogLink`, `scripts/release-notes.mjs`), which would show twice and, on the GitHub release itself, link
+   to itself. 2026-12-08, the developer: "Maybe put that in every version mechanically, so the user could go the the
+   full release notes if he wanted"; 2.6.0 and 2.7.0 had hand-written lines, which showed as dead text (invariant 120),
+   and other versions had none. Guarded by `tests/changelog.test.ts` and `tests/native-render.test.ts`.
 
 ## Bugs
 
@@ -3900,7 +3915,8 @@ Guarded by `npm run check:notes` and `release:notes` (`scripts/release-notes.mjs
 - **Write for the person using Follow-up.** Name what they can now do or what stopped bothering them, in their words:
   no PR numbers, file names, internal terms (worker, RPC, store), or measurements nobody asked for.
 - **The full list stays collapsed.** `release:notes` puts every fragment in the `<details>` "Full changelog" block.
-  It shows on GitHub, never in the app, and doesn't count toward the limits above. Don't copy it into the curated part.
+  It shows on GitHub, never in the app, and doesn't count toward the limits above. Don't copy it into the curated part,
+  and don't link to it: What's new ends every version with its own Full changelog link (invariant 313).
 - **Fragments** follow `changes/README.md`: one to three plain bullets per PR, named after the branch (`feat-`,
   `fix-`, `perf-`), which is how `release:version` and `release:notes` tell a feature from a fix.
 
