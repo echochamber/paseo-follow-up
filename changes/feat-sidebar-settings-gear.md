@@ -1,0 +1,1 @@
+- Added a Settings gear button on the Follow-up sidebar row so Follow-up settings open in one click.
